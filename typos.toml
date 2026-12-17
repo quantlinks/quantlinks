@@ -7,3 +7,6 @@ extend-exclude = [
 [default.extend-words]
 hax = "hax"
 noq = "noq"
+# ECN codepoint names (Ect0/Ect1) and libc msghdr.msg_controllen are intentional.
+ect = "ect"
+controllen = "controllen"

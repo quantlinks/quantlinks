@@ -5,6 +5,14 @@ allow-expect-in-tests = true
 allow-panic-in-tests = true
 
 doc-valid-idents = [
+  "Winsock",
+  "Windows",
+  "IOCP",
+  "BDP",
+  "MiB",
+  "KiB",
+  "IPv6",
+  "IPv4",
   "ACL",
   "API",
   "BGP",

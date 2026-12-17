@@ -1,0 +1,28 @@
+[package]
+name = "net-transport-io"
+version = "0.1.0"
+description = "Cross-platform UDP datapath, GSO/GRO and IOCP offload, connection sharding, buffer pools, and tokio/compio runtime split"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+compio = ["dep:compio"]
+
+[dependencies]
+net-transport-proto = { path = "../net-transport-proto", version = "0.1.0" }
+tokio = { version = "1.54.2", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+compio = { version = "=0.20.0-beta.2", default-features = false, features = ["runtime", "fs", "net", "io", "io-uring"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Networking_WinSock", "Win32_System_IO", "Win32_System_Threading"] }
+
+[lints]
+workspace = true
