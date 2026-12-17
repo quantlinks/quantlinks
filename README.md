@@ -1,0 +1,83 @@
+# quantlinks
+
+A cross-platform, post-quantum peer-to-peer network and service stack in Rust.
+
+quantlinks unifies encrypted chat, direct file transfer, decentralized web hosting
+and browsing, private and group VPNs, sandboxed user-contributed services, and
+real-time/asynchronous voice and video over a single post-quantum identity,
+capability, and transport substrate. The same system is designed to run from
+10 Gbps fiber down to 5 bps LoRa, HF, or optical links.
+
+> **Status:** architecture and design stage. No implementation code is published yet.
+
+## Design goals
+
+- **One identity, one authorization model, one content model** across every
+  transport and operating envelope.
+- **Post-quantum by default** — strict CNSA 2.0 suite: ML-KEM-1024,
+  ML-DSA-87, AES-256-GCM, SHA-384/SHA-512, and stateful LMS/XMSS for release
+  signing. No classical-only fallback on the wire.
+- **Envelope-aware transport** — QUIC Multipath on broadband and fiber, a
+  sans-io parcel/store-and-forward plane on constrained links, and explicit
+  hard cutoffs so the fast path never pays for the constrained path.
+- **Selectable routing profiles** — direct/multipath, compact spanning mesh,
+  garlic/onion mixnet, and constrained parcel routing, chosen per session by
+  policy rather than globally.
+- **Explicit management plane** — one privileged daemon owns identity keys,
+  TUN devices, sockets, and routing policy; CLI, desktop UI, and plugins are
+  unprivileged clients behind a versioned local API.
+- **Every feature declares its wire cost** — per-envelope byte budgets are
+  enforced in CI alongside benchmarks and cryptographic known-answer tests.
+
+## Architecture at a glance
+
+The repository is a modular Cargo workspace that separates pure, deterministic
+protocol state machines (sans-io) from OS-specific I/O and user-facing
+subsystems.
+
+| Layer | Crates | Responsibility |
+| --- | --- | --- |
+| Cryptography & authorization | `net-crypto`, `net-auth` | Suite registry, identity, AEAD framing, key lifecycle, pq-ucan capabilities |
+| Transport | `net-transport-proto`, `net-transport-io`, `net-envelope` | Sans-io QUIC Multipath, adaptive UDP/TUN I/O, per-path envelope selection |
+| Constrained & delay-tolerant | `net-constrained`, `net-air`, `net-air-iface`, `net-parcel`, `net-dtn`, `net-resilience` | Parcel routing, airtime/duty-cycle control, radio drivers, custody, store-and-forward, contact plans, FEC/ARQ |
+| Overlay & discovery | `net-overlay`, `net-vpn`, `net-media` | DHT records, spanning-tree mesh, garlic multiplexing, L3 TUN, voice/video |
+| Content & applications | `net-blobs`, `net-sync`, `net-web`, `net-plugins` | Verified blobs, CRDT sync, signed web bundles, Wasmtime plugin host |
+| Node & management | `node-daemon`, `net-config`, `net-api`, `net-supervisor`, `net-keystore`, `net-resolver`, `net-update`, `net-obs`, `net-policy` | Daemon orchestration, configuration, local API, workload supervision, key custody, updates, telemetry, policy |
+| Clients | `netctl`, `net-ui` | Thin CLI management client and desktop control plane |
+
+### Operating envelopes
+
+| Envelope | Link rate | Transport | Key establishment |
+| --- | --- | --- | --- |
+| **E0 Constrained** | 5 bps – 10 kbps | Parcel (store-and-forward) | Off-air PQ trust ceremony + symmetric ratchet on air |
+| **E1 Narrowband** | 10 kbps – 1 Mbps | Parcel + stream | Session ML-KEM-1024 |
+| **E2 Broadband** | 1 – 100 Mbps | QUIC | Hybrid PQ |
+| **E3 Fiber** | 100 Mbps – 10 Gbps | QUIC Multipath | Hybrid PQ |
+
+The operating envelope is selected per path, not per product or installation.
+A node with fiber and a LoRa radio runs both; a relay terminates E0 and forwards
+into E1–E3.
+
+### Routing profiles
+
+| Profile | Topology | Workloads |
+| --- | --- | --- |
+| **A — Direct / QNT Multipath** | Direct P2P UDP with QAD/QNT hole punching | File transfer, trusted VPNs, low-latency chat |
+| **B — Compact Spanning Mesh** | CRDT-set spanning tree | Ad-hoc group VPNs behind CGNAT, LAN meshes |
+| **C — Garlic / Onion Mixnet** | 3-hop unidirectional tunnels with garlic bundling | Anonymous chat, censored-network access, hidden sites |
+| **D — Constrained Parcel** | Hub/leaf DODAG with trickle timer, custody store-and-forward | Messaging, telemetry, low-rate pages, remote sites |
+
+## Project layout
+
+This workspace is planned around the crate boundaries listed above. The
+authoritative design specification accompanies the repository and is the
+source of truth for protocol, cryptographic, and operational decisions.
+
+## Building
+
+The Rust workspace is not yet initialized. Build instructions will be added
+with the first crates.
+
+## License
+
+Licensed under the [MIT License](LICENSE).
