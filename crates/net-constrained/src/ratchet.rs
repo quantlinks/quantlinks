@@ -170,7 +170,7 @@ impl Ratchet {
                 "rekey interval must be in 1..=65535",
             ));
         }
-        let chain_key = crypto.hkdf(RATCHET_DOMAIN, session_key, RATCHET_DOMAIN, 32)?;
+        let chain_key = crypto.hkdf(session_key, session_key, RATCHET_DOMAIN, 32)?;
         Ok(Self {
             chain_key,
             counter: 0,
@@ -223,7 +223,7 @@ impl Ratchet {
     ///
     /// Returns crypto errors if HKDF fails.
     pub fn rekey(&mut self, crypto: &impl E0SymmetricCrypto) -> Result<(), ConstrainedError> {
-        let next = crypto.hkdf(REKEY_DOMAIN, &self.chain_key, REKEY_DOMAIN, 32)?;
+        let next = crypto.hkdf(&self.chain_key, &self.chain_key, REKEY_DOMAIN, 32)?;
         self.chain_key = next;
         self.epoch_messages = 0;
         self.rekey_required = false;
