@@ -118,8 +118,8 @@ impl Delegation {
         lease: Lease,
         parent: Option<TokenId>,
     ) -> Result<Self, AuthError> {
-        let mut nonce = [0_u8; INVOCATION_NONCE_LEN];
-        net_crypto::random_bytes(&mut nonce).map_err(|_| AuthError::CryptographicFailure)?;
+        let nonce = net_crypto::random_array::<INVOCATION_NONCE_LEN>()
+            .map_err(|_| AuthError::CryptographicFailure)?;
         Self::issue_with_nonce(
             issuer_key,
             audience,
@@ -448,8 +448,9 @@ impl InvocationBinding {
         capability: Capability,
         session_binding: [u8; 48],
         lease: Lease,
-        nonce: [u8; INVOCATION_NONCE_LEN],
     ) -> Result<Self, AuthError> {
+        let nonce = net_crypto::random_array::<INVOCATION_NONCE_LEN>()
+            .map_err(|_| AuthError::CryptographicFailure)?;
         if invoker_key.public_key() != leaf.audience().verifying_key() {
             return Err(AuthError::InvalidProofLink);
         }

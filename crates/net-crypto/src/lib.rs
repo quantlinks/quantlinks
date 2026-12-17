@@ -63,7 +63,7 @@ pub use lifecycle::{OVERLAP_WINDOW_MONTHS, SuiteState, SuiteStatus};
 pub use provider::{
     AeadKey, AwsLcProvider, CiphertextWithTag, KemCiphertext, KemKeyPair, KemPublicKey,
     KemSecretKey, Nonce, Provider, SharedSecret, Signature, SignatureKeyPair, SigningKey,
-    VerifyingKey, random_bytes,
+    VerifyingKey, random_array, random_bytes,
 };
 pub use recovery::{
     RecoveryPolicy, ShamirShare, SignedRecoveryPolicy, combine_shares, split_secret,

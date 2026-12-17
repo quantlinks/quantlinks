@@ -364,16 +364,7 @@ fn build_root(
     delegate: &SignatureKeyPair,
     caps: Vec<Capability>,
 ) -> Delegation {
-    Delegation::issue_with_nonce(
-        owner,
-        did(delegate),
-        did(owner),
-        caps,
-        base_lease(),
-        None,
-        [1_u8; 16],
-    )
-    .unwrap()
+    Delegation::issue(owner, did(delegate), did(owner), caps, base_lease(), None).unwrap()
 }
 
 #[test]
@@ -416,7 +407,7 @@ fn delegation_chain_attenuation_and_signature_round_trip() {
     assert_eq!(verified.capabilities(), leaf.capabilities());
 
     // Expanded capability can be issued by a malicious delegate but fails verification.
-    let expanded = Delegation::issue_with_nonce(
+    let expanded = Delegation::issue(
         &delegate,
         did(&sub),
         did(&owner),
@@ -427,7 +418,6 @@ fn delegation_chain_attenuation_and_signature_round_trip() {
         }],
         Lease::new(Some(100), 5000).unwrap(),
         Some(root.id().unwrap()),
-        [2_u8; 16],
     )
     .unwrap();
     assert!(matches!(
@@ -436,14 +426,13 @@ fn delegation_chain_attenuation_and_signature_round_trip() {
     ));
 
     // Lease expansion is rejected even when capability is attenuated.
-    let expanded_lease = Delegation::issue_with_nonce(
+    let expanded_lease = Delegation::issue(
         &delegate,
         did(&sub),
         did(&owner),
         leaf.capabilities().to_vec(),
         Lease::new(Some(100), 20_000).unwrap(),
         Some(root.id().unwrap()),
-        [3_u8; 16],
     )
     .unwrap();
     assert_eq!(
@@ -452,21 +441,20 @@ fn delegation_chain_attenuation_and_signature_round_trip() {
     );
 
     // Wrong proof link / wrong issuer / changed subject.
-    let bad_parent = Delegation::issue_with_nonce(
+    let bad_parent = Delegation::issue(
         &delegate,
         did(&sub),
         did(&owner),
         leaf.capabilities().to_vec(),
         Lease::new(Some(100), 5000).unwrap(),
         Some(net_auth::TokenId::from_bytes([9_u8; 48])),
-        [4_u8; 16],
     )
     .unwrap();
     assert_eq!(
         verify_chain(&[root.clone(), bad_parent], &time(500, 10), &state),
         Err(AuthError::InvalidProofLink)
     );
-    let bad_root = Delegation::issue_with_nonce(
+    let bad_root = Delegation::issue(
         &owner,
         did(&delegate),
         did(&sub),
@@ -475,7 +463,6 @@ fn delegation_chain_attenuation_and_signature_round_trip() {
         }],
         base_lease(),
         None,
-        [5_u8; 16],
     )
     .unwrap();
     assert_eq!(
@@ -493,14 +480,13 @@ fn delegation_chain_attenuation_and_signature_round_trip() {
     for index in 0_u8..u8::try_from(MAX_CHAIN_LEN).unwrap() {
         let next = identity(20_u8.wrapping_add(index));
         let prev = deep.last().unwrap();
-        let child = Delegation::issue_with_nonce(
+        let child = Delegation::issue(
             &signer,
             did(&next),
             did(&owner),
             prev.capabilities().to_vec(),
             Lease::new(Some(100), 5000).unwrap(),
             Some(prev.id().unwrap()),
-            [index; 16],
         )
         .unwrap();
         deep.push(child);
@@ -517,7 +503,7 @@ fn delegation_chain_attenuation_and_signature_round_trip() {
 fn leases_fail_closed_under_poor_time_confidence() {
     let owner = identity(30);
     let delegate = identity(31);
-    let token = Delegation::issue_with_nonce(
+    let token = Delegation::issue(
         &owner,
         did(&delegate),
         did(&owner),
@@ -526,7 +512,6 @@ fn leases_fail_closed_under_poor_time_confidence() {
         }],
         Lease::new(Some(100), 200).unwrap(),
         None,
-        [7_u8; 16],
     )
     .unwrap();
     let state = RevocationState::new();
@@ -564,7 +549,7 @@ fn leases_fail_closed_under_poor_time_confidence() {
         Err(AuthError::InvalidLease(_))
     ));
     // No not_before: wide confidence crossing expiry fails closed.
-    let open_start = Delegation::issue_with_nonce(
+    let open_start = Delegation::issue(
         &owner,
         did(&delegate),
         did(&owner),
@@ -573,7 +558,6 @@ fn leases_fail_closed_under_poor_time_confidence() {
         }],
         Lease::new(None, 200).unwrap(),
         None,
-        [8_u8; 16],
     )
     .unwrap();
     assert_eq!(
@@ -697,7 +681,6 @@ fn invocation_binding_and_envelope_carriage() {
         },
         session_binding,
         Lease::new(Some(100), 8000).unwrap(),
-        [9_u8; 16],
     )
     .unwrap();
     assert_eq!(invocation.token_id(), leaf.id().unwrap());
@@ -724,8 +707,7 @@ fn invocation_binding_and_envelope_carriage() {
                 room: "other".into()
             },
             session_binding,
-            Lease::new(Some(100), 8000).unwrap(),
-            [9_u8; 16],
+            Lease::new(Some(100), 8000).unwrap()
         ),
         Err(AuthError::CapabilityExpansion(_))
     ));
@@ -810,7 +792,7 @@ fn admin_session_token_and_management_commands() {
     assert_eq!(verified.token_ids().len(), 2);
 
     // Subject change is rejected.
-    let changed = Delegation::issue_with_nonce(
+    let changed = Delegation::issue(
         &session,
         did(&ops),
         did(&ops),
@@ -819,7 +801,6 @@ fn admin_session_token_and_management_commands() {
         }],
         Lease::new(Some(100), 4000).unwrap(),
         Some(verified.token_ids()[0]),
-        [1_u8; 16],
     )
     .unwrap();
     assert_eq!(
