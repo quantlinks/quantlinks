@@ -9,6 +9,8 @@ and supporting documentation for quantlinks.
   (the primary specification). Built from `whitepaper/quantlinks-whitepaper.typ`.
 - `whitepaper/` — editable Typst source and build script for the whitepaper.
 - `decisions/` — Architecture Decision Records (ADRs).
+- `policy.md` — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.
+- `vectors/` — conformance vector notes (CC BY 4.0).
 - `roles.md` — node roles and self-hostable network roles.
 
 The architecture text is licensed under CC BY 4.0 (see `../LICENSE-DOCS`).

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/net-auth", "crates/net-crypto"]
+members = ["crates/net-auth", "crates/net-crypto", "crates/net-envelope", "crates/net-policy"]
 exclude = ["fuzz"]
 
 [workspace.package]
