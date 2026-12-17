@@ -12,7 +12,9 @@ real-time/asynchronous voice and video over a single post-quantum identity,
 capability, and transport substrate. The same system is designed to run from
 10 Gbps fiber down to 5 bps LoRa, HF, or optical links.
 
-> **Status:** architecture and design stage. No implementation code is published yet.
+> **Status:** architecture and design stage. The architecture is published as
+> the [whitepaper PDF](docs/quantlinks-whitepaper.pdf). No implementation code
+> is published yet.
 
 ## Design goals
 
@@ -74,8 +76,16 @@ into E1–E3.
 ## Project layout
 
 This workspace is planned around the crate boundaries listed above. The
-authoritative design specification accompanies the repository and is the
-source of truth for protocol, cryptographic, and operational decisions.
+authoritative design specification is the typeset whitepaper at
+[docs/quantlinks-whitepaper.pdf](docs/quantlinks-whitepaper.pdf), built from
+Typst source under `docs/whitepaper/`.
+
+- [docs/README.md](docs/README.md) — documentation layout and whitepaper build
+- [docs/decisions/](docs/decisions/) — architecture decision records
+- [docs/roles.md](docs/roles.md) — node roles and self-hostable network roles
+- [GOVERNANCE.md](GOVERNANCE.md) — project governance and commons invariants
+- [CONTRIBUTING.md](CONTRIBUTING.md) — DCO sign-off and contribution workflow
+- [SECURITY.md](SECURITY.md) — vulnerability disclosure policy
 
 ## Building
 
@@ -94,6 +104,7 @@ All lint and security gates run locally through one script:
 ./scripts/lint.sh deny     # advisories, licenses, bans, sources
 ./scripts/lint.sh typos    # spell-check
 ./scripts/lint.sh secrets  # gitleaks
+./scripts/lint.sh whitepaper # rebuild PDF and verify it matches source
 ./scripts/lint.sh shell    # shellcheck
 ```
 
@@ -103,4 +114,8 @@ them with `[lints] workspace = true`.
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+- Code, including client, server, daemon, and network roles: **AGPL-3.0-only**
+  (see [LICENSE](LICENSE)).
+- Documentation, architecture whitepaper, specification, and conformance
+  vectors: **CC BY 4.0** (see [LICENSE-DOCS](LICENSE-DOCS)).
+- Contributions require a DCO sign-off; see [CONTRIBUTING.md](CONTRIBUTING.md).

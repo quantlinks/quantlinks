@@ -1,0 +1,25 @@
+name: Feature or design proposal
+description: Propose a change to the architecture, protocol, or tooling.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and security impact
+      description: Note any effect on wire bytes, downgrade posture, or threat model.
+  - type: input
+    id: phase
+    attributes:
+      label: Related phase / plan item (if any)
