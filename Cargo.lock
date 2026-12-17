@@ -1818,6 +1818,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "net-constrained"
+version = "0.1.0"
+dependencies = [
+ "net-crypto",
+ "net-envelope",
+ "zeroize",
+]
+
+[[package]]
 name = "net-crypto"
 version = "0.1.0"
 dependencies = [
@@ -1847,6 +1856,15 @@ dependencies = [
  "net-crypto",
  "net-envelope",
  "net-transport-proto",
+]
+
+[[package]]
+name = "net-parcel"
+version = "0.1.0"
+dependencies = [
+ "net-constrained",
+ "redb",
+ "tempfile",
 ]
 
 [[package]]
@@ -2280,6 +2298,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f703f4665700daf5512dcca5f43afa6af89f09db47fb56be587f80636bda2d41"
 dependencies = [
  "rand_core 0.9.5",
+]
+
+[[package]]
+name = "redb"
+version = "5.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef6032b210f6fbd634cb44e40f960d25b7b48f93f7e6a7d4b4e30692f5c7717c"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

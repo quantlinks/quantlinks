@@ -11,11 +11,33 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 net-auth = { path = "../crates/net-auth" }
 net-blobs = { path = "../crates/net-blobs" }
+net-constrained = { path = "../crates/net-constrained" }
 net-crypto = { path = "../crates/net-crypto" }
 net-overlay = { path = "../crates/net-overlay" }
 net-policy = { path = "../crates/net-policy" }
 net-transport-proto = { path = "../crates/net-transport-proto" }
 serde_json = "1.0.157"
+
+[[bin]]
+name = "decode_parcel_frame"
+path = "fuzz_targets/decode_parcel_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_ceremony_bundle"
+path = "fuzz_targets/decode_ceremony_bundle.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_raptorq_symbol"
+path = "fuzz_targets/decode_raptorq_symbol.rs"
+test = false
+doc = false
+bench = false
 
 [[bin]]
 name = "decode_tunnel_cell"
