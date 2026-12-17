@@ -12,6 +12,7 @@ and supporting documentation for quantlinks.
 - `policy.md` — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.
 - `vectors/` — conformance vector notes (CC BY 4.0).
 - `roles.md` — node roles and self-hostable network roles.
+- `threat-model.md` — residual risks and non-claims (including Profile C garlic routing).
 
 The architecture text is licensed under CC BY 4.0 (see `../LICENSE-DOCS`).
 Repository code is licensed under AGPL-3.0-only (see `../LICENSE`).

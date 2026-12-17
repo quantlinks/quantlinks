@@ -18,6 +18,13 @@ net-transport-proto = { path = "../crates/net-transport-proto" }
 serde_json = "1.0.157"
 
 [[bin]]
+name = "decode_tunnel_cell"
+path = "fuzz_targets/decode_tunnel_cell.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "decode_dht_record"
 path = "fuzz_targets/decode_dht_record.rs"
 test = false

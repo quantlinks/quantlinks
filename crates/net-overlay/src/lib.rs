@@ -22,9 +22,11 @@ extern crate alloc;
 pub mod dht;
 pub mod error;
 pub mod mesh;
+pub mod privacy;
 pub mod rendezvous;
 pub mod simulation;
 pub mod suspend;
+pub mod tunnel;
 pub mod wire;
 
 pub use dht::{
@@ -38,6 +40,12 @@ pub use mesh::{
     MeshTreeCrdt, NatType, NeighborLink, RouteResult, SignedMeshBeacon, TreeEdge, better_edge,
     cgnat_policy, cgnat_relay_address, choose_parent, greedy_route, path_to_root, tree_distance,
 };
+pub use privacy::{
+    AnonymousSessionId, DEFAULT_BUILD_DELAY_MAX_MS, DEFAULT_BUILD_DELAY_MIN_MS, DeterministicRng,
+    F2fDarknet, GuardAllocator, GuardCandidate, GuardSelectionHook, GuardSet, ProfileCPolicy,
+    RandomSource, RandomizedBuildDelay, SubnetDiversityHook, enforce_profile_c_session,
+    profile_c_policy,
+};
 pub use rendezvous::{
     AnnounceMode, LowestLatencyRelay, MAX_BINDING_ADDRESSES, MAX_RELAY_ADDRESSES, PathCandidate,
     PeerBinding, ProfileAConfig, ProfileAResult, RelayCandidate, RelayFallback, RendezvousPlan,
@@ -48,4 +56,11 @@ pub use simulation::MeshSimulation;
 pub use suspend::{
     DEFAULT_UNANNOUNCE_TIMEOUT_MS, SuspendController, SuspendOutcome, SuspendPhase,
     UnannounceRequest,
+};
+pub use tunnel::{
+    DeliveryOutcome, GarlicBundle, GarlicClove, LatencyPolicy, MAX_CLOVE_PAYLOAD,
+    MAX_GARLIC_BUNDLE_BYTES, MAX_GARLIC_CLOVES, MAX_SESSION_STREAMS, MAX_TUNNEL_CELL_BYTES,
+    MAX_TUNNEL_CELL_PAYLOAD, PROFILE_C_HOPS, SessionMux, TUNNEL_CELL_MAGIC, TUNNEL_CELL_VERSION,
+    Tunnel, TunnelCell, TunnelCommand, TunnelDirection, TunnelId, TunnelSimulation, TunnelState,
+    TunnelTelemetry, select_three_hops,
 };

@@ -57,3 +57,25 @@ flight.
   peer-binding/rendezvous/Profile A/relay fallback, mesh routing/LAN/CGNAT, and
   churn/partition convergence simulation.
 - `tests/fuzz_smoke.rs` and `fuzz/fuzz_targets/decode_dht_record.rs`.
+
+
+## Profile C privacy routing (Phase 9)
+
+- `privacy` provides `ProfileCPolicy`/`profile_c_policy` and
+  `enforce_profile_c_session`: Profile C anonymous sessions require E2, disable
+  0-RTT, disable DHT persistence, reject metadata-leaking announce/fallback, and
+  make no cover-traffic claim.
+- `GuardSet`/`GuardAllocator` keep long-lived guards separate from public
+  floodfills and never reuse a guard across isolated anonymous sessions;
+  `GuardSelectionHook`/`SubnetDiversityHook` provide Sybil/eclipse diversity
+  hooks. `RandomizedBuildDelay` samples delays from an injectable `RandomSource`
+  (`DeterministicRng` for tests).
+- `F2fDarknet` restricts F2F mode to trusted DID allowlisted peers and verifies
+  signed peer bindings.
+- `tunnel` provides `TunnelCell`/`GarlicBundle` strict frame codecs,
+  `SessionMux` multiplexing, the 3-hop `Tunnel` build/teardown state machine,
+  `TunnelSimulation` for unidirectional traffic/dropped hops/telemetry, and
+  `LatencyPolicy` exposed as policy/telemetry without an SLA.
+- Threat-model residual risks (global passive correlation, no cover traffic,
+  guard/Sybil limits) are documented in `docs/threat-model.md`. Fuzz target
+  `decode_tunnel_cell` covers tunnel cell/frame parsing.
