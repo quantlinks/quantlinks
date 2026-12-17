@@ -32,6 +32,11 @@ confidence-threshold = 0.9
 
 [bans]
 multiple-versions = "deny"
+# noq-proto and schema derive crates require both syn 2 and syn 3 proc-macro crates.
+skip = [
+  { crate = "syn", reason = "proc-macro crates in the graph require syn 2 and syn 3 simultaneously" },
+]
+# chacha20 is allowed only as a transitive RNG dependency of noq-proto rand; chacha20poly1305 remains banned.
 wildcards = "deny"
 highlight = "all"
 workspace-default-features = "deny"
@@ -50,7 +55,6 @@ deny = [
   { crate = "ed25519-dalek", reason = "Classical-only signatures; use ML-DSA-87." },
   { crate = "ed25519", reason = "Classical-only signatures; use ML-DSA-87." },
   { crate = "chacha20poly1305", reason = "Not in the CNSA 2.0 suite; use AES-256-GCM." },
-  { crate = "chacha20", reason = "Not in the CNSA 2.0 suite; use AES-256-GCM." },
   { crate = "blake3", reason = "Not in the CNSA 2.0 suite; use SHA-384/SHA-512." },
   { crate = "pqcrypto-kyber", reason = "Round 3 Kyber is not wire-compatible with final FIPS 203." },
   { crate = "pqcrypto-dilithium", reason = "Round 3 Dilithium is not wire-compatible with final FIPS 204." },

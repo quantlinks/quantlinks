@@ -12,7 +12,22 @@ libfuzzer-sys = "0.4"
 net-auth = { path = "../crates/net-auth" }
 net-crypto = { path = "../crates/net-crypto" }
 net-policy = { path = "../crates/net-policy" }
+net-transport-proto = { path = "../crates/net-transport-proto" }
 serde_json = "1.0.157"
+
+[[bin]]
+name = "decode_transport_control"
+path = "fuzz_targets/decode_transport_control.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mutate_transport"
+path = "fuzz_targets/mutate_transport.rs"
+test = false
+doc = false
+bench = false
 
 [[bin]]
 name = "decode_policy_bundle"

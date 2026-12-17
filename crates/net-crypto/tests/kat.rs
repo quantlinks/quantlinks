@@ -327,18 +327,20 @@ fn hashes_match_fips_vectors_and_hkdf_matches_reference() {
         vectors::SHA_512_ABC_DIGEST
     );
 
-    let derived = hkdf_sha384(b"salt", b"input key material", b"context", 64).unwrap();
+    let salt1 = sha384(b"quantlinks-kat-salt").unwrap();
+    let derived = hkdf_sha384(&salt1, b"input key material", b"context", 64).unwrap();
     assert_eq!(
         hex_string(&derived),
-        "0a5ae66322a4379b492406d826e76abb67b1e1135739c05ecec195bb9ce09990420098a806bfd177d32ec32d47e79f19e44abcb2c7b7292c2ebb910aa0c5a712"
+        "e015dc9e86662064790164de7af854b9499518c48661340d5b12239e338de8c015dc1a9ac01e6c14524804b127a35282ff3142506abe3889817ac9987610395b"
     );
-    let derived2 = hkdf_sha384(&[0_u8; 48], &[11_u8; 22], b"", 42).unwrap();
+    let salt2 = sha384(b"quantlinks-kat-salt-2").unwrap();
+    let derived2 = hkdf_sha384(&salt2, &[11_u8; 22], b"", 42).unwrap();
     assert_eq!(
         hex_string(&derived2),
-        "c8c96e710f89b0d7990bca68bcdec8cf854062e54c73a7abc743fade9b242daacc1cea5670415b52849c"
+        "1cef6dda2985dab0fa33b930c32c46e7c8afec8e1bfbbf3cec1c84b2ba204461fa8be5bc8aac6e21077c"
     );
     assert_eq!(
-        hkdf_sha384(b"salt", b"ikm", b"", 12_241).unwrap_err(),
+        hkdf_sha384(&salt1, b"ikm", b"", 12_241).unwrap_err(),
         Error::HkdfOutputTooLong {
             requested: 12_241,
             maximum: 12_240

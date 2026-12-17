@@ -1,0 +1,52 @@
+---
+source: crates/net-transport-proto/tests/transport.rs
+expression: snapshot
+---
+[
+  {
+    "event": "path_added",
+    "path_id": 1
+  },
+  {
+    "event": "plane_selected",
+    "plane": "control"
+  },
+  {
+    "event": "handshake_started",
+    "version": 1,
+    "auth_mode": "raw_public_key",
+    "prefer_resumption": false
+  },
+  {
+    "event": "handshake_complete",
+    "version": 1,
+    "suite": 1,
+    "resumed": false,
+    "classical_transport": false
+  },
+  {
+    "event": "capability_bound",
+    "path_id": 1,
+    "ability": "msg/send"
+  },
+  {
+    "event": "zero_rtt_accepted",
+    "nonce": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "offset": 0,
+    "length": 64
+  },
+  {
+    "event": "path_added",
+    "path_id": 2
+  },
+  {
+    "event": "capability_cleared",
+    "reason": "path migration"
+  },
+  {
+    "event": "path_migrated",
+    "from": 1,
+    "to": 2,
+    "capability_cleared": true
+  }
+]
