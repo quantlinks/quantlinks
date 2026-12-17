@@ -19,4 +19,6 @@ recorded here as ADRs.
 - [0004 — Platform UDP drivers and runtime split for net-transport-io](0004-transport-io-platform-drivers.md)
 - [0005 — Content Merkle layout, compression manifests, and CRDT backends](0005-content-sync-backends.md)
 - [0006 — Overlay DHT records, Profile A routing, and Profile B spanning mesh](0006-overlay-dht-mesh.md)
-- [0007 — Profile C garlic tunnels, guard isolation, and F2F darknet](0007-profile-c-garlic-privacy.md)\n- [0008 — Constrained E0 parcel framing, ceremony ratchet, and durable custody](0008-constrained-parcel-storage.md)\n
+- [0007 — Profile C garlic tunnels, guard isolation, and F2F darknet](0007-profile-c-garlic-privacy.md)
+- [0008 — Constrained E0 parcel framing, ceremony ratchet, and durable custody](0008-constrained-parcel-storage.md)
+- [0009 — Airtime ledger, policy-driven regulatory profiles, and air-interface drivers](0009-airtime-ledger-interface-drivers.md)

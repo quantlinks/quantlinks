@@ -5,6 +5,7 @@
   "spectrum": {
     "allowed_bands": ["band-a"],
     "max_duty_cycle_permille": 50,
+    "max_tx_power_dbm": 20,
     "max_dwell_time_ms": 8000,
     "lbt_required": true,
     "max_channel_width_khz": 25

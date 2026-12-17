@@ -71,6 +71,7 @@ run_rust() {
   RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
   cargo test --workspace --all-targets --all-features
   cargo run --quiet -p net-envelope --bin check-wire-budgets
+  cargo run --quiet -p net-air --bin check-airtime-gate
 }
 
 run_ast_grep() {

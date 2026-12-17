@@ -1798,6 +1798,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "net-air"
+version = "0.1.0"
+dependencies = [
+ "net-constrained",
+ "net-envelope",
+ "net-policy",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "net-air-iface"
+version = "0.1.0"
+
+[[package]]
 name = "net-auth"
 version = "0.1.0"
 dependencies = [
