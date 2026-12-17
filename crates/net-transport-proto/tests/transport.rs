@@ -41,6 +41,11 @@ fn time() -> TimeConfidence {
     TimeConfidence::new(500, 10).unwrap()
 }
 
+fn test_nonce(label: &str) -> [u8; 16] {
+    let digest = net_crypto::hash::sha384(label.as_bytes()).unwrap();
+    digest.get(..16).unwrap().try_into().unwrap()
+}
+
 fn transcript_policy(envelope: Envelope) -> TranscriptPolicy {
     TranscriptPolicy {
         required_envelope: envelope,
@@ -412,10 +417,12 @@ fn zero_rtt_guards_reject_every_forbidden_operation_and_replay() {
         offset: 0,
         length: 1024,
     };
-    engine.check_0rtt(&time(), &allowed, [1; 16]).unwrap();
+    engine
+        .check_0rtt(&time(), &allowed, test_nonce("allowed-1"))
+        .unwrap();
     // Replay of the same nonce is rejected.
     assert_eq!(
-        engine.check_0rtt(&time(), &allowed, [1; 16]),
+        engine.check_0rtt(&time(), &allowed, test_nonce("allowed-1")),
         Err(TransportError::ReplayDetected)
     );
     let forbidden = [
@@ -426,7 +433,7 @@ fn zero_rtt_guards_reject_every_forbidden_operation_and_replay() {
         ZeroRttOperation::ControlMutation,
     ];
     for (index, operation) in forbidden.iter().enumerate() {
-        let nonce = [u8::try_from(index + 10).unwrap(); 16];
+        let nonce = test_nonce(&format!("forbidden-{index}"));
         assert!(
             matches!(
                 engine.check_0rtt(&time(), operation, nonce),
@@ -467,10 +474,14 @@ fn zero_rtt_guards_reject_every_forbidden_operation_and_replay() {
         )
         .unwrap();
     assert_eq!(
-        disabled_engine.check_0rtt(&time(), &allowed, [2; 16]),
+        disabled_engine.check_0rtt(&time(), &allowed, test_nonce("disabled")),
         Err(TransportError::ZeroRttForbidden("disabled by policy"))
     );
-    assert!(disabled.check_0rtt(&time(), &allowed, [3; 16]).is_ok());
+    assert!(
+        disabled
+            .check_0rtt(&time(), &allowed, test_nonce("enabled-other"))
+            .is_ok()
+    );
 
     let mut anon_config = SessionConfig::new(
         Envelope::E2,
@@ -492,7 +503,7 @@ fn zero_rtt_guards_reject_every_forbidden_operation_and_replay() {
     )
     .unwrap();
     assert_eq!(
-        anon.check_0rtt(&time(), &allowed, [4; 16]),
+        anon.check_0rtt(&time(), &allowed, test_nonce("anonymous")),
         Err(TransportError::ZeroRttForbidden("Profile C disables 0-RTT"))
     );
 
@@ -510,14 +521,18 @@ fn zero_rtt_guards_reject_every_forbidden_operation_and_replay() {
     )
     .unwrap();
     assert_eq!(
-        e1.check_0rtt(&time(), &allowed, [5; 16]),
+        e1.check_0rtt(&time(), &allowed, test_nonce("e1")),
         Err(TransportError::ZeroRttForbidden(
             "0-RTT requires E2 or above"
         ))
     );
     // Time confidence failure rejects 0-RTT.
     assert_eq!(
-        engine.check_0rtt(&TimeConfidence::new(500, 100).unwrap(), &allowed, [6; 16]),
+        engine.check_0rtt(
+            &TimeConfidence::new(500, 100).unwrap(),
+            &allowed,
+            test_nonce("poor-time")
+        ),
         Err(TransportError::TimeConfidenceInsufficient)
     );
 }
@@ -605,7 +620,7 @@ fn qlog_snapshot_matches_committed_events() {
                 offset: 0,
                 length: 64,
             },
-            [0xaa; 16],
+            test_nonce("snapshot"),
         )
         .unwrap();
     engine.add_path(PathId::new(2)).unwrap();

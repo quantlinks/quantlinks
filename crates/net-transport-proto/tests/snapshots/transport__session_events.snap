@@ -31,7 +31,7 @@ expression: snapshot
   },
   {
     "event": "zero_rtt_accepted",
-    "nonce": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "nonce": "f49019c39a176fec0e4efade1cd02a3c",
     "offset": 0,
     "length": 64
   },

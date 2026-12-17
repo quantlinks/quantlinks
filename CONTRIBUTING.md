@@ -40,8 +40,9 @@ Install the repository hooks once per clone:
 The pre-commit hook rejects staged text files with CRLF line endings (all text
 files are normalized to LF by `.gitattributes`), runs `gitleaks git --staged`
 on every commit (install gitleaks first, for example
-`brew install gitleaks`), and runs the Rust lint gate when Rust sources or
-Cargo manifests are staged.
+`brew install gitleaks`), and runs the full `./scripts/lint.sh` suite
+(including semgrep rules for hard-coded nonces/salts that mirror CodeQL
+code-scanning checks).
 
 ## Before you push
 
