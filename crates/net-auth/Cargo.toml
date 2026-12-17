@@ -1,0 +1,16 @@
+[package]
+name = "net-auth"
+version = "0.1.0"
+description = "pq-ucan capability chains, leases, revocation epochs, and did:key principals for quantlinks"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+bs58 = "0.5.1"
+net-crypto = { path = "../net-crypto", version = "0.1.0" }
+
+[lints]
+workspace = true

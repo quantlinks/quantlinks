@@ -563,6 +563,16 @@ pub trait Provider: fmt::Debug + Send + Sync {
     ) -> Result<Zeroizing<Vec<u8>>, Error>;
 }
 
+/// Fills `dest` with cryptographically secure random bytes from the primary
+/// provider.
+///
+/// # Errors
+///
+/// Returns [`Error::CryptographicFailure`] if the system RNG fails.
+pub fn random_bytes(dest: &mut [u8]) -> Result<(), Error> {
+    aws_lc_rs::rand::fill(dest).map_err(|_| Error::CryptographicFailure)
+}
+
 /// Primary provider backed by aws-lc-rs.
 #[derive(Debug, Clone, Copy, Default)]
 #[non_exhaustive]
