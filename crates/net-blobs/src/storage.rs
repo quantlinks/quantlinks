@@ -1,0 +1,750 @@
+//! On-disk blob store with `.data`/`.outboard`/`.bitfield` lifecycle, quotas,
+//! pinning, LRU eviction, GC, and accounting/explain types.
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::integer_division_remainder_used,
+    clippy::shadow_unrelated,
+    reason = "storage accounting and path bookkeeping are bounded by checked quotas and validated hex names"
+)]
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::bitfield::ChunkBitfield;
+use crate::error::BlobError;
+use crate::merkle::{Hash, MerkleTree, RangeProof};
+
+/// File suffix for plaintext blob data.
+pub const DATA_EXT: &str = ".data";
+/// File suffix for Merkle outboard.
+pub const OUTBOARD_EXT: &str = ".outboard";
+/// File suffix for chunk bitfield.
+pub const BITFIELD_EXT: &str = ".bitfield";
+
+/// Paths for a stored blob's three files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlobPaths {
+    /// Plaintext data file.
+    pub data: PathBuf,
+    /// Merkle outboard file.
+    pub outboard: PathBuf,
+    /// Chunk presence bitfield file.
+    pub bitfield: PathBuf,
+}
+
+/// On-disk byte accounting for one blob or the whole store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BlobAccounting {
+    /// `.data` file bytes.
+    pub data_bytes: u64,
+    /// `.outboard` file bytes.
+    pub outboard_bytes: u64,
+    /// `.bitfield` file bytes.
+    pub bitfield_bytes: u64,
+    /// Sum of all three files.
+    pub total_bytes: u64,
+}
+
+/// Global and per-workload storage quotas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuotaConfig {
+    /// Global store quota in bytes.
+    pub global_bytes: u64,
+    /// Optional per-workload quotas in bytes.
+    pub per_workload_bytes: BTreeMap<String, u64>,
+}
+
+impl QuotaConfig {
+    /// Creates a quota configuration.
+    #[must_use]
+    pub const fn new(global_bytes: u64, per_workload_bytes: BTreeMap<String, u64>) -> Self {
+        Self {
+            global_bytes,
+            per_workload_bytes,
+        }
+    }
+}
+
+/// Metadata returned for a stored blob.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredBlob {
+    /// Root hash.
+    pub root_hash: Hash,
+    /// Plaintext length.
+    pub total_len: u64,
+    /// Owning workload.
+    pub workload: String,
+    /// Current on-disk accounting.
+    pub accounting: BlobAccounting,
+    /// Whether the blob has at least one pin.
+    pub pinned: bool,
+    /// Last access tick used for LRU.
+    pub last_access_tick: u64,
+}
+
+/// Storage explain-data row for one blob.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StorageExplainEntry {
+    /// Root hash.
+    pub root_hash: Hash,
+    /// Plaintext length.
+    pub total_len: u64,
+    /// Owning workload.
+    pub workload: String,
+    /// On-disk accounting.
+    pub accounting: BlobAccounting,
+    /// Pin owners.
+    pub pin_owners: Vec<String>,
+    /// Last access tick used for LRU eviction.
+    pub last_access_tick: u64,
+}
+
+/// Result of garbage collection or LRU eviction.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GcReport {
+    /// Root hashes removed.
+    pub removed: Vec<Hash>,
+    /// Bytes reclaimed across all three files.
+    pub reclaimed_bytes: u64,
+}
+
+/// Entry tracked in memory for on-disk blobs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StoreEntry {
+    /// Plaintext total length.
+    total_len: u64,
+    /// Owning workload.
+    workload: String,
+    /// Pin owner strings.
+    pins: BTreeSet<String>,
+    /// Last access tick for LRU.
+    last_access_tick: u64,
+}
+
+/// On-disk blob store rooted at a directory.
+#[derive(Debug)]
+pub struct BlobStore {
+    /// Root directory.
+    root: PathBuf,
+    /// Quotas.
+    quotas: QuotaConfig,
+    /// In-memory index keyed by root hash.
+    entries: BTreeMap<Hash, StoreEntry>,
+    /// Monotonic logical access tick for deterministic LRU.
+    tick: u64,
+}
+
+impl BlobStore {
+    /// Opens or creates a blob store and indexes valid existing triples.
+    ///
+    /// # Errors
+    ///
+    /// Returns backend errors if the directory cannot be created/scanned.
+    pub fn open(root: &Path, quotas: QuotaConfig) -> Result<Self, BlobError> {
+        if quotas.global_bytes == 0 {
+            return Err(BlobError::InvalidConfig("global quota must be non-zero"));
+        }
+        fs::create_dir_all(root).map_err(|_| BlobError::Backend("cannot create blob root"))?;
+        let mut store = Self {
+            root: root.to_path_buf(),
+            quotas,
+            entries: BTreeMap::new(),
+            tick: 0,
+        };
+        let mut discovered: BTreeSet<Hash> = BTreeSet::new();
+        let read_dir =
+            fs::read_dir(root).map_err(|_| BlobError::Backend("cannot scan blob root"))?;
+        for entry in read_dir.flatten() {
+            let file_name = entry.file_name();
+            let Some(name) = file_name.to_str() else {
+                continue;
+            };
+            if let Some((root_hash, kind)) = parse_blob_filename(name)
+                && kind == FileKind::Data
+            {
+                let paths = store.paths(&root_hash);
+                if paths_complete(&paths) {
+                    discovered.insert(root_hash);
+                }
+            }
+        }
+        for root_hash in discovered {
+            let paths = store.paths(&root_hash);
+            let data_len = fs::metadata(&paths.data).map_or(0, |m| m.len());
+            let outboard_ok = fs::read(&paths.outboard)
+                .ok()
+                .and_then(|bytes| MerkleTree::from_outboard_bytes(&bytes).ok())
+                .is_some_and(|tree| tree.root_hash() == root_hash && tree.total_len() == data_len);
+            let bitfield_ok = fs::read(&paths.bitfield)
+                .ok()
+                .and_then(|bytes| ChunkBitfield::decode(&bytes).ok())
+                .is_some();
+            if outboard_ok && bitfield_ok {
+                store.tick = store.tick.saturating_add(1);
+                store.entries.insert(
+                    root_hash,
+                    StoreEntry {
+                        total_len: data_len,
+                        workload: String::from("unattributed"),
+                        pins: BTreeSet::new(),
+                        last_access_tick: store.tick,
+                    },
+                );
+            }
+        }
+        Ok(store)
+    }
+
+    /// Returns the root directory path.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Computes the three paths for a root hash.
+    #[must_use]
+    pub fn paths(&self, root_hash: &Hash) -> BlobPaths {
+        let name = hex_encode(root_hash);
+        BlobPaths {
+            data: self.root.join(format!("{name}{DATA_EXT}")),
+            outboard: self.root.join(format!("{name}{OUTBOARD_EXT}")),
+            bitfield: self.root.join(format!("{name}{BITFIELD_EXT}")),
+        }
+    }
+
+    /// Stores plaintext bytes under the deduplicated Merkle root hash.
+    ///
+    /// # Errors
+    ///
+    /// Returns quota, encoding, or backend errors.
+    pub fn put(&mut self, data: &[u8], workload: &str) -> Result<StoredBlob, BlobError> {
+        if workload.is_empty() {
+            return Err(BlobError::InvalidConfig("workload must be non-empty"));
+        }
+        let tree = MerkleTree::from_data(data)?;
+        let root_hash = tree.root_hash();
+        if self.entries.contains_key(&root_hash) {
+            self.tick = self.tick.saturating_add(1);
+            if let Some(entry) = self.entries.get_mut(&root_hash) {
+                entry.last_access_tick = self.tick;
+            }
+            return self.describe(&root_hash);
+        }
+        let outboard = tree.outboard_bytes();
+        let mut bitfield = ChunkBitfield::new(tree.chunk_count())?;
+        bitfield.set_range(0, tree.chunk_count())?;
+        let bitfield_bytes = bitfield.encode();
+        let accounting = BlobAccounting {
+            data_bytes: u64::try_from(data.len()).unwrap_or(0),
+            outboard_bytes: u64::try_from(outboard.len()).unwrap_or(0),
+            bitfield_bytes: u64::try_from(bitfield_bytes.len()).unwrap_or(0),
+            total_bytes: 0,
+        };
+        let total = accounting
+            .data_bytes
+            .saturating_add(accounting.outboard_bytes)
+            .saturating_add(accounting.bitfield_bytes);
+        if total > self.quotas.global_bytes {
+            return Err(BlobError::QuotaExceeded);
+        }
+        self.make_room(workload, total)?;
+        let paths = self.paths(&root_hash);
+        let write_result = write_triple(&paths, data, &outboard, &bitfield_bytes);
+        if write_result.is_err() {
+            remove_files(&paths);
+            return Err(BlobError::Backend("failed to write blob triple"));
+        }
+        self.tick = self.tick.saturating_add(1);
+        self.entries.insert(
+            root_hash,
+            StoreEntry {
+                total_len: u64::try_from(data.len()).unwrap_or(0),
+                workload: String::from(workload),
+                pins: BTreeSet::new(),
+                last_access_tick: self.tick,
+            },
+        );
+        self.describe(&root_hash)
+    }
+
+    /// Reads and verifies a stored blob's full plaintext.
+    ///
+    /// # Errors
+    ///
+    /// Returns not-found, backend, or hash mismatch errors.
+    pub fn read(&mut self, root_hash: &Hash) -> Result<Vec<u8>, BlobError> {
+        let data = self.read_raw_data(root_hash)?;
+        self.touch(root_hash);
+        Ok(data)
+    }
+
+    /// Reads and verifies a chunk-aligned range via the stored outboard.
+    ///
+    /// # Errors
+    ///
+    /// Returns not-found, range, encoding, or hash mismatch errors.
+    pub fn read_range(
+        &mut self,
+        root_hash: &Hash,
+        offset: u64,
+        length: u64,
+    ) -> Result<Vec<u8>, BlobError> {
+        let paths = self.require_paths(root_hash)?;
+        let outboard =
+            fs::read(&paths.outboard).map_err(|_| BlobError::Backend("outboard read failed"))?;
+        let tree = MerkleTree::from_outboard_bytes(&outboard)?;
+        if tree.root_hash() != *root_hash {
+            return Err(BlobError::HashMismatch);
+        }
+        let data = fs::read(&paths.data).map_err(|_| BlobError::Backend("data read failed"))?;
+        let range = tree
+            .verified_range(&data, offset, length)
+            .map_err(|error| match error {
+                BlobError::HashMismatch => BlobError::HashMismatch,
+                other => other,
+            })?;
+        let bytes = range.to_vec();
+        self.touch(root_hash);
+        Ok(bytes)
+    }
+
+    /// Builds a network range proof for a chunk-aligned range.
+    ///
+    /// # Errors
+    ///
+    /// Returns not-found, range, or encoding errors.
+    pub fn range_proof(
+        &mut self,
+        root_hash: &Hash,
+        offset: u64,
+        length: u64,
+    ) -> Result<RangeProof, BlobError> {
+        let paths = self.require_paths(root_hash)?;
+        let outboard =
+            fs::read(&paths.outboard).map_err(|_| BlobError::Backend("outboard read failed"))?;
+        let tree = MerkleTree::from_outboard_bytes(&outboard)?;
+        if tree.root_hash() != *root_hash {
+            return Err(BlobError::HashMismatch);
+        }
+        let proof = tree.range_proof(offset, length)?;
+        self.touch(root_hash);
+        Ok(proof)
+    }
+
+    /// Pins a blob for an owner, exempting it from LRU eviction.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BlobError::BlobNotFound`] when missing.
+    pub fn pin(&mut self, root_hash: &Hash, owner: &str) -> Result<(), BlobError> {
+        if owner.is_empty() {
+            return Err(BlobError::InvalidConfig("pin owner must be non-empty"));
+        }
+        let entry = self
+            .entries
+            .get_mut(root_hash)
+            .ok_or(BlobError::BlobNotFound)?;
+        let _inserted = entry.pins.insert(String::from(owner));
+        Ok(())
+    }
+
+    /// Removes one pin owner.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BlobError::BlobNotFound`] when missing.
+    pub fn unpin(&mut self, root_hash: &Hash, owner: &str) -> Result<(), BlobError> {
+        let entry = self
+            .entries
+            .get_mut(root_hash)
+            .ok_or(BlobError::BlobNotFound)?;
+        let _removed = entry.pins.remove(owner);
+        Ok(())
+    }
+
+    /// Removes a blob and all three associated files.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BlobError::BlobNotFound`] when missing.
+    pub fn remove(&mut self, root_hash: &Hash) -> Result<GcReport, BlobError> {
+        let paths = self.require_paths(root_hash)?;
+        let accounting = file_accounting(&paths).unwrap_or_default();
+        remove_files(&paths);
+        let _removed = self.entries.remove(root_hash);
+        Ok(GcReport {
+            removed: vec![*root_hash],
+            reclaimed_bytes: accounting.total_bytes,
+        })
+    }
+
+    /// Evicts unpinned blobs by LRU order until `required_bytes` fit in quotas.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BlobError::QuotaExceeded`] if pinned blobs prevent fitting.
+    pub fn evict_to_fit(&mut self, required_bytes: u64) -> Result<GcReport, BlobError> {
+        self.make_room("", required_bytes)
+    }
+
+    /// Runs garbage collection, removing orphan/incomplete file triples and
+    /// clearing stale index entries. Never leaves `.outboard`/`.bitfield`
+    /// without their companion files.
+    ///
+    /// # Errors
+    ///
+    /// Returns backend errors if the root directory cannot be read/updated.
+    pub fn gc(&mut self) -> Result<GcReport, BlobError> {
+        let read_dir = fs::read_dir(&self.root)
+            .map_err(|_| BlobError::Backend("cannot scan blob root for gc"))?;
+        let mut by_root: BTreeMap<Hash, BTreeSet<FileKind>> = BTreeMap::new();
+        let mut stray_paths: Vec<PathBuf> = Vec::new();
+        for entry in read_dir.flatten() {
+            let file_name = entry.file_name();
+            let Some(name) = file_name.to_str() else {
+                continue;
+            };
+            if let Some((hash, kind)) = parse_blob_filename(name) {
+                by_root.entry(hash).or_default().insert(kind);
+            } else if name.starts_with(".tmp-") {
+                stray_paths.push(entry.path());
+            }
+        }
+        let mut report = GcReport::default();
+        for (hash, kinds) in by_root {
+            let paths = self.paths(&hash);
+            let complete = kinds.len() == 3 && paths_complete(&paths);
+            let indexed = self.entries.contains_key(&hash);
+            if !complete || !indexed {
+                let accounting = file_accounting(&paths).unwrap_or_default();
+                remove_files(&paths);
+                let _removed = self.entries.remove(&hash);
+                report.removed.push(hash);
+                report.reclaimed_bytes = report
+                    .reclaimed_bytes
+                    .saturating_add(accounting.total_bytes);
+            }
+        }
+        // Remove index entries whose files disappeared out from under us.
+        let stale: Vec<Hash> = self
+            .entries
+            .keys()
+            .copied()
+            .filter(|hash| !paths_complete(&self.paths(hash)))
+            .collect();
+        for hash in stale {
+            let paths = self.paths(&hash);
+            let accounting = file_accounting(&paths).unwrap_or_default();
+            remove_files(&paths);
+            let _removed = self.entries.remove(&hash);
+            report.removed.push(hash);
+            report.reclaimed_bytes = report
+                .reclaimed_bytes
+                .saturating_add(accounting.total_bytes);
+        }
+        for path in stray_paths {
+            remove_one(&path);
+        }
+        Ok(report)
+    }
+
+    /// Returns accounting for one stored blob.
+    ///
+    /// # Errors
+    ///
+    /// Returns not-found or backend errors.
+    pub fn accounting(&self, root_hash: &Hash) -> Result<BlobAccounting, BlobError> {
+        if !self.entries.contains_key(root_hash) {
+            return Err(BlobError::BlobNotFound);
+        }
+        file_accounting(&self.paths(root_hash))
+            .ok_or(BlobError::Backend("stored blob files unavailable"))
+    }
+
+    /// Returns total accounting across all indexed blobs.
+    ///
+    /// # Errors
+    ///
+    /// Returns backend errors if any file accounting fails.
+    pub fn total_accounting(&self) -> Result<BlobAccounting, BlobError> {
+        let mut total = BlobAccounting::default();
+        for hash in self.entries.keys() {
+            let acc = file_accounting(&self.paths(hash)).unwrap_or_default();
+            total.data_bytes = total.data_bytes.saturating_add(acc.data_bytes);
+            total.outboard_bytes = total.outboard_bytes.saturating_add(acc.outboard_bytes);
+            total.bitfield_bytes = total.bitfield_bytes.saturating_add(acc.bitfield_bytes);
+            total.total_bytes = total.total_bytes.saturating_add(acc.total_bytes);
+        }
+        Ok(total)
+    }
+
+    /// Returns per-workload byte usage.
+    #[must_use]
+    pub fn workload_usage(&self, workload: &str) -> u64 {
+        let mut usage = 0_u64;
+        for (hash, entry) in &self.entries {
+            if entry.workload == workload {
+                usage = usage.saturating_add(
+                    file_accounting(&self.paths(hash)).map_or(0, |acc| acc.total_bytes),
+                );
+            }
+        }
+        usage
+    }
+
+    /// Returns explain-data rows for all blobs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BlobError::BlobNotFound`] when no blobs are stored; otherwise
+    /// rows with missing files use zeroed accounting.
+    pub fn explain(&self) -> Result<Vec<StorageExplainEntry>, BlobError> {
+        let mut rows = Vec::with_capacity(self.entries.len());
+        for (hash, entry) in &self.entries {
+            rows.push(StorageExplainEntry {
+                root_hash: *hash,
+                total_len: entry.total_len,
+                workload: entry.workload.clone(),
+                accounting: file_accounting(&self.paths(hash)).unwrap_or_default(),
+                pin_owners: entry.pins.iter().cloned().collect(),
+                last_access_tick: entry.last_access_tick,
+            });
+        }
+        Ok(rows)
+    }
+
+    /// Returns metadata for one blob, updating its LRU access tick.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BlobError::BlobNotFound`] when missing.
+    pub fn describe(&mut self, root_hash: &Hash) -> Result<StoredBlob, BlobError> {
+        let accounting = self.accounting(root_hash)?;
+        let entry = self.entries.get(root_hash).ok_or(BlobError::BlobNotFound)?;
+        Ok(StoredBlob {
+            root_hash: *root_hash,
+            total_len: entry.total_len,
+            workload: entry.workload.clone(),
+            accounting,
+            pinned: !entry.pins.is_empty(),
+            last_access_tick: entry.last_access_tick,
+        })
+    }
+
+    /// Returns whether a root hash is indexed.
+    #[must_use]
+    pub fn contains(&self, root_hash: &Hash) -> bool {
+        self.entries.contains_key(root_hash)
+    }
+
+    /// Returns the number of indexed blobs.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Returns whether the store is empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Reads raw stored data bytes without touching the LRU tick.
+    fn read_raw_data(&self, root_hash: &Hash) -> Result<Vec<u8>, BlobError> {
+        let paths = self.require_paths(root_hash)?;
+        let data =
+            fs::read(&paths.data).map_err(|_| BlobError::Backend("data file read failed"))?;
+        let outboard =
+            fs::read(&paths.outboard).map_err(|_| BlobError::Backend("outboard read failed"))?;
+        let tree = MerkleTree::from_outboard_bytes(&outboard)?;
+        if tree.root_hash() != *root_hash {
+            return Err(BlobError::HashMismatch);
+        }
+        let verified = tree.verified_range(&data, 0, u64::try_from(data.len()).unwrap_or(0))?;
+        if verified.len() != data.len() {
+            return Err(BlobError::HashMismatch);
+        }
+        Ok(data)
+    }
+
+    /// Returns paths after confirming the blob is indexed.
+    fn require_paths(&self, root_hash: &Hash) -> Result<BlobPaths, BlobError> {
+        if !self.entries.contains_key(root_hash) {
+            return Err(BlobError::BlobNotFound);
+        }
+        Ok(self.paths(root_hash))
+    }
+
+    /// Touches LRU state for an existing blob.
+    fn touch(&mut self, root_hash: &Hash) {
+        self.tick = self.tick.saturating_add(1);
+        if let Some(entry) = self.entries.get_mut(root_hash) {
+            entry.last_access_tick = self.tick;
+        }
+    }
+
+    /// Evicts unpinned blobs until the new blob fits global and workload quotas.
+    fn make_room(&mut self, workload: &str, required: u64) -> Result<GcReport, BlobError> {
+        let mut report = GcReport::default();
+        loop {
+            let total = self.total_accounting()?.total_bytes;
+            let workload_used = if workload.is_empty() {
+                0
+            } else {
+                self.workload_usage(workload)
+            };
+            let workload_limit = self
+                .quotas
+                .per_workload_bytes
+                .get(workload)
+                .copied()
+                .unwrap_or(u64::MAX);
+            let global_ok = total.saturating_add(required) <= self.quotas.global_bytes;
+            let workload_ok =
+                workload.is_empty() || workload_used.saturating_add(required) <= workload_limit;
+            if global_ok && workload_ok {
+                return Ok(report);
+            }
+            if total == 0 {
+                return Err(BlobError::QuotaExceeded);
+            }
+            let candidate = self
+                .entries
+                .iter()
+                .filter(|(_, entry)| entry.pins.is_empty())
+                .min_by_key(|(_, entry)| entry.last_access_tick)
+                .map(|(hash, _)| *hash);
+            let Some(victim) = candidate else {
+                return Err(BlobError::QuotaExceeded);
+            };
+            let removed = self.remove(&victim)?;
+            report.removed.extend(removed.removed);
+            report.reclaimed_bytes = report
+                .reclaimed_bytes
+                .saturating_add(removed.reclaimed_bytes);
+        }
+    }
+}
+
+/// Kinds of blob sidecar files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum FileKind {
+    /// `.data`
+    Data,
+    /// `.outboard`
+    Outboard,
+    /// `.bitfield`
+    Bitfield,
+}
+
+/// Parses `<hex96>.{data,outboard,bitfield}` file names.
+fn parse_blob_filename(name: &str) -> Option<(Hash, FileKind)> {
+    let (base, kind) = if let Some(base) = name.strip_suffix(DATA_EXT) {
+        (base, FileKind::Data)
+    } else if let Some(base) = name.strip_suffix(OUTBOARD_EXT) {
+        (base, FileKind::Outboard)
+    } else {
+        (name.strip_suffix(BITFIELD_EXT)?, FileKind::Bitfield)
+    };
+    let hash = hex_decode(base)?;
+    Some((hash, kind))
+}
+
+/// Checks all three files exist.
+fn paths_complete(paths: &BlobPaths) -> bool {
+    paths.data.is_file() && paths.outboard.is_file() && paths.bitfield.is_file()
+}
+
+/// Writes the blob triple atomically enough for tests: cleanup on error.
+fn write_triple(
+    paths: &BlobPaths,
+    data: &[u8],
+    outboard: &[u8],
+    bitfield: &[u8],
+) -> Result<(), ()> {
+    fs::write(&paths.data, data).map_err(|_| ())?;
+    if fs::write(&paths.outboard, outboard).is_err() {
+        remove_one(&paths.data);
+        return Err(());
+    }
+    if fs::write(&paths.bitfield, bitfield).is_err() {
+        remove_one(&paths.data);
+        remove_one(&paths.outboard);
+        return Err(());
+    }
+    Ok(())
+}
+
+/// Removes all three companion files.
+fn remove_files(paths: &BlobPaths) {
+    remove_one(&paths.data);
+    remove_one(&paths.outboard);
+    remove_one(&paths.bitfield);
+}
+
+/// Removes one file, ignoring missing-file errors.
+fn remove_one(path: &Path) {
+    if let Err(error) = fs::remove_file(path)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        // GC/removal is best-effort for already-missing files; other errors are
+        // retried by the next consistency scan.
+    }
+}
+
+/// Computes file accounting from disk metadata.
+fn file_accounting(paths: &BlobPaths) -> Option<BlobAccounting> {
+    let data = fs::metadata(&paths.data).ok()?.len();
+    let outboard = fs::metadata(&paths.outboard).ok()?.len();
+    let bitfield = fs::metadata(&paths.bitfield).ok()?.len();
+    Some(BlobAccounting {
+        data_bytes: data,
+        outboard_bytes: outboard,
+        bitfield_bytes: bitfield,
+        total_bytes: data.saturating_add(outboard).saturating_add(bitfield),
+    })
+}
+
+/// Encodes a hash as lowercase hex.
+fn hex_encode(hash: &Hash) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(hash.len().saturating_mul(2));
+    for byte in hash {
+        let high = usize::from(byte >> 4);
+        let low = usize::from(byte & 0x0f);
+        if let (Some(h), Some(l)) = (HEX.get(high), HEX.get(low)) {
+            out.push(char::from(*h));
+            out.push(char::from(*l));
+        }
+    }
+    out
+}
+
+/// Decodes a 96-character lowercase hex hash strictly.
+fn hex_decode(text: &str) -> Option<Hash> {
+    if text.len() != 96 {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let mut out = [0_u8; 48];
+    for (index, byte) in out.iter_mut().enumerate() {
+        let high = hex_nibble(*bytes.get(index.saturating_mul(2))?)?;
+        let low = hex_nibble(*bytes.get(index.saturating_mul(2).saturating_add(1))?)?;
+        *byte = (high << 4) | low;
+    }
+    Some(out)
+}
+
+/// Converts one ASCII hex digit into a nibble.
+const fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte.saturating_sub(b'0')),
+        b'a'..=b'f' => Some(byte.saturating_sub(b'a').saturating_add(10)),
+        _ => None,
+    }
+}

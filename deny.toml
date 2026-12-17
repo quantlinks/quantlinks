@@ -34,7 +34,18 @@ confidence-threshold = 0.9
 multiple-versions = "deny"
 # noq-proto and schema derive crates require both syn 2 and syn 3 proc-macro crates.
 skip = [
-  { crate = "syn", reason = "proc-macro crates in the graph require syn 2 and syn 3 simultaneously" },
+  { crate = "syn", reason = "proc-macro crates in the graph require syn 1/2/3 simultaneously" },
+  { crate = "enum-as-inner", reason = "Loro internal crates pin older proc-macro helper versions" },
+  { crate = "getrandom", reason = "Loro/automerge/noq-proto depend on different getrandom major versions" },
+  { crate = "hash32", reason = "Loro postcard/serde_columnar depend on heapless 0.7 and 0.9" },
+  { crate = "hashbrown", reason = "Loro depends on hashbrown 0.14 and 0.16 transitively" },
+  { crate = "heapless", reason = "Loro internal crates use heapless 0.7 and 0.9" },
+  { crate = "heck", reason = "automerge and Loro proc-macro crates pin heck 0.4 and 0.5" },
+  { crate = "itertools", reason = "Loro internal crates use itertools 0.11, 0.12, and 0.15" },
+  { crate = "rand", reason = "Loro, automerge, and noq-proto depend on rand 0.8 and 0.10" },
+  { crate = "rand_core", reason = "rand 0.8/0.9/0.10 transitive graph uses three rand_core versions" },
+  { crate = "thiserror", reason = "Loro uses thiserror 1 and automerge/noq-proto use thiserror 2" },
+  { crate = "thiserror-impl", reason = "matching thiserror 1/2 proc-macro derives" },
 ]
 # chacha20 is allowed only as a transitive RNG dependency of noq-proto rand; chacha20poly1305 remains banned.
 wildcards = "deny"
