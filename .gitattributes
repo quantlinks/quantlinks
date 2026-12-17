@@ -1,0 +1,12 @@
+# Normalize text files to LF in the repository and every checkout, including
+# Windows CI runners, so rustfmt's newline_style = "Unix" is stable.
+* text=auto eol=lf
+
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary

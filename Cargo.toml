@@ -1,10 +1,12 @@
 [workspace]
 resolver = "3"
+members = ["crates/net-crypto"]
+exclude = ["fuzz"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.100"
-license = "MIT"
+rust-version = "1.100.1"
+license = "AGPL-3.0-only"
 repository = "https://github.com/quantlinks/quantlinks"
 
 [workspace.lints.rust]

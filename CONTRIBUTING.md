@@ -29,6 +29,18 @@ Before starting a phase, read the architecture whitepaper in `docs/` and the
 corresponding phase plan. Keep PRs focused; unrelated refactors belong in
 their own PR.
 
+## Git hooks (pre-commit)
+
+Install the repository hooks once per clone:
+
+```sh
+./scripts/install-hooks.sh
+```
+
+The pre-commit hook rejects staged text files with CRLF line endings (all text
+files are normalized to LF by `.gitattributes`) and runs the Rust lint gate when
+Rust sources or Cargo manifests are staged.
+
 ## Before you push
 
 Run the full local gate suite:

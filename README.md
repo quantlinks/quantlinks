@@ -112,6 +112,12 @@ Toolchain: pinned in `rust-toolchain.toml`; lint strictness lives in
 `Cargo.toml` (`[workspace.lints]`) and `clippy.toml`. Every crate must inherit
 them with `[lints] workspace = true`.
 
+Install the pre-commit hook once per clone:
+
+```sh
+./scripts/install-hooks.sh
+```
+
 ## License
 
 - Code, including client, server, daemon, and network roles: **AGPL-3.0-only**
