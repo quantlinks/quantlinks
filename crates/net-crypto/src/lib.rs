@@ -30,24 +30,48 @@
 )]
 
 pub mod aead;
+pub mod ceremony;
 pub mod encoding;
 pub mod error;
 pub mod hash;
 pub mod identity;
+#[cfg(feature = "providers-libcrux")]
+pub mod libcrux_provider;
+pub mod lifecycle;
 pub mod provider;
+pub mod recovery;
+#[cfg(feature = "providers-rustcrypto")]
+pub mod rustcrypto_provider;
 pub mod suite;
 pub mod tls;
+pub mod worker;
 
 pub use aead::{open_record, seal_record};
+pub use ceremony::{
+    CeremonyBundle, CeremonyInitiator, accept_ceremony, finish_ceremony,
+    generate_ceremony_kem_keypair,
+};
 pub use encoding::{ObjectKind, TaggedObject, decode_tagged, encode_tagged};
 pub use error::Error;
-pub use identity::{generate_identity, identity_from_seed, sign, verify};
+pub use identity::{
+    DidDocument, ResolvedIdentity, SHORT_HANDLE_LEN, ShortHandle, SignedVerificationMethod,
+    SuccessorRecord, generate_identity, identity_from_seed, resolve_successor_chain, sign, verify,
+};
+#[cfg(feature = "providers-libcrux")]
+pub use libcrux_provider::LibcruxProvider;
+pub use lifecycle::{OVERLAP_WINDOW_MONTHS, SuiteState, SuiteStatus};
 pub use provider::{
     AeadKey, AwsLcProvider, CiphertextWithTag, KemCiphertext, KemKeyPair, KemPublicKey,
     KemSecretKey, Nonce, Provider, SharedSecret, Signature, SignatureKeyPair, SigningKey,
     VerifyingKey,
 };
+pub use recovery::{
+    RecoveryPolicy, ShamirShare, SignedRecoveryPolicy, combine_shares, split_secret,
+};
+#[cfg(feature = "providers-rustcrypto")]
+pub use rustcrypto_provider::RustCryptoProvider;
 pub use suite::{
     AeadAlgorithm, HashAlgorithm, KdfAlgorithm, KemAlgorithm, MerkleAlgorithm, SignatureAlgorithm,
     Suite, SuiteId, SuitePolicy, SuiteRegistry,
 };
+pub use worker::SigningPool;

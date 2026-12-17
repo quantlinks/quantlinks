@@ -103,6 +103,15 @@ pub struct KemKeyPair {
 }
 
 impl KemKeyPair {
+    /// Constructs a key pair from its parts.
+    #[must_use]
+    pub const fn new(secret_key: KemSecretKey, public_key: KemPublicKey) -> Self {
+        Self {
+            secret_key,
+            public_key,
+        }
+    }
+
     /// Returns the encapsulation (public) key.
     #[must_use]
     pub const fn public_key(&self) -> &KemPublicKey {
@@ -158,6 +167,12 @@ impl KemCiphertext {
 pub struct SharedSecret(Zeroizing<Vec<u8>>);
 
 impl SharedSecret {
+    /// Constructs a shared secret from zeroizing bytes.
+    #[must_use]
+    pub const fn new(bytes: Zeroizing<Vec<u8>>) -> Self {
+        Self(bytes)
+    }
+
     /// Borrows the shared secret bytes.
     #[must_use]
     #[allow(
@@ -280,6 +295,15 @@ pub struct SignatureKeyPair {
 }
 
 impl SignatureKeyPair {
+    /// Constructs a key pair from its parts.
+    #[must_use]
+    pub const fn new(secret_key: SigningKey, public_key: VerifyingKey) -> Self {
+        Self {
+            secret_key,
+            public_key,
+        }
+    }
+
     /// Returns the verifying (public) key.
     #[must_use]
     pub const fn public_key(&self) -> &VerifyingKey {
