@@ -1,0 +1,63 @@
+//! Error types for DHT records, unannounce, rendezvous, and mesh routing.
+
+use core::fmt;
+
+/// Error returned by `net-overlay`.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OverlayError {
+    /// Invalid configuration or parameters.
+    InvalidConfig(&'static str),
+    /// Malformed binary encoding or record payload.
+    InvalidEncoding(&'static str),
+    /// The operating envelope forbids DHT discovery (below E2).
+    DhtCutoff(&'static str),
+    /// A hard cutoff or routing policy rejected the operation.
+    PolicyRejected(&'static str),
+    /// Signature verification failed.
+    SignatureInvalid,
+    /// Record key does not match its derivation or signer.
+    RecordKeyMismatch,
+    /// Mutable record sequence rollback or duplicate sequence.
+    SeqRollback {
+        /// Existing stored sequence.
+        existing: u64,
+        /// Incoming rejected sequence.
+        incoming: u64,
+    },
+    /// Record was not found.
+    RecordNotFound,
+    /// Unannounce attempted more than once in one suspend cycle.
+    UnannounceAlreadyAttempted,
+    /// Mesh tree or routing state is invalid.
+    MeshInvalid(&'static str),
+    /// Requested route could not be completed.
+    RouteUnavailable,
+}
+
+impl fmt::Display for OverlayError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidConfig(reason) => write!(f, "invalid overlay configuration: {reason}"),
+            Self::InvalidEncoding(reason) => write!(f, "invalid overlay encoding: {reason}"),
+            Self::DhtCutoff(reason) => write!(f, "DHT cutoff: {reason}"),
+            Self::PolicyRejected(reason) => write!(f, "overlay policy rejected: {reason}"),
+            Self::SignatureInvalid => f.write_str("overlay signature invalid"),
+            Self::RecordKeyMismatch => f.write_str("DHT record key does not match derivation"),
+            Self::SeqRollback { existing, incoming } => {
+                write!(
+                    f,
+                    "DHT mutable record sequence rollback: existing {existing}, incoming {incoming}"
+                )
+            }
+            Self::RecordNotFound => f.write_str("DHT record not found"),
+            Self::UnannounceAlreadyAttempted => {
+                f.write_str("unannounce already attempted in this suspend cycle")
+            }
+            Self::MeshInvalid(reason) => write!(f, "invalid mesh state: {reason}"),
+            Self::RouteUnavailable => f.write_str("overlay route unavailable"),
+        }
+    }
+}
+
+impl core::error::Error for OverlayError {}

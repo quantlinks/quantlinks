@@ -18,3 +18,4 @@ recorded here as ADRs.
 - [0003 — Use published noq-proto without default features](0003-noq-proto.md)
 - [0004 — Platform UDP drivers and runtime split for net-transport-io](0004-transport-io-platform-drivers.md)
 - [0005 — Content Merkle layout, compression manifests, and CRDT backends](0005-content-sync-backends.md)
+- [0006 — Overlay DHT records, Profile A routing, and Profile B spanning mesh](0006-overlay-dht-mesh.md)

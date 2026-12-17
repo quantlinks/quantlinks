@@ -43,6 +43,7 @@ jobs:
         run: |
           cargo test -p net-transport-proto --test fuzz_smoke
           cargo test -p net-blobs --test fuzz_smoke
+          cargo test -p net-overlay --test fuzz_smoke
 
   ast-grep:
     name: ast-grep
