@@ -1,0 +1,29 @@
+[package]
+name = "net-crypto-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+net-crypto = { path = "../crates/net-crypto" }
+
+[[bin]]
+name = "decode_objects"
+path = "fuzz_targets/decode_objects.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "open_record"
+path = "fuzz_targets/open_record.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]

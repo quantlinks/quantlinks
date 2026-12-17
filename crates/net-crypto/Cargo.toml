@@ -1,0 +1,17 @@
+[package]
+name = "net-crypto"
+version = "0.1.0"
+description = "CNSA 2.0 suite registry, cryptographic primitives, identity, and framing for quantlinks"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys", "alloc"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
+zeroize = "1.9.2"
+
+[lints]
+workspace = true
