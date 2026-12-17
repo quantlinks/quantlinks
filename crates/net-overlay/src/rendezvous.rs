@@ -276,6 +276,8 @@ pub struct RendezvousPlan {
     pub envelope: Envelope,
     /// Whether DHT discovery is enabled (E2+ only).
     pub dht_enabled: bool,
+    /// Whether DHT record persistence is enabled (disabled for Profile C).
+    pub dht_persistence: bool,
     /// Whether announcements must be targeted DHT record puts.
     pub targeted_dht: bool,
     /// Whether LAN multicast rendezvous is enabled.
@@ -312,6 +314,11 @@ impl RendezvousPlan {
             )),
             AnnounceMode::TargetedDht => {
                 ensure_dht_envelope(self.envelope)?;
+                if !self.dht_persistence {
+                    return Err(OverlayError::PolicyRejected(
+                        "DHT persistence is disabled for this plan",
+                    ));
+                }
                 if self.targeted_dht {
                     Ok(())
                 } else {
@@ -362,6 +369,7 @@ pub fn plan_rendezvous(
                 profile,
                 envelope,
                 dht_enabled: true,
+                dht_persistence: true,
                 targeted_dht: true,
                 lan_multicast: false,
                 lan_ibss: false,
@@ -387,15 +395,33 @@ pub fn plan_rendezvous(
                 profile,
                 envelope,
                 dht_enabled,
+                dht_persistence: dht_enabled,
                 targeted_dht: dht_enabled,
                 lan_multicast: lan_available,
                 lan_ibss: lan_available,
                 relay_fallback: true,
             })
         }
-        RoutingProfile::GarlicMixnet | RoutingProfile::ConstrainedParcel => Err(
-            OverlayError::PolicyRejected("routing profile is implemented in a later phase"),
-        ),
+        RoutingProfile::GarlicMixnet => {
+            if envelope != Envelope::E2 {
+                return Err(OverlayError::PolicyRejected(
+                    "Profile C anonymous sessions require E2 broadband",
+                ));
+            }
+            Ok(RendezvousPlan {
+                profile,
+                envelope,
+                dht_enabled: false,
+                dht_persistence: false,
+                targeted_dht: false,
+                lan_multicast: false,
+                lan_ibss: false,
+                relay_fallback: false,
+            })
+        }
+        RoutingProfile::ConstrainedParcel => Err(OverlayError::PolicyRejected(
+            "constrained parcel routing is implemented in phase 10",
+        )),
         _ => Err(OverlayError::PolicyRejected(
             "unknown routing profile is not supported by net-overlay phase 8",
         )),

@@ -367,8 +367,11 @@ fn peer_binding_rendezvous_profile_a_and_flooding_guards() {
         plan_rendezvous(Envelope::E0, RoutingProfile::CompactSpanningMesh, true),
         Err(OverlayError::DhtCutoff(_))
     ));
+    let profile_c = plan_rendezvous(Envelope::E2, RoutingProfile::GarlicMixnet, false).unwrap();
+    assert!(!profile_c.dht_enabled && !profile_c.dht_persistence);
+    assert!(!profile_c.lan_multicast && !profile_c.relay_fallback);
     assert!(matches!(
-        plan_rendezvous(Envelope::E2, RoutingProfile::GarlicMixnet, false),
+        plan_rendezvous(Envelope::E3, RoutingProfile::GarlicMixnet, false),
         Err(OverlayError::PolicyRejected(_))
     ));
     // Guard rejects targeted DHT if manually requested below E2.
@@ -376,6 +379,7 @@ fn peer_binding_rendezvous_profile_a_and_flooding_guards() {
         profile: RoutingProfile::DirectMultipath,
         envelope: Envelope::E1,
         dht_enabled: true,
+        dht_persistence: true,
         targeted_dht: true,
         lan_multicast: false,
         lan_ibss: false,

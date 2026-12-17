@@ -31,6 +31,12 @@ pub enum OverlayError {
     UnannounceAlreadyAttempted,
     /// Mesh tree or routing state is invalid.
     MeshInvalid(&'static str),
+    /// Guard isolation could not provide a long-lived guard.
+    GuardUnavailable(&'static str),
+    /// Tunnel state machine or cell operation is invalid.
+    TunnelInvalid(&'static str),
+    /// Friend-to-friend allowlist rejected the peer.
+    F2fRejected,
     /// Requested route could not be completed.
     RouteUnavailable,
 }
@@ -55,6 +61,9 @@ impl fmt::Display for OverlayError {
                 f.write_str("unannounce already attempted in this suspend cycle")
             }
             Self::MeshInvalid(reason) => write!(f, "invalid mesh state: {reason}"),
+            Self::GuardUnavailable(reason) => write!(f, "guard unavailable: {reason}"),
+            Self::TunnelInvalid(reason) => write!(f, "invalid tunnel state: {reason}"),
+            Self::F2fRejected => f.write_str("friend-to-friend allowlist rejected peer"),
             Self::RouteUnavailable => f.write_str("overlay route unavailable"),
         }
     }
