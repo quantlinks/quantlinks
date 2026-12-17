@@ -119,7 +119,7 @@ run_whitepaper() {
 
 run_shell() {
   require shellcheck
-  shellcheck scripts/*.sh docs/whitepaper/*.sh
+  shellcheck .githooks/pre-commit scripts/*.sh docs/whitepaper/*.sh
 }
 
 mode="${1:-all}"

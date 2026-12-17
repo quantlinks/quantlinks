@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+staged="$(git diff --cached --name-only --diff-filter=ACMR)"
+if [[ -z "$staged" ]]; then
+  exit 0
+fi
+
+failed=0
+while IFS= read -r file; do
+  [[ -z "$file" ]] && continue
+  # grep -I skips binary files; a match means the staged blob contains CR.
+  if git show ":$file" | LC_ALL=C grep -Iq $'\r'; then
+    echo "error: $file has CRLF line endings; use LF (see .gitattributes and .editorconfig)" >&2
+    failed=1
+  fi
+done <<< "$staged"
+
+if [[ "$failed" -ne 0 ]]; then
+  exit 1
+fi
+
+if grep -qE '(^|/)(Cargo\.toml|Cargo\.lock)$|\.rs$' <<< "$staged"; then
+  echo "pre-commit: running Rust lint gate"
+  ./scripts/lint.sh rust
+fi
