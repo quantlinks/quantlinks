@@ -15,3 +15,4 @@ recorded here as ADRs.
 
 - [0001 — Licence: AGPL-3.0-only for code, CC BY 4.0 for docs](0001-license.md)
 - [0002 — Whitepaper format: Typst-built PDF](0002-whitepaper-format.md)
+- [0003 — Use published noq-proto without default features](0003-noq-proto.md)

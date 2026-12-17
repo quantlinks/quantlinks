@@ -29,7 +29,5 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 gitleaks git --staged --config .gitleaks.toml --redact --no-banner
 
-if grep -qE '(^|/)(Cargo\.toml|Cargo\.lock)$|\.rs$' <<< "$staged"; then
-  echo "pre-commit: running Rust lint gate"
-  ./scripts/lint.sh rust
-fi
+echo "pre-commit: running full lint suite (rust, semgrep, ast-grep, deny, typos, docs)"
+./scripts/lint.sh
