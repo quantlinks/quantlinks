@@ -40,7 +40,9 @@ jobs:
       - name: Check fuzz targets
         run: cargo check --manifest-path fuzz/Cargo.toml
       - name: Deterministic fuzz smoke corpus
-        run: cargo test -p net-transport-proto --test fuzz_smoke
+        run: |
+          cargo test -p net-transport-proto --test fuzz_smoke
+          cargo test -p net-blobs --test fuzz_smoke
 
   ast-grep:
     name: ast-grep
