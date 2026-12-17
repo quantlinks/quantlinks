@@ -1,0 +1,10 @@
+{
+  "max_e0_frame_bytes": 255,
+  "max_e0_message_budget_bytes": 255,
+  "max_e0_overhead_bytes": 24,
+  "max_e0_schc_header_bytes": 6,
+  "max_e0_raptorq_symbol_id_bytes": 4,
+  "min_link_rate_bps": 5,
+  "simulation_link_rate_bps": 10000,
+  "max_duty_cycle_permille": 100
+}

@@ -60,6 +60,8 @@ pub struct SpectrumPolicy {
     pub max_duty_cycle_permille: Option<u16>,
     /// Maximum dwell time in milliseconds.
     pub max_dwell_time_ms: Option<u32>,
+    /// Maximum transmit power in dBm.
+    pub max_tx_power_dbm: Option<i16>,
     /// Whether listen-before-talk is mandatory.
     pub lbt_required: Option<bool>,
     /// Maximum channel width in kHz.
@@ -380,6 +382,11 @@ fn merge_spectrum(
             parent.max_dwell_time_ms,
             child.max_dwell_time_ms,
             "spectrum.max_dwell_time_ms",
+        )?,
+        max_tx_power_dbm: merge_max_bound(
+            parent.max_tx_power_dbm,
+            child.max_tx_power_dbm,
+            "spectrum.max_tx_power_dbm",
         )?,
         lbt_required: merge_required_bool(
             parent.lbt_required,

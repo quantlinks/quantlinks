@@ -56,6 +56,7 @@ A bundle is JSON matching `PolicyBundle` (`crates/net-policy/src/bundle.rs`,
     "allowed_bands": ["band-a", "band-b"],
     "max_duty_cycle_permille": 100,
     "max_dwell_time_ms": 4000,
+    "max_tx_power_dbm": 20,
     "lbt_required": true,
     "max_channel_width_khz": 125
   },

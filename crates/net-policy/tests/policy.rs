@@ -35,6 +35,7 @@ fn base_bundle() -> PolicyBundle {
             allowed_bands: Some(vec!["band-a".into(), "band-b".into()]),
             max_duty_cycle_permille: Some(500),
             max_dwell_time_ms: Some(4000),
+            max_tx_power_dbm: Some(20),
             lbt_required: Some(true),
             max_channel_width_khz: Some(250),
         }),
@@ -72,6 +73,7 @@ fn narrowed_bundle() -> PolicyBundle {
             allowed_bands: Some(vec!["band-a".into()]),
             max_duty_cycle_permille: Some(100),
             max_dwell_time_ms: Some(2000),
+            max_tx_power_dbm: Some(10),
             lbt_required: Some(true),
             max_channel_width_khz: Some(125),
         }),
@@ -216,6 +218,10 @@ fn merge_is_restrict_only_for_every_dimension() {
         (
             "dwell",
             Box::new(|b| b.spectrum.as_mut().unwrap().max_dwell_time_ms = Some(4001)),
+        ),
+        (
+            "tx_power",
+            Box::new(|b| b.spectrum.as_mut().unwrap().max_tx_power_dbm = Some(21)),
         ),
         (
             "width",
