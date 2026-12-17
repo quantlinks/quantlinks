@@ -1,6 +1,7 @@
 //! Suite registry and Suite v1 definition (strict CNSA 2.0).
 
 use crate::error::Error;
+use crate::lifecycle::SuiteEntry;
 
 /// Size of an ML-KEM-1024 encapsulation (public) key in bytes.
 pub const ML_KEM_1024_PUBLIC_KEY_LEN: usize = 1568;
@@ -325,8 +326,8 @@ impl SuitePolicy {
 /// Registry of suites known to this node.
 #[derive(Debug, Clone)]
 pub struct SuiteRegistry {
-    /// Registered suites sorted by identifier.
-    suites: Vec<Suite>,
+    /// Registered suites with lifecycle metadata, sorted by identifier.
+    pub(crate) entries: Vec<SuiteEntry>,
 }
 
 impl Default for SuiteRegistry {
@@ -340,14 +341,17 @@ impl SuiteRegistry {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            suites: vec![Suite::V1],
+            entries: vec![SuiteEntry::active(Suite::V1)],
         }
     }
 
     /// Looks up a suite by identifier.
     #[must_use]
     pub fn get(&self, id: SuiteId) -> Option<&Suite> {
-        self.suites.iter().find(|suite| suite.id == id)
+        self.entries
+            .iter()
+            .find(|entry| entry.suite.id() == id)
+            .map(|entry| &entry.suite)
     }
 
     /// Registers a suite, replacing an existing entry with the same identifier.
@@ -359,11 +363,15 @@ impl SuiteRegistry {
         if suite.id == SuiteId::from_u16(0) {
             return Err(Error::InvalidSuitePolicy("suite id must not be zero"));
         }
-        if let Some(existing) = self.suites.iter_mut().find(|entry| entry.id == suite.id) {
-            *existing = suite;
+        if let Some(existing) = self
+            .entries
+            .iter_mut()
+            .find(|entry| entry.suite.id() == suite.id)
+        {
+            existing.suite = suite;
         } else {
-            self.suites.push(suite);
-            self.suites.sort_unstable_by_key(|entry| entry.id);
+            self.entries.push(SuiteEntry::active(suite));
+            self.entries.sort_unstable_by_key(|entry| entry.suite.id());
         }
         Ok(())
     }
@@ -375,12 +383,6 @@ impl SuiteRegistry {
     /// Returns [`Error::NoCommonSuite`] if no offered suite is registered,
     /// allowed, and at or above the policy floor.
     pub fn select(&self, offered: &[SuiteId], policy: &SuitePolicy) -> Result<&Suite, Error> {
-        let selected = offered
-            .iter()
-            .copied()
-            .filter(|id| policy.allows(*id))
-            .filter_map(|id| self.get(id))
-            .max_by_key(|suite| suite.id);
-        selected.ok_or(Error::NoCommonSuite)
+        self.select_at(offered, policy, 0)
     }
 }

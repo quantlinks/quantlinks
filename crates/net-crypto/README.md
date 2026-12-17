@@ -80,3 +80,67 @@ now so new parser code cannot land without a harness.
 ./scripts/lint.sh deny
 ./scripts/lint.sh ast-grep
 ```
+
+## Phase 2 additions
+
+### Secondary providers
+
+Feature-gated providers implement the same `Provider` trait and pass the same
+ACVP KATs and round-trip tests (`tests/providers.rs`):
+
+```sh
+cargo test -p net-crypto --all-features
+```
+
+- `providers-libcrux`: `LibcruxProvider` backed by `libcrux-ml-kem =0.0.13` and
+  `libcrux-ml-dsa =0.0.13` (portable backends). Key generation and signing use
+  the deterministic/FIPS 204 APIs; `signature_from_bytes` returns
+  `UnsupportedOperation` because libcrux does not derive a verification key from
+  an expanded signing key (use `signature_from_seed`).
+- `providers-rustcrypto`: `RustCryptoProvider` backed by pure-Rust
+  `ml-kem =0.3.8` and `ml-dsa =0.1.3` with zeroize. Expanded secret keys use the
+  deprecated legacy encoding internally behind documented `allow(deprecated)`
+  annotations.
+
+Symmetric primitives (AES-256-GCM, SHA-384/512, HKDF-SHA384) are shared from
+`AwsLcProvider`, so all backends agree on Suite v1.
+
+`hbs-lms` and `xmss` adapters are stateful release-signing primitives used by
+Phase 20 (`net-update`) rather than session `Provider` KEM/signature operations;
+they are pinned and integrated with the release-signing phase.
+
+### Suite lifecycle
+
+`lifecycle.rs` adds `SuiteState::{Active, Deprecated, Disabled, Removed}`,
+`SuiteStatus`, a 24-month default overlap window, and `SuiteRegistry` methods
+`deprecate`, `disable`, `remove`, `activate`, `status`, and `select_at`.
+`select_at` rejects disabled/removed and expired deprecated suites; emergency
+`disable` immediately removes Suite v1 from selection and appears in status.
+
+### Identity documents and rotation chains
+
+- `ShortHandle`: 8-byte SHA-384 prefix of the stable root key; survives
+  per-suite key migration.
+- `DidDocument` + `SignedVerificationMethod`: root-signed per-suite verification
+  methods, duplicate-suite and invalid-signature rejection.
+- `SuccessorRecord` + `resolve_successor_chain`: signed monotonic versions,
+  overlap windows, branching/rollback/signature/post-terminal rejection, and
+  terminal compromise entries with no successor.
+
+### Recovery and ceremony helpers
+
+- `split_secret` / `combine_shares`: GF(256) Shamir secret sharing with
+  threshold/count validation, duplicate-share rejection, zeroized shares and
+  redacted `Debug`.
+- `RecoveryPolicy` / `SignedRecoveryPolicy`: signed delegation to a named
+  recovery principal with threshold metadata.
+- `CeremonyBundle`: signed off-air E0 bundle carrying DID document, ML-KEM-1024
+  public key, and optional recovery policy; `CeremonyInitiator` /
+  `accept_ceremony` / `finish_ceremony` perform ML-KEM + PSK key agreement via
+  HKDF-SHA384 over a caller transcript.
+
+### Bounded signing pool
+
+`SigningPool` runs ML-DSA sign/verify jobs on a bounded queue with backpressure,
+contains panicking tasks, joins workers on drop, and exposes `submit` for
+deterministic scheduler tests (`tests/phase2.rs`).

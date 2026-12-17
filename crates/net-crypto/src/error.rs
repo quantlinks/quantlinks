@@ -77,6 +77,16 @@ pub enum Error {
     },
     /// The TLS provider could not be configured as required.
     TlsConfiguration(&'static str),
+    /// A DID document failed validation.
+    InvalidIdentityDocument(&'static str),
+    /// A successor/rotation chain failed validation.
+    InvalidRotationChain(&'static str),
+    /// A recovery share or threshold configuration was invalid.
+    InvalidRecovery(&'static str),
+    /// The signing worker pool is closed or failed.
+    WorkerPoolClosed,
+    /// Worker pool configuration was invalid.
+    InvalidWorkerPool(&'static str),
     /// A secret length was invalid.
     InvalidSecretLength {
         /// Required length in bytes.
@@ -141,6 +151,13 @@ impl fmt::Display for Error {
                 )
             }
             Self::TlsConfiguration(reason) => write!(f, "TLS configuration error: {reason}"),
+            Self::InvalidIdentityDocument(reason) => {
+                write!(f, "invalid identity document: {reason}")
+            }
+            Self::InvalidRotationChain(reason) => write!(f, "invalid rotation chain: {reason}"),
+            Self::InvalidRecovery(reason) => write!(f, "invalid recovery material: {reason}"),
+            Self::WorkerPoolClosed => f.write_str("signing worker pool is closed"),
+            Self::InvalidWorkerPool(reason) => write!(f, "invalid worker pool: {reason}"),
             Self::InvalidSecretLength { expected, actual } => {
                 write!(
                     f,
