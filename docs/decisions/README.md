@@ -1,0 +1,17 @@
+# Architecture decision records
+
+Decisions with lasting architectural, licensing, or governance impact are
+recorded here as ADRs.
+
+## Process
+
+1. Copy `template.md` to `NNNN-short-title.md` using the next four-digit number.
+2. Fill in status, context, decision, consequences, and alternatives.
+3. Open a PR; the ADR is accepted when the PR is merged unless explicitly marked
+   proposed.
+4. Never rewrite an accepted ADR; supersede it with a new ADR that links back.
+
+## Index
+
+- [0001 — Licence: AGPL-3.0-only for code, CC BY 4.0 for docs](0001-license.md)
+- [0002 — Whitepaper format: Typst-built PDF](0002-whitepaper-format.md)

@@ -5,17 +5,18 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
   cat <<'EOF'
-Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|shell]
+Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|whitepaper|shell]
 
 Runs the quantlinks lint and security gates locally.
-  all       Run every available gate (default).
-  rust      Format, clippy, rustdoc, and tests across the workspace.
-  ast-grep  Validate and run structural Rust policy rules.
-  semgrep   Run supply-chain, workflow, and secret-logging rules.
-  deny      Check advisories, licenses, bans, and sources.
-  typos     Spell-check code and documentation.
-  secrets   Scan git history and the working tree for secret material.
-  shell     ShellCheck the lint scripts.
+  all         Run every available gate (default).
+  rust        Format, clippy, rustdoc, and tests across the workspace.
+  ast-grep    Validate and run structural Rust policy rules.
+  semgrep     Run supply-chain, workflow, and secret-logging rules.
+  deny        Check advisories, licenses, bans, and sources.
+  typos       Spell-check code and documentation.
+  secrets     Scan git history and the working tree for secret material.
+  whitepaper  Rebuild the PDF and verify it matches the committed artifact.
+  shell       ShellCheck the lint and build scripts.
 EOF
 }
 
@@ -102,9 +103,23 @@ run_secrets() {
   gitleaks detect --source . --config .gitleaks.toml --redact --no-banner
 }
 
+run_whitepaper() {
+  require typst
+  local tmp
+  tmp="$(mktemp "${TMPDIR:-/tmp}/quantlinks-whitepaper.XXXXXX.pdf")"
+  docs/whitepaper/build.sh "$tmp"
+  if ! cmp -s "$tmp" docs/quantlinks-whitepaper.pdf; then
+    rm -f "$tmp"
+    echo "error: docs/quantlinks-whitepaper.pdf is out of date; run docs/whitepaper/build.sh" >&2
+    exit 1
+  fi
+  rm -f "$tmp"
+  echo "whitepaper: PDF matches source"
+}
+
 run_shell() {
   require shellcheck
-  shellcheck scripts/*.sh
+  shellcheck scripts/*.sh docs/whitepaper/*.sh
 }
 
 mode="${1:-all}"
@@ -116,6 +131,7 @@ case "$mode" in
     run_deny
     run_typos
     run_secrets
+    run_whitepaper
     run_shell
     ;;
   rust) run_rust ;;
@@ -124,6 +140,7 @@ case "$mode" in
   deny) run_deny ;;
   typos) run_typos ;;
   secrets) run_secrets ;;
+  whitepaper) run_whitepaper ;;
   shell) run_shell ;;
   -h | --help) usage ;;
   *)
