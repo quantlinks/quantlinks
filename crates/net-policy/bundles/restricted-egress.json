@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "bundle_id": "reference-restricted-egress",
+  "constraint_class": "restricted-egress",
+  "residency": {
+    "allowed_regions": ["region-a"],
+    "restricted_data_classes": ["identity", "messages"]
+  },
+  "features": {
+    "disabled_features": ["plugin_runtime", "dht_bootstrap"]
+  },
+  "distribution": {
+    "update_channels": ["stable"],
+    "mirrors": ["mirror-a"]
+  },
+  "suite_floor": 1
+}

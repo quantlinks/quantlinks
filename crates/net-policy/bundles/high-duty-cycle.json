@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "bundle_id": "reference-high-duty-cycle",
+  "constraint_class": "high-duty-cycle",
+  "spectrum": {
+    "allowed_bands": ["band-a", "band-b"],
+    "max_duty_cycle_permille": 100,
+    "max_dwell_time_ms": 4000,
+    "lbt_required": true,
+    "max_channel_width_khz": 125
+  },
+  "features": {
+    "disabled_features": ["plugin_runtime"]
+  },
+  "suite_floor": 1
+}

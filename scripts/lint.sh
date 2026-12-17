@@ -70,6 +70,7 @@ run_rust() {
   cargo clippy --workspace --all-targets --all-features -- -D warnings
   RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
   cargo test --workspace --all-targets --all-features
+  cargo run --quiet -p net-envelope --bin check-wire-budgets
 }
 
 run_ast_grep() {

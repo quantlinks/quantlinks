@@ -1,0 +1,15 @@
+[
+  { "feature": "parcel_header", "envelope": "e0", "scope": "per_message", "bytes": 24 },
+  { "feature": "parcel_schc_header", "envelope": "e0", "scope": "per_message", "bytes": 6 },
+  { "feature": "ratchet_counter", "envelope": "e0", "scope": "per_message", "bytes": 2 },
+  { "feature": "aead_tag", "envelope": "e0", "scope": "per_message", "bytes": 16 },
+  { "feature": "short_handle", "envelope": "e0", "scope": "per_message", "bytes": 8 },
+  { "feature": "node_id_dag", "envelope": "e0", "scope": "per_message", "bytes": 4 },
+  { "feature": "service_id", "envelope": "e0", "scope": "per_message", "bytes": 2 },
+  { "feature": "grant_handle", "envelope": "e0", "scope": "per_message", "bytes": 8 },
+  { "feature": "grant_mac", "envelope": "e0", "scope": "per_message", "bytes": 8 },
+  { "feature": "flow_quic_cid", "envelope": "e3", "scope": "per_flow", "bytes": 8 },
+  { "feature": "flow_tls_exporter_binding", "envelope": "e3", "scope": "per_flow", "bytes": 48 },
+  { "feature": "flow_path_id", "envelope": "e3", "scope": "per_flow", "bytes": 4 },
+  { "feature": "flow_stream_window_bytes", "envelope": "e3", "scope": "per_flow", "bytes": 16777216 }
+]

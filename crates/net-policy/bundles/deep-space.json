@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "bundle_id": "reference-deep-space",
+  "constraint_class": "deep-space",
+  "spectrum": {
+    "allowed_bands": ["band-a"],
+    "max_duty_cycle_permille": 50,
+    "max_dwell_time_ms": 8000,
+    "lbt_required": true,
+    "max_channel_width_khz": 25
+  },
+  "features": {
+    "enabled_features": ["async_media", "store_and_forward"],
+    "disabled_features": ["plugin_runtime", "live_media", "full_duplex_media"],
+    "allowed_routing_profiles": ["constrained_parcel"]
+  },
+  "locale": {
+    "allowed_languages": ["en", "fr"],
+    "default_language": "en",
+    "fallback_languages": ["en"],
+    "time_zone": "UTC"
+  },
+  "suite_floor": 1
+}
