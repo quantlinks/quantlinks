@@ -30,8 +30,8 @@ network, environment, or clock reads.
   priority, custody flag, sequence), sliding 128-entry per-source sequence
   window, message-id dedupe, per-source `SequenceVector` sync (no Bloom
   filters), and RaptorQ-compatible 4-byte-id fountain symbols (128–256 B
-  payload) with deterministic GF(2) decoding and final SHA-384 object-hash
-  verification.
+  payload) with deterministic GF(256) Cauchy MDS decoding and final SHA-384
+  object-hash verification.
 - `dodag`: DODAG/RPL-style topology with ETX * airtime metric, Trickle timer
   with exponential suppression, local neighbor DIO broadcast, PoW-gated
   on-demand path requests and cached responses. `ensure_constrained_discovery`

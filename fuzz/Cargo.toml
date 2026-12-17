@@ -13,10 +13,18 @@ net-auth = { path = "../crates/net-auth" }
 net-blobs = { path = "../crates/net-blobs" }
 net-constrained = { path = "../crates/net-constrained" }
 net-crypto = { path = "../crates/net-crypto" }
+net-dtn = { path = "../crates/net-dtn" }
 net-overlay = { path = "../crates/net-overlay" }
 net-policy = { path = "../crates/net-policy" }
 net-transport-proto = { path = "../crates/net-transport-proto" }
 serde_json = "1.0.157"
+
+[[bin]]
+name = "decode_contact_plan"
+path = "fuzz_targets/decode_contact_plan.rs"
+test = false
+doc = false
+bench = false
 
 [[bin]]
 name = "decode_parcel_frame"

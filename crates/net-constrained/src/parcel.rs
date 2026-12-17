@@ -31,8 +31,6 @@ pub const MAX_FOUNTAIN_SYMBOL_LEN: usize = 256;
 pub const FOUNTAIN_SYMBOL_ID_LEN: usize = 4;
 /// Maximum source symbols supported by the deterministic fountain codec.
 pub const MAX_FOUNTAIN_SOURCE_SYMBOLS: usize = 256;
-/// Domain separator for fountain coefficient derivation.
-const FOUNTAIN_COEFF_DOMAIN: u64 = 0x5155_414e_5455_4d31;
 
 /// 16-byte parcel message identifier used for dedupe and custody.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -646,29 +644,91 @@ impl FountainSymbol {
     }
 }
 
-/// Deterministic coefficient mask for a non-systematic fountain symbol id.
-fn parity_coefficients(symbol_id: u32, source_symbols: usize) -> Vec<u8> {
-    let byte_len = source_symbols.div_ceil(8);
-    let mut coeffs = vec![0_u8; byte_len];
-    let mut state = FOUNTAIN_COEFF_DOMAIN ^ u64::from(symbol_id);
-    for source in 0..source_symbols {
-        state = state
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        if (state >> 63) & 1 == 1 {
-            let byte_index = source / 8;
-            let bit = 1_u8 << (source % 8);
-            coeffs[byte_index] |= bit;
-        }
+/// Deterministic Cauchy coefficients over GF(256) for a parity symbol.
+fn parity_coefficients(
+    source_count: usize,
+    parity_index: usize,
+) -> Result<Vec<u8>, ConstrainedError> {
+    if source_count == 0 || source_count > MAX_FOUNTAIN_SOURCE_SYMBOLS {
+        return Err(ConstrainedError::InvalidConfig(
+            "fountain source count out of bounds",
+        ));
     }
-    // Ensure every parity symbol includes at least one source.
-    if coeffs.iter().all(|byte| *byte == 0) {
-        coeffs[0] = 1;
+    let x = source_count
+        .checked_add(parity_index)
+        .ok_or(ConstrainedError::InvalidConfig(
+            "fountain parity index overflow",
+        ))?;
+    if x >= 256 {
+        return Err(ConstrainedError::InvalidConfig(
+            "fountain parity index exceeds GF(256) limit",
+        ));
     }
-    coeffs
+    let x_u8 = u8::try_from(x)
+        .map_err(|_| ConstrainedError::InvalidConfig("fountain parity x overflow"))?;
+    let mut coeffs = Vec::with_capacity(source_count);
+    for source in 0..source_count {
+        let y_u8 = u8::try_from(source)
+            .map_err(|_| ConstrainedError::InvalidConfig("fountain source index overflow"))?;
+        let denominator = x_u8 ^ y_u8;
+        coeffs.push(gf_inv(denominator)?);
+    }
+    Ok(coeffs)
 }
 
-/// Encodes objects into systematic + deterministic XOR-parity fountain symbols.
+/// GF(256) multiplication with AES polynomial 0x11b (Russian peasant).
+fn gf_mul(mut left: u8, mut right: u8) -> u8 {
+    let mut result = 0_u8;
+    for _ in 0..8 {
+        if right & 1 != 0 {
+            result ^= left;
+        }
+        let high = left & 0x80;
+        left = left.wrapping_shl(1);
+        if high != 0 {
+            left ^= 0x1b;
+        }
+        right = right.wrapping_shr(1);
+    }
+    result
+}
+
+/// GF(256) multiplicative inverse via exponentiation.
+fn gf_inv(value: u8) -> Result<u8, ConstrainedError> {
+    if value == 0 {
+        return Err(ConstrainedError::InvalidEncoding("zero GF(256) inverse"));
+    }
+    let mut result = 1_u8;
+    let mut base = value;
+    let mut exponent = 254_u8;
+    while exponent > 0 {
+        if exponent & 1 != 0 {
+            result = gf_mul(result, base);
+        }
+        base = gf_mul(base, base);
+        exponent >>= 1;
+    }
+    Ok(result)
+}
+
+/// Adds `factor * source` into `target` over GF(256).
+fn add_scaled(target: &mut [u8], source: &[u8], factor: u8) {
+    if factor == 0 {
+        return;
+    }
+    for (target_byte, source_byte) in target.iter_mut().zip(source.iter()) {
+        *target_byte ^= gf_mul(factor, *source_byte);
+    }
+}
+
+/// Scales a slice by a GF(256) factor in place.
+fn scale_slice(slice: &mut [u8], factor: u8) {
+    for value in slice.iter_mut() {
+        *value = gf_mul(*value, factor);
+    }
+}
+
+/// Encodes objects into systematic + Cauchy-parity fountain symbols.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FountainEncoder {
     /// Padded source blocks.
@@ -741,7 +801,8 @@ impl FountainEncoder {
     ///
     /// # Errors
     ///
-    /// Returns config errors for symbol id 0 or oversized output.
+    /// Returns config errors for symbol id 0, oversized output, or parity ids
+    /// exceeding the GF(256) Cauchy matrix bound.
     pub fn symbol(&self, symbol_id: u32) -> Result<FountainSymbol, ConstrainedError> {
         if symbol_id == 0 {
             return Err(ConstrainedError::InvalidConfig(
@@ -756,23 +817,20 @@ impl FountainEncoder {
                 payload.copy_from_slice(source);
             }
         } else {
-            let coeffs = parity_coefficients(symbol_id, self.sources.len());
+            let parity_index = id_usize
+                .saturating_sub(self.sources.len())
+                .saturating_sub(1);
+            let coeffs = parity_coefficients(self.sources.len(), parity_index)?;
             for (source_index, source) in self.sources.iter().enumerate() {
-                let byte_index = source_index / 8;
-                let bit = 1_u8 << (source_index % 8);
-                let selected = coeffs.get(byte_index).is_some_and(|byte| byte & bit != 0);
-                if selected {
-                    for (slot, value) in payload.iter_mut().zip(source.iter()) {
-                        *slot ^= *value;
-                    }
-                }
+                let coeff = coeffs.get(source_index).copied().unwrap_or(0);
+                add_scaled(&mut payload, source, coeff);
             }
         }
         Ok(FountainSymbol { symbol_id, payload })
     }
 }
 
-/// Incremental fountain decoder using GF(2) elimination and object-hash verify.
+/// Incremental fountain decoder using GF(256) Cauchy elimination and object-hash verify.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FountainDecoder {
     /// Expected SHA-384 object hash.
@@ -840,25 +898,28 @@ impl FountainDecoder {
         let id_usize = usize::try_from(symbol.symbol_id)
             .map_err(|_| ConstrainedError::InvalidEncoding("symbol id overflow"))?;
         let coeffs = if id_usize <= self.source_count {
-            let mut mask = vec![0_u8; self.source_count.div_ceil(8)];
+            let mut row = vec![0_u8; self.source_count];
             let index = id_usize.saturating_sub(1);
-            mask[index / 8] |= 1_u8 << (index % 8);
-            mask
+            if let Some(slot) = row.get_mut(index) {
+                *slot = 1;
+            }
+            row
         } else {
-            parity_coefficients(symbol.symbol_id, self.source_count)
+            let parity_index = id_usize.saturating_sub(self.source_count).saturating_sub(1);
+            parity_coefficients(self.source_count, parity_index)?
         };
         let _inserted = self.insert_equation(coeffs, symbol.payload.clone())?;
         self.try_solve()
     }
 
-    /// Inserts one GF(2) equation into the row-echelon matrix.
+    /// Inserts one GF(256) equation into the normalized row-echelon matrix.
     fn insert_equation(
         &mut self,
         mut coeffs: Vec<u8>,
         mut data: Vec<u8>,
     ) -> Result<bool, ConstrainedError> {
         loop {
-            let Some(pivot) = first_set_bit(&coeffs) else {
+            let Some(pivot) = coeffs.iter().position(|value| *value != 0) else {
                 if data.iter().all(|byte| *byte == 0) {
                     return Ok(false);
                 }
@@ -870,9 +931,14 @@ impl FountainDecoder {
                 ));
             }
             if let Some(existing) = self.rows.get_mut(pivot).and_then(Option::as_mut) {
-                xor_into(&mut coeffs, &existing.0);
-                xor_into(&mut data, &existing.1);
+                let factor = coeffs.get(pivot).copied().unwrap_or(0);
+                add_scaled(&mut coeffs, &existing.0, factor);
+                add_scaled(&mut data, &existing.1, factor);
             } else {
+                let pivot_value = coeffs.get(pivot).copied().unwrap_or(0);
+                let inverse = gf_inv(pivot_value)?;
+                scale_slice(&mut coeffs, inverse);
+                scale_slice(&mut data, inverse);
                 if let Some(slot) = self.rows.get_mut(pivot) {
                     *slot = Some((coeffs, data));
                 }
@@ -893,12 +959,11 @@ impl FountainDecoder {
             };
             let mut value = data.clone();
             for other in pivot.saturating_add(1)..self.source_count {
-                let byte_index = other / 8;
-                let bit = 1_u8 << (other % 8);
-                if coeffs.get(byte_index).is_some_and(|byte| byte & bit != 0)
+                let factor = coeffs.get(other).copied().unwrap_or(0);
+                if factor != 0
                     && let Some(other_value) = solved.get(other).and_then(Option::as_ref)
                 {
-                    xor_into(&mut value, other_value);
+                    add_scaled(&mut value, other_value, factor);
                 }
             }
             if let Some(slot) = solved.get_mut(pivot) {
@@ -922,28 +987,4 @@ impl FountainDecoder {
         }
         Ok(Some(object))
     }
-}
-
-/// XORs `rhs` into `lhs`, growing `lhs` if needed.
-fn xor_into(lhs: &mut Vec<u8>, rhs: &[u8]) {
-    if lhs.len() < rhs.len() {
-        lhs.resize(rhs.len(), 0);
-    }
-    for (left, right) in lhs.iter_mut().zip(rhs.iter()) {
-        *left ^= *right;
-    }
-}
-
-/// Returns the first set bit index in a little-endian bit mask.
-fn first_set_bit(bytes: &[u8]) -> Option<usize> {
-    for (byte_index, byte) in bytes.iter().enumerate() {
-        if *byte != 0 {
-            for bit in 0..8_usize {
-                if byte & (1_u8 << bit) != 0 {
-                    return Some(byte_index.saturating_mul(8).saturating_add(bit));
-                }
-            }
-        }
-    }
-    None
 }
