@@ -11,6 +11,7 @@ files:
   - "crates/net-constrained/**/*.rs"
   - "crates/net-parcel/**/*.rs"
   - "crates/net-dtn/**/*.rs"
+  - "crates/net-overlay/**/*.rs"
   - "crates/net-envelope/**/*.rs"
 rule:
   any:

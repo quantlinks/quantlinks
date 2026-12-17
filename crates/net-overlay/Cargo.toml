@@ -1,0 +1,18 @@
+[package]
+name = "net-overlay"
+version = "0.1.0"
+description = "Kademlia DHT records, unannounce, routing profile plumbing, Profile A orchestration, and Profile B spanning-tree mesh"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+net-auth = { path = "../net-auth", version = "0.1.0" }
+net-crypto = { path = "../net-crypto", version = "0.1.0" }
+net-envelope = { path = "../net-envelope", version = "0.1.0" }
+net-transport-proto = { path = "../net-transport-proto", version = "0.1.0" }
+
+[lints]
+workspace = true

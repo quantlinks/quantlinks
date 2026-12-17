@@ -1840,6 +1840,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "net-overlay"
+version = "0.1.0"
+dependencies = [
+ "net-auth",
+ "net-crypto",
+ "net-envelope",
+ "net-transport-proto",
+]
+
+[[package]]
 name = "net-policy"
 version = "0.1.0"
 dependencies = [
