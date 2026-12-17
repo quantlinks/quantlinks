@@ -265,9 +265,10 @@ fn symmetric_ratchet_and_e0_air_path_has_no_asymmetric_ops() {
     }
 
     let crypto = DefaultE0Crypto;
-    let session_key = [7_u8; 32];
-    let mut sender = Ratchet::new(&session_key, 3, &crypto).unwrap();
-    let mut receiver = Ratchet::new(&session_key, 3, &crypto).unwrap();
+    let session_material = net_crypto::hash::sha384(b"phase10-ratchet-test-key").unwrap();
+    let session_key = session_material.get(..32).unwrap();
+    let mut sender = Ratchet::new(session_key, 3, &crypto).unwrap();
+    let mut receiver = Ratchet::new(session_key, 3, &crypto).unwrap();
     let header = ParcelHeader::new(FrameType::Data, FLAG_CUSTODY, 15, 0, 1, 10).unwrap();
     let frame = sender.seal_frame(&crypto, header, b"hello-e0").unwrap();
     assert_eq!(frame.counter, 0);
@@ -276,8 +277,8 @@ fn symmetric_ratchet_and_e0_air_path_has_no_asymmetric_ops() {
     assert_eq!(receiver.open_frame(&crypto, &frame).unwrap(), b"hello-e0");
 
     // Tampered tag and header fail authentication on a fresh synchronized pair.
-    let mut tamper_sender = Ratchet::new(&session_key, 10, &crypto).unwrap();
-    let mut tamper_receiver = Ratchet::new(&session_key, 10, &crypto).unwrap();
+    let mut tamper_sender = Ratchet::new(session_key, 10, &crypto).unwrap();
+    let mut tamper_receiver = Ratchet::new(session_key, 10, &crypto).unwrap();
     let tamper_frame = tamper_sender
         .seal_frame(&crypto, header, b"tamper-target")
         .unwrap();
@@ -328,8 +329,8 @@ fn symmetric_ratchet_and_e0_air_path_has_no_asymmetric_ops() {
     assert_eq!(receiver.open_frame(&crypto, &frame4).unwrap(), b"fourth");
     // Retired first frame is out of order.
     assert!(receiver.open_frame(&crypto, &frame).is_err());
-    assert!(Ratchet::new(&[0_u8; 8], 3, &crypto).is_err());
-    assert!(Ratchet::new(&session_key, 0, &crypto).is_err());
+    assert!(Ratchet::new(&session_key[..8], 3, &crypto).is_err());
+    assert!(Ratchet::new(session_key, 0, &crypto).is_err());
 }
 
 #[test]

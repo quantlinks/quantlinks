@@ -253,12 +253,10 @@ impl Ratchet {
 
     /// Advances the chain key after one parcel for symmetric forward secrecy.
     fn advance_chain(&mut self, crypto: &impl E0SymmetricCrypto) -> Result<(), ConstrainedError> {
-        let next = crypto.hkdf(
-            RATCHET_DOMAIN,
-            &self.chain_key,
-            &self.counter.to_be_bytes(),
-            32,
-        )?;
+        let mut info = Vec::with_capacity(RATCHET_DOMAIN.len() + 2);
+        info.extend_from_slice(RATCHET_DOMAIN);
+        info.extend_from_slice(&self.counter.to_be_bytes());
+        let next = crypto.hkdf(&self.chain_key, &self.chain_key, &info, 32)?;
         self.chain_key = next;
         Ok(())
     }
