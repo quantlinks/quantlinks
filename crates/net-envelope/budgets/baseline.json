@@ -1,6 +1,7 @@
 [
   { "feature": "parcel_header", "envelope": "e0", "scope": "per_message", "bytes": 24 },
   { "feature": "parcel_schc_header", "envelope": "e0", "scope": "per_message", "bytes": 6 },
+  { "feature": "raptorq_symbol_id", "envelope": "e0", "scope": "per_message", "bytes": 4 },
   { "feature": "ratchet_counter", "envelope": "e0", "scope": "per_message", "bytes": 2 },
   { "feature": "aead_tag", "envelope": "e0", "scope": "per_message", "bytes": 16 },
   { "feature": "short_handle", "envelope": "e0", "scope": "per_message", "bytes": 8 },

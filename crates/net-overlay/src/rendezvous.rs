@@ -419,9 +419,23 @@ pub fn plan_rendezvous(
                 relay_fallback: false,
             })
         }
-        RoutingProfile::ConstrainedParcel => Err(OverlayError::PolicyRejected(
-            "constrained parcel routing is implemented in phase 10",
-        )),
+        RoutingProfile::ConstrainedParcel => {
+            if envelope > Envelope::E1 {
+                return Err(OverlayError::PolicyRejected(
+                    "Profile D constrained parcel routing applies to E0/E1",
+                ));
+            }
+            Ok(RendezvousPlan {
+                profile,
+                envelope,
+                dht_enabled: false,
+                dht_persistence: false,
+                targeted_dht: false,
+                lan_multicast: false,
+                lan_ibss: false,
+                relay_fallback: false,
+            })
+        }
         _ => Err(OverlayError::PolicyRejected(
             "unknown routing profile is not supported by net-overlay phase 8",
         )),

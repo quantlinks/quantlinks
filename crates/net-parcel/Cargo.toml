@@ -1,0 +1,19 @@
+[package]
+name = "net-parcel"
+version = "0.1.0"
+description = "Durable E0 custody queue storage, sequence vector persistence, sneakernet bundle storage, GC/quota accounting, and crash-safe writes"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+net-constrained = { path = "../net-constrained", version = "0.1.0" }
+redb = { version = "=5.0.1", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

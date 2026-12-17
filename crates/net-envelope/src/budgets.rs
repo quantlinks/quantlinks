@@ -89,6 +89,7 @@ pub fn baseline_costs() -> Vec<WireCost> {
     vec![
         WireCost::new("parcel_header", Envelope::E0, CostScope::PerMessage, 24),
         WireCost::new("parcel_schc_header", Envelope::E0, CostScope::PerMessage, 6),
+        WireCost::new("raptorq_symbol_id", Envelope::E0, CostScope::PerMessage, 4),
         WireCost::new("ratchet_counter", Envelope::E0, CostScope::PerMessage, 2),
         WireCost::new("aead_tag", Envelope::E0, CostScope::PerMessage, 16),
         WireCost::new("short_handle", Envelope::E0, CostScope::PerMessage, 8),

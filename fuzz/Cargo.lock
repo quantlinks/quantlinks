@@ -471,6 +471,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "net-constrained"
+version = "0.1.0"
+dependencies = [
+ "net-crypto",
+ "net-envelope",
+ "zeroize",
+]
+
+[[package]]
 name = "net-crypto"
 version = "0.1.0"
 dependencies = [
@@ -486,6 +495,7 @@ dependencies = [
  "libfuzzer-sys",
  "net-auth",
  "net-blobs",
+ "net-constrained",
  "net-crypto",
  "net-overlay",
  "net-policy",
