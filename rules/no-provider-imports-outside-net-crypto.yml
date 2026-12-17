@@ -1,0 +1,18 @@
+id: no-provider-imports-outside-net-crypto
+language: Rust
+severity: error
+message: Crypto provider crates may only be referenced from net-crypto.
+note: >-
+  Route all cryptographic primitives through net-crypto's suite registry so
+  provider choice, suite pinning, and key lifecycle stay in one crate.
+files:
+  - "**/*.rs"
+ignores:
+  - "crates/net-crypto/**"
+rule:
+  any:
+    - pattern: use $PROVIDER::$$$REST;
+    - pattern: $PROVIDER::$$$REST
+constraints:
+  PROVIDER:
+    regex: ^(aws_lc_rs|libcrux_[a-z0-9_]+|ml_dsa|ml_kem|hbs_lms|xmss)$

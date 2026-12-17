@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|shell]
+
+Runs the quantlinks lint and security gates locally.
+  all       Run every available gate (default).
+  rust      Format, clippy, rustdoc, and tests across the workspace.
+  ast-grep  Validate and run structural Rust policy rules.
+  semgrep   Run supply-chain, workflow, and secret-logging rules.
+  deny      Check advisories, licenses, bans, and sources.
+  typos     Spell-check code and documentation.
+  secrets   Scan git history and the working tree for secret material.
+  shell     ShellCheck the lint scripts.
+EOF
+}
+
+require() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    printf 'error: %s is required for this gate but was not found on PATH\n' "$1" >&2
+    exit 1
+  fi
+}
+
+has_members() {
+  local count
+  count="$(cargo metadata --no-deps --format-version 1 |
+    python3 -c 'import json, sys; print(len(json.load(sys.stdin)["packages"]))')"
+  [[ "$count" -gt 0 ]]
+}
+
+check_workspace_lints() {
+  cargo metadata --no-deps --format-version 1 |
+    python3 -c '
+import json
+import pathlib
+import sys
+import tomllib
+
+metadata = json.load(sys.stdin)
+missing = []
+for package in metadata["packages"]:
+    manifest = pathlib.Path(package["manifest_path"])
+    data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    if data.get("lints", {}).get("workspace") is not True:
+        missing.append(str(manifest))
+if missing:
+    print("error: crates must inherit workspace lints via [lints] workspace = true:", file=sys.stderr)
+    for item in missing:
+        print(f"  - {item}", file=sys.stderr)
+    sys.exit(1)
+'
+}
+
+run_rust() {
+  require cargo
+  require python3
+  cargo metadata --no-deps --format-version 1 >/dev/null
+  if ! has_members; then
+    echo "rust: workspace has no member crates yet; manifest validated, skipping build lints"
+    return 0
+  fi
+  check_workspace_lints
+  cargo fmt --all -- --check
+  cargo clippy --workspace --all-targets --all-features -- -D warnings
+  RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+  cargo test --workspace --all-targets --all-features
+}
+
+run_ast_grep() {
+  require ast-grep
+  ast-grep test
+  ast-grep scan --error
+}
+
+run_semgrep() {
+  require semgrep
+  semgrep scan --config semgrep/rules.yml --error --metrics=off --quiet
+}
+
+run_deny() {
+  require cargo
+  if ! has_members; then
+    echo "deny: workspace has no member crates yet; skipping dependency checks"
+    return 0
+  fi
+  require cargo-deny
+  cargo deny check advisories bans licenses sources
+}
+
+run_typos() {
+  require typos
+  typos --config typos.toml .
+}
+
+run_secrets() {
+  require gitleaks
+  gitleaks detect --source . --config .gitleaks.toml --redact --no-banner
+}
+
+run_shell() {
+  require shellcheck
+  shellcheck scripts/*.sh
+}
+
+mode="${1:-all}"
+case "$mode" in
+  all)
+    run_rust
+    run_ast_grep
+    run_semgrep
+    run_deny
+    run_typos
+    run_secrets
+    run_shell
+    ;;
+  rust) run_rust ;;
+  ast-grep) run_ast_grep ;;
+  semgrep) run_semgrep ;;
+  deny) run_deny ;;
+  typos) run_typos ;;
+  secrets) run_secrets ;;
+  shell) run_shell ;;
+  -h | --help) usage ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

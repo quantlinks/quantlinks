@@ -1,0 +1,15 @@
+id: no-ambient-io-in-sans-io-crates
+valid:
+  - |
+    pub fn advance(state: &mut State, now_millis: u64) {
+        state.deadline = now_millis.saturating_add(1000);
+    }
+invalid:
+  - |
+    use std::time::Instant;
+  - |
+    let now = std::time::SystemTime::now();
+  - |
+    let path = std::env::var("HOME")?;
+  - |
+    let listener = std::net::TcpListener::bind(addr)?;

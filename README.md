@@ -1,5 +1,9 @@
 # quantlinks
 
+<p align="center">
+  <img src="images/logo.jpg" alt="quantlinks logo" width="360">
+</p>
+
 A cross-platform, post-quantum peer-to-peer network and service stack in Rust.
 
 quantlinks unifies encrypted chat, direct file transfer, decentralized web hosting
@@ -75,8 +79,27 @@ source of truth for protocol, cryptographic, and operational decisions.
 
 ## Building
 
-The Rust workspace is not yet initialized. Build instructions will be added
-with the first crates.
+The Rust workspace is not yet populated with crates. Build instructions will
+be added with the first crates.
+
+## Development checks
+
+All lint and security gates run locally through one script:
+
+```sh
+./scripts/lint.sh          # everything
+./scripts/lint.sh rust     # fmt, clippy, rustdoc, tests
+./scripts/lint.sh ast-grep # structural Rust policy rules
+./scripts/lint.sh semgrep  # supply-chain, workflow, secret-logging rules
+./scripts/lint.sh deny     # advisories, licenses, bans, sources
+./scripts/lint.sh typos    # spell-check
+./scripts/lint.sh secrets  # gitleaks
+./scripts/lint.sh shell    # shellcheck
+```
+
+Toolchain: pinned in `rust-toolchain.toml`; lint strictness lives in
+`Cargo.toml` (`[workspace.lints]`) and `clippy.toml`. Every crate must inherit
+them with `[lints] workspace = true`.
 
 ## License
 

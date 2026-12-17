@@ -1,0 +1,98 @@
+rules:
+  - id: cargo-forbidden-crypto-dependencies
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      Forbidden dependency under the CNSA 2.0 suite policy. Only aws-lc-rs,
+      rustls, and the approved net-crypto providers (libcrux, ml-dsa, ml-kem,
+      hbs-lms, xmss) may provide cryptographic primitives.
+    paths:
+      include:
+        - "Cargo.toml"
+        - "**/Cargo.toml"
+    pattern-regex: |-
+      (?m)^\s*(ring|openssl|openssl-sys|native-tls|security-framework|schannel|x25519-dalek|curve25519-dalek|ed25519-dalek|ed25519|chacha20poly1305|chacha20|blake3|pqcrypto-kyber|pqcrypto-dilithium|kyber|dilithium|oqs|liboqs|rustls-native-certs)\s*=
+
+  - id: cargo-git-dependencies
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      Git dependencies bypass crates.io review and lockfile integrity. Vendor
+      or pin a reviewed published release instead.
+    paths:
+      include:
+        - "Cargo.toml"
+        - "**/Cargo.toml"
+    pattern-regex: |-
+      (?m)^\s*[A-Za-z0-9_-]+\s*=\s*\{[^}\n]*\bgit\s*=
+
+  - id: cargo-wildcard-dependencies
+    languages: [generic]
+    severity: ERROR
+    message: Wildcard dependency versions are forbidden; pin a concrete version.
+    paths:
+      include:
+        - "Cargo.toml"
+        - "**/Cargo.toml"
+    pattern-regex: |-
+      (?m)^\s*[A-Za-z0-9_-]+\s*=\s*"\*"\s*$
+
+  - id: actions-unpinned
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      GitHub Actions must be pinned to a full 40-character commit SHA, not a
+      tag or branch.
+    paths:
+      include:
+        - ".github/workflows/*.yml"
+        - ".github/workflows/*.yaml"
+    pattern-regex: |-
+      uses:\s*(?!\./)[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@(?![0-9a-f]{40}\b)
+
+  - id: workflow-write-all
+    languages: [generic]
+    severity: ERROR
+    message: Never grant write-all permissions in a workflow.
+    paths:
+      include:
+        - ".github/workflows/*.yml"
+        - ".github/workflows/*.yaml"
+    pattern-regex: |-
+      permissions:\s*write-all
+
+  - id: workflow-pull-request-target
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      pull_request_target runs with repository secrets and a write token
+      against untrusted pull request code.
+    paths:
+      include:
+        - ".github/workflows/*.yml"
+        - ".github/workflows/*.yaml"
+    pattern-regex: |-
+      (?m)^\s*(?:on:\s*|-\s*)?pull_request_target\b
+
+  - id: no-private-key-material
+    languages: [generic]
+    severity: ERROR
+    message: Private key material must never be committed to the repository.
+    paths:
+      exclude:
+        - ".gitleaks.toml"
+        - "semgrep/rules.yml"
+    pattern-regex: |-
+      -----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----
+
+  - id: no-secret-logging
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      Logging a secret-bearing field leaks key material. Log handles or
+      fingerprints instead.
+    paths:
+      include:
+        - "**/*.rs"
+    pattern-regex: |-
+      (?i)(?:tracing::)?(?:trace|debug|info|warn|error)!\([^\n]*\b(?:secret|password|passphrase|private_key|seed|token)\s*[:=]

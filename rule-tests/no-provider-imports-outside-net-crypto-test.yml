@@ -1,0 +1,14 @@
+id: no-provider-imports-outside-net-crypto
+valid:
+  - |
+    use crate::suite::Suite;
+    use net_crypto::Aead;
+  - |
+    let cipher = net_crypto::aead::open(&key, &nonce, &data)?;
+invalid:
+  - |
+    use aws_lc_rs::aead;
+  - |
+    let rng = aws_lc_rs::rand::SystemRandom::new();
+  - |
+    use ml_dsa::SigningKey;

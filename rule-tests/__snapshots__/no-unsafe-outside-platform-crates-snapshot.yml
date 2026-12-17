@@ -1,0 +1,23 @@
+id: no-unsafe-outside-platform-crates
+snapshots:
+  "pub fn read_ptr(ptr: *const u8) -> u8 {\n    unsafe { *ptr }\n}\n":
+    labels:
+    - source: unsafe { *ptr }
+      style: primary
+      start: 44
+      end: 59
+  "pub unsafe fn unchecked(x: u8) -> u8 {\n    x\n}\n":
+    labels:
+    - source: |-
+        pub unsafe fn unchecked(x: u8) -> u8 {
+            x
+        }
+      style: primary
+      start: 0
+      end: 46
+  "unsafe impl Send for Handle {}\n":
+    labels:
+    - source: unsafe impl Send for Handle {}
+      style: primary
+      start: 0
+      end: 30

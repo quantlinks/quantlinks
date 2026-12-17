@@ -1,0 +1,14 @@
+id: no-error-swallowing
+snapshots:
+  "let _ = fs::remove_file(path);\n":
+    labels:
+    - source: let _ = fs::remove_file(path);
+      style: primary
+      start: 0
+      end: 30
+  "let _ = verify(sig, msg);\n":
+    labels:
+    - source: let _ = verify(sig, msg);
+      style: primary
+      start: 0
+      end: 25

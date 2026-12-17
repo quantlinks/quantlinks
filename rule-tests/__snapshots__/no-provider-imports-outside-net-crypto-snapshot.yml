@@ -1,0 +1,20 @@
+id: no-provider-imports-outside-net-crypto
+snapshots:
+  "let rng = aws_lc_rs::rand::SystemRandom::new();\n":
+    labels:
+    - source: aws_lc_rs::rand
+      style: primary
+      start: 10
+      end: 25
+  "use aws_lc_rs::aead;\n":
+    labels:
+    - source: use aws_lc_rs::aead;
+      style: primary
+      start: 0
+      end: 20
+  "use ml_dsa::SigningKey;\n":
+    labels:
+    - source: use ml_dsa::SigningKey;
+      style: primary
+      start: 0
+      end: 23

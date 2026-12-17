@@ -1,0 +1,20 @@
+id: no-unsafe-outside-platform-crates
+language: Rust
+severity: error
+message: Unsafe code is only permitted in approved platform I/O crates.
+note: >-
+  Allowed crates are net-transport-io, net-vpn, and net-air-iface. Every unsafe
+  block must carry a SAFETY comment and be justified in review.
+files:
+  - "**/*.rs"
+ignores:
+  - "crates/net-transport-io/**"
+  - "crates/net-vpn/**"
+  - "crates/net-air-iface/**"
+rule:
+  any:
+    - pattern: unsafe { $$$BODY }
+    - kind: function_item
+      regex: '^\s*(?:pub(?:\([^)]*\))?\s+)?unsafe\s+fn\b'
+    - pattern: unsafe impl $TRAIT for $TYPE { $$$BODY }
+    - pattern: unsafe trait $NAME { $$$BODY }

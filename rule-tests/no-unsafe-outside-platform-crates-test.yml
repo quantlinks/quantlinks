@@ -1,0 +1,17 @@
+id: no-unsafe-outside-platform-crates
+valid:
+  - |
+    pub fn parse(input: &[u8]) -> Option<u16> {
+        input.first().copied().map(u16::from)
+    }
+invalid:
+  - |
+    pub fn read_ptr(ptr: *const u8) -> u8 {
+        unsafe { *ptr }
+    }
+  - |
+    pub unsafe fn unchecked(x: u8) -> u8 {
+        x
+    }
+  - |
+    unsafe impl Send for Handle {}

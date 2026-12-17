@@ -1,0 +1,26 @@
+id: no-ambient-io-in-sans-io-crates
+snapshots:
+  "let listener = std::net::TcpListener::bind(addr)?;\n":
+    labels:
+    - source: std::net::TcpListener
+      style: primary
+      start: 15
+      end: 36
+  "let now = std::time::SystemTime::now();\n":
+    labels:
+    - source: std::time::SystemTime
+      style: primary
+      start: 10
+      end: 31
+  "let path = std::env::var(\"HOME\")?;\n":
+    labels:
+    - source: std::env::var
+      style: primary
+      start: 11
+      end: 24
+  "use std::time::Instant;\n":
+    labels:
+    - source: use std::time::Instant;
+      style: primary
+      start: 0
+      end: 23

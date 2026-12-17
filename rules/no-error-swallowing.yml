@@ -1,0 +1,14 @@
+id: no-error-swallowing
+language: Rust
+severity: error
+message: Do not discard a value with `let _ = ...`; handle or propagate the error explicitly.
+note: >-
+  If a value is intentionally dropped, bind it and document why, or use an
+  explicit drop with a reason attribute on the lint exception.
+files:
+  - "**/*.rs"
+ignores:
+  - "**/tests/**"
+  - "**/benches/**"
+rule:
+  pattern: let _ = $EXPR;

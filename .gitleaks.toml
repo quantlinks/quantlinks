@@ -1,0 +1,14 @@
+title = "quantlinks gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documentation, rule definitions, and binary assets that intentionally contain example patterns"
+paths = [
+  '''^semgrep/rules\.yml$''',
+  '''^\.gitleaks\.toml$''',
+  '''^rule-tests/''',
+  '''^target/''',
+  '''^images/''',
+]

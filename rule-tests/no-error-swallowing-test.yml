@@ -1,0 +1,10 @@
+id: no-error-swallowing
+valid:
+  - |
+    let result = verify(sig, msg)?;
+    let _guard = lock.lock()?;
+invalid:
+  - |
+    let _ = verify(sig, msg);
+  - |
+    let _ = fs::remove_file(path);

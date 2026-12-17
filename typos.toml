@@ -1,0 +1,8 @@
+[files]
+extend-exclude = [
+  "images/**",
+  "target/**",
+]
+
+[default.extend-words]
+noq = "noq"
