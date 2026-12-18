@@ -2662,6 +2662,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "net-local-ipc"
+version = "0.1.0"
+dependencies = [
+ "interprocess",
+ "nix",
+ "serde",
+ "serde_json",
+ "widestring",
+]
+
+[[package]]
 name = "net-media"
 version = "0.1.0"
 dependencies = [
@@ -2825,22 +2836,20 @@ dependencies = [
 name = "node-daemon"
 version = "0.1.0"
 dependencies = [
- "interprocess",
  "net-air",
  "net-api",
  "net-auth",
  "net-config",
  "net-crypto",
  "net-keystore",
+ "net-local-ipc",
  "net-policy",
  "net-supervisor",
- "nix",
  "serde",
  "serde_json",
  "tokio",
  "tokio-stream",
  "tonic",
- "widestring",
 ]
 
 [[package]]

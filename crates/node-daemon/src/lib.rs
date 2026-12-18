@@ -47,6 +47,7 @@ pub use local::{
     LocalResponse, LocalServer, MAX_LOCAL_LINE_BYTES,
 };
 pub use local_auth::{PeerCredentials, PeerValidator, SESSION_TOKEN_BYTES, SessionToken};
+pub use net_local_ipc::LocalIpcError;
 pub use obs::{MemoryObservability, NoopObservability, ObservabilityEvent, ObservabilityHook};
 pub use policy::{PolicyEnforcer, PolicyEvaluation};
 pub use role::{IdentityRequirement, NodeRole, RoleProfile, Surface};

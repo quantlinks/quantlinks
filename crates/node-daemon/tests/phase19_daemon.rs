@@ -44,10 +44,10 @@ use net_policy::{FeaturePolicy, PolicyBundle, SignedPolicyBundle, SpectrumPolicy
 use net_supervisor::EmergencyStep;
 use node_daemon::{
     Daemon, DaemonConfig, DaemonError, Doctor, FileJournal, IdentityCustody, InstanceLock,
-    JournalStore, LocalCall, LocalClient, LocalEndpoint, LocalRequest, MemoryJournal,
-    MockHostNetwork, NodeRole, ObservabilityEvent, ObservabilityHook, PeerCredentials,
-    PeerValidator, RoleProfile, SessionToken, Surface, TimeConfidenceEstimator, TimeConfig,
-    TimeSample, TimeSourceKind, WebPolicy, WebRequest,
+    JournalStore, LocalCall, LocalClient, LocalEndpoint, LocalIpcError, LocalRequest,
+    MemoryJournal, MockHostNetwork, NodeRole, ObservabilityEvent, ObservabilityHook,
+    PeerCredentials, PeerValidator, RoleProfile, SessionToken, Surface, TimeConfidenceEstimator,
+    TimeConfig, TimeSample, TimeSourceKind, WebPolicy, WebRequest,
 };
 
 /// Static test directory sequence to avoid collisions between tests.
@@ -78,8 +78,14 @@ fn test_endpoint(dir: &Path, tag: &str) -> LocalEndpoint {
     }
     #[cfg(not(unix))]
     {
-        let _dir = dir;
-        LocalEndpoint::new(format!("quantlinks-p19-{}-{tag}", std::process::id()))
+        let dir_hint = dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("default");
+        LocalEndpoint::new(format!(
+            "quantlinks-p19-{}-{dir_hint}-{tag}",
+            std::process::id()
+        ))
     }
 }
 
@@ -147,27 +153,27 @@ fn local_auth_rejects_unauthorized_peers_and_validates_launch_token_and_ipc() {
         validator
             .validate(&PeerCredentials::new(None, None))
             .unwrap_err(),
-        DaemonError::UnauthenticatedPeer
+        LocalIpcError::UnauthenticatedPeer
     );
     assert!(matches!(
         validator.validate(&PeerCredentials::new(Some(1001), Some(42))),
-        Err(DaemonError::UnauthorizedPeer(_))
+        Err(LocalIpcError::UnauthorizedPeer(_))
     ));
     assert!(matches!(
         validator.validate(&PeerCredentials::new(Some(1000), Some(43))),
-        Err(DaemonError::UnauthorizedPeer(_))
+        Err(LocalIpcError::UnauthorizedPeer(_))
     ));
     assert_eq!(
         validator
             .validate(&PeerCredentials::new(None, Some(42)))
             .unwrap_err(),
-        DaemonError::UnauthenticatedPeer
+        LocalIpcError::UnauthenticatedPeer
     );
     assert_eq!(
         PeerValidator::new(None, None, false, false)
             .validate(&PeerCredentials::new(Some(7), Some(9)))
             .unwrap_err(),
-        DaemonError::UnauthenticatedPeer
+        LocalIpcError::UnauthenticatedPeer
     );
 
     let token = SessionToken::generate().unwrap();

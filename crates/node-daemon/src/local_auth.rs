@@ -1,10 +1,12 @@
-//! Local authority binding: peer credential validation and per-launch bearer
-//! session tokens.
+//! Per-launch local session bearer tokens and re-exported OS peer credential
+//! validation primitives.
 
 use alloc::string::String;
 use core::fmt;
 
 use crate::error::DaemonError;
+
+pub use net_local_ipc::{PeerCredentials, PeerValidator};
 
 /// Number of random bytes in a launch session token.
 pub const SESSION_TOKEN_BYTES: usize = 32;
@@ -103,149 +105,4 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
         diff |= lhs ^ rhs;
     }
     diff == 0
-}
-
-/// Peer credentials returned by the OS local socket or named pipe layer.
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PeerCredentials {
-    /// Effective Unix UID when available.
-    pub uid: Option<u32>,
-    /// Peer process ID when available (`SO_PEERCRED`,
-    /// `LOCAL_PEERCRED`, or `GetNamedPipeClientProcessId`).
-    pub pid: Option<u32>,
-}
-
-impl PeerCredentials {
-    /// Creates peer credentials from OS-provided values.
-    #[must_use]
-    pub const fn new(uid: Option<u32>, pid: Option<u32>) -> Self {
-        Self { uid, pid }
-    }
-}
-
-/// Validates connecting peer credentials against the local authority binding.
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PeerValidator {
-    /// Expected Unix effective UID, when matching by UID.
-    expected_uid: Option<u32>,
-    /// Expected peer process ID, when pinned to one process.
-    expected_pid: Option<u32>,
-    /// Require an OS-provided UID.
-    require_uid: bool,
-    /// Require an OS-provided peer PID.
-    require_pid: bool,
-}
-
-impl PeerValidator {
-    /// Creates a validator with explicit expected values.
-    #[must_use]
-    #[allow(
-        clippy::similar_names,
-        reason = "uid/pid fields mirror OS credential terminology"
-    )]
-    pub const fn new(
-        expected_uid: Option<u32>,
-        expected_pid: Option<u32>,
-        require_uid: bool,
-        require_pid: bool,
-    ) -> Self {
-        Self {
-            expected_uid,
-            expected_pid,
-            require_uid,
-            require_pid,
-        }
-    }
-
-    /// Creates a validator bound to the current user.
-    ///
-    /// On Unix this pins the effective UID. On Windows this requires the
-    /// named-pipe client PID obtained via `GetNamedPipeClientProcessId`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DaemonError::Identity`] if the current user cannot be read.
-    pub fn current_user() -> Result<Self, DaemonError> {
-        #[cfg(unix)]
-        {
-            let uid = nix::unistd::geteuid().as_raw();
-            Ok(Self {
-                expected_uid: Some(uid),
-                expected_pid: None,
-                require_uid: true,
-                require_pid: false,
-            })
-        }
-        #[cfg(windows)]
-        {
-            Ok(Self {
-                expected_uid: None,
-                expected_pid: None,
-                require_uid: false,
-                require_pid: true,
-            })
-        }
-        #[cfg(not(any(unix, windows)))]
-        {
-            Err(DaemonError::Identity(String::from(
-                "local peer credentials unsupported on this platform",
-            )))
-        }
-    }
-
-    /// Returns the expected UID.
-    #[must_use]
-    pub const fn expected_uid(&self) -> Option<u32> {
-        self.expected_uid
-    }
-
-    /// Returns the expected PID.
-    #[must_use]
-    pub const fn expected_pid(&self) -> Option<u32> {
-        self.expected_pid
-    }
-
-    /// Validates peer credentials, rejecting missing or mismatched peers.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DaemonError::UnauthenticatedPeer`] when required credentials
-    /// are absent and [`DaemonError::UnauthorizedPeer`] when they mismatch.
-    pub fn validate(&self, credentials: &PeerCredentials) -> Result<(), DaemonError> {
-        if credentials.uid.is_none() && credentials.pid.is_none() {
-            return Err(DaemonError::UnauthenticatedPeer);
-        }
-        if self.require_uid && credentials.uid.is_none() {
-            return Err(DaemonError::UnauthenticatedPeer);
-        }
-        if self.require_pid && credentials.pid.is_none() {
-            return Err(DaemonError::UnauthenticatedPeer);
-        }
-        if let Some(expected_uid) = self.expected_uid
-            && credentials.uid != Some(expected_uid)
-        {
-            return Err(DaemonError::UnauthorizedPeer(alloc::format!(
-                "expected uid {expected_uid}, got {:?}",
-                credentials.uid
-            )));
-        }
-        if let Some(expected_pid) = self.expected_pid
-            && credentials.pid != Some(expected_pid)
-        {
-            return Err(DaemonError::UnauthorizedPeer(alloc::format!(
-                "expected pid {expected_pid}, got {:?}",
-                credentials.pid
-            )));
-        }
-        if self.expected_uid.is_none()
-            && self.expected_pid.is_none()
-            && !self.require_uid
-            && !self.require_pid
-        {
-            return Err(DaemonError::UnauthenticatedPeer);
-        }
-        Ok(())
-    }
 }

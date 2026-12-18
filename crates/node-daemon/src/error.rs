@@ -114,6 +114,19 @@ impl From<DaemonError> for ApiError {
     }
 }
 
+impl From<net_local_ipc::LocalIpcError> for DaemonError {
+    fn from(error: net_local_ipc::LocalIpcError) -> Self {
+        match error {
+            net_local_ipc::LocalIpcError::Io(reason) => Self::LocalIpc(reason),
+            net_local_ipc::LocalIpcError::UnauthenticatedPeer => Self::UnauthenticatedPeer,
+            net_local_ipc::LocalIpcError::UnauthorizedPeer(reason) => {
+                Self::UnauthorizedPeer(reason)
+            }
+            _ => Self::LocalIpc(String::from("unknown local IPC error")),
+        }
+    }
+}
+
 impl From<net_auth::AuthError> for DaemonError {
     fn from(error: net_auth::AuthError) -> Self {
         Self::Auth(error.to_string())

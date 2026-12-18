@@ -79,6 +79,20 @@ if missing:
 '
 }
 
+run_platform_lints() {
+  require cargo
+  local sysroot target
+  sysroot="$(rustc --print sysroot)"
+  for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
+    if [[ -d "$sysroot/lib/rustlib/$target/lib" ]]; then
+      echo "platform-lints: clippy net-local-ipc for $target"
+      cargo clippy -p net-local-ipc --all-targets --target "$target" -- -D warnings
+    else
+      echo "platform-lints: skipping $target (target std not installed locally)" >&2
+    fi
+  done
+}
+
 run_rust() {
   require cargo
   require python3
@@ -91,6 +105,7 @@ run_rust() {
   check_test_mutations
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets --all-features -- -D warnings
+  run_platform_lints
   RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
   cargo test --workspace --all-targets --all-features
   cargo run --quiet -p net-envelope --bin check-wire-budgets

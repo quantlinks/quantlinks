@@ -1,93 +1,22 @@
-//! User-scoped local socket / Windows Named Pipe transport with OS peer
-//! validation, per-launch bearer token, and JSON binding to `net-api`.
+//! JSON binding between the platform local IPC primitives and `net-api` via
+//! the daemon's per-launch bearer token and admin session authority.
 
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
-use std::io::{Read, Write};
 
-use interprocess::local_socket::{ListenerOptions, Name, Stream, prelude::*};
 use net_api::{
-    ApplyConfigRequest, EmergencyStopRequest, GetNodeStatusRequest, GetOperationRequest,
-    ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest, NodeApi, OperationHandle,
+    ApiStateSource, ApplyConfigRequest, EmergencyStopRequest, GetNodeStatusRequest,
+    GetOperationRequest, ListWorkloadsRequest, LogTailRequest, NodeApi, OperationHandle,
     PlanConfigRequest, WorkloadActionRequest, to_json,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::error::DaemonError;
-use crate::local_auth::{PeerCredentials, PeerValidator, SessionToken};
-use net_api::ApiStateSource;
+use crate::local_auth::SessionToken;
 
-/// Maximum accepted local IPC request/response line bytes.
-pub const MAX_LOCAL_LINE_BYTES: usize = 1_048_576;
-
-/// Local socket endpoint name (filesystem path on Unix, pipe name on Windows).
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct LocalEndpoint {
-    /// Socket path or namespace name.
-    name: String,
-}
-
-impl LocalEndpoint {
-    /// Creates an endpoint from a path or namespace name.
-    #[must_use]
-    pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into() }
-    }
-
-    /// Returns the endpoint name.
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// Returns the interprocess socket name on this platform.
-    fn socket_name(&self) -> Result<Name<'_>, DaemonError> {
-        #[cfg(unix)]
-        {
-            use interprocess::local_socket::{GenericFilePath, ToFsName};
-            self.name
-                .as_str()
-                .to_fs_name::<GenericFilePath>()
-                .map_err(|error| DaemonError::LocalIpc(error.to_string()))
-        }
-        #[cfg(windows)]
-        {
-            use interprocess::local_socket::{GenericNamespaced, ToNsName};
-            self.name
-                .as_str()
-                .to_ns_name::<GenericNamespaced>()
-                .map_err(|error| DaemonError::LocalIpc(error.to_string()))
-        }
-        #[cfg(not(any(unix, windows)))]
-        {
-            Err(DaemonError::LocalIpc(String::from(
-                "local sockets unsupported on this platform",
-            )))
-        }
-    }
-
-    /// Builds the default endpoint under a state directory.
-    #[must_use]
-    pub fn for_state_dir(state_dir: &std::path::Path, role: &str) -> Self {
-        #[cfg(unix)]
-        {
-            Self::new(
-                state_dir
-                    .join(alloc::format!("netd-{role}.sock"))
-                    .display()
-                    .to_string(),
-            )
-        }
-        #[cfg(not(unix))]
-        {
-            let _state = state_dir;
-            Self::new(alloc::format!("quantlinks-netd-{role}"))
-        }
-    }
-}
+pub use net_local_ipc::{LocalConnection, LocalEndpoint, LocalListener, MAX_LOCAL_LINE_BYTES};
 
 /// Local IPC request envelope.
 #[non_exhaustive]
@@ -217,184 +146,12 @@ impl LocalResponse {
     }
 }
 
-/// User-scoped local listener using Unix domain sockets or Named Pipes.
-pub struct LocalListener {
-    /// Underlying interprocess listener.
-    inner: interprocess::local_socket::Listener,
-    /// Endpoint bound by this listener.
-    endpoint: LocalEndpoint,
-}
-
-impl fmt::Debug for LocalListener {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("LocalListener")
-            .field("endpoint", &self.endpoint)
-            .finish_non_exhaustive()
-    }
-}
-
-impl LocalListener {
-    /// Binds a user-scoped local listener.
-    ///
-    /// Unix listeners use mode 0600 (Socket path is cleaned up on drop);
-    /// Windows Named Pipe listeners use an SDDL descriptor granting access
-    /// only to SYSTEM and the pipe owner.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DaemonError::LocalIpc`] for bind/permission failures.
-    pub fn bind(endpoint: LocalEndpoint) -> Result<Self, DaemonError> {
-        let name = endpoint.socket_name()?;
-        let options = ListenerOptions::new().name(name);
-        #[cfg(target_os = "linux")]
-        let options = {
-            use interprocess::os::unix::local_socket::ListenerOptionsExt;
-            options.mode(0o600)
-        };
-        #[cfg(windows)]
-        let options = {
-            use interprocess::os::windows::local_socket::ListenerOptionsExt;
-            use interprocess::os::windows::security_descriptor::SecurityDescriptor;
-            use widestring::U16CString;
-            let wide = U16CString::from_str(WINDOWS_USER_SDDL)
-                .map_err(|error| DaemonError::LocalIpc(error.to_string()))?;
-            let descriptor = SecurityDescriptor::deserialize(wide.as_ucstr())
-                .map_err(|error| DaemonError::LocalIpc(error.to_string()))?;
-            options.security_descriptor(descriptor)
-        };
-        let inner = options
-            .create_sync()
-            .map_err(|error| DaemonError::LocalIpc(error.to_string()))?;
-        #[cfg(all(unix, not(target_os = "linux")))]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            if let Ok(metadata) = std::fs::metadata(endpoint.name()) {
-                let mut permissions = metadata.permissions();
-                permissions.set_mode(0o600);
-                if let Err(error) = std::fs::set_permissions(endpoint.name(), permissions) {
-                    return Err(DaemonError::LocalIpc(error.to_string()));
-                }
-            }
-        }
-        Ok(Self { inner, endpoint })
-    }
-
-    /// Returns the bound endpoint.
-    #[must_use]
-    pub const fn endpoint(&self) -> &LocalEndpoint {
-        &self.endpoint
-    }
-
-    /// Accepts one local connection.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DaemonError::LocalIpc`] on accept failure.
-    pub fn accept(&self) -> Result<LocalConnection, DaemonError> {
-        let stream = self
-            .inner
-            .accept()
-            .map_err(|error| DaemonError::LocalIpc(error.to_string()))?;
-        Ok(LocalConnection { stream })
-    }
-}
-
-/// SDDL descriptor scoping a named pipe to SYSTEM and the object owner.
-#[cfg(windows)]
-pub const WINDOWS_USER_SDDL: &str = "D:P(A;;GA;;;SY)(A;;GA;;;OW)";
-
-/// Accepted local IPC connection.
-pub struct LocalConnection {
-    /// Underlying interprocess stream.
-    stream: Stream,
-}
-
-impl fmt::Debug for LocalConnection {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("LocalConnection")
-    }
-}
-
-impl LocalConnection {
-    /// Reads OS peer credentials for this connection.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DaemonError::LocalIpc`] if the OS credential query fails.
-    pub fn peer_credentials(&self) -> Result<PeerCredentials, DaemonError> {
-        let credentials = self
-            .stream
-            .peer_creds()
-            .map_err(|error| DaemonError::LocalIpc(error.to_string()))?;
-        #[cfg(unix)]
-        let uid = credentials.euid();
-        #[cfg(not(unix))]
-        let uid = None;
-        #[cfg(unix)]
-        let pid = credentials
-            .pid()
-            .and_then(|value| u32::try_from(value).ok());
-        #[cfg(windows)]
-        let pid = credentials.pid();
-        #[cfg(not(any(unix, windows)))]
-        let pid = None;
-        Ok(PeerCredentials::new(uid, pid))
-    }
-
-    /// Reads a bounded newline-terminated JSON request.
-    fn read_json_line<T: serde::de::DeserializeOwned>(&mut self) -> Result<T, DaemonError> {
-        let mut bytes = Vec::new();
-        let mut buffer = [0_u8; 1024];
-        loop {
-            let read = self
-                .stream
-                .read(&mut buffer)
-                .map_err(|error| DaemonError::LocalIpc(error.to_string()))?;
-            if read == 0 {
-                break;
-            }
-            let chunk = buffer
-                .get(..read)
-                .ok_or_else(|| DaemonError::LocalIpc(String::from("invalid read count")))?;
-            if let Some(position) = chunk.iter().position(|byte| *byte == b'\n') {
-                let prefix = chunk.get(..position).ok_or_else(|| {
-                    DaemonError::LocalIpc(String::from("invalid newline position"))
-                })?;
-                bytes.extend_from_slice(prefix);
-                break;
-            }
-            if bytes.len().saturating_add(chunk.len()) > MAX_LOCAL_LINE_BYTES {
-                return Err(DaemonError::LocalIpc(String::from(
-                    "local IPC line exceeds bound",
-                )));
-            }
-            bytes.extend_from_slice(chunk);
-        }
-        if bytes.is_empty() {
-            return Err(DaemonError::LocalIpc(String::from(
-                "empty local IPC request",
-            )));
-        }
-        serde_json::from_slice(&bytes).map_err(|error| DaemonError::LocalIpc(error.to_string()))
-    }
-
-    /// Writes a JSON response line.
-    fn write_json_line<T: Serialize>(&mut self, value: &T) -> Result<(), DaemonError> {
-        let mut encoded = serde_json::to_string(value)
-            .map_err(|error| DaemonError::LocalIpc(error.to_string()))?;
-        encoded.push('\n');
-        self.stream
-            .write_all(encoded.as_bytes())
-            .map_err(|error| DaemonError::LocalIpc(error.to_string()))
-    }
-}
-
 /// Local IPC listener service validating peer credentials and bearer tokens.
 pub struct LocalServer<S: ApiStateSource + 'static> {
     /// Bound platform listener.
     listener: LocalListener,
     /// Expected peer credentials.
-    validator: PeerValidator,
+    validator: net_local_ipc::PeerValidator,
     /// Per-launch bearer token.
     token: SessionToken,
     /// Shared API implementation.
@@ -417,7 +174,7 @@ impl<S: ApiStateSource + 'static> LocalServer<S> {
     /// Returns local bind errors.
     pub fn bind(
         endpoint: LocalEndpoint,
-        validator: PeerValidator,
+        validator: net_local_ipc::PeerValidator,
         token: SessionToken,
         api: Arc<NodeApi<S>>,
     ) -> Result<Self, DaemonError> {
@@ -472,19 +229,21 @@ impl<S: ApiStateSource + 'static> LocalServer<S> {
 
     /// Validates and dispatches one local connection.
     fn handle_connection(&self, mut connection: LocalConnection) -> Result<(), DaemonError> {
-        if let Err(error) = connection
+        let peer_check = connection
             .peer_credentials()
-            .and_then(|credentials| self.validator.validate(&credentials))
-        {
+            .and_then(|credentials| self.validator.validate(&credentials));
+        if let Err(ipc_error) = peer_check {
+            let error = DaemonError::from(ipc_error);
             let response = LocalResponse::failure(error.to_string());
             drop(connection.write_json_line(&response));
             return Err(error);
         }
         let request: LocalRequest = match connection.read_json_line() {
             Ok(request) => request,
-            Err(error) => {
+            Err(ipc_error) => {
+                let error = DaemonError::from(ipc_error);
                 let response = LocalResponse::failure(error.to_string());
-                let _written = connection.write_json_line(&response);
+                drop(connection.write_json_line(&response));
                 return Err(error);
             }
         };
@@ -494,7 +253,8 @@ impl<S: ApiStateSource + 'static> LocalServer<S> {
             return Err(error);
         }
         let response = dispatch_call(&self.api, request.call);
-        connection.write_json_line(&response)
+        connection.write_json_line(&response)?;
+        Ok(())
     }
 }
 
@@ -534,9 +294,7 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
         LocalCall::ListWorkloads { session_chain } => api
             .list_workloads(ListWorkloadsRequest { session_chain })
             .map_err(|error| error.to_string())
-            .and_then(|workloads: ListWorkloadsResponse| {
-                to_json(&workloads).map_err(|error| error.to_string())
-            }),
+            .and_then(|workloads| to_json(&workloads).map_err(|error| error.to_string())),
         LocalCall::WorkloadAction {
             session_chain,
             workload_id,
@@ -606,16 +364,9 @@ impl LocalClient {
         endpoint: &LocalEndpoint,
         request: &LocalRequest,
     ) -> Result<LocalResponse, DaemonError> {
-        let name = endpoint.socket_name()?;
-        let mut stream =
-            Stream::connect(name).map_err(|error| DaemonError::LocalIpc(error.to_string()))?;
-        let mut encoded = serde_json::to_string(request)
-            .map_err(|error| DaemonError::LocalIpc(error.to_string()))?;
-        encoded.push('\n');
-        stream
-            .write_all(encoded.as_bytes())
-            .map_err(|error| DaemonError::LocalIpc(error.to_string()))?;
-        let mut connection = LocalConnection { stream };
-        connection.read_json_line()
+        let mut connection = LocalConnection::connect(endpoint)?;
+        connection.write_json_line(request)?;
+        let response = connection.read_json_line()?;
+        Ok(response)
     }
 }
