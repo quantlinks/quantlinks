@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
   cat <<'EOF'
-Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|docs|policy|ui|shell]
+Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|docs|policy|kani|ui|shell]
 
 Runs the quantlinks lint and security gates locally.
   all         Run every available gate (default).
@@ -19,6 +19,7 @@ Runs the quantlinks lint and security gates locally.
   assets      Validate systemd, launchd, Windows, and release packaging assets.
   docs        Rebuild/check localized docs site, generated references, and release runbooks.
   policy      Run dependency-policy, country-branch lint, and policy/vector checks.
+  kani        Check Kani/MSRV compatibility and run Kani proofs if installed.
   ui          Build, typecheck, and run Playwright UI/accessibility/security tests.
   shell       ShellCheck the lint and build scripts.
 EOF
@@ -326,6 +327,7 @@ release_assets = [
     "scripts/verify/commons-acceptance.sh",
     "scripts/verify/check-country-branches.py",
     "scripts/verify/cargo-policy.py",
+    "scripts/verify/check-kani-compat.py",
     "scripts/verify/policy-lint.sh",
     "property-tests/Cargo.toml",
     "property-tests/Cargo.lock",
@@ -380,6 +382,7 @@ for python_asset in [
     "scripts/verify/summarize-benchmarks.py",
     "scripts/verify/check-country-branches.py",
     "scripts/verify/cargo-policy.py",
+    "scripts/verify/check-kani-compat.py",
 ]:
     script = pathlib.Path(python_asset)
     require(script.is_file(), f"missing release Python helper {python_asset}")
@@ -424,9 +427,20 @@ run_docs() {
 run_policy() {
   require python3
   python3 scripts/verify/cargo-policy.py
+  python3 scripts/verify/check-kani-compat.py
   python3 scripts/verify/check-country-branches.py
   cargo test --locked -p net-policy --test policy
   cargo test --locked -p net-verification --test conformance
+}
+
+run_kani() {
+  require python3
+  python3 scripts/verify/check-kani-compat.py
+  if command -v cargo-kani >/dev/null 2>&1 && [[ -x "${KANI_HOME:-$HOME/.kani}/kani-0.68.0/bin/kani-driver" ]]; then
+    ./scripts/verify/kani.sh
+  else
+    echo "kani: local Kani 0.68.0 setup not found; compatibility checked; CI kani job runs proofs" >&2
+  fi
 }
 
 run_shell() {
@@ -447,6 +461,7 @@ case "$mode" in
     run_whitepaper
     run_docs
     run_policy
+    run_kani
     run_shell
     ;;
   rust) run_rust ;;
@@ -459,6 +474,7 @@ case "$mode" in
   assets) run_assets ;;
   docs) run_docs ;;
   policy) run_policy ;;
+  kani) run_kani ;;
   ui) run_ui ;;
   shell) run_shell ;;
   -h | --help) usage ;;

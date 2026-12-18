@@ -41,6 +41,12 @@ run in `.github/workflows/release.yml`.
 - Miri exercises pure sans-io boundary models; AddressSanitizer instruments the
   real unsafe platform FFI crates (`net-transport-io`, `net-vpn`,
   `net-air-iface`) on Linux.
+- Workspace `rust-version` must not exceed the toolchain bundled with pinned Kani
+  (`KANI_RUST_VERSION` in `scripts/verify/kani.sh`);
+  `scripts/verify/check-kani-compat.py` runs in lint policy/pre-commit and in
+  `kani.sh`, and pre-commit runs the proofs when local Kani setup is present.
+  Kani injects a synthetic macro override crate, so `kani.sh` allows
+  `macro-use-extern-crate` for that run only.
 
 ## Conformance vectors
 

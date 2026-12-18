@@ -5,7 +5,7 @@ exclude = ["fuzz", "crates/net-ui/src-tauri", "property-tests"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.100.1"
+rust-version = "1.100.0"
 license = "AGPL-3.0-only"
 repository = "https://github.com/quantlinks/quantlinks"
 
