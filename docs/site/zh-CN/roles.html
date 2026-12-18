@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>节点角色 — quantlinks 文档</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#content">跳到内容</a>
+<header><p class="tagline">本地化、版本化的控制平面文档</p><nav aria-label="文档导航"><ul><li><a href="../zh-CN/index.html">首页</a></li>
+<li><a href="../zh-CN/api-reference.html">API 参考</a></li>
+<li><a href="../zh-CN/config-reference.html">配置参考</a></li>
+<li><a href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a href="../zh-CN/roles.html" aria-current="page">节点角色</a></li>
+<li><a href="../zh-CN/update-signing.html">更新签名</a></li>
+<li><a href="../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a href="../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li class="group">运维手册<ul><li><a href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="语言"><ul><li><a href="../en/roles.html" lang="en">English</a></li><li><a href="../fr/roles.html" lang="fr">Français</a></li><li><a href="../zh-CN/roles.html" lang="zh-CN" aria-current="true">简体中文</a></li><li><a href="../ar/roles.html" lang="ar">العربية</a></li><li><a href="../es/roles.html" lang="es">Español</a></li><li><a href="../pseudo/roles.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Node roles and self-hostable network roles</h1>
+<h2>Node roles</h2>
+<p><code>netd</code> advertises one role and exposes only the authority and surface valid for it.</p>
+<table><thead><tr><th>Role</th><th>Purpose</th><th>Identity keys</th><th>Surface</th></tr></thead><tbody>
+<tr><td><strong>Desktop</strong></td><td>Workstation / personal node</td><td>Node key + user identity key</td><td>Full workloads, UI, plugins</td></tr>
+<tr><td><strong>HeadlessRelay</strong></td><td>Server or relay appliance</td><td>Node key</td><td>Control plane, relay, no desktop UI</td></tr>
+<tr><td><strong>FieldRelay</strong></td><td>E0 constrained-site relay</td><td>Node key only</td><td>E0 parcel/radio only; no TUN, VPN, plugin runtime, site backend, or user identity</td></tr>
+<tr><td><strong>Appliance</strong></td><td>Fixed-function managed node</td><td>Node key</td><td>Role-appropriate control plane</td></tr>
+<tr><td><strong>CI</strong></td><td>Ephemeral test node</td><td>None persisted</td><td>Test workloads only</td></tr>
+</tbody></table>
+<h2>Self-hostable network roles</h2>
+<p>Every role below has a published reference implementation under AGPL-3.0-only in this repository. A role that exists only as a hosted service is a design defect.</p>
+<ul>
+<li>Transport node (peer)</li>
+<li>Relay (NAT traversal and forwarding)</li>
+<li>Gateway (<code>net-web</code> HTTP/3 gateway and <code>netd --web</code> administration)</li>
+<li>Bootstrap / DHT node</li>
+<li>Propagation / custody node (E0 store-and-forward)</li>
+<li>Identity and key-recovery tooling</li>
+<li>Update server (signed manifests and artifacts)</li>
+<li>Telemetry collector (operator-chosen OTLP endpoint, opt-in only)</li>
+</ul>
+<h2>Commons invariants</h2>
+<ul>
+<li>Every role is self-hostable from published source with no vendor account.</li>
+<li>No open-core split and no feature reserved for a paid tier.</li>
+<li>No protocol-level meter, mandatory paid relay, or metered identity.</li>
+<li>No mandatory account or central attestation.</li>
+<li>Gateways and relays are untrusted; zero-gateway operation is the default and</li>
+</ul>
+<p>  is tested.</p>
+<ul>
+<li>Telemetry is opt-in, endpoint-neutral, and disabling it leaves the product</li>
+</ul>
+<p>  fully functional.</p>
+<ul>
+<li>Support bundles are assembled locally, redacted, and reviewed before export.</li>
+</ul>
+
+</main>
+<footer><p>quantlinks 文档版本 0.1.0</p><p>机器生成翻译；待人工审核。</p></footer>
+</body>
+</html>

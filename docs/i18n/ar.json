@@ -1,0 +1,30 @@
+{
+  "locale": "ar",
+  "language_name": "العربية",
+  "direction": "rtl",
+  "machine_generated": true,
+  "strings": {
+    "site_title": "وثائق quantlinks",
+    "site_tagline": "وثائق لوحة التحكم المحلية والمؤرخة",
+    "skip_content": "انتقل إلى المحتوى",
+    "nav_label": "تنقل الوثائق",
+    "language_label": "اللغة",
+    "nav_runbooks": "أدلة التشغيل",
+    "page-home": "الرئيسية",
+    "page-api-reference": "مرجع API",
+    "page-config-reference": "مرجع الإعدادات",
+    "page-policy": "السياسة والنطاقات",
+    "page-roles": "أدوار العقد",
+    "page-update-signing": "توقيع التحديثات",
+    "page-release-engineering": "هندسة الإصدارات",
+    "page-threat-model": "نموذج التهديد",
+    "page-runbook-relay-operation": "تشغيل المرحّل",
+    "page-runbook-identity-rotation": "تدوير الهوية",
+    "page-runbook-orphaned-route-recovery": "استعادة المسارات اليتيمة",
+    "page-runbook-incident-response": "الاستجابة للحوادث",
+    "page-ui-guide": "دليل لوحة التحكم المدمج",
+    "footer_version": "إصدار وثائق quantlinks {version}",
+    "footer_human_translation": "ترجمة مراجَعة.",
+    "footer_machine_translation": "ترجمة آلية؛ بانتظار المراجعة البشرية."
+  }
+}

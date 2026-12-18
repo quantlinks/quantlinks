@@ -1,0 +1,517 @@
+{
+  "$defs": {
+    "CryptoConfig": {
+      "additionalProperties": false,
+      "description": "Cryptography policy settings.",
+      "properties": {
+        "require_post_quantum": {
+          "default": true,
+          "description": "Require post-quantum primitives.",
+          "type": "boolean"
+        },
+        "rotation_months": {
+          "default": 12,
+          "description": "Key rotation interval in months.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "suite_floor": {
+          "default": 1,
+          "description": "Minimum suite ID.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "DnsMode": {
+      "description": "DNS mode for VPN sessions.",
+      "oneOf": [
+        {
+          "const": "disabled",
+          "description": "No tunnel DNS.",
+          "type": "string"
+        },
+        {
+          "const": "local-split",
+          "description": "Local split DNS only.",
+          "type": "string"
+        },
+        {
+          "const": "remote",
+          "description": "Remote tunnel DNS.",
+          "type": "string"
+        }
+      ]
+    },
+    "MediaConfig": {
+      "additionalProperties": false,
+      "description": "Media workload settings.",
+      "properties": {
+        "max_video_bitrate_bps": {
+          "default": 500000,
+          "description": "Maximum video bitrate in bits per second.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_video_fps": {
+          "default": 2,
+          "description": "Maximum video frames per second.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ptt_enabled": {
+          "default": false,
+          "description": "Enable push-to-talk voice.",
+          "type": "boolean"
+        },
+        "video_enabled": {
+          "default": false,
+          "description": "Enable one-way live video.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "NetworkConfig": {
+      "additionalProperties": false,
+      "description": "Network and discovery settings.",
+      "properties": {
+        "allowed_routing_profiles": {
+          "default": [
+            "direct-multipath"
+          ],
+          "description": "Allowed routing profiles.",
+          "items": {
+            "$ref": "#/$defs/RoutingProfileName"
+          },
+          "type": "array"
+        },
+        "dht_bootstrap": {
+          "default": [],
+          "description": "DHT bootstrap endpoints.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enable_dht": {
+          "default": false,
+          "description": "Enable DHT discovery.",
+          "type": "boolean"
+        },
+        "listen_port": {
+          "default": 4433,
+          "description": "Local listen port (0 = ephemeral).",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_peers": {
+          "default": 64,
+          "description": "Maximum connected peers.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "NodeConfig": {
+      "additionalProperties": false,
+      "description": "Node identity and intent preset settings.",
+      "properties": {
+        "display_name": {
+          "default": null,
+          "description": "Optional display name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "link_rate_bps": {
+          "default": null,
+          "description": "Optional measured link rate for preset validation.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "preset": {
+          "$ref": "#/$defs/PresetName",
+          "default": "fast-transfer",
+          "description": "Intent preset."
+        },
+        "role": {
+          "$ref": "#/$defs/NodeRoleName",
+          "default": "desktop",
+          "description": "Node role."
+        }
+      },
+      "type": "object"
+    },
+    "NodeRoleName": {
+      "description": "Node role name serialized in TOML.",
+      "oneOf": [
+        {
+          "const": "desktop",
+          "description": "Workstation/personal node.",
+          "type": "string"
+        },
+        {
+          "const": "headless-relay",
+          "description": "Server/relay appliance.",
+          "type": "string"
+        },
+        {
+          "const": "field-relay",
+          "description": "E0 constrained-site relay.",
+          "type": "string"
+        },
+        {
+          "const": "appliance",
+          "description": "Fixed-function managed node.",
+          "type": "string"
+        },
+        {
+          "const": "ci",
+          "description": "Ephemeral test node.",
+          "type": "string"
+        }
+      ]
+    },
+    "PluginsConfig": {
+      "additionalProperties": false,
+      "description": "Plugin runtime settings.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Enable plugin runtime.",
+          "type": "boolean"
+        },
+        "max_disk_bytes": {
+          "default": 67108864,
+          "description": "Maximum plugin disk bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_fuel": {
+          "default": 10000000,
+          "description": "Maximum plugin fuel.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_memory_bytes": {
+          "default": 16777216,
+          "description": "Maximum plugin memory bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "PresetName": {
+      "description": "Intent preset name serialized in TOML.",
+      "oneOf": [
+        {
+          "const": "fast-transfer",
+          "description": "Fast transfer.",
+          "type": "string"
+        },
+        {
+          "const": "private-browse",
+          "description": "Private browse.",
+          "type": "string"
+        },
+        {
+          "const": "anonymous",
+          "description": "Anonymous.",
+          "type": "string"
+        },
+        {
+          "const": "lan-mesh",
+          "description": "LAN mesh.",
+          "type": "string"
+        },
+        {
+          "const": "field",
+          "description": "Field E0 preset.",
+          "type": "string"
+        },
+        {
+          "const": "deep-space",
+          "description": "Deep-space preset.",
+          "type": "string"
+        }
+      ]
+    },
+    "ResilienceConfig": {
+      "additionalProperties": false,
+      "description": "Resilience and contact-plan settings.",
+      "properties": {
+        "contact_plan_id": {
+          "default": null,
+          "description": "Active contact-plan identifier.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "deep_space_mode": {
+          "default": false,
+          "description": "Deep-space/blackout operation mode.",
+          "type": "boolean"
+        },
+        "max_rtt_ms": {
+          "default": 2000,
+          "description": "Maximum tolerated RTT in milliseconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "RoutingConfig": {
+      "additionalProperties": false,
+      "description": "Routing policy settings.",
+      "properties": {
+        "allow_garlic": {
+          "default": false,
+          "description": "Permit garlic mixnet paths.",
+          "type": "boolean"
+        },
+        "allow_relay": {
+          "default": false,
+          "description": "Permit relay paths.",
+          "type": "boolean"
+        },
+        "default_profile": {
+          "$ref": "#/$defs/RoutingProfileName",
+          "default": "direct-multipath",
+          "description": "Default routing profile."
+        },
+        "max_hop_count": {
+          "default": 4,
+          "description": "Maximum hop count.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "RoutingProfileName": {
+      "description": "Routing profile name serialized in TOML.",
+      "oneOf": [
+        {
+          "const": "direct-multipath",
+          "description": "Direct multipath (Profile A).",
+          "type": "string"
+        },
+        {
+          "const": "compact-spanning-mesh",
+          "description": "Compact spanning mesh (Profile B).",
+          "type": "string"
+        },
+        {
+          "const": "garlic-mixnet",
+          "description": "Garlic mixnet (Profile C).",
+          "type": "string"
+        },
+        {
+          "const": "constrained-parcel",
+          "description": "Constrained parcel (Profile D).",
+          "type": "string"
+        }
+      ]
+    },
+    "SecretRef": {
+      "description": "Keystore handle reference; config never carries key material.",
+      "type": "string"
+    },
+    "SecretsConfig": {
+      "additionalProperties": false,
+      "description": "Secret handle references (never key material).",
+      "properties": {
+        "node_key_handle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SecretRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Node key keystore handle."
+        },
+        "user_identity_handle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SecretRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "User identity key keystore handle."
+        }
+      },
+      "type": "object"
+    },
+    "VpnConfig": {
+      "additionalProperties": false,
+      "description": "VPN and tunnel settings.",
+      "properties": {
+        "dns_mode": {
+          "$ref": "#/$defs/DnsMode",
+          "default": "disabled",
+          "description": "DNS mode."
+        },
+        "enabled": {
+          "default": false,
+          "description": "Enable VPN workload.",
+          "type": "boolean"
+        },
+        "kill_switch": {
+          "default": false,
+          "description": "Enable kill switch.",
+          "type": "boolean"
+        },
+        "routes": {
+          "default": [],
+          "description": "VPN route prefixes.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "split_tunnel": {
+          "default": false,
+          "description": "Enable split tunneling.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Complete declarative configuration document.",
+  "properties": {
+    "crypto": {
+      "$ref": "#/$defs/CryptoConfig",
+      "default": {
+        "require_post_quantum": true,
+        "rotation_months": 12,
+        "suite_floor": 1
+      },
+      "description": "Crypto settings."
+    },
+    "media": {
+      "$ref": "#/$defs/MediaConfig",
+      "default": {
+        "max_video_bitrate_bps": 500000,
+        "max_video_fps": 2,
+        "ptt_enabled": false,
+        "video_enabled": false
+      },
+      "description": "Media settings."
+    },
+    "network": {
+      "$ref": "#/$defs/NetworkConfig",
+      "default": {
+        "allowed_routing_profiles": [
+          "direct-multipath"
+        ],
+        "dht_bootstrap": [],
+        "enable_dht": false,
+        "listen_port": 4433,
+        "max_peers": 64
+      },
+      "description": "Network settings."
+    },
+    "node": {
+      "$ref": "#/$defs/NodeConfig",
+      "default": {
+        "display_name": null,
+        "link_rate_bps": null,
+        "preset": "fast-transfer",
+        "role": "desktop"
+      },
+      "description": "Node settings."
+    },
+    "plugins": {
+      "$ref": "#/$defs/PluginsConfig",
+      "default": {
+        "enabled": false,
+        "max_disk_bytes": 67108864,
+        "max_fuel": 10000000,
+        "max_memory_bytes": 16777216
+      },
+      "description": "Plugin settings."
+    },
+    "resilience": {
+      "$ref": "#/$defs/ResilienceConfig",
+      "default": {
+        "contact_plan_id": null,
+        "deep_space_mode": false,
+        "max_rtt_ms": 2000
+      },
+      "description": "Resilience settings."
+    },
+    "routing": {
+      "$ref": "#/$defs/RoutingConfig",
+      "default": {
+        "allow_garlic": false,
+        "allow_relay": false,
+        "default_profile": "direct-multipath",
+        "max_hop_count": 4
+      },
+      "description": "Routing settings."
+    },
+    "secrets": {
+      "$ref": "#/$defs/SecretsConfig",
+      "default": {
+        "node_key_handle": null,
+        "user_identity_handle": null
+      },
+      "description": "Secret handle references."
+    },
+    "version": {
+      "default": 0,
+      "description": "Schema version.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "vpn": {
+      "$ref": "#/$defs/VpnConfig",
+      "default": {
+        "dns_mode": "disabled",
+        "enabled": false,
+        "kill_switch": false,
+        "routes": [],
+        "split_tunnel": false
+      },
+      "description": "VPN settings."
+    }
+  },
+  "title": "ConfigDocument",
+  "type": "object"
+}

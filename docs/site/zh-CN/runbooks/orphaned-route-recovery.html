@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>孤立路由恢复 — quantlinks 文档</title>
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<a class="skip" href="#content">跳到内容</a>
+<header><p class="tagline">本地化、版本化的控制平面文档</p><nav aria-label="文档导航"><ul><li><a href="../../zh-CN/index.html">首页</a></li>
+<li><a href="../../zh-CN/api-reference.html">API 参考</a></li>
+<li><a href="../../zh-CN/config-reference.html">配置参考</a></li>
+<li><a href="../../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a href="../../zh-CN/roles.html">节点角色</a></li>
+<li><a href="../../zh-CN/update-signing.html">更新签名</a></li>
+<li><a href="../../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a href="../../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a href="../../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li class="group">运维手册<ul><li><a href="../../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a href="../../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a href="../../zh-CN/runbooks/orphaned-route-recovery.html" aria-current="page">孤立路由恢复</a></li>
+<li><a href="../../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="语言"><ul><li><a href="../../en/runbooks/orphaned-route-recovery.html" lang="en">English</a></li><li><a href="../../fr/runbooks/orphaned-route-recovery.html" lang="fr">Français</a></li><li><a href="../../zh-CN/runbooks/orphaned-route-recovery.html" lang="zh-CN" aria-current="true">简体中文</a></li><li><a href="../../ar/runbooks/orphaned-route-recovery.html" lang="ar">العربية</a></li><li><a href="../../es/runbooks/orphaned-route-recovery.html" lang="es">Español</a></li><li><a href="../../pseudo/runbooks/orphaned-route-recovery.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Runbook: orphaned-route recovery</h1>
+<p>Recover host routes, resolver state, firewall state, and TUN interfaces left behind after an unclean <code>netd</code> shutdown.</p>
+<h2>Detection</h2>
+<ul>
+<li><code>netctl doctor --json</code> reports unhealthy host state, missing resolver</li>
+</ul>
+<p>  restoration, or orphan routes.</p>
+<ul>
+<li><code>netctl status --json</code> / <code>netctl network</code> show unexpected route or resolver</li>
+</ul>
+<p>  state after crash.</p>
+<ul>
+<li>The daemon&#39;s startup reconciliation already journals intended state before</li>
+</ul>
+<p>  applying and repairs orphans automatically; <code>doctor --repair</code> is the explicit operator path when a crash or host reboot interrupted that process.</p>
+<h2>Procedure</h2>
+<p>1. Inspect without mutation: <code>netctl doctor --json</code> (read-only chain). 2. Capture the journal <code>network-journal.json</code> and current host snapshot before repair. 3. Apply repairs: <code>netctl doctor --repair --confirm</code> or <code>netd --doctor --repair</code>. The daemon reconciles journaled interfaces, routes, resolver settings, and firewall state; it only removes orphaned routes owned by quantlinks. 4. Verify post-repair health (<code>doctor</code> healthy, kill-switch/firewall state matches policy, resolver points to scoped upstreams only). 5. If a route persists, stop the service, inspect the signed journal, and manually remove only routes identified as quantlinks-owned; never disable <code>CAP_NET_ADMIN</code> escalation at runtime or edit the unit to run as full root. 6. Restart the node and confirm <code>netctl status</code> and peer-path telemetry recover.</p>
+<h2>E0/field notes</h2>
+<p>Constrained <code>FieldRelay</code> nodes do not run TUN/VPN; orphaned-route recovery is a no-op except for radio/duty-cycle ledger journal reconciliation. Preserve the transmit ledger for audit.</p>
+
+</main>
+<footer><p>quantlinks 文档版本 0.1.0</p><p>机器生成翻译；待人工审核。</p></footer>
+</body>
+</html>

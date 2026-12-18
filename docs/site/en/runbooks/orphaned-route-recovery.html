@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-machine-translation="false">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orphaned-route recovery — quantlinks documentation</title>
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header><p class="tagline">Localized, versioned control-plane documentation</p><nav aria-label="Documentation navigation"><ul><li><a href="../../en/index.html">Home</a></li>
+<li><a href="../../en/api-reference.html">API reference</a></li>
+<li><a href="../../en/config-reference.html">Configuration reference</a></li>
+<li><a href="../../en/policy.html">Policy and envelopes</a></li>
+<li><a href="../../en/roles.html">Node roles</a></li>
+<li><a href="../../en/update-signing.html">Update signing</a></li>
+<li><a href="../../en/release-engineering.html">Release engineering</a></li>
+<li><a href="../../en/threat-model.html">Threat model</a></li>
+<li><a href="../../en/ui-guide.html">In-app control-plane guide</a></li>
+<li class="group">Runbooks<ul><li><a href="../../en/runbooks/relay-operation.html">Relay operation</a></li>
+<li><a href="../../en/runbooks/identity-rotation.html">Identity rotation</a></li>
+<li><a href="../../en/runbooks/orphaned-route-recovery.html" aria-current="page">Orphaned-route recovery</a></li>
+<li><a href="../../en/runbooks/incident-response.html">Incident response</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="Language"><ul><li><a href="../../en/runbooks/orphaned-route-recovery.html" lang="en" aria-current="true">English</a></li><li><a href="../../fr/runbooks/orphaned-route-recovery.html" lang="fr">Français</a></li><li><a href="../../zh-CN/runbooks/orphaned-route-recovery.html" lang="zh-CN">简体中文</a></li><li><a href="../../ar/runbooks/orphaned-route-recovery.html" lang="ar">العربية</a></li><li><a href="../../es/runbooks/orphaned-route-recovery.html" lang="es">Español</a></li><li><a href="../../pseudo/runbooks/orphaned-route-recovery.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Runbook: orphaned-route recovery</h1>
+<p>Recover host routes, resolver state, firewall state, and TUN interfaces left behind after an unclean <code>netd</code> shutdown.</p>
+<h2>Detection</h2>
+<ul>
+<li><code>netctl doctor --json</code> reports unhealthy host state, missing resolver</li>
+</ul>
+<p>  restoration, or orphan routes.</p>
+<ul>
+<li><code>netctl status --json</code> / <code>netctl network</code> show unexpected route or resolver</li>
+</ul>
+<p>  state after crash.</p>
+<ul>
+<li>The daemon&#39;s startup reconciliation already journals intended state before</li>
+</ul>
+<p>  applying and repairs orphans automatically; <code>doctor --repair</code> is the explicit operator path when a crash or host reboot interrupted that process.</p>
+<h2>Procedure</h2>
+<p>1. Inspect without mutation: <code>netctl doctor --json</code> (read-only chain). 2. Capture the journal <code>network-journal.json</code> and current host snapshot before repair. 3. Apply repairs: <code>netctl doctor --repair --confirm</code> or <code>netd --doctor --repair</code>. The daemon reconciles journaled interfaces, routes, resolver settings, and firewall state; it only removes orphaned routes owned by quantlinks. 4. Verify post-repair health (<code>doctor</code> healthy, kill-switch/firewall state matches policy, resolver points to scoped upstreams only). 5. If a route persists, stop the service, inspect the signed journal, and manually remove only routes identified as quantlinks-owned; never disable <code>CAP_NET_ADMIN</code> escalation at runtime or edit the unit to run as full root. 6. Restart the node and confirm <code>netctl status</code> and peer-path telemetry recover.</p>
+<h2>E0/field notes</h2>
+<p>Constrained <code>FieldRelay</code> nodes do not run TUN/VPN; orphaned-route recovery is a no-op except for radio/duty-cycle ledger journal reconciliation. Preserve the transmit ledger for audit.</p>
+
+</main>
+<footer><p>quantlinks documentation version 0.1.0</p><p>Reviewed translation.</p></footer>
+</body>
+</html>

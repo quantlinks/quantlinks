@@ -87,7 +87,9 @@ Typst source under `docs/whitepaper/`.
 - [docs/roles.md](docs/roles.md) — node roles and self-hostable network roles
 - [docs/api-reference.md](docs/api-reference.md) — generated proto3 management API reference
 - [crates/net-ui/README.md](crates/net-ui/README.md) — shared control-plane frontend, web bridge, and Tauri v2 shell
-- [packaging/](packaging/) — OS service-manager assets for `netd` (systemd, launchd/SMAppService, Windows SCM)
+- [docs/release-engineering.md](docs/release-engineering.md) — reproducible builds, packaging, release signing, SBOM/SLSA supply chain, and docs pipeline
+- [docs/runbooks/](docs/runbooks/) — relay operation, identity rotation, orphaned-route recovery, and incident response
+- [packaging/](packaging/) — OS service-manager assets and Linux/macOS/Windows release build scripts for `netd`
 - [docs/update-signing.md](docs/update-signing.md) — offline/HSM release signing and monotonic update policy
 - [GOVERNANCE.md](GOVERNANCE.md) — project governance and commons invariants
 - [CONTRIBUTING.md](CONTRIBUTING.md) — DCO sign-off and contribution workflow
@@ -117,7 +119,8 @@ All lint and security gates run locally through one script:
 ./scripts/lint.sh typos    # spell-check
 ./scripts/lint.sh secrets  # gitleaks
 ./scripts/lint.sh whitepaper # rebuild PDF and verify it matches source
-./scripts/lint.sh assets   # service-manager assets
+./scripts/lint.sh assets   # service-manager and release packaging assets
+./scripts/lint.sh docs     # localized docs site, generated references, policy/runbooks
 ./scripts/lint.sh ui       # frontend build, typecheck, Playwright/axe/CSP suites
 ./scripts/lint.sh shell    # shellcheck
 ```

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>更新签名 — quantlinks 文档</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#content">跳到内容</a>
+<header><p class="tagline">本地化、版本化的控制平面文档</p><nav aria-label="文档导航"><ul><li><a href="../zh-CN/index.html">首页</a></li>
+<li><a href="../zh-CN/api-reference.html">API 参考</a></li>
+<li><a href="../zh-CN/config-reference.html">配置参考</a></li>
+<li><a href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a href="../zh-CN/roles.html">节点角色</a></li>
+<li><a href="../zh-CN/update-signing.html" aria-current="page">更新签名</a></li>
+<li><a href="../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a href="../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li class="group">运维手册<ul><li><a href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="语言"><ul><li><a href="../en/update-signing.html" lang="en">English</a></li><li><a href="../fr/update-signing.html" lang="fr">Français</a></li><li><a href="../zh-CN/update-signing.html" lang="zh-CN" aria-current="true">简体中文</a></li><li><a href="../ar/update-signing.html" lang="ar">العربية</a></li><li><a href="../es/update-signing.html" lang="es">Español</a></li><li><a href="../pseudo/update-signing.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Offline release signing</h1>
+<p>Release manifests for the quantlinks updater are signed with <strong>both</strong>:</p>
+<p>1. <strong>ML-DSA-87</strong> over the canonical manifest bytes (<code>quantlinks.update.manifest.v1\n</code> followed by deterministic JSON). 2. A <strong>stateful LMS/HSS or XMSS-SHA2_10_256</strong> signature over the same bytes, following NIST SP 800-208 / RFC 8554 / RFC 8391.</p>
+<p>The daemon (<code>net-update</code>) performs verification only. It never holds, imports, or advances stateful signing keys. The one-time LMS/XMSS key index is owned and atomically advanced by the external offline signer or HSM through the <code>net_update::OfflineManifestSigner</code> interface and <code>sign_manifest_offline</code> helper (<code>crates/net-update/src/offline.rs</code>). A signing tool implementation must:</p>
+<ul>
+<li>keep LMS/XMSS key state and the current leaf/winter-digit index in offline</li>
+</ul>
+<p>  HSM storage or an air-gapped signer rather than next to the daemon;</p>
+<ul>
+<li>persist the advanced key state before publishing a signature so a one-time</li>
+</ul>
+<p>  index is never reused;</p>
+<ul>
+<li>refuse to sign after key exhaustion; and</li>
+<li>return only signatures and the public manifest to the online control plane.</li>
+</ul>
+<p>The updater pins ML-DSA and LMS/XMSS public keys in <code>ReleaseTrustRoot</code>, rejects unverified manifests or channels outside policy, and enforces a monotonic signed counter stored at a path outside the replaceable installation slots. Post-activation health failures automatically roll back to the previous slot without operator involvement.</p>
+<h2>Release tooling</h2>
+<p><code>net-release</code> wraps the Phase 20 verifier for release pipelines: it generates a CycloneDX 1.5 SBOM from <code>cargo metadata</code>, builds unsigned manifests with attached SBOM digests, emits canonical signing bytes for an offline signer/HSM, assembles externally produced signatures, and verifies artifacts/channels/SBOMs. The one-time LMS/XMSS index ledger (<code>FileKeyIndex</code> / <code>IndexedOfflineSigner</code>) persists an advanced index atomically before signing, burning an index on failure rather than reusing it. See <code>docs/release-engineering.md</code> for commands, packaging, and supply-chain workflow; no private keys are accepted by CI or stored in the repo.</p>
+
+</main>
+<footer><p>quantlinks 文档版本 0.1.0</p><p>机器生成翻译；待人工审核。</p></footer>
+</body>
+</html>

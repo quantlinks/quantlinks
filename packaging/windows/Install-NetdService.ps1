@@ -5,8 +5,9 @@ Installs the privileged quantlinks netd daemon as a Windows SCM service.
 
 .DESCRIPTION
 Privileged work is confined to installation. Wintun is provisioned next to
-netd.exe at install time so the runtime service never performs self-elevation
-or on-demand driver installation.
+netd.exe at install time (or embedded via the net-vpn/wintun-embed release
+feature) so the runtime service never performs self-elevation or on-demand
+driver installation.
 #>
 param(
     [string]$InstallDir = "$env:ProgramFiles\quantlinks",
@@ -22,6 +23,22 @@ if (-not (Test-Path -LiteralPath $NetdExePath -PathType Leaf)) {
 }
 if (-not (Test-Path -LiteralPath $WintunDllPath -PathType Leaf)) {
     throw "Wintun DLL not found at $WintunDllPath; provision wintun.dll from the signed release archive at install time"
+}
+
+function Get-PeMachine([string]$Path) {
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    if ($bytes.Length -lt 64) { throw "$Path is too small to be a PE binary" }
+    $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+    if ($peOffset -lt 0 -or ($peOffset + 6) -ge $bytes.Length) { throw "$Path has an invalid PE offset" }
+    if ($bytes[$peOffset] -ne 0x50 -or $bytes[$peOffset + 1] -ne 0x45) { throw "$Path is not a PE binary" }
+    return [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+}
+
+# Architecture-matched Wintun provisioning (x64 0x8664 or x86 0x014c).
+$NetdMachine = Get-PeMachine $NetdExePath
+$WintunMachine = Get-PeMachine $WintunDllPath
+if ($NetdMachine -ne $WintunMachine) {
+    throw ("wintun.dll PE machine 0x{0:X4} does not match netd.exe PE machine 0x{1:X4}" -f $WintunMachine, $NetdMachine)
 }
 
 $StateDir = Join-Path $InstallDir "state"

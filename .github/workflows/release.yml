@@ -1,0 +1,222 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel"
+        required: true
+        default: "beta"
+        type: choice
+        options:
+          - stable
+          - beta
+          - nightly
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: release guard (licences, locales, assets)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Dependency licence and ban gate
+        run: ./scripts/lint.sh deny
+      - name: Validate localized docs, policy, and runbook assets
+        run: ./scripts/lint.sh docs
+      - name: Signed manifest and anti-rollback tests
+        run: cargo test --locked -p net-release --test phase23_release
+
+  build-linux:
+    name: build (Linux x86_64)
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-auditable@0.7.8
+      - name: Reproducible Linux build (cargo-auditable)
+        env:
+          USE_CARGO_AUDITABLE: "1"
+        run: ./packaging/linux/build-release.sh
+      - name: Smoke package in clean Ubuntu container
+        run: |
+          docker run --rm -v "$PWD/dist/linux:/dist:ro" ubuntu:24.04 \
+            /bin/sh -c '/dist/bin/netd --help >/dev/null && /dist/bin/netctl help >/dev/null'
+      - name: Package smoke and embedded audit metadata check
+        run: ./scripts/release/smoke-package.sh dist/linux
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-linux
+          path: dist/linux
+
+  build-macos:
+    name: build (macOS universal)
+    needs: guard
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-auditable@0.7.8
+      - name: Reproducible universal build
+        env:
+          USE_CARGO_AUDITABLE: "1"
+        run: ./packaging/macos/build-universal.sh
+      - name: Smoke package
+        run: ./scripts/release/smoke-package.sh dist/macos
+      - name: Sign and notarize when operator credentials are configured
+        env:
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [[ -n "${MACOS_SIGN_IDENTITY:-}" && -n "${APPLE_ID:-}" ]]; then
+            ./scripts/release/notarize-macos.sh dist/macos/quantlinks-macos-universal.tar.gz
+          else
+            echo "notarization skipped: no operator signing credentials configured; artifacts remain unsigned smoke builds"
+          fi
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-macos
+          path: dist/macos
+
+  build-windows:
+    name: build (Windows MSVC)
+    needs: guard
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: rustup show
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-auditable@0.7.8
+      - name: Ensure NASM for aws-lc-rs
+        shell: pwsh
+        run: |
+          if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install nasm --no-progress -y
+          }
+      - name: Provision architecture-matched Wintun driver (pinned archive)
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "wintun-0.14.1.zip"
+          Invoke-WebRequest -Uri "https://www.wintun.net/builds/wintun-0.14.1.zip" -OutFile $zip
+          $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($digest -ne "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51") {
+            throw "wintun archive SHA-256 mismatch: $digest"
+          }
+          $extract = Join-Path $env:RUNNER_TEMP "wintun"
+          Expand-Archive -LiteralPath $zip -DestinationPath $extract -Force
+          $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
+          Copy-Item -LiteralPath (Join-Path $extract "wintun\bin\$arch\wintun.dll") -Destination (Join-Path $env:RUNNER_TEMP "wintun.dll")
+          Copy-Item -LiteralPath (Join-Path $extract "wintun\LICENSE.txt") -Destination (Join-Path $env:RUNNER_TEMP "WINTUN-LICENSE.txt")
+          Write-Output "WINTUN_DLL=$env:RUNNER_TEMP\wintun.dll" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Reproducible Windows build (cargo-auditable)
+        shell: pwsh
+        env:
+          USE_CARGO_AUDITABLE: "1"
+        run: ./packaging/windows/build-release.ps1 -WintunDllPath "$env:WINTUN_DLL"
+      - name: Smoke package
+        shell: pwsh
+        run: |
+          & "dist\windows\bin\netd.exe" --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "netd smoke failed" }
+          & "dist\windows\bin\netctl.exe" help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "netctl smoke failed" }
+          & "dist\windows\bin\net-release.exe" --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "net-release smoke failed" }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-windows
+          path: dist/windows
+
+  supply-chain:
+    name: supply-chain evidence
+    needs: [build-linux, build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-deny@0.22.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: artifacts
+      - name: Generate SBOM, unsigned manifest templates, provenance, and checksums
+        env:
+          CHANNEL: ${{ inputs.channel || 'stable' }}
+          RELEASE_ID: ${{ github.ref_name }}
+          COUNTER: ${{ github.run_number }}
+          COMMIT: ${{ github.sha }}
+          REF: ${{ github.ref }}
+        run: |
+          ./scripts/release/generate-supply-chain.sh artifacts dist/release-evidence \
+            "$CHANNEL" "$RELEASE_ID" "$COUNTER" "$COMMIT" "$REF"
+      - name: Record cargo-deny audit output
+        run: ./scripts/lint.sh deny > dist/release-evidence/cargo-deny.txt 2>&1
+      - name: Verify generated evidence files
+        run: |
+          test -s dist/release-evidence/sbom.cdx.json
+          test -s dist/release-evidence/cargo-deny.txt
+          test -s dist/release-evidence/provenance.json
+          test -s dist/release-evidence/SHA384SUMS
+          python3 -c 'import json,sys; d=json.load(open("dist/release-evidence/sbom.cdx.json")); assert d["bomFormat"] == "CycloneDX" and d["components"]'
+          python3 -c 'import json; d=json.load(open("dist/release-evidence/provenance.json")); assert d["_type"] == "https://in-toto.io/Statement/v1" and d["subject"]'
+          find dist/release-evidence -name '*.unsigned-manifest.json' | grep -q .
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-evidence
+          path: dist/release-evidence
+
+  publish:
+    name: publish release artifacts
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: supply-chain
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: release
+      - name: Publish GitHub release (signed manifest supplied by offline HSM)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease_args=()
+          if [[ "${GITHUB_REF_NAME}" != v*.*.* || "${GITHUB_REF_NAME}" == *-* ]]; then
+            prerelease_args+=(--prerelease)
+          fi
+          mapfile -t files < <(find release -type f | sort)
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" \
+            --title "quantlinks $GITHUB_REF_NAME" \
+            --notes "Artifacts include SHA-384 checksums, CycloneDX SBOM, SLSA provenance, and unsigned manifest templates. Production release manifests must be signed offline with the pinned ML-DSA-87 + LMS/XMSS HSM keys and attached before updater rollout." \
+            "${prerelease_args[@]}"

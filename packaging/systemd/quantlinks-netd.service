@@ -1,5 +1,8 @@
 # Hardened systemd unit for the privileged quantlinks daemon.
 # The service receives CAP_NET_ADMIN at start without runtime privilege escalation.
+# Linux transport I/O probes GSO/GRO and batched syscalls at runtime and falls
+# back per-packet; the optional compio io_uring worker is compile-time gated and
+# runtime-probed via io_uring_setup.
 [Unit]
 Description=quantlinks netd privileged node daemon
 Documentation=https://github.com/quantlinks/quantlinks

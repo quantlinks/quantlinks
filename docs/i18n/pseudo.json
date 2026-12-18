@@ -1,0 +1,30 @@
+{
+  "locale": "pseudo",
+  "language_name": "Pseudo-locale",
+  "direction": "ltr",
+  "machine_generated": true,
+  "strings": {
+    "site_title": "⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ⟧",
+    "site_tagline": "⟦Ļöçåļïžëđ, ṽëŕşïöñëđ çöñţŕöļ-ṕļåñë đöçüɱëñţåţïöñ⟧",
+    "skip_content": "⟦Şķïṕ ţö çöñţëñţ⟧",
+    "nav_label": "⟦Đöçüɱëñţåţïöñ ñåṽïĝåţïöñ⟧",
+    "language_label": "⟦Ļåñĝüåĝë⟧",
+    "nav_runbooks": "⟦Ŕüñƀööķş⟧",
+    "page-home": "⟦Ħöɱë⟧",
+    "page-api-reference": "⟦ÅṔÏ ŕëƒëŕëñçë⟧",
+    "page-config-reference": "⟦Çöñƒïĝüŕåţïöñ ŕëƒëŕëñçë⟧",
+    "page-policy": "⟦Ṕöļïçý åñđ ëñṽëļöṕëş⟧",
+    "page-roles": "⟦Ñöđë ŕöļëş⟧",
+    "page-update-signing": "⟦Üṕđåţë şïĝñïñĝ⟧",
+    "page-release-engineering": "⟦Ŕëļëåşë ëñĝïñëëŕïñĝ⟧",
+    "page-threat-model": "⟦Ţħŕëåţ ɱöđëļ⟧",
+    "page-runbook-relay-operation": "⟦Ŕëļåý öṕëŕåţïöñ⟧",
+    "page-runbook-identity-rotation": "⟦Ïđëñţïţý ŕöţåţïöñ⟧",
+    "page-runbook-orphaned-route-recovery": "⟦Öŕṕħåñëđ-ŕöüţë ŕëçöṽëŕý⟧",
+    "page-runbook-incident-response": "⟦Ïñçïđëñţ ŕëşṕöñşë⟧",
+    "page-ui-guide": "⟦Ïñ-åṕṕ çöñţŕöļ-ṕļåñë ĝüïđë⟧",
+    "footer_version": "⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ ṽëŕşïöñ⟧ {version}",
+    "footer_human_translation": "⟦Ŕëṽïëŵëđ ţŕåñşļåţïöñ.⟧",
+    "footer_machine_translation": "⟦Ṁåçħïñë-ĝëñëŕåţëđ ţŕåñşļåţïöñ; ṕëñđïñĝ ħüɱåñ ŕëṽïëŵ.⟧"
+  }
+}

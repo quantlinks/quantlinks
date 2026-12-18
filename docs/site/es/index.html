@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inicio — documentación de quantlinks</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#content">Saltar al contenido</a>
+<header><p class="tagline">Documentación localizada y versionada del plano de control</p><nav aria-label="Navegación de documentación"><ul><li><a href="../es/index.html" aria-current="page">Inicio</a></li>
+<li><a href="../es/api-reference.html">Referencia de API</a></li>
+<li><a href="../es/config-reference.html">Referencia de configuración</a></li>
+<li><a href="../es/policy.html">Política y entornos</a></li>
+<li><a href="../es/roles.html">Roles de nodo</a></li>
+<li><a href="../es/update-signing.html">Firma de actualizaciones</a></li>
+<li><a href="../es/release-engineering.html">Ingeniería de versiones</a></li>
+<li><a href="../es/threat-model.html">Modelo de amenazas</a></li>
+<li><a href="../es/ui-guide.html">Guía integrada del plano de control</a></li>
+<li class="group">Manuales operativos<ul><li><a href="../es/runbooks/relay-operation.html">Operación de retransmisión</a></li>
+<li><a href="../es/runbooks/identity-rotation.html">Rotación de identidad</a></li>
+<li><a href="../es/runbooks/orphaned-route-recovery.html">Recuperación de rutas huérfanas</a></li>
+<li><a href="../es/runbooks/incident-response.html">Respuesta a incidentes</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="Idioma"><ul><li><a href="../en/index.html" lang="en">English</a></li><li><a href="../fr/index.html" lang="fr">Français</a></li><li><a href="../zh-CN/index.html" lang="zh-CN">简体中文</a></li><li><a href="../ar/index.html" lang="ar">العربية</a></li><li><a href="../es/index.html" lang="es" aria-current="true">Español</a></li><li><a href="../pseudo/index.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>quantlinks documentation</h1>
+<p>This directory holds the versioned architecture specification, decision records, and supporting documentation for quantlinks.</p>
+<h2>Layout</h2>
+<ul>
+<li><code>quantlinks-whitepaper.pdf</code> — typeset, human-readable architecture whitepaper</li>
+</ul>
+<p>  (the primary specification). Built from <code>whitepaper/quantlinks-whitepaper.typ</code>.</p>
+<ul>
+<li><code>whitepaper/</code> — editable Typst source and build script for the whitepaper.</li>
+<li><code>decisions/</code> — Architecture Decision Records (ADRs).</li>
+<li><code>policy.md</code> — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.</li>
+<li><code>vectors/</code> — conformance vector notes (CC BY 4.0).</li>
+<li><code>roles.md</code> — node roles and self-hostable network roles.</li>
+<li><code>config-reference.md</code> / <code>config-schema.json</code> — generated from the <code>net-config</code> JSON Schema.</li>
+<li><code>update-signing.md</code> — offline/HSM release-signing and one-time key-index policy.</li>
+<li><code>release-engineering.md</code> — reproducible builds, packaging, channels, SBOM/SLSA provenance, and offline signing workflow.</li>
+<li><code>runbooks/</code> — relay operation, identity rotation, orphaned-route recovery, and incident response.</li>
+<li><code>threat-model.md</code> — residual risks and non-claims (including Profile C garlic routing).</li>
+<li><code>i18n/</code> — localized documentation site strings for launch locales and pseudo-locale.</li>
+<li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>).</li>
+</ul>
+<p>The architecture text is licensed under CC BY 4.0 (see <code>../LICENSE-DOCS</code>). Repository code is licensed under AGPL-3.0-only (see <code>../LICENSE</code>).</p>
+<h2>Building the whitepaper</h2>
+<p>Requires Typst 0.15.1. The build uses only Typst&#39;s embedded fonts and a fixed creation timestamp so the output is reproducible.</p>
+<pre><code class="language-sh">docs/whitepaper/build.sh                    # writes docs/quantlinks-whitepaper.pdf
+docs/whitepaper/build.sh /tmp/check.pdf     # writes to another path
+./scripts/lint.sh whitepaper                # builds and checks PDF matches source
+</code></pre>
+<p>CI runs the same check and fails if the committed PDF drifts from the Typst source. Edit <code>whitepaper/quantlinks-whitepaper.typ</code>, rebuild, inspect the rendered pages, and commit both source and PDF together.</p>
+<h2>Documentation style</h2>
+<ul>
+<li>Treat the whitepaper as the source of truth; keep section numbering and</li>
+</ul>
+<p>  references stable when editing.</p>
+<ul>
+<li>ADRs record decisions that affect architecture, licensing, or governance.</li>
+<li>Operational runbooks live in <code>docs/runbooks/</code> and are built into the localized static site.</li>
+</ul>
+<h2>Building the localized docs site</h2>
+<p>Requires the pinned Rust toolchain:</p>
+<pre><code class="language-sh">cargo run -p net-release --bin quantlinks-docs -- references --root . --write
+cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write
+cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
+</code></pre>
+<p>The build fails on a missing launch locale, missing translation string, unmarked machine-generated translation, missing policy/reference asset, stale generated API/config reference, or a missing in-app docs anchor.</p>
+
+</main>
+<footer><p>Documentación de quantlinks versión 0.1.0</p><p>Traducción generada automáticamente; pendiente de revisión humana.</p></footer>
+</body>
+</html>

@@ -1,0 +1,30 @@
+{
+  "locale": "fr",
+  "language_name": "Français",
+  "direction": "ltr",
+  "machine_generated": true,
+  "strings": {
+    "site_title": "documentation quantlinks",
+    "site_tagline": "Documentation du plan de contrôle localisée et versionnée",
+    "skip_content": "Aller au contenu",
+    "nav_label": "Navigation de la documentation",
+    "language_label": "Langue",
+    "nav_runbooks": "Guides opérationnels",
+    "page-home": "Accueil",
+    "page-api-reference": "Référence API",
+    "page-config-reference": "Référence de configuration",
+    "page-policy": "Politique et enveloppes",
+    "page-roles": "Rôles des nœuds",
+    "page-update-signing": "Signature des mises à jour",
+    "page-release-engineering": "Ingénierie des versions",
+    "page-threat-model": "Modèle de menace",
+    "page-runbook-relay-operation": "Exploitation du relais",
+    "page-runbook-identity-rotation": "Rotation d’identité",
+    "page-runbook-orphaned-route-recovery": "Récupération des routes orphelines",
+    "page-runbook-incident-response": "Réponse aux incidents",
+    "page-ui-guide": "Guide intégré du plan de contrôle",
+    "footer_version": "Documentation quantlinks version {version}",
+    "footer_human_translation": "Traduction relue.",
+    "footer_machine_translation": "Traduction générée automatiquement ; en attente de relecture humaine."
+  }
+}

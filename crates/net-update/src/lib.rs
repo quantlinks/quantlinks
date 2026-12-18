@@ -41,7 +41,10 @@ pub use manifest::{
     verify_signed_manifest,
 };
 pub use offline::{OfflineManifestSigner, sign_manifest_offline};
-pub use sbom::{SbomComponent, SbomDocument, SbomHook, Sha384SbomHook, verify_sbom_attachment};
+pub use sbom::{
+    CYCLONEDX_SPEC_VERSION, SbomComponent, SbomDocument, SbomHook, SbomLicense, SbomMetadata,
+    Sha384SbomHook, verify_sbom_attachment,
+};
 pub use signature::{
     StatefulScheme, verify_lms_signature, verify_stateful_signature, verify_xmss_signature,
 };

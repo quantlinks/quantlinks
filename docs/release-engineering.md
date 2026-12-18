@@ -1,0 +1,233 @@
+# Release engineering, reproducible builds, and supply chain
+
+This document describes the Phase 23 release pipeline for quantlinks: how
+installable artifacts are built for Linux, macOS, and Windows, how they are
+signed offline with CNSA 2.0 algorithms, how update manifests are produced for
+the Phase 20 updater, and how supply-chain evidence and documentation are
+generated.
+
+## Reproducible builds
+
+The reproducible-build entry point is `scripts/release/verify-reproducible.sh`.
+It builds the requested workspace packages twice in separate clean target
+directories under `target/repro/`, with:
+
+- `LC_ALL=C`, `TZ=UTC`, `CARGO_INCREMENTAL=0`, and a pinned `SOURCE_DATE_EPOCH`
+  (default: the commit timestamp);
+- `--locked --release` so dependency resolution cannot drift;
+- `-C debuginfo=0` and `--remap-path-prefix=<repo>=/workspace` in `RUSTFLAGS`
+  so local filesystem paths do not leak into artifacts;
+- the frontend bundle built from `crates/net-ui/web/package-lock.json` before
+  packaging.
+
+It then compares SHA-384 digests of every produced binary and the embedded UI
+bundle (`app.js`, `app.css`, `index.html`, bundled fonts) and fails on any
+difference. Run it locally with:
+
+```sh
+./scripts/release/verify-reproducible.sh
+```
+
+The same script accepts `REPRO_PACKAGES` (for example
+`node-daemon netctl net-release`) and `SOURCE_DATE_EPOCH`. The release workflow
+uses the same flags for its Linux, macOS, and Windows matrix builds.
+
+## Packaging assets
+
+### Linux
+
+`packaging/systemd/quantlinks-netd.service` is the hardened systemd template:
+
+- `User=quantlinks` / `Group=quantlinks`, never full root;
+- only `CAP_NET_ADMIN` via `CapabilityBoundingSet` and
+  `AmbientCapabilities`, plus `NoNewPrivileges=true` and `ProtectSystem=strict`;
+- a system-call filter and restricted address families;
+- `--headless --role headless-relay`, with state in `/var/lib/quantlinks`.
+
+`packaging/linux/build-release.sh` builds the Linux artifacts and stages
+`netd`, `netctl`, the frontend bundle, the systemd unit, license/notice files,
+the SBOM, and checksums into `dist/linux/`. The default build uses tokio for
+the control plane. The optional compio `io_uring` completion path is built with
+`--with-compio` (enabling `net-transport-io/compio`), which is Linux-only and is
+runtime-probed: kernels older than 5.6, seccomp denials, or failed
+`io_uring_setup` probes fall back to synchronous workers. GSO/GRO and batched
+`sendmmsg`/`recvmmsg` are likewise runtime-probed and fall back to per-packet
+sends/receives when a kernel or socket rejects them.
+
+### macOS universal binaries
+
+`packaging/macos/build-universal.sh` builds both `x86_64-apple-darwin` and
+`aarch64-apple-darwin` and combines `netd`/`netctl` with `lipo -create`. Both
+targets are built with the default `rustls` + `aws-lc-rs` provider; the
+`fast-apple-datapath` path is deliberately not a release feature (macOS uses
+stable `sendmsg`/`recvmsg` only). The script also checks the binary
+architectures with `lipo -info`.
+
+macOS TUN creation uses the `com.apple.net.utun_control` kernel control
+(`utunN` with its 4-byte family header). The daemon runs as a root LaunchDaemon
+registered through `SMAppService` from the signed app bundle, using
+`packaging/launchd/org.quantlinks.netd.plist`. The app and helper binaries are
+signed with the hardened runtime (`codesign --options runtime --timestamp`) and
+notarized with `xcrun notarytool submit --wait` using credentials supplied only
+through the operator's keychain/environment (`scripts/release/notarize-macos.sh`);
+no signing identities, passwords, or API keys are stored in the repository.
+
+### Windows MSVC installer
+
+`packaging/windows/build-release.ps1` verifies that NASM and the MSVC build
+tools are available for `aws-lc-sys`, builds Windows MSVC artifacts with the
+`net-vpn/wintun-embed` feature enabled, validates that `wintun.dll` matches the
+architecture of `netd.exe`, and stages `netd.exe`, `netctl.exe`,
+`wintun.dll`, `Install-NetdService.ps1`, checksums, and evidence under
+`dist\windows\`. The installer copies the architecture-matched Wintun driver
+once at install time; the Windows SCM service never self-elevates at runtime.
+The Windows UDP driver explicitly disables URO/USO
+(`UDP_RECV_MAX_COALESCED_SIZE=0`, `UDP_SEND_MSG_SIZE=0`) and uses IOCP
+completion with runtime fallback.
+
+## CNSA 2.0 release signing and verification
+
+Release manifests are signed with **both** ML-DSA-87 and a stateful LMS/HSS or
+XMSS-SHA2_10_256 key as specified in `docs/update-signing.md`. Private signing
+keys never enter this repository, CI, or `netd`. The offline/HSM signer owns
+one-time key state through `net_release::FileKeyIndex` (or an HSM equivalent):
+
+1. Generate a deterministic SBOM from the build graph:
+
+   ```sh
+   net-release sbom --output dist/sbom.cdx.json
+   ```
+
+2. Build the unsigned manifest for an artifact with the desired channel and
+   monotonic counter:
+
+   ```sh
+   net-release manifest --artifact dist/linux/quantlinks-linux-x86_64.tar.gz \
+     --sbom dist/sbom.cdx.json --release-id v0.1.0 --counter 1 \
+     --channel stable --output dist/manifest.json
+   ```
+
+3. Produce canonical signing bytes for the offline signer/HSM:
+
+   ```sh
+   net-release signing-bytes --manifest dist/manifest.json --output dist/manifest.signing-bytes
+   ```
+
+   The offline signer/HSM signs those exact bytes with ML-DSA-87 and its
+   stateful LMS/XMSS key. Before publishing a stateful signature, the offline
+   signer must atomically advance and persist its one-time index (the bundled
+   `FileKeyIndex` persists the incremented index before returning the index to
+   the HSM backend, so a crash burns rather than reuses a leaf).
+
+4. Assemble the signed envelope from raw HSM-produced signatures:
+
+   ```sh
+   net-release assemble-signed --manifest dist/manifest.json \
+     --ml-dsa-signature dist/ml-dsa.sig --stateful-scheme xmss_sha256_h10 \
+     --stateful-signature dist/xmss.sig --trust-root dist/trust-root.json \
+     --output dist/signed-manifest.json
+   ```
+
+5. Publish the signed manifest alongside the artifact, SBOM, checksums, and
+   provenance. Operators/node updates verify it with:
+
+   ```sh
+   net-release verify --signed dist/signed-manifest.json \
+     --trust-root dist/trust-root.json --artifact dist/linux/quantlinks-linux-x86_64.tar.gz \
+     --sbom dist/sbom.cdx.json --channel stable
+   ```
+
+`net-release verify` runs the Phase 20 `verify_signed_manifest` path (ML-DSA-87
+plus the stateful signature), checks the artifact SHA-384 digest, enforces the
+requested channel, and verifies the attached CycloneDX SBOM digest. The Phase 20
+`UpdateEngine` stores its anti-rollback counter outside the replaceable
+installation and rejects replay/rollback; the release test suite exercises the
+full sign → verify → apply → anti-rollback path against manifests generated by
+these tools from actual files on disk.
+
+The `net-release trust-root` command builds a public trust-root JSON document
+from lowercase-hex public key files (ML-DSA-87 plus optional LMS/XMSS). It
+accepts public keys only; private keys are never passed to `net-release`.
+
+## Release channels and publishing workflow
+
+Channels are `stable`, `beta`, and `nightly`. `.github/workflows/release.yml`
+runs on `v*` tags and manual dispatch:
+
+- **guard**: runs the dependency/licence/deny gate (`scripts/lint.sh deny`)
+  and verifies that release locale/policy assets are complete; a missing
+  launch-locale string, missing runbook/policy asset, or disallowed dependency
+  (for example `ring`, classical-only TLS, or a banned crypto crate) fails the
+  workflow before any artifact can publish.
+- **build matrix**: builds Linux x86_64 (default tokio path; the optional
+  Linux-only compio `io_uring` feature is compiled and tested in the workspace
+  Rust gate), macOS universal, and Windows MSVC packages using the reproducible
+  scripts above; installs cargo-auditable for the release binaries so dependency
+  metadata is embedded in an ELF/Mach-O/PE auditable section; runs package smoke
+  tests against the produced binaries (including a clean Ubuntu container on
+  Linux) and validates the service assets.
+- **supply-chain**: generates CycloneDX SBOMs, SHA-384 checksums, SLSA v1
+  provenance for the emitted subjects, and cargo-deny/licence audit output;
+  uploads unsigned manifest templates (per target artifact) ready for offline
+  HSM signing.
+- **publish**: tag-gated release job uploads the collected artifacts,
+  checksums, SBOM, provenance, and unsigned manifest templates to the GitHub
+  release for the selected channel. Production signing remains offline/HSM
+  gated: the operator completes the offline signing steps above and attaches
+  the resulting signed manifest before rolling out through the Phase 20
+  updater. CI holds no release private keys.
+
+## Supply-chain artifacts
+
+Every release run emits:
+
+- `sbom.cdx.json` — deterministic CycloneDX 1.5 SBOM generated from
+  `cargo metadata --locked`, with component names, versions, and licenses;
+- `SHA384SUMS` — SHA-384 digests of every published artifact and metadata file;
+- `provenance.json` — SLSA v1 provenance with subjects/digests, builder
+  identity, invocation, and source commit;
+- `cargo-deny.txt` — advisories/bans/licenses/sources audit output;
+- audit metadata embedded in compiled binaries via `cargo auditable build`
+  (verified by checking for the `.dep-v0` section on ELF artifacts).
+
+`scripts/release/generate-provenance.py` emits the provenance JSON and
+`SHA384SUMS`; it is deterministic given the commit, channel, release id, and
+artifact files.
+
+## Fork-and-rename
+
+`scripts/release/fork-rename.sh` exports a clean copy of the repository to a
+new directory and rewrites the product/bundle identifiers and unit/service
+names in packaging, Tauri config, and release docs without touching protocol
+identifiers or source-level crate names. This lets downstream forks produce
+installable builds under their own name while preserving upstream protocol
+compatibility and the AGPL-3.0-only/CC-BY-4.0 licence notices. Review the
+rewritten diff before publishing a fork's first release.
+
+## Documentation pipeline
+
+`quantlinks-docs` (from `net-release`) builds the versioned, localized static
+site:
+
+```sh
+cargo run -p net-release --bin quantlinks-docs -- references --root . --write
+cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write
+cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
+```
+
+- API reference markdown is generated from `crates/net-api`'s proto3 IDL.
+- Configuration reference and JSON Schema are generated from `net-config`'s
+  `ConfigDocument::json_schema()`.
+- Policy assets validate every reference constraint-class bundle and require
+  `docs/policy.md` to document all of them.
+- Launch locales (`en`, `fr`, `zh-CN`, `ar`, `es`) plus `pseudo` are built
+  from `docs/i18n/*.json`; a missing locale, missing string, direction
+  mismatch, or unmarked machine-generated translation fails the build.
+- The in-app docs pane (`crates/net-ui/web/docs/ui-guide.md`) is validated at
+  UI build time for all pinned anchors and at docs build time for version
+  parity, so an installed build cannot link against docs for a different
+  version.
+- Static output under `docs/site/` is committed and verified by
+  `./scripts/lint.sh docs` / CI; it includes per-locale HTML with localized
+  navigation, RTL support, and machine-translation notices, plus all generated
+  references and operational runbooks.

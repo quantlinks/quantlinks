@@ -1,0 +1,30 @@
+{
+  "locale": "en",
+  "language_name": "English",
+  "direction": "ltr",
+  "machine_generated": false,
+  "strings": {
+    "site_title": "quantlinks documentation",
+    "site_tagline": "Localized, versioned control-plane documentation",
+    "skip_content": "Skip to content",
+    "nav_label": "Documentation navigation",
+    "language_label": "Language",
+    "nav_runbooks": "Runbooks",
+    "page-home": "Home",
+    "page-api-reference": "API reference",
+    "page-config-reference": "Configuration reference",
+    "page-policy": "Policy and envelopes",
+    "page-roles": "Node roles",
+    "page-update-signing": "Update signing",
+    "page-release-engineering": "Release engineering",
+    "page-threat-model": "Threat model",
+    "page-runbook-relay-operation": "Relay operation",
+    "page-runbook-identity-rotation": "Identity rotation",
+    "page-runbook-orphaned-route-recovery": "Orphaned-route recovery",
+    "page-runbook-incident-response": "Incident response",
+    "page-ui-guide": "In-app control-plane guide",
+    "footer_version": "quantlinks documentation version {version}",
+    "footer_human_translation": "Reviewed translation.",
+    "footer_machine_translation": "Machine-generated translation; pending human review."
+  }
+}
