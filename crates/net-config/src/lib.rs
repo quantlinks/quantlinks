@@ -1,0 +1,44 @@
+//! `net-config`: layered declarative TOML configuration with JSON Schema,
+//! restrict-only signed system policy, deterministic provenance, explain
+//! views, and plan/apply diffs.
+
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+#![allow(
+    clippy::arbitrary_source_item_ordering,
+    clippy::exhaustive_enums,
+    clippy::exhaustive_structs,
+    clippy::multiple_crate_versions,
+    reason = "items are grouped by API role; dependency duplicates are governed by cargo-deny"
+)]
+
+extern crate alloc;
+
+pub mod error;
+pub mod patch;
+pub mod plan;
+pub mod policy;
+pub mod provenance;
+pub mod resolver;
+pub mod schema;
+
+pub use error::ConfigError;
+pub use patch::{
+    ConfigPatch, CryptoPatch, MediaPatch, NetworkPatch, NodePatch, PluginsPatch, ResiliencePatch,
+    RoutingPatch, SecretsPatch, VpnPatch,
+};
+pub use plan::{
+    AirtimeImpact, AppliedConfig, BlastRadius, ChangeClass, ChangeKind, ConfigChange, ConfigPlan,
+    ConfigPlanner,
+};
+pub use policy::{ConfigPolicy, MAX_CONFIG_POLICY_BYTES, SignedConfigPolicy};
+pub use provenance::{
+    ConfigLayer, ConfigProvenanceEntry, CryptoExplainView, ExplainValue, PolicyExplainView,
+    ResilienceExplainView,
+};
+pub use resolver::{ConfigPolicyLayer, ConfigResolver, EffectiveConfig, flatten_document};
+pub use schema::{
+    CONFIG_SCHEMA_VERSION, ConfigDocument, CryptoConfig, DnsMode, MAX_CONFIG_BYTES, MediaConfig,
+    NetworkConfig, NodeConfig, NodeRoleName, PluginsConfig, PresetName, ResilienceConfig,
+    RoutingConfig, RoutingProfileName, SecretRef, SecretsConfig, VpnConfig, migrate_toml_str,
+};

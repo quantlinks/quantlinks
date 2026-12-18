@@ -34,6 +34,27 @@ has_members() {
   [[ "$count" -gt 0 ]]
 }
 
+check_test_mutations() {
+  python3 - <<'PY'
+import pathlib
+import sys
+
+bad = []
+for path in sorted(pathlib.Path("crates").rglob("*.rs")):
+    if "tests" not in path.parts:
+        continue
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if 'replace_range(0..1, "0")' in line or 'replace_range(0..1, "1")' in line:
+            bad.append(f"{path}:{lineno}: {line.strip()}")
+if bad:
+    print("error: test mutation may be a no-op when the target already has that value;", file=sys.stderr)
+    print("       flip a parsed byte or assert the mutated value changed:", file=sys.stderr)
+    for item in bad:
+        print(f"  - {item}", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
 check_workspace_lints() {
   cargo metadata --no-deps --format-version 1 |
     python3 -c '
@@ -66,6 +87,7 @@ run_rust() {
     return 0
   fi
   check_workspace_lints
+  check_test_mutations
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets --all-features -- -D warnings
   RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps

@@ -12,9 +12,9 @@ real-time/asynchronous voice and video over a single post-quantum identity,
 capability, and transport substrate. The same system is designed to run from
 10 Gbps fiber down to 5 bps LoRa, HF, or optical links.
 
-> **Status:** architecture and design stage. The architecture is published as
-> the [whitepaper PDF](docs/quantlinks-whitepaper.pdf). No implementation code
-> is published yet.
+> **Status:** architecture and design stage; implementation is in development in
+> this repository. The architecture is published as the
+> [whitepaper PDF](docs/quantlinks-whitepaper.pdf).
 
 ## Design goals
 
@@ -39,7 +39,8 @@ capability, and transport substrate. The same system is designed to run from
 
 The repository is a modular Cargo workspace that separates pure, deterministic
 protocol state machines (sans-io) from OS-specific I/O and user-facing
-subsystems.
+subsystems. The table below is the target crate map; crates are implemented
+phase by phase in this repository.
 
 | Layer | Crates | Responsibility |
 | --- | --- | --- |
@@ -75,8 +76,9 @@ into E1–E3.
 
 ## Project layout
 
-This workspace is planned around the crate boundaries listed above. The
-authoritative design specification is the typeset whitepaper at
+This workspace is organized around the crate boundaries listed above and is
+under active development. The authoritative design specification is the
+typeset whitepaper at
 [docs/quantlinks-whitepaper.pdf](docs/quantlinks-whitepaper.pdf), built from
 Typst source under `docs/whitepaper/`.
 
@@ -89,8 +91,14 @@ Typst source under `docs/whitepaper/`.
 
 ## Building
 
-The Rust workspace is not yet populated with crates. Build instructions will
-be added with the first crates.
+The Rust workspace is populated and under active development. The toolchain is
+pinned in `rust-toolchain.toml`.
+
+```sh
+cargo build --workspace
+cargo test --workspace --all-targets --all-features
+./scripts/lint.sh
+```
 
 ## Development checks
 
