@@ -178,7 +178,13 @@ fn layered_resolution_policy_enforcement_provenance_and_explain_views() {
     let decoded = SignedConfigPolicy::decode(&encoded).unwrap();
     assert_eq!(decoded, signed);
     let mut bad_sig = signed.clone();
-    bad_sig.signature_hex.replace_range(0..1, "0");
+    let replacement = if bad_sig.signature_hex.starts_with('0') {
+        "1"
+    } else {
+        "0"
+    };
+    bad_sig.signature_hex.replace_range(0..1, replacement);
+    assert_ne!(bad_sig.signature_hex, signed.signature_hex);
     assert_eq!(bad_sig.verify(), Err(ConfigError::PolicySignatureInvalid));
     let mut bad_bytes = encoded.clone();
     bad_bytes.push(b'x');
