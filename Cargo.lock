@@ -2557,6 +2557,24 @@ name = "net-air-iface"
 version = "0.1.0"
 
 [[package]]
+name = "net-api"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "http-body",
+ "net-auth",
+ "net-crypto",
+ "prost",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "tonic-prost",
+ "tower-service",
+]
+
+[[package]]
 name = "net-auth"
 version = "0.1.0"
 dependencies = [
@@ -2722,6 +2740,10 @@ dependencies = [
  "net-crypto",
  "net-envelope",
 ]
+
+[[package]]
+name = "net-supervisor"
+version = "0.1.0"
 
 [[package]]
 name = "net-sync"

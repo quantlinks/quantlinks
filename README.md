@@ -85,6 +85,7 @@ Typst source under `docs/whitepaper/`.
 - [docs/README.md](docs/README.md) — documentation layout and whitepaper build
 - [docs/decisions/](docs/decisions/) — architecture decision records
 - [docs/roles.md](docs/roles.md) — node roles and self-hostable network roles
+- [docs/api-reference.md](docs/api-reference.md) — generated proto3 management API reference
 - [GOVERNANCE.md](GOVERNANCE.md) — project governance and commons invariants
 - [CONTRIBUTING.md](CONTRIBUTING.md) — DCO sign-off and contribution workflow
 - [SECURITY.md](SECURITY.md) — vulnerability disclosure policy
