@@ -1,0 +1,33 @@
+---
+source: crates/net-obs/tests/phase20_obs.rs
+expression: snapshot
+---
+[
+  {
+    "sequence": 1,
+    "timestamp_ms": 10,
+    "event": "path_added",
+    "anomaly": null,
+    "fields": {
+      "path_id": "1"
+    }
+  },
+  {
+    "sequence": 2,
+    "timestamp_ms": 20,
+    "event": "path_migrated",
+    "anomaly": "path_migration",
+    "fields": {
+      "path_id": "1"
+    }
+  },
+  {
+    "sequence": 3,
+    "timestamp_ms": 30,
+    "event": "handshake_failed",
+    "anomaly": "handshake_failure",
+    "fields": {
+      "path_id": "1"
+    }
+  }
+]

@@ -26,8 +26,11 @@
 #![deny(missing_docs)]
 #![allow(
     clippy::arbitrary_source_item_ordering,
-    reason = "items are grouped by API role for readability; safety lints remain enabled"
+    clippy::multiple_crate_versions,
+    reason = "items are grouped by API role for readability; stateful release-signature adapters pull their own digest/signature major versions, governed by cargo-deny"
 )]
+
+extern crate alloc;
 
 pub mod aead;
 pub mod ceremony;
@@ -40,6 +43,7 @@ pub mod libcrux_provider;
 pub mod lifecycle;
 pub mod provider;
 pub mod recovery;
+pub mod release_sig;
 #[cfg(feature = "providers-rustcrypto")]
 pub mod rustcrypto_provider;
 pub mod suite;
@@ -67,6 +71,9 @@ pub use provider::{
 };
 pub use recovery::{
     RecoveryPolicy, ShamirShare, SignedRecoveryPolicy, combine_shares, split_secret,
+};
+pub use release_sig::{
+    ReleaseSignatureError, XmssSha256H10KeyPair, verify_lms_sha256, verify_xmss_sha256_h10,
 };
 #[cfg(feature = "providers-rustcrypto")]
 pub use rustcrypto_provider::RustCryptoProvider;

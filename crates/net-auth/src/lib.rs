@@ -36,6 +36,7 @@
 #![deny(missing_docs)]
 #![allow(
     clippy::arbitrary_source_item_ordering,
+    clippy::multiple_crate_versions,
     reason = "items are grouped by API role for readability; safety lints remain enabled"
 )]
 
