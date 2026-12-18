@@ -280,7 +280,7 @@ fn main() {
     let config = ShellConfig::from_process_args();
     let backend = Arc::new(ShellBackend { config });
 
-    let app = tauri::Builder::default()
+    tauri::Builder::default()
         .manage(Arc::clone(&backend))
         .manage(Arc::new(Mutex::new(String::from("relay"))))
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
