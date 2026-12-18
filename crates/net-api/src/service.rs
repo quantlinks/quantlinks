@@ -17,8 +17,9 @@ use tokio_stream::Stream;
 use crate::auth::{SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_WORKLOAD, SessionAuthority};
 use crate::error::ApiError;
 use crate::messages::{
-    ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ConfigPlanResponse, EmergencyStopRequest,
-    EmergencyStopResponse, GetNodeStatusRequest, GetOperationRequest, GetOperationResponse,
+    ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ConfigPlanResponse, DoctorRequest,
+    DoctorResponse, EmergencyStopRequest, EmergencyStopResponse, ExplainConfigRequest,
+    ExplainConfigResponse, GetNodeStatusRequest, GetOperationRequest, GetOperationResponse,
     ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus,
     OperationHandle, PlanConfigRequest, SubscribeRequest, WorkloadActionRequest,
 };
@@ -123,6 +124,26 @@ pub trait ApiStateSource: Send + Sync {
     ///
     /// Returns state errors.
     fn log_tail(&self, max_lines: u32) -> Result<LogTailResponse, ApiError>;
+    /// Returns effective configuration key explanations with provenance.
+    ///
+    /// # Errors
+    ///
+    /// Returns state/explain errors.
+    fn explain_config(&self) -> Result<ExplainConfigResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "config explain is not supported by this state source",
+        )))
+    }
+    /// Runs doctor inspection or repair.
+    ///
+    /// # Errors
+    ///
+    /// Returns state/doctor errors.
+    fn doctor(&self, _repair: bool) -> Result<DoctorResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "doctor is not supported by this state source",
+        )))
+    }
 }
 
 /// Cached idempotent mutation response.
@@ -430,6 +451,36 @@ impl<S: ApiStateSource> NodeApi<S> {
         );
         drop(cache);
         Ok(response)
+    }
+
+    /// Returns effective configuration explanations with complete provenance.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth or state errors.
+    pub fn explain_config(
+        &self,
+        request: ExplainConfigRequest,
+    ) -> Result<ExplainConfigResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        self.state.explain_config()
+    }
+
+    /// Runs doctor inspection/repair; repair requires config authority.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth or state errors.
+    pub fn doctor(&self, request: DoctorRequest) -> Result<DoctorResponse, ApiError> {
+        let scope = if request.repair {
+            SCOPE_CONFIG
+        } else {
+            SCOPE_READ
+        };
+        let _verified = self.authority.authorize(&request.session_chain, scope)?;
+        self.state.doctor(request.repair)
     }
 
     /// Returns a bounded log tail.

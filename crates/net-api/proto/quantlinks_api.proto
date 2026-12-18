@@ -14,6 +14,8 @@ service NodeApi {
   rpc GetOperation(GetOperationRequest) returns (GetOperationResponse);
   rpc EmergencyStop(EmergencyStopRequest) returns (EmergencyStopResponse);
   rpc LogTail(LogTailRequest) returns (LogTailResponse);
+  rpc ExplainConfig(ExplainConfigRequest) returns (ExplainConfigResponse);
+  rpc Doctor(DoctorRequest) returns (DoctorResponse);
 }
 
 enum EventClass {
@@ -290,4 +292,32 @@ message LogTailRequest {
 message LogTailResponse {
   repeated LogLine lines = 1;
   uint32 dropped_lines = 2;
+}
+
+message ExplainConfigRequest {
+  bytes session_chain = 1;
+}
+
+message ConfigExplainEntry {
+  string key = 1;
+  string value = 2;
+  repeated string layers = 3;
+}
+
+message ExplainConfigResponse {
+  repeated ConfigExplainEntry entries = 1;
+}
+
+message DoctorRequest {
+  bytes session_chain = 1;
+  bool repair = 2;
+}
+
+message DoctorResponse {
+  bool healthy = 1;
+  bool restored_from_journal = 2;
+  uint64 restored_generation = 3;
+  repeated string orphan_routes_removed = 4;
+  bool resolver_repaired = 5;
+  bool firewall_repaired = 6;
 }

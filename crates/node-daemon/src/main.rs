@@ -24,6 +24,8 @@ struct Options {
     state_dir: PathBuf,
     /// Optional explicit local socket/pipe endpoint.
     socket: Option<String>,
+    /// Optional session credential file path.
+    session_file: Option<PathBuf>,
     /// Exit after one authenticated local status smoke request.
     once: bool,
     /// Enable loopback web mode.
@@ -46,6 +48,7 @@ impl Default for Options {
             role: NodeRole::HeadlessRelay,
             state_dir: PathBuf::from("quantlinks-state"),
             socket: None,
+            session_file: None,
             once: false,
             web: false,
             web_port: 9_443,
@@ -79,6 +82,10 @@ fn parse_args() -> Result<Options, DaemonError> {
             }
             "--socket" => {
                 options.socket = Some(next_value(&mut args, "--socket")?);
+            }
+            "--session-file" => {
+                let value = next_value(&mut args, "--session-file")?;
+                options.session_file = Some(PathBuf::from(value));
             }
             "--web-port" => {
                 let value = next_value(&mut args, "--web-port")?;
@@ -114,7 +121,7 @@ fn next_value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<Str
 fn run(options: &Options) -> Result<String, DaemonError> {
     if options.help {
         return Ok(String::from(
-            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--once] [--doctor --repair] [--time-unix SECS]\n",
+            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--time-unix SECS]\n",
         ));
     }
     std::fs::create_dir_all(&options.state_dir)
@@ -148,6 +155,11 @@ fn run(options: &Options) -> Result<String, DaemonError> {
         });
     }
     let daemon = Daemon::start(config)?;
+    let session_path = options
+        .session_file
+        .clone()
+        .unwrap_or_else(|| options.state_dir.join("netd-session.json"));
+    daemon.write_session_file(&session_path)?;
     let endpoint = options.socket.as_ref().map_or_else(
         || LocalEndpoint::for_state_dir(&options.state_dir, options.role.key()),
         LocalEndpoint::new,

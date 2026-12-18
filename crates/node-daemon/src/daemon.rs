@@ -6,7 +6,9 @@ use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
-use std::path::PathBuf;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use net_api::{NodeApi, SCOPE_READ, SessionAuthority};
 use net_auth::{
@@ -374,7 +376,55 @@ impl Daemon {
         )
     }
 
-    /// Runs `doctor --repair` on the live daemon host/journal interfaces.
+    /// Writes the per-launch session credentials to a user-only file for the
+    /// thin CLI client. Token/chain material is never printed or logged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DaemonError::Identity`] or [`DaemonError::Io`] on write,
+    /// permission, or serialization failures.
+    pub fn write_session_file(&self, path: &Path) -> Result<(), DaemonError> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|error| DaemonError::Io(error.to_string()))?;
+        }
+        let mut encoded = serde_json::to_vec_pretty(&serde_json::json!({
+            "bearer_token": self.credentials.bearer_token.expose(),
+            "admin_chain": self.credentials.admin_chain,
+            "read_only_chain": self.credentials.read_only_chain,
+        }))
+        .map_err(|error| DaemonError::Identity(error.to_string()))?;
+        encoded.push(b'\n');
+        let temp = path.with_extension("json.tmp");
+        let mut options = OpenOptions::new();
+        let _opts = options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            let _mode = options.mode(0o600);
+        }
+        let mut file = options
+            .open(&temp)
+            .map_err(|error| DaemonError::Io(error.to_string()))?;
+        file.write_all(&encoded)
+            .map_err(|error| DaemonError::Io(error.to_string()))?;
+        file.sync_all()
+            .map_err(|error| DaemonError::Io(error.to_string()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&temp, fs::Permissions::from_mode(0o600))
+                .map_err(|error| DaemonError::Io(error.to_string()))?;
+        }
+        if let Err(first) = fs::rename(&temp, path) {
+            if fs::remove_file(path).is_err() {
+                return Err(DaemonError::Io(first.to_string()));
+            }
+            fs::rename(&temp, path).map_err(|error| DaemonError::Io(error.to_string()))?;
+        }
+        Ok(())
+    }
+
+    /// Runs `doctor --repair` on the live daemon host/journal interfaces.    /// Runs `doctor --repair` on the live daemon host/journal interfaces.
     ///
     /// # Errors
     ///

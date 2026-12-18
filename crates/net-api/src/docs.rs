@@ -30,6 +30,12 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "EmergencyStopResponse",
     ),
     ("LogTail", "LogTailRequest", "LogTailResponse"),
+    (
+        "ExplainConfig",
+        "ExplainConfigRequest",
+        "ExplainConfigResponse",
+    ),
+    ("Doctor", "DoctorRequest", "DoctorResponse"),
 ];
 
 /// Required message names in the proto schema.
@@ -60,6 +66,8 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "WorkloadStatus",
     "EmergencyStopResponse",
     "LogLine",
+    "ConfigExplainEntry",
+    "DoctorResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.

@@ -1,0 +1,94 @@
+---
+source: crates/netctl/tests/phase21_netctl.rs
+expression: combined
+---
+=== status ===
+role: headless-relay
+envelope: e2
+preset: fast-transfer
+generation: 3
+active_peers: 2
+queue_depth: 1
+airtime_utilization_permille: 120
+duty_cycle_compliant: true
+suite_id: 1
+suite_state: active
+contact_window_active: false
+policy_provenance_layers: 1
+=== config explain ===
+configuration:
+node.role = headless-relay  [compiled_defaults:compiled-defaults -> system_policy:mdm-profile -> user_configuration:node-config -> session_override:session]
+crypto.suite_floor = 1  [compiled_defaults:compiled-defaults -> system_policy:mdm-profile]
+resilience.max_rtt_ms = 2000  [compiled_defaults:compiled-defaults -> user_configuration:node-config]
+network.max_peers = 64  [compiled_defaults:compiled-defaults]
+=== config plan ===
+config plan: generation 1 -> 2
+changes:
+  network.max_peers [network] changed: "64" -> "32"
+torn_down_sessions: active-routing-sessions
+torn_down_tunnels: active-vpn-tunnels
+predicted_airtime_ms_per_day: 250
+envelopes_affected: e2
+suite_policy_implications: none
+contact_plan_implications: []
+=== config apply ===
+config applied: generation 2
+operation: id=apply-1 kind=apply_config state=completed progress_permille=1000 terminal_cause=""
+changed_keys: network.max_peers
+=== policy explain ===
+policy provenance:
+  crypto.suite_floor = 1  [signed:did:key:z6MkPolicy]
+=== crypto status ===
+crypto status:
+suite_id: 1
+suite_state: active
+duty_cycle_compliant: true
+crypto explain:
+crypto.suite_floor = 1  [compiled_defaults:compiled-defaults -> system_policy:mdm-profile]
+=== resilience explain ===
+resilience explain:
+resilience.max_rtt_ms = 2000  [compiled_defaults:compiled-defaults -> user_configuration:node-config]
+=== network ===
+peers:
+active_peers: 2
+queue_depth: 1
+envelope: e2
+preset: fast-transfer
+network explain:
+network.max_peers = 64  [compiled_defaults:compiled-defaults]
+=== peers ===
+peers:
+active_peers: 2
+queue_depth: 1
+envelope: e2
+preset: fast-transfer
+=== workloads ===
+workloads:
+  ID	KIND	STATE	RESTARTS	CAUSE
+  control-plane	other	running	0	
+  transfer-1	transfer	running	0	
+  site-1	site	ready	1	warming
+  media-1	media	running	0	
+  plugin-1	plugin	failed	2	fuel
+=== operation ===
+operation: id=apply-1 kind=apply_config state=completed progress_permille=1000 terminal_cause=""
+=== doctor ===
+doctor:
+healthy: true
+restored_from_journal: true
+restored_generation: 2
+orphan_routes_removed: 192.0.2.0/24
+resolver_repaired: true
+firewall_repaired: true
+=== emergency stop ===
+emergency stop:
+completed: true
+steps: abort_transfers -> clear_transmit_queue
+identity_preserved: true
+ledger_preserved: true
+=== logs ===
+1 50 info daemon started
+dropped_lines: 0
+=== events ===
+events: 1
+  #7 t=70 class=contact_window payload={"sequence":7,"timestamp_ms":70,"class":13,"peer_path":null,"workload":null,"transfer":null,"media":null,"plugin":null,"log_tail":null,"airtime":null,"duty_cycle":null,"queue_depth":null,"path_churn":null,"time_to_complete":null,"suite":null,"contact_window":{"peer_id":"peer-1","start_ms":100,"end_ms":200,"active":true},"policy":null,"emergency_stop":null}

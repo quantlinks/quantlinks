@@ -795,3 +795,72 @@ pub struct LogTailResponse {
     #[prost(uint32, tag = "2")]
     pub dropped_lines: u32,
 }
+
+/// Config explain request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExplainConfigRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// One key's effective value and provenance chain.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConfigExplainEntry {
+    /// Dotted key path.
+    #[prost(string, tag = "1")]
+    pub key: String,
+    /// Effective value rendered as a string.
+    #[prost(string, tag = "2")]
+    pub value: String,
+    /// Complete ordered provenance chain.
+    #[prost(string, repeated, tag = "3")]
+    pub layers: Vec<String>,
+}
+
+/// Config explain response.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExplainConfigResponse {
+    /// Effective key explanations.
+    #[prost(message, repeated, tag = "1")]
+    pub entries: Vec<ConfigExplainEntry>,
+}
+
+/// Doctor request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DoctorRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Whether to apply repairs.
+    #[prost(bool, tag = "2")]
+    pub repair: bool,
+}
+
+/// Doctor response.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DoctorResponse {
+    /// Whether host state is healthy after the check/repair.
+    #[prost(bool, tag = "1")]
+    pub healthy: bool,
+    /// Whether state was restored from the network journal.
+    #[prost(bool, tag = "2")]
+    pub restored_from_journal: bool,
+    /// Generation restored from journal (0 when none).
+    #[prost(uint64, tag = "3")]
+    pub restored_generation: u64,
+    /// Orphan routes removed.
+    #[prost(string, repeated, tag = "4")]
+    pub orphan_routes_removed: Vec<String>,
+    /// Whether resolver state was repaired.
+    #[prost(bool, tag = "5")]
+    pub resolver_repaired: bool,
+    /// Whether firewall state was repaired.
+    #[prost(bool, tag = "6")]
+    pub firewall_repaired: bool,
+}

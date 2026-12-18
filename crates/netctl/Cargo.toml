@@ -1,0 +1,26 @@
+[package]
+name = "netctl"
+version = "0.1.0"
+description = "Thin unprivileged management CLI over the quantlinks net-api local socket/Named Pipe"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "netctl"
+path = "src/main.rs"
+
+[dependencies]
+net-api = { path = "../net-api", version = "0.1.0" }
+net-local-ipc = { path = "../net-local-ipc", version = "0.1.0" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[dev-dependencies]
+insta = "1.49.0"
+node-daemon = { path = "../node-daemon", version = "0.1.0" }
+
+[lints]
+workspace = true
