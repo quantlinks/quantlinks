@@ -1,0 +1,751 @@
+//! Platform TUN abstraction, capabilities, macOS utun 4-byte header codec,
+//! mock TUN device, and honest split-tunneling capability reporting.
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "platform packet header offsets are fixed and bounded by explicit length checks"
+)]
+
+use alloc::collections::VecDeque;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use crate::error::VpnError;
+
+/// Detected host platform.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlatformOs {
+    /// Linux.
+    Linux,
+    /// macOS.
+    MacOs,
+    /// Windows.
+    Windows,
+    /// Other/unknown.
+    Other,
+}
+
+/// Platform tier for per-application split tunneling.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SplitTunnelTier {
+    /// Linux policy routing.
+    LinuxPolicyRouting,
+    /// macOS Network Extension system extension entitlement.
+    MacOsNetworkExtensionEntitlement,
+    /// Windows Filtering Platform callout.
+    WindowsWfpCallout,
+    /// Unavailable on this platform/build.
+    Unavailable,
+}
+
+impl SplitTunnelTier {
+    /// Returns a stable diagnostic name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::LinuxPolicyRouting => "linux-policy-routing",
+            Self::MacOsNetworkExtensionEntitlement => "macos-network-extension-entitlement",
+            Self::WindowsWfpCallout => "windows-wfp-callout",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
+/// Split-tunneling capability report (honest about unavailability).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SplitTunnelCapability {
+    /// Platform tier.
+    pub tier: SplitTunnelTier,
+    /// Whether split tunneling is actually available in this build/host.
+    pub available: bool,
+    /// Honest reason/detail.
+    pub reason: &'static str,
+}
+
+/// Platform capability report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlatformCapabilities {
+    /// Host OS.
+    pub os: PlatformOs,
+    /// Whether TUN creation requires elevated privileges/`CAP_NET_ADMIN`.
+    pub tun_requires_privilege: bool,
+    /// macOS utun packet header bytes to strip/add (0 elsewhere).
+    pub macos_utun_header_bytes: u8,
+    /// Whether Wintun is embedded in this Windows build.
+    pub wintun_embedded: bool,
+    /// Split-tunneling capability tier/report.
+    pub split_tunnel: SplitTunnelCapability,
+}
+
+impl PlatformCapabilities {
+    /// Detects compile-time/host platform capabilities.
+    #[must_use]
+    pub const fn detect() -> Self {
+        #[cfg(target_os = "linux")]
+        {
+            Self {
+                os: PlatformOs::Linux,
+                tun_requires_privilege: true,
+                macos_utun_header_bytes: 0,
+                wintun_embedded: false,
+                split_tunnel: SplitTunnelCapability {
+                    tier: SplitTunnelTier::LinuxPolicyRouting,
+                    available: cfg!(feature = "split-tunnel"),
+                    reason: if cfg!(feature = "split-tunnel") {
+                        "Linux policy-routing split tunneling enabled"
+                    } else {
+                        "split-tunnel feature not enabled; reports unavailable"
+                    },
+                },
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Self {
+                os: PlatformOs::MacOs,
+                tun_requires_privilege: true,
+                macos_utun_header_bytes: 4,
+                wintun_embedded: false,
+                split_tunnel: SplitTunnelCapability {
+                    tier: SplitTunnelTier::MacOsNetworkExtensionEntitlement,
+                    available: false,
+                    reason: "requires Network Extension system extension entitlement and notarization",
+                },
+            }
+        }
+        #[cfg(target_os = "windows")]
+        {
+            Self {
+                os: PlatformOs::Windows,
+                tun_requires_privilege: true,
+                macos_utun_header_bytes: 0,
+                wintun_embedded: cfg!(feature = "wintun-embed"),
+                split_tunnel: SplitTunnelCapability {
+                    tier: SplitTunnelTier::WindowsWfpCallout,
+                    available: false,
+                    reason: "requires signed Windows Filtering Platform callout driver",
+                },
+            }
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+        {
+            Self {
+                os: PlatformOs::Other,
+                tun_requires_privilege: true,
+                macos_utun_header_bytes: 0,
+                wintun_embedded: false,
+                split_tunnel: SplitTunnelCapability {
+                    tier: SplitTunnelTier::Unavailable,
+                    available: false,
+                    reason: "platform split-tunneling tier unavailable",
+                },
+            }
+        }
+    }
+}
+
+/// TUN implementation kind.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TunPlatform {
+    /// Linux tunN.
+    LinuxTun,
+    /// macOS utunN (4-byte family header).
+    MacOsUtun,
+    /// Windows Wintun.
+    WindowsWintun,
+    /// Deterministic mock device.
+    Mock,
+}
+
+/// Layer 3 TUN device abstraction.
+pub trait TunDevice {
+    /// Interface name.
+    fn name(&self) -> &str;
+
+    /// Configured MTU.
+    fn mtu(&self) -> usize;
+
+    /// Platform kind.
+    fn platform(&self) -> TunPlatform;
+
+    /// Reads one IP packet into `buf`, returning bytes read.
+    ///
+    /// # Errors
+    ///
+    /// Returns platform/encoding errors.
+    fn read_packet(&mut self, buf: &mut [u8]) -> Result<usize, VpnError>;
+
+    /// Writes one IP packet.
+    ///
+    /// # Errors
+    ///
+    /// Returns platform/encoding errors.
+    fn write_packet(&mut self, packet: &[u8]) -> Result<usize, VpnError>;
+
+    /// Closes the device.
+    ///
+    /// # Errors
+    ///
+    /// Returns platform errors.
+    fn close(&mut self) -> Result<(), VpnError>;
+}
+
+/// macOS utun 4-byte protocol-family header codec.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MacOsUtunCodec;
+
+/// `AF_INET` family value in macOS utun headers.
+pub const MACOS_AF_INET: u32 = 2;
+/// `AF_INET6` family value in macOS utun headers.
+pub const MACOS_AF_INET6: u32 = 30;
+
+impl MacOsUtunCodec {
+    /// Strips the 4-byte utun header and validates the protocol family.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VpnError::InvalidEncoding`] for short frames or unknown family.
+    pub fn strip_header(packet: &[u8]) -> Result<&[u8], VpnError> {
+        if packet.len() < 4 {
+            return Err(VpnError::InvalidEncoding("utun packet shorter than header"));
+        }
+        let family_bytes = packet
+            .get(..4)
+            .ok_or(VpnError::InvalidEncoding("utun header missing"))?;
+        let family = u32::from_be_bytes(
+            family_bytes
+                .try_into()
+                .map_err(|_| VpnError::InvalidEncoding("utun header length mismatch"))?,
+        );
+        if family != MACOS_AF_INET && family != MACOS_AF_INET6 {
+            return Err(VpnError::InvalidEncoding("unsupported utun family"));
+        }
+        packet
+            .get(4..)
+            .ok_or(VpnError::InvalidEncoding("utun payload missing"))
+    }
+
+    /// Adds a 4-byte utun family header based on the IP version nibble.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VpnError::InvalidEncoding`] for empty/unknown IP version packets.
+    pub fn add_header(packet: &[u8]) -> Result<Vec<u8>, VpnError> {
+        let first = *packet
+            .first()
+            .ok_or(VpnError::InvalidEncoding("empty IP packet"))?;
+        let family = match first >> 4 {
+            4 => MACOS_AF_INET,
+            6 => MACOS_AF_INET6,
+            _ => return Err(VpnError::InvalidEncoding("unknown IP version")),
+        };
+        let mut out = Vec::with_capacity(packet.len().saturating_add(4));
+        out.extend_from_slice(&family.to_be_bytes());
+        out.extend_from_slice(packet);
+        Ok(out)
+    }
+}
+
+/// Deterministic in-memory mock TUN device for tests.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MockTun {
+    /// Interface name.
+    name: String,
+    /// MTU.
+    mtu: usize,
+    /// Packets available to read.
+    inbound: VecDeque<Vec<u8>>,
+    /// Packets written by the stack.
+    written: Vec<Vec<u8>>,
+    /// Whether the device is open.
+    open: bool,
+}
+
+impl MockTun {
+    /// Creates a mock TUN device.
+    ///
+    /// # Errors
+    ///
+    /// Returns config error for zero MTU.
+    pub fn new(name: impl Into<String>, mtu: usize) -> Result<Self, VpnError> {
+        if mtu == 0 {
+            return Err(VpnError::InvalidConfig("TUN MTU must be non-zero"));
+        }
+        Ok(Self {
+            name: name.into(),
+            mtu,
+            inbound: VecDeque::new(),
+            written: Vec::new(),
+            open: true,
+        })
+    }
+
+    /// Injects an inbound packet for the next read.
+    pub fn inject_inbound(&mut self, packet: Vec<u8>) {
+        self.inbound.push_back(packet);
+    }
+
+    /// Returns packets written through the mock device.
+    #[must_use]
+    pub fn written_packets(&self) -> &[Vec<u8>] {
+        &self.written
+    }
+
+    /// Returns whether the device is open.
+    #[must_use]
+    pub const fn is_open(&self) -> bool {
+        self.open
+    }
+}
+
+impl TunDevice for MockTun {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn mtu(&self) -> usize {
+        self.mtu
+    }
+
+    fn platform(&self) -> TunPlatform {
+        TunPlatform::Mock
+    }
+
+    fn read_packet(&mut self, buf: &mut [u8]) -> Result<usize, VpnError> {
+        if !self.open {
+            return Err(VpnError::PlatformUnavailable("mock TUN closed"));
+        }
+        let Some(packet) = self.inbound.pop_front() else {
+            return Ok(0);
+        };
+        if packet.len() > buf.len() {
+            return Err(VpnError::FrameTooLarge);
+        }
+        if let Some(slot) = buf.get_mut(..packet.len()) {
+            slot.copy_from_slice(&packet);
+        }
+        Ok(packet.len())
+    }
+
+    fn write_packet(&mut self, packet: &[u8]) -> Result<usize, VpnError> {
+        if !self.open {
+            return Err(VpnError::PlatformUnavailable("mock TUN closed"));
+        }
+        if packet.len() > self.mtu {
+            return Err(VpnError::FrameTooLarge);
+        }
+        self.written.push(packet.to_vec());
+        Ok(packet.len())
+    }
+
+    fn close(&mut self) -> Result<(), VpnError> {
+        self.open = false;
+        Ok(())
+    }
+}
+
+/// Platform TUN device backed by the OS where available.
+#[cfg(unix)]
+#[derive(Debug)]
+pub struct PlatformTun {
+    /// File descriptor for the TUN device.
+    fd: libc::c_int,
+    /// Interface name.
+    name: String,
+    /// Configured MTU.
+    mtu: usize,
+    /// Platform kind.
+    platform: TunPlatform,
+}
+
+#[cfg(not(unix))]
+#[derive(Debug)]
+pub struct PlatformTun {
+    /// Interface name.
+    name: String,
+    /// Configured MTU.
+    mtu: usize,
+    /// Platform kind.
+    platform: TunPlatform,
+}
+
+#[cfg(target_os = "linux")]
+mod linux_tun {
+    //! Linux `/dev/net/tun` creation and ioctl wrappers.
+
+    use alloc::string::String;
+    use core::ffi::c_char;
+
+    use crate::error::VpnError;
+    use crate::platform::{PlatformTun, TunPlatform};
+
+    /// Linux TUNSETIFF ioctl number.
+    const TUNSETIFF: libc::c_ulong = 0x4004_54ca;
+    /// IFF_TUN flag.
+    const IFF_TUN: libc::c_short = 0x0001;
+    /// IFF_NO_PI flag.
+    const IFF_NO_PI: libc::c_short = 0x1000;
+    /// Interface name buffer length.
+    const IFNAMSIZ: usize = 16;
+
+    /// Linux `ifreq` layout for TUNSETIFF.
+    #[repr(C)]
+    struct IfReq {
+        /// Interface name.
+        name: [c_char; IFNAMSIZ],
+        /// Flags.
+        flags: libc::c_short,
+        /// Padding to match `struct ifreq` size.
+        padding: [u8; 22],
+    }
+
+    /// Opens a Linux `tunN` device.
+    pub(super) fn open(name: &str, mtu: usize) -> Result<PlatformTun, VpnError> {
+        let path = b"/dev/net/tun\0";
+        // SAFETY: `path` is a valid NUL-terminated C string for the duration
+        // of the `open` call, and `open` does not retain the pointer.
+        let raw_fd = unsafe { libc::open(path.as_ptr().cast::<c_char>(), libc::O_RDWR) };
+        if raw_fd < 0 {
+            return Err(map_errno());
+        }
+        let mut request = IfReq {
+            name: [0; IFNAMSIZ],
+            flags: IFF_TUN | IFF_NO_PI,
+            padding: [0; 22],
+        };
+        for (slot, byte) in request.name.iter_mut().zip(
+            name.as_bytes()
+                .iter()
+                .copied()
+                .take(IFNAMSIZ.saturating_sub(1)),
+        ) {
+            *slot = byte.cast_signed();
+        }
+        // SAFETY: `raw_fd` is a valid open TUN file descriptor and `request`
+        // points to a properly aligned `ifreq`-sized buffer for TUNSETIFF.
+        let result = unsafe { libc::ioctl(raw_fd, TUNSETIFF, &mut request) };
+        if result < 0 {
+            let error = map_errno();
+            // SAFETY: `raw_fd` was opened above and is not used after close.
+            let _closed = unsafe { libc::close(raw_fd) };
+            return Err(error);
+        }
+        let name_bytes: Vec<u8> = request
+            .name
+            .iter()
+            .take_while(|byte| **byte != 0)
+            .map(|byte| (*byte).cast_unsigned())
+            .collect();
+        let actual_name = String::from_utf8_lossy(&name_bytes).into_owned();
+        Ok(PlatformTun {
+            fd: raw_fd,
+            name: actual_name,
+            mtu,
+            platform: TunPlatform::LinuxTun,
+        })
+    }
+
+    /// Maps the last OS error to a typed VPN error.
+    pub(super) fn map_errno() -> VpnError {
+        let errno = std::io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(libc::EIO);
+        if errno == libc::EACCES || errno == libc::EPERM {
+            VpnError::PrivilegeRequired
+        } else if errno == libc::ENOENT || errno == libc::ENODEV || errno == libc::ENOTTY {
+            VpnError::PlatformUnavailable("Linux TUN device not available")
+        } else {
+            VpnError::PlatformUnavailable("Linux TUN open failed")
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod macos_tun {
+    //! macOS utun creation via `com.apple.net.utun_control`.
+
+    use alloc::string::String;
+    use core::ffi::c_char;
+
+    use crate::error::VpnError;
+    use crate::platform::{PlatformTun, TunPlatform};
+
+    /// `PF_SYSTEM` address family.
+    const PF_SYSTEM: libc::c_int = 32;
+    /// `SYSPROTO_CONTROL` socket protocol.
+    const SYSPROTO_CONTROL: libc::c_int = 2;
+    /// CTLIOCGINFO ioctl number.
+    const CTLIOCGINFO: libc::c_ulong = 0xc064_4e03;
+    /// utun control name.
+    const UTUN_CONTROL_NAME: &[u8] = b"com.apple.net.utun_control";
+
+    /// `ctl_info` payload for `CTLIOCGINFO`.
+    #[repr(C)]
+    struct CtlInfo {
+        /// Control id returned by ioctl.
+        ctl_id: u32,
+        /// Control name.
+        ctl_name: [c_char; 96],
+    }
+
+    /// `sockaddr_ctl` payload for utun connect.
+    #[repr(C)]
+    struct SockaddrCtl {
+        /// Length.
+        sc_len: u8,
+        /// Family.
+        sc_family: u8,
+        /// System address.
+        ss_sysaddr: u16,
+        /// Control id.
+        sc_id: u32,
+        /// Unit.
+        sc_unit: u32,
+        /// Reserved.
+        sc_reserved: [u32; 5],
+    }
+
+    /// Opens a macOS `utunN` device.
+    pub(super) fn open(name: &str, mtu: usize) -> Result<PlatformTun, VpnError> {
+        // SAFETY: `socket` is called with valid constants and returns a new fd.
+        let fd = unsafe { libc::socket(PF_SYSTEM, libc::SOCK_DGRAM, SYSPROTO_CONTROL) };
+        if fd < 0 {
+            return Err(map_errno());
+        }
+        let mut info = CtlInfo {
+            ctl_id: 0,
+            ctl_name: [0; 96],
+        };
+        for (slot, byte) in info
+            .ctl_name
+            .iter_mut()
+            .zip(UTUN_CONTROL_NAME.iter().copied())
+        {
+            *slot = byte.cast_signed();
+        }
+        // SAFETY: `fd` is a valid control socket and `info` is a properly
+        // aligned ctl_info buffer valid for the ioctl duration.
+        let result = unsafe { libc::ioctl(fd, CTLIOCGINFO, &mut info) };
+        if result < 0 {
+            let error = map_errno();
+            // SAFETY: `fd` was created above and is not used after close.
+            let _closed = unsafe { libc::close(fd) };
+            return Err(error);
+        }
+        let unit = name
+            .strip_prefix("utun")
+            .and_then(|value| value.parse::<u32>().ok())
+            .unwrap_or(0);
+        let address = SockaddrCtl {
+            sc_len: u8::try_from(size_of::<SockaddrCtl>()).unwrap_or(0),
+            sc_family: u8::try_from(PF_SYSTEM).unwrap_or(0),
+            ss_sysaddr: 2,
+            sc_id: info.ctl_id,
+            sc_unit: unit,
+            sc_reserved: [0; 5],
+        };
+        // SAFETY: `fd` is a valid socket and `address` is a valid sockaddr_ctl
+        // with length covering its initialized fields.
+        let connect_result = unsafe {
+            libc::connect(
+                fd,
+                core::ptr::from_ref(&address).cast::<libc::sockaddr>(),
+                libc::socklen_t::try_from(size_of::<SockaddrCtl>()).unwrap_or(0),
+            )
+        };
+        if connect_result < 0 {
+            let error = map_errno();
+            // SAFETY: `fd` was created above and is not used after close.
+            let _closed = unsafe { libc::close(fd) };
+            return Err(error);
+        }
+        let actual_name = if unit == 0 {
+            String::from("utun0")
+        } else {
+            alloc::format!("utun{unit}")
+        };
+        Ok(PlatformTun {
+            fd,
+            name: actual_name,
+            mtu,
+            platform: TunPlatform::MacOsUtun,
+        })
+    }
+
+    /// Maps the last OS error to a typed VPN error.
+    pub(super) fn map_errno() -> VpnError {
+        let errno = std::io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(libc::EIO);
+        if errno == libc::EACCES || errno == libc::EPERM {
+            VpnError::PrivilegeRequired
+        } else {
+            VpnError::PlatformUnavailable("macOS utun unavailable")
+        }
+    }
+}
+
+impl PlatformTun {
+    /// Opens the platform Layer 3 TUN device.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VpnError::PrivilegeRequired`] when privileges are missing or
+    /// [`VpnError::PlatformUnavailable`] when the platform TUN is unavailable.
+    pub fn open(name: &str, mtu: usize) -> Result<Self, VpnError> {
+        if mtu == 0 {
+            return Err(VpnError::InvalidConfig("TUN MTU must be non-zero"));
+        }
+        #[cfg(target_os = "linux")]
+        {
+            linux_tun::open(name, mtu)
+        }
+        #[cfg(target_os = "macos")]
+        {
+            macos_tun::open(name, mtu)
+        }
+        #[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
+        {
+            let _name = name;
+            Err(VpnError::PlatformUnavailable(
+                "platform TUN backend not implemented",
+            ))
+        }
+        #[cfg(not(unix))]
+        {
+            let _name = name;
+            Err(VpnError::PlatformUnavailable(
+                "Wintun embedding requires the wintun-embed platform feature",
+            ))
+        }
+    }
+}
+
+#[cfg(unix)]
+impl TunDevice for PlatformTun {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn mtu(&self) -> usize {
+        self.mtu
+    }
+
+    fn platform(&self) -> TunPlatform {
+        self.platform
+    }
+
+    fn read_packet(&mut self, buf: &mut [u8]) -> Result<usize, VpnError> {
+        if self.fd < 0 {
+            return Err(VpnError::PlatformUnavailable("TUN closed"));
+        }
+        // SAFETY: `self.fd` is a valid open descriptor and `buf` is a valid
+        // writable buffer for its full length.
+        let read = unsafe { libc::read(self.fd, buf.as_mut_ptr().cast(), buf.len()) };
+        if read < 0 {
+            return Err(VpnError::PlatformUnavailable("TUN read failed"));
+        }
+        let read_len = usize::try_from(read)
+            .map_err(|_| VpnError::PlatformUnavailable("TUN read length overflow"))?;
+        #[cfg(target_os = "macos")]
+        {
+            let _payload_check = MacOsUtunCodec::strip_header(&buf[..read_len])?;
+            let payload_len = read_len.saturating_sub(4);
+            let payload = buf
+                .get(4..read_len)
+                .ok_or(VpnError::InvalidEncoding("utun payload missing"))?
+                .to_vec();
+            if let Some(slot) = buf.get_mut(..payload_len) {
+                slot.copy_from_slice(&payload);
+            }
+            Ok(payload_len)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Ok(read_len)
+        }
+    }
+
+    fn write_packet(&mut self, packet: &[u8]) -> Result<usize, VpnError> {
+        if self.fd < 0 {
+            return Err(VpnError::PlatformUnavailable("TUN closed"));
+        }
+        if packet.len() > self.mtu {
+            return Err(VpnError::FrameTooLarge);
+        }
+        #[cfg(target_os = "macos")]
+        let encoded = MacOsUtunCodec::add_header(packet)?;
+        #[cfg(target_os = "macos")]
+        let bytes = encoded.as_slice();
+        #[cfg(not(target_os = "macos"))]
+        let bytes = packet;
+        // SAFETY: `self.fd` is a valid open descriptor and `bytes` is a valid
+        // readable buffer for its full length.
+        let written = unsafe { libc::write(self.fd, bytes.as_ptr().cast(), bytes.len()) };
+        if written < 0 {
+            return Err(VpnError::PlatformUnavailable("TUN write failed"));
+        }
+        Ok(packet.len())
+    }
+
+    fn close(&mut self) -> Result<(), VpnError> {
+        if self.fd >= 0 {
+            // SAFETY: `self.fd` is an owned valid descriptor; closing once is
+            // safe and we mark it closed immediately afterwards.
+            let result = unsafe { libc::close(self.fd) };
+            self.fd = -1;
+            if result < 0 {
+                return Err(VpnError::PlatformUnavailable("TUN close failed"));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(unix))]
+impl TunDevice for PlatformTun {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn mtu(&self) -> usize {
+        self.mtu
+    }
+
+    fn platform(&self) -> TunPlatform {
+        self.platform
+    }
+
+    fn read_packet(&mut self, _buf: &mut [u8]) -> Result<usize, VpnError> {
+        Err(VpnError::PlatformUnavailable("platform TUN not opened"))
+    }
+
+    fn write_packet(&mut self, _packet: &[u8]) -> Result<usize, VpnError> {
+        Err(VpnError::PlatformUnavailable("platform TUN not opened"))
+    }
+
+    fn close(&mut self) -> Result<(), VpnError> {
+        Ok(())
+    }
+}
+
+#[cfg(unix)]
+impl Drop for PlatformTun {
+    fn drop(&mut self) {
+        if self.fd >= 0 {
+            // SAFETY: `self.fd` is an owned valid descriptor; close on drop is
+            // idempotent after `close` marks the fd closed.
+            let _closed = unsafe { libc::close(self.fd) };
+            self.fd = -1;
+        }
+    }
+}
+
+/// Returns the platform capability report for diagnostics.
+#[must_use]
+pub const fn platform_capabilities() -> PlatformCapabilities {
+    PlatformCapabilities::detect()
+}

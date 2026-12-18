@@ -1,0 +1,19 @@
+[package]
+name = "net-resolver"
+version = "0.1.0"
+description = "Split-DNS resolver with per-peer zones, per-tunnel scoped resolvers, DoQ upstream planning, local cache, and resolv.conf restore/repair hooks"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+net-auth = { path = "../net-auth", version = "0.1.0" }
+net-envelope = { path = "../net-envelope", version = "0.1.0" }
+
+[dev-dependencies]
+net-crypto = { path = "../net-crypto", version = "0.1.0" }
+
+[lints]
+workspace = true

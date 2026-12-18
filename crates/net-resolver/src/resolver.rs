@@ -1,0 +1,584 @@
+//! Split-DNS resolver planning: per-peer local zones, per-tunnel scoped
+//! resolvers/search domains, explicit clearnet `DoQ` upstreams, and local cache.
+
+use alloc::collections::BTreeMap;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use net_auth::DidKey;
+use net_envelope::Envelope;
+
+use crate::doq::{DoqQueryBackend, DoqUpstream};
+use crate::error::ResolverError;
+use crate::zone::{DnsRecord, PeerZone, RecordType, canonical_name};
+
+/// Per-tunnel scoped resolver binding a domain suffix to an explicit `DoQ` upstream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopedResolver {
+    /// Domain suffix (canonical).
+    pub suffix: String,
+    /// Tunnel id this resolver applies to.
+    pub tunnel_id: u16,
+    /// Explicit `DoQ` upstream.
+    pub upstream: DoqUpstream,
+}
+
+/// Per-tunnel search domain.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchDomain {
+    /// Search domain (canonical).
+    pub domain: String,
+    /// Tunnel id this search domain applies to.
+    pub tunnel_id: u16,
+}
+
+/// Resolver configuration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolverConfig {
+    /// Local per-peer zones.
+    pub peer_zones: Vec<PeerZone>,
+    /// Scoped per-tunnel resolvers.
+    pub scoped_resolvers: Vec<ScopedResolver>,
+    /// Per-tunnel search domains.
+    pub search_domains: Vec<SearchDomain>,
+    /// Explicitly configured clearnet `DoQ` upstreams.
+    pub clearnet_upstreams: Vec<DoqUpstream>,
+    /// Cache TTL in seconds.
+    pub cache_ttl_secs: u64,
+}
+
+impl Default for ResolverConfig {
+    fn default() -> Self {
+        Self {
+            peer_zones: Vec::new(),
+            scoped_resolvers: Vec::new(),
+            search_domains: Vec::new(),
+            clearnet_upstreams: Vec::new(),
+            cache_ttl_secs: 300,
+        }
+    }
+}
+
+impl ResolverConfig {
+    /// Creates an empty resolver config with default cache TTL.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a local peer zone.
+    pub fn add_peer_zone(&mut self, zone: PeerZone) {
+        self.peer_zones.push(zone);
+    }
+
+    /// Adds a scoped resolver after canonicalizing its suffix.
+    ///
+    /// # Errors
+    ///
+    /// Returns config errors for invalid suffix.
+    pub fn add_scoped_resolver(
+        &mut self,
+        suffix: &str,
+        tunnel_id: u16,
+        upstream: DoqUpstream,
+    ) -> Result<(), ResolverError> {
+        let canonical_suffix = canonical_name(suffix)?;
+        self.scoped_resolvers.push(ScopedResolver {
+            suffix: canonical_suffix,
+            tunnel_id,
+            upstream,
+        });
+        Ok(())
+    }
+
+    /// Adds a per-tunnel search domain.
+    ///
+    /// # Errors
+    ///
+    /// Returns config errors for invalid domain.
+    pub fn add_search_domain(&mut self, domain: &str, tunnel_id: u16) -> Result<(), ResolverError> {
+        let canonical_domain = canonical_name(domain)?;
+        self.search_domains.push(SearchDomain {
+            domain: canonical_domain,
+            tunnel_id,
+        });
+        Ok(())
+    }
+
+    /// Sets explicit clearnet `DoQ` upstreams.
+    pub fn set_clearnet_upstreams(&mut self, upstreams: Vec<DoqUpstream>) {
+        self.clearnet_upstreams = upstreams;
+    }
+
+    /// Validates resolver configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns config errors for invalid TTL/names or duplicate scoped bindings.
+    pub fn validate(&self) -> Result<(), ResolverError> {
+        if self.cache_ttl_secs == 0 {
+            return Err(ResolverError::InvalidConfig("cache TTL must be non-zero"));
+        }
+        for resolver in &self.scoped_resolvers {
+            drop(canonical_name(&resolver.suffix)?);
+            if resolver.upstream.server_name().is_empty() {
+                return Err(ResolverError::InvalidConfig(
+                    "scoped resolver upstream name empty",
+                ));
+            }
+        }
+        for search in &self.search_domains {
+            drop(canonical_name(&search.domain)?);
+        }
+        Ok(())
+    }
+}
+
+/// Local cache population source.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CacheSource {
+    /// Off-air trust ceremony.
+    Ceremony,
+    /// E1+ link exchange.
+    E1Plus,
+    /// E0 air (forbidden).
+    E0Air,
+}
+
+/// One cache entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CacheEntry {
+    /// Cached record.
+    record: DnsRecord,
+    /// Expiry virtual time in seconds.
+    expires_at_secs: u64,
+}
+
+/// Local resolver cache populated only at ceremony/E1+.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ResolverCache {
+    /// Entries keyed by canonical name + record type.
+    entries: BTreeMap<(String, RecordType), CacheEntry>,
+}
+
+impl ResolverCache {
+    /// Creates an empty cache.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            entries: BTreeMap::new(),
+        }
+    }
+
+    /// Inserts a record from an allowed source, rejecting E0 air.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ResolverError::E0AirForbidden`] for E0 air population or
+    /// config errors for invalid names/TTL.
+    pub fn insert(
+        &mut self,
+        name: &str,
+        record: DnsRecord,
+        ttl_secs: u64,
+        now_secs: u64,
+        source: CacheSource,
+    ) -> Result<(), ResolverError> {
+        if source == CacheSource::E0Air {
+            return Err(ResolverError::E0AirForbidden);
+        }
+        if ttl_secs == 0 {
+            return Err(ResolverError::InvalidConfig("cache TTL must be non-zero"));
+        }
+        let canonical = canonical_name(name)?;
+        let expires_at_secs = now_secs
+            .checked_add(ttl_secs)
+            .ok_or(ResolverError::InvalidConfig("cache expiry overflow"))?;
+        let _previous = self.entries.insert(
+            (canonical, record.record_type()),
+            CacheEntry {
+                record,
+                expires_at_secs,
+            },
+        );
+        Ok(())
+    }
+
+    /// Peeks a non-expired cached record.
+    ///
+    /// # Errors
+    ///
+    /// Returns config errors for invalid names.
+    pub fn peek(
+        &self,
+        name: &str,
+        record_type: RecordType,
+        now_secs: u64,
+    ) -> Result<Option<DnsRecord>, ResolverError> {
+        let canonical = canonical_name(name)?;
+        Ok(self
+            .entries
+            .get(&(canonical, record_type))
+            .filter(|entry| entry.expires_at_secs > now_secs)
+            .map(|entry| entry.record.clone()))
+    }
+
+    /// Returns the number of cache entries (including expired entries).
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Returns whether the cache is empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+/// Query plan selected for a name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QueryPlan {
+    /// Resolve from local per-peer zone.
+    LocalZone {
+        /// Peer identity owning the record.
+        peer: DidKey,
+        /// Resolved record.
+        record: DnsRecord,
+    },
+    /// Resolve via per-tunnel scoped `DoQ` resolver.
+    ScopedDoq {
+        /// Matching tunnel id.
+        tunnel_id: u16,
+        /// Matched suffix.
+        suffix: String,
+        /// Explicit upstream.
+        upstream: DoqUpstream,
+    },
+    /// Resolve via explicit clearnet `DoQ` upstream (never host DNS).
+    ClearnetDoq {
+        /// Explicit upstream.
+        upstream: DoqUpstream,
+    },
+}
+
+/// Route used by a resolved query.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResolveRoute {
+    /// Local peer zone.
+    LocalZone {
+        /// Peer identity.
+        peer: DidKey,
+    },
+    /// Local cache hit.
+    CacheHit,
+    /// Per-tunnel scoped `DoQ` upstream.
+    ScopedDoq {
+        /// Tunnel id.
+        tunnel_id: u16,
+        /// Upstream server name.
+        upstream: String,
+    },
+    /// Explicit clearnet `DoQ` upstream.
+    ClearnetDoq {
+        /// Upstream server name.
+        upstream: String,
+    },
+}
+
+/// Resolved record and route.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedRecord {
+    /// Resolved DNS record.
+    pub record: DnsRecord,
+    /// Route used.
+    pub route: ResolveRoute,
+}
+
+/// Resolver counters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ResolverStats {
+    /// Local peer-zone hits.
+    pub local_hits: u64,
+    /// Cache hits.
+    pub cache_hits: u64,
+    /// Scoped `DoQ` queries.
+    pub scoped_queries: u64,
+    /// Clearnet `DoQ` queries.
+    pub clearnet_queries: u64,
+    /// Refused queries.
+    pub refused: u64,
+}
+
+/// Split-DNS resolver with per-peer zones and per-tunnel scoped resolvers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SplitDnsResolver {
+    /// Resolver configuration.
+    config: ResolverConfig,
+    /// Local cache.
+    cache: ResolverCache,
+    /// Stats.
+    stats: ResolverStats,
+}
+
+impl SplitDnsResolver {
+    /// Creates a resolver from validated configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns config validation errors.
+    pub fn new(config: ResolverConfig) -> Result<Self, ResolverError> {
+        config.validate()?;
+        Ok(Self {
+            config,
+            cache: ResolverCache::new(),
+            stats: ResolverStats::default(),
+        })
+    }
+
+    /// Returns the configuration.
+    #[must_use]
+    pub const fn config(&self) -> &ResolverConfig {
+        &self.config
+    }
+
+    /// Returns resolver stats.
+    #[must_use]
+    pub const fn stats(&self) -> ResolverStats {
+        self.stats
+    }
+
+    /// Returns the local cache.
+    #[must_use]
+    pub const fn cache(&self) -> &ResolverCache {
+        &self.cache
+    }
+
+    /// Populates the cache from an off-air ceremony (allowed).
+    ///
+    /// # Errors
+    ///
+    /// Returns cache insertion errors.
+    pub fn populate_cache_from_ceremony(
+        &mut self,
+        name: &str,
+        record: DnsRecord,
+        ttl_secs: u64,
+        now_secs: u64,
+    ) -> Result<(), ResolverError> {
+        self.cache
+            .insert(name, record, ttl_secs, now_secs, CacheSource::Ceremony)
+    }
+
+    /// Populates the cache from E1+ exchange (allowed).
+    ///
+    /// # Errors
+    ///
+    /// Returns cache insertion errors.
+    pub fn populate_cache_from_e1plus(
+        &mut self,
+        name: &str,
+        record: DnsRecord,
+        ttl_secs: u64,
+        now_secs: u64,
+    ) -> Result<(), ResolverError> {
+        self.cache
+            .insert(name, record, ttl_secs, now_secs, CacheSource::E1Plus)
+    }
+
+    /// Attempts E0-air cache population (always refused).
+    ///
+    /// # Errors
+    ///
+    /// Always returns [`ResolverError::E0AirForbidden`].
+    pub fn populate_cache_from_e0_air(
+        &mut self,
+        name: &str,
+        record: DnsRecord,
+        ttl_secs: u64,
+        now_secs: u64,
+    ) -> Result<(), ResolverError> {
+        self.cache
+            .insert(name, record, ttl_secs, now_secs, CacheSource::E0Air)
+    }
+
+    /// Returns per-tunnel search candidates (original name plus suffixed names).
+    ///
+    /// # Errors
+    ///
+    /// Returns config errors for invalid names.
+    pub fn search_candidates(
+        &self,
+        name: &str,
+        tunnel_id: Option<u16>,
+    ) -> Result<Vec<String>, ResolverError> {
+        let canonical = canonical_name(name)?;
+        let mut candidates = Vec::new();
+        candidates.push(canonical.clone());
+        if let Some(id) = tunnel_id {
+            for search in &self.config.search_domains {
+                if search.tunnel_id == id {
+                    candidates.push(alloc::format!("{canonical}.{}", search.domain));
+                }
+            }
+        }
+        Ok(candidates)
+    }
+
+    /// Plans a query without executing network I/O; tunnel/clearnet scoping
+    /// never selects host DNS.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ResolverError::E0AirForbidden`] on E0, [`ResolverError::NoUpstream`]
+    /// when no explicit upstream is configured, or config/name errors.
+    pub fn plan_query(
+        &self,
+        name: &str,
+        record_type: RecordType,
+        tunnel_id: Option<u16>,
+        envelope: Envelope,
+        _now_secs: u64,
+    ) -> Result<QueryPlan, ResolverError> {
+        if envelope == Envelope::E0 {
+            return Err(ResolverError::E0AirForbidden);
+        }
+        let canonical = canonical_name(name)?;
+        for zone in &self.config.peer_zones {
+            if let Some(record) = zone.resolve(&canonical, record_type)? {
+                return Ok(QueryPlan::LocalZone {
+                    peer: zone.peer().clone(),
+                    record: record.clone(),
+                });
+            }
+        }
+        if let Some(id) = tunnel_id {
+            let mut best: Option<&ScopedResolver> = None;
+            for resolver in &self.config.scoped_resolvers {
+                if resolver.tunnel_id != id {
+                    continue;
+                }
+                let matches = canonical == resolver.suffix
+                    || canonical.ends_with(&alloc::format!(".{}", resolver.suffix));
+                if matches
+                    && best.is_none_or(|current| resolver.suffix.len() > current.suffix.len())
+                {
+                    best = Some(resolver);
+                }
+            }
+            if let Some(resolver) = best {
+                return Ok(QueryPlan::ScopedDoq {
+                    tunnel_id: id,
+                    suffix: resolver.suffix.clone(),
+                    upstream: resolver.upstream.clone(),
+                });
+            }
+        }
+        let upstream = self
+            .config
+            .clearnet_upstreams
+            .first()
+            .cloned()
+            .ok_or(ResolverError::NoUpstream)?;
+        Ok(QueryPlan::ClearnetDoq { upstream })
+    }
+
+    /// Resolves a name using local zones, cache, scoped `DoQ`, or explicit clearnet `DoQ`.
+    ///
+    /// # Errors
+    ///
+    /// Returns scoping/upstream/backend/not-found errors.
+    pub fn resolve(
+        &mut self,
+        name: &str,
+        record_type: RecordType,
+        tunnel_id: Option<u16>,
+        envelope: Envelope,
+        now_secs: u64,
+        backend: &mut impl DoqQueryBackend,
+    ) -> Result<ResolvedRecord, ResolverError> {
+        if envelope == Envelope::E0 {
+            self.stats.refused = self.stats.refused.saturating_add(1);
+            return Err(ResolverError::E0AirForbidden);
+        }
+        let canonical = canonical_name(name)?;
+        for zone in &self.config.peer_zones {
+            if let Some(record) = zone.resolve(&canonical, record_type)? {
+                self.stats.local_hits = self.stats.local_hits.saturating_add(1);
+                return Ok(ResolvedRecord {
+                    record: record.clone(),
+                    route: ResolveRoute::LocalZone {
+                        peer: zone.peer().clone(),
+                    },
+                });
+            }
+        }
+        if let Some(record) = self.cache.peek(&canonical, record_type, now_secs)? {
+            self.stats.cache_hits = self.stats.cache_hits.saturating_add(1);
+            return Ok(ResolvedRecord {
+                record,
+                route: ResolveRoute::CacheHit,
+            });
+        }
+        let plan = match self.plan_query(&canonical, record_type, tunnel_id, envelope, now_secs) {
+            Ok(plan) => plan,
+            Err(error) => {
+                self.stats.refused = self.stats.refused.saturating_add(1);
+                return Err(error);
+            }
+        };
+        match plan {
+            QueryPlan::LocalZone { peer, record } => {
+                self.stats.local_hits = self.stats.local_hits.saturating_add(1);
+                Ok(ResolvedRecord {
+                    record,
+                    route: ResolveRoute::LocalZone { peer },
+                })
+            }
+            QueryPlan::ScopedDoq {
+                tunnel_id: plan_tunnel_id,
+                upstream,
+                ..
+            } => {
+                self.stats.scoped_queries = self.stats.scoped_queries.saturating_add(1);
+                let record = backend
+                    .query(&upstream, &canonical, record_type)?
+                    .ok_or(ResolverError::NotFound)?;
+                self.cache.insert(
+                    &canonical,
+                    record.clone(),
+                    self.config.cache_ttl_secs,
+                    now_secs,
+                    CacheSource::E1Plus,
+                )?;
+                Ok(ResolvedRecord {
+                    record,
+                    route: ResolveRoute::ScopedDoq {
+                        tunnel_id: plan_tunnel_id,
+                        upstream: String::from(upstream.server_name()),
+                    },
+                })
+            }
+            QueryPlan::ClearnetDoq { upstream } => {
+                self.stats.clearnet_queries = self.stats.clearnet_queries.saturating_add(1);
+                let record = backend
+                    .query(&upstream, &canonical, record_type)?
+                    .ok_or(ResolverError::NotFound)?;
+                self.cache.insert(
+                    &canonical,
+                    record.clone(),
+                    self.config.cache_ttl_secs,
+                    now_secs,
+                    CacheSource::E1Plus,
+                )?;
+                Ok(ResolvedRecord {
+                    record,
+                    route: ResolveRoute::ClearnetDoq {
+                        upstream: String::from(upstream.server_name()),
+                    },
+                })
+            }
+        }
+    }
+}
