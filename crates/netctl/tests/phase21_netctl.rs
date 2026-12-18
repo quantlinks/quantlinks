@@ -271,7 +271,7 @@ fn parser_covers_views_flags_completion_and_usage_errors() {
     let globals = GlobalOptions::default();
     assert_eq!(
         globals.endpoint().name(),
-        "quantlinks-state/netd-headless-relay.sock"
+        LocalEndpoint::for_state_dir(Path::new("quantlinks-state"), "headless-relay").name()
     );
     assert_eq!(
         globals.credentials_path(),

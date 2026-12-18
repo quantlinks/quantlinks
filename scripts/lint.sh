@@ -56,6 +56,32 @@ if bad:
 PY
 }
 
+check_portable_endpoints() {
+  python3 - <<'PY'
+import pathlib
+import sys
+
+bad = []
+for path in sorted(pathlib.Path("crates").rglob("*.rs")):
+    if str(path) == "crates/net-local-ipc/src/lib.rs":
+        continue
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        unix_endpoint_literal = '"quantlinks-state/netd-' in line and '.sock"' in line
+        if unix_endpoint_literal or '"quantlinks-netd-' in line:
+            bad.append(
+                f"{path}:{lineno}: hard-coded netd endpoint/platform name; derive it via LocalEndpoint::for_state_dir: {line.strip()}"
+            )
+if bad:
+    print(
+        "error: platform-specific netd endpoint literals are forbidden; use LocalEndpoint::for_state_dir:",
+        file=sys.stderr,
+    )
+    for item in bad:
+        print(f"  - {item}", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
 check_workspace_lints() {
   cargo metadata --no-deps --format-version 1 |
     python3 -c '
@@ -103,6 +129,7 @@ run_rust() {
   fi
   check_workspace_lints
   check_test_mutations
+  check_portable_endpoints
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets --all-features -- -D warnings
   run_platform_lints
