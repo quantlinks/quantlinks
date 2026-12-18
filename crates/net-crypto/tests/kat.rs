@@ -334,10 +334,10 @@ fn hashes_match_fips_vectors_and_hkdf_matches_reference() {
         "e015dc9e86662064790164de7af854b9499518c48661340d5b12239e338de8c015dc1a9ac01e6c14524804b127a35282ff3142506abe3889817ac9987610395b"
     );
     let salt2 = sha384(b"quantlinks-kat-salt-2").unwrap();
-    let derived2 = hkdf_sha384(&salt2, &[11_u8; 22], b"", 42).unwrap();
+    let derived2 = hkdf_sha384(&salt2, &salt2[..22], b"", 42).unwrap();
     assert_eq!(
         hex_string(&derived2),
-        "1cef6dda2985dab0fa33b930c32c46e7c8afec8e1bfbbf3cec1c84b2ba204461fa8be5bc8aac6e21077c"
+        "c718ed3b59c5ca35b39fa5f4ec8fcad7d9de769349c79ac1ef5d156f3b2e4d14e42e95ac6c26ec1205e9"
     );
     assert_eq!(
         hkdf_sha384(&salt1, b"ikm", b"", 12_241).unwrap_err(),

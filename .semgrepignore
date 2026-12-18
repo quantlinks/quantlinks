@@ -1,0 +1,2 @@
+# Scan tests and all tracked source; only skip build outputs.
+target/

@@ -49,6 +49,11 @@ fn did(key: &SignatureKeyPair) -> DidKey {
     DidKey::from_verifying_key(key.public_key().clone())
 }
 
+fn derived_nonce(label: &str) -> [u8; 16] {
+    let digest = net_crypto::hash::sha384(label.as_bytes()).unwrap();
+    digest.get(..16).unwrap().try_into().unwrap()
+}
+
 fn session(envelope: Envelope) -> SessionConfig {
     let transcript = TranscriptPolicy {
         required_envelope: envelope,
@@ -309,7 +314,7 @@ fn prefix_ucan_authorization_and_revocation_gossip() {
         vec![root_capability],
         lease,
         None,
-        [1_u8; 16],
+        derived_nonce("phase13-root-ucan"),
     )
     .unwrap();
     let root_id = root_token.id().unwrap();
@@ -322,7 +327,7 @@ fn prefix_ucan_authorization_and_revocation_gossip() {
         }],
         lease,
         Some(root_id),
-        [2_u8; 16],
+        derived_nonce("phase13-leaf-ucan"),
     )
     .unwrap();
     let chain = vec![root_token, leaf_token];
@@ -489,6 +494,43 @@ fn kill_switch_state_machine_route_isolation_journal_and_leak_probe() {
         ..passing
     };
     assert!(!probe.run(&failing_firewall).passed);
+}
+
+#[test]
+fn platform_cfg_source_guards_against_cross_target_lint_pitfalls() {
+    let source = include_str!("../src/platform.rs");
+    let tokens = [
+        "IFF_TUN",
+        "IFF_NO_PI",
+        "AF_INET",
+        "AF_INET6",
+        "PF_SYSTEM",
+        "SYSPROTO_CONTROL",
+        "CAP_NET_ADMIN",
+        "TUNSETIFF",
+        "CTLIOCGINFO",
+    ];
+    for line in source.lines() {
+        let trimmed = line.trim_start();
+        if !(trimmed.starts_with("///") || trimmed.starts_with("//!")) {
+            continue;
+        }
+        for token in tokens {
+            for (index, _) in line.match_indices(token) {
+                let before = line[..index].chars().next_back();
+                let after = line[index + token.len()..].chars().next();
+                let standalone = !before.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                    && !after.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+                if standalone {
+                    assert!(
+                        before == Some('`') && after == Some('`'),
+                        "platform doc token {token} must be backticked: {line}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(!source.contains("let _name = name;"));
 }
 
 #[test]

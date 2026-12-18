@@ -749,8 +749,10 @@ fn custody_queues_rate_limits_sleeping_leaves_and_sneakernet() {
         SneakernetBundle::open(&exported, wrong_identity.public_key(), &key_bytes, 2_000),
         Err(ConstrainedError::AuthenticationFailed)
     );
+    let wrong_key_material = net_crypto::hash::sha384(b"phase10-wrong-sneakernet-key").unwrap();
+    let wrong_key = wrong_key_material.get(..32).unwrap();
     assert_eq!(
-        SneakernetBundle::open(&exported, identity.public_key(), &[8_u8; 32], 2_000),
+        SneakernetBundle::open(&exported, identity.public_key(), wrong_key, 2_000),
         Err(ConstrainedError::AuthenticationFailed)
     );
     let mut tampered = exported;

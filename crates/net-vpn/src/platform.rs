@@ -361,6 +361,7 @@ pub struct PlatformTun {
     platform: TunPlatform,
 }
 
+/// Platform TUN device backed by the OS where available.
 #[cfg(not(unix))]
 #[derive(Debug)]
 pub struct PlatformTun {
@@ -377,21 +378,22 @@ mod linux_tun {
     //! Linux `/dev/net/tun` creation and ioctl wrappers.
 
     use alloc::string::String;
+    use alloc::vec::Vec;
     use core::ffi::c_char;
 
     use crate::error::VpnError;
     use crate::platform::{PlatformTun, TunPlatform};
 
-    /// Linux TUNSETIFF ioctl number.
+    /// Linux `TUNSETIFF` ioctl number.
     const TUNSETIFF: libc::c_ulong = 0x4004_54ca;
-    /// IFF_TUN flag.
+    /// `IFF_TUN` flag.
     const IFF_TUN: libc::c_short = 0x0001;
-    /// IFF_NO_PI flag.
+    /// `IFF_NO_PI` flag.
     const IFF_NO_PI: libc::c_short = 0x1000;
     /// Interface name buffer length.
     const IFNAMSIZ: usize = 16;
 
-    /// Linux `ifreq` layout for TUNSETIFF.
+    /// Linux `ifreq` layout for `TUNSETIFF`.
     #[repr(C)]
     struct IfReq {
         /// Interface name.
@@ -477,7 +479,7 @@ mod macos_tun {
     const PF_SYSTEM: libc::c_int = 32;
     /// `SYSPROTO_CONTROL` socket protocol.
     const SYSPROTO_CONTROL: libc::c_int = 2;
-    /// CTLIOCGINFO ioctl number.
+    /// `CTLIOCGINFO` ioctl number.
     const CTLIOCGINFO: libc::c_ulong = 0xc064_4e03;
     /// utun control name.
     const UTUN_CONTROL_NAME: &[u8] = b"com.apple.net.utun_control";
@@ -599,6 +601,9 @@ impl PlatformTun {
         if mtu == 0 {
             return Err(VpnError::InvalidConfig("TUN MTU must be non-zero"));
         }
+        if name.trim().is_empty() {
+            return Err(VpnError::InvalidConfig("TUN name must be non-empty"));
+        }
         #[cfg(target_os = "linux")]
         {
             linux_tun::open(name, mtu)
@@ -609,14 +614,12 @@ impl PlatformTun {
         }
         #[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
         {
-            let _name = name;
             Err(VpnError::PlatformUnavailable(
                 "platform TUN backend not implemented",
             ))
         }
         #[cfg(not(unix))]
         {
-            let _name = name;
             Err(VpnError::PlatformUnavailable(
                 "Wintun embedding requires the wintun-embed platform feature",
             ))
