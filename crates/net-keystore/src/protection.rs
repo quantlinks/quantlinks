@@ -52,6 +52,10 @@ pub const fn memory_locking_supported() -> bool {
 /// # Errors
 ///
 /// Returns [`KeystoreError::MemoryProtection`] if a Unix syscall fails.
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "Unix implementation calls non-const nix syscalls; Windows branch is const-compatible"
+)]
 pub fn apply_memory_protection(
     plan: MemoryProtectionPlan,
 ) -> Result<ProtectionReport, KeystoreError> {
@@ -93,6 +97,10 @@ pub fn apply_memory_protection(
 /// # Errors
 ///
 /// Returns [`KeystoreError::MemoryProtection`] on Unix failure.
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "Unix implementation calls non-const nix syscalls; Windows branch is const-compatible"
+)]
 pub fn unlock_process_memory() -> Result<(), KeystoreError> {
     #[cfg(unix)]
     {

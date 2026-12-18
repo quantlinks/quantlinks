@@ -409,3 +409,26 @@ fn hex_decode(value: &str) -> Result<Vec<u8>, ()> {
         })
         .collect()
 }
+
+#[test]
+fn platform_cfg_source_guards_against_windows_only_clippy_pitfalls() {
+    let backend = include_str!("../src/backend.rs");
+    let env_pos = backend.find("std::env::var").unwrap();
+    let env_before = &backend[env_pos.saturating_sub(600)..env_pos];
+    assert!(
+        env_before.contains("clippy::disallowed_methods"),
+        "Windows LOCALAPPDATA read must carry a documented clippy::disallowed_methods allow"
+    );
+    let protection = include_str!("../src/protection.rs");
+    for signature in [
+        "pub fn apply_memory_protection",
+        "pub fn unlock_process_memory",
+    ] {
+        let position = protection.find(signature).unwrap();
+        let before = &protection[position.saturating_sub(600)..position];
+        assert!(
+            before.contains("clippy::missing_const_for_fn"),
+            "{signature} must carry a documented missing_const_for_fn allow for the Windows branch"
+        );
+    }
+}

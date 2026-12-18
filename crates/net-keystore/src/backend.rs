@@ -375,6 +375,10 @@ fn platform_delete(service: &str, key_id: &str) -> Result<(), KeystoreError> {
 
 /// Builds the per-user DPAPI blob path.
 #[cfg(windows)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "Windows DPAPI per-user blob path requires LOCALAPPDATA; this is platform custody state, not layered configuration"
+)]
 fn dpapi_path(service: &str, key_id: &str) -> Result<std::path::PathBuf, KeystoreError> {
     let base = std::env::var("LOCALAPPDATA")
         .map_err(|_| KeystoreError::Backend(String::from("LOCALAPPDATA unavailable")))?;
