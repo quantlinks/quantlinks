@@ -1,0 +1,13 @@
+[package]
+name = "net-supervisor"
+version = "0.1.0"
+description = "Workload lifecycle state machine, restart backoff/crash-loop cap, health checks, resource governors, and idempotent emergency stop"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+
+[lints]
+workspace = true

@@ -1,0 +1,293 @@
+syntax = "proto3";
+
+package quantlinks.api.v1;
+
+// Versioned management API consumed by CLI, desktop UI, and local webview
+// JSON transcoding. Push events use a single server-streaming Subscribe RPC.
+service NodeApi {
+  rpc GetNodeStatus(GetNodeStatusRequest) returns (NodeStatus);
+  rpc Subscribe(SubscribeRequest) returns (stream ApiEvent);
+  rpc PlanConfig(PlanConfigRequest) returns (ConfigPlanResponse);
+  rpc ApplyConfig(ApplyConfigRequest) returns (ApplyConfigResponse);
+  rpc ListWorkloads(ListWorkloadsRequest) returns (ListWorkloadsResponse);
+  rpc WorkloadAction(WorkloadActionRequest) returns (OperationHandle);
+  rpc GetOperation(GetOperationRequest) returns (GetOperationResponse);
+  rpc EmergencyStop(EmergencyStopRequest) returns (EmergencyStopResponse);
+  rpc LogTail(LogTailRequest) returns (LogTailResponse);
+}
+
+enum EventClass {
+  EVENT_CLASS_UNSPECIFIED = 0;
+  EVENT_CLASS_PEER_PATH = 1;
+  EVENT_CLASS_WORKLOAD_TRANSITION = 2;
+  EVENT_CLASS_TRANSFER_PROGRESS = 3;
+  EVENT_CLASS_MEDIA_STATE = 4;
+  EVENT_CLASS_PLUGIN_LIFECYCLE = 5;
+  EVENT_CLASS_LOG_TAIL = 6;
+  EVENT_CLASS_AIRTIME_UTILIZATION = 7;
+  EVENT_CLASS_DUTY_CYCLE_COMPLIANCE = 8;
+  EVENT_CLASS_QUEUE_DEPTH = 9;
+  EVENT_CLASS_PATH_CHURN = 10;
+  EVENT_CLASS_TIME_TO_COMPLETE = 11;
+  EVENT_CLASS_SUITE_STATUS = 12;
+  EVENT_CLASS_CONTACT_WINDOW = 13;
+  EVENT_CLASS_POLICY_PROVENANCE = 14;
+  EVENT_CLASS_EMERGENCY_STOP = 15;
+}
+
+message GetNodeStatusRequest {
+  bytes session_chain = 1;
+}
+
+message NodeStatus {
+  string role = 1;
+  string envelope = 2;
+  string preset = 3;
+  uint64 generation = 4;
+  uint32 active_peers = 5;
+  uint32 queue_depth = 6;
+  uint32 airtime_utilization_permille = 7;
+  bool duty_cycle_compliant = 8;
+  uint32 suite_id = 9;
+  string suite_state = 10;
+  bool contact_window_active = 11;
+  repeated PolicyProvenanceEvent policy_provenance = 12;
+}
+
+message SubscribeRequest {
+  bytes session_chain = 1;
+  uint64 after_sequence = 2;
+}
+
+message ApiEvent {
+  uint64 sequence = 1;
+  uint64 timestamp_ms = 2;
+  EventClass class = 3;
+  PeerPathEvent peer_path = 4;
+  WorkloadTransitionEvent workload = 5;
+  TransferProgressEvent transfer = 6;
+  MediaStateEvent media = 7;
+  PluginLifecycleEvent plugin = 8;
+  LogTailEvent log_tail = 9;
+  AirtimeEvent airtime = 10;
+  DutyCycleEvent duty_cycle = 11;
+  QueueDepthEvent queue_depth = 12;
+  PathChurnEvent path_churn = 13;
+  TimeToCompleteEvent time_to_complete = 14;
+  SuiteStatusEvent suite = 15;
+  ContactWindowEvent contact_window = 16;
+  PolicyProvenanceEvent policy = 17;
+  EmergencyStopEvent emergency_stop = 18;
+}
+
+message PeerPathEvent {
+  string peer_id = 1;
+  string path_id = 2;
+  string kind = 3;
+  uint64 rtt_ms = 4;
+}
+
+message WorkloadTransitionEvent {
+  string workload_id = 1;
+  string kind = 2;
+  string from_state = 3;
+  string to_state = 4;
+  string cause = 5;
+}
+
+message TransferProgressEvent {
+  string transfer_id = 1;
+  uint64 bytes_done = 2;
+  uint64 total_bytes = 3;
+  string state = 4;
+  uint64 time_to_complete_ms = 5;
+}
+
+message MediaStateEvent {
+  string session_id = 1;
+  string kind = 2;
+  string state = 3;
+  uint32 bitrate_bps = 4;
+  uint32 fps = 5;
+}
+
+message PluginLifecycleEvent {
+  string plugin_id = 1;
+  string status = 2;
+  uint64 fuel_used = 3;
+  uint64 memory_bytes = 4;
+  uint64 disk_bytes = 5;
+  string cause = 6;
+}
+
+message LogLine {
+  uint64 sequence = 1;
+  uint64 timestamp_ms = 2;
+  string level = 3;
+  string message = 4;
+}
+
+message LogTailEvent {
+  repeated LogLine lines = 1;
+  uint32 dropped_lines = 2;
+}
+
+message AirtimeEvent {
+  string interface = 1;
+  uint32 utilization_permille = 2;
+  uint32 duty_cycle_permille = 3;
+  bool compliant = 4;
+}
+
+message DutyCycleEvent {
+  string interface = 1;
+  uint32 used_permille = 2;
+  uint32 limit_permille = 3;
+  bool compliant = 4;
+}
+
+message QueueDepthEvent {
+  string queue = 1;
+  uint32 depth = 2;
+  uint32 capacity = 3;
+}
+
+message PathChurnEvent {
+  uint64 window_ms = 1;
+  uint32 added = 2;
+  uint32 removed = 3;
+  uint32 migrations = 4;
+}
+
+message TimeToCompleteEvent {
+  string transfer_id = 1;
+  uint64 remaining_bytes = 2;
+  uint64 eta_ms = 3;
+}
+
+message SuiteStatusEvent {
+  uint32 suite_id = 1;
+  string state = 2;
+  uint64 overlap_until_month = 3;
+}
+
+message ContactWindowEvent {
+  string peer_id = 1;
+  uint64 start_ms = 2;
+  uint64 end_ms = 3;
+  bool active = 4;
+}
+
+message PolicyProvenanceEvent {
+  string key = 1;
+  string value = 2;
+  repeated string layers = 3;
+}
+
+message EmergencyStopEvent {
+  string reason = 1;
+  bool completed = 2;
+  repeated string steps = 3;
+}
+
+message ConfigChange {
+  string key = 1;
+  string class = 2;
+  string kind = 3;
+  string old_value = 4;
+  string new_value = 5;
+}
+
+message PlanConfigRequest {
+  bytes session_chain = 1;
+  uint64 expected_generation = 2;
+  string desired_toml = 3;
+}
+
+message ConfigPlanResponse {
+  uint64 expected_generation = 1;
+  uint64 next_generation = 2;
+  repeated ConfigChange changes = 3;
+  repeated string torn_down_sessions = 4;
+  repeated string torn_down_tunnels = 5;
+  uint64 predicted_airtime_ms_per_day = 6;
+  repeated string envelopes_affected = 7;
+  repeated string suite_policy_implications = 8;
+  repeated string contact_plan_implications = 9;
+}
+
+message ApplyConfigRequest {
+  bytes session_chain = 1;
+  uint64 expected_generation = 2;
+  string desired_toml = 3;
+  string idempotency_key = 4;
+}
+
+message ApplyConfigResponse {
+  OperationHandle operation = 1;
+  uint64 generation = 2;
+  repeated string changed_keys = 3;
+}
+
+message OperationHandle {
+  string operation_id = 1;
+  string kind = 2;
+  string state = 3;
+  uint32 progress_permille = 4;
+  string terminal_cause = 5;
+}
+
+message ListWorkloadsRequest {
+  bytes session_chain = 1;
+}
+
+message WorkloadStatus {
+  string id = 1;
+  string kind = 2;
+  string state = 3;
+  string cause = 4;
+  uint32 restart_count = 5;
+}
+
+message ListWorkloadsResponse {
+  repeated WorkloadStatus workloads = 1;
+}
+
+message WorkloadActionRequest {
+  bytes session_chain = 1;
+  string workload_id = 2;
+  string action = 3;
+  string idempotency_key = 4;
+}
+
+message GetOperationRequest {
+  bytes session_chain = 1;
+  string operation_id = 2;
+}
+
+message GetOperationResponse {
+  OperationHandle operation = 1;
+}
+
+message EmergencyStopRequest {
+  bytes session_chain = 1;
+  string reason = 2;
+  string idempotency_key = 3;
+}
+
+message EmergencyStopResponse {
+  bool completed = 1;
+  repeated string steps = 2;
+  bool identity_preserved = 3;
+  bool ledger_preserved = 4;
+}
+
+message LogTailRequest {
+  bytes session_chain = 1;
+  uint32 max_lines = 2;
+}
+
+message LogTailResponse {
+  repeated LogLine lines = 1;
+  uint32 dropped_lines = 2;
+}

@@ -1,0 +1,797 @@
+//! Prost message definitions mirroring `proto/quantlinks_api.proto`, with serde
+//! support for local webview JSON transcoding.
+
+#![allow(
+    clippy::doc_markdown,
+    reason = "protobuf field names and event class labels are domain identifiers"
+)]
+
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use serde::{Deserialize, Serialize};
+
+/// Event class discriminator for the single `Subscribe` stream.
+#[non_exhaustive]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    prost::Enumeration,
+    Serialize,
+    Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+#[repr(i32)]
+pub enum EventClass {
+    /// Unspecified.
+    Unspecified = 0,
+    /// Peer/path event including Multipath migration.
+    PeerPath = 1,
+    /// Workload lifecycle transition.
+    WorkloadTransition = 2,
+    /// Transfer progress.
+    TransferProgress = 3,
+    /// Media state change.
+    MediaState = 4,
+    /// Plugin lifecycle/resource update.
+    PluginLifecycle = 5,
+    /// Bounded log tail event.
+    LogTail = 6,
+    /// Airtime utilisation.
+    AirtimeUtilization = 7,
+    /// Duty-cycle compliance.
+    DutyCycleCompliance = 8,
+    /// Queue depth.
+    QueueDepth = 9,
+    /// Path churn.
+    PathChurn = 10,
+    /// Time-to-complete estimate.
+    TimeToComplete = 11,
+    /// Suite status.
+    SuiteStatus = 12,
+    /// Contact window.
+    ContactWindow = 13,
+    /// Policy provenance.
+    PolicyProvenance = 14,
+    /// Emergency stop.
+    EmergencyStop = 15,
+}
+
+impl EventClass {
+    /// Returns all non-unspecified event classes covered by the stream schema.
+    #[must_use]
+    pub const fn all() -> [Self; 15] {
+        [
+            Self::PeerPath,
+            Self::WorkloadTransition,
+            Self::TransferProgress,
+            Self::MediaState,
+            Self::PluginLifecycle,
+            Self::LogTail,
+            Self::AirtimeUtilization,
+            Self::DutyCycleCompliance,
+            Self::QueueDepth,
+            Self::PathChurn,
+            Self::TimeToComplete,
+            Self::SuiteStatus,
+            Self::ContactWindow,
+            Self::PolicyProvenance,
+            Self::EmergencyStop,
+        ]
+    }
+
+    /// Returns the numeric proto value.
+    #[must_use]
+    pub const fn code(self) -> i32 {
+        match self {
+            Self::Unspecified => 0,
+            Self::PeerPath => 1,
+            Self::WorkloadTransition => 2,
+            Self::TransferProgress => 3,
+            Self::MediaState => 4,
+            Self::PluginLifecycle => 5,
+            Self::LogTail => 6,
+            Self::AirtimeUtilization => 7,
+            Self::DutyCycleCompliance => 8,
+            Self::QueueDepth => 9,
+            Self::PathChurn => 10,
+            Self::TimeToComplete => 11,
+            Self::SuiteStatus => 12,
+            Self::ContactWindow => 13,
+            Self::PolicyProvenance => 14,
+            Self::EmergencyStop => 15,
+        }
+    }
+
+    /// Returns the canonical snake_case class name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Unspecified => "unspecified",
+            Self::PeerPath => "peer_path",
+            Self::WorkloadTransition => "workload_transition",
+            Self::TransferProgress => "transfer_progress",
+            Self::MediaState => "media_state",
+            Self::PluginLifecycle => "plugin_lifecycle",
+            Self::LogTail => "log_tail",
+            Self::AirtimeUtilization => "airtime_utilization",
+            Self::DutyCycleCompliance => "duty_cycle_compliance",
+            Self::QueueDepth => "queue_depth",
+            Self::PathChurn => "path_churn",
+            Self::TimeToComplete => "time_to_complete",
+            Self::SuiteStatus => "suite_status",
+            Self::ContactWindow => "contact_window",
+            Self::PolicyProvenance => "policy_provenance",
+            Self::EmergencyStop => "emergency_stop",
+        }
+    }
+}
+
+/// Get node status request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetNodeStatusRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// Node status snapshot.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NodeStatus {
+    /// Node role.
+    #[prost(string, tag = "1")]
+    pub role: String,
+    /// Operating envelope.
+    #[prost(string, tag = "2")]
+    pub envelope: String,
+    /// Intent preset.
+    #[prost(string, tag = "3")]
+    pub preset: String,
+    /// Config generation.
+    #[prost(uint64, tag = "4")]
+    pub generation: u64,
+    /// Active peers.
+    #[prost(uint32, tag = "5")]
+    pub active_peers: u32,
+    /// Queue depth.
+    #[prost(uint32, tag = "6")]
+    pub queue_depth: u32,
+    /// Airtime utilization in permille.
+    #[prost(uint32, tag = "7")]
+    pub airtime_utilization_permille: u32,
+    /// Duty-cycle compliance.
+    #[prost(bool, tag = "8")]
+    pub duty_cycle_compliant: bool,
+    /// Active suite id.
+    #[prost(uint32, tag = "9")]
+    pub suite_id: u32,
+    /// Suite lifecycle state.
+    #[prost(string, tag = "10")]
+    pub suite_state: String,
+    /// Whether a contact window is active.
+    #[prost(bool, tag = "11")]
+    pub contact_window_active: bool,
+    /// Policy provenance summary.
+    #[prost(message, repeated, tag = "12")]
+    pub policy_provenance: Vec<PolicyProvenanceEvent>,
+}
+
+/// Subscribe request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SubscribeRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Last received sequence number.
+    #[prost(uint64, tag = "2")]
+    pub after_sequence: u64,
+}
+
+/// Push event from the single `Subscribe` stream.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ApiEvent {
+    /// Monotonic event sequence.
+    #[prost(uint64, tag = "1")]
+    pub sequence: u64,
+    /// Event timestamp in virtual milliseconds.
+    #[prost(uint64, tag = "2")]
+    pub timestamp_ms: u64,
+    /// Event class.
+    #[prost(enumeration = "EventClass", tag = "3")]
+    pub class: i32,
+    /// Peer/path event.
+    #[prost(message, optional, tag = "4")]
+    pub peer_path: Option<PeerPathEvent>,
+    /// Workload transition.
+    #[prost(message, optional, tag = "5")]
+    pub workload: Option<WorkloadTransitionEvent>,
+    /// Transfer progress.
+    #[prost(message, optional, tag = "6")]
+    pub transfer: Option<TransferProgressEvent>,
+    /// Media state.
+    #[prost(message, optional, tag = "7")]
+    pub media: Option<MediaStateEvent>,
+    /// Plugin lifecycle.
+    #[prost(message, optional, tag = "8")]
+    pub plugin: Option<PluginLifecycleEvent>,
+    /// Bounded log tail.
+    #[prost(message, optional, tag = "9")]
+    pub log_tail: Option<LogTailEvent>,
+    /// Airtime utilisation.
+    #[prost(message, optional, tag = "10")]
+    pub airtime: Option<AirtimeEvent>,
+    /// Duty-cycle compliance.
+    #[prost(message, optional, tag = "11")]
+    pub duty_cycle: Option<DutyCycleEvent>,
+    /// Queue depth.
+    #[prost(message, optional, tag = "12")]
+    pub queue_depth: Option<QueueDepthEvent>,
+    /// Path churn.
+    #[prost(message, optional, tag = "13")]
+    pub path_churn: Option<PathChurnEvent>,
+    /// Time-to-complete estimate.
+    #[prost(message, optional, tag = "14")]
+    pub time_to_complete: Option<TimeToCompleteEvent>,
+    /// Suite status.
+    #[prost(message, optional, tag = "15")]
+    pub suite: Option<SuiteStatusEvent>,
+    /// Contact window.
+    #[prost(message, optional, tag = "16")]
+    pub contact_window: Option<ContactWindowEvent>,
+    /// Policy provenance.
+    #[prost(message, optional, tag = "17")]
+    pub policy: Option<PolicyProvenanceEvent>,
+    /// Emergency stop event.
+    #[prost(message, optional, tag = "18")]
+    pub emergency_stop: Option<EmergencyStopEvent>,
+}
+
+/// Peer/path event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PeerPathEvent {
+    /// Peer identifier.
+    #[prost(string, tag = "1")]
+    pub peer_id: String,
+    /// Path identifier.
+    #[prost(string, tag = "2")]
+    pub path_id: String,
+    /// Event kind (`added`, `migrated`, `removed`).
+    #[prost(string, tag = "3")]
+    pub kind: String,
+    /// Path RTT in milliseconds.
+    #[prost(uint64, tag = "4")]
+    pub rtt_ms: u64,
+}
+
+/// Workload transition event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkloadTransitionEvent {
+    /// Workload identifier.
+    #[prost(string, tag = "1")]
+    pub workload_id: String,
+    /// Workload kind.
+    #[prost(string, tag = "2")]
+    pub kind: String,
+    /// Previous state.
+    #[prost(string, tag = "3")]
+    pub from_state: String,
+    /// New state.
+    #[prost(string, tag = "4")]
+    pub to_state: String,
+    /// Failure cause, if any.
+    #[prost(string, tag = "5")]
+    pub cause: String,
+}
+
+/// Transfer progress event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TransferProgressEvent {
+    /// Transfer identifier.
+    #[prost(string, tag = "1")]
+    pub transfer_id: String,
+    /// Bytes transferred.
+    #[prost(uint64, tag = "2")]
+    pub bytes_done: u64,
+    /// Total bytes.
+    #[prost(uint64, tag = "3")]
+    pub total_bytes: u64,
+    /// Transfer state.
+    #[prost(string, tag = "4")]
+    pub state: String,
+    /// Estimated time to complete.
+    #[prost(uint64, tag = "5")]
+    pub time_to_complete_ms: u64,
+}
+
+/// Media state event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MediaStateEvent {
+    /// Session identifier.
+    #[prost(string, tag = "1")]
+    pub session_id: String,
+    /// Media kind.
+    #[prost(string, tag = "2")]
+    pub kind: String,
+    /// Media state.
+    #[prost(string, tag = "3")]
+    pub state: String,
+    /// Bitrate in bits per second.
+    #[prost(uint32, tag = "4")]
+    pub bitrate_bps: u32,
+    /// Video FPS.
+    #[prost(uint32, tag = "5")]
+    pub fps: u32,
+}
+
+/// Plugin lifecycle event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PluginLifecycleEvent {
+    /// Plugin identifier.
+    #[prost(string, tag = "1")]
+    pub plugin_id: String,
+    /// Lifecycle status.
+    #[prost(string, tag = "2")]
+    pub status: String,
+    /// Fuel used.
+    #[prost(uint64, tag = "3")]
+    pub fuel_used: u64,
+    /// Memory bytes.
+    #[prost(uint64, tag = "4")]
+    pub memory_bytes: u64,
+    /// Disk bytes.
+    #[prost(uint64, tag = "5")]
+    pub disk_bytes: u64,
+    /// Failure cause.
+    #[prost(string, tag = "6")]
+    pub cause: String,
+}
+
+/// Bounded log line.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LogLine {
+    /// Monotonic log sequence.
+    #[prost(uint64, tag = "1")]
+    pub sequence: u64,
+    /// Timestamp in virtual milliseconds.
+    #[prost(uint64, tag = "2")]
+    pub timestamp_ms: u64,
+    /// Log level.
+    #[prost(string, tag = "3")]
+    pub level: String,
+    /// Log message.
+    #[prost(string, tag = "4")]
+    pub message: String,
+}
+
+/// Log tail event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LogTailEvent {
+    /// Bounded lines.
+    #[prost(message, repeated, tag = "1")]
+    pub lines: Vec<LogLine>,
+    /// Dropped line count.
+    #[prost(uint32, tag = "2")]
+    pub dropped_lines: u32,
+}
+
+/// Airtime utilization event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AirtimeEvent {
+    /// Interface name.
+    #[prost(string, tag = "1")]
+    pub interface: String,
+    /// Utilization permille.
+    #[prost(uint32, tag = "2")]
+    pub utilization_permille: u32,
+    /// Duty cycle permille.
+    #[prost(uint32, tag = "3")]
+    pub duty_cycle_permille: u32,
+    /// Compliance flag.
+    #[prost(bool, tag = "4")]
+    pub compliant: bool,
+}
+
+/// Duty-cycle compliance event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DutyCycleEvent {
+    /// Interface name.
+    #[prost(string, tag = "1")]
+    pub interface: String,
+    /// Used permille.
+    #[prost(uint32, tag = "2")]
+    pub used_permille: u32,
+    /// Limit permille.
+    #[prost(uint32, tag = "3")]
+    pub limit_permille: u32,
+    /// Compliance flag.
+    #[prost(bool, tag = "4")]
+    pub compliant: bool,
+}
+
+/// Queue depth event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QueueDepthEvent {
+    /// Queue name.
+    #[prost(string, tag = "1")]
+    pub queue: String,
+    /// Current depth.
+    #[prost(uint32, tag = "2")]
+    pub depth: u32,
+    /// Capacity.
+    #[prost(uint32, tag = "3")]
+    pub capacity: u32,
+}
+
+/// Path churn event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PathChurnEvent {
+    /// Window length in milliseconds.
+    #[prost(uint64, tag = "1")]
+    pub window_ms: u64,
+    /// Paths added.
+    #[prost(uint32, tag = "2")]
+    pub added: u32,
+    /// Paths removed.
+    #[prost(uint32, tag = "3")]
+    pub removed: u32,
+    /// Multipath migrations.
+    #[prost(uint32, tag = "4")]
+    pub migrations: u32,
+}
+
+/// Time-to-complete event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TimeToCompleteEvent {
+    /// Transfer identifier.
+    #[prost(string, tag = "1")]
+    pub transfer_id: String,
+    /// Remaining bytes.
+    #[prost(uint64, tag = "2")]
+    pub remaining_bytes: u64,
+    /// Estimated remaining milliseconds.
+    #[prost(uint64, tag = "3")]
+    pub eta_ms: u64,
+}
+
+/// Suite status event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SuiteStatusEvent {
+    /// Suite identifier.
+    #[prost(uint32, tag = "1")]
+    pub suite_id: u32,
+    /// Suite state.
+    #[prost(string, tag = "2")]
+    pub state: String,
+    /// Overlap-until month.
+    #[prost(uint64, tag = "3")]
+    pub overlap_until_month: u64,
+}
+
+/// Contact window event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ContactWindowEvent {
+    /// Peer identifier.
+    #[prost(string, tag = "1")]
+    pub peer_id: String,
+    /// Window start in virtual milliseconds.
+    #[prost(uint64, tag = "2")]
+    pub start_ms: u64,
+    /// Window end in virtual milliseconds.
+    #[prost(uint64, tag = "3")]
+    pub end_ms: u64,
+    /// Whether window is active.
+    #[prost(bool, tag = "4")]
+    pub active: bool,
+}
+
+/// Policy provenance event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PolicyProvenanceEvent {
+    /// Config key.
+    #[prost(string, tag = "1")]
+    pub key: String,
+    /// Effective value.
+    #[prost(string, tag = "2")]
+    pub value: String,
+    /// Provenance layer names.
+    #[prost(string, repeated, tag = "3")]
+    pub layers: Vec<String>,
+}
+
+/// Emergency stop event.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EmergencyStopEvent {
+    /// Reason.
+    #[prost(string, tag = "1")]
+    pub reason: String,
+    /// Completion flag.
+    #[prost(bool, tag = "2")]
+    pub completed: bool,
+    /// Executed steps.
+    #[prost(string, repeated, tag = "3")]
+    pub steps: Vec<String>,
+}
+
+/// Config change entry.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConfigChange {
+    /// Dotted key path.
+    #[prost(string, tag = "1")]
+    pub key: String,
+    /// Change class.
+    #[prost(string, tag = "2")]
+    pub class: String,
+    /// Change kind.
+    #[prost(string, tag = "3")]
+    pub kind: String,
+    /// Previous value.
+    #[prost(string, tag = "4")]
+    pub old_value: String,
+    /// New value.
+    #[prost(string, tag = "5")]
+    pub new_value: String,
+}
+
+/// Plan config request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlanConfigRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Expected current config generation.
+    #[prost(uint64, tag = "2")]
+    pub expected_generation: u64,
+    /// Desired TOML config.
+    #[prost(string, tag = "3")]
+    pub desired_toml: String,
+}
+
+/// Config plan response.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConfigPlanResponse {
+    /// Expected current generation.
+    #[prost(uint64, tag = "1")]
+    pub expected_generation: u64,
+    /// Next generation after apply.
+    #[prost(uint64, tag = "2")]
+    pub next_generation: u64,
+    /// Typed changes.
+    #[prost(message, repeated, tag = "3")]
+    pub changes: Vec<ConfigChange>,
+    /// Torn-down sessions.
+    #[prost(string, repeated, tag = "4")]
+    pub torn_down_sessions: Vec<String>,
+    /// Torn-down tunnels.
+    #[prost(string, repeated, tag = "5")]
+    pub torn_down_tunnels: Vec<String>,
+    /// Predicted airtime ms per day.
+    #[prost(uint64, tag = "6")]
+    pub predicted_airtime_ms_per_day: u64,
+    /// Envelopes affected.
+    #[prost(string, repeated, tag = "7")]
+    pub envelopes_affected: Vec<String>,
+    /// Suite/policy implications.
+    #[prost(string, repeated, tag = "8")]
+    pub suite_policy_implications: Vec<String>,
+    /// Contact-plan implications.
+    #[prost(string, repeated, tag = "9")]
+    pub contact_plan_implications: Vec<String>,
+}
+
+/// Apply config request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ApplyConfigRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Expected current config generation.
+    #[prost(uint64, tag = "2")]
+    pub expected_generation: u64,
+    /// Desired TOML config.
+    #[prost(string, tag = "3")]
+    pub desired_toml: String,
+    /// Idempotency key for mutation replay.
+    #[prost(string, tag = "4")]
+    pub idempotency_key: String,
+}
+
+/// Apply config response.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ApplyConfigResponse {
+    /// Operation handle.
+    #[prost(message, optional, tag = "1")]
+    pub operation: Option<OperationHandle>,
+    /// New config generation.
+    #[prost(uint64, tag = "2")]
+    pub generation: u64,
+    /// Changed keys.
+    #[prost(string, repeated, tag = "3")]
+    pub changed_keys: Vec<String>,
+}
+
+/// Operation handle with progress and terminal cause.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OperationHandle {
+    /// Operation identifier.
+    #[prost(string, tag = "1")]
+    pub operation_id: String,
+    /// Operation kind.
+    #[prost(string, tag = "2")]
+    pub kind: String,
+    /// Operation state.
+    #[prost(string, tag = "3")]
+    pub state: String,
+    /// Progress permille.
+    #[prost(uint32, tag = "4")]
+    pub progress_permille: u32,
+    /// Terminal cause if failed.
+    #[prost(string, tag = "5")]
+    pub terminal_cause: String,
+}
+
+/// List workloads request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListWorkloadsRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// Workload status snapshot.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkloadStatus {
+    /// Workload identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Workload kind.
+    #[prost(string, tag = "2")]
+    pub kind: String,
+    /// Lifecycle state.
+    #[prost(string, tag = "3")]
+    pub state: String,
+    /// Failure cause.
+    #[prost(string, tag = "4")]
+    pub cause: String,
+    /// Restart count.
+    #[prost(uint32, tag = "5")]
+    pub restart_count: u32,
+}
+
+/// List workloads response.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListWorkloadsResponse {
+    /// Workloads.
+    #[prost(message, repeated, tag = "1")]
+    pub workloads: Vec<WorkloadStatus>,
+}
+
+/// Workload action request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkloadActionRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Workload identifier.
+    #[prost(string, tag = "2")]
+    pub workload_id: String,
+    /// Action (`start`, `stop`, `restart`).
+    #[prost(string, tag = "3")]
+    pub action: String,
+    /// Idempotency key.
+    #[prost(string, tag = "4")]
+    pub idempotency_key: String,
+}
+
+/// Get operation request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetOperationRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Operation identifier.
+    #[prost(string, tag = "2")]
+    pub operation_id: String,
+}
+
+/// Get operation response.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetOperationResponse {
+    /// Operation handle.
+    #[prost(message, optional, tag = "1")]
+    pub operation: Option<OperationHandle>,
+}
+
+/// Emergency stop request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EmergencyStopRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Reason.
+    #[prost(string, tag = "2")]
+    pub reason: String,
+    /// Idempotency key.
+    #[prost(string, tag = "3")]
+    pub idempotency_key: String,
+}
+
+/// Emergency stop response.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EmergencyStopResponse {
+    /// Whether completed.
+    #[prost(bool, tag = "1")]
+    pub completed: bool,
+    /// Steps executed.
+    #[prost(string, repeated, tag = "2")]
+    pub steps: Vec<String>,
+    /// Identity preserved.
+    #[prost(bool, tag = "3")]
+    pub identity_preserved: bool,
+    /// Regulatory ledger preserved.
+    #[prost(bool, tag = "4")]
+    pub ledger_preserved: bool,
+}
+
+/// Log tail request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LogTailRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Maximum lines requested.
+    #[prost(uint32, tag = "2")]
+    pub max_lines: u32,
+}
+
+/// Log tail response.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LogTailResponse {
+    /// Bounded lines.
+    #[prost(message, repeated, tag = "1")]
+    pub lines: Vec<LogLine>,
+    /// Dropped lines.
+    #[prost(uint32, tag = "2")]
+    pub dropped_lines: u32,
+}
