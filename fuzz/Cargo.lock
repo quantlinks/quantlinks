@@ -498,6 +498,7 @@ dependencies = [
  "net-constrained",
  "net-crypto",
  "net-dtn",
+ "net-media",
  "net-overlay",
  "net-policy",
  "net-transport-proto",
@@ -522,6 +523,15 @@ dependencies = [
  "net-crypto",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "net-media"
+version = "0.1.0"
+dependencies = [
+ "net-constrained",
+ "net-crypto",
+ "net-envelope",
 ]
 
 [[package]]

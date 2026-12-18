@@ -1,0 +1,17 @@
+[package]
+name = "net-media"
+version = "0.1.0"
+description = "Sans-io media: PTT half-duplex state, one-way live video policy, async media notes/bundles, playout jitter buffer, media keys, and quality hooks"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+net-constrained = { path = "../net-constrained", version = "0.1.0" }
+net-crypto = { path = "../net-crypto", version = "0.1.0" }
+net-envelope = { path = "../net-envelope", version = "0.1.0" }
+
+[lints]
+workspace = true

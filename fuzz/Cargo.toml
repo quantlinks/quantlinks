@@ -14,10 +14,18 @@ net-blobs = { path = "../crates/net-blobs" }
 net-constrained = { path = "../crates/net-constrained" }
 net-crypto = { path = "../crates/net-crypto" }
 net-dtn = { path = "../crates/net-dtn" }
+net-media = { path = "../crates/net-media" }
 net-overlay = { path = "../crates/net-overlay" }
 net-policy = { path = "../crates/net-policy" }
 net-transport-proto = { path = "../crates/net-transport-proto" }
 serde_json = "1.0.157"
+
+[[bin]]
+name = "decode_media_bundle"
+path = "fuzz_targets/decode_media_bundle.rs"
+test = false
+doc = false
+bench = false
 
 [[bin]]
 name = "decode_contact_plan"
