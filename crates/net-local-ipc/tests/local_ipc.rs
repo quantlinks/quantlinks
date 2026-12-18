@@ -118,3 +118,31 @@ fn endpoint_for_state_dir_includes_role_and_listener_round_trips() {
         }
     }
 }
+
+#[test]
+fn listener_accepts_sequential_connections_on_one_instance() {
+    let (endpoint, cleanup_dir) = test_endpoint("sequential");
+    let listener = LocalListener::bind(endpoint).unwrap();
+    let server_endpoint = listener.endpoint().clone();
+    let handle = std::thread::spawn(move || {
+        for expected in ["one", "two"] {
+            let mut connection = listener.accept().unwrap();
+            let message: String = connection.read_json_line().unwrap();
+            assert_eq!(message, expected);
+            connection.write_json_line(&expected).unwrap();
+        }
+    });
+    for expected in ["one", "two"] {
+        let mut client = LocalConnection::connect(&server_endpoint).unwrap();
+        client.write_json_line(&expected).unwrap();
+        let reply: String = client.read_json_line().unwrap();
+        assert_eq!(reply, expected);
+    }
+    handle.join().unwrap();
+    if let Some(dir) = cleanup_dir {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => {}
+            Err(_error) => {}
+        }
+    }
+}

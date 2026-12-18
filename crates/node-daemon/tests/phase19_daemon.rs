@@ -201,8 +201,11 @@ fn local_auth_rejects_unauthorized_peers_and_validates_launch_token_and_ipc() {
     .unwrap();
 
     // Valid peer credentials, launch token, and admin chain succeed.
-    let server = daemon.local_server(endpoint.clone()).unwrap();
-    let handle = std::thread::spawn(move || server.accept_one());
+    let server = Arc::new(daemon.local_server(endpoint.clone()).unwrap());
+    let handle = {
+        let worker_ok = Arc::clone(&server);
+        std::thread::spawn(move || worker_ok.accept_one())
+    };
     let request = LocalRequest::new(
         daemon.credentials().bearer_token.expose(),
         LocalCall::GetNodeStatus {
@@ -214,9 +217,11 @@ fn local_auth_rejects_unauthorized_peers_and_validates_launch_token_and_ipc() {
     assert!(response.ok);
     assert!(response.result_json.contains("headless-relay"));
 
-    // Wrong bearer token is rejected before dispatch.
-    let server = daemon.local_server(endpoint.clone()).unwrap();
-    let handle = std::thread::spawn(move || server.accept_one());
+    // Wrong bearer token is rejected before dispatch on the same listener.
+    let handle = {
+        let worker_bad = Arc::clone(&server);
+        std::thread::spawn(move || worker_bad.accept_one())
+    };
     let bad_token = LocalRequest::new(
         "0000000000000000000000000000000000000000000000000000000000000000",
         LocalCall::GetNodeStatus {
@@ -229,8 +234,10 @@ fn local_auth_rejects_unauthorized_peers_and_validates_launch_token_and_ipc() {
     assert!(response.error.unwrap().contains("unauthorized"));
 
     // Missing session chain is rejected by the API authority.
-    let server = daemon.local_server(endpoint.clone()).unwrap();
-    let handle = std::thread::spawn(move || server.accept_one());
+    let handle = {
+        let worker_missing = Arc::clone(&server);
+        std::thread::spawn(move || worker_missing.accept_one())
+    };
     let missing_chain = LocalRequest::new(
         daemon.credentials().bearer_token.expose(),
         LocalCall::GetNodeStatus {
@@ -243,8 +250,10 @@ fn local_auth_rejects_unauthorized_peers_and_validates_launch_token_and_ipc() {
     assert!(response.error.unwrap().contains("unauthorized"));
 
     // Read-only chain cannot perform destructive emergency stop.
-    let server = daemon.local_server(endpoint.clone()).unwrap();
-    let handle = std::thread::spawn(move || server.accept_one());
+    let handle = {
+        let worker_readonly = Arc::clone(&server);
+        std::thread::spawn(move || worker_readonly.accept_one())
+    };
     let readonly_emergency = LocalRequest::new(
         daemon.credentials().bearer_token.expose(),
         LocalCall::EmergencyStop {
@@ -258,6 +267,16 @@ fn local_auth_rejects_unauthorized_peers_and_validates_launch_token_and_ipc() {
     assert!(!response.ok);
     assert!(response.error.unwrap().contains("session:emergency"));
     assert!(host.calls().is_empty());
+
+    // A valid request succeeds again after rejected peers/tokens.
+    let handle = {
+        let worker_again = Arc::clone(&server);
+        std::thread::spawn(move || worker_again.accept_one())
+    };
+    let response = LocalClient::call(&endpoint, &request).unwrap();
+    handle.join().unwrap().unwrap();
+    assert!(response.ok);
+    drop(server);
     cleanup(&dir);
 }
 
