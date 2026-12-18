@@ -1,0 +1,52 @@
+{
+  "role": "media",
+  "spec": "quantlinks-conformance-v1",
+  "version": 1,
+  "license": "CC-BY-4.0",
+  "vectors": [
+    {
+      "id": "media-frame-encoding",
+      "kind": "media-frame",
+      "input": {
+        "sequence": 16909060,
+        "timestamp_ms": 10,
+        "ciphertext_hex": "aabbcc",
+        "tag_hex": "000102030405060708090a0b0c0d0e0f"
+      },
+      "expected": {
+        "hex": "01010203040000000aaabbcc000102030405060708090a0b0c0d0e0f"
+      }
+    },
+    {
+      "id": "media-frame-oversize-rejected",
+      "kind": "media-frame-length",
+      "input": {
+        "payload_len": 1201
+      },
+      "expected": {
+        "accepted": false
+      }
+    },
+    {
+      "id": "media-wire-overhead",
+      "kind": "media-overhead",
+      "input": {},
+      "expected": {
+        "header_len": 9,
+        "tag_len": 16,
+        "max_payload": 1200,
+        "max_frame": 1225
+      }
+    },
+    {
+      "id": "media-full-duplex-rejected",
+      "kind": "media-policy",
+      "input": {
+        "mode": "full_duplex"
+      },
+      "expected": {
+        "accepted": false
+      }
+    }
+  ]
+}

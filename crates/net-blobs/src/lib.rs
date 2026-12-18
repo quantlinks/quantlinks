@@ -51,3 +51,8 @@ pub use stream::{
     ResumableDownload, build_range_response, download_from_peers, is_chunk_aligned,
 };
 pub use ticket::BlobTicket;
+
+#[cfg(kani)]
+mod kani_proofs {
+    include!("../kani/bitfield.rs");
+}

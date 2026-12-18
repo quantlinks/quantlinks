@@ -10,6 +10,7 @@ paths = [
   '''^semgrep/rules\.yml$''',
   '''^\.gitleaks\.toml$''',
   '''^rule-tests/''',
+  '''^docs/vectors/.*\.json$''',
   '''^target/''',
   '''^images/''',
 ]

@@ -63,6 +63,76 @@
 <li>Residual timing/volume correlation under a global passive adversary and</li>
 </ul>
 <p>  guard compromise/Sybil selection risks are documented rather than claimed solved.</p>
+<h2>Consolidated open risks and non-claims (Phase 24 sync)</h2>
+<p>The following tracked risks are consolidated with the architecture whitepaper and remain explicit engineering items rather than footnotes:</p>
+<ul>
+<li><strong>noq maturity:</strong> tracking a fork of upstream Quinn through future QUIC</li>
+</ul>
+<p>  extension drafts carries protocol and release risk; conformance/fuzz gates cover our controlled surfaces, not upstream implementation maturity.</p>
+<ul>
+<li><strong>PQ provider maturity:</strong> libcrux is pre-1.0 without audited zeroization</li>
+</ul>
+<p>  guarantees and RustCrypto PQ crates lack third-party audit; provider selection stays behind <code>net-crypto</code> and is exercised by KAT/property gates.</p>
+<ul>
+<li><strong>Content backend churn:</strong> Loro/Automerge/iroh-adjacent storage traits isolate</li>
+</ul>
+<p>  upstream API churn; Merkle verified-streaming wire format is not delegated to upstream defaults.</p>
+<ul>
+<li><strong>WASI/Component Model timing:</strong> Wasmtime/WASI 0.3 stabilization can require</li>
+</ul>
+<p>  plugin-host migration; plugin runtime remains capability-deny-by-default.</p>
+<ul>
+<li><strong>aws-lc-rs build burden:</strong> Windows MSVC N-ASM/C tooling and constrained CI</li>
+</ul>
+<p>  runners are a release operational risk; reproducible package scripts pin tooling checks.</p>
+<ul>
+<li><strong>Webview divergence and accessibility:</strong> WebView2/WKWebView/WebKitGTK are</li>
+</ul>
+<p>  non-security-boundary renderers; Playwright cross-engine, axe, keyboard, and screenshot gates reduce but do not eliminate engine-specific differences.</p>
+<ul>
+<li><strong>Capability-delegation UX:</strong> the effect-preview/provenance/scoped-revoke</li>
+</ul>
+<p>  model is a design position, not a validated usability result; raw tokens remain outside renderer/display paths.</p>
+<ul>
+<li><strong>Post-quantum E0 ceremony usability:</strong> a skipped ceremony downgrades trust to</li>
+</ul>
+<p>  TOFU; the UI surfaces this state but does not solve field usability.</p>
+<ul>
+<li><strong>Suite migration/emergency disable:</strong> a successor suite can be deprecated or</li>
+</ul>
+<p>  disabled mid-deployment; overlap windows and floor enforcement bound damage, while long-lived offline peers can be stranded.</p>
+<ul>
+<li><strong>Governance drift:</strong> CLA/open-core/role-removal pressure is countered by</li>
+</ul>
+<p>  AGPL-3.0-only, DCO, trademark, dependency-licence, and offline commons gates.</p>
+<ul>
+<li><strong>AGPL mobile distribution:</strong> direct desktop distribution avoids store</li>
+</ul>
+<p>  constraints; mobile stores require an AGPL-compatible channel.</p>
+<ul>
+<li><strong>Policy/contact-plan/regulatory accuracy:</strong> signed bundles and contact plans</li>
+</ul>
+<p>  can still be wrong or unlawful if misconfigured; provenance and validation fail closed but do not validate external legal/spectrum facts.</p>
+<ul>
+<li><strong>Media expectations at 2.56 s:</strong> PTT half-duplex is usable while full-duplex</li>
+</ul>
+<p>  conversation is not offered; the UI sets expectations rather than pretending otherwise.</p>
+<ul>
+<li><strong>Locale quality:</strong> launch translations are machine-generated and marked for</li>
+</ul>
+<p>  human review; RTL/CJK/pseudo screenshot gates catch layout defects, not translation quality.</p>
+<ul>
+<li><strong>Fast/constrained wire divergence:</strong> shared sans-io core, byte-budget gates,</li>
+</ul>
+<p>  and separate deterministic simulations bound drift without allowing E0 concerns onto the fast path.</p>
+<ul>
+<li><strong>5 bps testability and energy claims:</strong> virtual-time gates replace wall-clock</li>
+</ul>
+<p>  multi-hour tests; energy-per-byte hooks exist but hardware measurements on target radios remain tracked, unmeasured claims.</p>
+<ul>
+<li><strong>Regulatory and timing variance:</strong> local transmit-ledger configuration errors</li>
+</ul>
+<p>  and ML-DSA-87 timing variance under bursty load require deployment measurement and review; no universal hardware timing SLA is claimed.</p>
 
 </main>
 <footer><p>⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ ṽëŕşïöñ⟧ 0.1.0</p><p>⟦Ṁåçħïñë-ĝëñëŕåţëđ ţŕåñşļåţïöñ; ṕëñđïñĝ ħüɱåñ ŕëṽïëŵ.⟧</p></footer>

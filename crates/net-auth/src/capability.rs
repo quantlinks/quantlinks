@@ -171,13 +171,14 @@ impl Capability {
                     offset: parent_offset,
                     length: parent_len,
                 },
-            ) => {
-                let child_end = range_end(*child_offset, *child_len);
-                let parent_end = range_end(*parent_offset, *parent_len);
-                child_hash == parent_hash
-                    && *child_offset >= *parent_offset
-                    && child_end <= parent_end
-            }
+            ) => blob_range_attenuates(
+                child_hash,
+                *child_offset,
+                *child_len,
+                parent_hash,
+                *parent_offset,
+                *parent_len,
+            ),
             (
                 Self::SiteWrite {
                     site: child_site,
@@ -410,6 +411,21 @@ pub fn verify_attenuation(parent: &[Capability], child: &[Capability]) -> Result
         }
     }
     Ok(())
+}
+
+/// Returns whether a child blob byte range is contained by a parent range
+/// under the same root hash.
+pub(crate) fn blob_range_attenuates(
+    child_hash: &[u8; BLOB_ROOT_HASH_LEN],
+    child_offset: u64,
+    child_len: Option<u64>,
+    parent_hash: &[u8; BLOB_ROOT_HASH_LEN],
+    parent_offset: u64,
+    parent_len: Option<u64>,
+) -> bool {
+    let child_end = range_end(child_offset, child_len);
+    let parent_end = range_end(parent_offset, parent_len);
+    child_hash == parent_hash && child_offset >= parent_offset && child_end <= parent_end
 }
 
 /// Computes the exclusive end of a blob byte range.

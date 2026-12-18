@@ -1,0 +1,61 @@
+{
+  "role": "gateway",
+  "spec": "quantlinks-conformance-v1",
+  "version": 1,
+  "license": "CC-BY-4.0",
+  "vectors": [
+    {
+      "id": "p2p-url-content-hash",
+      "kind": "p2p-url",
+      "input": {
+        "url": "p2p://111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111/index.html"
+      },
+      "expected": {
+        "accepted": true,
+        "canonical": "p2p://111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111/index.html",
+        "site_kind": "hash",
+        "path": "/index.html"
+      }
+    },
+    {
+      "id": "p2p-url-dns-rejected",
+      "kind": "p2p-url",
+      "input": {
+        "url": "p2p://example.com/index.html"
+      },
+      "expected": {
+        "accepted": false
+      }
+    },
+    {
+      "id": "p2p-url-query-rejected",
+      "kind": "p2p-url",
+      "input": {
+        "url": "p2p://111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111/index.html?x=1"
+      },
+      "expected": {
+        "accepted": false
+      }
+    },
+    {
+      "id": "site-path-traversal-rejected",
+      "kind": "p2p-path",
+      "input": {
+        "path": "/../secret"
+      },
+      "expected": {
+        "accepted": false
+      }
+    },
+    {
+      "id": "site-path-absolute-accepted",
+      "kind": "p2p-path",
+      "input": {
+        "path": "/assets/app.js"
+      },
+      "expected": {
+        "accepted": true
+      }
+    }
+  ]
+}

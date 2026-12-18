@@ -1,0 +1,29 @@
+{
+  "role": "bootstrap",
+  "spec": "quantlinks-conformance-v1",
+  "version": 1,
+  "license": "CC-BY-4.0",
+  "vectors": [
+    {
+      "id": "immutable-record-key",
+      "kind": "dht-immutable-key",
+      "input": {
+        "value_hex": "626f6f7473747261702d7265636f7264"
+      },
+      "expected": {
+        "key_hex": "a6b9ff8615223b14f312a50434e7b61b28ec1c1a88198c44fecf40d336bda35fbee8ed791d7bbba28f8963f212a40012"
+      }
+    },
+    {
+      "id": "immutable-record-roundtrip",
+      "kind": "dht-immutable-record",
+      "input": {
+        "value_hex": "626f6f7473747261702d7265636f7264"
+      },
+      "expected": {
+        "key_hex": "a6b9ff8615223b14f312a50434e7b61b28ec1c1a88198c44fecf40d336bda35fbee8ed791d7bbba28f8963f212a40012",
+        "verified": true
+      }
+    }
+  ]
+}

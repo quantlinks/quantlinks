@@ -39,3 +39,8 @@ pub use session::{
     ANTI_AMPLIFICATION_FACTOR, HandshakePlan, PQ_AUTH_MATERIAL_BYTES, PathId, ResumptionTicket,
     SessionEngine, SessionPhase, ZeroRttOperation,
 };
+
+#[cfg(kani)]
+mod kani_proofs {
+    include!("../kani/control.rs");
+}

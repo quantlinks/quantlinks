@@ -45,6 +45,9 @@ impl ChunkBitfield {
     ///
     /// Returns [`BlobError::BitfieldOutOfRange`] when out of range.
     pub fn contains(&self, index: u32) -> Result<bool, BlobError> {
+        if index >= self.chunk_count {
+            return Err(BlobError::BitfieldOutOfRange);
+        }
         let mask = bit_mask(index)?;
         let byte = self
             .bits

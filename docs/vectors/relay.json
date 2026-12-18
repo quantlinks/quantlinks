@@ -1,0 +1,67 @@
+{
+  "role": "relay",
+  "spec": "quantlinks-conformance-v1",
+  "version": 1,
+  "license": "CC-BY-4.0",
+  "vectors": [
+    {
+      "id": "alpn-control-plane",
+      "kind": "alpn",
+      "input": {
+        "alpn": "quantlinks/control/1"
+      },
+      "expected": {
+        "accepted": true,
+        "plane": "control"
+      }
+    },
+    {
+      "id": "alpn-unknown-rejected",
+      "kind": "alpn",
+      "input": {
+        "alpn": "h3"
+      },
+      "expected": {
+        "accepted": false
+      }
+    },
+    {
+      "id": "control-version-offer-encoding",
+      "kind": "control-frame",
+      "input": {
+        "min_version": 1,
+        "max_version": 3
+      },
+      "expected": {
+        "hex": "010000000100000003"
+      }
+    },
+    {
+      "id": "version-negotiation-selects-overlap",
+      "kind": "negotiate-versions",
+      "input": {
+        "policy_min": 1,
+        "policy_max": 1,
+        "peer_min": 1,
+        "peer_max": 3
+      },
+      "expected": {
+        "accepted": true,
+        "version": 1
+      }
+    },
+    {
+      "id": "version-negotiation-no-downgrade",
+      "kind": "negotiate-versions",
+      "input": {
+        "policy_min": 2,
+        "policy_max": 2,
+        "peer_min": 1,
+        "peer_max": 1
+      },
+      "expected": {
+        "accepted": false
+      }
+    }
+  ]
+}

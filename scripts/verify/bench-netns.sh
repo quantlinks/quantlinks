@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Stage 5: Linux network-namespace dual-envelope benchmarks and GSO/GRO/
+# multi-flow smoke, with artifacts for the CI performance dashboard.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+out_dir="${BENCH_OUT_DIR:-target/benchmarks}"
+direct_min="${BENCH_MIN_MBPS_DIRECT:-0}"
+lossy_min="${BENCH_MIN_MBPS_LOSSY:-0}"
+
+if [[ "$(uname -s)" != "Linux" ]]; then
+  echo "error: bench-netns.sh requires Linux" >&2
+  exit 1
+fi
+if [[ "$(id -u)" -ne 0 ]]; then
+  echo "error: bench-netns.sh requires root for Linux network namespaces" >&2
+  exit 1
+fi
+for tool in ip tc iperf3 python3; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "error: $tool is required for netns benchmarks" >&2
+    exit 1
+  fi
+done
+
+rm -rf "$out_dir"
+mkdir -p "$out_dir"
+
+# Deterministic regression checks for wire budgets, sharding, and offload
+# capability fallback run in the same job as the hardware benchmark.
+cargo run --quiet --locked -p net-envelope --bin check-wire-budgets | tee "$out_dir/wire-budgets.log"
+cargo test --locked -p net-transport-io --test phase6 | tee "$out_dir/phase6-offload-shard.log"
+cargo build --locked --release -p net-transport-io --example netns_probe --example throughput_smoke
+probe="$PWD/target/release/examples/netns_probe"
+throughput="$PWD/target/release/examples/throughput_smoke"
+"$throughput" | tee "$out_dir/throughput-smoke.log"
+
+ns_a=ql-bench-a
+ns_b=ql-bench-b
+cleanup() {
+  ip netns del "$ns_a" 2>/dev/null || true
+  ip netns del "$ns_b" 2>/dev/null || true
+}
+trap cleanup EXIT
+cleanup
+ip netns add "$ns_a"
+ip netns add "$ns_b"
+ip link add veth-a netns "$ns_a" type veth peer name veth-b netns "$ns_b"
+ip -n "$ns_a" link set lo up
+ip -n "$ns_b" link set lo up
+ip -n "$ns_a" addr add 10.98.0.1/24 dev veth-a
+ip -n "$ns_b" addr add 10.98.0.2/24 dev veth-b
+ip -n "$ns_a" link set veth-a up
+ip -n "$ns_b" link set veth-b up
+
+run_profile() {
+  local profile="$1"
+  local iperf_extra="$2"
+  local min_mbps="$3"
+  tc -n "$ns_a" qdisc del dev veth-a root 2>/dev/null || true
+  tc -n "$ns_b" qdisc del dev veth-b root 2>/dev/null || true
+  if [[ "$profile" == "lossy-100mbit-200ms" ]]; then
+    tc -n "$ns_a" qdisc add dev veth-a root netem rate 100mbit delay 200ms loss 0.1%
+  fi
+
+  ip netns exec "$ns_b" "$probe" server 10.98.0.2:9999 \
+    > "$out_dir/${profile}-netns-probe-server.log" 2>&1 &
+  local probe_pid=$!
+  sleep 0.5
+  ip netns exec "$ns_a" "$probe" client 10.98.0.2:9999 \
+    > "$out_dir/${profile}-netns-probe-client.log" 2>&1
+  wait "$probe_pid"
+
+  # shellcheck disable=SC2086
+  ip netns exec "$ns_b" iperf3 -s -1 > "$out_dir/${profile}-iperf3-server.log" 2>&1 &
+  local iperf_pid=$!
+  sleep 0.5
+  # shellcheck disable=SC2086
+  ip netns exec "$ns_a" iperf3 -c 10.98.0.2 -t 2 -P 4 $iperf_extra -J \
+    > "$out_dir/${profile}-iperf3.json"
+  wait "$iperf_pid"
+
+  python3 scripts/verify/summarize-benchmarks.py \
+    --artifact-dir "$out_dir" --profile "$profile" --min-mbps "$min_mbps"
+}
+
+run_profile "direct" "" "$direct_min"
+run_profile "lossy-100mbit-200ms" "-u -b 50M" "$lossy_min"
+
+python3 scripts/verify/summarize-benchmarks.py \
+  --artifact-dir "$out_dir" --write-dashboard --commit "${GITHUB_SHA:-local}"
+echo "bench-netns: artifacts written to $out_dir"

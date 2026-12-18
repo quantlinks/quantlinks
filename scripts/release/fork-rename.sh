@@ -20,7 +20,11 @@ fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 mkdir -p "$target"
-git -C "$root" archive HEAD | tar -x -C "$target"
+if [[ -n "${FORK_SOURCE_DIR:-}" ]]; then
+  cp -R "${FORK_SOURCE_DIR}/." "$target/"
+else
+  git -C "$root" archive HEAD | tar -x -C "$target"
+fi
 
 python3 - "$target" "$new_name" <<'PY'
 import pathlib

@@ -1,9 +1,10 @@
-// Kani harnesses for attenuation and lease monotonicity (run by Phase 24 CI).
-// Run with: kani crates/net-auth/kani/attenuation.rs (after wiring `kani` dev tooling).
+// Kani harnesses for attenuation and lease monotonicity (run by `cargo kani -p net-auth`).
 
-use net_auth::{Capability, Lease};
+use crate::Lease;
+use crate::capability::{BLOB_ROOT_HASH_LEN, blob_range_attenuates};
 
 #[kani::proof]
+#[kani::unwind(60)]
 fn blob_range_attenuation_is_monotone() {
     let parent_offset: u64 = kani::any();
     let parent_len: u64 = kani::any();
@@ -12,20 +13,37 @@ fn blob_range_attenuation_is_monotone() {
     kani::assume(parent_offset.checked_add(parent_len).is_some());
     kani::assume(child_offset.checked_add(child_len).is_some());
     kani::assume(parent_len > 0 && child_len > 0);
-    let parent = Capability::BlobRead {
-        root_hash: [0x11; 48],
-        offset: parent_offset,
-        length: Some(parent_len),
-    };
-    let child = Capability::BlobRead {
-        root_hash: [0x11; 48],
-        offset: child_offset,
-        length: Some(child_len),
-    };
-    let result = child.check_attenuates(&parent);
-    if child_offset < parent_offset || child_offset + child_len > parent_offset + parent_len {
-        kani::assert(result.is_err(), "expanded range must fail");
+    let child_hash = [0x11_u8; BLOB_ROOT_HASH_LEN];
+    let parent_hash = [0x11_u8; BLOB_ROOT_HASH_LEN];
+    let child = blob_range_attenuates(
+        &child_hash,
+        child_offset,
+        Some(child_len),
+        &parent_hash,
+        parent_offset,
+        Some(parent_len),
+    );
+    let child_end = child_offset + child_len;
+    let parent_end = parent_offset + parent_len;
+    if child_offset < parent_offset || child_end > parent_end {
+        kani::assert(!child, "expanded range must fail");
     }
+    if child_offset >= parent_offset && child_end <= parent_end {
+        kani::assert(child, "contained range must pass");
+    }
+    let mut different_hash = child_hash;
+    different_hash[0] = 0x22;
+    kani::assert(
+        !blob_range_attenuates(
+            &different_hash,
+            child_offset,
+            Some(child_len),
+            &parent_hash,
+            parent_offset,
+            Some(parent_len),
+        ),
+        "different root hash must fail",
+    );
 }
 
 #[kani::proof]

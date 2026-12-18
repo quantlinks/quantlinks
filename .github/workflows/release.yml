@@ -38,6 +38,10 @@ jobs:
         run: ./scripts/lint.sh deny
       - name: Validate localized docs, policy, and runbook assets
         run: ./scripts/lint.sh docs
+      - name: Validate conformance vectors, dependency policy, and country-branch lint
+        run: |
+          ./scripts/lint.sh policy
+          cargo run --quiet --locked -p net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors
       - name: Signed manifest and anti-rollback tests
         run: cargo test --locked -p net-release --test phase23_release
 
