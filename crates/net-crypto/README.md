@@ -105,9 +105,11 @@ cargo test -p net-crypto --all-features
 Symmetric primitives (AES-256-GCM, SHA-384/512, HKDF-SHA384) are shared from
 `AwsLcProvider`, so all backends agree on Suite v1.
 
-`hbs-lms` and `xmss` adapters are stateful release-signing primitives used by
-Phase 20 (`net-update`) rather than session `Provider` KEM/signature operations;
-they are pinned and integrated with the release-signing phase.
+`release_sig` exposes stateful release-signing adapters (`hbs-lms` and
+`pq-xmss`) for NIST SP 800-208 signatures. They are routed through
+`net-crypto` rather than the session `Provider` KEM/signature boundary and are
+consumed by `net-update`; a `XmssSha256H10KeyPair` adapter is available for
+offline signing tools.
 
 ### Suite lifecycle
 
