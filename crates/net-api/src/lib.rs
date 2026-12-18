@@ -19,6 +19,7 @@ pub mod auth;
 pub mod docs;
 pub mod error;
 pub mod json;
+pub mod local_protocol;
 pub mod messages;
 pub mod service;
 pub mod tonic_service;
@@ -33,6 +34,7 @@ pub use error::ApiError;
 pub use json::{
     config_plan_to_json, event_from_json, event_to_json, from_json, node_status_to_json, to_json,
 };
+pub use local_protocol::{LocalCall, LocalRequest, LocalResponse};
 pub use messages::{
     AirtimeEvent, ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ConfigChange,
     ConfigExplainEntry, ConfigPlanResponse, ContactWindowEvent, DoctorRequest, DoctorResponse,

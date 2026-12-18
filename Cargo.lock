@@ -2998,6 +2998,7 @@ dependencies = [
  "net-crypto",
  "net-keystore",
  "net-local-ipc",
+ "net-obs",
  "net-policy",
  "net-supervisor",
  "net-ui",
@@ -4270,6 +4271,7 @@ dependencies = [
  "futures-core",
  "pin-project-lite",
  "tokio",
+ "tokio-util",
 ]
 
 [[package]]

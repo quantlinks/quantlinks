@@ -38,6 +38,8 @@ pub enum ConfigError {
     },
     /// Serialization failed.
     Serialization(String),
+    /// Configuration file I/O failed.
+    Io(String),
     /// Authorization error while signing/verifying policy.
     Auth(AuthError),
     /// Envelope/preset validation failed.
@@ -66,6 +68,7 @@ impl fmt::Display for ConfigError {
                 )
             }
             Self::Serialization(reason) => write!(f, "configuration serialization error: {reason}"),
+            Self::Io(reason) => write!(f, "configuration I/O error: {reason}"),
             Self::Auth(error) => write!(f, "configuration auth error: {error}"),
             Self::Envelope(error) => write!(f, "configuration envelope error: {error}"),
         }

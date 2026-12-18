@@ -31,7 +31,9 @@ pub use argon::{
     ARGON2_ITERATIONS, ARGON2_KEY_LEN, ARGON2_MEMORY_KIB, ARGON2_PARALLELISM, ARGON2_SALT_LEN,
     Argon2Params, derive_kek,
 };
-pub use backend::{MemoryOsStore, OsKeystoreBackend, PlatformOsStore, platform_backend_name};
+pub use backend::{
+    FileOsStore, MemoryOsStore, OsKeystoreBackend, PlatformOsStore, platform_backend_name,
+};
 pub use error::KeystoreError;
 pub use keystore::{
     DEFAULT_USER_IDLE_TIMEOUT_MS, DEFAULT_USER_SESSION_TTL_MS, KeyClass, KeyMetadata, KeyRotation,

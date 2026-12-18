@@ -2,8 +2,11 @@
 
 use alloc::collections::BTreeMap;
 use alloc::string::String;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
+use std::io::Write;
+use std::sync::Mutex;
 use zeroize::Zeroize;
 
 use crate::error::KeystoreError;
@@ -36,44 +39,53 @@ pub trait OsKeystoreBackend: Send {
 }
 
 /// In-memory mock OS keystore used by tests and headless mock profiles.
-#[derive(Default)]
+///
+/// Clones share the same backing map so a restart test can drop one keystore
+/// and reopen a fresh one against the same persisted mock state.
+#[derive(Clone, Default)]
 pub struct MemoryOsStore {
     /// Secret blobs keyed by key identifier.
-    secrets: BTreeMap<String, Vec<u8>>,
+    secrets: Arc<Mutex<BTreeMap<String, Vec<u8>>>>,
 }
 
 impl MemoryOsStore {
     /// Creates an empty in-memory OS store.
     #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            secrets: BTreeMap::new(),
-        }
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Locks the shared secret map and maps poisoning to a backend error.
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, BTreeMap<String, Vec<u8>>>, KeystoreError> {
+        self.secrets
+            .lock()
+            .map_err(|_| KeystoreError::Backend(String::from("memory store lock poisoned")))
     }
 
     /// Returns the number of stored secrets.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.secrets.len()
+        self.lock().map_or(0, |secrets| secrets.len())
     }
 
     /// Returns whether no secrets are stored.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.secrets.is_empty()
+        self.len() == 0
     }
 
     /// Returns whether a key id is present.
     #[must_use]
     pub fn contains(&self, key_id: &str) -> bool {
-        self.secrets.contains_key(key_id)
+        self.lock()
+            .is_ok_and(|secrets| secrets.contains_key(key_id))
     }
 }
 
 impl fmt::Debug for MemoryOsStore {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("MemoryOsStore")
-            .field("keys", &self.secrets.len())
+            .field("keys", &self.len())
             .finish()
     }
 }
@@ -87,23 +99,141 @@ impl OsKeystoreBackend for MemoryOsStore {
         if key_id.is_empty() {
             return Err(KeystoreError::InvalidKeyId("empty key id"));
         }
-        let _previous = self.secrets.insert(String::from(key_id), secret.to_vec());
+        let _previous = self.lock()?.insert(String::from(key_id), secret.to_vec());
         Ok(())
     }
 
     fn load_secret(&mut self, key_id: &str) -> Result<Vec<u8>, KeystoreError> {
-        self.secrets
+        self.lock()?
             .get(key_id)
             .cloned()
             .ok_or(KeystoreError::KeyNotFound)
     }
 
     fn delete_secret(&mut self, key_id: &str) -> Result<(), KeystoreError> {
-        let Some(mut secret) = self.secrets.remove(key_id) else {
+        let removed = {
+            let mut guard = self.lock()?;
+            guard.remove(key_id)
+        };
+        let Some(mut secret) = removed else {
             return Err(KeystoreError::KeyNotFound);
         };
         secret.zeroize();
         Ok(())
+    }
+}
+
+/// User-private file fallback backend for hosts without a usable OS keystore.
+///
+/// Secrets are stored per service/key under a private directory with 0600
+/// files on Unix. This is a last-resort fallback for unattended node DEKs; user
+/// identity keys remain passphrase-wrapped by `KeyStore`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileOsStore {
+    /// Root directory for fallback secret files.
+    root: std::path::PathBuf,
+    /// Service namespace.
+    service: String,
+}
+
+impl FileOsStore {
+    /// Creates a file fallback store for a service under `root`.
+    ///
+    /// # Errors
+    ///
+    /// Returns invalid-config errors for empty root/service or unsafe names.
+    pub fn new(
+        root_path: impl Into<std::path::PathBuf>,
+        service: &str,
+    ) -> Result<Self, KeystoreError> {
+        let root = root_path.into();
+        if root.as_os_str().is_empty() {
+            return Err(KeystoreError::InvalidConfig("keystore fallback root empty"));
+        }
+        validate_name(service, "service")?;
+        Ok(Self {
+            root,
+            service: String::from(service),
+        })
+    }
+
+    /// Returns the fallback root.
+    #[must_use]
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
+    }
+
+    /// Ensures the service directory exists with private permissions.
+    fn service_dir(&self) -> Result<std::path::PathBuf, KeystoreError> {
+        let dir = self.root.join(&self.service);
+        std::fs::create_dir_all(&dir).map_err(|error| KeystoreError::Backend(error.to_string()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
+                .map_err(|error| KeystoreError::Backend(error.to_string()))?;
+        }
+        Ok(dir)
+    }
+
+    /// Returns the secret file path for a validated key id.
+    fn secret_path(&self, key_id: &str) -> Result<std::path::PathBuf, KeystoreError> {
+        validate_name(key_id, "key id")?;
+        Ok(self.service_dir()?.join(key_id))
+    }
+}
+
+impl OsKeystoreBackend for FileOsStore {
+    fn backend_name(&self) -> &'static str {
+        "file-private-os-fallback"
+    }
+
+    fn store_secret(&mut self, key_id: &str, secret: &[u8]) -> Result<(), KeystoreError> {
+        let path = self.secret_path(key_id)?;
+        let temp = path.with_extension("tmp");
+        let mut options = std::fs::OpenOptions::new();
+        let _opts = options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            let _mode = options.mode(0o600);
+        }
+        let mut file = options
+            .open(&temp)
+            .map_err(|error| KeystoreError::Backend(error.to_string()))?;
+        file.write_all(secret)
+            .map_err(|error| KeystoreError::Backend(error.to_string()))?;
+        file.sync_all()
+            .map_err(|error| KeystoreError::Backend(error.to_string()))?;
+        if std::fs::rename(&temp, &path).is_err() {
+            let _removed = std::fs::remove_file(&temp);
+            return Err(KeystoreError::Backend(String::from(
+                "fallback secret rename failed",
+            )));
+        }
+        Ok(())
+    }
+
+    fn load_secret(&mut self, key_id: &str) -> Result<Vec<u8>, KeystoreError> {
+        let path = self.secret_path(key_id)?;
+        std::fs::read(path).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                KeystoreError::KeyNotFound
+            } else {
+                KeystoreError::Backend(error.to_string())
+            }
+        })
+    }
+
+    fn delete_secret(&mut self, key_id: &str) -> Result<(), KeystoreError> {
+        let path = self.secret_path(key_id)?;
+        match std::fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                Err(KeystoreError::KeyNotFound)
+            }
+            Err(error) => Err(KeystoreError::Backend(error.to_string())),
+        }
     }
 }
 
@@ -254,8 +384,9 @@ fn platform_store(service: &str, key_id: &str, secret: &[u8]) -> Result<(), Keys
         .spawn()
         .map_err(|error| KeystoreError::Backend(error.to_string()))?;
     if let Some(mut stdin) = child.stdin.take() {
+        let input = format!("{encoded}\n{encoded}\n");
         stdin
-            .write_all(encoded.as_bytes())
+            .write_all(input.as_bytes())
             .map_err(|error| KeystoreError::Backend(error.to_string()))?;
     }
     let status = child
