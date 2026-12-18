@@ -15,13 +15,16 @@ use net_auth::{
     Capability, Lease, RevocationState, TimeConfidence, encode_e1_session_chain,
     mint_session_admin_token,
 };
-use net_config::{ConfigDocument, NodeRoleName, PresetName, RoutingProfileName};
+use net_config::{
+    ConfigDocument, ConfigLayerPaths, NodeRoleName, PresetName, RoutingProfileName,
+    load_layered_config,
+};
 use net_keystore::{SecretBytes, UnlockPolicy};
 use net_policy::SignedPolicyBundle;
 
 use crate::error::DaemonError;
 use crate::host::HostNetwork;
-use crate::identity::IdentityCustody;
+use crate::identity::{IdentityBackend, IdentityCustody};
 use crate::journal::{InstanceLock, JournalStore, ReconcileReport};
 use crate::local::{LocalEndpoint, LocalServer};
 use crate::local_auth::{PeerValidator, SessionToken};
@@ -70,6 +73,10 @@ pub struct DaemonConfig {
     journal: Box<dyn JournalStore>,
     /// Keystore unlock policy.
     unlock_policy: UnlockPolicy,
+    /// Identity keystore backend selection.
+    identity_backend: IdentityBackend,
+    /// Optional file-backed configuration layers applied before bootstrap.
+    config_layers: Option<ConfigLayerPaths>,
     /// Optional user identity passphrase for desktop bootstrap.
     user_passphrase: Option<SecretBytes>,
     /// Optional loopback web port (`None` keeps web mode disabled).
@@ -118,6 +125,8 @@ impl DaemonConfig {
             host,
             journal,
             unlock_policy: UnlockPolicy::default(),
+            identity_backend: IdentityBackend::Memory,
+            config_layers: None,
             user_passphrase: None,
             web_port: None,
             instance_lock_path: None,
@@ -151,6 +160,21 @@ impl DaemonConfig {
     #[must_use]
     pub const fn with_unlock_policy(mut self, unlock_policy: UnlockPolicy) -> Self {
         self.unlock_policy = unlock_policy;
+        self
+    }
+
+    /// Selects the identity keystore backend (production uses
+    /// [`IdentityBackend::platform`]).
+    #[must_use]
+    pub fn with_identity_backend(mut self, backend: IdentityBackend) -> Self {
+        self.identity_backend = backend;
+        self
+    }
+
+    /// Applies optional file-backed system policy/user/session config layers.
+    #[must_use]
+    pub fn with_config_layers(mut self, paths: ConfigLayerPaths) -> Self {
+        self.config_layers = Some(paths);
         self
     }
 
@@ -238,16 +262,25 @@ impl Daemon {
         let time = config.time.resolve()?;
         let lease = admin_lease(&time)?;
         let now_ms = time.earliest().saturating_mul(1_000);
-        let identity = IdentityCustody::bootstrap(
+        let identity = IdentityCustody::bootstrap_with_backend(
             config.role,
             config.unlock_policy,
             now_ms,
             config.user_passphrase.as_ref(),
+            config.identity_backend,
         )?;
+        let initial_document = if let Some(paths) = &config.config_layers {
+            load_layered_config(config.initial_document, paths)
+                .map_err(DaemonError::from)?
+                .document()
+                .clone()
+        } else {
+            config.initial_document
+        };
         let policy = PolicyEnforcer::new(config.policy_bundles);
         let state = DaemonState::bootstrap(
             config.role,
-            config.initial_document,
+            initial_document,
             policy,
             config.host,
             config.journal,

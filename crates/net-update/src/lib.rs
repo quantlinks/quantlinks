@@ -49,5 +49,6 @@ pub use signature::{
     StatefulScheme, verify_lms_signature, verify_stateful_signature, verify_xmss_signature,
 };
 pub use slots::{
-    HealthProbe, InstalledRelease, MockHealthProbe, MockSlotManager, SlotId, SlotManager,
+    FileArtifactHealthProbe, FileSlotManager, HealthProbe, InstalledRelease, MockHealthProbe,
+    MockSlotManager, SlotId, SlotManager,
 };

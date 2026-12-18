@@ -31,8 +31,8 @@ pub use metrics::{
     MetricKind, MetricSample, MetricValue, MetricsRegistry, PQ_HANDSHAKE_BUCKETS_MS,
 };
 pub use pipeline::{
-    ExportOutcome, ObservabilityConfig, ObservabilityPipeline, OtlpTransport, RecordingTransport,
-    TelemetryMode,
+    ExportOutcome, HttpOtlpTransport, ObservabilityConfig, ObservabilityPipeline, OtlpTransport,
+    RecordingTransport, TelemetryMode,
 };
 pub use qlog::{
     QlogAnomaly, QlogPushOutcome, QlogRecord, QlogRetention, QlogStore, QlogStoreConfig,

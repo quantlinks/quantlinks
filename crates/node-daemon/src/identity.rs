@@ -5,7 +5,11 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
-use net_keystore::{KeyClass, KeyMetadata, KeyStore, MemoryOsStore, SecretBytes, UnlockPolicy};
+use net_keystore::{
+    FileOsStore, KeyClass, KeyMetadata, KeyStore, KeystoreError, MemoryOsStore, OsKeystoreBackend,
+    PlatformOsStore, SecretBytes, UnlockPolicy,
+};
+use std::path::PathBuf;
 
 use crate::error::DaemonError;
 use crate::role::{IdentityRequirement, NodeRole};
@@ -15,12 +19,117 @@ pub const NODE_KEY_ID: &str = "node";
 /// Identifier used for the desktop user identity key in the keystore.
 pub const USER_KEY_ID: &str = "user";
 
+/// Backend selection for daemon identity custody.
+///
+/// Production entrypoints select [`IdentityBackend::Platform`]; `Memory` and
+/// `MemoryStore` are deterministic test/headless fixtures.
+#[derive(Debug, Clone, Default)]
+pub enum IdentityBackend {
+    /// Fresh in-memory mock backend (tests).
+    #[default]
+    Memory,
+    /// Shared in-memory mock backend (restart/persistence tests).
+    MemoryStore(MemoryOsStore),
+    /// Platform OS keystore binding (Keychain/Secret Service/DPAPI) with a
+    /// user-private file fallback when the OS backend is unavailable.
+    Platform {
+        /// Service/namespace name.
+        service: String,
+        /// Fallback directory used only when the OS store is unusable.
+        fallback_root: PathBuf,
+    },
+}
+
+impl IdentityBackend {
+    /// Creates a platform OS keystore selection with a private file fallback.
+    ///
+    /// # Errors
+    ///
+    /// Returns identity error for invalid service names or fallback roots.
+    pub fn platform(service: &str, fallback_root: impl Into<PathBuf>) -> Result<Self, DaemonError> {
+        let _validated = PlatformOsStore::new(service)?;
+        let root = fallback_root.into();
+        let _validated_fallback = FileOsStore::new(&root, service)?;
+        Ok(Self::Platform {
+            service: String::from(service),
+            fallback_root: root,
+        })
+    }
+}
+
+/// Type-erased daemon keystore backend.
+#[derive(Debug)]
+enum DaemonKeystoreBackend {
+    /// Shared in-memory backend.
+    Memory(MemoryOsStore),
+    /// Platform OS backend with private-file fallback.
+    Platform {
+        /// Primary OS keystore binding.
+        primary: PlatformOsStore,
+        /// File fallback used only when the OS store is unavailable.
+        fallback: FileOsStore,
+    },
+}
+
+impl OsKeystoreBackend for DaemonKeystoreBackend {
+    fn backend_name(&self) -> &'static str {
+        match self {
+            Self::Memory(backend) => backend.backend_name(),
+            Self::Platform { primary, .. } => primary.backend_name(),
+        }
+    }
+
+    fn store_secret(&mut self, key_id: &str, secret: &[u8]) -> Result<(), KeystoreError> {
+        match self {
+            Self::Memory(backend) => backend.store_secret(key_id, secret),
+            Self::Platform { primary, fallback } => match primary.store_secret(key_id, secret) {
+                Ok(()) => {
+                    let _removed = fallback.delete_secret(key_id);
+                    Ok(())
+                }
+                Err(_) => fallback.store_secret(key_id, secret),
+            },
+        }
+    }
+
+    fn load_secret(&mut self, key_id: &str) -> Result<Vec<u8>, KeystoreError> {
+        match self {
+            Self::Memory(backend) => backend.load_secret(key_id),
+            Self::Platform { primary, fallback } => primary
+                .load_secret(key_id)
+                .map_or_else(|_| fallback.load_secret(key_id), Ok),
+        }
+    }
+
+    fn delete_secret(&mut self, key_id: &str) -> Result<(), KeystoreError> {
+        match self {
+            Self::Memory(backend) => backend.delete_secret(key_id),
+            Self::Platform { primary, fallback } => {
+                let primary_result = primary.delete_secret(key_id);
+                let fallback_result = fallback.delete_secret(key_id);
+                if primary_result.is_ok() || fallback_result.is_ok() {
+                    Ok(())
+                } else if matches!(primary_result, Err(KeystoreError::KeyNotFound))
+                    && matches!(fallback_result, Err(KeystoreError::KeyNotFound))
+                {
+                    Err(KeystoreError::KeyNotFound)
+                } else {
+                    primary_result
+                        .err()
+                        .or_else(|| fallback_result.err())
+                        .map_or(Ok(()), Err)
+                }
+            }
+        }
+    }
+}
+
 /// Identity key custody state owned by the daemon process.
 pub struct IdentityCustody {
     /// Role that governs which keys are created.
     role: NodeRole,
     /// Software keystore with role-scoped keys and unlock sessions.
-    store: KeyStore<MemoryOsStore>,
+    store: KeyStore<DaemonKeystoreBackend>,
     /// Node key identifier when persistent identity is enabled.
     node_key_id: Option<String>,
     /// User identity key identifier for desktop user keys.
@@ -55,7 +164,43 @@ impl IdentityCustody {
         now_ms: u64,
         user_passphrase: Option<&SecretBytes>,
     ) -> Result<Self, DaemonError> {
-        let mut store = KeyStore::new(MemoryOsStore::new(), unlock_policy);
+        Self::bootstrap_with_backend(
+            role,
+            unlock_policy,
+            now_ms,
+            user_passphrase,
+            IdentityBackend::Memory,
+        )
+    }
+
+    /// Bootstraps or reloads identity custody using the selected backend.
+    ///
+    /// Existing node/user key records are reopened from the backend metadata
+    /// index; missing role-required keys are created.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DaemonError::Identity`] for backend, key creation, or unlock
+    /// failures.
+    pub fn bootstrap_with_backend(
+        role: NodeRole,
+        unlock_policy: UnlockPolicy,
+        now_ms: u64,
+        user_passphrase: Option<&SecretBytes>,
+        backend: IdentityBackend,
+    ) -> Result<Self, DaemonError> {
+        let selected_backend = match backend {
+            IdentityBackend::Memory => DaemonKeystoreBackend::Memory(MemoryOsStore::new()),
+            IdentityBackend::MemoryStore(store) => DaemonKeystoreBackend::Memory(store),
+            IdentityBackend::Platform {
+                service,
+                fallback_root,
+            } => DaemonKeystoreBackend::Platform {
+                primary: PlatformOsStore::new(&service)?,
+                fallback: FileOsStore::new(fallback_root, &service)?,
+            },
+        };
+        let mut store = KeyStore::open(selected_backend, unlock_policy)?;
         let requirement = role.profile().identity;
         if matches!(requirement, IdentityRequirement::NonePersisted) {
             return Ok(Self {
@@ -65,9 +210,18 @@ impl IdentityCustody {
                 user_key_id: None,
             });
         }
-        let _node_metadata = store.create_node_key(NODE_KEY_ID, now_ms)?;
+        if store.key_metadata(NODE_KEY_ID).is_none() {
+            let _node_metadata = store.create_node_key(NODE_KEY_ID, now_ms)?;
+        }
         let _unlocked = store.unlock_node_key(NODE_KEY_ID, now_ms)?;
-        let user_key_id = if let (IdentityRequirement::NodeAndUserKey, Some(passphrase)) =
+        let user_key_id = if requirement == IdentityRequirement::NodeAndUserKey
+            && store.key_metadata(USER_KEY_ID).is_some()
+        {
+            if let Some(passphrase) = user_passphrase {
+                let _user_unlocked = store.unlock_user_key(USER_KEY_ID, passphrase, now_ms)?;
+            }
+            Some(String::from(USER_KEY_ID))
+        } else if let (IdentityRequirement::NodeAndUserKey, Some(passphrase)) =
             (requirement, user_passphrase)
         {
             let _user_metadata = store.create_user_key(USER_KEY_ID, passphrase, now_ms)?;

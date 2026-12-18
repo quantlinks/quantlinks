@@ -15,6 +15,7 @@
 extern crate alloc;
 
 pub mod error;
+pub mod loader;
 pub mod patch;
 pub mod plan;
 pub mod policy;
@@ -23,6 +24,10 @@ pub mod resolver;
 pub mod schema;
 
 pub use error::ConfigError;
+pub use loader::{
+    ConfigLayerPaths, describe_layer_path, load_config_document_file, load_config_patch_file,
+    load_layered_config, load_signed_policy_file, write_config_document_file,
+};
 pub use patch::{
     ConfigPatch, CryptoPatch, MediaPatch, NetworkPatch, NodePatch, PluginsPatch, ResiliencePatch,
     RoutingPatch, SecretsPatch, VpnPatch,

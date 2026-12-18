@@ -15,160 +15,13 @@ use net_api::{
     LogTailRequest, NodeApi, OperationHandle, PlanConfigRequest, SubscribeRequest,
     WorkloadActionRequest, to_json,
 };
-use serde::{Deserialize, Serialize};
 use tokio_stream::Stream;
 
 use crate::error::DaemonError;
 use crate::local_auth::SessionToken;
 
+pub use net_api::{LocalCall, LocalRequest, LocalResponse};
 pub use net_local_ipc::{LocalConnection, LocalEndpoint, LocalListener, MAX_LOCAL_LINE_BYTES};
-
-/// Local IPC request envelope.
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LocalRequest {
-    /// Per-launch bearer token.
-    pub bearer_token: String,
-    /// RPC call.
-    pub call: LocalCall,
-}
-
-impl LocalRequest {
-    /// Creates a request envelope.
-    #[must_use]
-    pub fn new(bearer_token: &str, call: LocalCall) -> Self {
-        Self {
-            bearer_token: String::from(bearer_token),
-            call,
-        }
-    }
-}
-
-/// Local RPC calls corresponding to `net-api` messages.
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
-pub enum LocalCall {
-    /// Fetch node status.
-    GetNodeStatus {
-        /// Encoded E1 admin session chain.
-        session_chain: Vec<u8>,
-    },
-    /// Plan a config change.
-    PlanConfig {
-        /// Encoded E1 admin session chain.
-        session_chain: Vec<u8>,
-        /// Expected generation.
-        expected_generation: u64,
-        /// Desired TOML patch.
-        desired_toml: String,
-    },
-    /// Apply a config change.
-    ApplyConfig {
-        /// Encoded E1 admin session chain.
-        session_chain: Vec<u8>,
-        /// Expected generation.
-        expected_generation: u64,
-        /// Desired TOML patch.
-        desired_toml: String,
-        /// Idempotency key.
-        idempotency_key: String,
-    },
-    /// List workloads.
-    ListWorkloads {
-        /// Encoded E1 admin session chain.
-        session_chain: Vec<u8>,
-    },
-    /// Perform a workload action.
-    WorkloadAction {
-        /// Encoded E1 admin session chain.
-        session_chain: Vec<u8>,
-        /// Workload identifier.
-        workload_id: String,
-        /// Action name.
-        action: String,
-        /// Idempotency key.
-        idempotency_key: String,
-    },
-    /// Fetch an operation handle.
-    GetOperation {
-        /// Encoded E1 admin session chain.
-        session_chain: Vec<u8>,
-        /// Operation identifier.
-        operation_id: String,
-    },
-    /// Explain effective configuration with provenance.
-    ExplainConfig {
-        /// Encoded E1 admin session chain.
-        session_chain: Vec<u8>,
-    },
-    /// Run doctor inspect/repair.
-    Doctor {
-        /// Encoded E1 admin session chain.
-        session_chain: Vec<u8>,
-        /// Whether to apply repairs.
-        repair: bool,
-    },
-    /// Fetch currently buffered push events after a sequence.
-    Subscribe {
-        /// Encoded E1 admin session chain.
-        session_chain: Vec<u8>,
-        /// Last seen sequence.
-        after_sequence: u64,
-    },
-    /// Trigger emergency stop (destructive; scope required by `net-api`).
-    EmergencyStop {
-        /// Encoded E1 admin session chain.
-        session_chain: Vec<u8>,
-        /// Reason.
-        reason: String,
-        /// Idempotency key.
-        idempotency_key: String,
-    },
-    /// Return a bounded log tail.
-    LogTail {
-        /// Encoded E1 admin session chain.
-        session_chain: Vec<u8>,
-        /// Maximum lines.
-        max_lines: u32,
-    },
-}
-
-/// Local IPC response envelope.
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LocalResponse {
-    /// Whether the call succeeded.
-    pub ok: bool,
-    /// JSON-encoded result payload when successful.
-    pub result_json: String,
-    /// Error description when unsuccessful.
-    pub error: Option<String>,
-}
-
-impl LocalResponse {
-    /// Builds a successful response.
-    #[must_use]
-    pub const fn success(result_json: String) -> Self {
-        Self {
-            ok: true,
-            result_json,
-            error: None,
-        }
-    }
-
-    /// Builds an error response.
-    #[must_use]
-    pub fn failure(error: impl Into<String>) -> Self {
-        Self {
-            ok: false,
-            result_json: String::new(),
-            error: Some(error.into()),
-        }
-    }
-}
 
 /// Local IPC listener service validating peer credentials and bearer tokens.
 pub struct LocalServer<S: ApiStateSource + 'static> {
@@ -397,6 +250,7 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
             })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        _ => Err(String::from("unsupported local RPC call")),
     };
     match outcome {
         Ok(result_json) => LocalResponse::success(result_json),

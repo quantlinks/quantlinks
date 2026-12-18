@@ -11,9 +11,11 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use net_config::ConfigLayerPaths;
 use node_daemon::{
-    Daemon, DaemonConfig, DaemonError, FileJournal, LocalCall, LocalClient, LocalEndpoint,
-    LocalRequest, MockHostNetwork, NodeRole, TimeConfig, TimeSample, TimeSourceKind,
+    Daemon, DaemonConfig, DaemonError, FileJournal, IdentityBackend, LocalCall, LocalClient,
+    LocalEndpoint, LocalRequest, NodeRole, PlatformHostNetwork, TimeConfig, TimeSample,
+    TimeSourceKind,
 };
 
 /// Parsed CLI options.
@@ -36,6 +38,8 @@ struct Options {
     doctor: bool,
     /// Apply doctor repairs.
     repair: bool,
+    /// Optional opt-in OTLP endpoint.
+    otlp_endpoint: Option<String>,
     /// Optional injected Unix time seconds.
     time_unix: Option<u64>,
     /// Print usage.
@@ -54,6 +58,7 @@ impl Default for Options {
             web_port: 9_443,
             doctor: false,
             repair: false,
+            otlp_endpoint: None,
             time_unix: None,
             help: false,
         }
@@ -93,6 +98,9 @@ fn parse_args() -> Result<Options, DaemonError> {
                     .parse::<u16>()
                     .map_err(|error| DaemonError::InvalidConfig(error.to_string()))?;
             }
+            "--otlp-endpoint" => {
+                options.otlp_endpoint = Some(next_value(&mut args, "--otlp-endpoint")?);
+            }
             "--time-unix" => {
                 let value = next_value(&mut args, "--time-unix")?;
                 options.time_unix = Some(
@@ -117,18 +125,28 @@ fn next_value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<Str
         .ok_or_else(|| DaemonError::InvalidConfig(format!("{flag} requires a value")))
 }
 
+/// Stable FNV-1a hash used to isolate per-state-dir keystore namespaces.
+fn state_dir_hash(path: &std::path::Path) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in path.as_os_str().as_encoded_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
 /// Runs selected command mode and returns output to write to stdout.
 fn run(options: &Options) -> Result<String, DaemonError> {
     if options.help {
         return Ok(String::from(
-            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--time-unix SECS]\n",
+            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--time-unix SECS] [--otlp-endpoint URL]\n",
         ));
     }
     std::fs::create_dir_all(&options.state_dir)
         .map_err(|error| DaemonError::Io(error.to_string()))?;
     let journal_path = options.state_dir.join("network-journal.json");
     if options.doctor {
-        let mut host = MockHostNetwork::new();
+        let mut host = PlatformHostNetwork::new();
         let journal = FileJournal::new(&journal_path);
         let report = if options.repair {
             node_daemon::Doctor::repair(&mut host, &journal)?
@@ -139,15 +157,37 @@ fn run(options: &Options) -> Result<String, DaemonError> {
             .map_err(|error| DaemonError::Journal(error.to_string()));
     }
 
+    let state_hash = state_dir_hash(&options.state_dir);
+    let keystore_service = format!("org.quantlinks.netd-{state_hash:016x}");
+    let keystore_fallback = options.state_dir.join("keystore-fallback");
     let mut config = DaemonConfig::new(
         options.role,
-        Box::new(MockHostNetwork::new()),
+        Box::new(PlatformHostNetwork::new()),
         Box::new(FileJournal::new(&journal_path)),
     )
+    .with_identity_backend(IdentityBackend::platform(
+        &keystore_service,
+        keystore_fallback,
+    )?)
+    .with_config_layers(ConfigLayerPaths::under(&options.state_dir))
     .with_instance_lock(options.state_dir.join("netd.lock"));
     if options.web {
         config = config.with_web_port(options.web_port);
     }
+    let observability_config = match &options.otlp_endpoint {
+        Some(endpoint) => node_daemon::observability_config_otlp(endpoint)?,
+        None => node_daemon::observability_config_disabled(),
+    };
+    let pipeline = node_daemon::default_observability_pipeline(observability_config)
+        .map_err(|error| DaemonError::InvalidConfig(error.to_string()))?;
+    let bridge = if options.otlp_endpoint.is_some() {
+        let transport = net_obs::HttpOtlpTransport::new(2_000)
+            .map_err(|error| DaemonError::InvalidConfig(error.to_string()))?;
+        node_daemon::ObservabilityBridge::with_transport(pipeline, Box::new(transport))
+    } else {
+        node_daemon::ObservabilityBridge::new(pipeline)
+    };
+    config = config.with_observability(Box::new(bridge));
     if let Some(seconds) = options.time_unix {
         config = config.with_time(TimeConfig::Samples {
             local_unix_ms: seconds.saturating_mul(1_000),

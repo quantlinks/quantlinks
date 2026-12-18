@@ -5,6 +5,9 @@ use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use core::time::Duration;
+use std::io::{Read, Write};
+use std::net::TcpStream;
 
 use serde::{Deserialize, Serialize};
 
@@ -113,6 +116,108 @@ struct OtlpPayload<'a> {
     metrics: &'a [MetricSample],
     /// Redacted log records.
     logs: &'a [LogRecord],
+}
+
+/// Minimal HTTP/1.1 OTLP/JSON transport for operator-chosen local collectors.
+///
+/// HTTPS requires a TLS client and is rejected with a typed export error; local
+/// collectors on `http://127.0.0.1:*` are fully supported. The transport is
+/// opt-in and only used when telemetry is enabled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HttpOtlpTransport {
+    /// Socket connect/write/read timeout in milliseconds.
+    timeout_ms: u64,
+}
+
+impl Default for HttpOtlpTransport {
+    fn default() -> Self {
+        Self { timeout_ms: 2_000 }
+    }
+}
+
+impl HttpOtlpTransport {
+    /// Creates an HTTP OTLP transport with a bounded timeout.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ObsError::InvalidConfig`] for zero timeout.
+    pub fn new(timeout_ms: u64) -> Result<Self, ObsError> {
+        if timeout_ms == 0 {
+            return Err(ObsError::InvalidConfig(String::from(
+                "OTLP transport timeout must be non-zero",
+            )));
+        }
+        Ok(Self { timeout_ms })
+    }
+
+    /// Parses an `http://host[:port]/path` endpoint.
+    fn parse_http_endpoint(endpoint: &str) -> Result<(String, String), ObsError> {
+        let rest = endpoint.strip_prefix("http://").ok_or_else(|| {
+            ObsError::Export(String::from(
+                "OTLP HTTP transport requires an http:// endpoint",
+            ))
+        })?;
+        let (authority, path) = rest
+            .split_once('/')
+            .map_or((rest, ""), |(authority, path)| (authority, path));
+        if authority.is_empty() || authority.chars().any(char::is_whitespace) {
+            return Err(ObsError::Export(String::from("invalid OTLP endpoint host")));
+        }
+        let host = if authority.contains(':') {
+            authority.to_string()
+        } else {
+            format!("{authority}:80")
+        };
+        let request_path = if path.is_empty() {
+            String::from("/")
+        } else {
+            format!("/{path}")
+        };
+        Ok((host, request_path))
+    }
+}
+
+impl OtlpTransport for HttpOtlpTransport {
+    fn send(&mut self, endpoint: &str, payload: &[u8]) -> Result<(), ObsError> {
+        let (host, path) = Self::parse_http_endpoint(endpoint)?;
+        let mut stream = TcpStream::connect(&host)
+            .map_err(|error| ObsError::Export(format!("OTLP connect {host} failed: {error}")))?;
+        let timeout = Duration::from_millis(self.timeout_ms);
+        stream
+            .set_read_timeout(Some(timeout))
+            .map_err(|error| ObsError::Export(error.to_string()))?;
+        stream
+            .set_write_timeout(Some(timeout))
+            .map_err(|error| ObsError::Export(error.to_string()))?;
+        let request = format!(
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            payload.len()
+        );
+        stream
+            .write_all(request.as_bytes())
+            .map_err(|error| ObsError::Export(error.to_string()))?;
+        stream
+            .write_all(payload)
+            .map_err(|error| ObsError::Export(error.to_string()))?;
+        stream
+            .flush()
+            .map_err(|error| ObsError::Export(error.to_string()))?;
+        let mut response = [0_u8; 64];
+        let read = stream
+            .read(&mut response)
+            .map_err(|error| ObsError::Export(error.to_string()))?;
+        let line = core::str::from_utf8(response.get(..read).unwrap_or(&[]))
+            .unwrap_or("")
+            .lines()
+            .next()
+            .unwrap_or("");
+        if !line.contains(" 2") {
+            return Err(ObsError::Export(format!(
+                "OTLP collector returned non-success status: {line}"
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// Combined observability pipeline.

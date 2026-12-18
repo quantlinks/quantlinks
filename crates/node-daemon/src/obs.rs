@@ -1,8 +1,13 @@
 //! Observability hook points for daemon lifecycle, config, and emergency stop.
 
+use alloc::collections::BTreeMap;
 use alloc::string::String;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
+use std::sync::Mutex;
+
+use net_obs::{LogLevel, ObservabilityPipeline, OtlpTransport, QlogRecord, QlogStore};
 
 /// Structured daemon observability event.
 #[non_exhaustive]
@@ -125,4 +130,171 @@ impl fmt::Display for ObservabilityEvent {
             ),
         }
     }
+}
+
+/// Observability hook bridge that writes daemon events into the redacting
+/// `net-obs` pipeline and optionally exports OTLP over an injected transport.
+pub struct ObservabilityBridge {
+    /// Shared observability pipeline (metrics/logs/qlog).
+    pipeline: Arc<Mutex<ObservabilityPipeline>>,
+    /// Optional opt-in OTLP transport.
+    transport: Option<Box<dyn OtlpTransport + Send>>,
+}
+
+impl fmt::Debug for ObservabilityBridge {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ObservabilityBridge")
+            .field("otlp_enabled", &self.transport.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl ObservabilityBridge {
+    /// Builds a bridge over an existing observability pipeline without OTLP
+    /// export (telemetry-disabled functionality).
+    #[must_use]
+    pub fn new(pipeline: ObservabilityPipeline) -> Self {
+        Self {
+            pipeline: Arc::new(Mutex::new(pipeline)),
+            transport: None,
+        }
+    }
+
+    /// Builds a bridge with an optional OTLP transport; each tracked event is
+    /// exported only when the pipeline's telemetry mode is enabled.
+    #[must_use]
+    pub fn with_transport(
+        pipeline: ObservabilityPipeline,
+        transport: Box<dyn OtlpTransport + Send>,
+    ) -> Self {
+        Self {
+            pipeline: Arc::new(Mutex::new(pipeline)),
+            transport: Some(transport),
+        }
+    }
+
+    /// Returns the shared pipeline handle for tests/diagnostics.
+    #[must_use]
+    pub fn pipeline_handle(&self) -> Arc<Mutex<ObservabilityPipeline>> {
+        Arc::clone(&self.pipeline)
+    }
+
+    /// Records one event and performs opt-in export.
+    fn record(&mut self, event: &ObservabilityEvent) {
+        let Ok(mut pipeline) = self.pipeline.lock() else {
+            return;
+        };
+        let timestamp_ms = match event {
+            ObservabilityEvent::Started { .. } => 0,
+            ObservabilityEvent::ConfigApplied { generation, .. } => *generation,
+            ObservabilityEvent::WorkloadAction { .. } => 1,
+            ObservabilityEvent::EmergencyStop { .. } => 2,
+            ObservabilityEvent::DoctorRepair { .. } => 3,
+        };
+        let (level, message, fields): (LogLevel, String, BTreeMap<String, String>) = match event {
+            ObservabilityEvent::Started {
+                role,
+                restored_from_journal,
+            } => {
+                let mut fields = BTreeMap::new();
+                let _role = fields.insert(String::from("role"), role.clone());
+                let _restored = fields.insert(
+                    String::from("restored_from_journal"),
+                    restored_from_journal.to_string(),
+                );
+                (LogLevel::Info, String::from("daemon started"), fields)
+            }
+            ObservabilityEvent::ConfigApplied {
+                generation,
+                changed_keys,
+            } => {
+                let mut fields = BTreeMap::new();
+                let _generation = fields.insert(String::from("generation"), generation.to_string());
+                let _changed =
+                    fields.insert(String::from("changed_keys"), changed_keys.to_string());
+                (
+                    LogLevel::Info,
+                    String::from("configuration applied"),
+                    fields,
+                )
+            }
+            ObservabilityEvent::WorkloadAction {
+                workload_id,
+                action,
+                state,
+            } => {
+                let mut fields = BTreeMap::new();
+                let _id = fields.insert(String::from("workload_id"), workload_id.clone());
+                let _action = fields.insert(String::from("action"), action.clone());
+                let _state = fields.insert(String::from("state"), state.clone());
+                (LogLevel::Info, String::from("workload action"), fields)
+            }
+            ObservabilityEvent::EmergencyStop { reason, all_ok } => {
+                let mut fields = BTreeMap::new();
+                let _reason = fields.insert(String::from("reason"), reason.clone());
+                let _ok = fields.insert(String::from("all_ok"), all_ok.to_string());
+                (LogLevel::Warn, String::from("emergency stop"), fields)
+            }
+            ObservabilityEvent::DoctorRepair {
+                restored_from_journal,
+                orphan_routes_removed,
+            } => {
+                let mut fields = BTreeMap::new();
+                let _restored = fields.insert(
+                    String::from("restored_from_journal"),
+                    restored_from_journal.to_string(),
+                );
+                let _orphans = fields.insert(
+                    String::from("orphan_routes_removed"),
+                    orphan_routes_removed.to_string(),
+                );
+                (LogLevel::Info, String::from("doctor repair"), fields)
+            }
+        };
+        let _output = pipeline.log(timestamp_ms, level, "daemon", &message, fields);
+        let sequence = u64::try_from(pipeline.logs().len()).unwrap_or(u64::MAX);
+        let qlog_fields = BTreeMap::from([(String::from("event"), message)]);
+        let qlog_record =
+            QlogRecord::new(sequence, timestamp_ms, "daemon_event", None, qlog_fields);
+        let _pushed = pipeline.qlog_mut().push(qlog_record);
+        if let Some(transport) = self.transport.as_mut() {
+            let _outcome = pipeline.export_otlp(transport.as_mut());
+        }
+    }
+}
+
+impl ObservabilityHook for ObservabilityBridge {
+    fn on_event(&mut self, event: &ObservabilityEvent) {
+        self.record(event);
+    }
+}
+
+/// Returns the telemetry-disabled observability configuration.
+#[must_use]
+pub const fn observability_config_disabled() -> net_obs::ObservabilityConfig {
+    net_obs::ObservabilityConfig::disabled()
+}
+
+/// Builds opt-in OTLP configuration from an endpoint URL.
+///
+/// # Errors
+///
+/// Returns a daemon invalid-configuration error for malformed endpoints.
+pub fn observability_config_otlp(
+    endpoint: &str,
+) -> Result<net_obs::ObservabilityConfig, crate::error::DaemonError> {
+    net_obs::ObservabilityConfig::otlp(endpoint)
+        .map_err(|error| crate::error::DaemonError::InvalidConfig(error.to_string()))
+}
+
+/// Builds the default daemon observability pipeline.
+///
+/// # Errors
+///
+/// Returns an observability configuration error for invalid store settings.
+pub fn default_observability_pipeline(
+    config: net_obs::ObservabilityConfig,
+) -> Result<ObservabilityPipeline, net_obs::ObsError> {
+    let qlog = QlogStore::new(net_obs::QlogStoreConfig::new(1_048_576, 1)?);
+    Ok(ObservabilityPipeline::new(config, qlog))
 }

@@ -140,8 +140,12 @@ pub struct KeyRotation {
     pub rotation_epoch: u64,
 }
 
+/// Backend key used for the non-secret key metadata index.
+const META_KEY: &str = "__ql_keystore_meta";
+
 /// Internal key record; wrapped seed is redacted from Debug.
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct KeyRecord {
     /// Key identifier.
     key_id: String,
@@ -243,7 +247,7 @@ impl<B: OsKeystoreBackend> fmt::Debug for KeyStore<B> {
 }
 
 impl<B: OsKeystoreBackend> KeyStore<B> {
-    /// Creates a keystore with a backend and unlock policy.
+    /// Creates an empty keystore with a backend and unlock policy.
     #[must_use]
     pub const fn new(backend: B, policy: UnlockPolicy) -> Self {
         Self {
@@ -252,6 +256,48 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             records: BTreeMap::new(),
             sessions: BTreeMap::new(),
         }
+    }
+
+    /// Opens a keystore and reloads persisted non-secret key records from the
+    /// backend metadata index.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KeystoreError::Backend`] on I/O failures or
+    /// [`KeystoreError::InvalidBackendData`] for malformed/duplicate records.
+    pub fn open(mut backend: B, policy: UnlockPolicy) -> Result<Self, KeystoreError> {
+        let records = match backend.load_secret(META_KEY) {
+            Ok(bytes) => parse_records(&bytes)?,
+            Err(KeystoreError::KeyNotFound) => BTreeMap::new(),
+            Err(error) => return Err(error),
+        };
+        Ok(Self {
+            backend,
+            policy,
+            records,
+            sessions: BTreeMap::new(),
+        })
+    }
+
+    /// Consumes the keystore and returns its backend, for persistence tests and
+    /// backend inspection.
+    #[must_use]
+    pub fn into_backend(self) -> B {
+        self.backend
+    }
+
+    /// Persists all non-secret key records into the backend metadata index.
+    fn persist_metadata(&mut self) -> Result<(), KeystoreError> {
+        if self.records.is_empty() {
+            match self.backend.delete_secret(META_KEY) {
+                Ok(()) | Err(KeystoreError::KeyNotFound) => return Ok(()),
+                Err(error) => return Err(error),
+            }
+        }
+        let records: Vec<&KeyRecord> = self.records.values().collect();
+        let encoded = serde_json::to_vec(&records)
+            .map_err(|_| KeystoreError::Crypto("key metadata serialization failed"))?;
+        self.backend.store_secret(META_KEY, &encoded)
     }
 
     /// Returns the backend name.
@@ -355,6 +401,7 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
         };
         let metadata = record.metadata();
         let _previous = self.records.insert(String::from(key_id), record);
+        self.persist_metadata()?;
         Ok(metadata)
     }
 
@@ -601,6 +648,7 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
                 ),
             };
         }
+        self.persist_metadata()?;
         Ok(KeyRotation {
             key_id: String::from(key_id),
             previous_public_key_hex,
@@ -641,16 +689,34 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             return Err(KeystoreError::KeyNotFound);
         }
         let _removed = self.sessions.remove(key_id);
-        match self.backend.delete_secret(key_id) {
+        let backend_result = match self.backend.delete_secret(key_id) {
             Ok(()) | Err(KeystoreError::KeyNotFound) => Ok(()),
             Err(error) => Err(error),
-        }
+        };
+        backend_result?;
+        self.persist_metadata()
     }
 
     /// Returns a record by key id.
     fn record(&self, key_id: &str) -> Result<&KeyRecord, KeystoreError> {
         self.records.get(key_id).ok_or(KeystoreError::KeyNotFound)
     }
+}
+
+/// Parses persisted key metadata and rejects duplicates.
+fn parse_records(bytes: &[u8]) -> Result<BTreeMap<String, KeyRecord>, KeystoreError> {
+    let records: Vec<KeyRecord> = serde_json::from_slice(bytes)
+        .map_err(|_| KeystoreError::InvalidBackendData("malformed key metadata index"))?;
+    let mut map = BTreeMap::new();
+    for record in records {
+        validate_key_id(&record.key_id)?;
+        if map.insert(record.key_id.clone(), record).is_some() {
+            return Err(KeystoreError::InvalidBackendData(
+                "duplicate key metadata record",
+            ));
+        }
+    }
+    Ok(map)
 }
 
 /// Recovers a software ML-DSA-87 identity keypair from Shamir shares.

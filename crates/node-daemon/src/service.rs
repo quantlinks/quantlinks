@@ -10,6 +10,9 @@ use alloc::vec::Vec;
 use core::fmt;
 use std::sync::Mutex;
 
+use tokio_stream::StreamExt;
+use tokio_stream::wrappers::ReceiverStream;
+
 use net_api::{
     ApiError, ApiEvent, ApiStateSource, ApplyConfigResponse, ConfigChange, ConfigExplainEntry,
     ConfigPlanResponse, DoctorResponse, EmergencyStopEvent, EmergencyStopResponse, EventClass,
@@ -64,6 +67,8 @@ struct DaemonInner {
     next_operation: u64,
     /// Push events.
     events: Vec<ApiEvent>,
+    /// Live subscription senders; closed channels are pruned on publish.
+    subscribers: Vec<tokio::sync::mpsc::Sender<ApiEvent>>,
     /// Next event sequence.
     next_event_sequence: u64,
     /// Bounded log lines.
@@ -132,9 +137,14 @@ impl DaemonState {
         journal: Box<dyn JournalStore>,
         observability: Box<dyn ObservabilityHook>,
     ) -> Result<Self, DaemonError> {
+        let persisted = journal.read()?;
+        let document = persisted
+            .as_ref()
+            .and_then(|entry| entry.config.clone())
+            .unwrap_or(initial_document);
         let profile = role.profile();
-        profile.check_document(&initial_document)?;
-        let evaluation = policy.enforce(role, &initial_document)?;
+        profile.check_document(&document)?;
+        let evaluation = policy.enforce(role, &document)?;
         let report = reconcile_network_state(host.as_mut(), journal.as_ref())?;
 
         let governor: Box<dyn ResourceGovernor> = Box::new(BudgetGovernor::default());
@@ -149,12 +159,13 @@ impl DaemonState {
             role,
             profile,
             generation: report.restored_generation,
-            config: initial_document,
+            config: document,
             policy,
             policy_provenance: evaluation.provenance,
             operations: BTreeMap::new(),
             next_operation: 0,
             events: Vec::new(),
+            subscribers: Vec::new(),
             next_event_sequence: 0,
             logs: Vec::new(),
             next_log_sequence: 0,
@@ -431,15 +442,19 @@ impl ApiStateSource for DaemonState {
     }
 
     fn subscribe(&self, after_sequence: u64) -> Result<EventStream, ApiError> {
-        let inner = self.lock().map_err(ApiError::from)?;
-        let items: Vec<Result<ApiEvent, tonic::Status>> = inner
-            .events
-            .iter()
-            .filter(|event| event.sequence > after_sequence)
-            .cloned()
-            .map(Ok)
-            .collect();
-        Ok(EventStream::new(tokio_stream::iter(items)))
+        let mut inner = self.lock().map_err(ApiError::from)?;
+        let (sender, receiver) = tokio::sync::mpsc::channel::<ApiEvent>(256);
+        inner.subscribers.push(sender);
+        let mut initial = Vec::with_capacity(inner.events.len());
+        for event in &inner.events {
+            if event.sequence > after_sequence {
+                initial.push(event.clone());
+            }
+        }
+        let initial_stream =
+            tokio_stream::iter(initial.into_iter().map(Ok::<ApiEvent, tonic::Status>));
+        let live_stream = ReceiverStream::new(receiver).map(Ok::<ApiEvent, tonic::Status>);
+        Ok(EventStream::new(initial_stream.chain(live_stream)))
     }
 
     fn plan_config(
@@ -473,6 +488,7 @@ impl ApiStateSource for DaemonState {
         let journal_entry = JournaledNetworkState {
             generation: applied.generation,
             intent: prepared.intent.clone(),
+            config: Some(prepared.document.clone()),
         };
         inner
             .journal
@@ -820,7 +836,15 @@ fn push_event(inner: &mut DaemonInner, class: EventClass, populate: impl FnOnce(
         ..ApiEvent::default()
     };
     populate(&mut event);
-    inner.events.push(event);
+    inner.events.push(event.clone());
+    let mut retained = Vec::with_capacity(inner.subscribers.len());
+    for sender in inner.subscribers.drain(..) {
+        match sender.try_send(event.clone()) {
+            Ok(()) | Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => retained.push(sender),
+            Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {}
+        }
+    }
+    inner.subscribers = retained;
 }
 
 /// Maps a native config plan to the proto API response.

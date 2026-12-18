@@ -22,6 +22,7 @@ pub mod daemon;
 pub mod doctor;
 pub mod error;
 pub mod host;
+pub mod host_platform;
 pub mod identity;
 pub mod journal;
 pub mod local;
@@ -37,7 +38,10 @@ pub use daemon::{Daemon, DaemonConfig, LaunchCredentials, role_config_name};
 pub use doctor::{Doctor, DoctorReport};
 pub use error::DaemonError;
 pub use host::{HostNetwork, HostNetworkSnapshot, MockHostNetwork, NetworkIntent};
-pub use identity::{IdentityCustody, NODE_KEY_ID, USER_KEY_ID};
+pub use host_platform::{
+    CommandRunner, PlatformHostNetwork, PlatformHostOps, SystemCommandRunner, SystemHostOps,
+};
+pub use identity::{IdentityBackend, IdentityCustody, NODE_KEY_ID, USER_KEY_ID};
 pub use journal::{
     FileJournal, InstanceLock, JournalStore, JournaledNetworkState, MemoryJournal, ReconcileReport,
     reconcile_network_state,
@@ -48,7 +52,11 @@ pub use local::{
 };
 pub use local_auth::{PeerCredentials, PeerValidator, SESSION_TOKEN_BYTES, SessionToken};
 pub use net_local_ipc::LocalIpcError;
-pub use obs::{MemoryObservability, NoopObservability, ObservabilityEvent, ObservabilityHook};
+pub use obs::{
+    MemoryObservability, NoopObservability, ObservabilityBridge, ObservabilityEvent,
+    ObservabilityHook, default_observability_pipeline, observability_config_disabled,
+    observability_config_otlp,
+};
 pub use policy::{PolicyEnforcer, PolicyEvaluation};
 pub use role::{IdentityRequirement, NodeRole, RoleProfile, Surface};
 pub use service::{DaemonState, MAX_RETAINED_LOG_LINES};

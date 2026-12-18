@@ -9,6 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use net_config::ConfigDocument;
 use serde::{Deserialize, Serialize};
 
 use crate::error::DaemonError;
@@ -23,6 +24,10 @@ pub struct JournaledNetworkState {
     pub generation: u64,
     /// Intended host network state.
     pub intent: NetworkIntent,
+    /// Active validated configuration persisted with the journal so config and
+    /// host intent recover atomically across crash/restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<ConfigDocument>,
 }
 
 /// Durable storage for the network-state journal.
