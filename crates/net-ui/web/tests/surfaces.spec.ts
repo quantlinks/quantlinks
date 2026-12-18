@@ -1,0 +1,122 @@
+import { expect, test } from "@playwright/test";
+import { locatorText, navigate, openApp, stripIsolation, surfaceText } from "./helpers";
+
+const SURFACES: Array<{ route: string; marker: RegExp }> = [
+  { route: "overview", marker: /headless-relay/i },
+  { route: "connect", marker: /Fast transfer/i },
+  { route: "peers-requests", marker: /Pending delegation inbox/i },
+  { route: "transfers", marker: /transfer-001/i },
+  { route: "sites", marker: /site-001/i },
+  { route: "media", marker: /media-001/i },
+  { route: "plugins", marker: /plugin-notes/i },
+  { route: "network", marker: /Plan configuration/i },
+  { route: "policy", marker: /Suite status/i },
+  { route: "resilience", marker: /lunar-ops/i },
+  { route: "diagnostics", marker: /qlog viewer/i },
+  { route: "settings", marker: /Schema-driven settings form/i },
+  { route: "docs", marker: /Pinned documentation for build/i },
+];
+
+test.describe("control-plane surfaces", () => {
+  for (const surface of SURFACES) {
+    test(`renders ${surface.route} with accessible heading and active navigation`, async ({ page }) => {
+      await openApp(page, { route: surface.route });
+      await expect(page.locator("#main-content .surface")).toContainText(surface.marker);
+      await expect(page.locator("h1")).toBeVisible();
+      const active = page.locator('.app-nav a[aria-current="page"]');
+      await expect(active).toHaveCount(1);
+      await expect(active).toHaveAttribute("data-route", surface.route);
+      await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+    });
+  }
+
+  test("navigates between surfaces with hash routing and contextual help links", async ({ page }) => {
+    await openApp(page);
+    for (const surface of SURFACES) {
+      await page.locator(`.app-nav a[data-route="${surface.route}"]`).click();
+      await expect(page.locator("#main-content .surface")).toContainText(surface.marker);
+      await expect(page.locator(`.app-nav a[data-route="${surface.route}"]`)).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+    }
+
+    await page.locator('.app-nav a[data-route="network"]').click();
+    await expect(page.locator("#main-content .surface")).toContainText(/Plan configuration/i);
+    await page.locator('#main-content .help-link[data-help-anchor="network"]').first().click();
+    await expect(page.locator("#main-content .surface")).toContainText(/Showing pinned anchor:/i);
+    await expect(page.locator("#doc-network")).toHaveClass(/highlighted/);
+    await expect(page.locator('.docs-toc a[aria-current="location"]')).toHaveAttribute(
+      "data-doc-anchor",
+      "network",
+    );
+  });
+
+  test("connect preset explainers update", async ({ page }) => {
+    await openApp(page, { route: "connect" });
+    await expect(page.locator("#preset-explainer")).toContainText(/Maximizes throughput/i);
+    await page.locator('button[data-preset="anonymous"]').click();
+    await expect(page.locator("#preset-explainer")).toContainText(/overlay guards/i);
+    await expect(page.locator("#notice-region")).toContainText(/Anonymous/);
+  });
+
+  test("network plan, confirmation gate, and apply workflow", async ({ page }) => {
+    await openApp(page, { route: "network" });
+    await expect(page.locator("#network-apply-button")).toHaveCount(0);
+    await page.getByRole("button", { name: /Plan configuration/i }).click();
+    await expect(page.locator("#network-plan-result")).toContainText(/Typed config changes/i);
+    await expect(page.locator("#network-plan-result")).toContainText(/routing\.default_profile/);
+    const apply = page.locator("#network-apply-button");
+    await expect(apply).toBeDisabled();
+    await page.getByRole("checkbox", { name: /I reviewed the plan/i }).check();
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
+    expect(stripIsolation(await page.locator("#notice-region").innerText())).toContain(
+      "Configuration applied at generation 8",
+    );
+    await expect(page.getByRole("heading", { name: /Latest operation/i })).toBeVisible();
+    await expect(page.locator("#notice-region")).not.toContainText(/Bearer|e2e-launch-token/);
+  });
+
+  test("diagnostics leak test, support review, and doctor repair", async ({ page }) => {
+    await openApp(page, { route: "diagnostics" });
+    await expect(page.locator("#main-content")).toContainText(/daemon started/);
+    await page.getByRole("button", { name: /Run leak test/i }).click();
+    await expect(page.locator("#notice-region")).toContainText(/Leak test passed/i);
+
+    const review = page.getByRole("checkbox", { name: /I reviewed the redacted support bundle/i });
+    await expect(review).not.toBeChecked();
+    await review.check();
+    await expect(review).toBeChecked();
+
+    await page.locator("#doctor-inspect").click();
+    await expect(page.locator("#notice-region")).toContainText(/Doctor result updated/i);
+    await expect(page.locator("#main-content")).toContainText(/Healthy/);
+
+    const repair = page.locator("#doctor-repair");
+    await expect(repair).toBeDisabled();
+    await page.getByRole("checkbox", { name: /I confirm doctor repair/i }).check();
+    await expect(repair).toBeEnabled();
+    await repair.click();
+    await expect(page.locator("#main-content")).toContainText(/Restored generation/i);
+    await expect(page.locator("#main-content")).toContainText(/fd00::\/8 via tun0/);
+  });
+
+  test("settings are schema-driven and show provenance", async ({ page }) => {
+    await openApp(page, { route: "settings" });
+    await expect(page.locator("#setting-network-kill_switch")).toBeChecked();
+    await expect(page.locator("#setting-routing-default_profile")).toHaveValue("fast-transfer");
+    await expect(page.locator("#main-content")).toContainText(/compiled defaults → signed policy bundle/);
+    await page.getByRole("button", { name: /Stage settings preview/i }).click();
+    await expect(page.locator("#notice-region")).toContainText(/Settings preview staged/i);
+  });
+
+  test("overview refreshes status", async ({ page }) => {
+    await openApp(page);
+    expect(await surfaceText(page)).toContain("3 active peers");
+    await page.locator("#refresh-status").click();
+    await expect(page.locator("#notice-region")).toContainText(/Status refreshed/i);
+    await navigate(page, "overview");
+  });
+});

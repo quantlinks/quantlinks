@@ -2,6 +2,11 @@
 extend-exclude = [
   "images/**",
   "target/**",
+  "crates/net-ui/web/dist/**",
+  "crates/net-ui/web/locales/fr.ftl",
+  "crates/net-ui/web/locales/zh-CN.ftl",
+  "crates/net-ui/web/locales/ar.ftl",
+  "crates/net-ui/web/locales/es.ftl",
 ]
 
 [default.extend-words]

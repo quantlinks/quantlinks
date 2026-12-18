@@ -1,0 +1,767 @@
+//! Phase 22 UI tests: locale catalog parity/build failure, ICU4X locale
+//! operations, pinned docs, embedded bundle/CSP, and web bridge hardening.
+
+#![allow(
+    clippy::arbitrary_source_item_ordering,
+    clippy::assert_is_empty,
+    clippy::case_sensitive_file_extension_comparisons,
+    clippy::indexing_slicing,
+    clippy::std_instead_of_alloc,
+    clippy::std_instead_of_core,
+    clippy::struct_field_names,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    clippy::missing_docs_in_private_items,
+    clippy::arithmetic_side_effects,
+    clippy::shadow_unrelated,
+    reason = "integration tests assert deterministic UI bridge and catalog fixtures"
+)]
+
+use std::collections::BTreeMap;
+use std::io::Cursor;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use net_api::{
+    ApiEvent, ApplyConfigResponse, ConfigPlanResponse, DoctorResponse, EmergencyStopResponse,
+    ExplainConfigResponse, ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus,
+    OperationHandle, PolicyProvenanceEvent,
+};
+use net_ui::{
+    ALL_CATALOG_LOCALES, HttpRequest, HttpResponse, LOCALE_DESCRIPTORS, LineBreakMode,
+    MAX_HTTP_REQUEST_BYTES, TextDirection, WEB_CSP, WebApiBackend, WebAuthorizer, WebHandler,
+    WebRequestMeta, app_css, app_js, assets, collate, dispatch_backend_call, find_asset,
+    help_deep_link, index_html, is_supported_locale, normalize_for_display, parse_catalog,
+    parse_http_request, read_http_request, security_headers, serve_connection, sort_labels,
+    validate_catalogs, validate_sections, write_http_response,
+};
+use serde_json::{Value, json};
+
+fn catalogs() -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    map.insert(
+        String::from("en"),
+        include_str!("../web/locales/en.ftl").to_owned(),
+    );
+    map.insert(
+        String::from("fr"),
+        include_str!("../web/locales/fr.ftl").to_owned(),
+    );
+    map.insert(
+        String::from("zh-CN"),
+        include_str!("../web/locales/zh-CN.ftl").to_owned(),
+    );
+    map.insert(
+        String::from("ar"),
+        include_str!("../web/locales/ar.ftl").to_owned(),
+    );
+    map.insert(
+        String::from("es"),
+        include_str!("../web/locales/es.ftl").to_owned(),
+    );
+    map.insert(
+        String::from("pseudo"),
+        include_str!("../web/locales/pseudo.ftl").to_owned(),
+    );
+    map
+}
+
+#[test]
+fn shipped_locale_catalogs_complete_and_feature_plural_gender_placeholders() {
+    let map = catalogs();
+    validate_catalogs(&map).unwrap();
+    assert_eq!(ALL_CATALOG_LOCALES.len(), 6);
+    let english = parse_catalog(&map["en"]).unwrap();
+    let count = english.messages.get("active-peers").unwrap();
+    assert!(count.contains("count"));
+    assert!(map["en"].contains("[one]"));
+    assert!(map["en"].contains("$gender ->"));
+    assert!(map["ar"].contains("[few]"));
+    assert!(map["ar"].contains("[many]"));
+    assert!(map["fr"].contains("Machine-generated translation"));
+    assert!(map["zh-CN"].contains("Machine-generated translation"));
+    assert!(map["ar"].contains("Machine-generated translation"));
+    assert!(map["es"].contains("Machine-generated translation"));
+    assert!(map["pseudo"].contains("⟦"));
+}
+
+#[test]
+fn locale_catalog_build_fails_on_missing_launch_string_or_placeholder_mismatch() {
+    let mut missing = catalogs();
+    let fr = missing
+        .get("fr")
+        .unwrap()
+        .lines()
+        .filter(|line| !line.starts_with("refresh ="))
+        .collect::<Vec<_>>()
+        .join("\n");
+    missing.insert(String::from("fr"), fr);
+    let errors = validate_catalogs(&missing).unwrap_err();
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("locale fr is missing message refresh")),
+        "{errors:?}"
+    );
+
+    let mut mismatch = catalogs();
+    let es = mismatch.get("es").unwrap().replace(
+        "help-link-aria = Abrir ayuda para { $control }",
+        "help-link-aria = Ayuda",
+    );
+    mismatch.insert(String::from("es"), es);
+    let errors = validate_catalogs(&mismatch).unwrap_err();
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("message help-link-aria placeholders differ")),
+        "{errors:?}"
+    );
+
+    let mut unmarked = catalogs();
+    let fr = unmarked.get("fr").unwrap().replace(
+        "# Machine-generated translation; pending human review.\n",
+        "",
+    );
+    unmarked.insert(String::from("fr"), fr);
+    let errors = validate_catalogs(&unmarked).unwrap_err();
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("must mark machine-generated translations")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn locale_descriptors_cover_launch_locales_rtl_cjk_and_icu4x_operations() {
+    assert_eq!(LOCALE_DESCRIPTORS.len(), 6);
+    for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"] {
+        assert!(is_supported_locale(locale));
+    }
+    assert!(!is_supported_locale("de"));
+    let arabic = net_ui::find_locale("ar").unwrap();
+    assert_eq!(arabic.direction, TextDirection::Rtl);
+    assert_eq!(arabic.direction.as_str(), "rtl");
+    let chinese = net_ui::find_locale("zh-CN").unwrap();
+    assert_eq!(chinese.line_break, LineBreakMode::CjkStrict);
+    assert_eq!(chinese.line_break.as_str(), "cjk-strict");
+    assert_eq!(
+        net_ui::find_locale("en").unwrap().line_break,
+        LineBreakMode::Normal
+    );
+
+    // ICU4X canonical normalization composes decomposed sequences.
+    assert_eq!(normalize_for_display("e\u{0301}"), "é");
+    assert_eq!(normalize_for_display("q\u{0301}u"), "q\u{0301}u");
+
+    // ICU4X locale-aware collation orders Spanish ñ after n.
+    assert_eq!(collate("es", "n", "ñ").unwrap(), core::cmp::Ordering::Less);
+    assert_eq!(collate("es", "a", "b").unwrap(), core::cmp::Ordering::Less);
+    let mut labels = vec![String::from("o"), String::from("ñ"), String::from("n")];
+    sort_labels("es", &mut labels).unwrap();
+    assert_eq!(labels, vec!["n", "ñ", "o"]);
+    assert!(collate("pseudo", "a", "b").is_ok());
+    assert!(collate("xx", "a", "b").is_err());
+}
+
+#[test]
+fn pinned_docs_cover_every_anchor_and_versioned_help_links() {
+    validate_sections(net_ui::UI_GUIDE_MARKDOWN).unwrap();
+    let sections = net_ui::sections();
+    for anchor in net_ui::REQUIRED_DOC_ANCHORS {
+        assert!(
+            sections.iter().any(|section| section.anchor == anchor),
+            "missing #{anchor}"
+        );
+        assert_eq!(help_deep_link(anchor), format!("#/docs/{anchor}"));
+    }
+    assert_eq!(net_ui::docs_version(), env!("CARGO_PKG_VERSION"));
+    assert!(net_ui::UI_GUIDE_MARKDOWN.contains("pinned to the running UI build"));
+    assert!(
+        net_ui::UI_GUIDE_MARKDOWN.contains("net_api")
+            || net_ui::UI_GUIDE_MARKDOWN.contains("net-api")
+    );
+}
+
+#[test]
+fn embedded_bundle_assets_are_present_and_csp_is_strict() {
+    let index = find_asset("/").unwrap();
+    assert_eq!(index.path, "index.html");
+    assert_eq!(index.bytes, index_html());
+    assert!(!app_js().is_empty());
+    assert!(!app_css().is_empty());
+    assert!(find_asset("/app.js").is_some());
+    assert_eq!(
+        find_asset("/app.js").unwrap().content_type,
+        "text/javascript; charset=utf-8"
+    );
+    assert!(
+        find_asset("/app.css")
+            .unwrap()
+            .content_type
+            .starts_with("text/css")
+    );
+    assert!(find_asset("/../Cargo.toml").is_none());
+    assert!(find_asset("/missing.js").is_none());
+    assert!(assets().len() > 10);
+    assert!(assets().iter().any(|asset| asset.path.ends_with(".woff2")));
+    assert!(
+        assets()
+            .iter()
+            .any(|asset| asset.path.contains("noto-sans"))
+    );
+
+    assert!(WEB_CSP.contains("default-src 'self'"));
+    assert!(WEB_CSP.contains("script-src 'self'"));
+    assert!(WEB_CSP.contains("connect-src 'self'"));
+    assert!(WEB_CSP.contains("object-src 'none'"));
+    assert!(!WEB_CSP.contains("unsafe-inline"));
+    assert!(!WEB_CSP.contains("unsafe-eval"));
+    assert!(!WEB_CSP.contains("http://"));
+    assert!(!WEB_CSP.contains("https://"));
+    let headers = security_headers();
+    assert!(
+        headers
+            .iter()
+            .any(|(name, value)| name == "Content-Security-Policy" && value == WEB_CSP)
+    );
+    assert!(
+        headers
+            .iter()
+            .any(|(name, value)| name == "X-Content-Type-Options" && value == "nosniff")
+    );
+
+    let html = String::from_utf8_lossy(index_html());
+    assert!(html.contains("src=\"/app.js\""));
+    assert!(html.contains("href=\"/app.css\""));
+    assert!(!html.contains("unsafe-inline"));
+    assert!(!html.contains("http://"));
+}
+
+struct MockAuthorizer {
+    expected_origin: String,
+}
+
+impl WebAuthorizer for MockAuthorizer {
+    fn authorize_static(&self, meta: &WebRequestMeta) -> Result<(), String> {
+        if meta.cookie.is_some() {
+            return Err(String::from("cookies rejected"));
+        }
+        if meta.host.as_deref() != Some("127.0.0.1:9443") {
+            return Err(String::from("bad host"));
+        }
+        if let Some(origin) = meta.origin.as_deref()
+            && origin != self.expected_origin
+        {
+            return Err(String::from("bad origin"));
+        }
+        if meta.method != "GET" && meta.method != "HEAD" {
+            return Err(String::from("static method"));
+        }
+        Ok(())
+    }
+
+    fn authorize_api(&self, meta: &WebRequestMeta) -> Result<(), String> {
+        if meta.cookie.is_some() {
+            return Err(String::from("cookies rejected"));
+        }
+        if meta.host.as_deref() != Some("127.0.0.1:9443") {
+            return Err(String::from("bad host"));
+        }
+        if meta.origin.as_deref() != Some(self.expected_origin.as_str()) {
+            return Err(String::from("bad origin"));
+        }
+        if meta.authorization.as_deref() != Some("Bearer secret-launch-token") {
+            return Err(String::from("bad token"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct MockBackend {
+    plan_calls: Mutex<Vec<(u64, String)>>,
+    apply_calls: Mutex<Vec<(u64, String, String)>>,
+    emergency_calls: AtomicUsize,
+}
+
+impl WebApiBackend for MockBackend {
+    fn get_node_status(&self) -> Result<NodeStatus, String> {
+        Ok(NodeStatus {
+            role: String::from("headless-relay"),
+            envelope: String::from("E2"),
+            preset: String::from("private-browse"),
+            generation: 4,
+            active_peers: 2,
+            queue_depth: 1,
+            airtime_utilization_permille: 120,
+            duty_cycle_compliant: true,
+            suite_id: 1,
+            suite_state: String::from("active"),
+            contact_window_active: true,
+            policy_provenance: vec![PolicyProvenanceEvent {
+                key: String::from("policy.bundle"),
+                value: String::from("baseline"),
+                layers: vec![String::from("signed policy bundle")],
+            }],
+        })
+    }
+
+    fn explain_config(&self) -> Result<ExplainConfigResponse, String> {
+        Ok(ExplainConfigResponse { entries: vec![] })
+    }
+
+    fn plan_config(
+        &self,
+        expected_generation: u64,
+        desired_toml: &str,
+    ) -> Result<ConfigPlanResponse, String> {
+        self.plan_calls
+            .lock()
+            .unwrap()
+            .push((expected_generation, String::from(desired_toml)));
+        Ok(ConfigPlanResponse {
+            expected_generation,
+            next_generation: expected_generation + 1,
+            changes: vec![],
+            torn_down_sessions: vec![],
+            torn_down_tunnels: vec![],
+            predicted_airtime_ms_per_day: 10,
+            envelopes_affected: vec![],
+            suite_policy_implications: vec![],
+            contact_plan_implications: vec![],
+        })
+    }
+
+    fn apply_config(
+        &self,
+        expected_generation: u64,
+        desired_toml: &str,
+        idempotency_key: &str,
+    ) -> Result<ApplyConfigResponse, String> {
+        self.apply_calls.lock().unwrap().push((
+            expected_generation,
+            String::from(desired_toml),
+            String::from(idempotency_key),
+        ));
+        Ok(ApplyConfigResponse {
+            operation: Some(OperationHandle {
+                operation_id: String::from("op-1"),
+                kind: String::from("apply"),
+                state: String::from("running"),
+                progress_permille: 0,
+                terminal_cause: String::new(),
+            }),
+            generation: expected_generation + 1,
+            changed_keys: vec![String::from("network.kill_switch")],
+        })
+    }
+
+    fn list_workloads(&self) -> Result<ListWorkloadsResponse, String> {
+        Ok(ListWorkloadsResponse { workloads: vec![] })
+    }
+
+    fn workload_action(
+        &self,
+        _workload_id: &str,
+        action: &str,
+        _idempotency_key: &str,
+    ) -> Result<OperationHandle, String> {
+        Ok(OperationHandle {
+            operation_id: String::from("op-w"),
+            kind: String::from(action),
+            state: String::from("running"),
+            progress_permille: 0,
+            terminal_cause: String::new(),
+        })
+    }
+
+    fn get_operation(&self, operation_id: &str) -> Result<OperationHandle, String> {
+        Ok(OperationHandle {
+            operation_id: String::from(operation_id),
+            kind: String::from("apply"),
+            state: String::from("done"),
+            progress_permille: 1000,
+            terminal_cause: String::new(),
+        })
+    }
+
+    fn emergency_stop(
+        &self,
+        _reason: &str,
+        _idempotency_key: &str,
+    ) -> Result<EmergencyStopResponse, String> {
+        let _count = self.emergency_calls.fetch_add(1, Ordering::Relaxed);
+        Ok(EmergencyStopResponse {
+            completed: true,
+            steps: vec![String::from("abort transfers")],
+            identity_preserved: true,
+            ledger_preserved: true,
+        })
+    }
+
+    fn log_tail(&self, _max_lines: u32) -> Result<LogTailResponse, String> {
+        Ok(LogTailResponse {
+            lines: vec![LogLine {
+                sequence: 1,
+                timestamp_ms: 1,
+                level: String::from("info"),
+                message: String::from("ready"),
+            }],
+            dropped_lines: 0,
+        })
+    }
+
+    fn subscribe(&self, _after_sequence: u64) -> Result<Vec<ApiEvent>, String> {
+        Ok(vec![])
+    }
+
+    fn doctor(&self, repair: bool) -> Result<DoctorResponse, String> {
+        Ok(DoctorResponse {
+            healthy: true,
+            restored_from_journal: repair,
+            restored_generation: if repair { 4 } else { 0 },
+            orphan_routes_removed: vec![],
+            resolver_repaired: repair,
+            firewall_repaired: repair,
+        })
+    }
+}
+
+fn handler() -> WebHandler<MockAuthorizer, MockBackend> {
+    WebHandler::new(
+        MockAuthorizer {
+            expected_origin: String::from("http://127.0.0.1:9443"),
+        },
+        Arc::new(MockBackend::default()),
+    )
+}
+
+fn request(method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> HttpRequest {
+    let mut map = BTreeMap::new();
+    for (name, value) in headers {
+        let _previous = map.insert(name.to_ascii_lowercase(), String::from(*value));
+    }
+    HttpRequest::new(method, path, map, body.as_bytes().to_vec())
+}
+
+#[test]
+fn web_bridge_serves_static_bundle_with_csp_and_blocks_bad_requests() {
+    let handler = handler();
+    let index = handler.handle(&request("GET", "/", &[("Host", "127.0.0.1:9443")], ""));
+    assert_eq!(index.status, 200);
+    assert_eq!(index.body, index_html());
+    assert_eq!(
+        index.header("Content-Type"),
+        Some("text/html; charset=utf-8")
+    );
+    assert_eq!(index.header("Content-Security-Policy"), Some(WEB_CSP));
+    assert_eq!(index.header("X-Content-Type-Options"), Some("nosniff"));
+
+    let head = handler.handle(&request(
+        "HEAD",
+        "/app.js",
+        &[("Host", "127.0.0.1:9443")],
+        "",
+    ));
+    assert_eq!(head.status, 200);
+    assert!(head.body.is_empty());
+    assert!(
+        head.header("Content-Type")
+            .unwrap()
+            .starts_with("text/javascript")
+    );
+
+    let missing = handler.handle(&request(
+        "GET",
+        "/does-not-exist",
+        &[("Host", "127.0.0.1:9443")],
+        "",
+    ));
+    assert_eq!(missing.status, 404);
+
+    let bad_host = handler.handle(&request("GET", "/", &[("Host", "evil.example:9443")], ""));
+    assert_eq!(bad_host.status, 403);
+    assert!(bad_host.body.windows(3).count() > 0);
+
+    let cookie = handler.handle(&request(
+        "GET",
+        "/",
+        &[("Host", "127.0.0.1:9443"), ("Cookie", "session=x")],
+        "",
+    ));
+    assert_eq!(cookie.status, 403);
+
+    let post_static = handler.handle(&request("POST", "/", &[("Host", "127.0.0.1:9443")], ""));
+    assert_eq!(post_static.status, 403);
+
+    let wrong_origin_static = handler.handle(&request(
+        "GET",
+        "/",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", "http://evil.example"),
+        ],
+        "",
+    ));
+    assert_eq!(wrong_origin_static.status, 403);
+}
+
+#[test]
+fn web_bridge_requires_token_and_origin_and_dispatches_api_calls() {
+    let handler = handler();
+    let auth = "Bearer secret-launch-token";
+    let origin = "http://127.0.0.1:9443";
+
+    let no_token = handler.handle(&request(
+        "POST",
+        "/api/status",
+        &[("Host", "127.0.0.1:9443"), ("Origin", origin)],
+        "{}",
+    ));
+    assert_eq!(no_token.status, 403);
+    assert!(!String::from_utf8_lossy(&no_token.body).contains("secret-launch-token"));
+
+    let wrong_origin = handler.handle(&request(
+        "POST",
+        "/api/status",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", "http://evil.example"),
+            ("Authorization", auth),
+        ],
+        "{}",
+    ));
+    assert_eq!(wrong_origin.status, 403);
+
+    let cookie = handler.handle(&request(
+        "POST",
+        "/api/status",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+            ("Cookie", "session=forged"),
+        ],
+        "{}",
+    ));
+    assert_eq!(cookie.status, 403);
+
+    let get_api = handler.handle(&request(
+        "GET",
+        "/api/status",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        "",
+    ));
+    assert_eq!(get_api.status, 405);
+
+    let status = handler.handle(&request(
+        "POST",
+        "/api/status",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        "{}",
+    ));
+    assert_eq!(status.status, 200);
+    let status_json: Value = serde_json::from_slice(&status.body).unwrap();
+    assert_eq!(status_json["ok"], Value::Bool(true));
+    assert_eq!(status_json["result"]["role"], "headless-relay");
+    assert!(!String::from_utf8_lossy(&status.body).contains("secret-launch-token"));
+    assert_eq!(status.header("Content-Security-Policy"), Some(WEB_CSP));
+
+    let plan = handler.handle(&request(
+        "POST",
+        "/api/plan_config",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        r#"{"expected_generation":4,"desired_toml":"[network]\nkill_switch=true\n"}"#,
+    ));
+    let plan_json: Value = serde_json::from_slice(&plan.body).unwrap();
+    assert_eq!(plan_json["ok"], Value::Bool(true));
+    assert_eq!(plan_json["result"]["next_generation"], 5);
+
+    let apply = handler.handle(&request(
+        "POST",
+        "/api/apply_config",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        r#"{"expected_generation":5,"desired_toml":"x = 1","idempotency_key":"ui-5"}"#,
+    ));
+    let apply_json: Value = serde_json::from_slice(&apply.body).unwrap();
+    assert_eq!(apply_json["result"]["generation"], 6);
+
+    let stop = handler.handle(&request(
+        "POST",
+        "/api/emergency_stop",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        r#"{"reason":"test","idempotency_key":"e-1"}"#,
+    ));
+    let stop_json: Value = serde_json::from_slice(&stop.body).unwrap();
+    assert_eq!(stop_json["result"]["completed"], Value::Bool(true));
+
+    let bad_params = handler.handle(&request(
+        "POST",
+        "/api/plan_config",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        r#"{"expected_generation":"not-a-number","desired_toml":"x"}"#,
+    ));
+    let bad_json: Value = serde_json::from_slice(&bad_params.body).unwrap();
+    assert_eq!(bad_json["ok"], Value::Bool(false));
+    assert!(
+        bad_json["error"]
+            .as_str()
+            .unwrap()
+            .contains("expected_generation")
+    );
+
+    let unknown = handler.handle(&request(
+        "POST",
+        "/api/unknown_rpc",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        "{}",
+    ));
+    let unknown_json: Value = serde_json::from_slice(&unknown.body).unwrap();
+    assert_eq!(unknown_json["ok"], Value::Bool(false));
+}
+
+#[test]
+fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
+    let backend = MockBackend::default();
+    assert_eq!(
+        dispatch_backend_call(&backend, "status", &json!({})).unwrap()["role"],
+        "headless-relay"
+    );
+    assert!(dispatch_backend_call(&backend, "explain_config", &json!({})).is_ok());
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "plan_config",
+            &json!({"expected_generation": 4, "desired_toml": "x"})
+        )
+        .is_ok()
+    );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "apply_config",
+            &json!({"expected_generation": 4, "desired_toml": "x", "idempotency_key": "k"})
+        )
+        .is_ok()
+    );
+    assert!(dispatch_backend_call(&backend, "list_workloads", &json!({})).is_ok());
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "workload_action",
+            &json!({"workload_id": "w", "action": "start", "idempotency_key": "k"})
+        )
+        .is_ok()
+    );
+    assert!(
+        dispatch_backend_call(&backend, "get_operation", &json!({"operation_id": "op"})).is_ok()
+    );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "emergency_stop",
+            &json!({"reason": "r", "idempotency_key": "k"})
+        )
+        .is_ok()
+    );
+    assert!(dispatch_backend_call(&backend, "log_tail", &json!({"max_lines": 10})).is_ok());
+    assert!(dispatch_backend_call(&backend, "subscribe", &json!({"after_sequence": 0})).is_ok());
+    assert!(dispatch_backend_call(&backend, "doctor", &json!({"repair": false})).is_ok());
+    assert!(dispatch_backend_call(&backend, "status", &json!([])).is_err());
+    assert!(dispatch_backend_call(&backend, "missing", &json!({})).is_err());
+    assert_eq!(backend.emergency_calls.load(Ordering::Relaxed), 1);
+    assert_eq!(backend.plan_calls.lock().unwrap().len(), 1);
+    assert_eq!(backend.apply_calls.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn http_parser_and_serializer_roundtrip_and_reject_malformed_requests() {
+    let parsed = parse_http_request(
+        b"POST /api/plan_config HTTP/1.1\r\nHost: 127.0.0.1:9443\r\nOrigin: http://127.0.0.1:9443\r\nContent-Length: 2\r\n\r\n{}",
+    )
+    .unwrap();
+    assert_eq!(parsed.method, "POST");
+    assert_eq!(parsed.path, "/api/plan_config");
+    assert_eq!(parsed.header("host"), Some("127.0.0.1:9443"));
+    assert_eq!(parsed.body, b"{}");
+
+    assert!(parse_http_request(b"GET / HTTP/1.1\r\nHost: a\r\n").is_err());
+    assert!(parse_http_request(b"GET / HTTP/9.9\r\nHost: a\r\n\r\n").is_err());
+    assert!(parse_http_request(b"GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n").is_err());
+    assert!(
+        parse_http_request(b"GET / HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\n\r\nab").is_err()
+    );
+    let huge = vec![b'a'; MAX_HTTP_REQUEST_BYTES + 1];
+    assert!(parse_http_request(&huge).is_err());
+
+    let mut cursor = Cursor::new(b"GET /app.js HTTP/1.1\r\nHost: 127.0.0.1:9443\r\n\r\n".to_vec());
+    let parsed_raw = read_http_request(&mut cursor).unwrap();
+    assert_eq!(parsed_raw.method, "GET");
+    assert_eq!(parsed_raw.path, "/app.js");
+
+    let mut out = Vec::new();
+    let response = HttpResponse::json(200, &json!({"ok": true}));
+    write_http_response(&mut out, &response).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.starts_with("HTTP/1.1 200 OK\r\n"));
+    assert!(text.contains("Content-Length:"));
+    assert!(text.contains("Connection: close"));
+    assert!(text.ends_with("\r\n\r\n{\"ok\":true}"));
+}
+
+#[test]
+fn serve_connection_writes_http_response_on_loopback() {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+
+    let handler = Arc::new(handler());
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let worker_handler = Arc::clone(&handler);
+    let _worker = std::thread::spawn(move || {
+        let (stream, _peer) = listener.accept().unwrap();
+        serve_connection(worker_handler.as_ref(), stream).unwrap();
+    });
+    let mut stream = TcpStream::connect(addr).unwrap();
+    stream
+        .write_all(b"GET /app.js HTTP/1.1\r\nHost: 127.0.0.1:9443\r\n\r\n")
+        .unwrap();
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).unwrap();
+    let text = String::from_utf8_lossy(&response);
+    assert!(text.starts_with("HTTP/1.1 200 OK"));
+    assert!(text.contains("Content-Security-Policy:"));
+    assert!(text.len() > 10_000);
+}

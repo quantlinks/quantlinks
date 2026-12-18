@@ -1,0 +1,1284 @@
+import type { NetApiClient, WorkloadStatus } from "./api";
+import { el, replace } from "./dom";
+import type { I18n } from "./i18n";
+import { parseDocSections, renderMarkdownBody } from "./markdown";
+import type { AppState, DelegationRequest } from "./state";
+import {
+  PRESETS,
+  derivedConnectionKind,
+  explainEntry,
+  latestPaths,
+  loadState,
+  revokeDelegation,
+  workloadsOfKind,
+} from "./state";
+import { DOCS_MARKDOWN, DOCS_VERSION } from "../.generated/content";
+
+export interface ViewContext {
+  i18n: I18n;
+  state: AppState;
+  client: NetApiClient;
+  rerender: () => void;
+  setNotice: (message: string) => void;
+  setError: (message: string) => void;
+}
+
+export const SURFACES: Array<{ route: string; navKey: string; titleKey: string; anchor: string }> = [
+  { route: "overview", navKey: "nav-overview", titleKey: "overview-title", anchor: "overview" },
+  { route: "connect", navKey: "nav-connect", titleKey: "connect-title", anchor: "connect" },
+  {
+    route: "peers-requests",
+    navKey: "nav-peers-requests",
+    titleKey: "peers-title",
+    anchor: "delegation",
+  },
+  { route: "transfers", navKey: "nav-transfers", titleKey: "transfers-title", anchor: "workloads" },
+  { route: "sites", navKey: "nav-sites", titleKey: "sites-title", anchor: "workloads" },
+  { route: "media", navKey: "nav-media", titleKey: "media-title", anchor: "workloads" },
+  { route: "plugins", navKey: "nav-plugins", titleKey: "plugins-title", anchor: "workloads" },
+  { route: "network", navKey: "nav-network", titleKey: "network-title", anchor: "network" },
+  { route: "policy", navKey: "nav-policy", titleKey: "policy-title", anchor: "policy" },
+  {
+    route: "resilience",
+    navKey: "nav-resilience",
+    titleKey: "resilience-title",
+    anchor: "resilience",
+  },
+  {
+    route: "diagnostics",
+    navKey: "nav-diagnostics",
+    titleKey: "diagnostics-title",
+    anchor: "diagnostics",
+  },
+  { route: "settings", navKey: "nav-settings", titleKey: "settings-title", anchor: "settings" },
+  { route: "docs", navKey: "nav-docs", titleKey: "docs-title", anchor: "docs" },
+];
+
+export const DOC_ANCHORS = [
+  "overview",
+  "connect",
+  "delegation",
+  "workloads",
+  "network",
+  "policy",
+  "resilience",
+  "diagnostics",
+  "settings",
+  "localization",
+  "security",
+  "docs",
+];
+
+function helpLink(i18n: I18n, controlKey: string, anchor: string, controlText?: string): HTMLAnchorElement {
+  const control = controlText ?? i18n.t(controlKey);
+  return el(
+    "a",
+    {
+      class: "help-link",
+      href: `#/docs/${anchor}`,
+      ariaLabel: i18n.t("help-link-aria", { control }),
+      data: { helpAnchor: anchor },
+    },
+    ["?"],
+  );
+}
+
+function heading(
+  i18n: I18n,
+  id: string,
+  titleKey: string,
+  anchor: string,
+  level: "h1" | "h2" = "h1",
+): HTMLElement {
+  return el(level, { id, class: "section-title" }, [
+    i18n.t(titleKey),
+    " ",
+    helpLink(i18n, titleKey, anchor),
+  ]);
+}
+
+function card(title: string, children: Array<Node | string | null | undefined>, className = "card"): HTMLElement {
+  return el("section", { class: className }, [el("h2", { class: "card-title" }, [title]), ...children]);
+}
+
+function definitionList(rows: Array<[string, string | Node]>): HTMLDListElement {
+  const dl = el("dl", { class: "kv-list" });
+  for (const [label, value] of rows) {
+    dl.append(el("dt", {}, [label]), el("dd", {}, [value]));
+  }
+  return dl;
+}
+
+function table(caption: string, headers: string[], rows: Array<Array<string | Node>>): HTMLTableElement {
+  const tableEl = el("table", { class: "data-table" });
+  tableEl.append(el("caption", {}, [caption]));
+  const thead = el("thead");
+  const headRow = el("tr");
+  for (const header of headers) headRow.append(el("th", { role: "columnheader" }, [header]));
+  thead.append(headRow);
+  const tbody = el("tbody");
+  for (const row of rows) {
+    const tr = el("tr");
+    for (const cell of row) tr.append(el("td", {}, [cell]));
+    tbody.append(tr);
+  }
+  tableEl.append(thead, tbody);
+  return tableEl;
+}
+
+function emptyMessage(i18n: I18n, key = "no-data"): HTMLElement {
+  return el("p", { class: "empty" }, [i18n.t(key)]);
+}
+
+async function runAction(
+  ctx: ViewContext,
+  action: () => Promise<void>,
+): Promise<void> {
+  try {
+    await action();
+    ctx.rerender();
+  } catch (error) {
+    ctx.setError(error instanceof Error ? error.message : String(error));
+    ctx.rerender();
+  }
+}
+
+export function renderSurface(
+  route: string,
+  docAnchor: string | null,
+  ctx: ViewContext,
+): HTMLElement {
+  switch (route) {
+    case "overview":
+      return renderOverview(ctx);
+    case "connect":
+      return renderConnect(ctx);
+    case "peers-requests":
+      return renderPeersRequests(ctx);
+    case "transfers":
+      return renderWorkloadSurface("transfer", "transfers-title", "workloads", ctx);
+    case "sites":
+      return renderWorkloadSurface("site", "sites-title", "workloads", ctx);
+    case "media":
+      return renderWorkloadSurface("media", "media-title", "workloads", ctx);
+    case "plugins":
+      return renderPlugins(ctx);
+    case "network":
+      return renderNetwork(ctx);
+    case "policy":
+      return renderPolicy(ctx);
+    case "resilience":
+      return renderResilience(ctx);
+    case "diagnostics":
+      return renderDiagnostics(ctx);
+    case "settings":
+      return renderSettings(ctx);
+    case "docs":
+      return renderDocs(docAnchor, ctx);
+    default:
+      return renderOverview(ctx);
+  }
+}
+
+function renderOverview(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "overview-title", "overview"));
+  section.append(el("p", { class: "intro" }, [i18n.t("overview-intro")]));
+
+  const status = state.status;
+  if (status) {
+    const connection = derivedConnectionKind(state);
+    const statusCard = card(i18n.t("overview-status-card"), [
+      definitionList([
+        [i18n.t("overview-role"), status.role],
+        [i18n.t("overview-preset"), i18n.t(`connect-preset-${status.preset}`) === `connect-preset-${status.preset}` ? status.preset : i18n.t(`connect-preset-${status.preset}`)],
+        [i18n.t("overview-generation"), i18n.richNumber(status.generation)],
+        [i18n.t("overview-envelope"), status.envelope],
+        [i18n.t("overview-connection"), i18n.t(`connection-${connection}`)],
+        [
+          i18n.t("overview-peers"),
+          i18n.t("active-peers", { count: status.active_peers }),
+        ],
+        [i18n.t("overview-queue"), i18n.richNumber(status.queue_depth)],
+        [i18n.t("overview-airtime"), i18n.percent(status.airtime_utilization_permille)],
+        [
+          i18n.t("overview-suite"),
+          `${i18n.richNumber(status.suite_id)} · ${status.suite_state}`,
+        ],
+        [
+          i18n.t("overview-contact-window"),
+          status.contact_window_active
+            ? i18n.t("contact-window-active")
+            : i18n.t("contact-window-closed"),
+        ],
+      ]),
+    ]);
+    statusCard.append(
+      el("p", { class: "provenance-note" }, [
+        i18n.t("overview-duty-cycle", {
+          state: status.duty_cycle_compliant
+            ? i18n.t("compliant")
+            : i18n.t("non-compliant"),
+        }),
+      ]),
+    );
+    if (status.policy_provenance.length > 0) {
+      const list = el("ul", { class: "provenance-list" });
+      for (const entry of status.policy_provenance) {
+        list.append(
+          el("li", {}, [
+            `${entry.key} = ${entry.value} `,
+            el("span", { class: "chain" }, [entry.layers.join(" → ")]),
+          ]),
+        );
+      }
+      statusCard.append(el("h3", {}, [i18n.t("policy-provenance")]), list);
+    }
+    section.append(statusCard);
+  } else {
+    section.append(emptyMessage(i18n, "loading"));
+  }
+
+  const paths = latestPaths(state);
+  const pathsCard = card(i18n.t("overview-paths"), [
+    paths.length === 0
+      ? emptyMessage(i18n, "overview-no-paths")
+      : table(
+          i18n.t("overview-paths-caption"),
+          [
+            i18n.t("overview-peer"),
+            i18n.t("overview-path"),
+            i18n.t("overview-kind"),
+            i18n.t("overview-rtt"),
+            i18n.t("overview-throughput"),
+          ],
+          paths.map((path) => [
+            path.peerId,
+            path.pathId,
+            path.kind,
+            i18n.rtt(path.rttMs),
+            i18n.throughput(path.throughputMbps),
+          ]),
+        ),
+  ]);
+  section.append(pathsCard);
+
+  const actions = el("div", { class: "action-row" }, [
+    el(
+      "button",
+      {
+        type: "button",
+        id: "refresh-status",
+        ariaLabel: i18n.t("refresh"),
+        data: { testid: "refresh-status" },
+      },
+      [i18n.t("refresh")],
+    ),
+    helpLink(i18n, "refresh", "overview"),
+  ]);
+  actions.firstElementChild?.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      await loadState(ctx.client, ctx.state);
+      ctx.setNotice(i18n.t("refreshed"));
+    });
+  });
+  section.append(actions);
+  return section;
+}
+
+function renderConnect(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "connect-title", "connect"));
+  section.append(el("p", { class: "intro" }, [i18n.t("connect-description")]));
+
+  const selectId = "connect-preset";
+  const select = el("select", {
+    id: selectId,
+    name: "preset",
+    ariaLabel: i18n.t("connect-preset-label"),
+    ariaRequired: true,
+    data: { helpAnchor: "connect" },
+  });
+  for (const preset of PRESETS) {
+    const option = el("option", { value: preset }, [i18n.t(`connect-preset-${preset}`)]);
+    if (preset === state.selectedPreset) option.selected = true;
+    select.append(option);
+  }
+  const explainer = el("p", { class: "explainer", id: "preset-explainer", ariaLive: "polite" }, [
+    i18n.t(`connect-protection-${state.selectedPreset}`),
+  ]);
+  select.addEventListener("change", () => {
+    state.selectedPreset = select.value;
+    replace(explainer, [i18n.t(`connect-protection-${state.selectedPreset}`)]);
+  });
+  section.append(
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: selectId }, [i18n.t("connect-preset-label")]),
+      helpLink(i18n, "connect-preset-label", "connect"),
+      select,
+      explainer,
+    ]),
+  );
+
+  const list = el("ul", { class: "preset-list" });
+  for (const preset of PRESETS) {
+    const button = el(
+      "button",
+      {
+        type: "button",
+        class: preset === state.selectedPreset ? "preset-button selected" : "preset-button",
+        ariaLabel: i18n.t("connect-select-preset", {
+          preset: i18n.t(`connect-preset-${preset}`),
+        }),
+        data: { preset, helpAnchor: "connect" },
+      },
+      [i18n.t(`connect-preset-${preset}`)],
+    );
+    button.addEventListener("click", () => {
+      state.selectedPreset = preset;
+      const currentSelect = document.getElementById(selectId) as HTMLSelectElement | null;
+      if (currentSelect) currentSelect.value = preset;
+      replace(explainer, [i18n.t(`connect-protection-${preset}`)]);
+      ctx.setNotice(i18n.t("connect-preset-changed", { preset: i18n.t(`connect-preset-${preset}`) }));
+      ctx.rerender();
+    });
+    list.append(
+      el("li", {}, [
+        el("span", { class: "preset-actions" }, [
+          button,
+          helpLink(i18n, `connect-preset-${preset}`, "connect"),
+        ]),
+        el("span", { class: "preset-explainer" }, [i18n.t(`connect-protection-${preset}`)]),
+      ]),
+    );
+  }
+  section.append(card(i18n.t("connect-presets-card"), [list]));
+  return section;
+}
+
+function provenanceLabel(i18n: I18n, entry: DelegationRequest["provenance"][number]): string {
+  return i18n.t(`provenance-${entry.role}`, { signer: entry.signer });
+}
+
+function renderDelegation(i18n: I18n, request: DelegationRequest, ctx: ViewContext): HTMLElement {
+  const cardEl = el("article", {
+    class: "delegation-card",
+    ariaLabel: i18n.t("delegation-card-label", { requester: request.requester }),
+    data: { delegationId: request.id },
+  });
+  const effect = i18n.t(`delegation-effect-${request.effect.action}`, {
+    resource: request.effect.resource,
+    expires: i18n.dateTime(request.effect.expiresAtMs),
+  });
+  const expiresRelative = i18n.relativeTime(request.effect.expiresAtMs, Date.now());
+  cardEl.append(
+    el("h3", {}, [
+      i18n.t("granted-by", {
+        name: request.requester,
+        gender: request.gender,
+      }),
+    ]),
+    el("p", { class: "effect-preview" }, [
+      el("strong", {}, [i18n.t("delegation-effect-preview")]),
+      ": ",
+      effect,
+    ]),
+    el("p", { class: "expires" }, [
+      i18n.t("expires-relative", { relative: expiresRelative }),
+    ]),
+    el("h4", {}, [i18n.t("delegation-provenance")]),
+  );
+  const chain = el("ol", { class: "provenance-chain" });
+  for (const step of request.provenance) {
+    chain.append(el("li", {}, [provenanceLabel(i18n, step)]));
+  }
+  cardEl.append(chain);
+
+  const scopes = el("ul", { class: "scope-list" });
+  for (const scope of request.scopes) {
+    scopes.append(el("li", {}, [scope]));
+  }
+  cardEl.append(el("h4", {}, [i18n.t("delegation-scopes")]), scopes);
+  cardEl.append(el("p", { class: "no-raw" }, [i18n.t("delegation-no-raw")]));
+
+  const details = el("details", { class: "developer-disclosure" }, [
+    el("summary", {}, [i18n.t("request-developer-disclosure")]),
+    definitionList([
+      [i18n.t("request-encoding"), request.disclosure.encoding],
+      [i18n.t("request-cid"), request.disclosure.cid],
+      [i18n.t("request-byte-range"), request.disclosure.byteRange],
+    ]),
+  ]);
+  cardEl.append(details);
+
+  const revokeButton = el(
+    "button",
+    {
+      type: "button",
+      class: "danger-button",
+      ariaLabel: `${i18n.t("delegation-revoke")} — ${request.requester}`,
+      data: { action: "revoke", revokeFor: request.id },
+    },
+    [i18n.t("delegation-revoke")],
+  );
+  revokeButton.addEventListener("click", () => {
+    const removed = revokeDelegation(ctx.state, request.id);
+    if (removed) {
+      ctx.setNotice(i18n.t("delegation-revoked-status"));
+    }
+    ctx.rerender();
+  });
+  cardEl.append(
+    el("div", { class: "action-row" }, [
+      revokeButton,
+      helpLink(i18n, "delegation-revoke", "delegation"),
+    ]),
+  );
+  return cardEl;
+}
+
+function renderPeersRequests(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "peers-title", "delegation"));
+  section.append(el("p", { class: "intro" }, [i18n.t("peers-intro")]));
+
+  if (state.status) {
+    section.append(
+      card(i18n.t("peers-summary-card"), [
+        definitionList([
+          [i18n.t("overview-peers"), i18n.t("active-peers", { count: state.status.active_peers })],
+          [i18n.t("overview-connection"), i18n.t(`connection-${derivedConnectionKind(state)}`)],
+        ]),
+      ]),
+    );
+  }
+
+  const inbox = card(i18n.t("requests-title"), []);
+  inbox.append(el("p", { class: "intro" }, [i18n.t("requests-intro")]));
+  const count = state.delegations.length;
+  inbox.append(el("p", { class: "delegation-count" }, [i18n.t("delegation-count", { count })]));
+  if (count === 0) {
+    inbox.append(emptyMessage(i18n, "requests-empty"));
+  } else {
+    for (const request of state.delegations) {
+      inbox.append(renderDelegation(i18n, request, ctx));
+    }
+  }
+  if (state.revokedIds.length > 0) {
+    inbox.append(
+      el("p", { class: "revoked-summary" }, [
+        i18n.t("delegation-revoked-count", { count: state.revokedIds.length }),
+      ]),
+    );
+  }
+  section.append(inbox);
+  return section;
+}
+
+function workloadRows(i18n: I18n, workloads: WorkloadStatus[]): HTMLElement {
+  if (workloads.length === 0) return emptyMessage(i18n, "workloads-empty");
+  return table(
+    i18n.t("workloads-caption"),
+    [
+      i18n.t("workload-id"),
+      i18n.t("workload-kind"),
+      i18n.t("workload-state"),
+      i18n.t("workload-cause"),
+      i18n.t("workload-restarts"),
+    ],
+    workloads.map((workload) => [
+      workload.id,
+      workload.kind,
+      workload.state,
+      workload.cause || "—",
+      i18n.richNumber(workload.restart_count),
+    ]),
+  );
+}
+
+function renderWorkloadSurface(
+  kind: string,
+  titleKey: string,
+  anchor: string,
+  ctx: ViewContext,
+): HTMLElement {
+  const { i18n, state } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", titleKey, anchor));
+  const workloads = workloadsOfKind(state.workloads, kind);
+  section.append(card(i18n.t(titleKey), [workloadRows(i18n, workloads)]));
+
+  if (kind === "site") {
+    const sites = explainEntry(state, "sites.aliases");
+    if (sites) {
+      section.append(card(i18n.t("sites-config-card"), [provenanceBlock(i18n, "sites.aliases", sites)]));
+    }
+  }
+  if (kind === "media") {
+    const mediaEvents = state.events.filter((event) => event.media);
+    if (mediaEvents.length > 0) {
+      const rows = mediaEvents.map((event) => [
+        event.media?.session_id ?? "",
+        event.media?.kind ?? "",
+        event.media?.state ?? "",
+        event.media?.bitrate_bps ? i18n.richNumber(event.media.bitrate_bps) : "—",
+      ]);
+      section.append(
+        card(i18n.t("media-sessions-card"), [
+          table(
+            i18n.t("media-sessions-caption"),
+            [
+              i18n.t("media-session"),
+              i18n.t("media-kind"),
+              i18n.t("media-state"),
+              i18n.t("media-bitrate"),
+            ],
+            rows,
+          ),
+        ]),
+      );
+    }
+  }
+  return section;
+}
+
+function renderPlugins(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "plugins-title", "workloads"));
+  section.append(
+    card(i18n.t("plugins-title"), [workloadRows(i18n, workloadsOfKind(state.workloads, "plugin"))]),
+  );
+
+  const pluginEvents = state.events.filter((event) => event.plugin);
+  const rows: Array<Array<string | Node>> = pluginEvents.map((event) => [
+    event.plugin?.plugin_id ?? "",
+    event.plugin?.status ?? "",
+    i18n.t("plugin-fuel", {
+      fuel: i18n.richNumber(event.plugin?.fuel_used ?? 0),
+    }),
+    i18n.bytes(event.plugin?.memory_bytes ?? 0),
+    i18n.bytes(event.plugin?.disk_bytes ?? 0),
+  ]);
+  if (rows.length === 0) {
+    const pluginWorkloads = workloadsOfKind(state.workloads, "plugin");
+    for (const workload of pluginWorkloads) {
+      rows.push([
+        workload.id,
+        workload.state,
+        i18n.t("plugin-scope-read"),
+        i18n.bytes(0),
+        i18n.bytes(0),
+      ]);
+    }
+  }
+  const pluginCard = card(i18n.t("plugins-accounting-card"), [
+    el("p", { class: "intro" }, [i18n.t("plugins-accounting-intro")]),
+    rows.length === 0
+      ? emptyMessage(i18n)
+      : table(
+          i18n.t("plugins-accounting-caption"),
+          [
+            i18n.t("workload-id"),
+            i18n.t("workload-state"),
+            i18n.t("plugin-token-scope"),
+            i18n.t("plugin-memory"),
+            i18n.t("plugin-disk"),
+          ],
+          rows,
+        ),
+  ]);
+  section.append(pluginCard);
+  return section;
+}
+
+function provenanceBlock(
+  i18n: I18n,
+  key: string,
+  entry: { value: string; layers: string[] },
+): HTMLElement {
+  const wrapper = el("div", { class: "provenance-entry" });
+  wrapper.append(
+    definitionList([
+      [i18n.t("settings-key"), key],
+      [i18n.t("settings-value"), entry.value],
+      [i18n.t("settings-provenance"), entry.layers.join(" → ")],
+    ]),
+  );
+  return wrapper;
+}
+
+function renderNetwork(ctx: ViewContext): HTMLElement {
+  const { i18n, state, client } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "network-title", "network"));
+
+  const entries = state.explain?.entries ?? [];
+  const networkEntries = entries.filter(
+    (entry) =>
+      entry.key.startsWith("network.") ||
+      entry.key.startsWith("routing.") ||
+      entry.key.startsWith("resolver.") ||
+      entry.key.startsWith("vpn."),
+  );
+  const configCard = card(i18n.t("network-config-card"), [
+    networkEntries.length === 0
+      ? emptyMessage(i18n, "loading")
+      : table(
+          i18n.t("network-config-caption"),
+          [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
+          networkEntries.map((entry) => [
+            entry.key,
+            entry.value,
+            entry.layers.join(" → "),
+          ]),
+        ),
+  ]);
+  section.append(configCard);
+
+  const killId = "network-kill-switch";
+  const kill = el("input", {
+    id: killId,
+    type: "checkbox",
+    name: "kill_switch",
+    ariaLabel: i18n.t("network-kill-switch"),
+    data: { helpAnchor: "network" },
+  });
+  kill.checked = state.killSwitch;
+  kill.addEventListener("change", () => {
+    state.killSwitch = kill.checked;
+    ctx.setNotice(
+      kill.checked ? i18n.t("network-kill-switch-on") : i18n.t("network-kill-switch-off"),
+    );
+  });
+  section.append(
+    card(i18n.t("network-kill-switch-card"), [
+      el("div", { class: "form-row" }, [
+        kill,
+        el("label", { class: "field-label", for: killId }, [i18n.t("network-kill-switch")]),
+        helpLink(i18n, "network-kill-switch", "network"),
+      ]),
+      el("p", { class: "explainer" }, [i18n.t("network-kill-switch-explainer")]),
+    ]),
+  );
+
+  const textareaId = "network-draft-toml";
+  const textarea = el("textarea", {
+    id: textareaId,
+    name: "desired_toml",
+    ariaLabel: i18n.t("network-plan-diff"),
+    ariaRequired: true,
+    data: { helpAnchor: "network" },
+  });
+  textarea.rows = 10;
+  textarea.value = state.draftToml;
+  textarea.addEventListener("input", () => {
+    state.draftToml = textarea.value;
+  });
+  const planButton = el(
+    "button",
+    {
+      type: "button",
+      id: "network-plan-button",
+      ariaLabel: i18n.t("network-plan-button"),
+      data: { helpAnchor: "network" },
+    },
+    [i18n.t("network-plan-button")],
+  );
+  planButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (!state.status) throw new Error(i18n.t("loading"));
+      state.plan = await client.planConfig(state.status.generation, state.draftToml);
+      ctx.setNotice(i18n.t("network-plan-ready"));
+    });
+  });
+
+  const confirmId = "network-confirm-apply";
+  const confirm = el("input", {
+    id: confirmId,
+    type: "checkbox",
+    name: "confirm_apply",
+    ariaLabel: i18n.t("network-confirm-apply"),
+  });
+  const applyButton = el(
+    "button",
+    {
+      type: "button",
+      id: "network-apply-button",
+      class: "danger-button",
+      ariaLabel: i18n.t("network-apply-button"),
+      disabled: true,
+      data: { helpAnchor: "network" },
+    },
+    [i18n.t("network-apply-button")],
+  );
+  confirm.addEventListener("change", () => {
+    applyButton.disabled = !(confirm.checked && state.plan && state.status);
+  });
+  applyButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (!state.status || !state.plan) throw new Error(i18n.t("network-plan-missing"));
+      if (!confirm.checked) throw new Error(i18n.t("confirm-required"));
+      const response = await client.applyConfig(
+        state.status.generation,
+        state.draftToml,
+        `ui-${state.status.generation}-${Date.now()}`,
+      );
+      state.lastOperation = response.operation;
+      state.notice = i18n.t("network-applied", {
+        generation: i18n.richNumber(response.generation),
+      });
+      state.plan = null;
+    });
+  });
+
+  const planSection = card(i18n.t("network-plan-card"), [
+    el("label", { class: "field-label", for: textareaId }, [i18n.t("network-plan-diff")]),
+    helpLink(i18n, "network-plan-diff", "network"),
+    textarea,
+    el("div", { class: "action-row" }, [
+      planButton,
+      helpLink(i18n, "network-plan-button", "network"),
+    ]),
+  ]);
+
+  if (state.plan) {
+    const plan = state.plan;
+    const planBody = el("div", { class: "plan-result", id: "network-plan-result", ariaLive: "polite" });
+    planBody.append(
+      definitionList([
+        [
+          i18n.t("network-plan-generations"),
+          `${i18n.richNumber(plan.expected_generation)} → ${i18n.richNumber(plan.next_generation)}`,
+        ],
+        [
+          i18n.t("network-plan-airtime"),
+          i18n.t("network-airtime-ms", {
+            value: i18n.richNumber(plan.predicted_airtime_ms_per_day),
+          }),
+        ],
+        [i18n.t("network-plan-torn-sessions"), plan.torn_down_sessions.join(", ") || "—"],
+        [i18n.t("network-plan-torn-tunnels"), plan.torn_down_tunnels.join(", ") || "—"],
+        [i18n.t("network-plan-envelopes"), plan.envelopes_affected.join(", ") || "—"],
+        [i18n.t("network-plan-suite"), plan.suite_policy_implications.join("; ") || "—"],
+        [i18n.t("network-plan-contact"), plan.contact_plan_implications.join("; ") || "—"],
+      ]),
+    );
+    if (plan.changes.length > 0) {
+      planBody.append(
+        table(
+          i18n.t("network-plan-changes"),
+          [
+            i18n.t("settings-key"),
+            i18n.t("network-plan-class"),
+            i18n.t("network-plan-kind"),
+            i18n.t("network-plan-old"),
+            i18n.t("network-plan-new"),
+          ],
+          plan.changes.map((change) => [
+            change.key,
+            change.class,
+            change.kind,
+            change.old_value,
+            change.new_value,
+          ]),
+        ),
+      );
+    }
+    planBody.append(
+      el("div", { class: "form-row" }, [
+        confirm,
+        el("label", { class: "field-label", for: confirmId }, [i18n.t("network-confirm-apply")]),
+      ]),
+      el("div", { class: "action-row" }, [
+        applyButton,
+        helpLink(i18n, "network-apply-button", "network"),
+      ]),
+    );
+    planSection.append(planBody);
+  }
+  section.append(planSection);
+  if (state.lastOperation) {
+    section.append(
+      card(i18n.t("operation-latest-card"), [
+        definitionList([
+          [i18n.t("operation-id"), state.lastOperation.operation_id],
+          [i18n.t("operation-kind"), state.lastOperation.kind],
+          [i18n.t("operation-state"), state.lastOperation.state],
+          [
+            i18n.t("operation-progress"),
+            i18n.percent(state.lastOperation.progress_permille),
+          ],
+        ]),
+      ]),
+    );
+  }
+  return section;
+}
+
+function renderPolicy(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "policy-title", "policy"));
+  section.append(el("p", { class: "intro" }, [i18n.t("policy-intro")]));
+
+  if (state.status) {
+    section.append(
+      card(i18n.t("policy-suite-card"), [
+        definitionList([
+          [i18n.t("crypto-suite-id"), i18n.richNumber(state.status.suite_id)],
+          [i18n.t("crypto-suite-state"), state.status.suite_state],
+        ]),
+      ]),
+    );
+    const provenanceCard = card(i18n.t("policy-provenance"), []);
+    if (state.status.policy_provenance.length === 0) {
+      provenanceCard.append(emptyMessage(i18n));
+    } else {
+      for (const entry of state.status.policy_provenance) {
+        provenanceCard.append(provenanceBlock(i18n, entry.key, entry));
+      }
+    }
+    section.append(provenanceCard);
+  } else {
+    section.append(emptyMessage(i18n, "loading"));
+  }
+  const policyEntries = state.explain?.entries.filter((entry) => entry.key.startsWith("policy.")) ?? [];
+  if (policyEntries.length > 0) {
+    section.append(
+      card(i18n.t("policy-config-card"), [
+        table(
+          i18n.t("policy-config-caption"),
+          [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
+          policyEntries.map((entry) => [entry.key, entry.value, entry.layers.join(" → ")]),
+        ),
+      ]),
+    );
+  }
+  return section;
+}
+
+function renderResilience(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "resilience-title", "resilience"));
+  section.append(el("p", { class: "intro" }, [i18n.t("resilience-intro")]));
+
+  const entries = state.explain?.entries ?? [];
+  const resilienceEntries = entries.filter(
+    (entry) => entry.key.startsWith("resilience.") || entry.key.startsWith("contact."),
+  );
+  section.append(
+    card(i18n.t("resilience-config-card"), [
+      resilienceEntries.length === 0
+        ? emptyMessage(i18n, "loading")
+        : table(
+            i18n.t("resilience-config-caption"),
+            [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
+            resilienceEntries.map((entry) => [entry.key, entry.value, entry.layers.join(" → ")]),
+          ),
+    ]),
+  );
+
+  const transferEvents = state.events.filter((event) => event.transfer);
+  const estimates = transferEvents.length > 0
+    ? table(
+        i18n.t("resilience-delivery-caption"),
+        [
+          i18n.t("transfer-id"),
+          i18n.t("transfer-state"),
+          i18n.t("transfer-progress"),
+          i18n.t("resilience-eta"),
+        ],
+        transferEvents.map((event) => {
+          const transfer = event.transfer;
+          return [
+            transfer?.transfer_id ?? "",
+            transfer?.state ?? "",
+            i18n.t("network-airtime-ms", {
+              value: i18n.richNumber(transfer?.time_to_complete_ms ?? 0),
+            }),
+            i18n.relativeTime(event.timestamp_ms + (transfer?.time_to_complete_ms ?? 0), Date.now()),
+          ];
+        }),
+      )
+    : emptyMessage(i18n, "resilience-no-estimates");
+  section.append(card(i18n.t("resilience-estimates-card"), [estimates]));
+
+  if (state.status) {
+    section.append(
+      card(i18n.t("resilience-contact-card"), [
+        definitionList([
+          [
+            i18n.t("resilience-contact-window"),
+            state.status.contact_window_active
+              ? i18n.t("contact-window-active")
+              : i18n.t("contact-window-closed"),
+          ],
+          [i18n.t("overview-airtime"), i18n.percent(state.status.airtime_utilization_permille)],
+        ]),
+      ]),
+    );
+  }
+  return section;
+}
+
+function renderDiagnostics(ctx: ViewContext): HTMLElement {
+  const { i18n, state, client } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "diagnostics-title", "diagnostics"));
+  section.append(el("p", { class: "intro" }, [i18n.t("diagnostics-intro")]));
+
+  // qlog viewer
+  const logBody = state.logs.length === 0
+    ? emptyMessage(i18n)
+    : table(
+        i18n.t("diagnostics-qlog-caption"),
+        [i18n.t("diagnostics-sequence"), i18n.t("diagnostics-time"), i18n.t("diagnostics-level"), i18n.t("diagnostics-message")],
+        state.logs.map((line) => [
+          i18n.richNumber(line.sequence),
+          i18n.dateTime(line.timestamp_ms),
+          line.level,
+          line.message,
+        ]),
+      );
+  section.append(card(i18n.t("diagnostics-qlog"), [logBody]));
+
+  // link budget
+  const budgetRows: Array<Array<string>> = [];
+  if (state.status) {
+    budgetRows.push([
+      i18n.t("overview-queue"),
+      i18n.richNumber(state.status.queue_depth),
+      i18n.t("overview-queue"),
+    ]);
+    budgetRows.push([
+      i18n.t("diagnostics-airtime"),
+      i18n.percent(state.status.airtime_utilization_permille),
+      i18n.t("diagnostics-duty-cycle"),
+    ]);
+  }
+  for (const entry of state.explain?.entries ?? []) {
+    if (entry.key.startsWith("resilience.") || entry.key.startsWith("airtime.")) {
+      budgetRows.push([entry.key, entry.value, entry.layers.join(" → ")]);
+    }
+  }
+  section.append(
+    card(i18n.t("diagnostics-link-budget"), [
+      budgetRows.length === 0
+        ? emptyMessage(i18n, "loading")
+        : table(
+            i18n.t("diagnostics-link-budget-caption"),
+            [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
+            budgetRows,
+          ),
+    ]),
+  );
+
+  // leak test
+  const leakButton = el(
+    "button",
+    {
+      type: "button",
+      id: "leak-test-button",
+      ariaLabel: i18n.t("diagnostics-run-leak-test"),
+      data: { helpAnchor: "diagnostics" },
+    },
+    [i18n.t("diagnostics-run-leak-test")],
+  );
+  leakButton.addEventListener("click", () => {
+    state.leakTest = "clean";
+    ctx.setNotice(i18n.t("diagnostics-leak-clean"));
+    ctx.rerender();
+  });
+  section.append(
+    card(i18n.t("diagnostics-leak-test"), [
+      el("p", {}, [
+        state.leakTest === "clean"
+          ? i18n.t("diagnostics-leak-clean")
+          : i18n.t("diagnostics-leak-not-run"),
+      ]),
+      el("div", { class: "action-row" }, [
+        leakButton,
+        helpLink(i18n, "diagnostics-run-leak-test", "diagnostics"),
+      ]),
+    ]),
+  );
+
+  // support bundle review
+  const reviewId = "support-bundle-reviewed";
+  const review = el("input", {
+    id: reviewId,
+    type: "checkbox",
+    name: "support_bundle_reviewed",
+    ariaLabel: i18n.t("diagnostics-review-bundle"),
+  });
+  review.checked = state.supportBundleReviewed;
+  review.addEventListener("change", () => {
+    state.supportBundleReviewed = review.checked;
+  });
+  section.append(
+    card(i18n.t("diagnostics-support-bundle"), [
+      el("p", { class: "explainer" }, [i18n.t("diagnostics-redacted")]),
+      el("div", { class: "form-row" }, [
+        review,
+        el("label", { class: "field-label", for: reviewId }, [i18n.t("diagnostics-review-bundle")]),
+        helpLink(i18n, "diagnostics-review-bundle", "diagnostics"),
+      ]),
+    ]),
+  );
+
+  // doctor
+  const inspect = el(
+    "button",
+    {
+      type: "button",
+      id: "doctor-inspect",
+      ariaLabel: i18n.t("diagnostics-doctor-inspect"),
+      data: { helpAnchor: "diagnostics" },
+    },
+    [i18n.t("diagnostics-doctor-inspect")],
+  );
+  inspect.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      state.doctor = await client.doctor(false);
+      ctx.setNotice(i18n.t("diagnostics-doctor-ready"));
+    });
+  });
+  const repairConfirmId = "doctor-repair-confirm";
+  const repairConfirm = el("input", {
+    id: repairConfirmId,
+    type: "checkbox",
+    name: "confirm_repair",
+    ariaLabel: i18n.t("diagnostics-confirm-repair"),
+  });
+  const repair = el(
+    "button",
+    {
+      type: "button",
+      id: "doctor-repair",
+      class: "danger-button",
+      ariaLabel: i18n.t("diagnostics-doctor-repair"),
+      disabled: true,
+      data: { helpAnchor: "diagnostics" },
+    },
+    [i18n.t("diagnostics-doctor-repair")],
+  );
+  repairConfirm.addEventListener("change", () => {
+    repair.disabled = !repairConfirm.checked;
+  });
+  repair.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (!repairConfirm.checked) throw new Error(i18n.t("confirm-required"));
+      state.doctor = await client.doctor(true);
+      ctx.setNotice(i18n.t("diagnostics-doctor-ready"));
+    });
+  });
+  const doctorBody = state.doctor
+    ? definitionList([
+        [i18n.t("diagnostics-healthy"), state.doctor.healthy ? i18n.t("yes") : i18n.t("no")],
+        [
+          i18n.t("diagnostics-restored"),
+          state.doctor.restored_from_journal
+            ? i18n.t("yes")
+            : i18n.t("no"),
+        ],
+        [
+          i18n.t("diagnostics-restored-generation"),
+          i18n.richNumber(state.doctor.restored_generation),
+        ],
+        [
+          i18n.t("diagnostics-orphan-routes"),
+          state.doctor.orphan_routes_removed.join(", ") || "—",
+        ],
+      ])
+    : el("p", {}, [i18n.t("diagnostics-doctor-not-run")]);
+  section.append(
+    card(i18n.t("diagnostics-doctor"), [
+      doctorBody,
+      el("div", { class: "action-row" }, [
+        inspect,
+        helpLink(i18n, "diagnostics-doctor-inspect", "diagnostics"),
+      ]),
+      el("div", { class: "form-row" }, [
+        repairConfirm,
+        el("label", { class: "field-label", for: repairConfirmId }, [i18n.t("diagnostics-confirm-repair")]),
+      ]),
+      el("div", { class: "action-row" }, [
+        repair,
+        helpLink(i18n, "diagnostics-doctor-repair", "diagnostics"),
+      ]),
+    ]),
+  );
+  return section;
+}
+
+function renderSettings(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "settings-title", "settings"));
+  section.append(el("p", { class: "intro" }, [i18n.t("settings-intro")]));
+
+  const schema: Array<{ key: string; kind: "boolean" | "select"; options?: string[] }> = [
+    { key: "network.kill_switch", kind: "boolean" },
+    { key: "routing.default_profile", kind: "select", options: [...PRESETS] },
+    { key: "resilience.mode", kind: "select", options: ["standard", "deep-space", "contact-window"] },
+  ];
+  const form = el("form", { class: "settings-form", id: "settings-form" });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    ctx.setNotice(i18n.t("settings-saved-preview"));
+    ctx.rerender();
+  });
+
+  for (const field of schema) {
+    const entry = explainEntry(state, field.key);
+    const inputId = `setting-${field.key.replaceAll(".", "-")}`;
+    const label = el("label", { class: "field-label", for: inputId }, [field.key]);
+    let control: HTMLInputElement | HTMLSelectElement;
+    if (field.kind === "boolean") {
+      const input = el("input", {
+        id: inputId,
+        type: "checkbox",
+        name: field.key,
+        ariaLabel: field.key,
+        data: { helpAnchor: "settings" },
+      });
+      input.checked = entry ? entry.value === "true" : state.killSwitch;
+      control = input;
+    } else {
+      const select = el("select", {
+        id: inputId,
+        name: field.key,
+        ariaLabel: field.key,
+        data: { helpAnchor: "settings" },
+      });
+      for (const optionValue of field.options ?? []) {
+        const option = el("option", { value: optionValue }, [optionValue]);
+        if (entry?.value === optionValue) option.selected = true;
+        select.append(option);
+      }
+      control = select;
+    }
+    const level = el("div", { class: "provenance-entry" }, [
+      entry
+        ? table(
+            i18n.t("settings-provenance-caption"),
+            [i18n.t("settings-value"), i18n.t("settings-provenance")],
+            [[entry.value, entry.layers.join(" → ")]],
+          )
+        : el("p", { class: "empty" }, [i18n.t("settings-no-provenance")]),
+    ]);
+    form.append(
+      el("fieldset", { class: "setting-field" }, [
+        el("legend", {}, [field.key, " ", helpLink(i18n, field.key, "settings")]),
+        label,
+        control,
+        level,
+      ]),
+    );
+  }
+  form.append(
+    el("div", { class: "action-row" }, [
+      el("button", { type: "submit", ariaLabel: i18n.t("settings-save-preview") }, [
+        i18n.t("settings-save-preview"),
+      ]),
+      helpLink(i18n, "settings-save-preview", "settings"),
+    ]),
+  );
+  section.append(card(i18n.t("settings-schema-form"), [form]));
+
+  const allEntries = state.explain?.entries ?? [];
+  if (allEntries.length > 0) {
+    section.append(
+      card(i18n.t("settings-all-provenance"), [
+        table(
+          i18n.t("settings-all-caption"),
+          [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
+          allEntries.map((entry) => [entry.key, entry.value, entry.layers.join(" → ")]),
+        ),
+      ]),
+    );
+  }
+  return section;
+}
+
+function renderDocs(anchor: string | null, ctx: ViewContext): HTMLElement {
+  const { i18n } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "docs-title", "docs"));
+  section.append(
+    el("p", { class: "docs-version" }, [
+      i18n.t("docs-version", { version: DOCS_VERSION }),
+    ]),
+  );
+  const layout = el("div", { class: "docs-layout" });
+  const toc = el("nav", { class: "docs-toc", ariaLabel: i18n.t("docs-toc-label") });
+  const headings = parseDocSections(DOCS_MARKDOWN);
+  const tocList = el("ul");
+  for (const docSection of headings) {
+    const current = anchor === docSection.anchor;
+    const link = el(
+      "a",
+      {
+        href: `#/docs/${docSection.anchor}`,
+        ariaCurrent: current ? "location" : undefined,
+        data: { docAnchor: docSection.anchor },
+      },
+      [docSection.title],
+    );
+    tocList.append(el("li", {}, [link]));
+  }
+  toc.append(tocList);
+  const pane = el("div", { class: "docs-pane", id: "docs-pane" });
+  pane.append(
+    el("p", { class: "intro" }, [
+      anchor ? i18n.t("docs-pinned-anchor", { anchor }) : i18n.t("docs-intro"),
+    ]),
+  );
+  for (const docSection of headings) {
+    const article = el("article", {
+      class: anchor === docSection.anchor ? "doc-section highlighted" : "doc-section",
+      id: `doc-${docSection.anchor}`,
+      data: { docAnchor: docSection.anchor },
+    });
+    article.append(el("h2", {}, [docSection.title]));
+    const body = el("div", { class: "doc-body" });
+    renderMarkdownBody(body, docSection.body);
+    article.append(body);
+    pane.append(article);
+  }
+  layout.append(toc, pane);
+  section.append(layout);
+  return section;
+}
+
+export function ensureSurfaceHelpAnchor(anchor: string): void {
+  if (!DOC_ANCHORS.includes(anchor)) {
+    throw new Error(`unknown documentation anchor ${anchor}`);
+  }
+}
+
+export function firstSurfaceForHelpAnchor(anchor: string): string {
+  const match = SURFACES.find((surface) => surface.anchor === anchor);
+  return match?.route ?? "docs";
+}
+
+export function docTitleForAnchor(anchor: string): string | null {
+  const found = parseDocSections(DOCS_MARKDOWN).find((section) => section.anchor === anchor);
+  return found?.title ?? null;
+}

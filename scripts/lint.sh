@@ -17,6 +17,7 @@ Runs the quantlinks lint and security gates locally.
   secrets     Scan git history and the working tree for secret material.
   whitepaper  Rebuild the PDF and verify it matches the committed artifact.
   assets      Validate systemd, launchd, and Windows service-manager assets.
+  ui          Build, typecheck, and run Playwright UI/accessibility/security tests.
   shell       ShellCheck the lint and build scripts.
 EOF
 }
@@ -106,6 +107,56 @@ if missing:
 '
 }
 
+check_ui_assets() {
+  python3 - <<'PY'
+import pathlib
+import sys
+
+web = pathlib.Path("crates/net-ui/web")
+errors = []
+index = web / "dist" / "index.html"
+if not index.is_file():
+    errors.append(f"missing built UI bundle {index}; run npm run build in crates/net-ui/web")
+else:
+    html = index.read_text(encoding="utf-8")
+    for needle in ['src="/app.js"', 'href="/app.css"']:
+        if needle not in html:
+            errors.append(f"{index} missing {needle}")
+    for forbidden in ["http://", "https://", "unsafe-inline", "unsafe-eval"]:
+        if forbidden in html:
+            errors.append(f"{index} contains forbidden {forbidden}")
+    if "<script" in html and 'src="/app.js"' not in html:
+        errors.append(f"{index} contains an inline script")
+for asset in ["app.js", "app.css"]:
+    path = web / "dist" / asset
+    if not path.is_file() or path.stat().st_size == 0:
+        errors.append(f"missing built UI asset {path}")
+if not list((web / "dist" / "fonts").glob("*.woff2")):
+    errors.append("missing bundled fonts in crates/net-ui/web/dist/fonts")
+if not (web / "package-lock.json").is_file():
+    errors.append("missing crates/net-ui/web/package-lock.json")
+for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"]:
+    path = web / "locales" / f"{locale}.ftl"
+    if not path.is_file():
+        errors.append(f"missing UI locale catalog {path}")
+    elif locale in {"fr", "zh-CN", "ar", "es"}:
+        text = path.read_text(encoding="utf-8")
+        if "Machine-generated translation" not in text:
+            errors.append(f"{path} must mark machine-generated translations")
+for shot in ["pseudo-locale.png", "rtl-arabic.png", "cjk-chinese.png"]:
+    path = web / "tests" / "screenshots" / shot
+    if not path.is_file():
+        errors.append(f"missing committed UI screenshot {path}")
+    elif path.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+        errors.append(f"{path} is not a PNG screenshot")
+if errors:
+    print("error: net-ui asset/security checks failed:", file=sys.stderr)
+    for item in errors:
+        print(f"  - {item}", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
 run_platform_lints() {
   require cargo
   local sysroot target
@@ -131,6 +182,7 @@ run_rust() {
   check_workspace_lints
   check_test_mutations
   check_portable_endpoints
+  check_ui_assets
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets --all-features -- -D warnings
   run_platform_lints
@@ -261,6 +313,21 @@ print("service-assets: systemd, launchd, and Windows SCM assets validated", file
 PY
 }
 
+run_ui() {
+  require node
+  require npm
+  if [[ ! -d crates/net-ui/web/node_modules ]]; then
+    echo "error: crates/net-ui/web/node_modules is missing; run npm ci in crates/net-ui/web" >&2
+    exit 1
+  fi
+  (
+    cd crates/net-ui/web
+    npm run build
+    npm run typecheck
+    npm test
+  )
+}
+
 run_shell() {
   require shellcheck
   shellcheck .githooks/pre-commit scripts/*.sh docs/whitepaper/*.sh
@@ -287,6 +354,7 @@ case "$mode" in
   secrets) run_secrets ;;
   whitepaper) run_whitepaper ;;
   assets) run_assets ;;
+  ui) run_ui ;;
   shell) run_shell ;;
   -h | --help) usage ;;
   *)

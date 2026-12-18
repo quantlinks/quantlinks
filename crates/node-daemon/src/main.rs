@@ -160,6 +160,12 @@ fn run(options: &Options) -> Result<String, DaemonError> {
         .clone()
         .unwrap_or_else(|| options.state_dir.join("netd-session.json"));
     daemon.write_session_file(&session_path)?;
+    if options.web {
+        let web = daemon.web_server()?;
+        let _web_thread = std::thread::spawn(move || {
+            let _result = web.serve_forever();
+        });
+    }
     let endpoint = options.socket.as_ref().map_or_else(
         || LocalEndpoint::for_state_dir(&options.state_dir, options.role.key()),
         LocalEndpoint::new,

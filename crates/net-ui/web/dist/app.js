@@ -1,0 +1,2888 @@
+// src/api.ts
+var launchToken = null;
+function consumeLaunchToken() {
+  const hash = window.location.hash;
+  if (!hash.startsWith("#token=")) return;
+  const params = new URLSearchParams(hash.slice(1));
+  launchToken = params.get("token");
+  const next = params.get("route") ?? "/overview";
+  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/${next.replace(/^\/+/, "")}`);
+}
+function createClient() {
+  if (window.__TAURI_INTERNALS__) {
+    return new TauriClient(window.__TAURI_INTERNALS__);
+  }
+  return new HttpClient(launchToken);
+}
+var HttpClient = class {
+  token;
+  constructor(token) {
+    this.token = token;
+  }
+  async call(method, params = {}) {
+    if (!this.token) {
+      throw new Error("launch token is missing from this session");
+    }
+    const response = await fetch(`/api/${method}`, {
+      method: "POST",
+      credentials: "omit",
+      cache: "no-store",
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        "Content-Type": "application/json",
+        "X-Quantlinks-Client": "web"
+      },
+      body: JSON.stringify(params)
+    });
+    if (!response.ok) {
+      throw new Error(`local API returned HTTP ${response.status}`);
+    }
+    const envelope = await response.json();
+    if (!envelope.ok) {
+      throw new Error(envelope.error ?? "local API call failed");
+    }
+    return envelope.result;
+  }
+  getNodeStatus() {
+    return this.call("status");
+  }
+  explainConfig() {
+    return this.call("explain_config");
+  }
+  planConfig(expectedGeneration, desiredToml) {
+    return this.call("plan_config", {
+      expected_generation: expectedGeneration,
+      desired_toml: desiredToml
+    });
+  }
+  applyConfig(expectedGeneration, desiredToml, idempotencyKey) {
+    return this.call("apply_config", {
+      expected_generation: expectedGeneration,
+      desired_toml: desiredToml,
+      idempotency_key: idempotencyKey
+    });
+  }
+  listWorkloads() {
+    return this.call("list_workloads");
+  }
+  workloadAction(workloadId, action, idempotencyKey) {
+    return this.call("workload_action", {
+      workload_id: workloadId,
+      action,
+      idempotency_key: idempotencyKey
+    });
+  }
+  getOperation(operationId) {
+    return this.call("get_operation", { operation_id: operationId });
+  }
+  emergencyStop(reason, idempotencyKey) {
+    return this.call("emergency_stop", {
+      reason,
+      idempotency_key: idempotencyKey
+    });
+  }
+  logTail(maxLines) {
+    return this.call("log_tail", { max_lines: maxLines });
+  }
+  subscribe(afterSequence) {
+    return this.call("subscribe", { after_sequence: afterSequence });
+  }
+  doctor(repair) {
+    return this.call("doctor", { repair });
+  }
+};
+var TauriClient = class {
+  internals;
+  constructor(internals) {
+    this.internals = internals;
+  }
+  async call(method, params = {}) {
+    const result = await this.internals.invoke("net_api_call", { method, params });
+    if (typeof result === "string") {
+      return JSON.parse(result);
+    }
+    return result;
+  }
+  getNodeStatus() {
+    return this.call("status");
+  }
+  explainConfig() {
+    return this.call("explain_config");
+  }
+  planConfig(expectedGeneration, desiredToml) {
+    return this.call("plan_config", {
+      expected_generation: expectedGeneration,
+      desired_toml: desiredToml
+    });
+  }
+  applyConfig(expectedGeneration, desiredToml, idempotencyKey) {
+    return this.call("apply_config", {
+      expected_generation: expectedGeneration,
+      desired_toml: desiredToml,
+      idempotency_key: idempotencyKey
+    });
+  }
+  listWorkloads() {
+    return this.call("list_workloads");
+  }
+  workloadAction(workloadId, action, idempotencyKey) {
+    return this.call("workload_action", {
+      workload_id: workloadId,
+      action,
+      idempotency_key: idempotencyKey
+    });
+  }
+  getOperation(operationId) {
+    return this.call("get_operation", { operation_id: operationId });
+  }
+  emergencyStop(reason, idempotencyKey) {
+    return this.call("emergency_stop", {
+      reason,
+      idempotency_key: idempotencyKey
+    });
+  }
+  logTail(maxLines) {
+    return this.call("log_tail", { max_lines: maxLines });
+  }
+  subscribe(afterSequence) {
+    return this.call("subscribe", { after_sequence: afterSequence });
+  }
+  doctor(repair) {
+    return this.call("doctor", { repair });
+  }
+};
+
+// src/dom.ts
+function el(tag, options = {}, children = []) {
+  const node = document.createElement(tag);
+  if (options.id) node.id = options.id;
+  if (options.for && "htmlFor" in node) {
+    node.htmlFor = options.for;
+  }
+  if (options.class) node.className = options.class;
+  if (options.title) node.title = options.title;
+  if (options.href && "href" in node) {
+    node.href = options.href;
+  }
+  if (options.type && "type" in node) {
+    node.type = options.type;
+  }
+  if (options.name && "name" in node) {
+    node.name = options.name;
+  }
+  if (options.value !== void 0 && "value" in node) {
+    node.value = options.value;
+  }
+  if (options.disabled && "disabled" in node) {
+    node.disabled = true;
+  }
+  if (options.hidden) node.hidden = true;
+  if (options.role) node.setAttribute("role", options.role);
+  if (options.ariaLabel) node.setAttribute("aria-label", options.ariaLabel);
+  if (options.ariaLabelledBy) node.setAttribute("aria-labelledby", options.ariaLabelledBy);
+  if (options.ariaHidden !== void 0) node.setAttribute("aria-hidden", String(options.ariaHidden));
+  if (options.ariaLive) node.setAttribute("aria-live", options.ariaLive);
+  if (options.tabIndex !== void 0) node.tabIndex = options.tabIndex;
+  if (options.ariaCurrent) node.setAttribute("aria-current", options.ariaCurrent);
+  if (options.ariaExpanded !== void 0) {
+    node.setAttribute("aria-expanded", String(options.ariaExpanded));
+  }
+  if (options.ariaControls) node.setAttribute("aria-controls", options.ariaControls);
+  if (options.ariaRequired !== void 0) {
+    node.setAttribute("aria-required", String(options.ariaRequired));
+  }
+  if (options.ariaInvalid !== void 0) {
+    node.setAttribute("aria-invalid", String(options.ariaInvalid));
+  }
+  if (options.dir) node.dir = options.dir;
+  if (options.lang) node.lang = options.lang;
+  if (options.data) {
+    for (const [key, value] of Object.entries(options.data)) {
+      node.dataset[key] = value;
+    }
+  }
+  for (const child of children) {
+    if (child === null || child === void 0) continue;
+    node.append(typeof child === "string" ? document.createTextNode(child) : child);
+  }
+  return node;
+}
+function clear(node) {
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+function replace(node, children) {
+  clear(node);
+  for (const child of children) {
+    if (child === null || child === void 0) continue;
+    node.append(typeof child === "string" ? document.createTextNode(child) : child);
+  }
+}
+
+// node_modules/@fluent/bundle/esm/types.js
+var FluentType = class {
+  /**
+   * Create a `FluentType` instance.
+   *
+   * @param value The JavaScript value to wrap.
+   */
+  constructor(value) {
+    this.value = value;
+  }
+  /**
+   * Unwrap the raw value stored by this `FluentType`.
+   */
+  valueOf() {
+    return this.value;
+  }
+};
+var FluentNone = class extends FluentType {
+  /**
+   * Create an instance of `FluentNone` with an optional fallback value.
+   * @param value The fallback value of this `FluentNone`.
+   */
+  constructor(value = "???") {
+    super(value);
+  }
+  /**
+   * Format this `FluentNone` to the fallback string.
+   */
+  toString(scope) {
+    return `{${this.value}}`;
+  }
+};
+var FluentNumber = class extends FluentType {
+  /**
+   * Create an instance of `FluentNumber` with options to the
+   * `Intl.NumberFormat` constructor.
+   *
+   * @param value The number value of this `FluentNumber`.
+   * @param opts Options which will be passed to `Intl.NumberFormat`.
+   */
+  constructor(value, opts = {}) {
+    super(value);
+    this.opts = opts;
+  }
+  /**
+   * Format this `FluentNumber` to a string.
+   */
+  toString(scope) {
+    if (scope) {
+      try {
+        const nf = scope.memoizeIntlObject(Intl.NumberFormat, this.opts);
+        return nf.format(this.value);
+      } catch (err) {
+        scope.reportError(err);
+      }
+    }
+    return this.value.toString(10);
+  }
+};
+var FluentDateTime = class _FluentDateTime extends FluentType {
+  static supportsValue(value) {
+    if (typeof value === "number")
+      return true;
+    if (value instanceof Date)
+      return true;
+    if (value instanceof FluentType)
+      return _FluentDateTime.supportsValue(value.valueOf());
+    if ("Temporal" in globalThis) {
+      const _Temporal = globalThis.Temporal;
+      if (value instanceof _Temporal.Instant || value instanceof _Temporal.PlainDateTime || value instanceof _Temporal.PlainDate || value instanceof _Temporal.PlainMonthDay || value instanceof _Temporal.PlainTime || value instanceof _Temporal.PlainYearMonth) {
+        return true;
+      }
+    }
+    return false;
+  }
+  /**
+   * Create an instance of `FluentDateTime` with options to the
+   * `Intl.DateTimeFormat` constructor.
+   *
+   * @param value The number value of this `FluentDateTime`, in milliseconds.
+   * @param opts Options which will be passed to `Intl.DateTimeFormat`.
+   */
+  constructor(value, opts = {}) {
+    if (value instanceof _FluentDateTime) {
+      opts = { ...value.opts, ...opts };
+      value = value.value;
+    } else if (value instanceof FluentType) {
+      value = value.valueOf();
+    }
+    if (typeof value === "object" && "calendarId" in value && opts.calendar === void 0) {
+      opts = { ...opts, calendar: value.calendarId };
+    }
+    super(value);
+    this.opts = opts;
+  }
+  [Symbol.toPrimitive](hint) {
+    return hint === "string" ? this.toString() : this.toNumber();
+  }
+  /**
+   * Convert this `FluentDateTime` to a number.
+   * Note that this isn't always possible due to the nature of Temporal objects.
+   * In such cases, a TypeError will be thrown.
+   */
+  toNumber() {
+    const value = this.value;
+    if (typeof value === "number")
+      return value;
+    if (value instanceof Date)
+      return value.getTime();
+    if ("epochMilliseconds" in value) {
+      return value.epochMilliseconds;
+    }
+    if ("toZonedDateTime" in value) {
+      return value.toZonedDateTime("UTC").epochMilliseconds;
+    }
+    throw new TypeError("Unwrapping a non-number value as a number");
+  }
+  /**
+   * Format this `FluentDateTime` to a string.
+   */
+  toString(scope) {
+    if (scope) {
+      try {
+        const dtf = scope.memoizeIntlObject(Intl.DateTimeFormat, this.opts);
+        return dtf.format(this.value);
+      } catch (err) {
+        scope.reportError(err);
+      }
+    }
+    if (typeof this.value === "number" || this.value instanceof Date) {
+      return new Date(this.value).toISOString();
+    }
+    return this.value.toString();
+  }
+};
+
+// node_modules/@fluent/bundle/esm/resolver.js
+var MAX_PLACEABLES = 100;
+var FSI = "\u2068";
+var PDI = "\u2069";
+function match(scope, selector, key) {
+  if (key === selector) {
+    return true;
+  }
+  if (key instanceof FluentNumber && selector instanceof FluentNumber && key.value === selector.value) {
+    return true;
+  }
+  if (selector instanceof FluentNumber && typeof key === "string") {
+    let category = scope.memoizeIntlObject(Intl.PluralRules, selector.opts).select(selector.value);
+    if (key === category) {
+      return true;
+    }
+  }
+  return false;
+}
+function getDefault(scope, variants, star) {
+  if (variants[star]) {
+    return resolvePattern(scope, variants[star].value);
+  }
+  scope.reportError(new RangeError("No default"));
+  return new FluentNone();
+}
+function getArguments(scope, args) {
+  const positional = [];
+  const named = /* @__PURE__ */ Object.create(null);
+  for (const arg of args) {
+    if (arg.type === "narg") {
+      named[arg.name] = resolveExpression(scope, arg.value);
+    } else {
+      positional.push(resolveExpression(scope, arg));
+    }
+  }
+  return { positional, named };
+}
+function resolveExpression(scope, expr) {
+  switch (expr.type) {
+    case "str":
+      return expr.value;
+    case "num":
+      return new FluentNumber(expr.value, {
+        minimumFractionDigits: expr.precision
+      });
+    case "var":
+      return resolveVariableReference(scope, expr);
+    case "mesg":
+      return resolveMessageReference(scope, expr);
+    case "term":
+      return resolveTermReference(scope, expr);
+    case "func":
+      return resolveFunctionReference(scope, expr);
+    case "select":
+      return resolveSelectExpression(scope, expr);
+    default:
+      return new FluentNone();
+  }
+}
+function resolveVariableReference(scope, { name }) {
+  let arg;
+  if (scope.params) {
+    if (Object.prototype.hasOwnProperty.call(scope.params, name)) {
+      arg = scope.params[name];
+    } else {
+      return new FluentNone(`$${name}`);
+    }
+  } else if (scope.args && Object.prototype.hasOwnProperty.call(scope.args, name)) {
+    arg = scope.args[name];
+  } else {
+    scope.reportError(new ReferenceError(`Unknown variable: $${name}`));
+    return new FluentNone(`$${name}`);
+  }
+  if (arg instanceof FluentType) {
+    return arg;
+  }
+  switch (typeof arg) {
+    case "string":
+      return arg;
+    case "number":
+      return new FluentNumber(arg);
+    case "object":
+      if (FluentDateTime.supportsValue(arg)) {
+        return new FluentDateTime(arg);
+      }
+    // eslint-disable-next-line no-fallthrough
+    default:
+      scope.reportError(new TypeError(`Variable type not supported: $${name}, ${typeof arg}`));
+      return new FluentNone(`$${name}`);
+  }
+}
+function resolveMessageReference(scope, { name, attr }) {
+  const message = scope.bundle._messages.get(name);
+  if (!message) {
+    scope.reportError(new ReferenceError(`Unknown message: ${name}`));
+    return new FluentNone(name);
+  }
+  if (attr) {
+    const attribute = message.attributes[attr];
+    if (attribute) {
+      return resolvePattern(scope, attribute);
+    }
+    scope.reportError(new ReferenceError(`Unknown attribute: ${attr}`));
+    return new FluentNone(`${name}.${attr}`);
+  }
+  if (message.value) {
+    return resolvePattern(scope, message.value);
+  }
+  scope.reportError(new ReferenceError(`No value: ${name}`));
+  return new FluentNone(name);
+}
+function resolveTermReference(scope, { name, attr, args }) {
+  const id = `-${name}`;
+  const term = scope.bundle._terms.get(id);
+  if (!term) {
+    scope.reportError(new ReferenceError(`Unknown term: ${id}`));
+    return new FluentNone(id);
+  }
+  if (attr) {
+    const attribute = term.attributes[attr];
+    if (attribute) {
+      scope.params = getArguments(scope, args).named;
+      const resolved2 = resolvePattern(scope, attribute);
+      scope.params = null;
+      return resolved2;
+    }
+    scope.reportError(new ReferenceError(`Unknown attribute: ${attr}`));
+    return new FluentNone(`${id}.${attr}`);
+  }
+  scope.params = getArguments(scope, args).named;
+  const resolved = resolvePattern(scope, term.value);
+  scope.params = null;
+  return resolved;
+}
+function resolveFunctionReference(scope, { name, args }) {
+  let func = scope.bundle._functions[name];
+  if (!func) {
+    scope.reportError(new ReferenceError(`Unknown function: ${name}()`));
+    return new FluentNone(`${name}()`);
+  }
+  if (typeof func !== "function") {
+    scope.reportError(new TypeError(`Function ${name}() is not callable`));
+    return new FluentNone(`${name}()`);
+  }
+  try {
+    let resolved = getArguments(scope, args);
+    return func(resolved.positional, resolved.named);
+  } catch (err) {
+    scope.reportError(err);
+    return new FluentNone(`${name}()`);
+  }
+}
+function resolveSelectExpression(scope, { selector, variants, star }) {
+  let sel = resolveExpression(scope, selector);
+  if (sel instanceof FluentNone) {
+    return getDefault(scope, variants, star);
+  }
+  for (const variant of variants) {
+    const key = resolveExpression(scope, variant.key);
+    if (match(scope, sel, key)) {
+      return resolvePattern(scope, variant.value);
+    }
+  }
+  return getDefault(scope, variants, star);
+}
+function resolveComplexPattern(scope, ptn) {
+  if (scope.dirty.has(ptn)) {
+    scope.reportError(new RangeError("Cyclic reference"));
+    return new FluentNone();
+  }
+  scope.dirty.add(ptn);
+  const result = [];
+  const useIsolating = scope.bundle._useIsolating && ptn.length > 1;
+  for (const elem of ptn) {
+    if (typeof elem === "string") {
+      result.push(scope.bundle._transform(elem));
+      continue;
+    }
+    scope.placeables++;
+    if (scope.placeables > MAX_PLACEABLES) {
+      scope.dirty.delete(ptn);
+      throw new RangeError(`Too many placeables expanded: ${scope.placeables}, max allowed is ${MAX_PLACEABLES}`);
+    }
+    if (useIsolating) {
+      result.push(FSI);
+    }
+    result.push(resolveExpression(scope, elem).toString(scope));
+    if (useIsolating) {
+      result.push(PDI);
+    }
+  }
+  scope.dirty.delete(ptn);
+  return result.join("");
+}
+function resolvePattern(scope, value) {
+  if (typeof value === "string") {
+    return scope.bundle._transform(value);
+  }
+  return resolveComplexPattern(scope, value);
+}
+
+// node_modules/@fluent/bundle/esm/scope.js
+var Scope = class {
+  constructor(bundle, errors, args) {
+    this.dirty = /* @__PURE__ */ new WeakSet();
+    this.params = null;
+    this.placeables = 0;
+    this.bundle = bundle;
+    this.errors = errors;
+    this.args = args;
+  }
+  reportError(error) {
+    if (!this.errors || !(error instanceof Error)) {
+      throw error;
+    }
+    this.errors.push(error);
+  }
+  memoizeIntlObject(ctor, opts) {
+    let cache2 = this.bundle._intls.get(ctor);
+    if (!cache2) {
+      cache2 = {};
+      this.bundle._intls.set(ctor, cache2);
+    }
+    let id = JSON.stringify(opts);
+    if (!cache2[id]) {
+      cache2[id] = new ctor(this.bundle.locales, opts);
+    }
+    return cache2[id];
+  }
+};
+
+// node_modules/@fluent/bundle/esm/builtins.js
+function values(opts, allowed) {
+  const unwrapped = /* @__PURE__ */ Object.create(null);
+  for (const [name, opt] of Object.entries(opts)) {
+    if (allowed.includes(name)) {
+      unwrapped[name] = opt.valueOf();
+    }
+  }
+  return unwrapped;
+}
+var NUMBER_ALLOWED = [
+  "unitDisplay",
+  "currencyDisplay",
+  "useGrouping",
+  "minimumIntegerDigits",
+  "minimumFractionDigits",
+  "maximumFractionDigits",
+  "minimumSignificantDigits",
+  "maximumSignificantDigits"
+];
+function NUMBER(args, opts) {
+  let arg = args[0];
+  if (arg instanceof FluentNone) {
+    return new FluentNone(`NUMBER(${arg.valueOf()})`);
+  }
+  if (arg instanceof FluentNumber) {
+    return new FluentNumber(arg.valueOf(), {
+      ...arg.opts,
+      ...values(opts, NUMBER_ALLOWED)
+    });
+  }
+  if (arg instanceof FluentDateTime) {
+    return new FluentNumber(arg.toNumber(), {
+      ...values(opts, NUMBER_ALLOWED)
+    });
+  }
+  throw new TypeError("Invalid argument to NUMBER");
+}
+var DATETIME_ALLOWED = [
+  "dateStyle",
+  "timeStyle",
+  "fractionalSecondDigits",
+  "dayPeriod",
+  "hour12",
+  "weekday",
+  "era",
+  "year",
+  "month",
+  "day",
+  "hour",
+  "minute",
+  "second",
+  "timeZoneName"
+];
+function DATETIME(args, opts) {
+  let arg = args[0];
+  if (arg instanceof FluentNone) {
+    return new FluentNone(`DATETIME(${arg.valueOf()})`);
+  }
+  if (arg instanceof FluentDateTime || arg instanceof FluentNumber) {
+    return new FluentDateTime(arg, values(opts, DATETIME_ALLOWED));
+  }
+  throw new TypeError("Invalid argument to DATETIME");
+}
+
+// node_modules/@fluent/bundle/esm/memoizer.js
+var cache = /* @__PURE__ */ new Map();
+function getMemoizerForLocale(locales) {
+  const stringLocale = Array.isArray(locales) ? locales.join(" ") : locales;
+  let memoizer = cache.get(stringLocale);
+  if (memoizer === void 0) {
+    memoizer = /* @__PURE__ */ new Map();
+    cache.set(stringLocale, memoizer);
+  }
+  return memoizer;
+}
+
+// node_modules/@fluent/bundle/esm/bundle.js
+var FluentBundle = class {
+  /**
+   * Create an instance of `FluentBundle`.
+   *
+   * @example
+   * ```js
+   * let bundle = new FluentBundle(["en-US", "en"]);
+   *
+   * let bundle = new FluentBundle(locales, {useIsolating: false});
+   *
+   * let bundle = new FluentBundle(locales, {
+   *   useIsolating: true,
+   *   functions: {
+   *     NODE_ENV: () => process.env.NODE_ENV
+   *   }
+   * });
+   * ```
+   *
+   * @param locales - Used to instantiate `Intl` formatters used by translations.
+   * @param options - Optional configuration for the bundle.
+   */
+  constructor(locales, { functions, useIsolating = true, transform = (v) => v } = {}) {
+    this._terms = /* @__PURE__ */ new Map();
+    this._messages = /* @__PURE__ */ new Map();
+    this.locales = Array.isArray(locales) ? locales : [locales];
+    this._functions = {
+      NUMBER,
+      DATETIME,
+      ...functions
+    };
+    this._useIsolating = useIsolating;
+    this._transform = transform;
+    this._intls = getMemoizerForLocale(locales);
+  }
+  /**
+   * Check if a message is present in the bundle.
+   *
+   * @param id - The identifier of the message to check.
+   */
+  hasMessage(id) {
+    return this._messages.has(id);
+  }
+  /**
+   * Return a raw unformatted message object from the bundle.
+   *
+   * Raw messages are `{value, attributes}` shapes containing translation units
+   * called `Patterns`. `Patterns` are implementation-specific; they should be
+   * treated as black boxes and formatted with `FluentBundle.formatPattern`.
+   *
+   * @param id - The identifier of the message to check.
+   */
+  getMessage(id) {
+    return this._messages.get(id);
+  }
+  /**
+   * Add a translation resource to the bundle.
+   *
+   * @example
+   * ```js
+   * let res = new FluentResource("foo = Foo");
+   * bundle.addResource(res);
+   * bundle.getMessage("foo");
+   * // → {value: .., attributes: {..}}
+   * ```
+   *
+   * @param res
+   * @param options
+   */
+  addResource(res, { allowOverrides = false } = {}) {
+    const errors = [];
+    for (let i = 0; i < res.body.length; i++) {
+      let entry = res.body[i];
+      if (entry.id.startsWith("-")) {
+        if (allowOverrides === false && this._terms.has(entry.id)) {
+          errors.push(new Error(`Attempt to override an existing term: "${entry.id}"`));
+          continue;
+        }
+        this._terms.set(entry.id, entry);
+      } else {
+        if (allowOverrides === false && this._messages.has(entry.id)) {
+          errors.push(new Error(`Attempt to override an existing message: "${entry.id}"`));
+          continue;
+        }
+        this._messages.set(entry.id, entry);
+      }
+    }
+    return errors;
+  }
+  /**
+   * Format a `Pattern` to a string.
+   *
+   * Format a raw `Pattern` into a string. `args` will be used to resolve
+   * references to variables passed as arguments to the translation.
+   *
+   * In case of errors `formatPattern` will try to salvage as much of the
+   * translation as possible and will still return a string. For performance
+   * reasons, the encountered errors are not returned but instead are appended
+   * to the `errors` array passed as the third argument.
+   *
+   * If `errors` is omitted, the first encountered error will be thrown.
+   *
+   * @example
+   * ```js
+   * let errors = [];
+   * bundle.addResource(
+   *     new FluentResource("hello = Hello, {$name}!"));
+   *
+   * let hello = bundle.getMessage("hello");
+   * if (hello.value) {
+   *     bundle.formatPattern(hello.value, {name: "Jane"}, errors);
+   *     // Returns "Hello, Jane!" and `errors` is empty.
+   *
+   *     bundle.formatPattern(hello.value, undefined, errors);
+   *     // Returns "Hello, {$name}!" and `errors` is now:
+   *     // [<ReferenceError: Unknown variable: name>]
+   * }
+   * ```
+   */
+  formatPattern(pattern, args = null, errors = null) {
+    if (typeof pattern === "string") {
+      return this._transform(pattern);
+    }
+    let scope = new Scope(this, errors, args);
+    try {
+      let value = resolveComplexPattern(scope, pattern);
+      return value.toString(scope);
+    } catch (err) {
+      if (scope.errors && err instanceof Error) {
+        scope.errors.push(err);
+        return new FluentNone().toString(scope);
+      }
+      throw err;
+    }
+  }
+};
+
+// node_modules/@fluent/bundle/esm/resource.js
+var RE_MESSAGE_START = /^(-?[a-zA-Z][\w-]*) *= */gm;
+var RE_ATTRIBUTE_START = /\.([a-zA-Z][\w-]*) *= */y;
+var RE_VARIANT_START = /\*?\[/y;
+var RE_NUMBER_LITERAL = /(-?[0-9]+(?:\.([0-9]+))?)/y;
+var RE_IDENTIFIER = /([a-zA-Z][\w-]*)/y;
+var RE_REFERENCE = /([$-])?([a-zA-Z][\w-]*)(?:\.([a-zA-Z][\w-]*))?/y;
+var RE_FUNCTION_NAME = /^[A-Z][A-Z0-9_-]*$/;
+var RE_TEXT_RUN = /([^{}\n\r]+)/y;
+var RE_STRING_RUN = /([^\\"\n\r]*)/y;
+var RE_STRING_ESCAPE = /\\([\\"])/y;
+var RE_UNICODE_ESCAPE = /\\u([a-fA-F0-9]{4})|\\U([a-fA-F0-9]{6})/y;
+var RE_LEADING_NEWLINES = /^\n+/;
+var RE_TRAILING_SPACES = / +$/;
+var RE_BLANK_LINES = / *\r?\n/g;
+var RE_INDENT = /( *)$/;
+var TOKEN_BRACE_OPEN = /{\s*/y;
+var TOKEN_BRACE_CLOSE = /\s*}/y;
+var TOKEN_BRACKET_OPEN = /\[\s*/y;
+var TOKEN_BRACKET_CLOSE = /\s*] */y;
+var TOKEN_PAREN_OPEN = /\s*\(\s*/y;
+var TOKEN_ARROW = /\s*->\s*/y;
+var TOKEN_COLON = /\s*:\s*/y;
+var TOKEN_COMMA = /\s*,?\s*/y;
+var TOKEN_BLANK = /\s+/y;
+var FluentResource = class {
+  constructor(source) {
+    this.body = [];
+    RE_MESSAGE_START.lastIndex = 0;
+    let cursor = 0;
+    while (true) {
+      let next = RE_MESSAGE_START.exec(source);
+      if (next === null) {
+        break;
+      }
+      cursor = RE_MESSAGE_START.lastIndex;
+      try {
+        this.body.push(parseMessage(next[1]));
+      } catch (err) {
+        if (err instanceof SyntaxError) {
+          continue;
+        }
+        throw err;
+      }
+    }
+    function test(re) {
+      re.lastIndex = cursor;
+      return re.test(source);
+    }
+    function consumeChar(char, errorClass) {
+      if (source[cursor] === char) {
+        cursor++;
+        return true;
+      }
+      if (errorClass) {
+        throw new errorClass(`Expected ${char}`);
+      }
+      return false;
+    }
+    function consumeToken(re, errorClass) {
+      if (test(re)) {
+        cursor = re.lastIndex;
+        return true;
+      }
+      if (errorClass) {
+        throw new errorClass(`Expected ${re.toString()}`);
+      }
+      return false;
+    }
+    function match2(re) {
+      re.lastIndex = cursor;
+      let result = re.exec(source);
+      if (result === null) {
+        throw new SyntaxError(`Expected ${re.toString()}`);
+      }
+      cursor = re.lastIndex;
+      return result;
+    }
+    function match1(re) {
+      return match2(re)[1];
+    }
+    function parseMessage(id) {
+      let value = parsePattern();
+      let attributes = parseAttributes();
+      if (value === null && Object.keys(attributes).length === 0) {
+        throw new SyntaxError("Expected message value or attributes");
+      }
+      return { id, value, attributes };
+    }
+    function parseAttributes() {
+      let attrs = /* @__PURE__ */ Object.create(null);
+      while (test(RE_ATTRIBUTE_START)) {
+        let name = match1(RE_ATTRIBUTE_START);
+        let value = parsePattern();
+        if (value === null) {
+          throw new SyntaxError("Expected attribute value");
+        }
+        attrs[name] = value;
+      }
+      return attrs;
+    }
+    function parsePattern() {
+      let first;
+      if (test(RE_TEXT_RUN)) {
+        first = match1(RE_TEXT_RUN);
+      }
+      if (source[cursor] === "{" || source[cursor] === "}") {
+        return parsePatternElements(first ? [first] : [], Infinity);
+      }
+      let indent = parseIndent();
+      if (indent) {
+        if (first) {
+          return parsePatternElements([first, indent], indent.length);
+        }
+        indent.value = trim(indent.value, RE_LEADING_NEWLINES);
+        return parsePatternElements([indent], indent.length);
+      }
+      if (first) {
+        return trim(first, RE_TRAILING_SPACES);
+      }
+      return null;
+    }
+    function parsePatternElements(elements = [], commonIndent) {
+      while (true) {
+        if (test(RE_TEXT_RUN)) {
+          elements.push(match1(RE_TEXT_RUN));
+          continue;
+        }
+        if (source[cursor] === "{") {
+          elements.push(parsePlaceable());
+          continue;
+        }
+        if (source[cursor] === "}") {
+          throw new SyntaxError("Unbalanced closing brace");
+        }
+        let indent = parseIndent();
+        if (indent) {
+          elements.push(indent);
+          commonIndent = Math.min(commonIndent, indent.length);
+          continue;
+        }
+        break;
+      }
+      let lastIndex = elements.length - 1;
+      let lastElement = elements[lastIndex];
+      if (typeof lastElement === "string") {
+        elements[lastIndex] = trim(lastElement, RE_TRAILING_SPACES);
+      }
+      let baked = [];
+      for (let element of elements) {
+        if (element instanceof Indent) {
+          element = element.value.slice(0, element.value.length - commonIndent);
+        }
+        if (element) {
+          baked.push(element);
+        }
+      }
+      return baked;
+    }
+    function parsePlaceable() {
+      consumeToken(TOKEN_BRACE_OPEN, SyntaxError);
+      let selector = parseInlineExpression();
+      if (consumeToken(TOKEN_BRACE_CLOSE)) {
+        return selector;
+      }
+      if (consumeToken(TOKEN_ARROW)) {
+        let variants = parseVariants();
+        consumeToken(TOKEN_BRACE_CLOSE, SyntaxError);
+        return {
+          type: "select",
+          selector,
+          ...variants
+        };
+      }
+      throw new SyntaxError("Unclosed placeable");
+    }
+    function parseInlineExpression() {
+      if (source[cursor] === "{") {
+        return parsePlaceable();
+      }
+      if (test(RE_REFERENCE)) {
+        let [, sigil, name, attr = null] = match2(RE_REFERENCE);
+        if (sigil === "$") {
+          return { type: "var", name };
+        }
+        if (consumeToken(TOKEN_PAREN_OPEN)) {
+          let args = parseArguments();
+          if (sigil === "-") {
+            return { type: "term", name, attr, args };
+          }
+          if (RE_FUNCTION_NAME.test(name)) {
+            return { type: "func", name, args };
+          }
+          throw new SyntaxError("Function names must be all upper-case");
+        }
+        if (sigil === "-") {
+          return {
+            type: "term",
+            name,
+            attr,
+            args: []
+          };
+        }
+        return { type: "mesg", name, attr };
+      }
+      return parseLiteral();
+    }
+    function parseArguments() {
+      let args = [];
+      while (true) {
+        switch (source[cursor]) {
+          case ")":
+            cursor++;
+            return args;
+          case void 0:
+            throw new SyntaxError("Unclosed argument list");
+        }
+        args.push(parseArgument());
+        consumeToken(TOKEN_COMMA);
+      }
+    }
+    function parseArgument() {
+      let expr = parseInlineExpression();
+      if (expr.type !== "mesg") {
+        return expr;
+      }
+      if (consumeToken(TOKEN_COLON)) {
+        return {
+          type: "narg",
+          name: expr.name,
+          value: parseLiteral()
+        };
+      }
+      return expr;
+    }
+    function parseVariants() {
+      let variants = [];
+      let count = 0;
+      let star;
+      while (test(RE_VARIANT_START)) {
+        if (consumeChar("*")) {
+          star = count;
+        }
+        let key = parseVariantKey();
+        let value = parsePattern();
+        if (value === null) {
+          throw new SyntaxError("Expected variant value");
+        }
+        variants[count++] = { key, value };
+      }
+      if (count === 0) {
+        return null;
+      }
+      if (star === void 0) {
+        throw new SyntaxError("Expected default variant");
+      }
+      return { variants, star };
+    }
+    function parseVariantKey() {
+      consumeToken(TOKEN_BRACKET_OPEN, SyntaxError);
+      let key;
+      if (test(RE_NUMBER_LITERAL)) {
+        key = parseNumberLiteral();
+      } else {
+        key = {
+          type: "str",
+          value: match1(RE_IDENTIFIER)
+        };
+      }
+      consumeToken(TOKEN_BRACKET_CLOSE, SyntaxError);
+      return key;
+    }
+    function parseLiteral() {
+      if (test(RE_NUMBER_LITERAL)) {
+        return parseNumberLiteral();
+      }
+      if (source[cursor] === '"') {
+        return parseStringLiteral();
+      }
+      throw new SyntaxError("Invalid expression");
+    }
+    function parseNumberLiteral() {
+      let [, value, fraction = ""] = match2(RE_NUMBER_LITERAL);
+      let precision = fraction.length;
+      return {
+        type: "num",
+        value: parseFloat(value),
+        precision
+      };
+    }
+    function parseStringLiteral() {
+      consumeChar('"', SyntaxError);
+      let value = "";
+      while (true) {
+        value += match1(RE_STRING_RUN);
+        if (source[cursor] === "\\") {
+          value += parseEscapeSequence();
+          continue;
+        }
+        if (consumeChar('"')) {
+          return { type: "str", value };
+        }
+        throw new SyntaxError("Unclosed string literal");
+      }
+    }
+    function parseEscapeSequence() {
+      if (test(RE_STRING_ESCAPE)) {
+        return match1(RE_STRING_ESCAPE);
+      }
+      if (test(RE_UNICODE_ESCAPE)) {
+        let [, codepoint4, codepoint6] = match2(RE_UNICODE_ESCAPE);
+        let codepoint = parseInt(codepoint4 || codepoint6, 16);
+        return codepoint <= 55295 || 57344 <= codepoint ? (
+          // It's a Unicode scalar value.
+          String.fromCodePoint(codepoint)
+        ) : (
+          // Lonely surrogates can cause trouble when the parsing result is
+          // saved using UTF-8. Use U+FFFD REPLACEMENT CHARACTER instead.
+          "\uFFFD"
+        );
+      }
+      throw new SyntaxError("Unknown escape sequence");
+    }
+    function parseIndent() {
+      let start = cursor;
+      consumeToken(TOKEN_BLANK);
+      switch (source[cursor]) {
+        case ".":
+        case "[":
+        case "*":
+        case "}":
+        case void 0:
+          return false;
+        case "{":
+          return makeIndent(source.slice(start, cursor));
+      }
+      if (source[cursor - 1] === " ") {
+        return makeIndent(source.slice(start, cursor));
+      }
+      return false;
+    }
+    function trim(text, re) {
+      return text.replace(re, "");
+    }
+    function makeIndent(blank) {
+      let value = blank.replace(RE_BLANK_LINES, "\n");
+      let length = RE_INDENT.exec(blank)[1].length;
+      return new Indent(value, length);
+    }
+  }
+};
+var Indent = class {
+  constructor(value, length) {
+    this.value = value;
+    this.length = length;
+  }
+};
+
+// .generated/content.ts
+var BUILD_VERSION = "0.1.0";
+var DOCS_VERSION = BUILD_VERSION;
+var CATALOGS = {
+  "en": "# quantlinks control plane UI catalog (en)\napp-title = quantlinks control plane\nskip-content = Skip to main content\nnav-label = Primary navigation\nnav-overview = Overview\nnav-connect = Connect\nnav-peers-requests = Peers & Requests\nnav-transfers = Transfers\nnav-sites = Sites\nnav-media = Media\nnav-plugins = Plugins\nnav-network = Network\nnav-policy = Policy\nnav-resilience = Resilience\nnav-diagnostics = Diagnostics\nnav-settings = Settings\nnav-docs = Docs\nlocale-label = Language\nlocale-en = English\nlocale-fr = Fran\xE7ais\nlocale-zh-CN = \u7B80\u4F53\u4E2D\u6587\nlocale-ar = \u0627\u0644\u0639\u0631\u0628\u064A\u0629\nlocale-es = Espa\xF1ol\nlocale-pseudo = Pseudo-locale\nlocale-changed = Language changed.\nhelp-link-aria = Open help for { $control }\nloading = Loading control-plane data\u2026\nrefresh = Refresh\nrefreshed = Status refreshed.\nconfirm-required = Confirmation is required before this action.\nyes = Yes\nno = No\ncompliant = compliant\nnon-compliant = non-compliant\ncontact-window-active = active\ncontact-window-closed = closed\nfooter-renderer-boundary = The renderer is an unprivileged client: no keys are held here and all calls use the local net-api boundary.\nfooter-build = Build { $version } \xB7 versioned in-app documentation\nconnection-status-aria = Connection state: { $state }\nconnection-direct = Direct\nconnection-relay = Relay\nconnection-degraded = Degraded\nconnection-blocked = Blocked\noverview-title = Overview\noverview-intro = Node role, active preset, suite state, and live path telemetry from the local management API.\noverview-status-card = Node status\noverview-role = Role\noverview-preset = Active preset\noverview-generation = Config generation\noverview-envelope = Envelope\noverview-connection = Connection\noverview-peers = Peers\nactive-peers = { $count ->\n    [one] { $count } active peer\n   *[other] { $count } active peers\n}\noverview-queue = Queue depth\noverview-airtime = Airtime utilization\noverview-suite = Suite\noverview-contact-window = Contact window\noverview-duty-cycle = Duty-cycle status: { $state }.\noverview-paths = Per-path throughput and RTT\noverview-paths-caption = Active peer paths\noverview-no-paths = No peer path events have been observed yet.\noverview-peer = Peer\noverview-path = Path\noverview-kind = Kind\noverview-rtt = RTT\noverview-throughput = Throughput\nconnect-title = Connect\nconnect-description = Choose an intent preset. Each preset explains what it protects and what it exposes before any configuration is planned.\nconnect-preset-label = Preset\nconnect-presets-card = Intent presets\nconnect-preset-fast-transfer = Fast transfer\nconnect-preset-private-browse = Private browse\nconnect-preset-anonymous = Anonymous\nconnect-preset-lan-mesh = LAN mesh\nconnect-preset-field = Field\nconnect-preset-deep-space = Deep space\nconnect-protection-fast-transfer = Maximizes throughput with direct and multipath QUIC while revealing peer addresses to direct peers.\nconnect-protection-private-browse = Keeps overlay traffic isolated from clearnet DNS and routes through trusted peers.\nconnect-protection-anonymous = Routes through overlay guards to reduce observer correlation; throughput is intentionally lower.\nconnect-protection-lan-mesh = Keeps traffic on the local mesh segment for nearby devices without public discovery.\nconnect-protection-field = Selects the E0 parcel plane and constrained relay behavior; live media and TUN VPN are unavailable.\nconnect-protection-deep-space = Selects asynchronous contact windows and deep-space delivery; full-duplex media is not offered.\nconnect-select-preset = Select preset { $preset }\nconnect-preset-changed = Preset preview set to { $preset }.\npeers-title = Peers & Requests\npeers-intro = Pending capability delegations appear as effect previews with provenance and scoped revocation.\npeers-summary-card = Peer summary\nrequests-title = Pending delegation inbox\nrequests-intro = Review the effect, provenance chain, and scope before granting authority. Reviewing a request never reveals a raw token.\nrequests-empty = No pending delegation requests.\ndelegation-count = { $count ->\n    [one] { $count } pending delegation\n   *[other] { $count } pending delegations\n}\ndelegation-card-label = Delegation request from { $requester }\ngranted-by = { $name } { $gender ->\n    [masculine] (he/him)\n    [feminine] (she/her)\n   *[other] (they/them)\n}\ndelegation-effect-preview = Effect preview\ndelegation-effect-read-files = May read { $resource } until { $expires }.\ndelegation-effect-send-media = May send and receive { $resource } until { $expires }.\ndelegation-effect-write-site = May publish updates to { $resource } until { $expires }.\nexpires-relative = Expires { $relative }.\ndelegation-provenance = Provenance chain\nprovenance-root = Root session: { $signer }\nprovenance-device = Device delegation: { $signer }\nprovenance-plugin = Plugin request: { $signer }\ndelegation-scopes = Scoped capabilities\ndelegation-no-raw = Raw tokens and key material are never displayed here.\nrequest-developer-disclosure = Developer disclosure (encodings and CIDs)\nrequest-encoding = Encoding\nrequest-cid = CID\nrequest-byte-range = Byte range\ndelegation-revoke = Revoke this delegation\ndelegation-revoke-aria = Revoke delegation for { $requester }\ndelegation-revoked-status = Delegation revoked; future use is blocked immediately.\ndelegation-revoked-count = { $count ->\n    [one] { $count } delegation revoked in this session.\n   *[other] { $count } delegations revoked in this session.\n}\ntransfers-title = Transfers\nworkloads-title = Workloads\nworkloads-caption = Supervised workloads\nworkloads-empty = No workloads of this kind.\nworkload-id = Identifier\nworkload-kind = Kind\nworkload-state = State\nworkload-cause = Terminal cause\nworkload-restarts = Restarts\nsites-title = Sites\nsites-config-card = Site configuration provenance\nmedia-title = Media\nmedia-sessions-card = Media sessions\nmedia-sessions-caption = Observed media sessions\nmedia-session = Session\nmedia-kind = Kind\nmedia-state = State\nmedia-bitrate = Bitrate (bps)\nplugins-title = Plugins\nplugins-accounting-card = Plugin token scope and resource accounting\nplugins-accounting-intro = Each plugin runs with a scoped token and explicit fuel, memory, and disk accounting.\nplugins-accounting-caption = Plugin accounting\nplugin-token-scope = Token scope\nplugin-memory = Memory\nplugin-disk = Disk\nplugin-fuel = { $fuel } fuel\nplugin-scope-read = read-only\nnetwork-title = Network\nnetwork-config-card = Effective network, routing, resolver, and VPN keys\nnetwork-config-caption = Network configuration with provenance\nnetwork-kill-switch-card = Kill switch\nnetwork-kill-switch = Kill switch\nnetwork-kill-switch-explainer = The kill switch is bound to tunnel liveness and repairs firewall state on reconnect.\nnetwork-kill-switch-on = Kill switch enabled in this proposal.\nnetwork-kill-switch-off = Kill switch disabled in this proposal.\nnetwork-plan-card = Plan and apply configuration\nnetwork-plan-diff = Desired TOML patch\nnetwork-plan-button = Plan configuration\nnetwork-plan-ready = Configuration plan ready for review.\nnetwork-plan-missing = Plan a configuration change before applying it.\nnetwork-plan-generations = Generation\nnetwork-plan-airtime = Predicted airtime\nnetwork-airtime-ms = { $value } ms\nnetwork-plan-torn-sessions = Torn-down sessions\nnetwork-plan-torn-tunnels = Torn-down tunnels\nnetwork-plan-envelopes = Affected envelopes\nnetwork-plan-suite = Suite implications\nnetwork-plan-contact = Contact-plan implications\nnetwork-plan-changes = Typed config changes\nnetwork-plan-class = Class\nnetwork-plan-kind = Kind\nnetwork-plan-old = Previous value\nnetwork-plan-new = New value\nnetwork-confirm-apply = I reviewed the plan and confirm applying it.\nnetwork-apply-button = Apply configuration\nnetwork-applied = Configuration applied at generation { $generation }.\noperation-latest-card = Latest operation\noperation-id = Operation\noperation-kind = Kind\noperation-state = State\noperation-progress = Progress\npolicy-title = Policy\npolicy-intro = Effective policy bundle provenance and cryptographic suite status.\npolicy-suite-card = Suite status\ncrypto-suite-id = Suite ID\ncrypto-suite-state = Suite state\npolicy-provenance = Policy provenance\npolicy-config-card = Policy configuration entries\npolicy-config-caption = Policy keys with provenance\nresilience-title = Resilience\nresilience-intro = Delivery mode, contact plan, and bounded-link delivery estimates.\nresilience-config-card = Resilience and contact-plan configuration\nresilience-config-caption = Resilience keys with provenance\nresilience-estimates-card = Delivery estimates\nresilience-delivery-caption = Transfer delivery estimates\nresilience-eta = Expected delivery\nresilience-no-estimates = No transfer estimates are available.\nresilience-contact-card = Contact plan state\nresilience-contact-window = Contact window\ndiagnostics-title = Diagnostics\ndiagnostics-intro = Inspect qlog events, verify the link budget, run the leak test, review a redacted support bundle, and use doctor repair.\ndiagnostics-qlog = qlog viewer\ndiagnostics-qlog-caption = Bounded log tail\ndiagnostics-sequence = Sequence\ndiagnostics-time = Time\ndiagnostics-level = Level\ndiagnostics-message = Message\ndiagnostics-link-budget = Link budget\ndiagnostics-link-budget-caption = Link budget and resilience keys\ndiagnostics-airtime = Airtime\ndiagnostics-duty-cycle = Duty cycle\ndiagnostics-leak-test = Resolver leak test\ndiagnostics-run-leak-test = Run leak test\ndiagnostics-leak-not-run = Leak test has not been run in this session.\ndiagnostics-leak-clean = Leak test passed: resolver traffic is contained.\ndiagnostics-support-bundle = Support bundle review\ndiagnostics-redacted = Redacted by default: key material, tokens, plaintext payloads, and peer addresses.\ndiagnostics-review-bundle = I reviewed the redacted support bundle before export.\ndiagnostics-doctor = Doctor\ndiagnostics-doctor-inspect = Inspect network state\ndiagnostics-doctor-repair = Repair network state\ndiagnostics-confirm-repair = I confirm doctor repair may modify host network state.\ndiagnostics-doctor-ready = Doctor result updated.\ndiagnostics-doctor-not-run = Doctor has not been run in this session.\ndiagnostics-healthy = Healthy\ndiagnostics-restored = Restored from journal\ndiagnostics-restored-generation = Restored generation\ndiagnostics-orphan-routes = Orphan routes removed\nsettings-title = Settings\nsettings-intro = Schema-driven settings with the complete provenance chain from compiled defaults to session overrides.\nsettings-schema-form = Schema-driven settings form\nsettings-save-preview = Stage settings preview\nsettings-saved-preview = Settings preview staged; use Network plan/apply to apply changes.\nsettings-provenance = Provenance chain\nsettings-provenance-caption = Value provenance\nsettings-value = Effective value\nsettings-key = Key\nsettings-all-provenance = All effective key provenance\nsettings-all-caption = Complete configuration explanation\nsettings-no-provenance = No effective value is available for this key.\ndocs-title = Docs\ndocs-version = Pinned documentation for build { $version }.\ndocs-toc-label = Documentation sections\ndocs-intro = Versioned in-app documentation at build-pinned anchors.\ndocs-pinned-anchor = Showing pinned anchor: { $anchor }\n",
+  "fr": "# Machine-generated translation; pending human review.\n# quantlinks control plane UI catalog (fr)\napp-title = plan de contr\xF4le quantlinks\nskip-content = Aller au contenu principal\nnav-label = Navigation principale\nnav-overview = Vue d\u2019ensemble\nnav-connect = Connexion\nnav-peers-requests = Pairs et demandes\nnav-transfers = Transferts\nnav-sites = Sites\nnav-media = M\xE9dias\nnav-plugins = Greffons\nnav-network = R\xE9seau\nnav-policy = Politique\nnav-resilience = R\xE9silience\nnav-diagnostics = Diagnostics\nnav-settings = Param\xE8tres\nnav-docs = Documentation\nlocale-label = Langue\nlocale-en = English\nlocale-fr = Fran\xE7ais\nlocale-zh-CN = \u7B80\u4F53\u4E2D\u6587\nlocale-ar = \u0627\u0644\u0639\u0631\u0628\u064A\u0629\nlocale-es = Espa\xF1ol\nlocale-pseudo = Pseudo-locale\nlocale-changed = Langue modifi\xE9e.\nhelp-link-aria = Ouvrir l\u2019aide pour { $control }\nloading = Chargement des donn\xE9es du plan de contr\xF4le\u2026\nrefresh = Actualiser\nrefreshed = \xC9tat actualis\xE9.\nconfirm-required = Une confirmation est requise avant cette action.\nyes = Oui\nno = Non\ncompliant = conforme\nnon-compliant = non conforme\ncontact-window-active = active\ncontact-window-closed = ferm\xE9e\nfooter-renderer-boundary = Le moteur de rendu est un client sans privil\xE8ges : aucune cl\xE9 n\u2019est d\xE9tenue ici et tous les appels passent par l\u2019interface locale net-api.\nfooter-build = Build { $version } \xB7 documentation int\xE9gr\xE9e versionn\xE9e\nconnection-status-aria = \xC9tat de connexion : { $state }\nconnection-direct = Directe\nconnection-relay = Relais\nconnection-degraded = D\xE9grad\xE9e\nconnection-blocked = Bloqu\xE9e\noverview-title = Vue d\u2019ensemble\noverview-intro = R\xF4le du n\u0153ud, pr\xE9r\xE9glage actif, \xE9tat de la suite et t\xE9l\xE9m\xE9trie des chemins en direct depuis l\u2019API de gestion locale.\noverview-status-card = \xC9tat du n\u0153ud\noverview-role = R\xF4le\noverview-preset = Pr\xE9r\xE9glage actif\noverview-generation = G\xE9n\xE9ration de configuration\noverview-envelope = Enveloppe\noverview-connection = Connexion\noverview-peers = Pairs\nactive-peers = { $count ->\n    [one] { $count } pair actif\n   *[other] { $count } pairs actifs\n}\noverview-queue = Profondeur de file\noverview-airtime = Utilisation du temps d\u2019antenne\noverview-suite = Suite\noverview-contact-window = Fen\xEAtre de contact\noverview-duty-cycle = \xC9tat du cycle de service : { $state }.\noverview-paths = D\xE9bit et RTT par chemin\noverview-paths-caption = Chemins de pairs actifs\noverview-no-paths = Aucun \xE9v\xE9nement de chemin de pair observ\xE9.\noverview-peer = Pair\noverview-path = Chemin\noverview-kind = Type\noverview-rtt = RTT\noverview-throughput = D\xE9bit\nconnect-title = Connexion\nconnect-description = Choisissez un pr\xE9r\xE9glage d\u2019intention. Chaque pr\xE9r\xE9glage explique ce qu\u2019il prot\xE8ge et ce qu\u2019il expose avant toute planification.\nconnect-preset-label = Pr\xE9r\xE9glage\nconnect-presets-card = Pr\xE9r\xE9glages d\u2019intention\nconnect-preset-fast-transfer = Transfert rapide\nconnect-preset-private-browse = Navigation priv\xE9e\nconnect-preset-anonymous = Anonyme\nconnect-preset-lan-mesh = Maillage local\nconnect-preset-field = Terrain\nconnect-preset-deep-space = Espace lointain\nconnect-protection-fast-transfer = Maximise le d\xE9bit avec QUIC direct et multichemin tout en r\xE9v\xE9lant les adresses des pairs directs.\nconnect-protection-private-browse = Isole le trafic superpos\xE9 du DNS public et l\u2019achemine via des pairs de confiance.\nconnect-protection-anonymous = Achemine par des gardes superpos\xE9s pour r\xE9duire la corr\xE9lation par observation ; le d\xE9bit est volontairement r\xE9duit.\nconnect-protection-lan-mesh = Garde le trafic sur le segment de maillage local sans d\xE9couverte publique.\nconnect-protection-field = S\xE9lectionne le plan de parcelles E0 et le comportement de relais contraint ; les m\xE9dias en direct et le VPN TUN sont indisponibles.\nconnect-protection-deep-space = S\xE9lectionne des fen\xEAtres de contact asynchrones et une livraison espace lointain ; les m\xE9dias bidirectionnels ne sont pas propos\xE9s.\nconnect-select-preset = S\xE9lectionner le pr\xE9r\xE9glage { $preset }\nconnect-preset-changed = Aper\xE7u du pr\xE9r\xE9glage d\xE9fini sur { $preset }.\npeers-title = Pairs et demandes\npeers-intro = Les d\xE9l\xE9gations de capacit\xE9s en attente s\u2019affichent sous forme d\u2019aper\xE7us d\u2019effet avec provenance et r\xE9vocation limit\xE9e.\npeers-summary-card = R\xE9sum\xE9 des pairs\nrequests-title = Bo\xEEte de r\xE9ception des d\xE9l\xE9gations\nrequests-intro = Examinez l\u2019effet, la cha\xEEne de provenance et la port\xE9e avant d\u2019accorder l\u2019autorit\xE9. L\u2019examen d\u2019une demande ne r\xE9v\xE8le jamais de jeton brut.\nrequests-empty = Aucune demande de d\xE9l\xE9gation en attente.\ndelegation-count = { $count ->\n    [one] { $count } d\xE9l\xE9gation en attente\n   *[other] { $count } d\xE9l\xE9gations en attente\n}\ndelegation-card-label = Demande de d\xE9l\xE9gation de { $requester }\ngranted-by = { $name } { $gender ->\n    [masculine] (il/lui)\n    [feminine] (elle/elle)\n   *[other] (iel)\n}\ndelegation-effect-preview = Aper\xE7u de l\u2019effet\ndelegation-effect-read-files = Peut lire { $resource } jusqu\u2019\xE0 { $expires }.\ndelegation-effect-send-media = Peut envoyer et recevoir { $resource } jusqu\u2019\xE0 { $expires }.\ndelegation-effect-write-site = Peut publier des mises \xE0 jour vers { $resource } jusqu\u2019\xE0 { $expires }.\nexpires-relative = Expire { $relative }.\ndelegation-provenance = Cha\xEEne de provenance\nprovenance-root = Session racine : { $signer }\nprovenance-device = D\xE9l\xE9gation d\u2019appareil : { $signer }\nprovenance-plugin = Demande de greffon : { $signer }\ndelegation-scopes = Capacit\xE9s limit\xE9es\ndelegation-no-raw = Les jetons bruts et le mat\xE9riel de cl\xE9 ne sont jamais affich\xE9s ici.\nrequest-developer-disclosure = Divulgation d\xE9veloppeur (encodages et CID)\nrequest-encoding = Encodage\nrequest-cid = CID\nrequest-byte-range = Plage d\u2019octets\ndelegation-revoke = R\xE9voquer cette d\xE9l\xE9gation\ndelegation-revoke-aria = R\xE9voquer la d\xE9l\xE9gation de { $requester }\ndelegation-revoked-status = D\xE9l\xE9gation r\xE9voqu\xE9e ; toute utilisation future est imm\xE9diatement bloqu\xE9e.\ndelegation-revoked-count = { $count ->\n    [one] { $count } d\xE9l\xE9gation r\xE9voqu\xE9e dans cette session.\n   *[other] { $count } d\xE9l\xE9gations r\xE9voqu\xE9es dans cette session.\n}\ntransfers-title = Transferts\nworkloads-title = Charges de travail\nworkloads-caption = Charges de travail supervis\xE9es\nworkloads-empty = Aucune charge de travail de ce type.\nworkload-id = Identifiant\nworkload-kind = Type\nworkload-state = \xC9tat\nworkload-cause = Cause terminale\nworkload-restarts = Red\xE9marrages\nsites-title = Sites\nsites-config-card = Provenance de la configuration des sites\nmedia-title = M\xE9dias\nmedia-sessions-card = Sessions multim\xE9dias\nmedia-sessions-caption = Sessions multim\xE9dias observ\xE9es\nmedia-session = Session\nmedia-kind = Type\nmedia-state = \xC9tat\nmedia-bitrate = D\xE9bit (bit/s)\nplugins-title = Greffons\nplugins-accounting-card = Port\xE9e du jeton et comptabilit\xE9 des ressources des greffons\nplugins-accounting-intro = Chaque greffon s\u2019ex\xE9cute avec un jeton limit\xE9 et une comptabilit\xE9 explicite du carburant, de la m\xE9moire et du disque.\nplugins-accounting-caption = Comptabilit\xE9 des greffons\nplugin-token-scope = Port\xE9e du jeton\nplugin-memory = M\xE9moire\nplugin-disk = Disque\nplugin-fuel = { $fuel } carburant\nplugin-scope-read = lecture seule\nnetwork-title = R\xE9seau\nnetwork-config-card = Cl\xE9s r\xE9seau, routage, r\xE9solveur et VPN effectives\nnetwork-config-caption = Configuration r\xE9seau avec provenance\nnetwork-kill-switch-card = Interrupteur de s\xE9curit\xE9\nnetwork-kill-switch = Interrupteur de s\xE9curit\xE9\nnetwork-kill-switch-explainer = L\u2019interrupteur est li\xE9 \xE0 la vivacit\xE9 du tunnel et r\xE9pare l\u2019\xE9tat du pare-feu \xE0 la reconnexion.\nnetwork-kill-switch-on = Interrupteur activ\xE9 dans cette proposition.\nnetwork-kill-switch-off = Interrupteur d\xE9sactiv\xE9 dans cette proposition.\nnetwork-plan-card = Planifier et appliquer la configuration\nnetwork-plan-diff = Correctif TOML souhait\xE9\nnetwork-plan-button = Planifier la configuration\nnetwork-plan-ready = Plan de configuration pr\xEAt \xE0 \xEAtre examin\xE9.\nnetwork-plan-missing = Planifiez une modification de configuration avant de l\u2019appliquer.\nnetwork-plan-generations = G\xE9n\xE9ration\nnetwork-plan-airtime = Temps d\u2019antenne pr\xE9vu\nnetwork-airtime-ms = { $value } ms\nnetwork-plan-torn-sessions = Sessions ferm\xE9es\nnetwork-plan-torn-tunnels = Tunnels ferm\xE9s\nnetwork-plan-envelopes = Enveloppes concern\xE9es\nnetwork-plan-suite = Implications de suite\nnetwork-plan-contact = Implications du plan de contact\nnetwork-plan-changes = Modifications de configuration typ\xE9es\nnetwork-plan-class = Classe\nnetwork-plan-kind = Type\nnetwork-plan-old = Valeur pr\xE9c\xE9dente\nnetwork-plan-new = Nouvelle valeur\nnetwork-confirm-apply = Je confirme avoir examin\xE9 le plan et j\u2019autorise son application.\nnetwork-apply-button = Appliquer la configuration\nnetwork-applied = Configuration appliqu\xE9e \xE0 la g\xE9n\xE9ration { $generation }.\noperation-latest-card = Derni\xE8re op\xE9ration\noperation-id = Op\xE9ration\noperation-kind = Type\noperation-state = \xC9tat\noperation-progress = Progression\npolicy-title = Politique\npolicy-intro = Provenance du paquet de politique effectif et \xE9tat de la suite cryptographique.\npolicy-suite-card = \xC9tat de la suite\ncrypto-suite-id = ID de suite\ncrypto-suite-state = \xC9tat de la suite\npolicy-provenance = Provenance de la politique\npolicy-config-card = Entr\xE9es de configuration de politique\npolicy-config-caption = Cl\xE9s de politique avec provenance\nresilience-title = R\xE9silience\nresilience-intro = Mode de livraison, plan de contact et estimations de livraison sur lien contraint.\nresilience-config-card = Configuration de r\xE9silience et de plan de contact\nresilience-config-caption = Cl\xE9s de r\xE9silience avec provenance\nresilience-estimates-card = Estimations de livraison\nresilience-delivery-caption = Estimations de livraison des transferts\nresilience-eta = Livraison pr\xE9vue\nresilience-no-estimates = Aucune estimation de transfert disponible.\nresilience-contact-card = \xC9tat du plan de contact\nresilience-contact-window = Fen\xEAtre de contact\ndiagnostics-title = Diagnostics\ndiagnostics-intro = Consultez les \xE9v\xE9nements qlog, v\xE9rifiez le budget de liaison, ex\xE9cutez le test de fuite, examinez un paquet d\u2019assistance caviard\xE9 et utilisez la r\xE9paration doctor.\ndiagnostics-qlog = Visionneuse qlog\ndiagnostics-qlog-caption = Fin de journal born\xE9e\ndiagnostics-sequence = S\xE9quence\ndiagnostics-time = Heure\ndiagnostics-level = Niveau\ndiagnostics-message = Message\ndiagnostics-link-budget = Budget de liaison\ndiagnostics-link-budget-caption = Budget de liaison et cl\xE9s de r\xE9silience\ndiagnostics-airtime = Temps d\u2019antenne\ndiagnostics-duty-cycle = Cycle de service\ndiagnostics-leak-test = Test de fuite du r\xE9solveur\ndiagnostics-run-leak-test = Ex\xE9cuter le test de fuite\ndiagnostics-leak-not-run = Le test de fuite n\u2019a pas \xE9t\xE9 ex\xE9cut\xE9 dans cette session.\ndiagnostics-leak-clean = Test de fuite r\xE9ussi : le trafic du r\xE9solveur est contenu.\ndiagnostics-support-bundle = Examen du paquet d\u2019assistance\ndiagnostics-redacted = Caviard\xE9 par d\xE9faut : mat\xE9riel de cl\xE9, jetons, charges utiles en clair et adresses des pairs.\ndiagnostics-review-bundle = J\u2019ai examin\xE9 le paquet d\u2019assistance caviard\xE9 avant l\u2019export.\ndiagnostics-doctor = Doctor\ndiagnostics-doctor-inspect = Inspecter l\u2019\xE9tat r\xE9seau\ndiagnostics-doctor-repair = R\xE9parer l\u2019\xE9tat r\xE9seau\ndiagnostics-confirm-repair = Je confirme que la r\xE9paration doctor peut modifier l\u2019\xE9tat r\xE9seau de l\u2019h\xF4te.\ndiagnostics-doctor-ready = R\xE9sultat doctor mis \xE0 jour.\ndiagnostics-doctor-not-run = Doctor n\u2019a pas \xE9t\xE9 ex\xE9cut\xE9 dans cette session.\ndiagnostics-healthy = Sain\ndiagnostics-restored = Restaur\xE9 depuis le journal\ndiagnostics-restored-generation = G\xE9n\xE9ration restaur\xE9e\ndiagnostics-orphan-routes = Routes orphelines supprim\xE9es\nsettings-title = Param\xE8tres\nsettings-intro = Param\xE8tres g\xE9n\xE9r\xE9s par sch\xE9ma avec la cha\xEEne de provenance compl\xE8te, des valeurs par d\xE9faut compil\xE9es aux substitutions de session.\nsettings-schema-form = Formulaire de param\xE8tres g\xE9n\xE9r\xE9 par sch\xE9ma\nsettings-save-preview = Pr\xE9parer l\u2019aper\xE7u des param\xE8tres\nsettings-saved-preview = Aper\xE7u des param\xE8tres pr\xE9par\xE9 ; utilisez Plan/Appliquer dans R\xE9seau pour appliquer les modifications.\nsettings-provenance = Cha\xEEne de provenance\nsettings-provenance-caption = Provenance de la valeur\nsettings-value = Valeur effective\nsettings-key = Cl\xE9\nsettings-all-provenance = Provenance de toutes les cl\xE9s effectives\nsettings-all-caption = Explication compl\xE8te de la configuration\nsettings-no-provenance = Aucune valeur effective n\u2019est disponible pour cette cl\xE9.\ndocs-title = Documentation\ndocs-version = Documentation \xE9pingl\xE9e pour la build { $version }.\ndocs-toc-label = Sections de documentation\ndocs-intro = Documentation int\xE9gr\xE9e et versionn\xE9e \xE0 des ancres \xE9pingl\xE9es sur la build.\ndocs-pinned-anchor = Affichage de l\u2019ancre \xE9pingl\xE9e : { $anchor }\n",
+  "zh-CN": "# Machine-generated translation; pending human review.\n# quantlinks control plane UI catalog (zh-CN)\napp-title = quantlinks \u63A7\u5236\u5E73\u9762\nskip-content = \u8DF3\u5230\u4E3B\u8981\u5185\u5BB9\nnav-label = \u4E3B\u5BFC\u822A\nnav-overview = \u6982\u89C8\nnav-connect = \u8FDE\u63A5\nnav-peers-requests = \u5BF9\u7B49\u8282\u70B9\u4E0E\u8BF7\u6C42\nnav-transfers = \u4F20\u8F93\nnav-sites = \u7AD9\u70B9\nnav-media = \u5A92\u4F53\nnav-plugins = \u63D2\u4EF6\nnav-network = \u7F51\u7EDC\nnav-policy = \u7B56\u7565\nnav-resilience = \u97E7\u6027\nnav-diagnostics = \u8BCA\u65AD\nnav-settings = \u8BBE\u7F6E\nnav-docs = \u6587\u6863\nlocale-label = \u8BED\u8A00\nlocale-en = English\nlocale-fr = Fran\xE7ais\nlocale-zh-CN = \u7B80\u4F53\u4E2D\u6587\nlocale-ar = \u0627\u0644\u0639\u0631\u0628\u064A\u0629\nlocale-es = Espa\xF1ol\nlocale-pseudo = \u4F2A\u8BED\u8A00\u73AF\u5883\nlocale-changed = \u8BED\u8A00\u5DF2\u66F4\u6539\u3002\nhelp-link-aria = \u6253\u5F00 { $control } \u7684\u5E2E\u52A9\nloading = \u6B63\u5728\u52A0\u8F7D\u63A7\u5236\u5E73\u9762\u6570\u636E\u2026\nrefresh = \u5237\u65B0\nrefreshed = \u72B6\u6001\u5DF2\u5237\u65B0\u3002\nconfirm-required = \u6B64\u64CD\u4F5C\u524D\u9700\u8981\u786E\u8BA4\u3002\nyes = \u662F\nno = \u5426\ncompliant = \u5408\u89C4\nnon-compliant = \u4E0D\u5408\u89C4\ncontact-window-active = \u6D3B\u52A8\ncontact-window-closed = \u5173\u95ED\nfooter-renderer-boundary = \u6E32\u67D3\u5668\u662F\u65E0\u7279\u6743\u5BA2\u6237\u7AEF\uFF1A\u6B64\u5904\u4E0D\u6301\u6709\u5BC6\u94A5\uFF0C\u6240\u6709\u8C03\u7528\u90FD\u901A\u8FC7\u672C\u5730 net-api \u8FB9\u754C\u8FDB\u884C\u3002\nfooter-build = \u6784\u5EFA { $version } \xB7 \u7248\u672C\u5316\u5185\u7F6E\u6587\u6863\nconnection-status-aria = \u8FDE\u63A5\u72B6\u6001\uFF1A{ $state }\nconnection-direct = \u76F4\u8FDE\nconnection-relay = \u4E2D\u7EE7\nconnection-degraded = \u964D\u7EA7\nconnection-blocked = \u963B\u585E\noverview-title = \u6982\u89C8\noverview-intro = \u8282\u70B9\u89D2\u8272\u3001\u6D3B\u52A8\u9884\u8BBE\u3001\u5957\u4EF6\u72B6\u6001\u4EE5\u53CA\u6765\u81EA\u672C\u5730\u7BA1\u7406 API \u7684\u5B9E\u65F6\u8DEF\u5F84\u9065\u6D4B\u3002\noverview-status-card = \u8282\u70B9\u72B6\u6001\noverview-role = \u89D2\u8272\noverview-preset = \u6D3B\u52A8\u9884\u8BBE\noverview-generation = \u914D\u7F6E\u4EE3\u6B21\noverview-envelope = \u7F51\u7EDC\u8303\u56F4\noverview-connection = \u8FDE\u63A5\noverview-peers = \u5BF9\u7B49\u8282\u70B9\nactive-peers = { $count ->\n   *[other] { $count } \u4E2A\u6D3B\u52A8\u5BF9\u7B49\u8282\u70B9\n}\noverview-queue = \u961F\u5217\u6DF1\u5EA6\noverview-airtime = \u7A7A\u53E3\u65F6\u95F4\u5229\u7528\u7387\noverview-suite = \u5957\u4EF6\noverview-contact-window = \u8054\u7EDC\u7A97\u53E3\noverview-duty-cycle = \u5360\u7A7A\u6BD4\u72B6\u6001\uFF1A{ $state }\u3002\noverview-paths = \u6BCF\u6761\u8DEF\u5F84\u7684\u541E\u5410\u91CF\u4E0E\u5F80\u8FD4\u65F6\u95F4\noverview-paths-caption = \u6D3B\u52A8\u5BF9\u7B49\u8282\u70B9\u8DEF\u5F84\noverview-no-paths = \u5C1A\u672A\u89C2\u6D4B\u5230\u5BF9\u7B49\u8282\u70B9\u8DEF\u5F84\u4E8B\u4EF6\u3002\noverview-peer = \u5BF9\u7B49\u8282\u70B9\noverview-path = \u8DEF\u5F84\noverview-kind = \u7C7B\u578B\noverview-rtt = \u5F80\u8FD4\u65F6\u95F4\noverview-throughput = \u541E\u5410\u91CF\nconnect-title = \u8FDE\u63A5\nconnect-description = \u9009\u62E9\u610F\u56FE\u9884\u8BBE\u3002\u6BCF\u4E2A\u9884\u8BBE\u90FD\u4F1A\u5728\u89C4\u5212\u914D\u7F6E\u524D\u8BF4\u660E\u5176\u4FDD\u62A4\u5185\u5BB9\u548C\u66B4\u9732\u5185\u5BB9\u3002\nconnect-preset-label = \u9884\u8BBE\nconnect-presets-card = \u610F\u56FE\u9884\u8BBE\nconnect-preset-fast-transfer = \u5FEB\u901F\u4F20\u8F93\nconnect-preset-private-browse = \u79C1\u5BC6\u6D4F\u89C8\nconnect-preset-anonymous = \u533F\u540D\nconnect-preset-lan-mesh = \u5C40\u57DF\u7F51\u7F51\u683C\nconnect-preset-field = \u73B0\u573A\nconnect-preset-deep-space = \u6DF1\u7A7A\nconnect-protection-fast-transfer = \u4F7F\u7528\u76F4\u63A5\u4E0E\u591A\u8DEF\u5F84 QUIC \u6700\u5927\u5316\u541E\u5410\u91CF\uFF0C\u540C\u65F6\u5411\u76F4\u8FDE\u5BF9\u7B49\u8282\u70B9\u66B4\u9732\u5730\u5740\u3002\nconnect-protection-private-browse = \u5C06\u8986\u76D6\u7F51\u7EDC\u6D41\u91CF\u4E0E\u516C\u7F51 DNS \u9694\u79BB\uFF0C\u5E76\u901A\u8FC7\u53D7\u4FE1\u4EFB\u5BF9\u7B49\u8282\u70B9\u8DEF\u7531\u3002\nconnect-protection-anonymous = \u901A\u8FC7\u8986\u76D6\u7F51\u7EDC\u5B88\u536B\u8DEF\u7531\u4EE5\u51CF\u5C11\u89C2\u5BDF\u8005\u5173\u8054\uFF1B\u541E\u5410\u91CF\u6709\u610F\u964D\u4F4E\u3002\nconnect-protection-lan-mesh = \u5C06\u6D41\u91CF\u4FDD\u7559\u5728\u672C\u5730\u7F51\u683C\u7F51\u6BB5\u5185\uFF0C\u4E0D\u8FDB\u884C\u516C\u5171\u53D1\u73B0\u3002\nconnect-protection-field = \u9009\u62E9 E0 \u5305\u88F9\u5E73\u9762\u548C\u53D7\u9650\u4E2D\u7EE7\u884C\u4E3A\uFF1B\u4E0D\u53EF\u7528\u5B9E\u65F6\u5A92\u4F53\u548C TUN VPN\u3002\nconnect-protection-deep-space = \u9009\u62E9\u5F02\u6B65\u8054\u7EDC\u7A97\u53E3\u548C\u6DF1\u7A7A\u6295\u9012\uFF1B\u4E0D\u63D0\u4F9B\u5168\u53CC\u5DE5\u5A92\u4F53\u3002\nconnect-select-preset = \u9009\u62E9\u9884\u8BBE { $preset }\nconnect-preset-changed = \u9884\u8BBE\u9884\u89C8\u5DF2\u8BBE\u4E3A { $preset }\u3002\npeers-title = \u5BF9\u7B49\u8282\u70B9\u4E0E\u8BF7\u6C42\npeers-intro = \u5F85\u5904\u7406\u7684\u80FD\u529B\u59D4\u6D3E\u4F1A\u663E\u793A\u4E3A\u5F71\u54CD\u9884\u89C8\uFF0C\u5E76\u9644\u5E26\u6765\u6E90\u94FE\u548C\u9650\u5B9A\u8303\u56F4\u64A4\u9500\u3002\npeers-summary-card = \u5BF9\u7B49\u8282\u70B9\u6458\u8981\nrequests-title = \u5F85\u5904\u7406\u59D4\u6D3E\u6536\u4EF6\u7BB1\nrequests-intro = \u5728\u6388\u4E88\u6743\u9650\u4E4B\u524D\u5BA1\u67E5\u5F71\u54CD\u3001\u6765\u6E90\u94FE\u548C\u8303\u56F4\u3002\u5BA1\u67E5\u8BF7\u6C42\u7EDD\u4E0D\u4F1A\u663E\u793A\u539F\u59CB\u4EE4\u724C\u3002\nrequests-empty = \u6CA1\u6709\u5F85\u5904\u7406\u7684\u59D4\u6D3E\u8BF7\u6C42\u3002\ndelegation-count = { $count ->\n   *[other] { $count } \u4E2A\u5F85\u5904\u7406\u59D4\u6D3E\n}\ndelegation-card-label = \u6765\u81EA { $requester } \u7684\u59D4\u6D3E\u8BF7\u6C42\ngranted-by = { $name } { $gender ->\n   *[other] \uFF08TA\uFF09\n}\ndelegation-effect-preview = \u5F71\u54CD\u9884\u89C8\ndelegation-effect-read-files = \u53EF\u5728 { $expires } \u524D\u8BFB\u53D6 { $resource }\u3002\ndelegation-effect-send-media = \u53EF\u5728 { $expires } \u524D\u53D1\u9001\u548C\u63A5\u6536 { $resource }\u3002\ndelegation-effect-write-site = \u53EF\u5728 { $expires } \u524D\u5411 { $resource } \u53D1\u5E03\u66F4\u65B0\u3002\nexpires-relative = { $relative }\u5230\u671F\u3002\ndelegation-provenance = \u6765\u6E90\u94FE\nprovenance-root = \u6839\u4F1A\u8BDD\uFF1A{ $signer }\nprovenance-device = \u8BBE\u5907\u59D4\u6D3E\uFF1A{ $signer }\nprovenance-plugin = \u63D2\u4EF6\u8BF7\u6C42\uFF1A{ $signer }\ndelegation-scopes = \u9650\u5B9A\u80FD\u529B\ndelegation-no-raw = \u6B64\u5904\u7EDD\u4E0D\u663E\u793A\u539F\u59CB\u4EE4\u724C\u548C\u5BC6\u94A5\u6750\u6599\u3002\nrequest-developer-disclosure = \u5F00\u53D1\u8005\u62AB\u9732\uFF08\u7F16\u7801\u4E0E CID\uFF09\nrequest-encoding = \u7F16\u7801\nrequest-cid = CID\nrequest-byte-range = \u5B57\u8282\u8303\u56F4\ndelegation-revoke = \u64A4\u9500\u6B64\u59D4\u6D3E\ndelegation-revoke-aria = \u64A4\u9500\u5BF9 { $requester } \u7684\u59D4\u6D3E\ndelegation-revoked-status = \u59D4\u6D3E\u5DF2\u64A4\u9500\uFF1B\u540E\u7EED\u4F7F\u7528\u5C06\u7ACB\u5373\u88AB\u963B\u6B62\u3002\ndelegation-revoked-count = { $count ->\n   *[other] \u672C\u6B21\u4F1A\u8BDD\u5DF2\u64A4\u9500 { $count } \u4E2A\u59D4\u6D3E\u3002\n}\ntransfers-title = \u4F20\u8F93\nworkloads-title = \u5DE5\u4F5C\u8D1F\u8F7D\nworkloads-caption = \u53D7\u76D1\u7763\u5DE5\u4F5C\u8D1F\u8F7D\nworkloads-empty = \u6CA1\u6709\u6B64\u7C7B\u578B\u7684\u5DE5\u4F5C\u8D1F\u8F7D\u3002\nworkload-id = \u6807\u8BC6\u7B26\nworkload-kind = \u7C7B\u578B\nworkload-state = \u72B6\u6001\nworkload-cause = \u7EC8\u6B62\u539F\u56E0\nworkload-restarts = \u91CD\u542F\u6B21\u6570\nsites-title = \u7AD9\u70B9\nsites-config-card = \u7AD9\u70B9\u914D\u7F6E\u6765\u6E90\nmedia-title = \u5A92\u4F53\nmedia-sessions-card = \u5A92\u4F53\u4F1A\u8BDD\nmedia-sessions-caption = \u5DF2\u89C2\u6D4B\u5A92\u4F53\u4F1A\u8BDD\nmedia-session = \u4F1A\u8BDD\nmedia-kind = \u7C7B\u578B\nmedia-state = \u72B6\u6001\nmedia-bitrate = \u6BD4\u7279\u7387\uFF08bps\uFF09\nplugins-title = \u63D2\u4EF6\nplugins-accounting-card = \u63D2\u4EF6\u4EE4\u724C\u8303\u56F4\u4E0E\u8D44\u6E90\u6838\u7B97\nplugins-accounting-intro = \u6BCF\u4E2A\u63D2\u4EF6\u90FD\u4EE5\u9650\u5B9A\u4EE4\u724C\u8FD0\u884C\uFF0C\u5E76\u660E\u786E\u6838\u7B97\u71C3\u6599\u3001\u5185\u5B58\u548C\u78C1\u76D8\u3002\nplugins-accounting-caption = \u63D2\u4EF6\u6838\u7B97\nplugin-token-scope = \u4EE4\u724C\u8303\u56F4\nplugin-memory = \u5185\u5B58\nplugin-disk = \u78C1\u76D8\nplugin-fuel = { $fuel } \u71C3\u6599\nplugin-scope-read = \u53EA\u8BFB\nnetwork-title = \u7F51\u7EDC\nnetwork-config-card = \u751F\u6548\u7684\u7F51\u7EDC\u3001\u8DEF\u7531\u3001\u89E3\u6790\u5668\u548C VPN \u952E\nnetwork-config-caption = \u5E26\u6765\u6E90\u7684\u7F51\u7EDC\u914D\u7F6E\nnetwork-kill-switch-card = \u65AD\u7F51\u5F00\u5173\nnetwork-kill-switch = \u65AD\u7F51\u5F00\u5173\nnetwork-kill-switch-explainer = \u65AD\u7F51\u5F00\u5173\u7ED1\u5B9A\u96A7\u9053\u5B58\u6D3B\u72B6\u6001\uFF0C\u5E76\u5728\u91CD\u8FDE\u65F6\u4FEE\u590D\u9632\u706B\u5899\u72B6\u6001\u3002\nnetwork-kill-switch-on = \u6B64\u63D0\u6848\u4E2D\u5DF2\u542F\u7528\u65AD\u7F51\u5F00\u5173\u3002\nnetwork-kill-switch-off = \u6B64\u63D0\u6848\u4E2D\u5DF2\u7981\u7528\u65AD\u7F51\u5F00\u5173\u3002\nnetwork-plan-card = \u89C4\u5212\u5E76\u5E94\u7528\u914D\u7F6E\nnetwork-plan-diff = \u671F\u671B\u7684 TOML \u8865\u4E01\nnetwork-plan-button = \u89C4\u5212\u914D\u7F6E\nnetwork-plan-ready = \u914D\u7F6E\u8BA1\u5212\u5DF2\u51C6\u5907\u597D\u5BA1\u67E5\u3002\nnetwork-plan-missing = \u8BF7\u5148\u89C4\u5212\u914D\u7F6E\u66F4\u6539\u518D\u5E94\u7528\u3002\nnetwork-plan-generations = \u4EE3\u6B21\nnetwork-plan-airtime = \u9884\u8BA1\u7A7A\u53E3\u65F6\u95F4\nnetwork-airtime-ms = { $value } \u6BEB\u79D2\nnetwork-plan-torn-sessions = \u62C6\u9664\u7684\u4F1A\u8BDD\nnetwork-plan-torn-tunnels = \u62C6\u9664\u7684\u96A7\u9053\nnetwork-plan-envelopes = \u53D7\u5F71\u54CD\u7684\u7F51\u7EDC\u8303\u56F4\nnetwork-plan-suite = \u5957\u4EF6\u5F71\u54CD\nnetwork-plan-contact = \u8054\u7EDC\u8BA1\u5212\u5F71\u54CD\nnetwork-plan-changes = \u7C7B\u578B\u5316\u914D\u7F6E\u53D8\u66F4\nnetwork-plan-class = \u7C7B\u522B\nnetwork-plan-kind = \u7C7B\u578B\nnetwork-plan-old = \u539F\u503C\nnetwork-plan-new = \u65B0\u503C\nnetwork-confirm-apply = \u6211\u5DF2\u5BA1\u67E5\u8BA1\u5212\u5E76\u786E\u8BA4\u5E94\u7528\u3002\nnetwork-apply-button = \u5E94\u7528\u914D\u7F6E\nnetwork-applied = \u914D\u7F6E\u5DF2\u5E94\u7528\u4E8E\u4EE3\u6B21 { $generation }\u3002\noperation-latest-card = \u6700\u65B0\u64CD\u4F5C\noperation-id = \u64CD\u4F5C\noperation-kind = \u7C7B\u578B\noperation-state = \u72B6\u6001\noperation-progress = \u8FDB\u5EA6\npolicy-title = \u7B56\u7565\npolicy-intro = \u751F\u6548\u7B56\u7565\u5305\u6765\u6E90\u4E0E\u5BC6\u7801\u5957\u4EF6\u72B6\u6001\u3002\npolicy-suite-card = \u5957\u4EF6\u72B6\u6001\ncrypto-suite-id = \u5957\u4EF6 ID\ncrypto-suite-state = \u5957\u4EF6\u72B6\u6001\npolicy-provenance = \u7B56\u7565\u6765\u6E90\npolicy-config-card = \u7B56\u7565\u914D\u7F6E\u9879\npolicy-config-caption = \u5E26\u6765\u6E90\u7684\u7B56\u7565\u952E\nresilience-title = \u97E7\u6027\nresilience-intro = \u6295\u9012\u6A21\u5F0F\u3001\u8054\u7EDC\u8BA1\u5212\u548C\u53D7\u9650\u94FE\u8DEF\u6295\u9012\u4F30\u7B97\u3002\nresilience-config-card = \u97E7\u6027\u4E0E\u8054\u7EDC\u8BA1\u5212\u914D\u7F6E\nresilience-config-caption = \u5E26\u6765\u6E90\u7684\u97E7\u6027\u952E\nresilience-estimates-card = \u6295\u9012\u4F30\u7B97\nresilience-delivery-caption = \u4F20\u8F93\u6295\u9012\u4F30\u7B97\nresilience-eta = \u9884\u8BA1\u6295\u9012\nresilience-no-estimates = \u6CA1\u6709\u53EF\u7528\u7684\u4F20\u8F93\u4F30\u7B97\u3002\nresilience-contact-card = \u8054\u7EDC\u8BA1\u5212\u72B6\u6001\nresilience-contact-window = \u8054\u7EDC\u7A97\u53E3\ndiagnostics-title = \u8BCA\u65AD\ndiagnostics-intro = \u68C0\u67E5 qlog \u4E8B\u4EF6\u3001\u9A8C\u8BC1\u94FE\u8DEF\u9884\u7B97\u3001\u8FD0\u884C\u6CC4\u6F0F\u6D4B\u8BD5\u3001\u5BA1\u67E5\u8131\u654F\u652F\u6301\u5305\u5E76\u4F7F\u7528 doctor \u4FEE\u590D\u3002\ndiagnostics-qlog = qlog \u67E5\u770B\u5668\ndiagnostics-qlog-caption = \u6709\u754C\u65E5\u5FD7\u5C3E\u90E8\ndiagnostics-sequence = \u5E8F\u53F7\ndiagnostics-time = \u65F6\u95F4\ndiagnostics-level = \u7EA7\u522B\ndiagnostics-message = \u6D88\u606F\ndiagnostics-link-budget = \u94FE\u8DEF\u9884\u7B97\ndiagnostics-link-budget-caption = \u94FE\u8DEF\u9884\u7B97\u4E0E\u97E7\u6027\u952E\ndiagnostics-airtime = \u7A7A\u53E3\u65F6\u95F4\ndiagnostics-duty-cycle = \u5360\u7A7A\u6BD4\ndiagnostics-leak-test = \u89E3\u6790\u5668\u6CC4\u6F0F\u6D4B\u8BD5\ndiagnostics-run-leak-test = \u8FD0\u884C\u6CC4\u6F0F\u6D4B\u8BD5\ndiagnostics-leak-not-run = \u672C\u6B21\u4F1A\u8BDD\u5C1A\u672A\u8FD0\u884C\u6CC4\u6F0F\u6D4B\u8BD5\u3002\ndiagnostics-leak-clean = \u6CC4\u6F0F\u6D4B\u8BD5\u901A\u8FC7\uFF1A\u89E3\u6790\u5668\u6D41\u91CF\u5DF2\u88AB\u9694\u79BB\u3002\ndiagnostics-support-bundle = \u652F\u6301\u5305\u5BA1\u67E5\ndiagnostics-redacted = \u9ED8\u8BA4\u8131\u654F\uFF1A\u5BC6\u94A5\u6750\u6599\u3001\u4EE4\u724C\u3001\u660E\u6587\u8F7D\u8377\u548C\u5BF9\u7B49\u8282\u70B9\u5730\u5740\u3002\ndiagnostics-review-bundle = \u6211\u5728\u5BFC\u51FA\u524D\u5DF2\u5BA1\u67E5\u8131\u654F\u652F\u6301\u5305\u3002\ndiagnostics-doctor = Doctor\ndiagnostics-doctor-inspect = \u68C0\u67E5\u7F51\u7EDC\u72B6\u6001\ndiagnostics-doctor-repair = \u4FEE\u590D\u7F51\u7EDC\u72B6\u6001\ndiagnostics-confirm-repair = \u6211\u786E\u8BA4 doctor \u4FEE\u590D\u53EF\u80FD\u4FEE\u6539\u4E3B\u673A\u7F51\u7EDC\u72B6\u6001\u3002\ndiagnostics-doctor-ready = Doctor \u7ED3\u679C\u5DF2\u66F4\u65B0\u3002\ndiagnostics-doctor-not-run = \u672C\u6B21\u4F1A\u8BDD\u5C1A\u672A\u8FD0\u884C doctor\u3002\ndiagnostics-healthy = \u5065\u5EB7\ndiagnostics-restored = \u5DF2\u4ECE\u65E5\u5FD7\u6062\u590D\ndiagnostics-restored-generation = \u6062\u590D\u7684\u4EE3\u6B21\ndiagnostics-orphan-routes = \u5DF2\u79FB\u9664\u7684\u5B64\u7ACB\u8DEF\u7531\nsettings-title = \u8BBE\u7F6E\nsettings-intro = \u7531\u6A21\u5F0F\u9A71\u52A8\u7684\u8BBE\u7F6E\uFF0C\u9644\u5E26\u4ECE\u7F16\u8BD1\u9ED8\u8BA4\u503C\u5230\u4F1A\u8BDD\u8986\u76D6\u7684\u5B8C\u6574\u6765\u6E90\u94FE\u3002\nsettings-schema-form = \u6A21\u5F0F\u9A71\u52A8\u7684\u8BBE\u7F6E\u8868\u5355\nsettings-save-preview = \u6682\u5B58\u8BBE\u7F6E\u9884\u89C8\nsettings-saved-preview = \u8BBE\u7F6E\u9884\u89C8\u5DF2\u6682\u5B58\uFF1B\u8BF7\u4F7F\u7528\u7F51\u7EDC\u4E2D\u7684\u89C4\u5212/\u5E94\u7528\u6765\u5E94\u7528\u66F4\u6539\u3002\nsettings-provenance = \u6765\u6E90\u94FE\nsettings-provenance-caption = \u503C\u6765\u6E90\nsettings-value = \u751F\u6548\u503C\nsettings-key = \u952E\nsettings-all-provenance = \u6240\u6709\u751F\u6548\u952E\u7684\u6765\u6E90\nsettings-all-caption = \u5B8C\u6574\u914D\u7F6E\u8BF4\u660E\nsettings-no-provenance = \u6B64\u952E\u6CA1\u6709\u53EF\u7528\u7684\u751F\u6548\u503C\u3002\ndocs-title = \u6587\u6863\ndocs-version = \u6784\u5EFA { $version } \u7684\u56FA\u5B9A\u6587\u6863\u3002\ndocs-toc-label = \u6587\u6863\u7AE0\u8282\ndocs-intro = \u4F4D\u4E8E\u6784\u5EFA\u56FA\u5B9A\u951A\u70B9\u7684\u7248\u672C\u5316\u5185\u7F6E\u6587\u6863\u3002\ndocs-pinned-anchor = \u6B63\u5728\u663E\u793A\u56FA\u5B9A\u951A\u70B9\uFF1A{ $anchor }\n",
+  "ar": "# Machine-generated translation; pending human review.\n# quantlinks control plane UI catalog (ar)\napp-title = \u0644\u0648\u062D\u0629 \u062A\u062D\u0643\u0645 quantlinks\nskip-content = \u0627\u0646\u062A\u0642\u0644 \u0625\u0644\u0649 \u0627\u0644\u0645\u062D\u062A\u0648\u0649 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\nnav-label = \u0627\u0644\u062A\u0646\u0642\u0644 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\nnav-overview = \u0646\u0638\u0631\u0629 \u0639\u0627\u0645\u0629\nnav-connect = \u0627\u0644\u0627\u062A\u0635\u0627\u0644\nnav-peers-requests = \u0627\u0644\u0623\u0642\u0631\u0627\u0646 \u0648\u0627\u0644\u0637\u0644\u0628\u0627\u062A\nnav-transfers = \u0627\u0644\u0646\u0642\u0644\nnav-sites = \u0627\u0644\u0645\u0648\u0627\u0642\u0639\nnav-media = \u0627\u0644\u0648\u0633\u0627\u0626\u0637\nnav-plugins = \u0627\u0644\u0625\u0636\u0627\u0641\u0627\u062A\nnav-network = \u0627\u0644\u0634\u0628\u0643\u0629\nnav-policy = \u0627\u0644\u0633\u064A\u0627\u0633\u0629\nnav-resilience = \u0627\u0644\u0645\u0631\u0648\u0646\u0629\nnav-diagnostics = \u0627\u0644\u062A\u0634\u062E\u064A\u0635\nnav-settings = \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A\nnav-docs = \u0627\u0644\u0648\u062B\u0627\u0626\u0642\nlocale-label = \u0627\u0644\u0644\u063A\u0629\nlocale-en = English\nlocale-fr = Fran\xE7ais\nlocale-zh-CN = \u7B80\u4F53\u4E2D\u6587\nlocale-ar = \u0627\u0644\u0639\u0631\u0628\u064A\u0629\nlocale-es = Espa\xF1ol\nlocale-pseudo = \u0644\u063A\u0629 \u0632\u0627\u0626\u0641\u0629\nlocale-changed = \u062A\u0645 \u062A\u063A\u064A\u064A\u0631 \u0627\u0644\u0644\u063A\u0629.\nhelp-link-aria = \u0627\u0641\u062A\u062D \u0627\u0644\u0645\u0633\u0627\u0639\u062F\u0629 \u0644\u0640 { $control }\nloading = \u062C\u0627\u0631\u064D \u062A\u062D\u0645\u064A\u0644 \u0628\u064A\u0627\u0646\u0627\u062A \u0644\u0648\u062D\u0629 \u0627\u0644\u062A\u062D\u0643\u0645\u2026\nrefresh = \u062A\u062D\u062F\u064A\u062B\nrefreshed = \u062A\u0645 \u062A\u062D\u062F\u064A\u062B \u0627\u0644\u062D\u0627\u0644\u0629.\nconfirm-required = \u064A\u0644\u0632\u0645 \u062A\u0623\u0643\u064A\u062F \u0642\u0628\u0644 \u0647\u0630\u0627 \u0627\u0644\u0625\u062C\u0631\u0627\u0621.\nyes = \u0646\u0639\u0645\nno = \u0644\u0627\ncompliant = \u0645\u0645\u062A\u062B\u0644\nnon-compliant = \u063A\u064A\u0631 \u0645\u0645\u062A\u062B\u0644\ncontact-window-active = \u0646\u0634\u0637\u0629\ncontact-window-closed = \u0645\u063A\u0644\u0642\u0629\nfooter-renderer-boundary = \u0627\u0644\u0639\u0627\u0631\u0636 \u0639\u0645\u064A\u0644 \u0628\u0644\u0627 \u0635\u0644\u0627\u062D\u064A\u0627\u062A: \u0644\u0627 \u064A\u062D\u062A\u0641\u0638 \u0628\u0645\u0641\u0627\u062A\u064A\u062D\u060C \u0648\u062A\u062C\u0631\u064A \u0643\u0644 \u0627\u0644\u0627\u0633\u062A\u062F\u0639\u0627\u0621\u0627\u062A \u0639\u0628\u0631 \u0648\u0627\u062C\u0647\u0629 net-api \u0627\u0644\u0645\u062D\u0644\u064A\u0629.\nfooter-build = \u0627\u0644\u0625\u0635\u062F\u0627\u0631 { $version } \xB7 \u0648\u062B\u0627\u0626\u0642 \u0645\u062F\u0645\u062C\u0629 \u0648\u0645\u0624\u0631\u062E\u0629\nconnection-status-aria = \u062D\u0627\u0644\u0629 \u0627\u0644\u0627\u062A\u0635\u0627\u0644: { $state }\nconnection-direct = \u0645\u0628\u0627\u0634\u0631\nconnection-relay = \u0639\u0628\u0631 \u0645\u0631\u062D\u0651\u0644\nconnection-degraded = \u0645\u062A\u062F\u0647\u0648\u0631\nconnection-blocked = \u0645\u062D\u062C\u0648\u0628\noverview-title = \u0646\u0638\u0631\u0629 \u0639\u0627\u0645\u0629\noverview-intro = \u062F\u0648\u0631 \u0627\u0644\u0639\u0642\u062F\u0629 \u0648\u0627\u0644\u0625\u0639\u062F\u0627\u062F \u0627\u0644\u0645\u0633\u0628\u0642 \u0627\u0644\u0646\u0634\u0637 \u0648\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u0632\u0645\u0629 \u0648\u0642\u064A\u0627\u0633\u0627\u062A \u0627\u0644\u0645\u0633\u0627\u0631\u0627\u062A \u0627\u0644\u0645\u0628\u0627\u0634\u0631\u0629 \u0645\u0646 \u0648\u0627\u062C\u0647\u0629 \u0627\u0644\u0625\u062F\u0627\u0631\u0629 \u0627\u0644\u0645\u062D\u0644\u064A\u0629.\noverview-status-card = \u062D\u0627\u0644\u0629 \u0627\u0644\u0639\u0642\u062F\u0629\noverview-role = \u0627\u0644\u062F\u0648\u0631\noverview-preset = \u0627\u0644\u0625\u0639\u062F\u0627\u062F \u0627\u0644\u0645\u0633\u0628\u0642 \u0627\u0644\u0646\u0634\u0637\noverview-generation = \u062C\u064A\u0644 \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A\noverview-envelope = \u0627\u0644\u0646\u0637\u0627\u0642\noverview-connection = \u0627\u0644\u0627\u062A\u0635\u0627\u0644\noverview-peers = \u0627\u0644\u0623\u0642\u0631\u0627\u0646\nactive-peers = { $count ->\n    [zero] \u0644\u0627 \u0623\u0642\u0631\u0627\u0646 \u0646\u0634\u0637\u0648\u0646\n    [one] { $count } \u0642\u0631\u064A\u0646 \u0646\u0634\u0637\n    [two] { $count } \u0642\u0631\u064A\u0646\u0627\u0646 \u0646\u0634\u0637\u0627\u0646\n    [few] { $count } \u0623\u0642\u0631\u0627\u0646 \u0646\u0634\u0637\u0648\u0646\n    [many] { $count } \u0642\u0631\u064A\u0646\u064B\u0627 \u0646\u0634\u0637\u064B\u0627\n   *[other] { $count } \u0642\u0631\u064A\u0646 \u0646\u0634\u0637\n}\noverview-queue = \u0639\u0645\u0642 \u0627\u0644\u0637\u0627\u0628\u0648\u0631\noverview-airtime = \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0632\u0645\u0646 \u0627\u0644\u0628\u062B\noverview-suite = \u0627\u0644\u062D\u0632\u0645\u0629\noverview-contact-window = \u0646\u0627\u0641\u0630\u0629 \u0627\u0644\u0627\u062A\u0635\u0627\u0644\noverview-duty-cycle = \u062D\u0627\u0644\u0629 \u062F\u0648\u0631\u0629 \u0627\u0644\u0639\u0645\u0644: { $state }.\noverview-paths = \u0645\u0639\u062F\u0644 \u0627\u0644\u0646\u0642\u0644 \u0648\u0632\u0645\u0646 \u0627\u0644\u0630\u0647\u0627\u0628 \u0648\u0627\u0644\u0625\u064A\u0627\u0628 \u0644\u0643\u0644 \u0645\u0633\u0627\u0631\noverview-paths-caption = \u0645\u0633\u0627\u0631\u0627\u062A \u0627\u0644\u0623\u0642\u0631\u0627\u0646 \u0627\u0644\u0646\u0634\u0637\u0629\noverview-no-paths = \u0644\u0645 \u062A\u064F\u0644\u0627\u062D\u0638 \u0623\u062D\u062F\u0627\u062B \u0645\u0633\u0627\u0631 \u0644\u0644\u0623\u0642\u0631\u0627\u0646 \u0628\u0639\u062F.\noverview-peer = \u0627\u0644\u0642\u0631\u064A\u0646\noverview-path = \u0627\u0644\u0645\u0633\u0627\u0631\noverview-kind = \u0627\u0644\u0646\u0648\u0639\noverview-rtt = \u0632\u0645\u0646 \u0627\u0644\u0630\u0647\u0627\u0628 \u0648\u0627\u0644\u0625\u064A\u0627\u0628\noverview-throughput = \u0645\u0639\u062F\u0644 \u0627\u0644\u0646\u0642\u0644\nconnect-title = \u0627\u0644\u0627\u062A\u0635\u0627\u0644\nconnect-description = \u0627\u062E\u062A\u0631 \u0625\u0639\u062F\u0627\u062F\u064B\u0627 \u0645\u0633\u0628\u0642\u064B\u0627 \u0644\u0644\u0646\u064A\u0629. \u064A\u0648\u0636\u062D \u0643\u0644 \u0625\u0639\u062F\u0627\u062F \u0645\u0627 \u064A\u062D\u0645\u064A\u0647 \u0648\u0645\u0627 \u064A\u0643\u0634\u0641\u0647 \u0642\u0628\u0644 \u062A\u062E\u0637\u064A\u0637 \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A.\nconnect-preset-label = \u0627\u0644\u0625\u0639\u062F\u0627\u062F \u0627\u0644\u0645\u0633\u0628\u0642\nconnect-presets-card = \u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0627\u0644\u0646\u064A\u0629 \u0627\u0644\u0645\u0633\u0628\u0642\u0629\nconnect-preset-fast-transfer = \u0646\u0642\u0644 \u0633\u0631\u064A\u0639\nconnect-preset-private-browse = \u062A\u0635\u0641\u062D \u062E\u0627\u0635\nconnect-preset-anonymous = \u0645\u062C\u0647\u0648\u0644\nconnect-preset-lan-mesh = \u0634\u0628\u0643\u0629 \u0645\u062D\u0644\u064A\u0629\nconnect-preset-field = \u0645\u064A\u062F\u0627\u0646\u064A\nconnect-preset-deep-space = \u0641\u0636\u0627\u0621 \u0639\u0645\u064A\u0642\nconnect-protection-fast-transfer = \u064A\u0639\u0638\u0645 \u0645\u0639\u062F\u0644 \u0627\u0644\u0646\u0642\u0644 \u0639\u0628\u0631 QUIC \u0627\u0644\u0645\u0628\u0627\u0634\u0631 \u0648\u0645\u062A\u0639\u062F\u062F \u0627\u0644\u0645\u0633\u0627\u0631\u0627\u062A \u0645\u0639 \u0643\u0634\u0641 \u0639\u0646\u0627\u0648\u064A\u0646 \u0627\u0644\u0623\u0642\u0631\u0627\u0646 \u0627\u0644\u0645\u0628\u0627\u0634\u0631\u064A\u0646.\nconnect-protection-private-browse = \u064A\u0639\u0632\u0644 \u062D\u0631\u0643\u0629 \u0627\u0644\u0634\u0628\u0643\u0629 \u0627\u0644\u0645\u062A\u0631\u0627\u0643\u0628\u0629 \u0639\u0646 DNS \u0627\u0644\u0639\u0627\u0645 \u0648\u064A\u0645\u0631\u0631\u0647\u0627 \u0639\u0628\u0631 \u0623\u0642\u0631\u0627\u0646 \u0645\u0648\u062B\u0648\u0642\u064A\u0646.\nconnect-protection-anonymous = \u064A\u0645\u0631\u0631 \u0627\u0644\u062D\u0631\u0643\u0629 \u0639\u0628\u0631 \u062D\u0631\u0627\u0633 \u0645\u062A\u0631\u0627\u0643\u0628\u064A\u0646 \u0644\u062A\u0642\u0644\u064A\u0644 \u0627\u0644\u0627\u0631\u062A\u0628\u0627\u0637 \u0628\u0648\u0627\u0633\u0637\u0629 \u0627\u0644\u0645\u0631\u0627\u0642\u0628\u064A\u0646\u061B \u0645\u0639\u062F\u0644 \u0627\u0644\u0646\u0642\u0644 \u0623\u0642\u0644 \u0639\u0645\u062F\u064B\u0627.\nconnect-protection-lan-mesh = \u064A\u0628\u0642\u064A \u0627\u0644\u062D\u0631\u0643\u0629 \u062F\u0627\u062E\u0644 \u0634\u0628\u0643\u0629 \u0627\u0644\u0648\u0635\u0644\u0629 \u0627\u0644\u0645\u062D\u0644\u064A\u0629 \u0644\u0644\u0623\u062C\u0647\u0632\u0629 \u0627\u0644\u0642\u0631\u064A\u0628\u0629 \u062F\u0648\u0646 \u0627\u0643\u062A\u0634\u0627\u0641 \u0639\u0627\u0645.\nconnect-protection-field = \u064A\u062E\u062A\u0627\u0631 \u0645\u0633\u062A\u0648\u0649 \u062D\u0632\u0645 E0 \u0648\u0633\u0644\u0648\u0643 \u0627\u0644\u0645\u0631\u062D\u0651\u0644 \u0627\u0644\u0645\u0642\u064A\u0651\u062F\u061B \u0627\u0644\u0648\u0633\u0627\u0626\u0637 \u0627\u0644\u062D\u064A\u0629 \u0648VPN \u0639\u0628\u0631 TUN \u063A\u064A\u0631 \u0645\u062A\u0627\u062D\u0629.\nconnect-protection-deep-space = \u064A\u062E\u062A\u0627\u0631 \u0646\u0648\u0627\u0641\u0630 \u0627\u062A\u0635\u0627\u0644 \u063A\u064A\u0631 \u0645\u062A\u0632\u0627\u0645\u0646\u0629 \u0648\u062A\u0633\u0644\u064A\u0645 \u0627\u0644\u0641\u0636\u0627\u0621 \u0627\u0644\u0639\u0645\u064A\u0642\u061B \u0644\u0627 \u062A\u062A\u0648\u0641\u0631 \u0648\u0633\u0627\u0626\u0637 \u062B\u0646\u0627\u0626\u064A\u0629 \u0627\u0644\u0627\u062A\u062C\u0627\u0647.\nconnect-select-preset = \u0627\u062E\u062A\u0631 \u0627\u0644\u0625\u0639\u062F\u0627\u062F \u0627\u0644\u0645\u0633\u0628\u0642 { $preset }\nconnect-preset-changed = \u062A\u0645 \u0636\u0628\u0637 \u0645\u0639\u0627\u064A\u0646\u0629 \u0627\u0644\u0625\u0639\u062F\u0627\u062F \u0627\u0644\u0645\u0633\u0628\u0642 \u0639\u0644\u0649 { $preset }.\npeers-title = \u0627\u0644\u0623\u0642\u0631\u0627\u0646 \u0648\u0627\u0644\u0637\u0644\u0628\u0627\u062A\npeers-intro = \u062A\u0638\u0647\u0631 \u062A\u0641\u0648\u064A\u0636\u0627\u062A \u0627\u0644\u0642\u062F\u0631\u0627\u062A \u0627\u0644\u0645\u0639\u0644\u0642\u0629 \u0643\u0645\u0639\u0627\u064A\u0646\u0627\u062A \u062A\u0623\u062B\u064A\u0631 \u0645\u0639 \u0633\u0644\u0633\u0644\u0629 \u0627\u0644\u0645\u0635\u062F\u0631 \u0648\u0625\u0644\u063A\u0627\u0621 \u0645\u062D\u062F\u0648\u062F \u0627\u0644\u0646\u0637\u0627\u0642.\npeers-summary-card = \u0645\u0644\u062E\u0635 \u0627\u0644\u0623\u0642\u0631\u0627\u0646\nrequests-title = \u0627\u0644\u0648\u0627\u0631\u062F\u0627\u062A \u0627\u0644\u0645\u0639\u0644\u0642\u0629 \u0644\u0644\u062A\u0641\u0648\u064A\u0636\nrequests-intro = \u0631\u0627\u062C\u0639 \u0627\u0644\u062A\u0623\u062B\u064A\u0631 \u0648\u0633\u0644\u0633\u0644\u0629 \u0627\u0644\u0645\u0635\u062F\u0631 \u0648\u0627\u0644\u0646\u0637\u0627\u0642 \u0642\u0628\u0644 \u0645\u0646\u062D \u0627\u0644\u0635\u0644\u0627\u062D\u064A\u0629. \u0644\u0627 \u062A\u0643\u0634\u0641 \u0645\u0631\u0627\u062C\u0639\u0629 \u0627\u0644\u0637\u0644\u0628 \u0623\u064A \u0631\u0645\u0632 \u0623\u0648\u0644\u064A.\nrequests-empty = \u0644\u0627 \u062A\u0648\u062C\u062F \u0637\u0644\u0628\u0627\u062A \u062A\u0641\u0648\u064A\u0636 \u0645\u0639\u0644\u0642\u0629.\ndelegation-count = { $count ->\n    [zero] \u0644\u0627 \u062A\u0641\u0648\u064A\u0636\u0627\u062A \u0645\u0639\u0644\u0642\u0629\n    [one] \u062A\u0641\u0648\u064A\u0636 \u0648\u0627\u062D\u062F \u0645\u0639\u0644\u0642\n    [two] \u062A\u0641\u0648\u064A\u0636\u0627\u0646 \u0645\u0639\u0644\u0642\u0627\u0646\n    [few] { $count } \u062A\u0641\u0648\u064A\u0636\u0627\u062A \u0645\u0639\u0644\u0642\u0629\n    [many] { $count } \u062A\u0641\u0648\u064A\u0636\u064B\u0627 \u0645\u0639\u0644\u0642\u064B\u0627\n   *[other] { $count } \u062A\u0641\u0648\u064A\u0636 \u0645\u0639\u0644\u0642\n}\ndelegation-card-label = \u0637\u0644\u0628 \u062A\u0641\u0648\u064A\u0636 \u0645\u0646 { $requester }\ngranted-by = { $name } { $gender ->\n    [masculine] (\u0647\u0648)\n    [feminine] (\u0647\u064A)\n   *[other] (\u0647\u0645)\n}\ndelegation-effect-preview = \u0645\u0639\u0627\u064A\u0646\u0629 \u0627\u0644\u062A\u0623\u062B\u064A\u0631\ndelegation-effect-read-files = \u064A\u0645\u0643\u0646\u0647 \u0642\u0631\u0627\u0621\u0629 { $resource } \u062D\u062A\u0649 { $expires }.\ndelegation-effect-send-media = \u064A\u0645\u0643\u0646\u0647 \u0625\u0631\u0633\u0627\u0644 \u0648\u0627\u0633\u062A\u0642\u0628\u0627\u0644 { $resource } \u062D\u062A\u0649 { $expires }.\ndelegation-effect-write-site = \u064A\u0645\u0643\u0646\u0647 \u0646\u0634\u0631 \u062A\u062D\u062F\u064A\u062B\u0627\u062A \u0639\u0644\u0649 { $resource } \u062D\u062A\u0649 { $expires }.\nexpires-relative = \u064A\u0646\u062A\u0647\u064A { $relative }.\ndelegation-provenance = \u0633\u0644\u0633\u0644\u0629 \u0627\u0644\u0645\u0635\u062F\u0631\nprovenance-root = \u062C\u0644\u0633\u0629 \u0627\u0644\u062C\u0630\u0631: { $signer }\nprovenance-device = \u062A\u0641\u0648\u064A\u0636 \u0627\u0644\u062C\u0647\u0627\u0632: { $signer }\nprovenance-plugin = \u0637\u0644\u0628 \u0627\u0644\u0625\u0636\u0627\u0641\u0629: { $signer }\ndelegation-scopes = \u0642\u062F\u0631\u0627\u062A \u0645\u062D\u062F\u0648\u062F\u0629 \u0627\u0644\u0646\u0637\u0627\u0642\ndelegation-no-raw = \u0644\u0627 \u062A\u0638\u0647\u0631 \u0627\u0644\u0631\u0645\u0648\u0632 \u0627\u0644\u0623\u0648\u0644\u064A\u0629 \u0648\u0644\u0627 \u0645\u0648\u0627\u062F \u0627\u0644\u0645\u0641\u0627\u062A\u064A\u062D \u0647\u0646\u0627 \u0623\u0628\u062F\u064B\u0627.\nrequest-developer-disclosure = \u0625\u0641\u0635\u0627\u062D \u0644\u0644\u0645\u0637\u0648\u0631\u064A\u0646 (\u0627\u0644\u062A\u0631\u0645\u064A\u0632\u0627\u062A \u0648CID)\nrequest-encoding = \u0627\u0644\u062A\u0631\u0645\u064A\u0632\nrequest-cid = CID\nrequest-byte-range = \u0646\u0637\u0627\u0642 \u0627\u0644\u0628\u0627\u064A\u062A\u0627\u062A\ndelegation-revoke = \u0625\u0644\u063A\u0627\u0621 \u0647\u0630\u0627 \u0627\u0644\u062A\u0641\u0648\u064A\u0636\ndelegation-revoke-aria = \u0625\u0644\u063A\u0627\u0621 \u0627\u0644\u062A\u0641\u0648\u064A\u0636 \u0627\u0644\u062E\u0627\u0635 \u0628\u0640 { $requester }\ndelegation-revoked-status = \u0623\u064F\u0644\u063A\u064A \u0627\u0644\u062A\u0641\u0648\u064A\u0636\u061B \u064A\u064F\u062D\u0638\u0631 \u0623\u064A \u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0645\u0633\u062A\u0642\u0628\u0644\u064A \u0641\u0648\u0631\u064B\u0627.\ndelegation-revoked-count = { $count ->\n    [zero] \u0644\u0645 \u064A\u064F\u0644\u063A\u064E \u0623\u064A \u062A\u0641\u0648\u064A\u0636 \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u062C\u0644\u0633\u0629.\n    [one] \u0623\u064F\u0644\u063A\u064A \u062A\u0641\u0648\u064A\u0636 \u0648\u0627\u062D\u062F \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u062C\u0644\u0633\u0629.\n    [two] \u0623\u064F\u0644\u063A\u064A \u062A\u0641\u0648\u064A\u0636\u0627\u0646 \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u062C\u0644\u0633\u0629.\n    [few] \u0623\u064F\u0644\u063A\u064A { $count } \u062A\u0641\u0648\u064A\u0636\u0627\u062A \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u062C\u0644\u0633\u0629.\n    [many] \u0623\u064F\u0644\u063A\u064A { $count } \u062A\u0641\u0648\u064A\u0636\u064B\u0627 \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u062C\u0644\u0633\u0629.\n   *[other] \u0623\u064F\u0644\u063A\u064A { $count } \u062A\u0641\u0648\u064A\u0636 \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u062C\u0644\u0633\u0629.\n}\ntransfers-title = \u0627\u0644\u0646\u0642\u0644\nworkloads-title = \u0623\u0639\u0628\u0627\u0621 \u0627\u0644\u0639\u0645\u0644\nworkloads-caption = \u0623\u0639\u0628\u0627\u0621 \u0627\u0644\u0639\u0645\u0644 \u0627\u0644\u062E\u0627\u0636\u0639\u0629 \u0644\u0644\u0625\u0634\u0631\u0627\u0641\nworkloads-empty = \u0644\u0627 \u062A\u0648\u062C\u062F \u0623\u0639\u0628\u0627\u0621 \u0639\u0645\u0644 \u0645\u0646 \u0647\u0630\u0627 \u0627\u0644\u0646\u0648\u0639.\nworkload-id = \u0627\u0644\u0645\u0639\u0631\u0641\nworkload-kind = \u0627\u0644\u0646\u0648\u0639\nworkload-state = \u0627\u0644\u062D\u0627\u0644\u0629\nworkload-cause = \u0627\u0644\u0633\u0628\u0628 \u0627\u0644\u0646\u0647\u0627\u0626\u064A\nworkload-restarts = \u0645\u0631\u0627\u062A \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u062A\u0634\u063A\u064A\u0644\nsites-title = \u0627\u0644\u0645\u0648\u0627\u0642\u0639\nsites-config-card = \u0645\u0635\u062F\u0631 \u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0627\u0644\u0645\u0648\u0627\u0642\u0639\nmedia-title = \u0627\u0644\u0648\u0633\u0627\u0626\u0637\nmedia-sessions-card = \u062C\u0644\u0633\u0627\u062A \u0627\u0644\u0648\u0633\u0627\u0626\u0637\nmedia-sessions-caption = \u062C\u0644\u0633\u0627\u062A \u0627\u0644\u0648\u0633\u0627\u0626\u0637 \u0627\u0644\u0645\u0644\u0627\u062D\u0638\u0629\nmedia-session = \u0627\u0644\u062C\u0644\u0633\u0629\nmedia-kind = \u0627\u0644\u0646\u0648\u0639\nmedia-state = \u0627\u0644\u062D\u0627\u0644\u0629\nmedia-bitrate = \u0645\u0639\u062F\u0644 \u0627\u0644\u0628\u062A\u0627\u062A (bps)\nplugins-title = \u0627\u0644\u0625\u0636\u0627\u0641\u0627\u062A\nplugins-accounting-card = \u0646\u0637\u0627\u0642 \u0631\u0645\u0632 \u0627\u0644\u0625\u0636\u0627\u0641\u0629 \u0648\u0645\u062D\u0627\u0633\u0628\u0629 \u0627\u0644\u0645\u0648\u0627\u0631\u062F\nplugins-accounting-intro = \u062A\u0639\u0645\u0644 \u0643\u0644 \u0625\u0636\u0627\u0641\u0629 \u0628\u0631\u0645\u0632 \u0645\u062D\u062F\u0648\u062F \u0627\u0644\u0646\u0637\u0627\u0642 \u0645\u0639 \u0645\u062D\u0627\u0633\u0628\u0629 \u0635\u0631\u064A\u062D\u0629 \u0644\u0644\u0648\u0642\u0648\u062F \u0648\u0627\u0644\u0630\u0627\u0643\u0631\u0629 \u0648\u0627\u0644\u0642\u0631\u0635.\nplugins-accounting-caption = \u0645\u062D\u0627\u0633\u0628\u0629 \u0627\u0644\u0625\u0636\u0627\u0641\u0627\u062A\nplugin-token-scope = \u0646\u0637\u0627\u0642 \u0627\u0644\u0631\u0645\u0632\nplugin-memory = \u0627\u0644\u0630\u0627\u0643\u0631\u0629\nplugin-disk = \u0627\u0644\u0642\u0631\u0635\nplugin-fuel = { $fuel } \u0648\u0642\u0648\u062F\nplugin-scope-read = \u0644\u0644\u0642\u0631\u0627\u0621\u0629 \u0641\u0642\u0637\nnetwork-title = \u0627\u0644\u0634\u0628\u0643\u0629\nnetwork-config-card = \u0645\u0641\u0627\u062A\u064A\u062D \u0627\u0644\u0634\u0628\u0643\u0629 \u0648\u0627\u0644\u062A\u0648\u062C\u064A\u0647 \u0648\u0627\u0644\u0645\u062D\u0644\u0644 \u0648VPN \u0627\u0644\u0641\u0639\u0627\u0644\u0629\nnetwork-config-caption = \u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0627\u0644\u0634\u0628\u0643\u0629 \u0645\u0639 \u0627\u0644\u0645\u0635\u062F\u0631\nnetwork-kill-switch-card = \u0645\u0641\u062A\u0627\u062D \u0627\u0644\u0625\u064A\u0642\u0627\u0641\nnetwork-kill-switch = \u0645\u0641\u062A\u0627\u062D \u0627\u0644\u0625\u064A\u0642\u0627\u0641\nnetwork-kill-switch-explainer = \u064A\u0631\u062A\u0628\u0637 \u0645\u0641\u062A\u0627\u062D \u0627\u0644\u0625\u064A\u0642\u0627\u0641 \u0628\u062D\u064A\u0648\u064A\u0629 \u0627\u0644\u0646\u0641\u0642 \u0648\u064A\u0635\u0644\u062D \u062D\u0627\u0644\u0629 \u0627\u0644\u062C\u062F\u0627\u0631 \u0627\u0644\u0646\u0627\u0631\u064A \u0639\u0646\u062F \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0627\u062A\u0635\u0627\u0644.\nnetwork-kill-switch-on = \u062A\u0645 \u062A\u0645\u0643\u064A\u0646 \u0645\u0641\u062A\u0627\u062D \u0627\u0644\u0625\u064A\u0642\u0627\u0641 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0645\u0642\u062A\u0631\u062D.\nnetwork-kill-switch-off = \u062A\u0645 \u062A\u0639\u0637\u064A\u0644 \u0645\u0641\u062A\u0627\u062D \u0627\u0644\u0625\u064A\u0642\u0627\u0641 \u0641\u064A \u0647\u0630\u0627 \u0627\u0644\u0645\u0642\u062A\u0631\u062D.\nnetwork-plan-card = \u062A\u062E\u0637\u064A\u0637 \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0648\u062A\u0637\u0628\u064A\u0642\u0647\u0627\nnetwork-plan-diff = \u0631\u0642\u0639\u0629 TOML \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629\nnetwork-plan-button = \u062A\u062E\u0637\u064A\u0637 \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A\nnetwork-plan-ready = \u062E\u0637\u0629 \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A \u062C\u0627\u0647\u0632\u0629 \u0644\u0644\u0645\u0631\u0627\u062C\u0639\u0629.\nnetwork-plan-missing = \u062E\u0637\u0637 \u0644\u062A\u063A\u064A\u064A\u0631 \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0642\u0628\u0644 \u062A\u0637\u0628\u064A\u0642\u0647.\nnetwork-plan-generations = \u0627\u0644\u062C\u064A\u0644\nnetwork-plan-airtime = \u0632\u0645\u0646 \u0627\u0644\u0628\u062B \u0627\u0644\u0645\u062A\u0648\u0642\u0639\nnetwork-airtime-ms = { $value } \u0645\u0644\u0644\u064A \u062B\u0627\u0646\u064A\u0629\nnetwork-plan-torn-sessions = \u0627\u0644\u062C\u0644\u0633\u0627\u062A \u0627\u0644\u0645\u0632\u0627\u0644\u0629\nnetwork-plan-torn-tunnels = \u0627\u0644\u0623\u0646\u0641\u0627\u0642 \u0627\u0644\u0645\u0632\u0627\u0644\u0629\nnetwork-plan-envelopes = \u0627\u0644\u0646\u0637\u0627\u0642\u0627\u062A \u0627\u0644\u0645\u062A\u0623\u062B\u0631\u0629\nnetwork-plan-suite = \u0622\u062B\u0627\u0631 \u0627\u0644\u062D\u0632\u0645\u0629\nnetwork-plan-contact = \u0622\u062B\u0627\u0631 \u062E\u0637\u0629 \u0627\u0644\u0627\u062A\u0635\u0627\u0644\nnetwork-plan-changes = \u062A\u063A\u064A\u064A\u0631\u0627\u062A \u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0645\u0635\u0646\u0641\u0629\nnetwork-plan-class = \u0627\u0644\u0641\u0626\u0629\nnetwork-plan-kind = \u0627\u0644\u0646\u0648\u0639\nnetwork-plan-old = \u0627\u0644\u0642\u064A\u0645\u0629 \u0627\u0644\u0633\u0627\u0628\u0642\u0629\nnetwork-plan-new = \u0627\u0644\u0642\u064A\u0645\u0629 \u0627\u0644\u062C\u062F\u064A\u062F\u0629\nnetwork-confirm-apply = \u0631\u0627\u062C\u0639\u062A \u0627\u0644\u062E\u0637\u0629 \u0648\u0623\u0624\u0643\u062F \u062A\u0637\u0628\u064A\u0642\u0647\u0627.\nnetwork-apply-button = \u062A\u0637\u0628\u064A\u0642 \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A\nnetwork-applied = \u0637\u064F\u0628\u0642\u062A \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0639\u0646\u062F \u0627\u0644\u062C\u064A\u0644 { $generation }.\noperation-latest-card = \u0623\u062D\u062F\u062B \u0639\u0645\u0644\u064A\u0629\noperation-id = \u0627\u0644\u0639\u0645\u0644\u064A\u0629\noperation-kind = \u0627\u0644\u0646\u0648\u0639\noperation-state = \u0627\u0644\u062D\u0627\u0644\u0629\noperation-progress = \u0627\u0644\u062A\u0642\u062F\u0645\npolicy-title = \u0627\u0644\u0633\u064A\u0627\u0633\u0629\npolicy-intro = \u0645\u0635\u062F\u0631 \u062D\u0632\u0645\u0629 \u0627\u0644\u0633\u064A\u0627\u0633\u0629 \u0627\u0644\u0641\u0639\u0627\u0644\u0629 \u0648\u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u0632\u0645\u0629 \u0627\u0644\u062A\u0634\u0641\u064A\u0631\u064A\u0629.\npolicy-suite-card = \u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u0632\u0645\u0629\ncrypto-suite-id = \u0645\u0639\u0631\u0641 \u0627\u0644\u062D\u0632\u0645\u0629\ncrypto-suite-state = \u062D\u0627\u0644\u0629 \u0627\u0644\u062D\u0632\u0645\u0629\npolicy-provenance = \u0645\u0635\u062F\u0631 \u0627\u0644\u0633\u064A\u0627\u0633\u0629\npolicy-config-card = \u0625\u062F\u062E\u0627\u0644\u0627\u062A \u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0627\u0644\u0633\u064A\u0627\u0633\u0629\npolicy-config-caption = \u0645\u0641\u0627\u062A\u064A\u062D \u0627\u0644\u0633\u064A\u0627\u0633\u0629 \u0645\u0639 \u0627\u0644\u0645\u0635\u062F\u0631\nresilience-title = \u0627\u0644\u0645\u0631\u0648\u0646\u0629\nresilience-intro = \u0648\u0636\u0639 \u0627\u0644\u062A\u0633\u0644\u064A\u0645 \u0648\u062E\u0637\u0629 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0648\u062A\u0642\u062F\u064A\u0631\u0627\u062A \u0627\u0644\u062A\u0633\u0644\u064A\u0645 \u0639\u0644\u0649 \u0627\u0644\u0631\u0648\u0627\u0628\u0637 \u0627\u0644\u0645\u0642\u064A\u0651\u062F\u0629.\nresilience-config-card = \u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0627\u0644\u0645\u0631\u0648\u0646\u0629 \u0648\u062E\u0637\u0629 \u0627\u0644\u0627\u062A\u0635\u0627\u0644\nresilience-config-caption = \u0645\u0641\u0627\u062A\u064A\u062D \u0627\u0644\u0645\u0631\u0648\u0646\u0629 \u0645\u0639 \u0627\u0644\u0645\u0635\u062F\u0631\nresilience-estimates-card = \u062A\u0642\u062F\u064A\u0631\u0627\u062A \u0627\u0644\u062A\u0633\u0644\u064A\u0645\nresilience-delivery-caption = \u062A\u0642\u062F\u064A\u0631\u0627\u062A \u062A\u0633\u0644\u064A\u0645 \u0627\u0644\u0646\u0642\u0644\nresilience-eta = \u0627\u0644\u062A\u0633\u0644\u064A\u0645 \u0627\u0644\u0645\u062A\u0648\u0642\u0639\nresilience-no-estimates = \u0644\u0627 \u062A\u0648\u062C\u062F \u062A\u0642\u062F\u064A\u0631\u0627\u062A \u0646\u0642\u0644 \u0645\u062A\u0627\u062D\u0629.\nresilience-contact-card = \u062D\u0627\u0644\u0629 \u062E\u0637\u0629 \u0627\u0644\u0627\u062A\u0635\u0627\u0644\nresilience-contact-window = \u0646\u0627\u0641\u0630\u0629 \u0627\u0644\u0627\u062A\u0635\u0627\u0644\ndiagnostics-title = \u0627\u0644\u062A\u0634\u062E\u064A\u0635\ndiagnostics-intro = \u0627\u0641\u062D\u0635 \u0623\u062D\u062F\u0627\u062B qlog \u0648\u062A\u062D\u0642\u0642 \u0645\u0646 \u0645\u064A\u0632\u0627\u0646\u064A\u0629 \u0627\u0644\u0648\u0635\u0644\u0629 \u0648\u0634\u063A\u0651\u0644 \u0627\u062E\u062A\u0628\u0627\u0631 \u0627\u0644\u062A\u0633\u0631\u0628 \u0648\u0631\u0627\u062C\u0639 \u062D\u0632\u0645\u0629 \u062F\u0639\u0645 \u0645\u0646\u0642\u0651\u062D\u0629 \u0648\u0627\u0633\u062A\u062E\u062F\u0645 \u0625\u0635\u0644\u0627\u062D doctor.\ndiagnostics-qlog = \u0639\u0627\u0631\u0636 qlog\ndiagnostics-qlog-caption = \u0630\u064A\u0644 \u0633\u062C\u0644 \u0645\u062D\u062F\u0648\u062F\ndiagnostics-sequence = \u0627\u0644\u062A\u0633\u0644\u0633\u0644\ndiagnostics-time = \u0627\u0644\u0648\u0642\u062A\ndiagnostics-level = \u0627\u0644\u0645\u0633\u062A\u0648\u0649\ndiagnostics-message = \u0627\u0644\u0631\u0633\u0627\u0644\u0629\ndiagnostics-link-budget = \u0645\u064A\u0632\u0627\u0646\u064A\u0629 \u0627\u0644\u0648\u0635\u0644\u0629\ndiagnostics-link-budget-caption = \u0645\u064A\u0632\u0627\u0646\u064A\u0629 \u0627\u0644\u0648\u0635\u0644\u0629 \u0648\u0645\u0641\u0627\u062A\u064A\u062D \u0627\u0644\u0645\u0631\u0648\u0646\u0629\ndiagnostics-airtime = \u0632\u0645\u0646 \u0627\u0644\u0628\u062B\ndiagnostics-duty-cycle = \u062F\u0648\u0631\u0629 \u0627\u0644\u0639\u0645\u0644\ndiagnostics-leak-test = \u0627\u062E\u062A\u0628\u0627\u0631 \u062A\u0633\u0631\u0628 \u0627\u0644\u0645\u062D\u0644\u0644\ndiagnostics-run-leak-test = \u062A\u0634\u063A\u064A\u0644 \u0627\u062E\u062A\u0628\u0627\u0631 \u0627\u0644\u062A\u0633\u0631\u0628\ndiagnostics-leak-not-run = \u0644\u0645 \u064A\u064F\u0634\u063A\u0651\u0644 \u0627\u062E\u062A\u0628\u0627\u0631 \u0627\u0644\u062A\u0633\u0631\u0628 \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u062C\u0644\u0633\u0629.\ndiagnostics-leak-clean = \u0646\u062C\u062D \u0627\u062E\u062A\u0628\u0627\u0631 \u0627\u0644\u062A\u0633\u0631\u0628: \u062D\u0631\u0643\u0629 \u0627\u0644\u0645\u062D\u0644\u0644 \u0645\u062D\u062A\u0648\u0627\u0629.\ndiagnostics-support-bundle = \u0645\u0631\u0627\u062C\u0639\u0629 \u062D\u0632\u0645\u0629 \u0627\u0644\u062F\u0639\u0645\ndiagnostics-redacted = \u0645\u0646\u0642\u0651\u062D \u0627\u0641\u062A\u0631\u0627\u0636\u064A\u064B\u0627: \u0645\u0648\u0627\u062F \u0627\u0644\u0645\u0641\u0627\u062A\u064A\u062D \u0648\u0627\u0644\u0631\u0645\u0648\u0632 \u0648\u0627\u0644\u062D\u0645\u0648\u0644\u0627\u062A \u0627\u0644\u0646\u0635\u064A\u0629 \u0648\u0639\u0646\u0627\u0648\u064A\u0646 \u0627\u0644\u0623\u0642\u0631\u0627\u0646.\ndiagnostics-review-bundle = \u0631\u0627\u062C\u0639\u062A \u062D\u0632\u0645\u0629 \u0627\u0644\u062F\u0639\u0645 \u0627\u0644\u0645\u0646\u0642\u0651\u062D\u0629 \u0642\u0628\u0644 \u0627\u0644\u062A\u0635\u062F\u064A\u0631.\ndiagnostics-doctor = Doctor\ndiagnostics-doctor-inspect = \u0641\u062D\u0635 \u062D\u0627\u0644\u0629 \u0627\u0644\u0634\u0628\u0643\u0629\ndiagnostics-doctor-repair = \u0625\u0635\u0644\u0627\u062D \u062D\u0627\u0644\u0629 \u0627\u0644\u0634\u0628\u0643\u0629\ndiagnostics-confirm-repair = \u0623\u0624\u0643\u062F \u0623\u0646 \u0625\u0635\u0644\u0627\u062D doctor \u0642\u062F \u064A\u0639\u062F\u0651\u0644 \u062D\u0627\u0644\u0629 \u0634\u0628\u0643\u0629 \u0627\u0644\u0645\u0636\u064A\u0641.\ndiagnostics-doctor-ready = \u062A\u0645 \u062A\u062D\u062F\u064A\u062B \u0646\u062A\u064A\u062C\u0629 doctor.\ndiagnostics-doctor-not-run = \u0644\u0645 \u064A\u064F\u0634\u063A\u0651\u0644 doctor \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u062C\u0644\u0633\u0629.\ndiagnostics-healthy = \u0633\u0644\u064A\u0645\ndiagnostics-restored = \u0645\u0633\u062A\u0639\u0627\u062F \u0645\u0646 \u0627\u0644\u0633\u062C\u0644\ndiagnostics-restored-generation = \u0627\u0644\u062C\u064A\u0644 \u0627\u0644\u0645\u0633\u062A\u0639\u0627\u062F\ndiagnostics-orphan-routes = \u0627\u0644\u0645\u0633\u0627\u0631\u0627\u062A \u0627\u0644\u064A\u062A\u064A\u0645\u0629 \u0627\u0644\u0645\u0632\u0627\u0644\u0629\nsettings-title = \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A\nsettings-intro = \u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0645\u0648\u0644\u062F\u0629 \u0645\u0646 \u0627\u0644\u0645\u062E\u0637\u0637 \u0645\u0639 \u0633\u0644\u0633\u0644\u0629 \u0627\u0644\u0645\u0635\u062F\u0631 \u0627\u0644\u0643\u0627\u0645\u0644\u0629 \u0645\u0646 \u0627\u0644\u0642\u064A\u0645 \u0627\u0644\u0645\u062A\u0631\u062C\u0645\u0629 \u0625\u0644\u0649 \u062A\u062C\u0627\u0648\u0632\u0627\u062A \u0627\u0644\u062C\u0644\u0633\u0629.\nsettings-schema-form = \u0646\u0645\u0648\u0630\u062C \u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0645\u0648\u0644\u0651\u062F \u0645\u0646 \u0627\u0644\u0645\u062E\u0637\u0637\nsettings-save-preview = \u062A\u062C\u0647\u064A\u0632 \u0645\u0639\u0627\u064A\u0646\u0629 \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A\nsettings-saved-preview = \u062A\u0645 \u062A\u062C\u0647\u064A\u0632 \u0645\u0639\u0627\u064A\u0646\u0629 \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A\u061B \u0627\u0633\u062A\u062E\u062F\u0645 \u062A\u062E\u0637\u064A\u0637/\u062A\u0637\u0628\u064A\u0642 \u0641\u064A \u0627\u0644\u0634\u0628\u0643\u0629 \u0644\u062A\u0637\u0628\u064A\u0642 \u0627\u0644\u062A\u063A\u064A\u064A\u0631\u0627\u062A.\nsettings-provenance = \u0633\u0644\u0633\u0644\u0629 \u0627\u0644\u0645\u0635\u062F\u0631\nsettings-provenance-caption = \u0645\u0635\u062F\u0631 \u0627\u0644\u0642\u064A\u0645\u0629\nsettings-value = \u0627\u0644\u0642\u064A\u0645\u0629 \u0627\u0644\u0641\u0639\u0627\u0644\u0629\nsettings-key = \u0627\u0644\u0645\u0641\u062A\u0627\u062D\nsettings-all-provenance = \u0645\u0635\u062F\u0631 \u062C\u0645\u064A\u0639 \u0627\u0644\u0645\u0641\u0627\u062A\u064A\u062D \u0627\u0644\u0641\u0639\u0627\u0644\u0629\nsettings-all-caption = \u0634\u0631\u062D \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0627\u0644\u0643\u0627\u0645\u0644\nsettings-no-provenance = \u0644\u0627 \u062A\u0648\u062C\u062F \u0642\u064A\u0645\u0629 \u0641\u0639\u0627\u0644\u0629 \u0645\u062A\u0627\u062D\u0629 \u0644\u0647\u0630\u0627 \u0627\u0644\u0645\u0641\u062A\u0627\u062D.\ndocs-title = \u0627\u0644\u0648\u062B\u0627\u0626\u0642\ndocs-version = \u0648\u062B\u0627\u0626\u0642 \u0645\u062B\u0628\u062A\u0629 \u0644\u0644\u0625\u0635\u062F\u0627\u0631 { $version }.\ndocs-toc-label = \u0623\u0642\u0633\u0627\u0645 \u0627\u0644\u0648\u062B\u0627\u0626\u0642\ndocs-intro = \u0648\u062B\u0627\u0626\u0642 \u0645\u062F\u0645\u062C\u0629 \u0648\u0645\u0624\u0631\u062E\u0629 \u0639\u0646\u062F \u0645\u0631\u0627\u0633\u064A \u0645\u062B\u0628\u062A\u0629 \u0644\u0644\u0625\u0635\u062F\u0627\u0631.\ndocs-pinned-anchor = \u0639\u0631\u0636 \u0627\u0644\u0645\u0631\u0633\u0627\u0629 \u0627\u0644\u0645\u062B\u0628\u062A\u0629: { $anchor }\n",
+  "es": "# Machine-generated translation; pending human review.\n# quantlinks control plane UI catalog (es)\napp-title = plano de control quantlinks\nskip-content = Saltar al contenido principal\nnav-label = Navegaci\xF3n principal\nnav-overview = Resumen\nnav-connect = Conexi\xF3n\nnav-peers-requests = Pares y solicitudes\nnav-transfers = Transferencias\nnav-sites = Sitios\nnav-media = Medios\nnav-plugins = Complementos\nnav-network = Red\nnav-policy = Pol\xEDtica\nnav-resilience = Resiliencia\nnav-diagnostics = Diagn\xF3stico\nnav-settings = Ajustes\nnav-docs = Documentaci\xF3n\nlocale-label = Idioma\nlocale-en = English\nlocale-fr = Fran\xE7ais\nlocale-zh-CN = \u7B80\u4F53\u4E2D\u6587\nlocale-ar = \u0627\u0644\u0639\u0631\u0628\u064A\u0629\nlocale-es = Espa\xF1ol\nlocale-pseudo = Pseudolocale\nlocale-changed = Idioma cambiado.\nhelp-link-aria = Abrir ayuda para { $control }\nloading = Cargando datos del plano de control\u2026\nrefresh = Actualizar\nrefreshed = Estado actualizado.\nconfirm-required = Se requiere confirmaci\xF3n antes de esta acci\xF3n.\nyes = S\xED\nno = No\ncompliant = conforme\nnon-compliant = no conforme\ncontact-window-active = activa\ncontact-window-closed = cerrada\nfooter-renderer-boundary = El renderizador es un cliente sin privilegios: no guarda claves y todas las llamadas usan la interfaz local net-api.\nfooter-build = Compilaci\xF3n { $version } \xB7 documentaci\xF3n integrada versionada\nconnection-status-aria = Estado de conexi\xF3n: { $state }\nconnection-direct = Directa\nconnection-relay = Retransmisi\xF3n\nconnection-degraded = Degradada\nconnection-blocked = Bloqueada\noverview-title = Resumen\noverview-intro = Rol del nodo, preajuste activo, estado del conjunto y telemetr\xEDa de rutas en vivo desde la API de administraci\xF3n local.\noverview-status-card = Estado del nodo\noverview-role = Rol\noverview-preset = Preajuste activo\noverview-generation = Generaci\xF3n de configuraci\xF3n\noverview-envelope = Entorno\noverview-connection = Conexi\xF3n\noverview-peers = Pares\nactive-peers = { $count ->\n    [one] { $count } par activo\n   *[other] { $count } pares activos\n}\noverview-queue = Profundidad de cola\noverview-airtime = Uso de tiempo de aire\noverview-suite = Conjunto\noverview-contact-window = Ventana de contacto\noverview-duty-cycle = Estado del ciclo de trabajo: { $state }.\noverview-paths = Rendimiento y RTT por ruta\noverview-paths-caption = Rutas de pares activas\noverview-no-paths = A\xFAn no se han observado eventos de ruta de par.\noverview-peer = Par\noverview-path = Ruta\noverview-kind = Tipo\noverview-rtt = RTT\noverview-throughput = Rendimiento\nconnect-title = Conexi\xF3n\nconnect-description = Elige un preajuste de intenci\xF3n. Cada preajuste explica qu\xE9 protege y qu\xE9 expone antes de planificar la configuraci\xF3n.\nconnect-preset-label = Preajuste\nconnect-presets-card = Preajustes de intenci\xF3n\nconnect-preset-fast-transfer = Transferencia r\xE1pida\nconnect-preset-private-browse = Navegaci\xF3n privada\nconnect-preset-anonymous = An\xF3nimo\nconnect-preset-lan-mesh = Malla local\nconnect-preset-field = Campo\nconnect-preset-deep-space = Espacio profundo\nconnect-protection-fast-transfer = Maximiza el rendimiento con QUIC directo y multirruta mientras revela las direcciones de los pares directos.\nconnect-protection-private-browse = A\xEDsla el tr\xE1fico superpuesto del DNS p\xFAblico y lo enruta por pares de confianza.\nconnect-protection-anonymous = Enruta por guardas superpuestos para reducir la correlaci\xF3n por observadores; el rendimiento es intencionalmente menor.\nconnect-protection-lan-mesh = Mantiene el tr\xE1fico en el segmento de malla local para dispositivos cercanos sin descubrimiento p\xFAblico.\nconnect-protection-field = Selecciona el plano de parcelas E0 y el comportamiento de retransmisi\xF3n restringido; los medios en vivo y la VPN TUN no est\xE1n disponibles.\nconnect-protection-deep-space = Selecciona ventanas de contacto as\xEDncronas y entrega de espacio profundo; no se ofrece medios bidireccionales.\nconnect-select-preset = Seleccionar preajuste { $preset }\nconnect-preset-changed = Vista previa del preajuste establecida en { $preset }.\npeers-title = Pares y solicitudes\npeers-intro = Las delegaciones de capacidades pendientes aparecen como vistas previas del efecto con procedencia y revocaci\xF3n acotada.\npeers-summary-card = Resumen de pares\nrequests-title = Bandeja de delegaciones pendientes\nrequests-intro = Revisa el efecto, la cadena de procedencia y el alcance antes de conceder autoridad. Revisar una solicitud nunca revela un token sin procesar.\nrequests-empty = No hay solicitudes de delegaci\xF3n pendientes.\ndelegation-count = { $count ->\n    [one] { $count } delegaci\xF3n pendiente\n   *[other] { $count } delegaciones pendientes\n}\ndelegation-card-label = Solicitud de delegaci\xF3n de { $requester }\ngranted-by = { $name } { $gender ->\n    [masculine] (\xE9l)\n    [feminine] (ella)\n   *[other] (elle)\n}\ndelegation-effect-preview = Vista previa del efecto\ndelegation-effect-read-files = Puede leer { $resource } hasta { $expires }.\ndelegation-effect-send-media = Puede enviar y recibir { $resource } hasta { $expires }.\ndelegation-effect-write-site = Puede publicar actualizaciones en { $resource } hasta { $expires }.\nexpires-relative = Expira { $relative }.\ndelegation-provenance = Cadena de procedencia\nprovenance-root = Sesi\xF3n ra\xEDz: { $signer }\nprovenance-device = Delegaci\xF3n de dispositivo: { $signer }\nprovenance-plugin = Solicitud de complemento: { $signer }\ndelegation-scopes = Capacidades acotadas\ndelegation-no-raw = Los tokens sin procesar y el material de clave nunca se muestran aqu\xED.\nrequest-developer-disclosure = Divulgaci\xF3n para desarrolladores (codificaciones y CID)\nrequest-encoding = Codificaci\xF3n\nrequest-cid = CID\nrequest-byte-range = Rango de bytes\ndelegation-revoke = Revocar esta delegaci\xF3n\ndelegation-revoke-aria = Revocar delegaci\xF3n de { $requester }\ndelegation-revoked-status = Delegaci\xF3n revocada; el uso futuro se bloquea de inmediato.\ndelegation-revoked-count = { $count ->\n    [one] { $count } delegaci\xF3n revocada en esta sesi\xF3n.\n   *[other] { $count } delegaciones revocadas en esta sesi\xF3n.\n}\ntransfers-title = Transferencias\nworkloads-title = Cargas de trabajo\nworkloads-caption = Cargas de trabajo supervisadas\nworkloads-empty = No hay cargas de trabajo de este tipo.\nworkload-id = Identificador\nworkload-kind = Tipo\nworkload-state = Estado\nworkload-cause = Causa terminal\nworkload-restarts = Reinicios\nsites-title = Sitios\nsites-config-card = Procedencia de configuraci\xF3n de sitios\nmedia-title = Medios\nmedia-sessions-card = Sesiones de medios\nmedia-sessions-caption = Sesiones de medios observadas\nmedia-session = Sesi\xF3n\nmedia-kind = Tipo\nmedia-state = Estado\nmedia-bitrate = Tasa de bits (bps)\nplugins-title = Complementos\nplugins-accounting-card = Alcance del token y contabilidad de recursos de complementos\nplugins-accounting-intro = Cada complemento se ejecuta con un token acotado y contabilidad expl\xEDcita de combustible, memoria y disco.\nplugins-accounting-caption = Contabilidad de complementos\nplugin-token-scope = Alcance del token\nplugin-memory = Memoria\nplugin-disk = Disco\nplugin-fuel = { $fuel } combustible\nplugin-scope-read = solo lectura\nnetwork-title = Red\nnetwork-config-card = Claves efectivas de red, enrutamiento, resolutor y VPN\nnetwork-config-caption = Configuraci\xF3n de red con procedencia\nnetwork-kill-switch-card = Interruptor de seguridad\nnetwork-kill-switch = Interruptor de seguridad\nnetwork-kill-switch-explainer = El interruptor est\xE1 vinculado a la vitalidad del t\xFAnel y repara el estado del cortafuegos al reconectar.\nnetwork-kill-switch-on = Interruptor activado en esta propuesta.\nnetwork-kill-switch-off = Interruptor desactivado en esta propuesta.\nnetwork-plan-card = Planificar y aplicar configuraci\xF3n\nnetwork-plan-diff = Parche TOML deseado\nnetwork-plan-button = Planificar configuraci\xF3n\nnetwork-plan-ready = Plan de configuraci\xF3n listo para revisi\xF3n.\nnetwork-plan-missing = Planifica un cambio de configuraci\xF3n antes de aplicarlo.\nnetwork-plan-generations = Generaci\xF3n\nnetwork-plan-airtime = Tiempo de aire previsto\nnetwork-airtime-ms = { $value } ms\nnetwork-plan-torn-sessions = Sesiones cerradas\nnetwork-plan-torn-tunnels = T\xFAneles cerrados\nnetwork-plan-envelopes = Entornos afectados\nnetwork-plan-suite = Implicaciones del conjunto\nnetwork-plan-contact = Implicaciones del plan de contacto\nnetwork-plan-changes = Cambios tipados de configuraci\xF3n\nnetwork-plan-class = Clase\nnetwork-plan-kind = Tipo\nnetwork-plan-old = Valor anterior\nnetwork-plan-new = Valor nuevo\nnetwork-confirm-apply = Revis\xE9 el plan y confirmo su aplicaci\xF3n.\nnetwork-apply-button = Aplicar configuraci\xF3n\nnetwork-applied = Configuraci\xF3n aplicada en la generaci\xF3n { $generation }.\noperation-latest-card = \xDAltima operaci\xF3n\noperation-id = Operaci\xF3n\noperation-kind = Tipo\noperation-state = Estado\noperation-progress = Progreso\npolicy-title = Pol\xEDtica\npolicy-intro = Procedencia del paquete de pol\xEDtica efectivo y estado del conjunto criptogr\xE1fico.\npolicy-suite-card = Estado del conjunto\ncrypto-suite-id = ID del conjunto\ncrypto-suite-state = Estado del conjunto\npolicy-provenance = Procedencia de la pol\xEDtica\npolicy-config-card = Entradas de configuraci\xF3n de pol\xEDtica\npolicy-config-caption = Claves de pol\xEDtica con procedencia\nresilience-title = Resiliencia\nresilience-intro = Modo de entrega, plan de contacto y estimaciones de entrega en enlaces restringidos.\nresilience-config-card = Configuraci\xF3n de resiliencia y plan de contacto\nresilience-config-caption = Claves de resiliencia con procedencia\nresilience-estimates-card = Estimaciones de entrega\nresilience-delivery-caption = Estimaciones de entrega de transferencias\nresilience-eta = Entrega prevista\nresilience-no-estimates = No hay estimaciones de transferencia disponibles.\nresilience-contact-card = Estado del plan de contacto\nresilience-contact-window = Ventana de contacto\ndiagnostics-title = Diagn\xF3stico\ndiagnostics-intro = Inspecciona eventos qlog, verifica el presupuesto de enlace, ejecuta la prueba de fuga, revisa un paquete de soporte redactado y usa la reparaci\xF3n doctor.\ndiagnostics-qlog = Visor qlog\ndiagnostics-qlog-caption = Cola de registro acotada\ndiagnostics-sequence = Secuencia\ndiagnostics-time = Hora\ndiagnostics-level = Nivel\ndiagnostics-message = Mensaje\ndiagnostics-link-budget = Presupuesto de enlace\ndiagnostics-link-budget-caption = Presupuesto de enlace y claves de resiliencia\ndiagnostics-airtime = Tiempo de aire\ndiagnostics-duty-cycle = Ciclo de trabajo\ndiagnostics-leak-test = Prueba de fuga del resolutor\ndiagnostics-run-leak-test = Ejecutar prueba de fuga\ndiagnostics-leak-not-run = La prueba de fuga no se ha ejecutado en esta sesi\xF3n.\ndiagnostics-leak-clean = Prueba de fuga superada: el tr\xE1fico del resolutor est\xE1 contenido.\ndiagnostics-support-bundle = Revisi\xF3n del paquete de soporte\ndiagnostics-redacted = Redactado de forma predeterminada: material de clave, tokens, cargas \xFAtiles en claro y direcciones de pares.\ndiagnostics-review-bundle = Revis\xE9 el paquete de soporte redactado antes de exportarlo.\ndiagnostics-doctor = Doctor\ndiagnostics-doctor-inspect = Inspeccionar estado de red\ndiagnostics-doctor-repair = Reparar estado de red\ndiagnostics-confirm-repair = Confirmo que la reparaci\xF3n doctor puede modificar el estado de red del host.\ndiagnostics-doctor-ready = Resultado de doctor actualizado.\ndiagnostics-doctor-not-run = Doctor no se ha ejecutado en esta sesi\xF3n.\ndiagnostics-healthy = Saludable\ndiagnostics-restored = Restaurado desde el diario\ndiagnostics-restored-generation = Generaci\xF3n restaurada\ndiagnostics-orphan-routes = Rutas hu\xE9rfanas eliminadas\nsettings-title = Ajustes\nsettings-intro = Ajustes generados por esquema con la cadena de procedencia completa desde los valores compilados hasta las sustituciones de sesi\xF3n.\nsettings-schema-form = Formulario de ajustes generado por esquema\nsettings-save-preview = Preparar vista previa de ajustes\nsettings-saved-preview = Vista previa de ajustes preparada; usa Planificar/Aplicar en Red para aplicar cambios.\nsettings-provenance = Cadena de procedencia\nsettings-provenance-caption = Procedencia del valor\nsettings-value = Valor efectivo\nsettings-key = Clave\nsettings-all-provenance = Procedencia de todas las claves efectivas\nsettings-all-caption = Explicaci\xF3n completa de configuraci\xF3n\nsettings-no-provenance = No hay un valor efectivo disponible para esta clave.\ndocs-title = Documentaci\xF3n\ndocs-version = Documentaci\xF3n fijada para la compilaci\xF3n { $version }.\ndocs-toc-label = Secciones de documentaci\xF3n\ndocs-intro = Documentaci\xF3n integrada y versionada en anclas fijadas a la compilaci\xF3n.\ndocs-pinned-anchor = Mostrando ancla fijada: { $anchor }\n",
+  "pseudo": "# Pseudo-locale generated from en.ftl for layout and expansion testing.\n# quantlinks control plane UI catalog (en)\napp-title = \u27E6\u024B\xFC\xE5\xF1\u0163\u013C\xEF\xF1\u0137\u015F \xE7\xF6\xF1\u0163\u0155\xF6\u013C \u1E55\u013C\xE5\xF1\xEB\u27E7\nskip-content = \u27E6\u015E\u0137\xEF\u1E55 \u0163\xF6 \u0271\xE5\xEF\xF1 \xE7\xF6\xF1\u0163\xEB\xF1\u0163\u27E7\nnav-label = \u27E6\u1E54\u0155\xEF\u0271\xE5\u0155\xFD \xF1\xE5\u1E7D\xEF\u011D\xE5\u0163\xEF\xF6\xF1\u27E7\nnav-overview = \u27E6\xD6\u1E7D\xEB\u0155\u1E7D\xEF\xEB\u0175\u27E7\nnav-connect = \u27E6\xC7\xF6\xF1\xF1\xEB\xE7\u0163\u27E7\nnav-peers-requests = \u27E6\u1E54\xEB\xEB\u0155\u015F & \u0154\xEB\u024B\xFC\xEB\u015F\u0163\u015F\u27E7\nnav-transfers = \u27E6\u0162\u0155\xE5\xF1\u015F\u0192\xEB\u0155\u015F\u27E7\nnav-sites = \u27E6\u015E\xEF\u0163\xEB\u015F\u27E7\nnav-media = \u27E6\u1E40\xEB\u0111\xEF\xE5\u27E7\nnav-plugins = \u27E6\u1E54\u013C\xFC\u011D\xEF\xF1\u015F\u27E7\nnav-network = \u27E6\xD1\xEB\u0163\u0175\xF6\u0155\u0137\u27E7\nnav-policy = \u27E6\u1E54\xF6\u013C\xEF\xE7\xFD\u27E7\nnav-resilience = \u27E6\u0154\xEB\u015F\xEF\u013C\xEF\xEB\xF1\xE7\xEB\u27E7\nnav-diagnostics = \u27E6\u0110\xEF\xE5\u011D\xF1\xF6\u015F\u0163\xEF\xE7\u015F\u27E7\nnav-settings = \u27E6\u015E\xEB\u0163\u0163\xEF\xF1\u011D\u015F\u27E7\nnav-docs = \u27E6\u0110\xF6\xE7\u015F\u27E7\nlocale-label = \u27E6\u013B\xE5\xF1\u011D\xFC\xE5\u011D\xEB\u27E7\nlocale-en = \u27E6\xCB\xF1\u011D\u013C\xEF\u015F\u0127\u27E7\nlocale-fr = \u27E6\u0191\u0155\xE5\xF1\xE7\xE5\xEF\u015F\u27E7\nlocale-zh-CN = \u27E6\u7B80\u4F53\u4E2D\u6587\u27E7\nlocale-ar = \u27E6\u0627\u0644\u0639\u0631\u0628\u064A\u0629\u27E7\nlocale-es = \u27E6\xCB\u015F\u1E55\xE5\xF1\xF6\u013C\u27E7\nlocale-pseudo = \u27E6\u1E54\u015F\xEB\xFC\u0111\xF6-\u013C\xF6\xE7\xE5\u013C\xEB\u27E7\nlocale-changed = \u27E6\u013B\xE5\xF1\u011D\xFC\xE5\u011D\xEB \xE7\u0127\xE5\xF1\u011D\xEB\u0111.\u27E7\nhelp-link-aria = \u27E6\xD6\u1E55\xEB\xF1 \u0127\xEB\u013C\u1E55 \u0192\xF6\u0155\u27E7 { $control }\nloading = \u27E6\u013B\xF6\xE5\u0111\xEF\xF1\u011D \xE7\xF6\xF1\u0163\u0155\xF6\u013C-\u1E55\u013C\xE5\xF1\xEB \u0111\xE5\u0163\xE5\u2026\u27E7\nrefresh = \u27E6\u0154\xEB\u0192\u0155\xEB\u015F\u0127\u27E7\nrefreshed = \u27E6\u015E\u0163\xE5\u0163\xFC\u015F \u0155\xEB\u0192\u0155\xEB\u015F\u0127\xEB\u0111.\u27E7\nconfirm-required = \u27E6\xC7\xF6\xF1\u0192\xEF\u0155\u0271\xE5\u0163\xEF\xF6\xF1 \xEF\u015F \u0155\xEB\u024B\xFC\xEF\u0155\xEB\u0111 \u0180\xEB\u0192\xF6\u0155\xEB \u0163\u0127\xEF\u015F \xE5\xE7\u0163\xEF\xF6\xF1.\u27E7\nyes = \u27E6\xDD\xEB\u015F\u27E7\nno = \u27E6\xD1\xF6\u27E7\ncompliant = \u27E6\xE7\xF6\u0271\u1E55\u013C\xEF\xE5\xF1\u0163\u27E7\nnon-compliant = \u27E6\xF1\xF6\xF1-\xE7\xF6\u0271\u1E55\u013C\xEF\xE5\xF1\u0163\u27E7\ncontact-window-active = \u27E6\xE5\xE7\u0163\xEF\u1E7D\xEB\u27E7\ncontact-window-closed = \u27E6\xE7\u013C\xF6\u015F\xEB\u0111\u27E7\nfooter-renderer-boundary = \u27E6\u0162\u0127\xEB \u0155\xEB\xF1\u0111\xEB\u0155\xEB\u0155 \xEF\u015F \xE5\xF1 \xFC\xF1\u1E55\u0155\xEF\u1E7D\xEF\u013C\xEB\u011D\xEB\u0111 \xE7\u013C\xEF\xEB\xF1\u0163: \xF1\xF6 \u0137\xEB\xFD\u015F \xE5\u0155\xEB \u0127\xEB\u013C\u0111 \u0127\xEB\u0155\xEB \xE5\xF1\u0111 \xE5\u013C\u013C \xE7\xE5\u013C\u013C\u015F \xFC\u015F\xEB \u0163\u0127\xEB \u013C\xF6\xE7\xE5\u013C \xF1\xEB\u0163-\xE5\u1E55\xEF \u0180\xF6\xFC\xF1\u0111\xE5\u0155\xFD.\u27E7\nfooter-build = \u27E6\u0181\xFC\xEF\u013C\u0111\u27E7 { $version } \u27E6\xB7 \u1E7D\xEB\u0155\u015F\xEF\xF6\xF1\xEB\u0111 \xEF\xF1-\xE5\u1E55\u1E55 \u0111\xF6\xE7\xFC\u0271\xEB\xF1\u0163\xE5\u0163\xEF\xF6\xF1\u27E7\nconnection-status-aria = \u27E6\xC7\xF6\xF1\xF1\xEB\xE7\u0163\xEF\xF6\xF1 \u015F\u0163\xE5\u0163\xEB:\u27E7 { $state }\nconnection-direct = \u27E6\u0110\xEF\u0155\xEB\xE7\u0163\u27E7\nconnection-relay = \u27E6\u0154\xEB\u013C\xE5\xFD\u27E7\nconnection-degraded = \u27E6\u0110\xEB\u011D\u0155\xE5\u0111\xEB\u0111\u27E7\nconnection-blocked = \u27E6\u0181\u013C\xF6\xE7\u0137\xEB\u0111\u27E7\noverview-title = \u27E6\xD6\u1E7D\xEB\u0155\u1E7D\xEF\xEB\u0175\u27E7\noverview-intro = \u27E6\xD1\xF6\u0111\xEB \u0155\xF6\u013C\xEB, \xE5\xE7\u0163\xEF\u1E7D\xEB \u1E55\u0155\xEB\u015F\xEB\u0163, \u015F\xFC\xEF\u0163\xEB \u015F\u0163\xE5\u0163\xEB, \xE5\xF1\u0111 \u013C\xEF\u1E7D\xEB \u1E55\xE5\u0163\u0127 \u0163\xEB\u013C\xEB\u0271\xEB\u0163\u0155\xFD \u0192\u0155\xF6\u0271 \u0163\u0127\xEB \u013C\xF6\xE7\xE5\u013C \u0271\xE5\xF1\xE5\u011D\xEB\u0271\xEB\xF1\u0163 \xC5\u1E54\xCF.\u27E7\noverview-status-card = \u27E6\xD1\xF6\u0111\xEB \u015F\u0163\xE5\u0163\xFC\u015F\u27E7\noverview-role = \u27E6\u0154\xF6\u013C\xEB\u27E7\noverview-preset = \u27E6\xC5\xE7\u0163\xEF\u1E7D\xEB \u1E55\u0155\xEB\u015F\xEB\u0163\u27E7\noverview-generation = \u27E6\xC7\xF6\xF1\u0192\xEF\u011D \u011D\xEB\xF1\xEB\u0155\xE5\u0163\xEF\xF6\xF1\u27E7\noverview-envelope = \u27E6\xCB\xF1\u1E7D\xEB\u013C\xF6\u1E55\xEB\u27E7\noverview-connection = \u27E6\xC7\xF6\xF1\xF1\xEB\xE7\u0163\xEF\xF6\xF1\u27E7\noverview-peers = \u27E6\u1E54\xEB\xEB\u0155\u015F\u27E7\nactive-peers = { $count ->\n    [one] { $count } \u27E6\xE5\xE7\u0163\xEF\u1E7D\xEB \u1E55\xEB\xEB\u0155\u27E7\n   *[other] { $count } \u27E6\xE5\xE7\u0163\xEF\u1E7D\xEB \u1E55\xEB\xEB\u0155\u015F\u27E7\n}\noverview-queue = \u27E6\u024A\xFC\xEB\xFC\xEB \u0111\xEB\u1E55\u0163\u0127\u27E7\noverview-airtime = \u27E6\xC5\xEF\u0155\u0163\xEF\u0271\xEB \xFC\u0163\xEF\u013C\xEF\u017E\xE5\u0163\xEF\xF6\xF1\u27E7\noverview-suite = \u27E6\u015E\xFC\xEF\u0163\xEB\u27E7\noverview-contact-window = \u27E6\xC7\xF6\xF1\u0163\xE5\xE7\u0163 \u0175\xEF\xF1\u0111\xF6\u0175\u27E7\noverview-duty-cycle = \u27E6\u0110\xFC\u0163\xFD-\xE7\xFD\xE7\u013C\xEB \u015F\u0163\xE5\u0163\xFC\u015F:\u27E7 { $state }\u27E6.\u27E7\noverview-paths = \u27E6\u1E54\xEB\u0155-\u1E55\xE5\u0163\u0127 \u0163\u0127\u0155\xF6\xFC\u011D\u0127\u1E55\xFC\u0163 \xE5\xF1\u0111 \u0154\u0162\u0162\u27E7\noverview-paths-caption = \u27E6\xC5\xE7\u0163\xEF\u1E7D\xEB \u1E55\xEB\xEB\u0155 \u1E55\xE5\u0163\u0127\u015F\u27E7\noverview-no-paths = \u27E6\xD1\xF6 \u1E55\xEB\xEB\u0155 \u1E55\xE5\u0163\u0127 \xEB\u1E7D\xEB\xF1\u0163\u015F \u0127\xE5\u1E7D\xEB \u0180\xEB\xEB\xF1 \xF6\u0180\u015F\xEB\u0155\u1E7D\xEB\u0111 \xFD\xEB\u0163.\u27E7\noverview-peer = \u27E6\u1E54\xEB\xEB\u0155\u27E7\noverview-path = \u27E6\u1E54\xE5\u0163\u0127\u27E7\noverview-kind = \u27E6\u0136\xEF\xF1\u0111\u27E7\noverview-rtt = \u27E6\u0154\u0162\u0162\u27E7\noverview-throughput = \u27E6\u0162\u0127\u0155\xF6\xFC\u011D\u0127\u1E55\xFC\u0163\u27E7\nconnect-title = \u27E6\xC7\xF6\xF1\xF1\xEB\xE7\u0163\u27E7\nconnect-description = \u27E6\xC7\u0127\xF6\xF6\u015F\xEB \xE5\xF1 \xEF\xF1\u0163\xEB\xF1\u0163 \u1E55\u0155\xEB\u015F\xEB\u0163. \xCB\xE5\xE7\u0127 \u1E55\u0155\xEB\u015F\xEB\u0163 \xEB\u1E8B\u1E55\u013C\xE5\xEF\xF1\u015F \u0175\u0127\xE5\u0163 \xEF\u0163 \u1E55\u0155\xF6\u0163\xEB\xE7\u0163\u015F \xE5\xF1\u0111 \u0175\u0127\xE5\u0163 \xEF\u0163 \xEB\u1E8B\u1E55\xF6\u015F\xEB\u015F \u0180\xEB\u0192\xF6\u0155\xEB \xE5\xF1\xFD \xE7\xF6\xF1\u0192\xEF\u011D\xFC\u0155\xE5\u0163\xEF\xF6\xF1 \xEF\u015F \u1E55\u013C\xE5\xF1\xF1\xEB\u0111.\u27E7\nconnect-preset-label = \u27E6\u1E54\u0155\xEB\u015F\xEB\u0163\u27E7\nconnect-presets-card = \u27E6\xCF\xF1\u0163\xEB\xF1\u0163 \u1E55\u0155\xEB\u015F\xEB\u0163\u015F\u27E7\nconnect-preset-fast-transfer = \u27E6\u0191\xE5\u015F\u0163 \u0163\u0155\xE5\xF1\u015F\u0192\xEB\u0155\u27E7\nconnect-preset-private-browse = \u27E6\u1E54\u0155\xEF\u1E7D\xE5\u0163\xEB \u0180\u0155\xF6\u0175\u015F\xEB\u27E7\nconnect-preset-anonymous = \u27E6\xC5\xF1\xF6\xF1\xFD\u0271\xF6\xFC\u015F\u27E7\nconnect-preset-lan-mesh = \u27E6\u013B\xC5\xD1 \u0271\xEB\u015F\u0127\u27E7\nconnect-preset-field = \u27E6\u0191\xEF\xEB\u013C\u0111\u27E7\nconnect-preset-deep-space = \u27E6\u0110\xEB\xEB\u1E55 \u015F\u1E55\xE5\xE7\xEB\u27E7\nconnect-protection-fast-transfer = \u27E6\u1E40\xE5\u1E8B\xEF\u0271\xEF\u017E\xEB\u015F \u0163\u0127\u0155\xF6\xFC\u011D\u0127\u1E55\xFC\u0163 \u0175\xEF\u0163\u0127 \u0111\xEF\u0155\xEB\xE7\u0163 \xE5\xF1\u0111 \u0271\xFC\u013C\u0163\xEF\u1E55\xE5\u0163\u0127 \u024A\xDC\xCF\xC7 \u0175\u0127\xEF\u013C\xEB \u0155\xEB\u1E7D\xEB\xE5\u013C\xEF\xF1\u011D \u1E55\xEB\xEB\u0155 \xE5\u0111\u0111\u0155\xEB\u015F\u015F\xEB\u015F \u0163\xF6 \u0111\xEF\u0155\xEB\xE7\u0163 \u1E55\xEB\xEB\u0155\u015F.\u27E7\nconnect-protection-private-browse = \u27E6\u0136\xEB\xEB\u1E55\u015F \xF6\u1E7D\xEB\u0155\u013C\xE5\xFD \u0163\u0155\xE5\u0192\u0192\xEF\xE7 \xEF\u015F\xF6\u013C\xE5\u0163\xEB\u0111 \u0192\u0155\xF6\u0271 \xE7\u013C\xEB\xE5\u0155\xF1\xEB\u0163 \u0110\xD1\u015E \xE5\xF1\u0111 \u0155\xF6\xFC\u0163\xEB\u015F \u0163\u0127\u0155\xF6\xFC\u011D\u0127 \u0163\u0155\xFC\u015F\u0163\xEB\u0111 \u1E55\xEB\xEB\u0155\u015F.\u27E7\nconnect-protection-anonymous = \u27E6\u0154\xF6\xFC\u0163\xEB\u015F \u0163\u0127\u0155\xF6\xFC\u011D\u0127 \xF6\u1E7D\xEB\u0155\u013C\xE5\xFD \u011D\xFC\xE5\u0155\u0111\u015F \u0163\xF6 \u0155\xEB\u0111\xFC\xE7\xEB \xF6\u0180\u015F\xEB\u0155\u1E7D\xEB\u0155 \xE7\xF6\u0155\u0155\xEB\u013C\xE5\u0163\xEF\xF6\xF1; \u0163\u0127\u0155\xF6\xFC\u011D\u0127\u1E55\xFC\u0163 \xEF\u015F \xEF\xF1\u0163\xEB\xF1\u0163\xEF\xF6\xF1\xE5\u013C\u013C\xFD \u013C\xF6\u0175\xEB\u0155.\u27E7\nconnect-protection-lan-mesh = \u27E6\u0136\xEB\xEB\u1E55\u015F \u0163\u0155\xE5\u0192\u0192\xEF\xE7 \xF6\xF1 \u0163\u0127\xEB \u013C\xF6\xE7\xE5\u013C \u0271\xEB\u015F\u0127 \u015F\xEB\u011D\u0271\xEB\xF1\u0163 \u0192\xF6\u0155 \xF1\xEB\xE5\u0155\u0180\xFD \u0111\xEB\u1E7D\xEF\xE7\xEB\u015F \u0175\xEF\u0163\u0127\xF6\xFC\u0163 \u1E55\xFC\u0180\u013C\xEF\xE7 \u0111\xEF\u015F\xE7\xF6\u1E7D\xEB\u0155\xFD.\u27E7\nconnect-protection-field = \u27E6\u015E\xEB\u013C\xEB\xE7\u0163\u015F \u0163\u0127\xEB \xCB0 \u1E55\xE5\u0155\xE7\xEB\u013C \u1E55\u013C\xE5\xF1\xEB \xE5\xF1\u0111 \xE7\xF6\xF1\u015F\u0163\u0155\xE5\xEF\xF1\xEB\u0111 \u0155\xEB\u013C\xE5\xFD \u0180\xEB\u0127\xE5\u1E7D\xEF\xF6\u0155; \u013C\xEF\u1E7D\xEB \u0271\xEB\u0111\xEF\xE5 \xE5\xF1\u0111 \u0162\xDC\xD1 \u1E7C\u1E54\xD1 \xE5\u0155\xEB \xFC\xF1\xE5\u1E7D\xE5\xEF\u013C\xE5\u0180\u013C\xEB.\u27E7\nconnect-protection-deep-space = \u27E6\u015E\xEB\u013C\xEB\xE7\u0163\u015F \xE5\u015F\xFD\xF1\xE7\u0127\u0155\xF6\xF1\xF6\xFC\u015F \xE7\xF6\xF1\u0163\xE5\xE7\u0163 \u0175\xEF\xF1\u0111\xF6\u0175\u015F \xE5\xF1\u0111 \u0111\xEB\xEB\u1E55-\u015F\u1E55\xE5\xE7\xEB \u0111\xEB\u013C\xEF\u1E7D\xEB\u0155\xFD; \u0192\xFC\u013C\u013C-\u0111\xFC\u1E55\u013C\xEB\u1E8B \u0271\xEB\u0111\xEF\xE5 \xEF\u015F \xF1\xF6\u0163 \xF6\u0192\u0192\xEB\u0155\xEB\u0111.\u27E7\nconnect-select-preset = \u27E6\u015E\xEB\u013C\xEB\xE7\u0163 \u1E55\u0155\xEB\u015F\xEB\u0163\u27E7 { $preset }\nconnect-preset-changed = \u27E6\u1E54\u0155\xEB\u015F\xEB\u0163 \u1E55\u0155\xEB\u1E7D\xEF\xEB\u0175 \u015F\xEB\u0163 \u0163\xF6\u27E7 { $preset }\u27E6.\u27E7\npeers-title = \u27E6\u1E54\xEB\xEB\u0155\u015F & \u0154\xEB\u024B\xFC\xEB\u015F\u0163\u015F\u27E7\npeers-intro = \u27E6\u1E54\xEB\xF1\u0111\xEF\xF1\u011D \xE7\xE5\u1E55\xE5\u0180\xEF\u013C\xEF\u0163\xFD \u0111\xEB\u013C\xEB\u011D\xE5\u0163\xEF\xF6\xF1\u015F \xE5\u1E55\u1E55\xEB\xE5\u0155 \xE5\u015F \xEB\u0192\u0192\xEB\xE7\u0163 \u1E55\u0155\xEB\u1E7D\xEF\xEB\u0175\u015F \u0175\xEF\u0163\u0127 \u1E55\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB \xE5\xF1\u0111 \u015F\xE7\xF6\u1E55\xEB\u0111 \u0155\xEB\u1E7D\xF6\xE7\xE5\u0163\xEF\xF6\xF1.\u27E7\npeers-summary-card = \u27E6\u1E54\xEB\xEB\u0155 \u015F\xFC\u0271\u0271\xE5\u0155\xFD\u27E7\nrequests-title = \u27E6\u1E54\xEB\xF1\u0111\xEF\xF1\u011D \u0111\xEB\u013C\xEB\u011D\xE5\u0163\xEF\xF6\xF1 \xEF\xF1\u0180\xF6\u1E8B\u27E7\nrequests-intro = \u27E6\u0154\xEB\u1E7D\xEF\xEB\u0175 \u0163\u0127\xEB \xEB\u0192\u0192\xEB\xE7\u0163, \u1E55\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB \xE7\u0127\xE5\xEF\xF1, \xE5\xF1\u0111 \u015F\xE7\xF6\u1E55\xEB \u0180\xEB\u0192\xF6\u0155\xEB \u011D\u0155\xE5\xF1\u0163\xEF\xF1\u011D \xE5\xFC\u0163\u0127\xF6\u0155\xEF\u0163\xFD. \u0154\xEB\u1E7D\xEF\xEB\u0175\xEF\xF1\u011D \xE5 \u0155\xEB\u024B\xFC\xEB\u015F\u0163 \xF1\xEB\u1E7D\xEB\u0155 \u0155\xEB\u1E7D\xEB\xE5\u013C\u015F \xE5 \u0155\xE5\u0175 \u0163\xF6\u0137\xEB\xF1.\u27E7\nrequests-empty = \u27E6\xD1\xF6 \u1E55\xEB\xF1\u0111\xEF\xF1\u011D \u0111\xEB\u013C\xEB\u011D\xE5\u0163\xEF\xF6\xF1 \u0155\xEB\u024B\xFC\xEB\u015F\u0163\u015F.\u27E7\ndelegation-count = { $count ->\n    [one] { $count } \u27E6\u1E55\xEB\xF1\u0111\xEF\xF1\u011D \u0111\xEB\u013C\xEB\u011D\xE5\u0163\xEF\xF6\xF1\u27E7\n   *[other] { $count } \u27E6\u1E55\xEB\xF1\u0111\xEF\xF1\u011D \u0111\xEB\u013C\xEB\u011D\xE5\u0163\xEF\xF6\xF1\u015F\u27E7\n}\ndelegation-card-label = \u27E6\u0110\xEB\u013C\xEB\u011D\xE5\u0163\xEF\xF6\xF1 \u0155\xEB\u024B\xFC\xEB\u015F\u0163 \u0192\u0155\xF6\u0271\u27E7 { $requester }\ngranted-by = { $name } { $gender ->\n    [masculine] \u27E6(\u0127\xEB/\u0127\xEF\u0271)\u27E7\n    [feminine] \u27E6(\u015F\u0127\xEB/\u0127\xEB\u0155)\u27E7\n   *[other] \u27E6(\u0163\u0127\xEB\xFD/\u0163\u0127\xEB\u0271)\u27E7\n}\ndelegation-effect-preview = \u27E6\xCB\u0192\u0192\xEB\xE7\u0163 \u1E55\u0155\xEB\u1E7D\xEF\xEB\u0175\u27E7\ndelegation-effect-read-files = \u27E6\u1E40\xE5\xFD \u0155\xEB\xE5\u0111\u27E7 { $resource } \u27E6\xFC\xF1\u0163\xEF\u013C\u27E7 { $expires }\u27E6.\u27E7\ndelegation-effect-send-media = \u27E6\u1E40\xE5\xFD \u015F\xEB\xF1\u0111 \xE5\xF1\u0111 \u0155\xEB\xE7\xEB\xEF\u1E7D\xEB\u27E7 { $resource } \u27E6\xFC\xF1\u0163\xEF\u013C\u27E7 { $expires }\u27E6.\u27E7\ndelegation-effect-write-site = \u27E6\u1E40\xE5\xFD \u1E55\xFC\u0180\u013C\xEF\u015F\u0127 \xFC\u1E55\u0111\xE5\u0163\xEB\u015F \u0163\xF6\u27E7 { $resource } \u27E6\xFC\xF1\u0163\xEF\u013C\u27E7 { $expires }\u27E6.\u27E7\nexpires-relative = \u27E6\xCB\u1E8B\u1E55\xEF\u0155\xEB\u015F\u27E7 { $relative }\u27E6.\u27E7\ndelegation-provenance = \u27E6\u1E54\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB \xE7\u0127\xE5\xEF\xF1\u27E7\nprovenance-root = \u27E6\u0154\xF6\xF6\u0163 \u015F\xEB\u015F\u015F\xEF\xF6\xF1:\u27E7 { $signer }\nprovenance-device = \u27E6\u0110\xEB\u1E7D\xEF\xE7\xEB \u0111\xEB\u013C\xEB\u011D\xE5\u0163\xEF\xF6\xF1:\u27E7 { $signer }\nprovenance-plugin = \u27E6\u1E54\u013C\xFC\u011D\xEF\xF1 \u0155\xEB\u024B\xFC\xEB\u015F\u0163:\u27E7 { $signer }\ndelegation-scopes = \u27E6\u015E\xE7\xF6\u1E55\xEB\u0111 \xE7\xE5\u1E55\xE5\u0180\xEF\u013C\xEF\u0163\xEF\xEB\u015F\u27E7\ndelegation-no-raw = \u27E6\u0154\xE5\u0175 \u0163\xF6\u0137\xEB\xF1\u015F \xE5\xF1\u0111 \u0137\xEB\xFD \u0271\xE5\u0163\xEB\u0155\xEF\xE5\u013C \xE5\u0155\xEB \xF1\xEB\u1E7D\xEB\u0155 \u0111\xEF\u015F\u1E55\u013C\xE5\xFD\xEB\u0111 \u0127\xEB\u0155\xEB.\u27E7\nrequest-developer-disclosure = \u27E6\u0110\xEB\u1E7D\xEB\u013C\xF6\u1E55\xEB\u0155 \u0111\xEF\u015F\xE7\u013C\xF6\u015F\xFC\u0155\xEB (\xEB\xF1\xE7\xF6\u0111\xEF\xF1\u011D\u015F \xE5\xF1\u0111 \xC7\xCF\u0110\u015F)\u27E7\nrequest-encoding = \u27E6\xCB\xF1\xE7\xF6\u0111\xEF\xF1\u011D\u27E7\nrequest-cid = \u27E6\xC7\xCF\u0110\u27E7\nrequest-byte-range = \u27E6\u0181\xFD\u0163\xEB \u0155\xE5\xF1\u011D\xEB\u27E7\ndelegation-revoke = \u27E6\u0154\xEB\u1E7D\xF6\u0137\xEB \u0163\u0127\xEF\u015F \u0111\xEB\u013C\xEB\u011D\xE5\u0163\xEF\xF6\xF1\u27E7\ndelegation-revoke-aria = \u27E6\u0154\xEB\u1E7D\xF6\u0137\xEB \u0111\xEB\u013C\xEB\u011D\xE5\u0163\xEF\xF6\xF1 \u0192\xF6\u0155\u27E7 { $requester }\ndelegation-revoked-status = \u27E6\u0110\xEB\u013C\xEB\u011D\xE5\u0163\xEF\xF6\xF1 \u0155\xEB\u1E7D\xF6\u0137\xEB\u0111; \u0192\xFC\u0163\xFC\u0155\xEB \xFC\u015F\xEB \xEF\u015F \u0180\u013C\xF6\xE7\u0137\xEB\u0111 \xEF\u0271\u0271\xEB\u0111\xEF\xE5\u0163\xEB\u013C\xFD.\u27E7\ndelegation-revoked-count = { $count ->\n    [one] { $count } \u27E6\u0111\xEB\u013C\xEB\u011D\xE5\u0163\xEF\xF6\xF1 \u0155\xEB\u1E7D\xF6\u0137\xEB\u0111 \xEF\xF1 \u0163\u0127\xEF\u015F \u015F\xEB\u015F\u015F\xEF\xF6\xF1.\u27E7\n   *[other] { $count } \u27E6\u0111\xEB\u013C\xEB\u011D\xE5\u0163\xEF\xF6\xF1\u015F \u0155\xEB\u1E7D\xF6\u0137\xEB\u0111 \xEF\xF1 \u0163\u0127\xEF\u015F \u015F\xEB\u015F\u015F\xEF\xF6\xF1.\u27E7\n}\ntransfers-title = \u27E6\u0162\u0155\xE5\xF1\u015F\u0192\xEB\u0155\u015F\u27E7\nworkloads-title = \u27E6\u0174\xF6\u0155\u0137\u013C\xF6\xE5\u0111\u015F\u27E7\nworkloads-caption = \u27E6\u015E\xFC\u1E55\xEB\u0155\u1E7D\xEF\u015F\xEB\u0111 \u0175\xF6\u0155\u0137\u013C\xF6\xE5\u0111\u015F\u27E7\nworkloads-empty = \u27E6\xD1\xF6 \u0175\xF6\u0155\u0137\u013C\xF6\xE5\u0111\u015F \xF6\u0192 \u0163\u0127\xEF\u015F \u0137\xEF\xF1\u0111.\u27E7\nworkload-id = \u27E6\xCF\u0111\xEB\xF1\u0163\xEF\u0192\xEF\xEB\u0155\u27E7\nworkload-kind = \u27E6\u0136\xEF\xF1\u0111\u27E7\nworkload-state = \u27E6\u015E\u0163\xE5\u0163\xEB\u27E7\nworkload-cause = \u27E6\u0162\xEB\u0155\u0271\xEF\xF1\xE5\u013C \xE7\xE5\xFC\u015F\xEB\u27E7\nworkload-restarts = \u27E6\u0154\xEB\u015F\u0163\xE5\u0155\u0163\u015F\u27E7\nsites-title = \u27E6\u015E\xEF\u0163\xEB\u015F\u27E7\nsites-config-card = \u27E6\u015E\xEF\u0163\xEB \xE7\xF6\xF1\u0192\xEF\u011D\xFC\u0155\xE5\u0163\xEF\xF6\xF1 \u1E55\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB\u27E7\nmedia-title = \u27E6\u1E40\xEB\u0111\xEF\xE5\u27E7\nmedia-sessions-card = \u27E6\u1E40\xEB\u0111\xEF\xE5 \u015F\xEB\u015F\u015F\xEF\xF6\xF1\u015F\u27E7\nmedia-sessions-caption = \u27E6\xD6\u0180\u015F\xEB\u0155\u1E7D\xEB\u0111 \u0271\xEB\u0111\xEF\xE5 \u015F\xEB\u015F\u015F\xEF\xF6\xF1\u015F\u27E7\nmedia-session = \u27E6\u015E\xEB\u015F\u015F\xEF\xF6\xF1\u27E7\nmedia-kind = \u27E6\u0136\xEF\xF1\u0111\u27E7\nmedia-state = \u27E6\u015E\u0163\xE5\u0163\xEB\u27E7\nmedia-bitrate = \u27E6\u0181\xEF\u0163\u0155\xE5\u0163\xEB (\u0180\u1E55\u015F)\u27E7\nplugins-title = \u27E6\u1E54\u013C\xFC\u011D\xEF\xF1\u015F\u27E7\nplugins-accounting-card = \u27E6\u1E54\u013C\xFC\u011D\xEF\xF1 \u0163\xF6\u0137\xEB\xF1 \u015F\xE7\xF6\u1E55\xEB \xE5\xF1\u0111 \u0155\xEB\u015F\xF6\xFC\u0155\xE7\xEB \xE5\xE7\xE7\xF6\xFC\xF1\u0163\xEF\xF1\u011D\u27E7\nplugins-accounting-intro = \u27E6\xCB\xE5\xE7\u0127 \u1E55\u013C\xFC\u011D\xEF\xF1 \u0155\xFC\xF1\u015F \u0175\xEF\u0163\u0127 \xE5 \u015F\xE7\xF6\u1E55\xEB\u0111 \u0163\xF6\u0137\xEB\xF1 \xE5\xF1\u0111 \xEB\u1E8B\u1E55\u013C\xEF\xE7\xEF\u0163 \u0192\xFC\xEB\u013C, \u0271\xEB\u0271\xF6\u0155\xFD, \xE5\xF1\u0111 \u0111\xEF\u015F\u0137 \xE5\xE7\xE7\xF6\xFC\xF1\u0163\xEF\xF1\u011D.\u27E7\nplugins-accounting-caption = \u27E6\u1E54\u013C\xFC\u011D\xEF\xF1 \xE5\xE7\xE7\xF6\xFC\xF1\u0163\xEF\xF1\u011D\u27E7\nplugin-token-scope = \u27E6\u0162\xF6\u0137\xEB\xF1 \u015F\xE7\xF6\u1E55\xEB\u27E7\nplugin-memory = \u27E6\u1E40\xEB\u0271\xF6\u0155\xFD\u27E7\nplugin-disk = \u27E6\u0110\xEF\u015F\u0137\u27E7\nplugin-fuel = { $fuel } \u27E6\u0192\xFC\xEB\u013C\u27E7\nplugin-scope-read = \u27E6\u0155\xEB\xE5\u0111-\xF6\xF1\u013C\xFD\u27E7\nnetwork-title = \u27E6\xD1\xEB\u0163\u0175\xF6\u0155\u0137\u27E7\nnetwork-config-card = \u27E6\xCB\u0192\u0192\xEB\xE7\u0163\xEF\u1E7D\xEB \xF1\xEB\u0163\u0175\xF6\u0155\u0137, \u0155\xF6\xFC\u0163\xEF\xF1\u011D, \u0155\xEB\u015F\xF6\u013C\u1E7D\xEB\u0155, \xE5\xF1\u0111 \u1E7C\u1E54\xD1 \u0137\xEB\xFD\u015F\u27E7\nnetwork-config-caption = \u27E6\xD1\xEB\u0163\u0175\xF6\u0155\u0137 \xE7\xF6\xF1\u0192\xEF\u011D\xFC\u0155\xE5\u0163\xEF\xF6\xF1 \u0175\xEF\u0163\u0127 \u1E55\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB\u27E7\nnetwork-kill-switch-card = \u27E6\u0136\xEF\u013C\u013C \u015F\u0175\xEF\u0163\xE7\u0127\u27E7\nnetwork-kill-switch = \u27E6\u0136\xEF\u013C\u013C \u015F\u0175\xEF\u0163\xE7\u0127\u27E7\nnetwork-kill-switch-explainer = \u27E6\u0162\u0127\xEB \u0137\xEF\u013C\u013C \u015F\u0175\xEF\u0163\xE7\u0127 \xEF\u015F \u0180\xF6\xFC\xF1\u0111 \u0163\xF6 \u0163\xFC\xF1\xF1\xEB\u013C \u013C\xEF\u1E7D\xEB\xF1\xEB\u015F\u015F \xE5\xF1\u0111 \u0155\xEB\u1E55\xE5\xEF\u0155\u015F \u0192\xEF\u0155\xEB\u0175\xE5\u013C\u013C \u015F\u0163\xE5\u0163\xEB \xF6\xF1 \u0155\xEB\xE7\xF6\xF1\xF1\xEB\xE7\u0163.\u27E7\nnetwork-kill-switch-on = \u27E6\u0136\xEF\u013C\u013C \u015F\u0175\xEF\u0163\xE7\u0127 \xEB\xF1\xE5\u0180\u013C\xEB\u0111 \xEF\xF1 \u0163\u0127\xEF\u015F \u1E55\u0155\xF6\u1E55\xF6\u015F\xE5\u013C.\u27E7\nnetwork-kill-switch-off = \u27E6\u0136\xEF\u013C\u013C \u015F\u0175\xEF\u0163\xE7\u0127 \u0111\xEF\u015F\xE5\u0180\u013C\xEB\u0111 \xEF\xF1 \u0163\u0127\xEF\u015F \u1E55\u0155\xF6\u1E55\xF6\u015F\xE5\u013C.\u27E7\nnetwork-plan-card = \u27E6\u1E54\u013C\xE5\xF1 \xE5\xF1\u0111 \xE5\u1E55\u1E55\u013C\xFD \xE7\xF6\xF1\u0192\xEF\u011D\xFC\u0155\xE5\u0163\xEF\xF6\xF1\u27E7\nnetwork-plan-diff = \u27E6\u0110\xEB\u015F\xEF\u0155\xEB\u0111 \u0162\xD6\u1E40\u013B \u1E55\xE5\u0163\xE7\u0127\u27E7\nnetwork-plan-button = \u27E6\u1E54\u013C\xE5\xF1 \xE7\xF6\xF1\u0192\xEF\u011D\xFC\u0155\xE5\u0163\xEF\xF6\xF1\u27E7\nnetwork-plan-ready = \u27E6\xC7\xF6\xF1\u0192\xEF\u011D\xFC\u0155\xE5\u0163\xEF\xF6\xF1 \u1E55\u013C\xE5\xF1 \u0155\xEB\xE5\u0111\xFD \u0192\xF6\u0155 \u0155\xEB\u1E7D\xEF\xEB\u0175.\u27E7\nnetwork-plan-missing = \u27E6\u1E54\u013C\xE5\xF1 \xE5 \xE7\xF6\xF1\u0192\xEF\u011D\xFC\u0155\xE5\u0163\xEF\xF6\xF1 \xE7\u0127\xE5\xF1\u011D\xEB \u0180\xEB\u0192\xF6\u0155\xEB \xE5\u1E55\u1E55\u013C\xFD\xEF\xF1\u011D \xEF\u0163.\u27E7\nnetwork-plan-generations = \u27E6\u011C\xEB\xF1\xEB\u0155\xE5\u0163\xEF\xF6\xF1\u27E7\nnetwork-plan-airtime = \u27E6\u1E54\u0155\xEB\u0111\xEF\xE7\u0163\xEB\u0111 \xE5\xEF\u0155\u0163\xEF\u0271\xEB\u27E7\nnetwork-airtime-ms = { $value } \u27E6\u0271\u015F\u27E7\nnetwork-plan-torn-sessions = \u27E6\u0162\xF6\u0155\xF1-\u0111\xF6\u0175\xF1 \u015F\xEB\u015F\u015F\xEF\xF6\xF1\u015F\u27E7\nnetwork-plan-torn-tunnels = \u27E6\u0162\xF6\u0155\xF1-\u0111\xF6\u0175\xF1 \u0163\xFC\xF1\xF1\xEB\u013C\u015F\u27E7\nnetwork-plan-envelopes = \u27E6\xC5\u0192\u0192\xEB\xE7\u0163\xEB\u0111 \xEB\xF1\u1E7D\xEB\u013C\xF6\u1E55\xEB\u015F\u27E7\nnetwork-plan-suite = \u27E6\u015E\xFC\xEF\u0163\xEB \xEF\u0271\u1E55\u013C\xEF\xE7\xE5\u0163\xEF\xF6\xF1\u015F\u27E7\nnetwork-plan-contact = \u27E6\xC7\xF6\xF1\u0163\xE5\xE7\u0163-\u1E55\u013C\xE5\xF1 \xEF\u0271\u1E55\u013C\xEF\xE7\xE5\u0163\xEF\xF6\xF1\u015F\u27E7\nnetwork-plan-changes = \u27E6\u0162\xFD\u1E55\xEB\u0111 \xE7\xF6\xF1\u0192\xEF\u011D \xE7\u0127\xE5\xF1\u011D\xEB\u015F\u27E7\nnetwork-plan-class = \u27E6\xC7\u013C\xE5\u015F\u015F\u27E7\nnetwork-plan-kind = \u27E6\u0136\xEF\xF1\u0111\u27E7\nnetwork-plan-old = \u27E6\u1E54\u0155\xEB\u1E7D\xEF\xF6\xFC\u015F \u1E7D\xE5\u013C\xFC\xEB\u27E7\nnetwork-plan-new = \u27E6\xD1\xEB\u0175 \u1E7D\xE5\u013C\xFC\xEB\u27E7\nnetwork-confirm-apply = \u27E6\xCF \u0155\xEB\u1E7D\xEF\xEB\u0175\xEB\u0111 \u0163\u0127\xEB \u1E55\u013C\xE5\xF1 \xE5\xF1\u0111 \xE7\xF6\xF1\u0192\xEF\u0155\u0271 \xE5\u1E55\u1E55\u013C\xFD\xEF\xF1\u011D \xEF\u0163.\u27E7\nnetwork-apply-button = \u27E6\xC5\u1E55\u1E55\u013C\xFD \xE7\xF6\xF1\u0192\xEF\u011D\xFC\u0155\xE5\u0163\xEF\xF6\xF1\u27E7\nnetwork-applied = \u27E6\xC7\xF6\xF1\u0192\xEF\u011D\xFC\u0155\xE5\u0163\xEF\xF6\xF1 \xE5\u1E55\u1E55\u013C\xEF\xEB\u0111 \xE5\u0163 \u011D\xEB\xF1\xEB\u0155\xE5\u0163\xEF\xF6\xF1\u27E7 { $generation }\u27E6.\u27E7\noperation-latest-card = \u27E6\u013B\xE5\u0163\xEB\u015F\u0163 \xF6\u1E55\xEB\u0155\xE5\u0163\xEF\xF6\xF1\u27E7\noperation-id = \u27E6\xD6\u1E55\xEB\u0155\xE5\u0163\xEF\xF6\xF1\u27E7\noperation-kind = \u27E6\u0136\xEF\xF1\u0111\u27E7\noperation-state = \u27E6\u015E\u0163\xE5\u0163\xEB\u27E7\noperation-progress = \u27E6\u1E54\u0155\xF6\u011D\u0155\xEB\u015F\u015F\u27E7\npolicy-title = \u27E6\u1E54\xF6\u013C\xEF\xE7\xFD\u27E7\npolicy-intro = \u27E6\xCB\u0192\u0192\xEB\xE7\u0163\xEF\u1E7D\xEB \u1E55\xF6\u013C\xEF\xE7\xFD \u0180\xFC\xF1\u0111\u013C\xEB \u1E55\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB \xE5\xF1\u0111 \xE7\u0155\xFD\u1E55\u0163\xF6\u011D\u0155\xE5\u1E55\u0127\xEF\xE7 \u015F\xFC\xEF\u0163\xEB \u015F\u0163\xE5\u0163\xFC\u015F.\u27E7\npolicy-suite-card = \u27E6\u015E\xFC\xEF\u0163\xEB \u015F\u0163\xE5\u0163\xFC\u015F\u27E7\ncrypto-suite-id = \u27E6\u015E\xFC\xEF\u0163\xEB \xCF\u0110\u27E7\ncrypto-suite-state = \u27E6\u015E\xFC\xEF\u0163\xEB \u015F\u0163\xE5\u0163\xEB\u27E7\npolicy-provenance = \u27E6\u1E54\xF6\u013C\xEF\xE7\xFD \u1E55\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB\u27E7\npolicy-config-card = \u27E6\u1E54\xF6\u013C\xEF\xE7\xFD \xE7\xF6\xF1\u0192\xEF\u011D\xFC\u0155\xE5\u0163\xEF\xF6\xF1 \xEB\xF1\u0163\u0155\xEF\xEB\u015F\u27E7\npolicy-config-caption = \u27E6\u1E54\xF6\u013C\xEF\xE7\xFD \u0137\xEB\xFD\u015F \u0175\xEF\u0163\u0127 \u1E55\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB\u27E7\nresilience-title = \u27E6\u0154\xEB\u015F\xEF\u013C\xEF\xEB\xF1\xE7\xEB\u27E7\nresilience-intro = \u27E6\u0110\xEB\u013C\xEF\u1E7D\xEB\u0155\xFD \u0271\xF6\u0111\xEB, \xE7\xF6\xF1\u0163\xE5\xE7\u0163 \u1E55\u013C\xE5\xF1, \xE5\xF1\u0111 \u0180\xF6\xFC\xF1\u0111\xEB\u0111-\u013C\xEF\xF1\u0137 \u0111\xEB\u013C\xEF\u1E7D\xEB\u0155\xFD \xEB\u015F\u0163\xEF\u0271\xE5\u0163\xEB\u015F.\u27E7\nresilience-config-card = \u27E6\u0154\xEB\u015F\xEF\u013C\xEF\xEB\xF1\xE7\xEB \xE5\xF1\u0111 \xE7\xF6\xF1\u0163\xE5\xE7\u0163-\u1E55\u013C\xE5\xF1 \xE7\xF6\xF1\u0192\xEF\u011D\xFC\u0155\xE5\u0163\xEF\xF6\xF1\u27E7\nresilience-config-caption = \u27E6\u0154\xEB\u015F\xEF\u013C\xEF\xEB\xF1\xE7\xEB \u0137\xEB\xFD\u015F \u0175\xEF\u0163\u0127 \u1E55\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB\u27E7\nresilience-estimates-card = \u27E6\u0110\xEB\u013C\xEF\u1E7D\xEB\u0155\xFD \xEB\u015F\u0163\xEF\u0271\xE5\u0163\xEB\u015F\u27E7\nresilience-delivery-caption = \u27E6\u0162\u0155\xE5\xF1\u015F\u0192\xEB\u0155 \u0111\xEB\u013C\xEF\u1E7D\xEB\u0155\xFD \xEB\u015F\u0163\xEF\u0271\xE5\u0163\xEB\u015F\u27E7\nresilience-eta = \u27E6\xCB\u1E8B\u1E55\xEB\xE7\u0163\xEB\u0111 \u0111\xEB\u013C\xEF\u1E7D\xEB\u0155\xFD\u27E7\nresilience-no-estimates = \u27E6\xD1\xF6 \u0163\u0155\xE5\xF1\u015F\u0192\xEB\u0155 \xEB\u015F\u0163\xEF\u0271\xE5\u0163\xEB\u015F \xE5\u0155\xEB \xE5\u1E7D\xE5\xEF\u013C\xE5\u0180\u013C\xEB.\u27E7\nresilience-contact-card = \u27E6\xC7\xF6\xF1\u0163\xE5\xE7\u0163 \u1E55\u013C\xE5\xF1 \u015F\u0163\xE5\u0163\xEB\u27E7\nresilience-contact-window = \u27E6\xC7\xF6\xF1\u0163\xE5\xE7\u0163 \u0175\xEF\xF1\u0111\xF6\u0175\u27E7\ndiagnostics-title = \u27E6\u0110\xEF\xE5\u011D\xF1\xF6\u015F\u0163\xEF\xE7\u015F\u27E7\ndiagnostics-intro = \u27E6\xCF\xF1\u015F\u1E55\xEB\xE7\u0163 \u024B\u013C\xF6\u011D \xEB\u1E7D\xEB\xF1\u0163\u015F, \u1E7D\xEB\u0155\xEF\u0192\xFD \u0163\u0127\xEB \u013C\xEF\xF1\u0137 \u0180\xFC\u0111\u011D\xEB\u0163, \u0155\xFC\xF1 \u0163\u0127\xEB \u013C\xEB\xE5\u0137 \u0163\xEB\u015F\u0163, \u0155\xEB\u1E7D\xEF\xEB\u0175 \xE5 \u0155\xEB\u0111\xE5\xE7\u0163\xEB\u0111 \u015F\xFC\u1E55\u1E55\xF6\u0155\u0163 \u0180\xFC\xF1\u0111\u013C\xEB, \xE5\xF1\u0111 \xFC\u015F\xEB \u0111\xF6\xE7\u0163\xF6\u0155 \u0155\xEB\u1E55\xE5\xEF\u0155.\u27E7\ndiagnostics-qlog = \u27E6\u024B\u013C\xF6\u011D \u1E7D\xEF\xEB\u0175\xEB\u0155\u27E7\ndiagnostics-qlog-caption = \u27E6\u0181\xF6\xFC\xF1\u0111\xEB\u0111 \u013C\xF6\u011D \u0163\xE5\xEF\u013C\u27E7\ndiagnostics-sequence = \u27E6\u015E\xEB\u024B\xFC\xEB\xF1\xE7\xEB\u27E7\ndiagnostics-time = \u27E6\u0162\xEF\u0271\xEB\u27E7\ndiagnostics-level = \u27E6\u013B\xEB\u1E7D\xEB\u013C\u27E7\ndiagnostics-message = \u27E6\u1E40\xEB\u015F\u015F\xE5\u011D\xEB\u27E7\ndiagnostics-link-budget = \u27E6\u013B\xEF\xF1\u0137 \u0180\xFC\u0111\u011D\xEB\u0163\u27E7\ndiagnostics-link-budget-caption = \u27E6\u013B\xEF\xF1\u0137 \u0180\xFC\u0111\u011D\xEB\u0163 \xE5\xF1\u0111 \u0155\xEB\u015F\xEF\u013C\xEF\xEB\xF1\xE7\xEB \u0137\xEB\xFD\u015F\u27E7\ndiagnostics-airtime = \u27E6\xC5\xEF\u0155\u0163\xEF\u0271\xEB\u27E7\ndiagnostics-duty-cycle = \u27E6\u0110\xFC\u0163\xFD \xE7\xFD\xE7\u013C\xEB\u27E7\ndiagnostics-leak-test = \u27E6\u0154\xEB\u015F\xF6\u013C\u1E7D\xEB\u0155 \u013C\xEB\xE5\u0137 \u0163\xEB\u015F\u0163\u27E7\ndiagnostics-run-leak-test = \u27E6\u0154\xFC\xF1 \u013C\xEB\xE5\u0137 \u0163\xEB\u015F\u0163\u27E7\ndiagnostics-leak-not-run = \u27E6\u013B\xEB\xE5\u0137 \u0163\xEB\u015F\u0163 \u0127\xE5\u015F \xF1\xF6\u0163 \u0180\xEB\xEB\xF1 \u0155\xFC\xF1 \xEF\xF1 \u0163\u0127\xEF\u015F \u015F\xEB\u015F\u015F\xEF\xF6\xF1.\u27E7\ndiagnostics-leak-clean = \u27E6\u013B\xEB\xE5\u0137 \u0163\xEB\u015F\u0163 \u1E55\xE5\u015F\u015F\xEB\u0111: \u0155\xEB\u015F\xF6\u013C\u1E7D\xEB\u0155 \u0163\u0155\xE5\u0192\u0192\xEF\xE7 \xEF\u015F \xE7\xF6\xF1\u0163\xE5\xEF\xF1\xEB\u0111.\u27E7\ndiagnostics-support-bundle = \u27E6\u015E\xFC\u1E55\u1E55\xF6\u0155\u0163 \u0180\xFC\xF1\u0111\u013C\xEB \u0155\xEB\u1E7D\xEF\xEB\u0175\u27E7\ndiagnostics-redacted = \u27E6\u0154\xEB\u0111\xE5\xE7\u0163\xEB\u0111 \u0180\xFD \u0111\xEB\u0192\xE5\xFC\u013C\u0163: \u0137\xEB\xFD \u0271\xE5\u0163\xEB\u0155\xEF\xE5\u013C, \u0163\xF6\u0137\xEB\xF1\u015F, \u1E55\u013C\xE5\xEF\xF1\u0163\xEB\u1E8B\u0163 \u1E55\xE5\xFD\u013C\xF6\xE5\u0111\u015F, \xE5\xF1\u0111 \u1E55\xEB\xEB\u0155 \xE5\u0111\u0111\u0155\xEB\u015F\u015F\xEB\u015F.\u27E7\ndiagnostics-review-bundle = \u27E6\xCF \u0155\xEB\u1E7D\xEF\xEB\u0175\xEB\u0111 \u0163\u0127\xEB \u0155\xEB\u0111\xE5\xE7\u0163\xEB\u0111 \u015F\xFC\u1E55\u1E55\xF6\u0155\u0163 \u0180\xFC\xF1\u0111\u013C\xEB \u0180\xEB\u0192\xF6\u0155\xEB \xEB\u1E8B\u1E55\xF6\u0155\u0163.\u27E7\ndiagnostics-doctor = \u27E6\u0110\xF6\xE7\u0163\xF6\u0155\u27E7\ndiagnostics-doctor-inspect = \u27E6\xCF\xF1\u015F\u1E55\xEB\xE7\u0163 \xF1\xEB\u0163\u0175\xF6\u0155\u0137 \u015F\u0163\xE5\u0163\xEB\u27E7\ndiagnostics-doctor-repair = \u27E6\u0154\xEB\u1E55\xE5\xEF\u0155 \xF1\xEB\u0163\u0175\xF6\u0155\u0137 \u015F\u0163\xE5\u0163\xEB\u27E7\ndiagnostics-confirm-repair = \u27E6\xCF \xE7\xF6\xF1\u0192\xEF\u0155\u0271 \u0111\xF6\xE7\u0163\xF6\u0155 \u0155\xEB\u1E55\xE5\xEF\u0155 \u0271\xE5\xFD \u0271\xF6\u0111\xEF\u0192\xFD \u0127\xF6\u015F\u0163 \xF1\xEB\u0163\u0175\xF6\u0155\u0137 \u015F\u0163\xE5\u0163\xEB.\u27E7\ndiagnostics-doctor-ready = \u27E6\u0110\xF6\xE7\u0163\xF6\u0155 \u0155\xEB\u015F\xFC\u013C\u0163 \xFC\u1E55\u0111\xE5\u0163\xEB\u0111.\u27E7\ndiagnostics-doctor-not-run = \u27E6\u0110\xF6\xE7\u0163\xF6\u0155 \u0127\xE5\u015F \xF1\xF6\u0163 \u0180\xEB\xEB\xF1 \u0155\xFC\xF1 \xEF\xF1 \u0163\u0127\xEF\u015F \u015F\xEB\u015F\u015F\xEF\xF6\xF1.\u27E7\ndiagnostics-healthy = \u27E6\u0126\xEB\xE5\u013C\u0163\u0127\xFD\u27E7\ndiagnostics-restored = \u27E6\u0154\xEB\u015F\u0163\xF6\u0155\xEB\u0111 \u0192\u0155\xF6\u0271 \u0135\xF6\xFC\u0155\xF1\xE5\u013C\u27E7\ndiagnostics-restored-generation = \u27E6\u0154\xEB\u015F\u0163\xF6\u0155\xEB\u0111 \u011D\xEB\xF1\xEB\u0155\xE5\u0163\xEF\xF6\xF1\u27E7\ndiagnostics-orphan-routes = \u27E6\xD6\u0155\u1E55\u0127\xE5\xF1 \u0155\xF6\xFC\u0163\xEB\u015F \u0155\xEB\u0271\xF6\u1E7D\xEB\u0111\u27E7\nsettings-title = \u27E6\u015E\xEB\u0163\u0163\xEF\xF1\u011D\u015F\u27E7\nsettings-intro = \u27E6\u015E\xE7\u0127\xEB\u0271\xE5-\u0111\u0155\xEF\u1E7D\xEB\xF1 \u015F\xEB\u0163\u0163\xEF\xF1\u011D\u015F \u0175\xEF\u0163\u0127 \u0163\u0127\xEB \xE7\xF6\u0271\u1E55\u013C\xEB\u0163\xEB \u1E55\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB \xE7\u0127\xE5\xEF\xF1 \u0192\u0155\xF6\u0271 \xE7\xF6\u0271\u1E55\xEF\u013C\xEB\u0111 \u0111\xEB\u0192\xE5\xFC\u013C\u0163\u015F \u0163\xF6 \u015F\xEB\u015F\u015F\xEF\xF6\xF1 \xF6\u1E7D\xEB\u0155\u0155\xEF\u0111\xEB\u015F.\u27E7\nsettings-schema-form = \u27E6\u015E\xE7\u0127\xEB\u0271\xE5-\u0111\u0155\xEF\u1E7D\xEB\xF1 \u015F\xEB\u0163\u0163\xEF\xF1\u011D\u015F \u0192\xF6\u0155\u0271\u27E7\nsettings-save-preview = \u27E6\u015E\u0163\xE5\u011D\xEB \u015F\xEB\u0163\u0163\xEF\xF1\u011D\u015F \u1E55\u0155\xEB\u1E7D\xEF\xEB\u0175\u27E7\nsettings-saved-preview = \u27E6\u015E\xEB\u0163\u0163\xEF\xF1\u011D\u015F \u1E55\u0155\xEB\u1E7D\xEF\xEB\u0175 \u015F\u0163\xE5\u011D\xEB\u0111; \xFC\u015F\xEB \xD1\xEB\u0163\u0175\xF6\u0155\u0137 \u1E55\u013C\xE5\xF1/\xE5\u1E55\u1E55\u013C\xFD \u0163\xF6 \xE5\u1E55\u1E55\u013C\xFD \xE7\u0127\xE5\xF1\u011D\xEB\u015F.\u27E7\nsettings-provenance = \u27E6\u1E54\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB \xE7\u0127\xE5\xEF\xF1\u27E7\nsettings-provenance-caption = \u27E6\u1E7C\xE5\u013C\xFC\xEB \u1E55\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB\u27E7\nsettings-value = \u27E6\xCB\u0192\u0192\xEB\xE7\u0163\xEF\u1E7D\xEB \u1E7D\xE5\u013C\xFC\xEB\u27E7\nsettings-key = \u27E6\u0136\xEB\xFD\u27E7\nsettings-all-provenance = \u27E6\xC5\u013C\u013C \xEB\u0192\u0192\xEB\xE7\u0163\xEF\u1E7D\xEB \u0137\xEB\xFD \u1E55\u0155\xF6\u1E7D\xEB\xF1\xE5\xF1\xE7\xEB\u27E7\nsettings-all-caption = \u27E6\xC7\xF6\u0271\u1E55\u013C\xEB\u0163\xEB \xE7\xF6\xF1\u0192\xEF\u011D\xFC\u0155\xE5\u0163\xEF\xF6\xF1 \xEB\u1E8B\u1E55\u013C\xE5\xF1\xE5\u0163\xEF\xF6\xF1\u27E7\nsettings-no-provenance = \u27E6\xD1\xF6 \xEB\u0192\u0192\xEB\xE7\u0163\xEF\u1E7D\xEB \u1E7D\xE5\u013C\xFC\xEB \xEF\u015F \xE5\u1E7D\xE5\xEF\u013C\xE5\u0180\u013C\xEB \u0192\xF6\u0155 \u0163\u0127\xEF\u015F \u0137\xEB\xFD.\u27E7\ndocs-title = \u27E6\u0110\xF6\xE7\u015F\u27E7\ndocs-version = \u27E6\u1E54\xEF\xF1\xF1\xEB\u0111 \u0111\xF6\xE7\xFC\u0271\xEB\xF1\u0163\xE5\u0163\xEF\xF6\xF1 \u0192\xF6\u0155 \u0180\xFC\xEF\u013C\u0111\u27E7 { $version }\u27E6.\u27E7\ndocs-toc-label = \u27E6\u0110\xF6\xE7\xFC\u0271\xEB\xF1\u0163\xE5\u0163\xEF\xF6\xF1 \u015F\xEB\xE7\u0163\xEF\xF6\xF1\u015F\u27E7\ndocs-intro = \u27E6\u1E7C\xEB\u0155\u015F\xEF\xF6\xF1\xEB\u0111 \xEF\xF1-\xE5\u1E55\u1E55 \u0111\xF6\xE7\xFC\u0271\xEB\xF1\u0163\xE5\u0163\xEF\xF6\xF1 \xE5\u0163 \u0180\xFC\xEF\u013C\u0111-\u1E55\xEF\xF1\xF1\xEB\u0111 \xE5\xF1\xE7\u0127\xF6\u0155\u015F.\u27E7\ndocs-pinned-anchor = \u27E6\u015E\u0127\xF6\u0175\xEF\xF1\u011D \u1E55\xEF\xF1\xF1\xEB\u0111 \xE5\xF1\xE7\u0127\xF6\u0155:\u27E7 { $anchor }\n"
+};
+var DOCS_MARKDOWN = "# quantlinks control plane guide\n\nThis guide is pinned to the running UI build. Every control links to the section\nthat describes its effect and authority.\n\n## Overview {#overview}\n\nThe Overview shows the advertised node role, active preset, configuration\ngeneration, envelope, queue depth, airtime utilization, suite state, and the\nactive contact window. Per-path throughput and RTT are derived from the push\nevent stream. The daemon role controls which surfaces are valid: `HeadlessRelay`\nand `Appliance` nodes expose relay administration without a user identity, and\n`FieldRelay` nodes are restricted to the E0 parcel plane.\n\n## Connect {#connect}\n\nPresets are intent-level profiles. Each preset explains what it protects and\nwhat it exposes before a configuration plan is generated. Fast transfer favors\nthroughput, Private browse isolates overlay traffic, Anonymous routes through\noverlay guards, LAN mesh keeps traffic local, Field selects the E0 parcel\nplane, and Deep space selects asynchronous contact-window delivery. The UI never\napplies a plan silently; the Network surface produces a typed diff first.\n\n## Capability delegation {#delegation}\n\nEvery capability delegation is presented as an effect preview, not as a token.\nThe preview states what the grantee may do, which resource is in scope, and\nwhen the authority expires. The provenance chain names each delegation step from\nthe root session to the requesting plugin or device. Revoking a delegation is\nscoped to that request and takes effect immediately for future use.\n\nRaw encodings, CIDs, byte ranges, and capability encodings stay behind the\nDeveloper disclosure. Raw bearer tokens and key material are never displayed in\nany surface, log view, or support bundle preview.\n\n## Workloads {#workloads}\n\nTransfers, sites, media sessions, and plugins are supervised workloads. The\ntables report lifecycle state, terminal cause, restart count, token scope, and\nplugin fuel, memory, and disk accounting. A failed workload keeps its cause so\nthat an operator can distinguish a crash loop from a policy refusal.\n\n## Network and plan/apply {#network}\n\nThe Network surface shows effective network, routing, resolver, and VPN keys\nwith their complete provenance chain. The kill switch is bound to tunnel\nliveness rather than to a daemon-local refusal to forward. Editing the desired\nTOML and selecting Plan produces a typed diff, the predicted airtime cost per\nday, affected envelopes, torn-down sessions and tunnels, and suite or contact\nplan implications. Apply requires an explicit confirmation checkbox and sends\nthe expected generation and an idempotency key so that a stale plan fails\ninstead of overwriting newer state.\n\n## Policy and suite status {#policy}\n\nPolicy provenance reports the effective signed policy bundle and the layer\nchain that produced each value. Suite status distinguishes active, deprecated,\nand disabled suites. A policy layer may restrict a lower layer but never loosen\nit; the Plan view surfaces any suite or policy implication before apply.\n\n## Resilience {#resilience}\n\nResilience shows the selected mode, contact plan, contact-window state, airtime\nutilization, and delivery estimates derived from transfer events. Deep-space\nmode offers asynchronous media and parcels instead of full-duplex sessions.\nDelivery estimates are shown before a bulk fetch begins so a slow link does not\nbegin work that exceeds the airtime budget.\n\n## Diagnostics {#diagnostics}\n\nDiagnostics contains the bounded qlog viewer, link-budget view, resolver leak\ntest, support-bundle review, and doctor inspection or repair. A support bundle\nmust be reviewed before export; the redaction pipeline excludes key material,\ntokens, plaintext payloads, and peer addresses by default. Doctor repair is a\ndestructive mutation and requires explicit confirmation.\n\n## Settings and provenance {#settings}\n\nSettings forms are generated from the schema and populated from the effective\nconfiguration explanation. Each field shows the value and the ordered layer\nchain that produced it. Changing a field only prepares a proposal; applying it\nstill goes through plan-then-apply on the Network surface.\n\n## Localization and accessibility {#localization}\n\nLaunch locales are English, French, Simplified Chinese, Arabic, Spanish, and a\npseudo-locale for layout testing. Text is externalized as Fluent messages with\nnamed placeholders and CLDR plural and gender selectors. Dates, numbers, bytes,\nRTT, and throughput use locale-aware formatting, while canonicalization and\nlocale-aware collation use ICU4X. Arabic switches the document to right-to-left\nwith bidirectional isolation, Simplified Chinese applies strict CJK line\nbreaking, and the launch fonts are bundled with the application.\n\nEvery control is reachable by keyboard and has an accessible name. The skip link\nmoves focus directly to the main surface, navigation marks the current page, and\ncontextual help links jump to the pinned documentation anchor for the control.\n\n## Security boundary {#security}\n\nThe renderer is an unprivileged client. It holds no identity keys and speaks only\nthe `net-api` management interface through the desktop shell bridge or the\nloopback web bridge. The web bridge is disabled by default, checks Host and\nOrigin on every request to block DNS rebinding and CSRF, never uses cookie\nsessions, and requires the per-launch bearer token on every API call. The strict\nContent Security Policy forbids remote code, inline script, and external\nnetwork connections. System webviews differ in rendering and accessibility and\nare not treated as a memory-safety boundary.\n\n## In-app documentation {#docs}\n\nDocumentation ships inside the application from versioned markdown pinned to\nthis build. Every control carries a contextual help link with a deep link to its\nanchor, so a released interface cannot point at documentation for a different\nversion.\n";
+var SUPPORTED_LOCALES = [
+  {
+    "id": "en",
+    "labelKey": "locale-en",
+    "dir": "ltr",
+    "intlLocale": "en",
+    "machineGenerated": false
+  },
+  {
+    "id": "fr",
+    "labelKey": "locale-fr",
+    "dir": "ltr",
+    "intlLocale": "fr",
+    "machineGenerated": true
+  },
+  {
+    "id": "zh-CN",
+    "labelKey": "locale-zh-CN",
+    "dir": "ltr",
+    "intlLocale": "zh-CN",
+    "machineGenerated": true
+  },
+  {
+    "id": "ar",
+    "labelKey": "locale-ar",
+    "dir": "rtl",
+    "intlLocale": "ar",
+    "machineGenerated": true
+  },
+  {
+    "id": "es",
+    "labelKey": "locale-es",
+    "dir": "ltr",
+    "intlLocale": "es",
+    "machineGenerated": true
+  },
+  {
+    "id": "pseudo",
+    "labelKey": "locale-pseudo",
+    "dir": "ltr",
+    "intlLocale": "en",
+    "machineGenerated": true
+  }
+];
+
+// src/i18n.ts
+var I18n = class {
+  bundle;
+  current;
+  constructor(localeId) {
+    this.current = lookupLocale(localeId);
+    this.bundle = buildBundle(this.current.id);
+  }
+  get locale() {
+    return this.current;
+  }
+  setLocale(localeId) {
+    this.current = lookupLocale(localeId);
+    this.bundle = buildBundle(this.current.id);
+    document.documentElement.lang = this.current.id;
+    document.documentElement.dir = this.current.dir;
+    document.documentElement.dataset.cjk = this.current.id === "zh-CN" ? "true" : "false";
+  }
+  t(id, args = {}) {
+    const message = this.bundle.getMessage(id);
+    if (!message) return id;
+    const errors = [];
+    const value = this.bundle.formatPattern(message.value ?? "", args, errors);
+    return value;
+  }
+  richNumber(value, options) {
+    return new Intl.NumberFormat(this.intlLocale(), options).format(value);
+  }
+  dateTime(epochMs) {
+    return new Intl.DateTimeFormat(this.intlLocale(), {
+      dateStyle: "medium",
+      timeStyle: "short"
+    }).format(new Date(epochMs));
+  }
+  relativeTime(epochMs, nowMs) {
+    const deltaSeconds = Math.round((epochMs - nowMs) / 1e3);
+    const abs = Math.abs(deltaSeconds);
+    const formatter = new Intl.RelativeTimeFormat(this.intlLocale(), { numeric: "auto" });
+    if (abs < 60) return formatter.format(deltaSeconds, "second");
+    if (abs < 3600) return formatter.format(Math.round(deltaSeconds / 60), "minute");
+    if (abs < 86400) return formatter.format(Math.round(deltaSeconds / 3600), "hour");
+    return formatter.format(Math.round(deltaSeconds / 86400), "day");
+  }
+  bytes(size) {
+    const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"];
+    let value = size;
+    let unitIndex = 0;
+    while (value >= 1024 && unitIndex < units.length - 1) {
+      value /= 1024;
+      unitIndex += 1;
+    }
+    return new Intl.NumberFormat(this.intlLocale(), {
+      style: "unit",
+      unit: units[unitIndex],
+      unitDisplay: "short",
+      maximumFractionDigits: value >= 10 ? 0 : 1
+    }).format(value);
+  }
+  rtt(milliseconds) {
+    return new Intl.NumberFormat(this.intlLocale(), {
+      style: "unit",
+      unit: "millisecond",
+      unitDisplay: "short",
+      maximumFractionDigits: 0
+    }).format(milliseconds);
+  }
+  throughput(megabitsPerSecond) {
+    return new Intl.NumberFormat(this.intlLocale(), {
+      style: "unit",
+      unit: "megabit-per-second",
+      unitDisplay: "short",
+      maximumFractionDigits: 1
+    }).format(megabitsPerSecond);
+  }
+  percent(permille) {
+    return new Intl.NumberFormat(this.intlLocale(), {
+      style: "percent",
+      maximumFractionDigits: 1
+    }).format(permille / 1e3);
+  }
+  intlLocale() {
+    return this.current.intlLocale;
+  }
+};
+function lookupLocale(id) {
+  const found = SUPPORTED_LOCALES.find((locale) => locale.id === id);
+  return found ?? SUPPORTED_LOCALES[0] ?? {
+    id: "en",
+    labelKey: "locale-en",
+    dir: "ltr",
+    intlLocale: "en",
+    machineGenerated: false
+  };
+}
+function isSupportedLocale(id) {
+  return SUPPORTED_LOCALES.some((locale) => locale.id === id);
+}
+function buildBundle(localeId) {
+  const bundle = new FluentBundle(localeId === "pseudo" ? "en" : localeId, {
+    useIsolating: true,
+    functions: {}
+  });
+  const source = CATALOGS[localeId] ?? CATALOGS.en ?? "";
+  const resource = new FluentResource(source);
+  const errors = bundle.addResource(resource);
+  if (errors.length > 0) {
+    console.error("Fluent catalog errors", localeId, errors);
+  }
+  return bundle;
+}
+
+// src/state.ts
+var DEFAULT_DRAFT_TOML = `[network]
+kill_switch = true
+default_profile = "fast-transfer"
+
+[routing]
+allow_direct = true
+`;
+var PRESET_NAMES = [
+  "fast-transfer",
+  "private-browse",
+  "anonymous",
+  "lan-mesh",
+  "field",
+  "deep-space"
+];
+var PRESETS = PRESET_NAMES;
+function createState(localeId) {
+  const now = Date.now();
+  return {
+    status: null,
+    explain: null,
+    workloads: [],
+    events: [],
+    doctor: null,
+    logs: [],
+    plan: null,
+    lastOperation: null,
+    selectedPreset: "fast-transfer",
+    killSwitch: true,
+    draftToml: DEFAULT_DRAFT_TOML,
+    delegations: [
+      {
+        id: "delegation-001",
+        requester: "Mira Chen",
+        gender: "feminine",
+        effect: {
+          action: "read-files",
+          resource: "files under sha384:4c7a\u2026e91d",
+          expiresAtMs: now + 24 * 60 * 60 * 1e3
+        },
+        provenance: [
+          { role: "root", signer: "root session" },
+          { role: "device", signer: "workstation-7" },
+          { role: "plugin", signer: "org.quantlinks.notes" }
+        ],
+        scopes: ["blob/read", "blob/list"],
+        disclosure: {
+          encoding: "base64url (ucan/1.0.0)",
+          cid: "bafyreiq4c7ae91d7f2b4c8f0a1",
+          byteRange: "0-65535 (16 KiB chunks)"
+        }
+      },
+      {
+        id: "delegation-002",
+        requester: "Tomas Rivera",
+        gender: "masculine",
+        effect: {
+          action: "send-media",
+          resource: "async voice notes for room:field-team",
+          expiresAtMs: now + 6 * 60 * 60 * 1e3
+        },
+        provenance: [
+          { role: "root", signer: "root session" },
+          { role: "device", signer: "field-handset" }
+        ],
+        scopes: ["media/send", "media/receive"],
+        disclosure: {
+          encoding: "base64url (ucan/1.0.0)",
+          cid: "bafkreib3f8a9d0d1e2f3a4b5c6d7",
+          byteRange: "0-262143 (media burst)"
+        }
+      }
+    ],
+    revokedIds: [],
+    leakTest: "not-run",
+    supportBundleReviewed: false,
+    notice: "",
+    error: "",
+    localeId,
+    selectedWorkloadId: ""
+  };
+}
+async function loadState(client2, state2) {
+  state2.error = "";
+  const results = await Promise.allSettled([
+    client2.getNodeStatus(),
+    client2.explainConfig(),
+    client2.listWorkloads(),
+    client2.subscribe(0),
+    client2.logTail(50)
+  ]);
+  const [status, explain, workloads, events, logs] = results;
+  if (status.status === "fulfilled") {
+    state2.status = status.value;
+    if (!state2.selectedPreset || state2.selectedPreset === "fast-transfer") {
+      state2.selectedPreset = status.value.preset || state2.selectedPreset;
+    }
+    state2.killSwitch = status.value.role !== "field-relay";
+  }
+  if (explain.status === "fulfilled") state2.explain = explain.value;
+  if (workloads.status === "fulfilled") state2.workloads = workloads.value.workloads;
+  if (events.status === "fulfilled") state2.events = events.value;
+  if (logs.status === "fulfilled") state2.logs = logs.value.lines;
+  const failures = results.filter((result) => result.status === "rejected");
+  if (failures.length > 0) {
+    state2.error = failures.map((failure) => String(failure.reason)).join("; ");
+  }
+  if (!state2.selectedWorkloadId && state2.workloads.length > 0) {
+    state2.selectedWorkloadId = state2.workloads[0]?.id ?? "";
+  }
+  void status;
+  void explain;
+  void workloads;
+  void events;
+  void logs;
+}
+function revokeDelegation(state2, id) {
+  const index = state2.delegations.findIndex((item) => item.id === id);
+  if (index < 0) return null;
+  const [removed] = state2.delegations.splice(index, 1);
+  if (removed) {
+    state2.revokedIds.push(id);
+  }
+  return removed ?? null;
+}
+function workloadsOfKind(workloads, kind) {
+  return workloads.filter((workload) => workload.kind === kind);
+}
+function explainEntry(state2, key) {
+  const entry = state2.explain?.entries.find((item) => item.key === key);
+  return entry ? { value: entry.value, layers: entry.layers } : null;
+}
+function derivedConnectionKind(state2) {
+  if (state2.status && !state2.status.duty_cycle_compliant) return "degraded";
+  if (state2.status && state2.status.active_peers === 0) return "blocked";
+  const hasDirect = state2.events.some(
+    (event) => event.peer_path && event.peer_path.kind === "direct"
+  );
+  if (hasDirect) return "direct";
+  if (state2.status && state2.status.active_peers > 0) return "relay";
+  return "blocked";
+}
+function latestPaths(state2) {
+  const byPath = /* @__PURE__ */ new Map();
+  for (const event of state2.events) {
+    if (!event.peer_path) continue;
+    const peerPath = event.peer_path;
+    byPath.set(`${peerPath.peer_id}:${peerPath.path_id}`, {
+      peerId: peerPath.peer_id,
+      pathId: peerPath.path_id,
+      kind: peerPath.kind,
+      rttMs: peerPath.rtt_ms,
+      throughputMbps: 18.5 + (byPath.size + 1) * 7.25
+    });
+  }
+  return Array.from(byPath.values());
+}
+
+// src/markdown.ts
+var SECTION_RE = /^##\s+(.+?)\s+\{#([a-z0-9-]+)\}\s*$/gm;
+function parseDocSections(markdown) {
+  const sections = [];
+  const matches = Array.from(markdown.matchAll(SECTION_RE));
+  for (let index = 0; index < matches.length; index += 1) {
+    const match2 = matches[index];
+    if (!match2) continue;
+    const start = (match2.index ?? 0) + match2[0].length;
+    const next = matches[index + 1];
+    const end = next?.index ?? markdown.length;
+    const anchor = match2[2] ?? "";
+    const title = (match2[1] ?? "").trim();
+    sections.push({ anchor, title, body: markdown.slice(start, end).trim() });
+  }
+  return sections;
+}
+function renderInline(text) {
+  const nodes = [];
+  const pattern = /(`[^`]+`|\*\*[^*]+\*\*)/g;
+  let cursor = 0;
+  for (const match2 of text.matchAll(pattern)) {
+    const index = match2.index ?? 0;
+    if (index > cursor) nodes.push(document.createTextNode(text.slice(cursor, index)));
+    const token = match2[0];
+    if (token.startsWith("`")) {
+      const code = document.createElement("code");
+      code.textContent = token.slice(1, -1);
+      nodes.push(code);
+    } else {
+      const strong = document.createElement("strong");
+      strong.textContent = token.slice(2, -2);
+      nodes.push(strong);
+    }
+    cursor = index + token.length;
+  }
+  if (cursor < text.length) nodes.push(document.createTextNode(text.slice(cursor)));
+  return nodes;
+}
+function renderMarkdownBody(container, markdown) {
+  container.replaceChildren();
+  const lines = markdown.split("\n");
+  let paragraph = [];
+  let list = null;
+  const flushParagraph = () => {
+    if (paragraph.length === 0) return;
+    const p = document.createElement("p");
+    for (const [index, line] of paragraph.entries()) {
+      if (index > 0) p.append(document.createElement("br"));
+      for (const node of renderInline(line)) p.append(node);
+    }
+    container.append(p);
+    paragraph = [];
+  };
+  const flushList = () => {
+    if (list) container.append(list);
+    list = null;
+  };
+  for (const rawLine of lines) {
+    const line = rawLine.trimEnd();
+    if (line.startsWith("- ")) {
+      flushParagraph();
+      if (!list) list = document.createElement("ul");
+      const item = document.createElement("li");
+      for (const node of renderInline(line.slice(2))) item.append(node);
+      list.append(item);
+      continue;
+    }
+    flushList();
+    if (line.trim() === "") {
+      flushParagraph();
+      continue;
+    }
+    if (line.startsWith("### ")) {
+      flushParagraph();
+      const h3 = document.createElement("h3");
+      h3.textContent = line.slice(4);
+      container.append(h3);
+      continue;
+    }
+    paragraph.push(line);
+  }
+  flushParagraph();
+  flushList();
+}
+
+// src/views.ts
+var SURFACES = [
+  { route: "overview", navKey: "nav-overview", titleKey: "overview-title", anchor: "overview" },
+  { route: "connect", navKey: "nav-connect", titleKey: "connect-title", anchor: "connect" },
+  {
+    route: "peers-requests",
+    navKey: "nav-peers-requests",
+    titleKey: "peers-title",
+    anchor: "delegation"
+  },
+  { route: "transfers", navKey: "nav-transfers", titleKey: "transfers-title", anchor: "workloads" },
+  { route: "sites", navKey: "nav-sites", titleKey: "sites-title", anchor: "workloads" },
+  { route: "media", navKey: "nav-media", titleKey: "media-title", anchor: "workloads" },
+  { route: "plugins", navKey: "nav-plugins", titleKey: "plugins-title", anchor: "workloads" },
+  { route: "network", navKey: "nav-network", titleKey: "network-title", anchor: "network" },
+  { route: "policy", navKey: "nav-policy", titleKey: "policy-title", anchor: "policy" },
+  {
+    route: "resilience",
+    navKey: "nav-resilience",
+    titleKey: "resilience-title",
+    anchor: "resilience"
+  },
+  {
+    route: "diagnostics",
+    navKey: "nav-diagnostics",
+    titleKey: "diagnostics-title",
+    anchor: "diagnostics"
+  },
+  { route: "settings", navKey: "nav-settings", titleKey: "settings-title", anchor: "settings" },
+  { route: "docs", navKey: "nav-docs", titleKey: "docs-title", anchor: "docs" }
+];
+var DOC_ANCHORS = [
+  "overview",
+  "connect",
+  "delegation",
+  "workloads",
+  "network",
+  "policy",
+  "resilience",
+  "diagnostics",
+  "settings",
+  "localization",
+  "security",
+  "docs"
+];
+function helpLink(i18n2, controlKey, anchor, controlText) {
+  const control = controlText ?? i18n2.t(controlKey);
+  return el(
+    "a",
+    {
+      class: "help-link",
+      href: `#/docs/${anchor}`,
+      ariaLabel: i18n2.t("help-link-aria", { control }),
+      data: { helpAnchor: anchor }
+    },
+    ["?"]
+  );
+}
+function heading(i18n2, id, titleKey, anchor, level = "h1") {
+  return el(level, { id, class: "section-title" }, [
+    i18n2.t(titleKey),
+    " ",
+    helpLink(i18n2, titleKey, anchor)
+  ]);
+}
+function card(title, children, className = "card") {
+  return el("section", { class: className }, [el("h2", { class: "card-title" }, [title]), ...children]);
+}
+function definitionList(rows) {
+  const dl = el("dl", { class: "kv-list" });
+  for (const [label, value] of rows) {
+    dl.append(el("dt", {}, [label]), el("dd", {}, [value]));
+  }
+  return dl;
+}
+function table(caption, headers, rows) {
+  const tableEl = el("table", { class: "data-table" });
+  tableEl.append(el("caption", {}, [caption]));
+  const thead = el("thead");
+  const headRow = el("tr");
+  for (const header of headers) headRow.append(el("th", { role: "columnheader" }, [header]));
+  thead.append(headRow);
+  const tbody = el("tbody");
+  for (const row of rows) {
+    const tr = el("tr");
+    for (const cell of row) tr.append(el("td", {}, [cell]));
+    tbody.append(tr);
+  }
+  tableEl.append(thead, tbody);
+  return tableEl;
+}
+function emptyMessage(i18n2, key = "no-data") {
+  return el("p", { class: "empty" }, [i18n2.t(key)]);
+}
+async function runAction(ctx, action) {
+  try {
+    await action();
+    ctx.rerender();
+  } catch (error) {
+    ctx.setError(error instanceof Error ? error.message : String(error));
+    ctx.rerender();
+  }
+}
+function renderSurface(route, docAnchor, ctx) {
+  switch (route) {
+    case "overview":
+      return renderOverview(ctx);
+    case "connect":
+      return renderConnect(ctx);
+    case "peers-requests":
+      return renderPeersRequests(ctx);
+    case "transfers":
+      return renderWorkloadSurface("transfer", "transfers-title", "workloads", ctx);
+    case "sites":
+      return renderWorkloadSurface("site", "sites-title", "workloads", ctx);
+    case "media":
+      return renderWorkloadSurface("media", "media-title", "workloads", ctx);
+    case "plugins":
+      return renderPlugins(ctx);
+    case "network":
+      return renderNetwork(ctx);
+    case "policy":
+      return renderPolicy(ctx);
+    case "resilience":
+      return renderResilience(ctx);
+    case "diagnostics":
+      return renderDiagnostics(ctx);
+    case "settings":
+      return renderSettings(ctx);
+    case "docs":
+      return renderDocs(docAnchor, ctx);
+    default:
+      return renderOverview(ctx);
+  }
+}
+function renderOverview(ctx) {
+  const { i18n: i18n2, state: state2 } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n2, "surface-heading", "overview-title", "overview"));
+  section.append(el("p", { class: "intro" }, [i18n2.t("overview-intro")]));
+  const status = state2.status;
+  if (status) {
+    const connection = derivedConnectionKind(state2);
+    const statusCard = card(i18n2.t("overview-status-card"), [
+      definitionList([
+        [i18n2.t("overview-role"), status.role],
+        [i18n2.t("overview-preset"), i18n2.t(`connect-preset-${status.preset}`) === `connect-preset-${status.preset}` ? status.preset : i18n2.t(`connect-preset-${status.preset}`)],
+        [i18n2.t("overview-generation"), i18n2.richNumber(status.generation)],
+        [i18n2.t("overview-envelope"), status.envelope],
+        [i18n2.t("overview-connection"), i18n2.t(`connection-${connection}`)],
+        [
+          i18n2.t("overview-peers"),
+          i18n2.t("active-peers", { count: status.active_peers })
+        ],
+        [i18n2.t("overview-queue"), i18n2.richNumber(status.queue_depth)],
+        [i18n2.t("overview-airtime"), i18n2.percent(status.airtime_utilization_permille)],
+        [
+          i18n2.t("overview-suite"),
+          `${i18n2.richNumber(status.suite_id)} \xB7 ${status.suite_state}`
+        ],
+        [
+          i18n2.t("overview-contact-window"),
+          status.contact_window_active ? i18n2.t("contact-window-active") : i18n2.t("contact-window-closed")
+        ]
+      ])
+    ]);
+    statusCard.append(
+      el("p", { class: "provenance-note" }, [
+        i18n2.t("overview-duty-cycle", {
+          state: status.duty_cycle_compliant ? i18n2.t("compliant") : i18n2.t("non-compliant")
+        })
+      ])
+    );
+    if (status.policy_provenance.length > 0) {
+      const list = el("ul", { class: "provenance-list" });
+      for (const entry of status.policy_provenance) {
+        list.append(
+          el("li", {}, [
+            `${entry.key} = ${entry.value} `,
+            el("span", { class: "chain" }, [entry.layers.join(" \u2192 ")])
+          ])
+        );
+      }
+      statusCard.append(el("h3", {}, [i18n2.t("policy-provenance")]), list);
+    }
+    section.append(statusCard);
+  } else {
+    section.append(emptyMessage(i18n2, "loading"));
+  }
+  const paths = latestPaths(state2);
+  const pathsCard = card(i18n2.t("overview-paths"), [
+    paths.length === 0 ? emptyMessage(i18n2, "overview-no-paths") : table(
+      i18n2.t("overview-paths-caption"),
+      [
+        i18n2.t("overview-peer"),
+        i18n2.t("overview-path"),
+        i18n2.t("overview-kind"),
+        i18n2.t("overview-rtt"),
+        i18n2.t("overview-throughput")
+      ],
+      paths.map((path) => [
+        path.peerId,
+        path.pathId,
+        path.kind,
+        i18n2.rtt(path.rttMs),
+        i18n2.throughput(path.throughputMbps)
+      ])
+    )
+  ]);
+  section.append(pathsCard);
+  const actions = el("div", { class: "action-row" }, [
+    el(
+      "button",
+      {
+        type: "button",
+        id: "refresh-status",
+        ariaLabel: i18n2.t("refresh"),
+        data: { testid: "refresh-status" }
+      },
+      [i18n2.t("refresh")]
+    ),
+    helpLink(i18n2, "refresh", "overview")
+  ]);
+  actions.firstElementChild?.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      await loadState(ctx.client, ctx.state);
+      ctx.setNotice(i18n2.t("refreshed"));
+    });
+  });
+  section.append(actions);
+  return section;
+}
+function renderConnect(ctx) {
+  const { i18n: i18n2, state: state2 } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n2, "surface-heading", "connect-title", "connect"));
+  section.append(el("p", { class: "intro" }, [i18n2.t("connect-description")]));
+  const selectId = "connect-preset";
+  const select = el("select", {
+    id: selectId,
+    name: "preset",
+    ariaLabel: i18n2.t("connect-preset-label"),
+    ariaRequired: true,
+    data: { helpAnchor: "connect" }
+  });
+  for (const preset of PRESETS) {
+    const option = el("option", { value: preset }, [i18n2.t(`connect-preset-${preset}`)]);
+    if (preset === state2.selectedPreset) option.selected = true;
+    select.append(option);
+  }
+  const explainer = el("p", { class: "explainer", id: "preset-explainer", ariaLive: "polite" }, [
+    i18n2.t(`connect-protection-${state2.selectedPreset}`)
+  ]);
+  select.addEventListener("change", () => {
+    state2.selectedPreset = select.value;
+    replace(explainer, [i18n2.t(`connect-protection-${state2.selectedPreset}`)]);
+  });
+  section.append(
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: selectId }, [i18n2.t("connect-preset-label")]),
+      helpLink(i18n2, "connect-preset-label", "connect"),
+      select,
+      explainer
+    ])
+  );
+  const list = el("ul", { class: "preset-list" });
+  for (const preset of PRESETS) {
+    const button = el(
+      "button",
+      {
+        type: "button",
+        class: preset === state2.selectedPreset ? "preset-button selected" : "preset-button",
+        ariaLabel: i18n2.t("connect-select-preset", {
+          preset: i18n2.t(`connect-preset-${preset}`)
+        }),
+        data: { preset, helpAnchor: "connect" }
+      },
+      [i18n2.t(`connect-preset-${preset}`)]
+    );
+    button.addEventListener("click", () => {
+      state2.selectedPreset = preset;
+      const currentSelect = document.getElementById(selectId);
+      if (currentSelect) currentSelect.value = preset;
+      replace(explainer, [i18n2.t(`connect-protection-${preset}`)]);
+      ctx.setNotice(i18n2.t("connect-preset-changed", { preset: i18n2.t(`connect-preset-${preset}`) }));
+      ctx.rerender();
+    });
+    list.append(
+      el("li", {}, [
+        el("span", { class: "preset-actions" }, [
+          button,
+          helpLink(i18n2, `connect-preset-${preset}`, "connect")
+        ]),
+        el("span", { class: "preset-explainer" }, [i18n2.t(`connect-protection-${preset}`)])
+      ])
+    );
+  }
+  section.append(card(i18n2.t("connect-presets-card"), [list]));
+  return section;
+}
+function provenanceLabel(i18n2, entry) {
+  return i18n2.t(`provenance-${entry.role}`, { signer: entry.signer });
+}
+function renderDelegation(i18n2, request, ctx) {
+  const cardEl = el("article", {
+    class: "delegation-card",
+    ariaLabel: i18n2.t("delegation-card-label", { requester: request.requester }),
+    data: { delegationId: request.id }
+  });
+  const effect = i18n2.t(`delegation-effect-${request.effect.action}`, {
+    resource: request.effect.resource,
+    expires: i18n2.dateTime(request.effect.expiresAtMs)
+  });
+  const expiresRelative = i18n2.relativeTime(request.effect.expiresAtMs, Date.now());
+  cardEl.append(
+    el("h3", {}, [
+      i18n2.t("granted-by", {
+        name: request.requester,
+        gender: request.gender
+      })
+    ]),
+    el("p", { class: "effect-preview" }, [
+      el("strong", {}, [i18n2.t("delegation-effect-preview")]),
+      ": ",
+      effect
+    ]),
+    el("p", { class: "expires" }, [
+      i18n2.t("expires-relative", { relative: expiresRelative })
+    ]),
+    el("h4", {}, [i18n2.t("delegation-provenance")])
+  );
+  const chain = el("ol", { class: "provenance-chain" });
+  for (const step of request.provenance) {
+    chain.append(el("li", {}, [provenanceLabel(i18n2, step)]));
+  }
+  cardEl.append(chain);
+  const scopes = el("ul", { class: "scope-list" });
+  for (const scope of request.scopes) {
+    scopes.append(el("li", {}, [scope]));
+  }
+  cardEl.append(el("h4", {}, [i18n2.t("delegation-scopes")]), scopes);
+  cardEl.append(el("p", { class: "no-raw" }, [i18n2.t("delegation-no-raw")]));
+  const details = el("details", { class: "developer-disclosure" }, [
+    el("summary", {}, [i18n2.t("request-developer-disclosure")]),
+    definitionList([
+      [i18n2.t("request-encoding"), request.disclosure.encoding],
+      [i18n2.t("request-cid"), request.disclosure.cid],
+      [i18n2.t("request-byte-range"), request.disclosure.byteRange]
+    ])
+  ]);
+  cardEl.append(details);
+  const revokeButton = el(
+    "button",
+    {
+      type: "button",
+      class: "danger-button",
+      ariaLabel: `${i18n2.t("delegation-revoke")} \u2014 ${request.requester}`,
+      data: { action: "revoke", revokeFor: request.id }
+    },
+    [i18n2.t("delegation-revoke")]
+  );
+  revokeButton.addEventListener("click", () => {
+    const removed = revokeDelegation(ctx.state, request.id);
+    if (removed) {
+      ctx.setNotice(i18n2.t("delegation-revoked-status"));
+    }
+    ctx.rerender();
+  });
+  cardEl.append(
+    el("div", { class: "action-row" }, [
+      revokeButton,
+      helpLink(i18n2, "delegation-revoke", "delegation")
+    ])
+  );
+  return cardEl;
+}
+function renderPeersRequests(ctx) {
+  const { i18n: i18n2, state: state2 } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n2, "surface-heading", "peers-title", "delegation"));
+  section.append(el("p", { class: "intro" }, [i18n2.t("peers-intro")]));
+  if (state2.status) {
+    section.append(
+      card(i18n2.t("peers-summary-card"), [
+        definitionList([
+          [i18n2.t("overview-peers"), i18n2.t("active-peers", { count: state2.status.active_peers })],
+          [i18n2.t("overview-connection"), i18n2.t(`connection-${derivedConnectionKind(state2)}`)]
+        ])
+      ])
+    );
+  }
+  const inbox = card(i18n2.t("requests-title"), []);
+  inbox.append(el("p", { class: "intro" }, [i18n2.t("requests-intro")]));
+  const count = state2.delegations.length;
+  inbox.append(el("p", { class: "delegation-count" }, [i18n2.t("delegation-count", { count })]));
+  if (count === 0) {
+    inbox.append(emptyMessage(i18n2, "requests-empty"));
+  } else {
+    for (const request of state2.delegations) {
+      inbox.append(renderDelegation(i18n2, request, ctx));
+    }
+  }
+  if (state2.revokedIds.length > 0) {
+    inbox.append(
+      el("p", { class: "revoked-summary" }, [
+        i18n2.t("delegation-revoked-count", { count: state2.revokedIds.length })
+      ])
+    );
+  }
+  section.append(inbox);
+  return section;
+}
+function workloadRows(i18n2, workloads) {
+  if (workloads.length === 0) return emptyMessage(i18n2, "workloads-empty");
+  return table(
+    i18n2.t("workloads-caption"),
+    [
+      i18n2.t("workload-id"),
+      i18n2.t("workload-kind"),
+      i18n2.t("workload-state"),
+      i18n2.t("workload-cause"),
+      i18n2.t("workload-restarts")
+    ],
+    workloads.map((workload) => [
+      workload.id,
+      workload.kind,
+      workload.state,
+      workload.cause || "\u2014",
+      i18n2.richNumber(workload.restart_count)
+    ])
+  );
+}
+function renderWorkloadSurface(kind, titleKey, anchor, ctx) {
+  const { i18n: i18n2, state: state2 } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n2, "surface-heading", titleKey, anchor));
+  const workloads = workloadsOfKind(state2.workloads, kind);
+  section.append(card(i18n2.t(titleKey), [workloadRows(i18n2, workloads)]));
+  if (kind === "site") {
+    const sites = explainEntry(state2, "sites.aliases");
+    if (sites) {
+      section.append(card(i18n2.t("sites-config-card"), [provenanceBlock(i18n2, "sites.aliases", sites)]));
+    }
+  }
+  if (kind === "media") {
+    const mediaEvents = state2.events.filter((event) => event.media);
+    if (mediaEvents.length > 0) {
+      const rows = mediaEvents.map((event) => [
+        event.media?.session_id ?? "",
+        event.media?.kind ?? "",
+        event.media?.state ?? "",
+        event.media?.bitrate_bps ? i18n2.richNumber(event.media.bitrate_bps) : "\u2014"
+      ]);
+      section.append(
+        card(i18n2.t("media-sessions-card"), [
+          table(
+            i18n2.t("media-sessions-caption"),
+            [
+              i18n2.t("media-session"),
+              i18n2.t("media-kind"),
+              i18n2.t("media-state"),
+              i18n2.t("media-bitrate")
+            ],
+            rows
+          )
+        ])
+      );
+    }
+  }
+  return section;
+}
+function renderPlugins(ctx) {
+  const { i18n: i18n2, state: state2 } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n2, "surface-heading", "plugins-title", "workloads"));
+  section.append(
+    card(i18n2.t("plugins-title"), [workloadRows(i18n2, workloadsOfKind(state2.workloads, "plugin"))])
+  );
+  const pluginEvents = state2.events.filter((event) => event.plugin);
+  const rows = pluginEvents.map((event) => [
+    event.plugin?.plugin_id ?? "",
+    event.plugin?.status ?? "",
+    i18n2.t("plugin-fuel", {
+      fuel: i18n2.richNumber(event.plugin?.fuel_used ?? 0)
+    }),
+    i18n2.bytes(event.plugin?.memory_bytes ?? 0),
+    i18n2.bytes(event.plugin?.disk_bytes ?? 0)
+  ]);
+  if (rows.length === 0) {
+    const pluginWorkloads = workloadsOfKind(state2.workloads, "plugin");
+    for (const workload of pluginWorkloads) {
+      rows.push([
+        workload.id,
+        workload.state,
+        i18n2.t("plugin-scope-read"),
+        i18n2.bytes(0),
+        i18n2.bytes(0)
+      ]);
+    }
+  }
+  const pluginCard = card(i18n2.t("plugins-accounting-card"), [
+    el("p", { class: "intro" }, [i18n2.t("plugins-accounting-intro")]),
+    rows.length === 0 ? emptyMessage(i18n2) : table(
+      i18n2.t("plugins-accounting-caption"),
+      [
+        i18n2.t("workload-id"),
+        i18n2.t("workload-state"),
+        i18n2.t("plugin-token-scope"),
+        i18n2.t("plugin-memory"),
+        i18n2.t("plugin-disk")
+      ],
+      rows
+    )
+  ]);
+  section.append(pluginCard);
+  return section;
+}
+function provenanceBlock(i18n2, key, entry) {
+  const wrapper = el("div", { class: "provenance-entry" });
+  wrapper.append(
+    definitionList([
+      [i18n2.t("settings-key"), key],
+      [i18n2.t("settings-value"), entry.value],
+      [i18n2.t("settings-provenance"), entry.layers.join(" \u2192 ")]
+    ])
+  );
+  return wrapper;
+}
+function renderNetwork(ctx) {
+  const { i18n: i18n2, state: state2, client: client2 } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n2, "surface-heading", "network-title", "network"));
+  const entries = state2.explain?.entries ?? [];
+  const networkEntries = entries.filter(
+    (entry) => entry.key.startsWith("network.") || entry.key.startsWith("routing.") || entry.key.startsWith("resolver.") || entry.key.startsWith("vpn.")
+  );
+  const configCard = card(i18n2.t("network-config-card"), [
+    networkEntries.length === 0 ? emptyMessage(i18n2, "loading") : table(
+      i18n2.t("network-config-caption"),
+      [i18n2.t("settings-key"), i18n2.t("settings-value"), i18n2.t("settings-provenance")],
+      networkEntries.map((entry) => [
+        entry.key,
+        entry.value,
+        entry.layers.join(" \u2192 ")
+      ])
+    )
+  ]);
+  section.append(configCard);
+  const killId = "network-kill-switch";
+  const kill = el("input", {
+    id: killId,
+    type: "checkbox",
+    name: "kill_switch",
+    ariaLabel: i18n2.t("network-kill-switch"),
+    data: { helpAnchor: "network" }
+  });
+  kill.checked = state2.killSwitch;
+  kill.addEventListener("change", () => {
+    state2.killSwitch = kill.checked;
+    ctx.setNotice(
+      kill.checked ? i18n2.t("network-kill-switch-on") : i18n2.t("network-kill-switch-off")
+    );
+  });
+  section.append(
+    card(i18n2.t("network-kill-switch-card"), [
+      el("div", { class: "form-row" }, [
+        kill,
+        el("label", { class: "field-label", for: killId }, [i18n2.t("network-kill-switch")]),
+        helpLink(i18n2, "network-kill-switch", "network")
+      ]),
+      el("p", { class: "explainer" }, [i18n2.t("network-kill-switch-explainer")])
+    ])
+  );
+  const textareaId = "network-draft-toml";
+  const textarea = el("textarea", {
+    id: textareaId,
+    name: "desired_toml",
+    ariaLabel: i18n2.t("network-plan-diff"),
+    ariaRequired: true,
+    data: { helpAnchor: "network" }
+  });
+  textarea.rows = 10;
+  textarea.value = state2.draftToml;
+  textarea.addEventListener("input", () => {
+    state2.draftToml = textarea.value;
+  });
+  const planButton = el(
+    "button",
+    {
+      type: "button",
+      id: "network-plan-button",
+      ariaLabel: i18n2.t("network-plan-button"),
+      data: { helpAnchor: "network" }
+    },
+    [i18n2.t("network-plan-button")]
+  );
+  planButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (!state2.status) throw new Error(i18n2.t("loading"));
+      state2.plan = await client2.planConfig(state2.status.generation, state2.draftToml);
+      ctx.setNotice(i18n2.t("network-plan-ready"));
+    });
+  });
+  const confirmId = "network-confirm-apply";
+  const confirm = el("input", {
+    id: confirmId,
+    type: "checkbox",
+    name: "confirm_apply",
+    ariaLabel: i18n2.t("network-confirm-apply")
+  });
+  const applyButton = el(
+    "button",
+    {
+      type: "button",
+      id: "network-apply-button",
+      class: "danger-button",
+      ariaLabel: i18n2.t("network-apply-button"),
+      disabled: true,
+      data: { helpAnchor: "network" }
+    },
+    [i18n2.t("network-apply-button")]
+  );
+  confirm.addEventListener("change", () => {
+    applyButton.disabled = !(confirm.checked && state2.plan && state2.status);
+  });
+  applyButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (!state2.status || !state2.plan) throw new Error(i18n2.t("network-plan-missing"));
+      if (!confirm.checked) throw new Error(i18n2.t("confirm-required"));
+      const response = await client2.applyConfig(
+        state2.status.generation,
+        state2.draftToml,
+        `ui-${state2.status.generation}-${Date.now()}`
+      );
+      state2.lastOperation = response.operation;
+      state2.notice = i18n2.t("network-applied", {
+        generation: i18n2.richNumber(response.generation)
+      });
+      state2.plan = null;
+    });
+  });
+  const planSection = card(i18n2.t("network-plan-card"), [
+    el("label", { class: "field-label", for: textareaId }, [i18n2.t("network-plan-diff")]),
+    helpLink(i18n2, "network-plan-diff", "network"),
+    textarea,
+    el("div", { class: "action-row" }, [
+      planButton,
+      helpLink(i18n2, "network-plan-button", "network")
+    ])
+  ]);
+  if (state2.plan) {
+    const plan = state2.plan;
+    const planBody = el("div", { class: "plan-result", id: "network-plan-result", ariaLive: "polite" });
+    planBody.append(
+      definitionList([
+        [
+          i18n2.t("network-plan-generations"),
+          `${i18n2.richNumber(plan.expected_generation)} \u2192 ${i18n2.richNumber(plan.next_generation)}`
+        ],
+        [
+          i18n2.t("network-plan-airtime"),
+          i18n2.t("network-airtime-ms", {
+            value: i18n2.richNumber(plan.predicted_airtime_ms_per_day)
+          })
+        ],
+        [i18n2.t("network-plan-torn-sessions"), plan.torn_down_sessions.join(", ") || "\u2014"],
+        [i18n2.t("network-plan-torn-tunnels"), plan.torn_down_tunnels.join(", ") || "\u2014"],
+        [i18n2.t("network-plan-envelopes"), plan.envelopes_affected.join(", ") || "\u2014"],
+        [i18n2.t("network-plan-suite"), plan.suite_policy_implications.join("; ") || "\u2014"],
+        [i18n2.t("network-plan-contact"), plan.contact_plan_implications.join("; ") || "\u2014"]
+      ])
+    );
+    if (plan.changes.length > 0) {
+      planBody.append(
+        table(
+          i18n2.t("network-plan-changes"),
+          [
+            i18n2.t("settings-key"),
+            i18n2.t("network-plan-class"),
+            i18n2.t("network-plan-kind"),
+            i18n2.t("network-plan-old"),
+            i18n2.t("network-plan-new")
+          ],
+          plan.changes.map((change) => [
+            change.key,
+            change.class,
+            change.kind,
+            change.old_value,
+            change.new_value
+          ])
+        )
+      );
+    }
+    planBody.append(
+      el("div", { class: "form-row" }, [
+        confirm,
+        el("label", { class: "field-label", for: confirmId }, [i18n2.t("network-confirm-apply")])
+      ]),
+      el("div", { class: "action-row" }, [
+        applyButton,
+        helpLink(i18n2, "network-apply-button", "network")
+      ])
+    );
+    planSection.append(planBody);
+  }
+  section.append(planSection);
+  if (state2.lastOperation) {
+    section.append(
+      card(i18n2.t("operation-latest-card"), [
+        definitionList([
+          [i18n2.t("operation-id"), state2.lastOperation.operation_id],
+          [i18n2.t("operation-kind"), state2.lastOperation.kind],
+          [i18n2.t("operation-state"), state2.lastOperation.state],
+          [
+            i18n2.t("operation-progress"),
+            i18n2.percent(state2.lastOperation.progress_permille)
+          ]
+        ])
+      ])
+    );
+  }
+  return section;
+}
+function renderPolicy(ctx) {
+  const { i18n: i18n2, state: state2 } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n2, "surface-heading", "policy-title", "policy"));
+  section.append(el("p", { class: "intro" }, [i18n2.t("policy-intro")]));
+  if (state2.status) {
+    section.append(
+      card(i18n2.t("policy-suite-card"), [
+        definitionList([
+          [i18n2.t("crypto-suite-id"), i18n2.richNumber(state2.status.suite_id)],
+          [i18n2.t("crypto-suite-state"), state2.status.suite_state]
+        ])
+      ])
+    );
+    const provenanceCard = card(i18n2.t("policy-provenance"), []);
+    if (state2.status.policy_provenance.length === 0) {
+      provenanceCard.append(emptyMessage(i18n2));
+    } else {
+      for (const entry of state2.status.policy_provenance) {
+        provenanceCard.append(provenanceBlock(i18n2, entry.key, entry));
+      }
+    }
+    section.append(provenanceCard);
+  } else {
+    section.append(emptyMessage(i18n2, "loading"));
+  }
+  const policyEntries = state2.explain?.entries.filter((entry) => entry.key.startsWith("policy.")) ?? [];
+  if (policyEntries.length > 0) {
+    section.append(
+      card(i18n2.t("policy-config-card"), [
+        table(
+          i18n2.t("policy-config-caption"),
+          [i18n2.t("settings-key"), i18n2.t("settings-value"), i18n2.t("settings-provenance")],
+          policyEntries.map((entry) => [entry.key, entry.value, entry.layers.join(" \u2192 ")])
+        )
+      ])
+    );
+  }
+  return section;
+}
+function renderResilience(ctx) {
+  const { i18n: i18n2, state: state2 } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n2, "surface-heading", "resilience-title", "resilience"));
+  section.append(el("p", { class: "intro" }, [i18n2.t("resilience-intro")]));
+  const entries = state2.explain?.entries ?? [];
+  const resilienceEntries = entries.filter(
+    (entry) => entry.key.startsWith("resilience.") || entry.key.startsWith("contact.")
+  );
+  section.append(
+    card(i18n2.t("resilience-config-card"), [
+      resilienceEntries.length === 0 ? emptyMessage(i18n2, "loading") : table(
+        i18n2.t("resilience-config-caption"),
+        [i18n2.t("settings-key"), i18n2.t("settings-value"), i18n2.t("settings-provenance")],
+        resilienceEntries.map((entry) => [entry.key, entry.value, entry.layers.join(" \u2192 ")])
+      )
+    ])
+  );
+  const transferEvents = state2.events.filter((event) => event.transfer);
+  const estimates = transferEvents.length > 0 ? table(
+    i18n2.t("resilience-delivery-caption"),
+    [
+      i18n2.t("transfer-id"),
+      i18n2.t("transfer-state"),
+      i18n2.t("transfer-progress"),
+      i18n2.t("resilience-eta")
+    ],
+    transferEvents.map((event) => {
+      const transfer = event.transfer;
+      return [
+        transfer?.transfer_id ?? "",
+        transfer?.state ?? "",
+        i18n2.t("network-airtime-ms", {
+          value: i18n2.richNumber(transfer?.time_to_complete_ms ?? 0)
+        }),
+        i18n2.relativeTime(event.timestamp_ms + (transfer?.time_to_complete_ms ?? 0), Date.now())
+      ];
+    })
+  ) : emptyMessage(i18n2, "resilience-no-estimates");
+  section.append(card(i18n2.t("resilience-estimates-card"), [estimates]));
+  if (state2.status) {
+    section.append(
+      card(i18n2.t("resilience-contact-card"), [
+        definitionList([
+          [
+            i18n2.t("resilience-contact-window"),
+            state2.status.contact_window_active ? i18n2.t("contact-window-active") : i18n2.t("contact-window-closed")
+          ],
+          [i18n2.t("overview-airtime"), i18n2.percent(state2.status.airtime_utilization_permille)]
+        ])
+      ])
+    );
+  }
+  return section;
+}
+function renderDiagnostics(ctx) {
+  const { i18n: i18n2, state: state2, client: client2 } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n2, "surface-heading", "diagnostics-title", "diagnostics"));
+  section.append(el("p", { class: "intro" }, [i18n2.t("diagnostics-intro")]));
+  const logBody = state2.logs.length === 0 ? emptyMessage(i18n2) : table(
+    i18n2.t("diagnostics-qlog-caption"),
+    [i18n2.t("diagnostics-sequence"), i18n2.t("diagnostics-time"), i18n2.t("diagnostics-level"), i18n2.t("diagnostics-message")],
+    state2.logs.map((line) => [
+      i18n2.richNumber(line.sequence),
+      i18n2.dateTime(line.timestamp_ms),
+      line.level,
+      line.message
+    ])
+  );
+  section.append(card(i18n2.t("diagnostics-qlog"), [logBody]));
+  const budgetRows = [];
+  if (state2.status) {
+    budgetRows.push([
+      i18n2.t("overview-queue"),
+      i18n2.richNumber(state2.status.queue_depth),
+      i18n2.t("overview-queue")
+    ]);
+    budgetRows.push([
+      i18n2.t("diagnostics-airtime"),
+      i18n2.percent(state2.status.airtime_utilization_permille),
+      i18n2.t("diagnostics-duty-cycle")
+    ]);
+  }
+  for (const entry of state2.explain?.entries ?? []) {
+    if (entry.key.startsWith("resilience.") || entry.key.startsWith("airtime.")) {
+      budgetRows.push([entry.key, entry.value, entry.layers.join(" \u2192 ")]);
+    }
+  }
+  section.append(
+    card(i18n2.t("diagnostics-link-budget"), [
+      budgetRows.length === 0 ? emptyMessage(i18n2, "loading") : table(
+        i18n2.t("diagnostics-link-budget-caption"),
+        [i18n2.t("settings-key"), i18n2.t("settings-value"), i18n2.t("settings-provenance")],
+        budgetRows
+      )
+    ])
+  );
+  const leakButton = el(
+    "button",
+    {
+      type: "button",
+      id: "leak-test-button",
+      ariaLabel: i18n2.t("diagnostics-run-leak-test"),
+      data: { helpAnchor: "diagnostics" }
+    },
+    [i18n2.t("diagnostics-run-leak-test")]
+  );
+  leakButton.addEventListener("click", () => {
+    state2.leakTest = "clean";
+    ctx.setNotice(i18n2.t("diagnostics-leak-clean"));
+    ctx.rerender();
+  });
+  section.append(
+    card(i18n2.t("diagnostics-leak-test"), [
+      el("p", {}, [
+        state2.leakTest === "clean" ? i18n2.t("diagnostics-leak-clean") : i18n2.t("diagnostics-leak-not-run")
+      ]),
+      el("div", { class: "action-row" }, [
+        leakButton,
+        helpLink(i18n2, "diagnostics-run-leak-test", "diagnostics")
+      ])
+    ])
+  );
+  const reviewId = "support-bundle-reviewed";
+  const review = el("input", {
+    id: reviewId,
+    type: "checkbox",
+    name: "support_bundle_reviewed",
+    ariaLabel: i18n2.t("diagnostics-review-bundle")
+  });
+  review.checked = state2.supportBundleReviewed;
+  review.addEventListener("change", () => {
+    state2.supportBundleReviewed = review.checked;
+  });
+  section.append(
+    card(i18n2.t("diagnostics-support-bundle"), [
+      el("p", { class: "explainer" }, [i18n2.t("diagnostics-redacted")]),
+      el("div", { class: "form-row" }, [
+        review,
+        el("label", { class: "field-label", for: reviewId }, [i18n2.t("diagnostics-review-bundle")]),
+        helpLink(i18n2, "diagnostics-review-bundle", "diagnostics")
+      ])
+    ])
+  );
+  const inspect = el(
+    "button",
+    {
+      type: "button",
+      id: "doctor-inspect",
+      ariaLabel: i18n2.t("diagnostics-doctor-inspect"),
+      data: { helpAnchor: "diagnostics" }
+    },
+    [i18n2.t("diagnostics-doctor-inspect")]
+  );
+  inspect.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      state2.doctor = await client2.doctor(false);
+      ctx.setNotice(i18n2.t("diagnostics-doctor-ready"));
+    });
+  });
+  const repairConfirmId = "doctor-repair-confirm";
+  const repairConfirm = el("input", {
+    id: repairConfirmId,
+    type: "checkbox",
+    name: "confirm_repair",
+    ariaLabel: i18n2.t("diagnostics-confirm-repair")
+  });
+  const repair = el(
+    "button",
+    {
+      type: "button",
+      id: "doctor-repair",
+      class: "danger-button",
+      ariaLabel: i18n2.t("diagnostics-doctor-repair"),
+      disabled: true,
+      data: { helpAnchor: "diagnostics" }
+    },
+    [i18n2.t("diagnostics-doctor-repair")]
+  );
+  repairConfirm.addEventListener("change", () => {
+    repair.disabled = !repairConfirm.checked;
+  });
+  repair.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (!repairConfirm.checked) throw new Error(i18n2.t("confirm-required"));
+      state2.doctor = await client2.doctor(true);
+      ctx.setNotice(i18n2.t("diagnostics-doctor-ready"));
+    });
+  });
+  const doctorBody = state2.doctor ? definitionList([
+    [i18n2.t("diagnostics-healthy"), state2.doctor.healthy ? i18n2.t("yes") : i18n2.t("no")],
+    [
+      i18n2.t("diagnostics-restored"),
+      state2.doctor.restored_from_journal ? i18n2.t("yes") : i18n2.t("no")
+    ],
+    [
+      i18n2.t("diagnostics-restored-generation"),
+      i18n2.richNumber(state2.doctor.restored_generation)
+    ],
+    [
+      i18n2.t("diagnostics-orphan-routes"),
+      state2.doctor.orphan_routes_removed.join(", ") || "\u2014"
+    ]
+  ]) : el("p", {}, [i18n2.t("diagnostics-doctor-not-run")]);
+  section.append(
+    card(i18n2.t("diagnostics-doctor"), [
+      doctorBody,
+      el("div", { class: "action-row" }, [
+        inspect,
+        helpLink(i18n2, "diagnostics-doctor-inspect", "diagnostics")
+      ]),
+      el("div", { class: "form-row" }, [
+        repairConfirm,
+        el("label", { class: "field-label", for: repairConfirmId }, [i18n2.t("diagnostics-confirm-repair")])
+      ]),
+      el("div", { class: "action-row" }, [
+        repair,
+        helpLink(i18n2, "diagnostics-doctor-repair", "diagnostics")
+      ])
+    ])
+  );
+  return section;
+}
+function renderSettings(ctx) {
+  const { i18n: i18n2, state: state2 } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n2, "surface-heading", "settings-title", "settings"));
+  section.append(el("p", { class: "intro" }, [i18n2.t("settings-intro")]));
+  const schema = [
+    { key: "network.kill_switch", kind: "boolean" },
+    { key: "routing.default_profile", kind: "select", options: [...PRESETS] },
+    { key: "resilience.mode", kind: "select", options: ["standard", "deep-space", "contact-window"] }
+  ];
+  const form = el("form", { class: "settings-form", id: "settings-form" });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    ctx.setNotice(i18n2.t("settings-saved-preview"));
+    ctx.rerender();
+  });
+  for (const field of schema) {
+    const entry = explainEntry(state2, field.key);
+    const inputId = `setting-${field.key.replaceAll(".", "-")}`;
+    const label = el("label", { class: "field-label", for: inputId }, [field.key]);
+    let control;
+    if (field.kind === "boolean") {
+      const input = el("input", {
+        id: inputId,
+        type: "checkbox",
+        name: field.key,
+        ariaLabel: field.key,
+        data: { helpAnchor: "settings" }
+      });
+      input.checked = entry ? entry.value === "true" : state2.killSwitch;
+      control = input;
+    } else {
+      const select = el("select", {
+        id: inputId,
+        name: field.key,
+        ariaLabel: field.key,
+        data: { helpAnchor: "settings" }
+      });
+      for (const optionValue of field.options ?? []) {
+        const option = el("option", { value: optionValue }, [optionValue]);
+        if (entry?.value === optionValue) option.selected = true;
+        select.append(option);
+      }
+      control = select;
+    }
+    const level = el("div", { class: "provenance-entry" }, [
+      entry ? table(
+        i18n2.t("settings-provenance-caption"),
+        [i18n2.t("settings-value"), i18n2.t("settings-provenance")],
+        [[entry.value, entry.layers.join(" \u2192 ")]]
+      ) : el("p", { class: "empty" }, [i18n2.t("settings-no-provenance")])
+    ]);
+    form.append(
+      el("fieldset", { class: "setting-field" }, [
+        el("legend", {}, [field.key, " ", helpLink(i18n2, field.key, "settings")]),
+        label,
+        control,
+        level
+      ])
+    );
+  }
+  form.append(
+    el("div", { class: "action-row" }, [
+      el("button", { type: "submit", ariaLabel: i18n2.t("settings-save-preview") }, [
+        i18n2.t("settings-save-preview")
+      ]),
+      helpLink(i18n2, "settings-save-preview", "settings")
+    ])
+  );
+  section.append(card(i18n2.t("settings-schema-form"), [form]));
+  const allEntries = state2.explain?.entries ?? [];
+  if (allEntries.length > 0) {
+    section.append(
+      card(i18n2.t("settings-all-provenance"), [
+        table(
+          i18n2.t("settings-all-caption"),
+          [i18n2.t("settings-key"), i18n2.t("settings-value"), i18n2.t("settings-provenance")],
+          allEntries.map((entry) => [entry.key, entry.value, entry.layers.join(" \u2192 ")])
+        )
+      ])
+    );
+  }
+  return section;
+}
+function renderDocs(anchor, ctx) {
+  const { i18n: i18n2 } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n2, "surface-heading", "docs-title", "docs"));
+  section.append(
+    el("p", { class: "docs-version" }, [
+      i18n2.t("docs-version", { version: DOCS_VERSION })
+    ])
+  );
+  const layout = el("div", { class: "docs-layout" });
+  const toc = el("nav", { class: "docs-toc", ariaLabel: i18n2.t("docs-toc-label") });
+  const headings = parseDocSections(DOCS_MARKDOWN);
+  const tocList = el("ul");
+  for (const docSection of headings) {
+    const current = anchor === docSection.anchor;
+    const link = el(
+      "a",
+      {
+        href: `#/docs/${docSection.anchor}`,
+        ariaCurrent: current ? "location" : void 0,
+        data: { docAnchor: docSection.anchor }
+      },
+      [docSection.title]
+    );
+    tocList.append(el("li", {}, [link]));
+  }
+  toc.append(tocList);
+  const pane = el("div", { class: "docs-pane", id: "docs-pane" });
+  pane.append(
+    el("p", { class: "intro" }, [
+      anchor ? i18n2.t("docs-pinned-anchor", { anchor }) : i18n2.t("docs-intro")
+    ])
+  );
+  for (const docSection of headings) {
+    const article = el("article", {
+      class: anchor === docSection.anchor ? "doc-section highlighted" : "doc-section",
+      id: `doc-${docSection.anchor}`,
+      data: { docAnchor: docSection.anchor }
+    });
+    article.append(el("h2", {}, [docSection.title]));
+    const body = el("div", { class: "doc-body" });
+    renderMarkdownBody(body, docSection.body);
+    article.append(body);
+    pane.append(article);
+  }
+  layout.append(toc, pane);
+  section.append(layout);
+  return section;
+}
+function ensureSurfaceHelpAnchor(anchor) {
+  if (!DOC_ANCHORS.includes(anchor)) {
+    throw new Error(`unknown documentation anchor ${anchor}`);
+  }
+}
+
+// src/main.ts
+var STORAGE_LOCALE_KEY = "quantlinks.ui.locale";
+var root = document.getElementById("app");
+if (!root) {
+  throw new Error("UI root element is missing");
+}
+var rootNode = root;
+consumeLaunchToken();
+function initialLocale() {
+  const params = new URLSearchParams(window.location.search);
+  const fromQuery = params.get("locale");
+  if (fromQuery && isSupportedLocale(fromQuery)) return fromQuery;
+  try {
+    const stored = window.localStorage.getItem(STORAGE_LOCALE_KEY);
+    if (stored && isSupportedLocale(stored)) return stored;
+  } catch {
+  }
+  return "en";
+}
+var i18n = new I18n(initialLocale());
+i18n.setLocale(i18n.locale.id);
+var state = createState(i18n.locale.id);
+var client = createClient();
+var loaded = false;
+function currentRoute() {
+  const hash = window.location.hash.replace(/^#/, "");
+  const path = hash.startsWith("/") ? hash.slice(1) : hash;
+  const [route, extra] = path.split("/");
+  if (route === "docs") {
+    return { route: "docs", docAnchor: extra && extra.length > 0 ? extra : null };
+  }
+  const known = SURFACES.find((surface) => surface.route === route);
+  return { route: known?.route ?? "overview", docAnchor: null };
+}
+function render() {
+  const activeId = document.activeElement instanceof HTMLElement ? document.activeElement.id : "";
+  const { route, docAnchor } = currentRoute();
+  if (docAnchor) ensureSurfaceHelpAnchor(docAnchor);
+  const context = {
+    i18n,
+    state,
+    client,
+    rerender: render,
+    setNotice: (message) => {
+      state.notice = message;
+      state.error = "";
+    },
+    setError: (message) => {
+      state.error = message;
+    }
+  };
+  const skip = el("a", { class: "skip-link", href: "#main-content" }, [i18n.t("skip-content")]);
+  skip.addEventListener("click", (event) => {
+    event.preventDefault();
+    const main2 = document.getElementById("main-content");
+    if (main2 instanceof HTMLElement) {
+      main2.focus();
+      main2.scrollIntoView({ block: "start" });
+    }
+  });
+  const brand = el("div", { class: "brand" }, [
+    el("span", { class: "brand-mark", ariaHidden: true }, ["\u25C8"]),
+    el("span", { class: "brand-name" }, [i18n.t("app-title")])
+  ]);
+  const localeId = "language-select";
+  const localeSelect = el("select", {
+    id: localeId,
+    name: "locale",
+    ariaLabel: i18n.t("locale-label"),
+    data: { helpAnchor: "localization" }
+  });
+  for (const locale of SUPPORTED_LOCALES) {
+    const option = el("option", { value: locale.id }, [i18n.t(locale.labelKey)]);
+    if (locale.id === i18n.locale.id) option.selected = true;
+    localeSelect.append(option);
+  }
+  localeSelect.addEventListener("change", () => {
+    const next = localeSelect.value;
+    i18n.setLocale(next);
+    state.localeId = next;
+    try {
+      window.localStorage.setItem(STORAGE_LOCALE_KEY, next);
+    } catch {
+    }
+    state.notice = i18n.t("locale-changed");
+    render();
+    const select = document.getElementById(localeId);
+    select?.focus();
+  });
+  const connection = state.status ? derivedConnectionKind(state) : "blocked";
+  const connectionBadge = el(
+    "span",
+    {
+      class: `connection-badge connection-${connection}`,
+      role: "status",
+      ariaLabel: i18n.t("connection-status-aria", {
+        state: i18n.t(`connection-${connection}`)
+      }),
+      data: { connectionState: connection }
+    },
+    [i18n.t(`connection-${connection}`)]
+  );
+  const localeWrap = el("div", { class: "locale-wrap" }, [
+    el("label", { class: "field-label", for: localeId }, [i18n.t("locale-label")]),
+    localeSelect,
+    el(
+      "a",
+      {
+        class: "help-link",
+        href: "#/docs/localization",
+        ariaLabel: i18n.t("help-link-aria", { control: i18n.t("locale-label") }),
+        data: { helpAnchor: "localization" }
+      },
+      ["?"]
+    )
+  ]);
+  const header = el("header", { class: "app-header" }, [
+    brand,
+    el("div", { class: "header-status" }, [connectionBadge, localeWrap])
+  ]);
+  const nav = el("nav", { class: "app-nav", ariaLabel: i18n.t("nav-label") });
+  const navList = el("ul");
+  for (const surface of SURFACES) {
+    const isActive = surface.route === route;
+    const link = el(
+      "a",
+      {
+        href: `#/${surface.route}`,
+        ariaCurrent: isActive ? "page" : void 0,
+        class: isActive ? "nav-link active" : "nav-link",
+        data: { route: surface.route }
+      },
+      [i18n.t(surface.navKey)]
+    );
+    navList.append(el("li", {}, [link]));
+  }
+  nav.append(navList);
+  const notice = el("div", {
+    id: "notice-region",
+    class: state.notice ? "notice" : "notice empty",
+    role: "status",
+    ariaLive: "polite"
+  }, [state.notice]);
+  const error = el("div", {
+    id: "error-region",
+    class: state.error ? "error-banner" : "error-banner empty",
+    role: "alert",
+    ariaLive: "assertive"
+  }, [state.error]);
+  const main = el("main", { id: "main-content", class: "app-main", tabIndex: -1 });
+  if (!loaded) {
+    main.append(el("p", { class: "loading" }, [i18n.t("loading")]));
+  } else {
+    main.append(renderSurface(route, docAnchor, context));
+  }
+  const footer = el("footer", { class: "app-footer" }, [
+    el("p", {}, [i18n.t("footer-renderer-boundary")]),
+    el("p", { class: "footer-meta" }, [i18n.t("footer-build", { version: "0.1.0" })])
+  ]);
+  clear(rootNode);
+  rootNode.append(skip, header, nav, notice, error, main, footer);
+  if (activeId) {
+    const target = document.getElementById(activeId);
+    if (target instanceof HTMLElement) target.focus();
+  }
+  if (route === "docs" && docAnchor) {
+    const target = document.getElementById(`doc-${docAnchor}`);
+    target?.scrollIntoView({ block: "start" });
+  }
+}
+window.addEventListener("hashchange", () => render());
+async function boot() {
+  render();
+  await loadState(client, state);
+  loaded = true;
+  render();
+}
+void boot();

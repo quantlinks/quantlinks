@@ -1,0 +1,207 @@
+import { consumeLaunchToken, createClient } from "./api";
+import { clear, el } from "./dom";
+import { I18n, isSupportedLocale } from "./i18n";
+import { createState, derivedConnectionKind, loadState } from "./state";
+import { SURFACES, ensureSurfaceHelpAnchor, renderSurface, type ViewContext } from "./views";
+import { SUPPORTED_LOCALES } from "../.generated/content";
+
+const STORAGE_LOCALE_KEY = "quantlinks.ui.locale";
+const root = document.getElementById("app");
+
+if (!root) {
+  throw new Error("UI root element is missing");
+}
+const rootNode: HTMLElement = root;
+
+consumeLaunchToken();
+
+function initialLocale(): string {
+  const params = new URLSearchParams(window.location.search);
+  const fromQuery = params.get("locale");
+  if (fromQuery && isSupportedLocale(fromQuery)) return fromQuery;
+  try {
+    const stored = window.localStorage.getItem(STORAGE_LOCALE_KEY);
+    if (stored && isSupportedLocale(stored)) return stored;
+  } catch {
+    // Storage can be disabled; the default locale still works.
+  }
+  return "en";
+}
+
+const i18n = new I18n(initialLocale());
+i18n.setLocale(i18n.locale.id);
+const state = createState(i18n.locale.id);
+const client = createClient();
+let loaded = false;
+
+function currentRoute(): { route: string; docAnchor: string | null } {
+  const hash = window.location.hash.replace(/^#/, "");
+  const path = hash.startsWith("/") ? hash.slice(1) : hash;
+  const [route, extra] = path.split("/");
+  if (route === "docs") {
+    return { route: "docs", docAnchor: extra && extra.length > 0 ? extra : null };
+  }
+  const known = SURFACES.find((surface) => surface.route === route);
+  return { route: known?.route ?? "overview", docAnchor: null };
+}
+
+function render(): void {
+  const activeId = document.activeElement instanceof HTMLElement ? document.activeElement.id : "";
+  const { route, docAnchor } = currentRoute();
+  if (docAnchor) ensureSurfaceHelpAnchor(docAnchor);
+
+  const context: ViewContext = {
+    i18n,
+    state,
+    client,
+    rerender: render,
+    setNotice: (message) => {
+      state.notice = message;
+      state.error = "";
+    },
+    setError: (message) => {
+      state.error = message;
+    },
+  };
+
+  const skip = el("a", { class: "skip-link", href: "#main-content" }, [i18n.t("skip-content")]);
+  skip.addEventListener("click", (event) => {
+    event.preventDefault();
+    const main = document.getElementById("main-content");
+    if (main instanceof HTMLElement) {
+      main.focus();
+      main.scrollIntoView({ block: "start" });
+    }
+  });
+  const brand = el("div", { class: "brand" }, [
+    el("span", { class: "brand-mark", ariaHidden: true }, ["◈"]),
+    el("span", { class: "brand-name" }, [i18n.t("app-title")]),
+  ]);
+
+  const localeId = "language-select";
+  const localeSelect = el("select", {
+    id: localeId,
+    name: "locale",
+    ariaLabel: i18n.t("locale-label"),
+    data: { helpAnchor: "localization" },
+  });
+  for (const locale of SUPPORTED_LOCALES) {
+    const option = el("option", { value: locale.id }, [i18n.t(locale.labelKey)]);
+    if (locale.id === i18n.locale.id) option.selected = true;
+    localeSelect.append(option);
+  }
+  localeSelect.addEventListener("change", () => {
+    const next = localeSelect.value;
+    i18n.setLocale(next);
+    state.localeId = next;
+    try {
+      window.localStorage.setItem(STORAGE_LOCALE_KEY, next);
+    } catch {
+      // Storage can be disabled; switching locale still works for this session.
+    }
+    state.notice = i18n.t("locale-changed");
+    render();
+    const select = document.getElementById(localeId) as HTMLSelectElement | null;
+    select?.focus();
+  });
+
+  const connection = state.status ? derivedConnectionKind(state) : "blocked";
+  const connectionBadge = el(
+    "span",
+    {
+      class: `connection-badge connection-${connection}`,
+      role: "status",
+      ariaLabel: i18n.t("connection-status-aria", {
+        state: i18n.t(`connection-${connection}`),
+      }),
+      data: { connectionState: connection },
+    },
+    [i18n.t(`connection-${connection}`)],
+  );
+
+  const localeWrap = el("div", { class: "locale-wrap" }, [
+    el("label", { class: "field-label", for: localeId }, [i18n.t("locale-label")]),
+    localeSelect,
+    el(
+      "a",
+      {
+        class: "help-link",
+        href: "#/docs/localization",
+        ariaLabel: i18n.t("help-link-aria", { control: i18n.t("locale-label") }),
+        data: { helpAnchor: "localization" },
+      },
+      ["?"],
+    ),
+  ]);
+
+  const header = el("header", { class: "app-header" }, [
+    brand,
+    el("div", { class: "header-status" }, [connectionBadge, localeWrap]),
+  ]);
+
+  const nav = el("nav", { class: "app-nav", ariaLabel: i18n.t("nav-label") });
+  const navList = el("ul");
+  for (const surface of SURFACES) {
+    const isActive = surface.route === route;
+    const link = el(
+      "a",
+      {
+        href: `#/${surface.route}`,
+        ariaCurrent: isActive ? "page" : undefined,
+        class: isActive ? "nav-link active" : "nav-link",
+        data: { route: surface.route },
+      },
+      [i18n.t(surface.navKey)],
+    );
+    navList.append(el("li", {}, [link]));
+  }
+  nav.append(navList);
+
+  const notice = el("div", {
+    id: "notice-region",
+    class: state.notice ? "notice" : "notice empty",
+    role: "status",
+    ariaLive: "polite",
+  }, [state.notice]);
+  const error = el("div", {
+    id: "error-region",
+    class: state.error ? "error-banner" : "error-banner empty",
+    role: "alert",
+    ariaLive: "assertive",
+  }, [state.error]);
+
+  const main = el("main", { id: "main-content", class: "app-main", tabIndex: -1 });
+  if (!loaded) {
+    main.append(el("p", { class: "loading" }, [i18n.t("loading")]));
+  } else {
+    main.append(renderSurface(route, docAnchor, context));
+  }
+
+  const footer = el("footer", { class: "app-footer" }, [
+    el("p", {}, [i18n.t("footer-renderer-boundary")]),
+    el("p", { class: "footer-meta" }, [i18n.t("footer-build", { version: "0.1.0" })]),
+  ]);
+
+  clear(rootNode);
+  rootNode.append(skip, header, nav, notice, error, main, footer);
+
+  if (activeId) {
+    const target = document.getElementById(activeId);
+    if (target instanceof HTMLElement) target.focus();
+  }
+  if (route === "docs" && docAnchor) {
+    const target = document.getElementById(`doc-${docAnchor}`);
+    target?.scrollIntoView({ block: "start" });
+  }
+}
+
+window.addEventListener("hashchange", () => render());
+
+async function boot(): Promise<void> {
+  render();
+  await loadState(client, state);
+  loaded = true;
+  render();
+}
+
+void boot();
