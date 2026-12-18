@@ -1982,6 +1982,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "net-web"
+version = "0.1.0"
+dependencies = [
+ "net-auth",
+ "net-blobs",
+ "net-constrained",
+ "net-crypto",
+ "net-envelope",
+ "net-sync",
+ "net-transport-proto",
+]
+
+[[package]]
 name = "nom"
 version = "7.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

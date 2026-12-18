@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/net-air", "crates/net-air-iface", "crates/net-auth", "crates/net-dtn", "crates/net-blobs", "crates/net-constrained", "crates/net-crypto", "crates/net-envelope", "crates/net-media", "crates/net-overlay", "crates/net-parcel", "crates/net-policy", "crates/net-resilience", "crates/net-resolver", "crates/net-sync", "crates/net-vpn", "crates/net-transport-io", "crates/net-transport-proto"]
+members = ["crates/net-air", "crates/net-air-iface", "crates/net-auth", "crates/net-dtn", "crates/net-blobs", "crates/net-constrained", "crates/net-crypto", "crates/net-envelope", "crates/net-media", "crates/net-overlay", "crates/net-parcel", "crates/net-policy", "crates/net-resilience", "crates/net-resolver", "crates/net-sync", "crates/net-vpn", "crates/net-web", "crates/net-transport-io", "crates/net-transport-proto"]
 exclude = ["fuzz"]
 
 [workspace.package]
