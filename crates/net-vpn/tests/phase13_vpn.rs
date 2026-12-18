@@ -97,7 +97,11 @@ fn platform_capabilities_mock_tun_and_utun_codec() {
         }
         _ => assert_eq!(caps.split_tunnel.tier, SplitTunnelTier::Unavailable),
     }
-    assert!(!caps.split_tunnel.available);
+    let expected_split_tunnel = cfg!(all(target_os = "linux", feature = "split-tunnel"));
+    assert_eq!(caps.split_tunnel.available, expected_split_tunnel);
+    if caps.split_tunnel.available {
+        assert_ne!(caps.split_tunnel.tier, SplitTunnelTier::Unavailable);
+    }
 
     assert_eq!(self_certifying_overlay_string(), "0200::/7");
     let public = key(1).public_key().clone();
