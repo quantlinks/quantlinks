@@ -1,0 +1,35 @@
+[package]
+name = "net-verification"
+version = "0.1.0"
+description = "Cross-role conformance vector verifier, commons acceptance harness, and continuous-verification fixtures"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "quantlinks-verify"
+path = "src/bin/quantlinks-verify.rs"
+
+[dependencies]
+net-blobs = { path = "../net-blobs", version = "0.1.0" }
+net-constrained = { path = "../net-constrained", version = "0.1.0" }
+net-dtn = { path = "../net-dtn", version = "0.1.0" }
+net-envelope = { path = "../net-envelope", version = "0.1.0" }
+net-media = { path = "../net-media", version = "0.1.0" }
+net-overlay = { path = "../net-overlay", version = "0.1.0" }
+net-transport-proto = { path = "../net-transport-proto", version = "0.1.0" }
+net-web = { path = "../net-web", version = "0.1.0" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[dev-dependencies]
+net-auth = { path = "../net-auth", version = "0.1.0" }
+net-crypto = { path = "../net-crypto", version = "0.1.0" }
+net-obs = { path = "../net-obs", version = "0.1.0" }
+net-policy = { path = "../net-policy", version = "0.1.0" }
+node-daemon = { path = "../node-daemon", version = "0.1.0" }
+
+[lints]
+workspace = true

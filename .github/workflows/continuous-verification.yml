@@ -1,0 +1,113 @@
+name: Continuous Verification
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: continuous-verification-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  long-fuzz:
+    name: long fuzzing and corpus retention
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install nightly Rust and cargo-fuzz
+        run: |
+          rustup toolchain install nightly --profile minimal --component rust-src
+          cargo install cargo-fuzz --version 0.13.2 --locked
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: |
+            fuzz-corpus-
+      - name: Run long bounded fuzz targets
+        env:
+          FUZZ_SECONDS: "180"
+        run: ./scripts/verify/fuzz-long.sh
+      - name: Retain corpus artifacts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: fuzz-corpus-${{ github.run_id }}
+          path: |
+            fuzz/corpus
+            fuzz/artifacts
+          retention-days: 90
+          if-no-files-found: ignore
+
+  bench-netns:
+    name: Linux netns dual-envelope benchmarks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain and benchmark tools
+        run: |
+          rustup show
+          sudo apt-get update
+          sudo apt-get install -y iproute2 iperf3 python3
+      - name: Run direct and lossy 100 Mbps/200 ms netns benchmarks
+        run: |
+          sudo -E env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
+            ./scripts/verify/bench-netns.sh
+      - name: Upload benchmark dashboard and raw artifacts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: netns-benchmark-${{ github.run_id }}
+          path: target/benchmarks
+          if-no-files-found: ignore
+
+  commons:
+    name: clean-checkout offline commons acceptance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Run clean-checkout offline acceptance from git archive
+        run: ./scripts/verify/commons-acceptance.sh
+      - name: Upload commons logs on failure
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: commons-failure-${{ github.run_id }}
+          path: target/commons
+          if-no-files-found: ignore
+
+  memory-safety:
+    name: scheduled sanitizers and Miri
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned stable toolchain and nightly security components
+        run: |
+          rustup show
+          rustup toolchain install nightly --profile minimal --component miri,rust-src
+          rustup +nightly target add x86_64-unknown-linux-gnu
+      - name: Miri pure boundary models
+        run: ./scripts/verify/miri.sh
+      - name: AddressSanitizer across unsafe FFI platform crates
+        run: ./scripts/verify/sanitizers.sh
+
+  reproducible:
+    name: reproducible build verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Verify identical SHA-384 binaries across clean release builds
+        env:
+          REPRO_PACKAGES: net-release
+        run: ./scripts/release/verify-reproducible.sh

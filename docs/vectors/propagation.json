@@ -1,0 +1,44 @@
+{
+  "role": "propagation",
+  "spec": "quantlinks-conformance-v1",
+  "version": 1,
+  "license": "CC-BY-4.0",
+  "vectors": [
+    {
+      "id": "parcel-header-data-custody",
+      "kind": "parcel-header",
+      "input": {
+        "frame_type": "data",
+        "flags": 1,
+        "ttl": 15,
+        "hop_count": 0,
+        "link_label": 4660,
+        "sequence": 2
+      },
+      "expected": {
+        "hex": "41f012340002"
+      }
+    },
+    {
+      "id": "bundle-id-derivation",
+      "kind": "bundle-id",
+      "input": {
+        "label": "propagation-bundle",
+        "payload_hex": "01020304"
+      },
+      "expected": {
+        "id_hex": "f8d590a347d3ed372ef54b14b3e07da4"
+      }
+    },
+    {
+      "id": "e0-mtu-budget",
+      "kind": "e0-budget",
+      "input": {},
+      "expected": {
+        "max_mtu": 255,
+        "parcel_overhead": 24,
+        "max_payload": 231
+      }
+    }
+  ]
+}

@@ -159,3 +159,16 @@ bench = false
 
 [workspace]
 members = ["."]
+[[bin]]
+name = "mutate_quic_packets"
+path = "fuzz_targets/mutate_quic_packets.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mutate_udp_datagrams"
+path = "fuzz_targets/mutate_udp_datagrams.rs"
+test = false
+doc = false
+bench = false

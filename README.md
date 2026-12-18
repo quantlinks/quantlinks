@@ -91,6 +91,8 @@ Typst source under `docs/whitepaper/`.
 - [docs/runbooks/](docs/runbooks/) — relay operation, identity rotation, orphaned-route recovery, and incident response
 - [packaging/](packaging/) — OS service-manager assets and Linux/macOS/Windows release build scripts for `netd`
 - [docs/update-signing.md](docs/update-signing.md) — offline/HSM release signing and monotonic update policy
+- [docs/verification.md](docs/verification.md) — eight-stage continuous verification, benchmarks, and commons acceptance
+- [docs/vectors/](docs/vectors/) — published CC BY 4.0 role conformance vectors
 - [GOVERNANCE.md](GOVERNANCE.md) — project governance and commons invariants
 - [CONTRIBUTING.md](CONTRIBUTING.md) — DCO sign-off and contribution workflow
 - [SECURITY.md](SECURITY.md) — vulnerability disclosure policy

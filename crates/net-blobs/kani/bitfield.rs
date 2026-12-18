@@ -1,7 +1,6 @@
-// Kani harnesses for chunk bitfield partial transitions (run by Phase 24 CI).
-// Run with: kani crates/net-blobs/kani/bitfield.rs (after wiring `kani` dev tooling).
+// Kani harnesses for chunk bitfield partial transitions (run by `cargo kani -p net-blobs`).
 
-use net_blobs::ChunkBitfield;
+use crate::ChunkBitfield;
 
 #[kani::proof]
 fn bitfield_set_contains_clear_transition() {

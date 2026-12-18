@@ -46,3 +46,56 @@ features; see the architecture whitepaper for the full system model.
 - Residual timing/volume correlation under a global passive adversary and
   guard compromise/Sybil selection risks are documented rather than claimed
   solved.
+
+## Consolidated open risks and non-claims (Phase 24 sync)
+
+The following tracked risks are consolidated with the architecture whitepaper
+and remain explicit engineering items rather than footnotes:
+
+- **noq maturity:** tracking a fork of upstream Quinn through future QUIC
+  extension drafts carries protocol and release risk; conformance/fuzz gates
+  cover our controlled surfaces, not upstream implementation maturity.
+- **PQ provider maturity:** libcrux is pre-1.0 without audited zeroization
+  guarantees and RustCrypto PQ crates lack third-party audit; provider selection
+  stays behind `net-crypto` and is exercised by KAT/property gates.
+- **Content backend churn:** Loro/Automerge/iroh-adjacent storage traits isolate
+  upstream API churn; Merkle verified-streaming wire format is not delegated to
+  upstream defaults.
+- **WASI/Component Model timing:** Wasmtime/WASI 0.3 stabilization can require
+  plugin-host migration; plugin runtime remains capability-deny-by-default.
+- **aws-lc-rs build burden:** Windows MSVC N-ASM/C tooling and constrained CI
+  runners are a release operational risk; reproducible package scripts pin
+  tooling checks.
+- **Webview divergence and accessibility:** WebView2/WKWebView/WebKitGTK are
+  non-security-boundary renderers; Playwright cross-engine, axe, keyboard, and
+  screenshot gates reduce but do not eliminate engine-specific differences.
+- **Capability-delegation UX:** the effect-preview/provenance/scoped-revoke
+  model is a design position, not a validated usability result; raw tokens remain
+  outside renderer/display paths.
+- **Post-quantum E0 ceremony usability:** a skipped ceremony downgrades trust to
+  TOFU; the UI surfaces this state but does not solve field usability.
+- **Suite migration/emergency disable:** a successor suite can be deprecated or
+  disabled mid-deployment; overlap windows and floor enforcement bound damage,
+  while long-lived offline peers can be stranded.
+- **Governance drift:** CLA/open-core/role-removal pressure is countered by
+  AGPL-3.0-only, DCO, trademark, dependency-licence, and offline commons gates.
+- **AGPL mobile distribution:** direct desktop distribution avoids store
+  constraints; mobile stores require an AGPL-compatible channel.
+- **Policy/contact-plan/regulatory accuracy:** signed bundles and contact plans
+  can still be wrong or unlawful if misconfigured; provenance and validation
+  fail closed but do not validate external legal/spectrum facts.
+- **Media expectations at 2.56 s:** PTT half-duplex is usable while full-duplex
+  conversation is not offered; the UI sets expectations rather than pretending
+  otherwise.
+- **Locale quality:** launch translations are machine-generated and marked for
+  human review; RTL/CJK/pseudo screenshot gates catch layout defects, not
+  translation quality.
+- **Fast/constrained wire divergence:** shared sans-io core, byte-budget gates,
+  and separate deterministic simulations bound drift without allowing E0
+  concerns onto the fast path.
+- **5 bps testability and energy claims:** virtual-time gates replace wall-clock
+  multi-hour tests; energy-per-byte hooks exist but hardware measurements on
+  target radios remain tracked, unmeasured claims.
+- **Regulatory and timing variance:** local transmit-ledger configuration errors
+  and ML-DSA-87 timing variance under bursty load require deployment measurement
+  and review; no universal hardware timing SLA is claimed.

@@ -1,7 +1,6 @@
-// Kani harnesses for attenuation and lease monotonicity (run by Phase 24 CI).
-// Run with: kani crates/net-auth/kani/attenuation.rs (after wiring `kani` dev tooling).
+// Kani harnesses for attenuation and lease monotonicity (run by `cargo kani -p net-auth`).
 
-use net_auth::{Capability, Lease};
+use crate::{Capability, Lease};
 
 #[kani::proof]
 fn blob_range_attenuation_is_monotone() {

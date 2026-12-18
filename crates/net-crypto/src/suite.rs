@@ -240,6 +240,29 @@ impl Suite {
         kdf: KdfAlgorithm::HkdfSha384,
     };
 
+    /// Creates a simulated successor suite for migration verification.
+    ///
+    /// The successor carries a distinct identifier/name with the same primitive
+    /// fields as Suite v1; it exists for virtual-time suite-migration
+    /// simulations and must not be deployed as a wire cipher suite.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidSuitePolicy`] for identifier zero, Suite v1,
+    /// or an empty name.
+    pub fn simulated_successor(id: SuiteId, name: &'static str) -> Result<Self, Error> {
+        if id == SuiteId::from_u16(0) || id == SuiteId::V1 || name.is_empty() {
+            return Err(Error::InvalidSuitePolicy(
+                "simulated successor requires a distinct non-zero id and non-empty name",
+            ));
+        }
+        Ok(Self {
+            id,
+            name,
+            ..Self::V1
+        })
+    }
+
     /// Returns the suite identifier.
     #[must_use]
     pub const fn id(&self) -> SuiteId {

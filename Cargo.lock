@@ -2918,6 +2918,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "net-verification"
+version = "0.1.0"
+dependencies = [
+ "net-auth",
+ "net-blobs",
+ "net-constrained",
+ "net-crypto",
+ "net-dtn",
+ "net-envelope",
+ "net-media",
+ "net-obs",
+ "net-overlay",
+ "net-policy",
+ "net-transport-proto",
+ "net-web",
+ "node-daemon",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "net-vpn"
 version = "0.1.0"
 dependencies = [

@@ -65,3 +65,8 @@ pub use token::{
     Delegation, INVOCATION_NONCE_LEN, InvocationBinding, MAX_CHAIN_LEN, TOKEN_ID_LEN, TokenId,
 };
 pub use verify::{VerifiedChain, mint_session_admin_token, verify_chain};
+
+#[cfg(kani)]
+mod kani_proofs {
+    include!("../kani/attenuation.rs");
+}

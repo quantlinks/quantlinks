@@ -37,19 +37,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         run: rustup show
-      - name: Check fuzz targets
-        run: cargo check --manifest-path fuzz/Cargo.toml
-      - name: Deterministic fuzz smoke corpus
-        run: |
-          cargo test -p net-transport-proto --test fuzz_smoke
-          cargo test -p net-blobs --test fuzz_smoke
-          cargo test -p net-constrained --test fuzz_smoke
-          cargo test -p net-dtn --test fuzz_smoke
-          cargo test -p net-media --test fuzz_smoke
-          cargo test -p net-overlay --test fuzz_smoke
-          cargo test -p net-web --test fuzz_smoke
-          cargo test -p net-plugins --test fuzz_smoke
-          cargo test -p net-config --test fuzz_smoke
+      - name: Deterministic fuzz-target check, packet mutation harnesses, and smoke corpus
+        run: ./scripts/verify/fuzz-smoke.sh
 
   ui:
     name: net-ui (Playwright + locales)
@@ -92,6 +81,51 @@ jobs:
         run: rustup show
       - name: Validate localized docs site, references, locales, and runbooks
         run: ./scripts/lint.sh docs
+
+  verification:
+    name: verification (stage smoke + conformance)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Unsafe/FFI boundary policy and platform crate tests
+        run: ./scripts/verify/unsafe-boundaries.sh
+      - name: Deterministic qlog snapshots, virtual-time simulators, policy/locale checks
+        run: ./scripts/verify/simulators.sh
+      - name: Bolero property tests
+        run: ./scripts/verify/property-tests.sh
+      - name: Dependency policy and country-branch lint
+        run: ./scripts/lint.sh policy
+      - name: Cross-role conformance vectors
+        run: cargo run --quiet --locked -p net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors
+
+  kani:
+    name: kani formal verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Install Kani verifier
+        run: cargo install kani-verifier --version 0.68.0 --locked
+      - name: Prove transport control, UCAN attenuation, and Merkle bitfield harnesses
+        run: ./scripts/verify/kani.sh
+
+  memory-safety:
+    name: sanitizers and Miri
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned stable toolchain and nightly security components
+        run: |
+          rustup show
+          rustup toolchain install nightly --profile minimal --component miri,rust-src
+          rustup +nightly target add x86_64-unknown-linux-gnu
+      - name: Miri pure boundary models
+        run: ./scripts/verify/miri.sh
+      - name: AddressSanitizer across unsafe FFI platform crates
+        run: ./scripts/verify/sanitizers.sh
 
   ast-grep:
     name: ast-grep

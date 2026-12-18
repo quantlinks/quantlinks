@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
   cat <<'EOF'
-Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|docs|ui|shell]
+Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|docs|policy|ui|shell]
 
 Runs the quantlinks lint and security gates locally.
   all         Run every available gate (default).
@@ -18,6 +18,7 @@ Runs the quantlinks lint and security gates locally.
   whitepaper  Rebuild the PDF and verify it matches the committed artifact.
   assets      Validate systemd, launchd, Windows, and release packaging assets.
   docs        Rebuild/check localized docs site, generated references, and release runbooks.
+  policy      Run dependency-policy, country-branch lint, and policy/vector checks.
   ui          Build, typecheck, and run Playwright UI/accessibility/security tests.
   shell       ShellCheck the lint and build scripts.
 EOF
@@ -312,6 +313,23 @@ release_assets = [
     "scripts/release/fork-rename.sh",
     "scripts/release/generate-supply-chain.sh",
     "scripts/release/reproducible_archive.py",
+    "scripts/verify/unsafe-boundaries.sh",
+    "scripts/verify/sanitizers.sh",
+    "scripts/verify/miri.sh",
+    "scripts/verify/property-tests.sh",
+    "scripts/verify/kani.sh",
+    "scripts/verify/fuzz-smoke.sh",
+    "scripts/verify/fuzz-long.sh",
+    "scripts/verify/simulators.sh",
+    "scripts/verify/bench-netns.sh",
+    "scripts/verify/summarize-benchmarks.py",
+    "scripts/verify/commons-acceptance.sh",
+    "scripts/verify/check-country-branches.py",
+    "scripts/verify/cargo-policy.py",
+    "scripts/verify/policy-lint.sh",
+    "property-tests/Cargo.toml",
+    "property-tests/Cargo.lock",
+    "docs/verification.md",
 ]
 for relative in release_assets:
     require(pathlib.Path(relative).is_file(), f"missing release asset {relative}")
@@ -359,6 +377,9 @@ for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"]:
 for python_asset in [
     "scripts/release/generate-provenance.py",
     "scripts/release/reproducible_archive.py",
+    "scripts/verify/summarize-benchmarks.py",
+    "scripts/verify/check-country-branches.py",
+    "scripts/verify/cargo-policy.py",
 ]:
     script = pathlib.Path(python_asset)
     require(script.is_file(), f"missing release Python helper {python_asset}")
@@ -400,9 +421,17 @@ run_docs() {
   cargo run --quiet -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
 }
 
+run_policy() {
+  require python3
+  python3 scripts/verify/cargo-policy.py
+  python3 scripts/verify/check-country-branches.py
+  cargo test --locked -p net-policy --test policy
+  cargo test --locked -p net-verification --test conformance
+}
+
 run_shell() {
   require shellcheck
-  shellcheck .githooks/pre-commit scripts/*.sh scripts/release/*.sh packaging/linux/*.sh packaging/macos/*.sh docs/whitepaper/*.sh
+  shellcheck .githooks/pre-commit scripts/*.sh scripts/release/*.sh scripts/verify/*.sh packaging/linux/*.sh packaging/macos/*.sh docs/whitepaper/*.sh
 }
 
 mode="${1:-all}"
@@ -417,6 +446,7 @@ case "$mode" in
     run_assets
     run_whitepaper
     run_docs
+    run_policy
     run_shell
     ;;
   rust) run_rust ;;
@@ -428,6 +458,7 @@ case "$mode" in
   whitepaper) run_whitepaper ;;
   assets) run_assets ;;
   docs) run_docs ;;
+  policy) run_policy ;;
   ui) run_ui ;;
   shell) run_shell ;;
   -h | --help) usage ;;

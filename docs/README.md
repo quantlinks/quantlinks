@@ -15,6 +15,8 @@ and supporting documentation for quantlinks.
 - `config-reference.md` / `config-schema.json` — generated from the `net-config` JSON Schema.
 - `update-signing.md` — offline/HSM release-signing and one-time key-index policy.
 - `release-engineering.md` — reproducible builds, packaging, channels, SBOM/SLSA provenance, and offline signing workflow.
+- `verification.md` — eight-stage continuous verification pipeline, threshold policy, and commons acceptance.
+- `vectors/` — published CC BY 4.0 role conformance vectors and third-party verification instructions.
 - `runbooks/` — relay operation, identity rotation, orphaned-route recovery, and incident response.
 - `threat-model.md` — residual risks and non-claims (including Profile C garlic routing).
 - `i18n/` — localized documentation site strings for launch locales and pseudo-locale.

@@ -1,0 +1,14 @@
+[package]
+name = "quantlinks-property-tests"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[dependencies]
+bolero = "0.13.7"
+net-auth = { path = "../crates/net-auth" }
+net-blobs = { path = "../crates/net-blobs" }
+net-transport-proto = { path = "../crates/net-transport-proto" }
+
+[workspace]
+resolver = "3"
