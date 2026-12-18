@@ -12,6 +12,7 @@ libfuzzer-sys = "0.4"
 net-auth = { path = "../crates/net-auth" }
 net-blobs = { path = "../crates/net-blobs" }
 net-constrained = { path = "../crates/net-constrained" }
+net-config = { path = "../crates/net-config" }
 net-crypto = { path = "../crates/net-crypto" }
 net-dtn = { path = "../crates/net-dtn" }
 net-media = { path = "../crates/net-media" }
@@ -22,6 +23,13 @@ net-transport-proto = { path = "../crates/net-transport-proto" }
 net-web = { path = "../crates/net-web" }
 prost = "0.14.1"
 serde_json = "1.0.157"
+
+[[bin]]
+name = "decode_config_inputs"
+path = "fuzz_targets/decode_config_inputs.rs"
+test = false
+doc = false
+bench = false
 
 [[bin]]
 name = "decode_plugin_inputs"
