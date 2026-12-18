@@ -1,0 +1,54 @@
+# Hardened systemd unit for the privileged quantlinks daemon.
+# The service receives CAP_NET_ADMIN at start without runtime privilege escalation.
+[Unit]
+Description=quantlinks netd privileged node daemon
+Documentation=https://github.com/quantlinks/quantlinks
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=quantlinks
+Group=quantlinks
+ExecStart=/usr/bin/netd --headless --role headless-relay --state-dir /var/lib/quantlinks
+StateDirectory=quantlinks
+RuntimeDirectory=quantlinks
+Restart=on-failure
+RestartSec=2s
+KillMode=mixed
+TimeoutStopSec=15s
+
+# Minimal capability set: TUN/route/firewall programming only.
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=true
+
+# Filesystem and kernel hardening.
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ReadWritePaths=/var/lib/quantlinks /run/quantlinks
+# /dev/net/tun remains available for the TUN device when configured.
+PrivateDevices=false
+
+# Syscall and namespace filtering.
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@clock @debug @module @mount @reboot @raw-io @swap @cpu-emulation @obsolete
+SystemCallErrorNumber=EPERM
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+# Only local IPC, IP, netlink, and packet sockets are expected.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

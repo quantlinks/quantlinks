@@ -1,0 +1,58 @@
+//! `node-daemon`: privileged `netd` daemon assembly with local authority
+//! binding, role-scoped surfaces, crash-only journal reconciliation,
+//! plan/apply policy and airtime wiring, workload supervision, emergency stop,
+//! time-confidence sourcing, observability hooks, and service-manager assets.
+
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+#![allow(
+    clippy::arbitrary_source_item_ordering,
+    clippy::exhaustive_enums,
+    clippy::exhaustive_structs,
+    clippy::multiple_crate_versions,
+    clippy::struct_excessive_bools,
+    clippy::missing_errors_doc,
+    clippy::significant_drop_tightening,
+    reason = "items are grouped by API role; dependency duplicates are governed by cargo-deny; public result APIs use typed DaemonError variants; daemon locks cover coherent multi-field state transitions"
+)]
+
+extern crate alloc;
+
+pub mod daemon;
+pub mod doctor;
+pub mod error;
+pub mod host;
+pub mod identity;
+pub mod journal;
+pub mod local;
+pub mod local_auth;
+pub mod obs;
+pub mod policy;
+pub mod role;
+pub mod service;
+pub mod time_source;
+pub mod web;
+
+pub use daemon::{Daemon, DaemonConfig, LaunchCredentials, role_config_name};
+pub use doctor::{Doctor, DoctorReport};
+pub use error::DaemonError;
+pub use host::{HostNetwork, HostNetworkSnapshot, MockHostNetwork, NetworkIntent};
+pub use identity::{IdentityCustody, NODE_KEY_ID, USER_KEY_ID};
+pub use journal::{
+    FileJournal, InstanceLock, JournalStore, JournaledNetworkState, MemoryJournal, ReconcileReport,
+    reconcile_network_state,
+};
+pub use local::{
+    LocalCall, LocalClient, LocalConnection, LocalEndpoint, LocalListener, LocalRequest,
+    LocalResponse, LocalServer, MAX_LOCAL_LINE_BYTES,
+};
+pub use local_auth::{PeerCredentials, PeerValidator, SESSION_TOKEN_BYTES, SessionToken};
+pub use obs::{MemoryObservability, NoopObservability, ObservabilityEvent, ObservabilityHook};
+pub use policy::{PolicyEnforcer, PolicyEvaluation};
+pub use role::{IdentityRequirement, NodeRole, RoleProfile, Surface};
+pub use service::{DaemonState, MAX_RETAINED_LOG_LINES};
+pub use time_source::{
+    BASE_UNCERTAINTY_MS, MAX_PEER_MEDIAN_DISAGREEMENT_MS, TimeConfidenceEstimator, TimeConfig,
+    TimeSample, TimeSourceKind,
+};
+pub use web::{WebPolicy, WebRequest};

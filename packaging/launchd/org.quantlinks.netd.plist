@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>org.quantlinks.netd</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Library/Application Support/quantlinks/netd</string>
+    <string>--headless</string>
+    <string>--role</string>
+    <string>headless-relay</string>
+    <string>--state-dir</string>
+    <string>/Library/Application Support/quantlinks/state</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>5</integer>
+  <key>Umask</key>
+  <integer>63</integer>
+  <key>AssociatedBundleIdentifiers</key>
+  <array>
+    <string>org.quantlinks.app</string>
+  </array>
+</dict>
+</plist>
