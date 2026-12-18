@@ -25,3 +25,14 @@ unverified manifests or channels outside policy, and enforces a monotonic
 signed counter stored at a path outside the replaceable installation slots.
 Post-activation health failures automatically roll back to the previous slot
 without operator involvement.
+
+## Release tooling
+
+`net-release` wraps the Phase 20 verifier for release pipelines: it generates a
+CycloneDX 1.5 SBOM from `cargo metadata`, builds unsigned manifests with attached
+SBOM digests, emits canonical signing bytes for an offline signer/HSM, assembles
+externally produced signatures, and verifies artifacts/channels/SBOMs. The
+one-time LMS/XMSS index ledger (`FileKeyIndex` / `IndexedOfflineSigner`) persists
+an advanced index atomically before signing, burning an index on failure rather
+than reusing it. See `docs/release-engineering.md` for commands, packaging, and
+supply-chain workflow; no private keys are accepted by CI or stored in the repo.

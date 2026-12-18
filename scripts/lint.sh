@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
   cat <<'EOF'
-Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|shell]
+Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|docs|ui|shell]
 
 Runs the quantlinks lint and security gates locally.
   all         Run every available gate (default).
@@ -16,7 +16,8 @@ Runs the quantlinks lint and security gates locally.
   typos       Spell-check code and documentation.
   secrets     Scan git history and the working tree for secret material.
   whitepaper  Rebuild the PDF and verify it matches the committed artifact.
-  assets      Validate systemd, launchd, and Windows service-manager assets.
+  assets      Validate systemd, launchd, Windows, and release packaging assets.
+  docs        Rebuild/check localized docs site, generated references, and release runbooks.
   ui          Build, typecheck, and run Playwright UI/accessibility/security tests.
   shell       ShellCheck the lint and build scripts.
 EOF
@@ -298,6 +299,71 @@ for needle in [
     require(needle in ps, f"{installer} missing {needle}")
 require("-Verb RunAs" not in ps, f"{installer} must not self-elevate at runtime")
 
+release_assets = [
+    "packaging/linux/build-release.sh",
+    "packaging/macos/build-universal.sh",
+    "packaging/windows/build-release.ps1",
+    "packaging/linux/README.md",
+    "packaging/macos/README.md",
+    "scripts/release/verify-reproducible.sh",
+    "scripts/release/generate-provenance.py",
+    "scripts/release/notarize-macos.sh",
+    "scripts/release/smoke-package.sh",
+    "scripts/release/fork-rename.sh",
+    "scripts/release/generate-supply-chain.sh",
+    "scripts/release/reproducible_archive.py",
+]
+for relative in release_assets:
+    require(pathlib.Path(relative).is_file(), f"missing release asset {relative}")
+
+windows_builder = pathlib.Path("packaging/windows/build-release.ps1").read_text(encoding="utf-8")
+for needle in ["Get-PeMachine", "nasm", "wintun-embed", "node-daemon", "netctl"]:
+    require(needle in windows_builder, f"Windows release builder missing {needle}")
+installer_text = installer.read_text(encoding="utf-8")
+for needle in ["Get-PeMachine", "NetdMachine", "WintunMachine", "0x8664"]:
+    require(needle in installer_text, f"{installer} missing architecture check {needle}")
+
+release_doc = pathlib.Path("docs/release-engineering.md")
+require(release_doc.exists(), "missing docs/release-engineering.md")
+release_text = release_doc.read_text(encoding="utf-8")
+for needle in [
+    "verify-reproducible.sh",
+    "CAP_NET_ADMIN",
+    "compio",
+    "fast-apple-datapath",
+    "notarytool",
+    "wintun-embed",
+    "URO/USO",
+    "CycloneDX",
+    "SLSA",
+    "cargo-auditable",
+    "FileKeyIndex",
+    "fork-rename.sh",
+    "quantlinks-docs",
+]:
+    require(needle in release_text, f"release-engineering.md missing {needle}")
+
+for relative in [
+    "docs/config-reference.md",
+    "docs/config-schema.json",
+    "docs/runbooks/relay-operation.md",
+    "docs/runbooks/identity-rotation.md",
+    "docs/runbooks/orphaned-route-recovery.md",
+    "docs/runbooks/incident-response.md",
+]:
+    require(pathlib.Path(relative).is_file(), f"missing release/documentation asset {relative}")
+
+for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"]:
+    require(pathlib.Path(f"docs/i18n/{locale}.json").is_file(), f"missing docs i18n locale {locale}")
+
+for python_asset in [
+    "scripts/release/generate-provenance.py",
+    "scripts/release/reproducible_archive.py",
+]:
+    script = pathlib.Path(python_asset)
+    require(script.is_file(), f"missing release Python helper {python_asset}")
+    compile(script.read_text(encoding="utf-8"), str(script), "exec")
+
 readme = pathlib.Path("packaging/README.md")
 require(readme.exists(), f"missing {readme}")
 readme_text = readme.read_text(encoding="utf-8")
@@ -328,9 +394,15 @@ run_ui() {
   )
 }
 
+run_docs() {
+  require cargo
+  cargo run --quiet -p net-release --bin quantlinks-docs -- references --root . --check
+  cargo run --quiet -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
+}
+
 run_shell() {
   require shellcheck
-  shellcheck .githooks/pre-commit scripts/*.sh docs/whitepaper/*.sh
+  shellcheck .githooks/pre-commit scripts/*.sh scripts/release/*.sh packaging/linux/*.sh packaging/macos/*.sh docs/whitepaper/*.sh
 }
 
 mode="${1:-all}"
@@ -344,6 +416,7 @@ case "$mode" in
     run_secrets
     run_assets
     run_whitepaper
+    run_docs
     run_shell
     ;;
   rust) run_rust ;;
@@ -354,6 +427,7 @@ case "$mode" in
   secrets) run_secrets ;;
   whitepaper) run_whitepaper ;;
   assets) run_assets ;;
+  docs) run_docs ;;
   ui) run_ui ;;
   shell) run_shell ;;
   -h | --help) usage ;;

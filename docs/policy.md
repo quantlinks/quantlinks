@@ -89,6 +89,10 @@ All sections and fields are optional except `version` (must be `1`) and
 `bundle_id`. `suite_floor` is the only cryptographic field and may only be
 raised by child layers. Reference bundles are data files in
 `crates/net-policy/bundles/` (named by constraint class, never by country).
+The shipped reference classes are `restricted-egress` (restricted network
+egress and residency), `high-duty-cycle` (spectrum/duty-cycle limits for
+constrained links), and `deep-space` (asynchronous contact-plan and feature
+constraints).
 
 ## Layer merge and provenance
 

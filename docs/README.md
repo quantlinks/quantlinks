@@ -12,8 +12,13 @@ and supporting documentation for quantlinks.
 - `policy.md` — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.
 - `vectors/` — conformance vector notes (CC BY 4.0).
 - `roles.md` — node roles and self-hostable network roles.
+- `config-reference.md` / `config-schema.json` — generated from the `net-config` JSON Schema.
 - `update-signing.md` — offline/HSM release-signing and one-time key-index policy.
+- `release-engineering.md` — reproducible builds, packaging, channels, SBOM/SLSA provenance, and offline signing workflow.
+- `runbooks/` — relay operation, identity rotation, orphaned-route recovery, and incident response.
 - `threat-model.md` — residual risks and non-claims (including Profile C garlic routing).
+- `i18n/` — localized documentation site strings for launch locales and pseudo-locale.
+- `site/` — generated localized static documentation site (checked by `./scripts/lint.sh docs`).
 
 The architecture text is licensed under CC BY 4.0 (see `../LICENSE-DOCS`).
 Repository code is licensed under AGPL-3.0-only (see `../LICENSE`).
@@ -38,4 +43,18 @@ rendered pages, and commit both source and PDF together.
 - Treat the whitepaper as the source of truth; keep section numbering and
   references stable when editing.
 - ADRs record decisions that affect architecture, licensing, or governance.
-- Operational runbooks are added to `docs/runbooks/` in later phases.
+- Operational runbooks live in `docs/runbooks/` and are built into the localized static site.
+
+## Building the localized docs site
+
+Requires the pinned Rust toolchain:
+
+```sh
+cargo run -p net-release --bin quantlinks-docs -- references --root . --write
+cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write
+cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
+```
+
+The build fails on a missing launch locale, missing translation string, unmarked
+machine-generated translation, missing policy/reference asset, stale generated
+API/config reference, or a missing in-app docs anchor.

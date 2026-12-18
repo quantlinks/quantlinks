@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pseudo" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>⟦Ïñçïđëñţ ŕëşṕöñşë⟧ — ⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ⟧</title>
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<a class="skip" href="#content">⟦Şķïṕ ţö çöñţëñţ⟧</a>
+<header><p class="tagline">⟦Ļöçåļïžëđ, ṽëŕşïöñëđ çöñţŕöļ-ṕļåñë đöçüɱëñţåţïöñ⟧</p><nav aria-label="⟦Đöçüɱëñţåţïöñ ñåṽïĝåţïöñ⟧"><ul><li><a href="../../pseudo/index.html">⟦Ħöɱë⟧</a></li>
+<li><a href="../../pseudo/api-reference.html">⟦ÅṔÏ ŕëƒëŕëñçë⟧</a></li>
+<li><a href="../../pseudo/config-reference.html">⟦Çöñƒïĝüŕåţïöñ ŕëƒëŕëñçë⟧</a></li>
+<li><a href="../../pseudo/policy.html">⟦Ṕöļïçý åñđ ëñṽëļöṕëş⟧</a></li>
+<li><a href="../../pseudo/roles.html">⟦Ñöđë ŕöļëş⟧</a></li>
+<li><a href="../../pseudo/update-signing.html">⟦Üṕđåţë şïĝñïñĝ⟧</a></li>
+<li><a href="../../pseudo/release-engineering.html">⟦Ŕëļëåşë ëñĝïñëëŕïñĝ⟧</a></li>
+<li><a href="../../pseudo/threat-model.html">⟦Ţħŕëåţ ɱöđëļ⟧</a></li>
+<li><a href="../../pseudo/ui-guide.html">⟦Ïñ-åṕṕ çöñţŕöļ-ṕļåñë ĝüïđë⟧</a></li>
+<li class="group">⟦Ŕüñƀööķş⟧<ul><li><a href="../../pseudo/runbooks/relay-operation.html">⟦Ŕëļåý öṕëŕåţïöñ⟧</a></li>
+<li><a href="../../pseudo/runbooks/identity-rotation.html">⟦Ïđëñţïţý ŕöţåţïöñ⟧</a></li>
+<li><a href="../../pseudo/runbooks/orphaned-route-recovery.html">⟦Öŕṕħåñëđ-ŕöüţë ŕëçöṽëŕý⟧</a></li>
+<li><a href="../../pseudo/runbooks/incident-response.html" aria-current="page">⟦Ïñçïđëñţ ŕëşṕöñşë⟧</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="⟦Ļåñĝüåĝë⟧"><ul><li><a href="../../en/runbooks/incident-response.html" lang="en">English</a></li><li><a href="../../fr/runbooks/incident-response.html" lang="fr">Français</a></li><li><a href="../../zh-CN/runbooks/incident-response.html" lang="zh-CN">简体中文</a></li><li><a href="../../ar/runbooks/incident-response.html" lang="ar">العربية</a></li><li><a href="../../es/runbooks/incident-response.html" lang="es">Español</a></li><li><a href="../../pseudo/runbooks/incident-response.html" lang="pseudo" aria-current="true">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Runbook: incident response</h1>
+<p>Respond to a suspected key compromise, malicious peer/plugin, policy refusal, or unexpected destructive action on a quantlinks node.</p>
+<h2>Immediate containment</h2>
+<p>1. Preserve evidence: bounded log tail (<code>netctl logs --max-lines 500</code>), qlog snapshots, event subscription records, and the crash journal. Do not print tokens, private keys, or plaintext payloads into tickets; support bundles are redacted by default and reviewed before export. 2. Trigger <code>netctl emergency-stop --confirm</code> if active transfers, tunnels, or plugins must stop immediately. Emergency stop aborts workloads, tears down tunnels, restores routes/resolver/firewall, preserves identity and the regulatory/airtime ledger, and is idempotent. 3. Revoke compromised local sessions/capabilities through the single session revocation mechanism; scoped revocations take effect for future use immediately. Rotate keys per the identity-rotation runbook. 4. Disable <code>netd --web</code> (it is off by default); if remote admin was enabled, rotate the loopback launch token by restarting the daemon after patching.</p>
+<h2>Triage</h2>
+<p>5. Identify the affected role/surface (<code>netctl status --json</code>): field E0 nodes expose only local API and parcel/E0 surfaces; verify no plugin/TUN/site surface was mistakenly enabled. 6. Check signed policy provenance and suite status (<code>netctl policy explain</code>, <code>netctl crypto status</code>); reject/restart if policy or suite floor was weakened. 7. Inspect the update counter and manifest verification result; a replay, rollback, or unverified manifest is a release-integrity incident—do not apply it and notify the release-key holders. 8. Review plugin token scopes and resource accounting; quarantine or stop offending plugin workloads with explicit confirmation.</p>
+<h2>Recovery and follow-up</h2>
+<p>9. Repair host network state per the orphaned-route recovery runbook, verify peer paths, and re-enable only services required by the node role. 10. Record timeline, affected keys/capabilities, containment actions, and evidence hashes. Publish a post-incident report without secret material. 11. If a release-signing key may be compromised, use the offline HSM ceremony to rotate the trust root, publish a new signed release, and revoke the old root through policy. CI never stores signing private keys.</p>
+
+</main>
+<footer><p>⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ ṽëŕşïöñ⟧ 0.1.0</p><p>⟦Ṁåçħïñë-ĝëñëŕåţëđ ţŕåñşļåţïöñ; ṕëñđïñĝ ħüɱåñ ŕëṽïëŵ.⟧</p></footer>
+</body>
+</html>

@@ -7,6 +7,8 @@ extend-exclude = [
   "crates/net-ui/web/locales/zh-CN.ftl",
   "crates/net-ui/web/locales/ar.ftl",
   "crates/net-ui/web/locales/es.ftl",
+  "docs/i18n/**",
+  "docs/site/**",
 ]
 
 [default.extend-words]

@@ -2823,6 +2823,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "net-release"
+version = "0.1.0"
+dependencies = [
+ "net-api",
+ "net-config",
+ "net-crypto",
+ "net-policy",
+ "net-ui",
+ "net-update",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "net-resilience"
 version = "0.1.0"
 dependencies = [

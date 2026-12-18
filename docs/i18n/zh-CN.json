@@ -1,0 +1,30 @@
+{
+  "locale": "zh-CN",
+  "language_name": "简体中文",
+  "direction": "ltr",
+  "machine_generated": true,
+  "strings": {
+    "site_title": "quantlinks 文档",
+    "site_tagline": "本地化、版本化的控制平面文档",
+    "skip_content": "跳到内容",
+    "nav_label": "文档导航",
+    "language_label": "语言",
+    "nav_runbooks": "运维手册",
+    "page-home": "首页",
+    "page-api-reference": "API 参考",
+    "page-config-reference": "配置参考",
+    "page-policy": "策略与网络范围",
+    "page-roles": "节点角色",
+    "page-update-signing": "更新签名",
+    "page-release-engineering": "发布工程",
+    "page-threat-model": "威胁模型",
+    "page-runbook-relay-operation": "中继运行",
+    "page-runbook-identity-rotation": "身份轮换",
+    "page-runbook-orphaned-route-recovery": "孤立路由恢复",
+    "page-runbook-incident-response": "事件响应",
+    "page-ui-guide": "应用内控制平面指南",
+    "footer_version": "quantlinks 文档版本 {version}",
+    "footer_human_translation": "已审核翻译。",
+    "footer_machine_translation": "机器生成翻译；待人工审核。"
+  }
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>身份轮换 — quantlinks 文档</title>
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<a class="skip" href="#content">跳到内容</a>
+<header><p class="tagline">本地化、版本化的控制平面文档</p><nav aria-label="文档导航"><ul><li><a href="../../zh-CN/index.html">首页</a></li>
+<li><a href="../../zh-CN/api-reference.html">API 参考</a></li>
+<li><a href="../../zh-CN/config-reference.html">配置参考</a></li>
+<li><a href="../../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a href="../../zh-CN/roles.html">节点角色</a></li>
+<li><a href="../../zh-CN/update-signing.html">更新签名</a></li>
+<li><a href="../../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a href="../../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a href="../../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li class="group">运维手册<ul><li><a href="../../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a href="../../zh-CN/runbooks/identity-rotation.html" aria-current="page">身份轮换</a></li>
+<li><a href="../../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a href="../../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="语言"><ul><li><a href="../../en/runbooks/identity-rotation.html" lang="en">English</a></li><li><a href="../../fr/runbooks/identity-rotation.html" lang="fr">Français</a></li><li><a href="../../zh-CN/runbooks/identity-rotation.html" lang="zh-CN" aria-current="true">简体中文</a></li><li><a href="../../ar/runbooks/identity-rotation.html" lang="ar">العربية</a></li><li><a href="../../es/runbooks/identity-rotation.html" lang="es">Español</a></li><li><a href="../../pseudo/runbooks/identity-rotation.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Runbook: identity rotation</h1>
+<p>Rotate a node identity or user key without losing auditability or capability revocation guarantees.</p>
+<h2>Preconditions</h2>
+<ul>
+<li>Offline/HSM access for root or user identity signing; no private seed is</li>
+</ul>
+<p>  copied into the repository, CI, or a shell history.</p>
+<ul>
+<li>A verified current state snapshot (<code>netctl status --json</code>,</li>
+</ul>
+<p>  <code>netctl config explain --json</code>).</p>
+<ul>
+<li>Existing delegated capability chains and their revocation records.</li>
+</ul>
+<h2>Procedure</h2>
+<p>1. Pause destructive workload changes and export a signed current identity custody record from the keystore; verify the current DID document against the pinned root. 2. Create the replacement key inside the approved keystore/HSM boundary and sign the successor record (ML-DSA-87) with the current root key. 3. Validate the successor chain with the offline identity verifier; record the old root as revoked for new delegations while preserving historical signatures. 4. Attenuate the daemon&#39;s per-launch session admin chain to the new root; the daemon retains the single revocation mechanism (<code>SessionAuthority</code>). 5. Rotate release-signing keys only through the offline HSM ceremony (<code>docs/update-signing.md</code>): advance LMS/XMSS tree indexes in offline storage and publish a new trust root through signed policy. 6. Confirm old sessions are rejected after revocation and new local API calls pass with the new session chain. 7. Record the rotation event and reason; retain the prior signed revocation receipt according to policy.</p>
+<h2>Incident handling</h2>
+<p>If compromise of a key is suspected, first revoke the affected session/key through the single revocation mechanism, then follow the incident-response runbook and the offline release-signing key replacement procedure.</p>
+
+</main>
+<footer><p>quantlinks 文档版本 0.1.0</p><p>机器生成翻译；待人工审核。</p></footer>
+</body>
+</html>

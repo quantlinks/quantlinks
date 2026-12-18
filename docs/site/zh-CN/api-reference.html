@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API 参考 — quantlinks 文档</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#content">跳到内容</a>
+<header><p class="tagline">本地化、版本化的控制平面文档</p><nav aria-label="文档导航"><ul><li><a href="../zh-CN/index.html">首页</a></li>
+<li><a href="../zh-CN/api-reference.html" aria-current="page">API 参考</a></li>
+<li><a href="../zh-CN/config-reference.html">配置参考</a></li>
+<li><a href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a href="../zh-CN/roles.html">节点角色</a></li>
+<li><a href="../zh-CN/update-signing.html">更新签名</a></li>
+<li><a href="../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a href="../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li class="group">运维手册<ul><li><a href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="语言"><ul><li><a href="../en/api-reference.html" lang="en">English</a></li><li><a href="../fr/api-reference.html" lang="fr">Français</a></li><li><a href="../zh-CN/api-reference.html" lang="zh-CN" aria-current="true">简体中文</a></li><li><a href="../ar/api-reference.html" lang="ar">العربية</a></li><li><a href="../es/api-reference.html" lang="es">Español</a></li><li><a href="../pseudo/api-reference.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>quantlinks API reference</h1>
+<p>Generated from <code>crates/net-api/proto/quantlinks_api.proto</code>.</p>
+<h2>Service <code>quantlinks.api.v1.NodeApi</code></h2>
+<table><thead><tr><th>RPC</th><th>Request</th><th>Response</th></tr></thead><tbody>
+<tr><td><code>GetNodeStatus</code></td><td><code>GetNodeStatusRequest</code></td><td><code>NodeStatus</code></td></tr>
+<tr><td><code>Subscribe</code></td><td><code>SubscribeRequest</code></td><td><code>stream ApiEvent</code></td></tr>
+<tr><td><code>PlanConfig</code></td><td><code>PlanConfigRequest</code></td><td><code>ConfigPlanResponse</code></td></tr>
+<tr><td><code>ApplyConfig</code></td><td><code>ApplyConfigRequest</code></td><td><code>ApplyConfigResponse</code></td></tr>
+<tr><td><code>ListWorkloads</code></td><td><code>ListWorkloadsRequest</code></td><td><code>ListWorkloadsResponse</code></td></tr>
+<tr><td><code>WorkloadAction</code></td><td><code>WorkloadActionRequest</code></td><td><code>OperationHandle</code></td></tr>
+<tr><td><code>GetOperation</code></td><td><code>GetOperationRequest</code></td><td><code>GetOperationResponse</code></td></tr>
+<tr><td><code>EmergencyStop</code></td><td><code>EmergencyStopRequest</code></td><td><code>EmergencyStopResponse</code></td></tr>
+<tr><td><code>LogTail</code></td><td><code>LogTailRequest</code></td><td><code>LogTailResponse</code></td></tr>
+<tr><td><code>ExplainConfig</code></td><td><code>ExplainConfigRequest</code></td><td><code>ExplainConfigResponse</code></td></tr>
+<tr><td><code>Doctor</code></td><td><code>DoctorRequest</code></td><td><code>DoctorResponse</code></td></tr>
+</tbody></table>
+<h2>Subscribe event classes</h2>
+<p><code>Subscribe</code> is the single server-streaming push RPC. <code>ApiEvent.class</code> covers:</p>
+<ul>
+<li><code>EVENT_CLASS_PEER_PATH</code> (<code>peer_path</code>)</li>
+<li><code>EVENT_CLASS_WORKLOAD_TRANSITION</code> (<code>workload_transition</code>)</li>
+<li><code>EVENT_CLASS_TRANSFER_PROGRESS</code> (<code>transfer_progress</code>)</li>
+<li><code>EVENT_CLASS_MEDIA_STATE</code> (<code>media_state</code>)</li>
+<li><code>EVENT_CLASS_PLUGIN_LIFECYCLE</code> (<code>plugin_lifecycle</code>)</li>
+<li><code>EVENT_CLASS_LOG_TAIL</code> (<code>log_tail</code>)</li>
+<li><code>EVENT_CLASS_AIRTIME_UTILIZATION</code> (<code>airtime_utilization</code>)</li>
+<li><code>EVENT_CLASS_DUTY_CYCLE_COMPLIANCE</code> (<code>duty_cycle_compliance</code>)</li>
+<li><code>EVENT_CLASS_QUEUE_DEPTH</code> (<code>queue_depth</code>)</li>
+<li><code>EVENT_CLASS_PATH_CHURN</code> (<code>path_churn</code>)</li>
+<li><code>EVENT_CLASS_TIME_TO_COMPLETE</code> (<code>time_to_complete</code>)</li>
+<li><code>EVENT_CLASS_SUITE_STATUS</code> (<code>suite_status</code>)</li>
+<li><code>EVENT_CLASS_CONTACT_WINDOW</code> (<code>contact_window</code>)</li>
+<li><code>EVENT_CLASS_POLICY_PROVENANCE</code> (<code>policy_provenance</code>)</li>
+<li><code>EVENT_CLASS_EMERGENCY_STOP</code> (<code>emergency_stop</code>)</li>
+</ul>
+<h2>Messages</h2>
+<ul>
+<li><code>AirtimeEvent</code></li>
+<li><code>ApiEvent</code></li>
+<li><code>ApplyConfigResponse</code></li>
+<li><code>ConfigChange</code></li>
+<li><code>ConfigExplainEntry</code></li>
+<li><code>ConfigPlanResponse</code></li>
+<li><code>ContactWindowEvent</code></li>
+<li><code>DoctorResponse</code></li>
+<li><code>DutyCycleEvent</code></li>
+<li><code>EmergencyStopEvent</code></li>
+<li><code>EmergencyStopResponse</code></li>
+<li><code>GetNodeStatusRequest</code></li>
+<li><code>LogLine</code></li>
+<li><code>LogTailEvent</code></li>
+<li><code>MediaStateEvent</code></li>
+<li><code>NodeStatus</code></li>
+<li><code>OperationHandle</code></li>
+<li><code>PathChurnEvent</code></li>
+<li><code>PeerPathEvent</code></li>
+<li><code>PluginLifecycleEvent</code></li>
+<li><code>PolicyProvenanceEvent</code></li>
+<li><code>QueueDepthEvent</code></li>
+<li><code>SubscribeRequest</code></li>
+<li><code>SuiteStatusEvent</code></li>
+<li><code>TimeToCompleteEvent</code></li>
+<li><code>TransferProgressEvent</code></li>
+<li><code>WorkloadStatus</code></li>
+<li><code>WorkloadTransitionEvent</code></li>
+</ul>
+<h2>JSON transcoding</h2>
+<p>Webview clients use the same proto3 messages with serde JSON field names; <code>session_chain</code> bytes are represented as byte arrays.</p>
+
+</main>
+<footer><p>quantlinks 文档版本 0.1.0</p><p>机器生成翻译；待人工审核。</p></footer>
+</body>
+</html>

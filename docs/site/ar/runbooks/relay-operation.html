@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تشغيل المرحّل — وثائق quantlinks</title>
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<a class="skip" href="#content">انتقل إلى المحتوى</a>
+<header><p class="tagline">وثائق لوحة التحكم المحلية والمؤرخة</p><nav aria-label="تنقل الوثائق"><ul><li><a href="../../ar/index.html">الرئيسية</a></li>
+<li><a href="../../ar/api-reference.html">مرجع API</a></li>
+<li><a href="../../ar/config-reference.html">مرجع الإعدادات</a></li>
+<li><a href="../../ar/policy.html">السياسة والنطاقات</a></li>
+<li><a href="../../ar/roles.html">أدوار العقد</a></li>
+<li><a href="../../ar/update-signing.html">توقيع التحديثات</a></li>
+<li><a href="../../ar/release-engineering.html">هندسة الإصدارات</a></li>
+<li><a href="../../ar/threat-model.html">نموذج التهديد</a></li>
+<li><a href="../../ar/ui-guide.html">دليل لوحة التحكم المدمج</a></li>
+<li class="group">أدلة التشغيل<ul><li><a href="../../ar/runbooks/relay-operation.html" aria-current="page">تشغيل المرحّل</a></li>
+<li><a href="../../ar/runbooks/identity-rotation.html">تدوير الهوية</a></li>
+<li><a href="../../ar/runbooks/orphaned-route-recovery.html">استعادة المسارات اليتيمة</a></li>
+<li><a href="../../ar/runbooks/incident-response.html">الاستجابة للحوادث</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="اللغة"><ul><li><a href="../../en/runbooks/relay-operation.html" lang="en">English</a></li><li><a href="../../fr/runbooks/relay-operation.html" lang="fr">Français</a></li><li><a href="../../zh-CN/runbooks/relay-operation.html" lang="zh-CN">简体中文</a></li><li><a href="../../ar/runbooks/relay-operation.html" lang="ar" aria-current="true">العربية</a></li><li><a href="../../es/runbooks/relay-operation.html" lang="es">Español</a></li><li><a href="../../pseudo/runbooks/relay-operation.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Runbook: relay operation</h1>
+<p>Operate a <code>HeadlessRelay</code> or <code>Appliance</code> node serving peers and forwarding traffic without a user identity.</p>
+<h2>Preconditions</h2>
+<ul>
+<li>A signed release archive whose manifest verifies with</li>
+</ul>
+<p>  <code>net-release verify --signed ... --trust-root ... --artifact ...</code>.</p>
+<ul>
+<li><code>daemon-cap-linux</code>/systemd unit installed from <code>packaging/systemd/quantlinks-netd.service</code></li>
+</ul>
+<p>  with <code>CAP_NET_ADMIN</code> only, or the Windows SCM installer with the architecture-matched <code>wintun.dll</code>, or the macOS LaunchDaemon registered through <code>SMAppService</code>.</p>
+<ul>
+<li>User-only local session credential file written by <code>netd</code> (mode <code>0600</code>).</li>
+</ul>
+<h2>Procedure</h2>
+<p>1. Check <code>netd --doctor</code> (or <code>netctl doctor</code>) before opening for traffic. 2. Start the service with the role explicitly set: <code>netd --headless --role headless-relay --state-dir /var/lib/quantlinks</code>. 3. Verify local management health: <code>netctl status --json</code> and <code>netctl config explain --json</code> (provenance chain complete). 4. Confirm policy and patch apply plan before any routing or resolver changes: <code>netctl config plan ... --json</code>; apply requires <code>--confirm</code>/<code>--yes</code>. 5. Watch <code>netctl logs --follow --max-lines 200</code> and the <code>Diagnostics</code> qlog view; local web admin is disabled unless started with <code>--web</code> and a distinct loopback port and launch token. 6. On field E0 nodes confirm <code>field-relay</code> role: no TUN, plugin, or site surface; parcel/airtime policy only.</p>
+<h2>Recovery</h2>
+<p>If the daemon exits unexpectedly, inspect <code>network-journal.json</code> and run <code>netctl doctor --repair --confirm</code>. Follow the orphaned-route recovery runbook if host routes or resolver state remain stale.</p>
+
+</main>
+<footer><p>إصدار وثائق quantlinks 0.1.0</p><p>ترجمة آلية؛ بانتظار المراجعة البشرية.</p></footer>
+</body>
+</html>

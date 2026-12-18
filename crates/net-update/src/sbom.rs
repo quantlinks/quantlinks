@@ -1,4 +1,4 @@
-//! SBOM hook for release manifests.
+//! `CycloneDX` SBOM document model and hook for release manifests.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -8,50 +8,121 @@ use serde::{Deserialize, Serialize};
 use crate::error::UpdateError;
 use crate::manifest::ReleaseManifest;
 
-/// One SBOM component entry.
+/// Current `CycloneDX` JSON schema version emitted by release tooling.
+pub const CYCLONEDX_SPEC_VERSION: &str = "1.5";
+
+/// One license entry in a `CycloneDX` component.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SbomComponent {
-    /// Component name.
-    pub name: String,
-    /// Component version.
-    pub version: String,
-    /// Declared license identifier.
-    pub license: String,
+pub struct SbomLicense {
+    /// SPDX license identifier or `NOASSERTION`.
+    pub id: String,
 }
 
-impl SbomComponent {
-    /// Creates an SBOM component.
+impl SbomLicense {
+    /// Creates a license entry.
     #[must_use]
-    pub fn new(name: &str, version: &str, license: &str) -> Self {
+    pub fn new(id: &str) -> Self {
         Self {
-            name: String::from(name),
-            version: String::from(version),
-            license: String::from(license),
+            id: String::from(id),
         }
     }
 }
 
-/// Minimal CycloneDX-oriented SBOM document.
+/// One `CycloneDX` component entry.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SbomComponent {
+    /// Component type (`library` for crates/packages).
+    #[serde(rename = "type")]
+    pub component_type: String,
+    /// Component name.
+    pub name: String,
+    /// Component version.
+    pub version: String,
+    /// Declared license identifiers.
+    pub licenses: Vec<SbomLicense>,
+}
+
+impl SbomComponent {
+    /// Creates a `CycloneDX` library component from a declared license string.
+    #[must_use]
+    pub fn new(name: &str, version: &str, license: &str) -> Self {
+        let license_id = if license.trim().is_empty() {
+            "NOASSERTION"
+        } else {
+            license
+        };
+        Self {
+            component_type: String::from("library"),
+            name: String::from(name),
+            version: String::from(version),
+            licenses: alloc::vec![SbomLicense::new(license_id)],
+        }
+    }
+}
+
+/// Source metadata for a generated `CycloneDX` document.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SbomMetadata {
+    /// Tool name that generated the SBOM.
+    pub tool: String,
+    /// Tool version.
+    pub tool_version: String,
+}
+
+impl SbomMetadata {
+    /// Creates deterministic SBOM metadata.
+    #[must_use]
+    pub fn new(tool: &str, tool_version: &str) -> Self {
+        Self {
+            tool: String::from(tool),
+            tool_version: String::from(tool_version),
+        }
+    }
+}
+
+/// `CycloneDX` 1.5 JSON SBOM document.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SbomDocument {
-    /// SBOM format identifier.
+    /// SBOM format identifier (`CycloneDX`).
+    #[serde(rename = "bomFormat")]
     pub bom_format: String,
+    /// `CycloneDX` specification version.
+    #[serde(rename = "specVersion")]
+    pub spec_version: String,
+    /// Document version.
+    pub version: u32,
+    /// Optional deterministic tool metadata.
+    pub metadata: Option<SbomMetadata>,
     /// Components included in the release.
     pub components: Vec<SbomComponent>,
 }
 
 impl SbomDocument {
-    /// Creates a `CycloneDX` JSON document from components.
+    /// Creates a `CycloneDX` 1.5 JSON document from components.
     #[must_use]
     pub fn cyclone_dx(components: Vec<SbomComponent>) -> Self {
         Self {
             bom_format: String::from("CycloneDX"),
+            spec_version: String::from(CYCLONEDX_SPEC_VERSION),
+            version: 1,
+            metadata: None,
             components,
         }
+    }
+
+    /// Attaches deterministic tool metadata.
+    #[must_use]
+    pub fn with_metadata(mut self, tool: &str, tool_version: &str) -> Self {
+        self.metadata = Some(SbomMetadata::new(tool, tool_version));
+        self
     }
 
     /// Computes the canonical SHA-384 digest of this SBOM.

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pseudo" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>⟦Ţħŕëåţ ɱöđëļ⟧ — ⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ⟧</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#content">⟦Şķïṕ ţö çöñţëñţ⟧</a>
+<header><p class="tagline">⟦Ļöçåļïžëđ, ṽëŕşïöñëđ çöñţŕöļ-ṕļåñë đöçüɱëñţåţïöñ⟧</p><nav aria-label="⟦Đöçüɱëñţåţïöñ ñåṽïĝåţïöñ⟧"><ul><li><a href="../pseudo/index.html">⟦Ħöɱë⟧</a></li>
+<li><a href="../pseudo/api-reference.html">⟦ÅṔÏ ŕëƒëŕëñçë⟧</a></li>
+<li><a href="../pseudo/config-reference.html">⟦Çöñƒïĝüŕåţïöñ ŕëƒëŕëñçë⟧</a></li>
+<li><a href="../pseudo/policy.html">⟦Ṕöļïçý åñđ ëñṽëļöṕëş⟧</a></li>
+<li><a href="../pseudo/roles.html">⟦Ñöđë ŕöļëş⟧</a></li>
+<li><a href="../pseudo/update-signing.html">⟦Üṕđåţë şïĝñïñĝ⟧</a></li>
+<li><a href="../pseudo/release-engineering.html">⟦Ŕëļëåşë ëñĝïñëëŕïñĝ⟧</a></li>
+<li><a href="../pseudo/threat-model.html" aria-current="page">⟦Ţħŕëåţ ɱöđëļ⟧</a></li>
+<li><a href="../pseudo/ui-guide.html">⟦Ïñ-åṕṕ çöñţŕöļ-ṕļåñë ĝüïđë⟧</a></li>
+<li class="group">⟦Ŕüñƀööķş⟧<ul><li><a href="../pseudo/runbooks/relay-operation.html">⟦Ŕëļåý öṕëŕåţïöñ⟧</a></li>
+<li><a href="../pseudo/runbooks/identity-rotation.html">⟦Ïđëñţïţý ŕöţåţïöñ⟧</a></li>
+<li><a href="../pseudo/runbooks/orphaned-route-recovery.html">⟦Öŕṕħåñëđ-ŕöüţë ŕëçöṽëŕý⟧</a></li>
+<li><a href="../pseudo/runbooks/incident-response.html">⟦Ïñçïđëñţ ŕëşṕöñşë⟧</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="⟦Ļåñĝüåĝë⟧"><ul><li><a href="../en/threat-model.html" lang="en">English</a></li><li><a href="../fr/threat-model.html" lang="fr">Français</a></li><li><a href="../zh-CN/threat-model.html" lang="zh-CN">简体中文</a></li><li><a href="../ar/threat-model.html" lang="ar">العربية</a></li><li><a href="../es/threat-model.html" lang="es">Español</a></li><li><a href="../pseudo/threat-model.html" lang="pseudo" aria-current="true">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>quantlinks threat model notes</h1>
+<p>This document records explicit residual risks and non-claims for the implemented routing/privacy foundations. It is updated alongside privacy features; see the architecture whitepaper for the full system model.</p>
+<h2>Profile C garlic/onion routing (Phase 9)</h2>
+<ul>
+<li><strong>Model:</strong> Profile C uses unidirectional 3-hop tunnels (separate outbound and</li>
+</ul>
+<p>  inbound paths), garlic bundling for multiplexed stream cloves, and session multiplexing over tunnels. Tunnel build/teardown is a sans-io state machine with ordered per-hop acknowledgements.</p>
+<ul>
+<li><strong>Latency is policy/telemetry, not an SLA:</strong> <code>LatencyPolicy</code> exposes expected</li>
+</ul>
+<p>  per-hop latency ranges with <code>sla_guaranteed = false</code>. Tunnel simulation telemetry counts sent/delivered/dropped cells. No latency or throughput guarantee is made and latency must be surfaced to callers as policy/telemetry.</p>
+<ul>
+<li><strong>Global passive adversary residual correlation:</strong> a global passive adversary</li>
+</ul>
+<p>  that observes traffic on all links can still perform timing, volume, and packet-count correlation attacks against tunnel paths. Profile C reduces first-hop knowledge and isolates guards but does not defeat a global passive observer.</p>
+<ul>
+<li><strong>No cover-traffic claim:</strong> Profile C does not implement cover traffic, mix</li>
+</ul>
+<p>  batching, or padding schedules in this phase; no traffic-analysis-resistance guarantee beyond what is stated is claimed. <code>ProfileCPolicy</code> explicitly records <code>cover_traffic_claimed = false</code>.</p>
+<ul>
+<li><strong>Guard isolation:</strong> long-lived guards are separated from public floodfills;</li>
+</ul>
+<p>  guard assignment for isolated anonymous sessions never reuses a guard across sessions by construction, and subnet-diversity hooks provide a Sybil/eclipse mitigation checkpoint. Residual risks remain: an adversary that controls guard candidates before selection, compromises a chosen guard, or observes endpoint timing can still degrade anonymity; guard rotation selection policy and deployment diversity are operational responsibilities.</p>
+<ul>
+<li><strong>No metadata-leaking fallback:</strong> anonymous Profile C sessions require E2</li>
+</ul>
+<p>  broadband and disable 0-RTT, DHT persistence, LAN announce, targeted DHT announcement, and flat global flooding. Dropped hops in a tunnel cause cell loss rather than falling back to direct/metadata-leaking paths.</p>
+<ul>
+<li><strong>Friend-to-friend darknets (F2F):</strong> F2F mode only authorizes peers on the</li>
+</ul>
+<p>  explicit trusted-DID allowlist; non-allowlisted signed peers are rejected. Trust in allowlisted peers is explicit and out of scope for anonymity guarantees between friends.</p>
+<h2>Explicit non-goals in Phase 9</h2>
+<ul>
+<li>Cover traffic/mix batching research, mobile UI, and relay deployment tooling</li>
+</ul>
+<p>  are out of scope for this phase.</p>
+<ul>
+<li>Residual timing/volume correlation under a global passive adversary and</li>
+</ul>
+<p>  guard compromise/Sybil selection risks are documented rather than claimed solved.</p>
+
+</main>
+<footer><p>⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ ṽëŕşïöñ⟧ 0.1.0</p><p>⟦Ṁåçħïñë-ĝëñëŕåţëđ ţŕåñşļåţïöñ; ṕëñđïñĝ ħüɱåñ ŕëṽïëŵ.⟧</p></footer>
+</body>
+</html>

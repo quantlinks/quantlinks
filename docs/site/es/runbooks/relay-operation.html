@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operación de retransmisión — documentación de quantlinks</title>
+<link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+<a class="skip" href="#content">Saltar al contenido</a>
+<header><p class="tagline">Documentación localizada y versionada del plano de control</p><nav aria-label="Navegación de documentación"><ul><li><a href="../../es/index.html">Inicio</a></li>
+<li><a href="../../es/api-reference.html">Referencia de API</a></li>
+<li><a href="../../es/config-reference.html">Referencia de configuración</a></li>
+<li><a href="../../es/policy.html">Política y entornos</a></li>
+<li><a href="../../es/roles.html">Roles de nodo</a></li>
+<li><a href="../../es/update-signing.html">Firma de actualizaciones</a></li>
+<li><a href="../../es/release-engineering.html">Ingeniería de versiones</a></li>
+<li><a href="../../es/threat-model.html">Modelo de amenazas</a></li>
+<li><a href="../../es/ui-guide.html">Guía integrada del plano de control</a></li>
+<li class="group">Manuales operativos<ul><li><a href="../../es/runbooks/relay-operation.html" aria-current="page">Operación de retransmisión</a></li>
+<li><a href="../../es/runbooks/identity-rotation.html">Rotación de identidad</a></li>
+<li><a href="../../es/runbooks/orphaned-route-recovery.html">Recuperación de rutas huérfanas</a></li>
+<li><a href="../../es/runbooks/incident-response.html">Respuesta a incidentes</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="Idioma"><ul><li><a href="../../en/runbooks/relay-operation.html" lang="en">English</a></li><li><a href="../../fr/runbooks/relay-operation.html" lang="fr">Français</a></li><li><a href="../../zh-CN/runbooks/relay-operation.html" lang="zh-CN">简体中文</a></li><li><a href="../../ar/runbooks/relay-operation.html" lang="ar">العربية</a></li><li><a href="../../es/runbooks/relay-operation.html" lang="es" aria-current="true">Español</a></li><li><a href="../../pseudo/runbooks/relay-operation.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Runbook: relay operation</h1>
+<p>Operate a <code>HeadlessRelay</code> or <code>Appliance</code> node serving peers and forwarding traffic without a user identity.</p>
+<h2>Preconditions</h2>
+<ul>
+<li>A signed release archive whose manifest verifies with</li>
+</ul>
+<p>  <code>net-release verify --signed ... --trust-root ... --artifact ...</code>.</p>
+<ul>
+<li><code>daemon-cap-linux</code>/systemd unit installed from <code>packaging/systemd/quantlinks-netd.service</code></li>
+</ul>
+<p>  with <code>CAP_NET_ADMIN</code> only, or the Windows SCM installer with the architecture-matched <code>wintun.dll</code>, or the macOS LaunchDaemon registered through <code>SMAppService</code>.</p>
+<ul>
+<li>User-only local session credential file written by <code>netd</code> (mode <code>0600</code>).</li>
+</ul>
+<h2>Procedure</h2>
+<p>1. Check <code>netd --doctor</code> (or <code>netctl doctor</code>) before opening for traffic. 2. Start the service with the role explicitly set: <code>netd --headless --role headless-relay --state-dir /var/lib/quantlinks</code>. 3. Verify local management health: <code>netctl status --json</code> and <code>netctl config explain --json</code> (provenance chain complete). 4. Confirm policy and patch apply plan before any routing or resolver changes: <code>netctl config plan ... --json</code>; apply requires <code>--confirm</code>/<code>--yes</code>. 5. Watch <code>netctl logs --follow --max-lines 200</code> and the <code>Diagnostics</code> qlog view; local web admin is disabled unless started with <code>--web</code> and a distinct loopback port and launch token. 6. On field E0 nodes confirm <code>field-relay</code> role: no TUN, plugin, or site surface; parcel/airtime policy only.</p>
+<h2>Recovery</h2>
+<p>If the daemon exits unexpectedly, inspect <code>network-journal.json</code> and run <code>netctl doctor --repair --confirm</code>. Follow the orphaned-route recovery runbook if host routes or resolver state remain stale.</p>
+
+</main>
+<footer><p>Documentación de quantlinks versión 0.1.0</p><p>Traducción generada automáticamente; pendiente de revisión humana.</p></footer>
+</body>
+</html>

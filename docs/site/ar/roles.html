@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أدوار العقد — وثائق quantlinks</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#content">انتقل إلى المحتوى</a>
+<header><p class="tagline">وثائق لوحة التحكم المحلية والمؤرخة</p><nav aria-label="تنقل الوثائق"><ul><li><a href="../ar/index.html">الرئيسية</a></li>
+<li><a href="../ar/api-reference.html">مرجع API</a></li>
+<li><a href="../ar/config-reference.html">مرجع الإعدادات</a></li>
+<li><a href="../ar/policy.html">السياسة والنطاقات</a></li>
+<li><a href="../ar/roles.html" aria-current="page">أدوار العقد</a></li>
+<li><a href="../ar/update-signing.html">توقيع التحديثات</a></li>
+<li><a href="../ar/release-engineering.html">هندسة الإصدارات</a></li>
+<li><a href="../ar/threat-model.html">نموذج التهديد</a></li>
+<li><a href="../ar/ui-guide.html">دليل لوحة التحكم المدمج</a></li>
+<li class="group">أدلة التشغيل<ul><li><a href="../ar/runbooks/relay-operation.html">تشغيل المرحّل</a></li>
+<li><a href="../ar/runbooks/identity-rotation.html">تدوير الهوية</a></li>
+<li><a href="../ar/runbooks/orphaned-route-recovery.html">استعادة المسارات اليتيمة</a></li>
+<li><a href="../ar/runbooks/incident-response.html">الاستجابة للحوادث</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="اللغة"><ul><li><a href="../en/roles.html" lang="en">English</a></li><li><a href="../fr/roles.html" lang="fr">Français</a></li><li><a href="../zh-CN/roles.html" lang="zh-CN">简体中文</a></li><li><a href="../ar/roles.html" lang="ar" aria-current="true">العربية</a></li><li><a href="../es/roles.html" lang="es">Español</a></li><li><a href="../pseudo/roles.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Node roles and self-hostable network roles</h1>
+<h2>Node roles</h2>
+<p><code>netd</code> advertises one role and exposes only the authority and surface valid for it.</p>
+<table><thead><tr><th>Role</th><th>Purpose</th><th>Identity keys</th><th>Surface</th></tr></thead><tbody>
+<tr><td><strong>Desktop</strong></td><td>Workstation / personal node</td><td>Node key + user identity key</td><td>Full workloads, UI, plugins</td></tr>
+<tr><td><strong>HeadlessRelay</strong></td><td>Server or relay appliance</td><td>Node key</td><td>Control plane, relay, no desktop UI</td></tr>
+<tr><td><strong>FieldRelay</strong></td><td>E0 constrained-site relay</td><td>Node key only</td><td>E0 parcel/radio only; no TUN, VPN, plugin runtime, site backend, or user identity</td></tr>
+<tr><td><strong>Appliance</strong></td><td>Fixed-function managed node</td><td>Node key</td><td>Role-appropriate control plane</td></tr>
+<tr><td><strong>CI</strong></td><td>Ephemeral test node</td><td>None persisted</td><td>Test workloads only</td></tr>
+</tbody></table>
+<h2>Self-hostable network roles</h2>
+<p>Every role below has a published reference implementation under AGPL-3.0-only in this repository. A role that exists only as a hosted service is a design defect.</p>
+<ul>
+<li>Transport node (peer)</li>
+<li>Relay (NAT traversal and forwarding)</li>
+<li>Gateway (<code>net-web</code> HTTP/3 gateway and <code>netd --web</code> administration)</li>
+<li>Bootstrap / DHT node</li>
+<li>Propagation / custody node (E0 store-and-forward)</li>
+<li>Identity and key-recovery tooling</li>
+<li>Update server (signed manifests and artifacts)</li>
+<li>Telemetry collector (operator-chosen OTLP endpoint, opt-in only)</li>
+</ul>
+<h2>Commons invariants</h2>
+<ul>
+<li>Every role is self-hostable from published source with no vendor account.</li>
+<li>No open-core split and no feature reserved for a paid tier.</li>
+<li>No protocol-level meter, mandatory paid relay, or metered identity.</li>
+<li>No mandatory account or central attestation.</li>
+<li>Gateways and relays are untrusted; zero-gateway operation is the default and</li>
+</ul>
+<p>  is tested.</p>
+<ul>
+<li>Telemetry is opt-in, endpoint-neutral, and disabling it leaves the product</li>
+</ul>
+<p>  fully functional.</p>
+<ul>
+<li>Support bundles are assembled locally, redacted, and reviewed before export.</li>
+</ul>
+
+</main>
+<footer><p>إصدار وثائق quantlinks 0.1.0</p><p>ترجمة آلية؛ بانتظار المراجعة البشرية.</p></footer>
+</body>
+</html>
