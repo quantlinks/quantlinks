@@ -22,3 +22,4 @@ recorded here as ADRs.
 - [0007 — Profile C garlic tunnels, guard isolation, and F2F darknet](0007-profile-c-garlic-privacy.md)
 - [0008 — Constrained E0 parcel framing, ceremony ratchet, and durable custody](0008-constrained-parcel-storage.md)
 - [0009 — Airtime ledger, policy-driven regulatory profiles, and air-interface drivers](0009-airtime-ledger-interface-drivers.md)
+- [0010 — DTN contact plans, custody routing, deep-space authority, and link resilience](0010-dtn-contact-plans-resilience.md)

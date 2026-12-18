@@ -497,9 +497,21 @@ dependencies = [
  "net-blobs",
  "net-constrained",
  "net-crypto",
+ "net-dtn",
  "net-overlay",
  "net-policy",
  "net-transport-proto",
+ "serde_json",
+]
+
+[[package]]
+name = "net-dtn"
+version = "0.1.0"
+dependencies = [
+ "net-auth",
+ "net-constrained",
+ "net-crypto",
+ "serde",
  "serde_json",
 ]
 

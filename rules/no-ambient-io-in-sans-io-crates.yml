@@ -5,7 +5,7 @@ message: Sans-io crates must stay deterministic and free of ambient I/O, environ
 note: >-
   Pass timers, entropy, and I/O results in from the driving layer. Allowed
   crates are net-transport-proto, net-constrained, net-parcel, net-dtn,
-  net-envelope, net-overlay, net-air, and net-air-iface.
+  net-envelope, net-overlay, net-air, net-air-iface, and net-resilience.
 files:
   - "crates/net-transport-proto/**/*.rs"
   - "crates/net-constrained/**/*.rs"
@@ -15,6 +15,7 @@ files:
   - "crates/net-envelope/**/*.rs"
   - "crates/net-air/**/*.rs"
   - "crates/net-air-iface/**/*.rs"
+  - "crates/net-resilience/**/*.rs"
 rule:
   any:
     - pattern: use std::$MOD;
