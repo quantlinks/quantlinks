@@ -11,10 +11,10 @@ use core::fmt;
 use std::sync::Mutex;
 
 use net_api::{
-    ApiError, ApiEvent, ApiStateSource, ApplyConfigResponse, ConfigChange, ConfigPlanResponse,
-    EmergencyStopEvent, EmergencyStopResponse, EventClass, EventStream, ListWorkloadsResponse,
-    LogLine, LogTailResponse, NodeStatus, OperationHandle, PolicyProvenanceEvent, WorkloadStatus,
-    WorkloadTransitionEvent,
+    ApiError, ApiEvent, ApiStateSource, ApplyConfigResponse, ConfigChange, ConfigExplainEntry,
+    ConfigPlanResponse, DoctorResponse, EmergencyStopEvent, EmergencyStopResponse, EventClass,
+    EventStream, ExplainConfigResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
+    NodeStatus, OperationHandle, PolicyProvenanceEvent, WorkloadStatus, WorkloadTransitionEvent,
 };
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
@@ -656,6 +656,87 @@ impl ApiStateSource for DaemonState {
             },
         );
         Ok(response)
+    }
+
+    fn explain_config(&self) -> Result<ExplainConfigResponse, ApiError> {
+        let inner = self.lock().map_err(ApiError::from)?;
+        let effective = ConfigResolver::new(inner.config.clone())
+            .map_err(DaemonError::from)
+            .map_err(ApiError::from)?
+            .resolve()
+            .map_err(DaemonError::from)
+            .map_err(ApiError::from)?;
+        let defaults = net_config::flatten_document(&ConfigDocument::defaults());
+        let mut entries = Vec::new();
+        for (key, value) in effective.flattened() {
+            let mut layers = Vec::new();
+            if let Some(provenance) = effective.provenance().get(&key) {
+                for item in provenance {
+                    let detail = item
+                        .detail
+                        .as_ref()
+                        .map_or_else(String::new, |detail| alloc::format!(":{detail}"));
+                    layers.push(alloc::format!(
+                        "{}:{}{detail}",
+                        item.layer.name(),
+                        item.source
+                    ));
+                }
+            }
+            if layers.is_empty() {
+                layers.push(String::from("compiled_defaults:compiled-defaults"));
+            }
+            if defaults.get(&key).is_some_and(|default| default != &value) {
+                layers.push(String::from("user_configuration:node-config"));
+            }
+            for policy in &inner.policy_provenance {
+                for layer in &policy.layers {
+                    layers.push(alloc::format!("signed_policy:{layer}"));
+                }
+            }
+            entries.push(ConfigExplainEntry { key, value, layers });
+        }
+        Ok(ExplainConfigResponse { entries })
+    }
+
+    fn doctor(&self, repair: bool) -> Result<DoctorResponse, ApiError> {
+        let mut guard = self.lock().map_err(ApiError::from)?;
+        let (healthy, report) = if repair {
+            let reconcile = {
+                let DaemonInner { host, journal, .. } = &mut *guard;
+                Doctor::repair(host.as_mut(), journal.as_ref())
+                    .map_err(ApiError::from)?
+                    .reconcile
+            };
+            guard.boot_report = reconcile.clone();
+            let message = format!(
+                "doctor repair restored_from_journal={} orphan_routes_removed={}",
+                reconcile.restored_from_journal,
+                reconcile.orphan_routes_removed.len()
+            );
+            push_log(&mut guard, "info", &message);
+            notify(
+                &mut guard,
+                &ObservabilityEvent::DoctorRepair {
+                    restored_from_journal: reconcile.restored_from_journal,
+                    orphan_routes_removed: reconcile.orphan_routes_removed.len(),
+                },
+            );
+            (true, reconcile)
+        } else {
+            let DaemonInner { host, journal, .. } = &*guard;
+            let inspected =
+                Doctor::inspect(host.as_ref(), journal.as_ref()).map_err(ApiError::from)?;
+            (inspected.healthy, inspected.reconcile)
+        };
+        Ok(DoctorResponse {
+            healthy,
+            restored_from_journal: report.restored_from_journal,
+            restored_generation: report.restored_generation,
+            orphan_routes_removed: report.orphan_routes_removed,
+            resolver_repaired: report.resolver_repaired,
+            firewall_repaired: report.firewall_repaired,
+        })
     }
 
     fn log_tail(&self, max_lines: u32) -> Result<LogTailResponse, ApiError> {

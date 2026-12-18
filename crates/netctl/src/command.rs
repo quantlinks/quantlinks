@@ -1,0 +1,929 @@
+//! CLI command model, schema-linked API coverage table, parsing, and
+//! destructive-confirmation policy.
+
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use std::path::PathBuf;
+
+use net_local_ipc::LocalEndpoint;
+
+use crate::error::CliError;
+
+/// Maximum desired TOML payload accepted by the CLI.
+pub const MAX_DESIRED_TOML_BYTES: usize = 1_048_576;
+
+/// Shell supported by the `netctl` completion command.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shell {
+    /// Bash completion script.
+    Bash,
+    /// Zsh completion script.
+    Zsh,
+    /// Fish completion script.
+    Fish,
+    /// `PowerShell` completion script.
+    PowerShell,
+}
+
+impl Shell {
+    /// Parses a shell name.
+    ///
+    /// # Errors
+    ///
+    /// Returns a usage error for unsupported shells.
+    pub fn parse(value: &str) -> Result<Self, CliError> {
+        match value {
+            "bash" => Ok(Self::Bash),
+            "zsh" => Ok(Self::Zsh),
+            "fish" => Ok(Self::Fish),
+            "powershell" | "pwsh" => Ok(Self::PowerShell),
+            other => Err(CliError::usage(format!(
+                "unsupported completion shell {other}; expected bash|zsh|fish|powershell"
+            ))),
+        }
+    }
+}
+
+/// Command coverage metadata linking CLI commands to `net-api` IDL methods.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandSpec {
+    /// Human command name.
+    pub command: &'static str,
+    /// `net-api` RPCs invoked by this command.
+    pub api_methods: &'static [&'static str],
+    /// Short help summary.
+    pub summary: &'static str,
+}
+
+/// Every management command exposed by `netctl`, linked to the API IDL.
+pub const COMMAND_SPECS: &[CommandSpec] = &[
+    CommandSpec {
+        command: "status",
+        api_methods: &["GetNodeStatus"],
+        summary: "Show node status and suite summary",
+    },
+    CommandSpec {
+        command: "config explain",
+        api_methods: &["ExplainConfig"],
+        summary: "Explain effective configuration with complete provenance",
+    },
+    CommandSpec {
+        command: "config plan",
+        api_methods: &["PlanConfig"],
+        summary: "Plan a config patch against an expected generation",
+    },
+    CommandSpec {
+        command: "config apply",
+        api_methods: &["ApplyConfig"],
+        summary: "Apply a config patch (requires --confirm)",
+    },
+    CommandSpec {
+        command: "policy explain",
+        api_methods: &["GetNodeStatus"],
+        summary: "Show policy provenance chain",
+    },
+    CommandSpec {
+        command: "crypto status",
+        api_methods: &["GetNodeStatus", "ExplainConfig"],
+        summary: "Show suite/status and crypto config provenance",
+    },
+    CommandSpec {
+        command: "resilience explain",
+        api_methods: &["ExplainConfig"],
+        summary: "Explain resilience/contact-plan settings",
+    },
+    CommandSpec {
+        command: "doctor",
+        api_methods: &["Doctor"],
+        summary: "Inspect or repair daemon network state (--repair requires --confirm)",
+    },
+    CommandSpec {
+        command: "peers",
+        api_methods: &["GetNodeStatus"],
+        summary: "Show peer summary",
+    },
+    CommandSpec {
+        command: "requests",
+        api_methods: &["ListWorkloads"],
+        summary: "List pending request workloads",
+    },
+    CommandSpec {
+        command: "transfers",
+        api_methods: &["ListWorkloads"],
+        summary: "List transfer workloads",
+    },
+    CommandSpec {
+        command: "sites",
+        api_methods: &["ListWorkloads"],
+        summary: "List site workloads",
+    },
+    CommandSpec {
+        command: "media",
+        api_methods: &["ListWorkloads"],
+        summary: "List media workloads",
+    },
+    CommandSpec {
+        command: "plugins",
+        api_methods: &["ListWorkloads"],
+        summary: "List plugin workloads",
+    },
+    CommandSpec {
+        command: "network",
+        api_methods: &["GetNodeStatus", "ExplainConfig"],
+        summary: "Show network/routing/VPN config and peer summary",
+    },
+    CommandSpec {
+        command: "workloads",
+        api_methods: &["ListWorkloads"],
+        summary: "List all supervised workloads",
+    },
+    CommandSpec {
+        command: "workload-action",
+        api_methods: &["WorkloadAction"],
+        summary: "Perform workload start/stop/restart (requires --confirm)",
+    },
+    CommandSpec {
+        command: "operation",
+        api_methods: &["GetOperation"],
+        summary: "Fetch an operation handle",
+    },
+    CommandSpec {
+        command: "emergency-stop",
+        api_methods: &["EmergencyStop"],
+        summary: "Trigger emergency stop (requires --confirm)",
+    },
+    CommandSpec {
+        command: "logs",
+        api_methods: &["LogTail"],
+        summary: "Show bounded log tail (optional --follow polling)",
+    },
+    CommandSpec {
+        command: "events",
+        api_methods: &["Subscribe"],
+        summary: "Fetch buffered push events after a sequence",
+    },
+    CommandSpec {
+        command: "completion",
+        api_methods: &[],
+        summary: "Generate shell completion script",
+    },
+    CommandSpec {
+        command: "help",
+        api_methods: &[],
+        summary: "Show CLI help",
+    },
+];
+
+/// Parsed global CLI options accepted anywhere on the command line.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlobalOptions {
+    /// Explicit local socket/Named Pipe endpoint.
+    pub socket: Option<LocalEndpoint>,
+    /// Explicit session credential file.
+    pub session_file: Option<PathBuf>,
+    /// State directory used to derive defaults.
+    pub state_dir: PathBuf,
+    /// Node role used for default endpoint/file names.
+    pub role: String,
+    /// Emit JSON output.
+    pub json: bool,
+    /// Explicit confirmation flag for destructive actions.
+    pub confirm: bool,
+    /// Help requested.
+    pub help: bool,
+}
+
+impl Default for GlobalOptions {
+    fn default() -> Self {
+        Self {
+            socket: None,
+            session_file: None,
+            state_dir: PathBuf::from("quantlinks-state"),
+            role: String::from("headless-relay"),
+            json: false,
+            confirm: false,
+            help: false,
+        }
+    }
+}
+
+impl GlobalOptions {
+    /// Returns the resolved local endpoint.
+    #[must_use]
+    pub fn endpoint(&self) -> LocalEndpoint {
+        self.socket
+            .clone()
+            .unwrap_or_else(|| LocalEndpoint::for_state_dir(&self.state_dir, &self.role))
+    }
+
+    /// Returns the resolved session credential file path.
+    #[must_use]
+    pub fn credentials_path(&self) -> PathBuf {
+        self.session_file
+            .clone()
+            .unwrap_or_else(|| self.state_dir.join("netd-session.json"))
+    }
+}
+
+/// Parsed command and global options.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedCli {
+    /// Global options.
+    pub globals: GlobalOptions,
+    /// Parsed command.
+    pub command: Command,
+}
+
+/// Management commands exposed by `netctl`.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    /// Show node status.
+    Status,
+    /// Explain effective configuration with provenance.
+    ConfigExplain,
+    /// Plan a config patch.
+    ConfigPlan {
+        /// Expected current generation.
+        expected_generation: u64,
+        /// Desired TOML patch.
+        desired_toml: String,
+    },
+    /// Apply a config patch.
+    ConfigApply {
+        /// Expected current generation.
+        expected_generation: u64,
+        /// Desired TOML patch.
+        desired_toml: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Show policy provenance.
+    PolicyExplain,
+    /// Show crypto/suite status.
+    CryptoStatus,
+    /// Explain resilience settings.
+    ResilienceExplain,
+    /// Run doctor inspect/repair.
+    Doctor {
+        /// Whether to repair.
+        repair: bool,
+    },
+    /// Show peer summary.
+    Peers,
+    /// List pending request workloads.
+    Requests,
+    /// List transfer workloads.
+    Transfers,
+    /// List site workloads.
+    Sites,
+    /// List media workloads.
+    Media,
+    /// List plugin workloads.
+    Plugins,
+    /// Show network status/explain.
+    Network,
+    /// List workloads.
+    Workloads,
+    /// Perform workload action.
+    WorkloadAction {
+        /// Workload identifier.
+        workload_id: String,
+        /// Workload action.
+        action: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Fetch operation handle.
+    Operation {
+        /// Operation identifier.
+        operation_id: String,
+    },
+    /// Trigger emergency stop.
+    EmergencyStop {
+        /// Reason text.
+        reason: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Return log tail and optionally poll.
+    LogTail {
+        /// Maximum lines per poll.
+        max_lines: u32,
+        /// Whether to poll repeatedly.
+        follow: bool,
+        /// Optional bounded poll count (tests/automation).
+        follow_polls: Option<u32>,
+    },
+    /// Fetch buffered push events.
+    Subscribe {
+        /// Last seen sequence.
+        after_sequence: u64,
+    },
+    /// Generate shell completion.
+    Completion {
+        /// Target shell.
+        shell: Shell,
+    },
+    /// Show usage help.
+    Help,
+}
+
+impl Command {
+    /// Returns the stable command name.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Status => "status",
+            Self::ConfigExplain => "config explain",
+            Self::ConfigPlan { .. } => "config plan",
+            Self::ConfigApply { .. } => "config apply",
+            Self::PolicyExplain => "policy explain",
+            Self::CryptoStatus => "crypto status",
+            Self::ResilienceExplain => "resilience explain",
+            Self::Doctor { .. } => "doctor",
+            Self::Peers => "peers",
+            Self::Requests => "requests",
+            Self::Transfers => "transfers",
+            Self::Sites => "sites",
+            Self::Media => "media",
+            Self::Plugins => "plugins",
+            Self::Network => "network",
+            Self::Workloads => "workloads",
+            Self::WorkloadAction { .. } => "workload-action",
+            Self::Operation { .. } => "operation",
+            Self::EmergencyStop { .. } => "emergency-stop",
+            Self::LogTail { .. } => "logs",
+            Self::Subscribe { .. } => "events",
+            Self::Completion { .. } => "completion",
+            Self::Help => "help",
+        }
+    }
+
+    /// Returns whether this command requires explicit `--confirm`.
+    #[must_use]
+    pub const fn requires_confirmation(&self) -> bool {
+        matches!(
+            self,
+            Self::ConfigApply { .. }
+                | Self::WorkloadAction { .. }
+                | Self::EmergencyStop { .. }
+                | Self::Doctor { repair: true }
+        )
+    }
+
+    /// Returns whether this command mutates daemon/install state.
+    #[must_use]
+    pub const fn is_mutation(&self) -> bool {
+        self.requires_confirmation()
+    }
+}
+
+struct ArgCursor {
+    args: Vec<String>,
+    index: usize,
+}
+
+impl ArgCursor {
+    fn new(args: Vec<String>) -> Self {
+        Self { args, index: 0 }
+    }
+
+    fn peek(&self) -> Option<&str> {
+        self.args.get(self.index).map(String::as_str)
+    }
+
+    fn take(&mut self) -> Option<String> {
+        let value = self.args.get(self.index).cloned();
+        if value.is_some() {
+            self.index = self.index.saturating_add(1);
+        }
+        value
+    }
+
+    fn value(&mut self, flag: &str) -> Result<String, CliError> {
+        self.take()
+            .ok_or_else(|| CliError::usage(format!("{flag} requires a value")))
+    }
+
+    fn try_global(&mut self, globals: &mut GlobalOptions) -> Result<bool, CliError> {
+        let Some(token) = self.peek().map(String::from) else {
+            return Ok(false);
+        };
+        match token.as_str() {
+            "--json" => {
+                let _consumed = self.take();
+                globals.json = true;
+            }
+            "--confirm" | "--yes" => {
+                let _consumed = self.take();
+                globals.confirm = true;
+            }
+            "--help" | "-h" => {
+                let _consumed = self.take();
+                globals.help = true;
+            }
+            "--socket" => {
+                let _consumed = self.take();
+                let value = self.value("--socket")?;
+                globals.socket = Some(LocalEndpoint::new(value));
+            }
+            "--session-file" => {
+                let _consumed = self.take();
+                let value = self.value("--session-file")?;
+                globals.session_file = Some(PathBuf::from(value));
+            }
+            "--state-dir" => {
+                let _consumed = self.take();
+                let value = self.value("--state-dir")?;
+                globals.state_dir = PathBuf::from(value);
+            }
+            "--role" => {
+                let _consumed = self.take();
+                let value = self.value("--role")?;
+                globals.role = value;
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+}
+
+/// Parses CLI arguments (excluding `argv[0]`).
+///
+/// # Errors
+///
+/// Returns structured usage errors.
+pub fn parse_args(args: Vec<String>) -> Result<ParsedCli, CliError> {
+    let mut cursor = ArgCursor::new(args);
+    let mut globals = GlobalOptions::default();
+    while cursor.try_global(&mut globals)? {
+        if globals.help {
+            return Ok(ParsedCli {
+                globals,
+                command: Command::Help,
+            });
+        }
+    }
+    let Some(command_token) = cursor.take() else {
+        return Ok(ParsedCli {
+            globals,
+            command: Command::Help,
+        });
+    };
+    let command = parse_command(&command_token, &mut cursor, &mut globals)?;
+    if globals.help {
+        return Ok(ParsedCli {
+            globals,
+            command: Command::Help,
+        });
+    }
+    Ok(ParsedCli { globals, command })
+}
+
+fn parse_command(
+    token: &str,
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    match token {
+        "status" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::Status)
+        }
+        "config" => parse_config(cursor, globals),
+        "policy" => {
+            expect_subcommand(cursor, globals, "explain", "policy")?;
+            Ok(Command::PolicyExplain)
+        }
+        "crypto" => {
+            expect_subcommand(cursor, globals, "status", "crypto")?;
+            Ok(Command::CryptoStatus)
+        }
+        "resilience" => {
+            expect_subcommand(cursor, globals, "explain", "resilience")?;
+            Ok(Command::ResilienceExplain)
+        }
+        "doctor" => parse_doctor(cursor, globals),
+        "peers" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::Peers)
+        }
+        "requests" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::Requests)
+        }
+        "transfers" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::Transfers)
+        }
+        "sites" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::Sites)
+        }
+        "media" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::Media)
+        }
+        "plugins" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::Plugins)
+        }
+        "network" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::Network)
+        }
+        "workloads" => {
+            if cursor.peek() == Some("action") {
+                let _action = cursor.take();
+                parse_workload_action(cursor, globals)
+            } else {
+                drain_only_globals(cursor, globals)?;
+                Ok(Command::Workloads)
+            }
+        }
+        "workload-action" => parse_workload_action(cursor, globals),
+        "operation" => parse_operation(cursor, globals),
+        "emergency-stop" => parse_emergency_stop(cursor, globals),
+        "logs" | "log-tail" => parse_logs(cursor, globals),
+        "events" | "subscribe" => parse_events(cursor, globals),
+        "completion" => parse_completion(cursor, globals),
+        "help" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::Help)
+        }
+        other => Err(CliError::usage(format!("unknown command {other}"))),
+    }
+}
+
+fn expect_subcommand(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+    expected: &str,
+    group: &str,
+) -> Result<(), CliError> {
+    let Some(next) = cursor.peek().map(String::from) else {
+        return Err(CliError::usage(format!("{group} requires `{expected}`")));
+    };
+    if next != expected {
+        return Err(CliError::usage(format!(
+            "unknown {group} subcommand {next}; expected {expected}"
+        )));
+    }
+    let _consumed = cursor.take();
+    drain_only_globals(cursor, globals)
+}
+
+fn drain_only_globals(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<(), CliError> {
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            continue;
+        }
+        return Err(CliError::usage(format!("unexpected argument {token}")));
+    }
+    Ok(())
+}
+
+fn parse_config(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {
+    while cursor.try_global(globals)? {
+        if globals.help {
+            return Ok(Command::Help);
+        }
+    }
+    let Some(sub) = cursor.take() else {
+        return Err(CliError::usage("config requires explain, plan, or apply"));
+    };
+    match sub.as_str() {
+        "explain" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::ConfigExplain)
+        }
+        "plan" | "apply" => {
+            let mut expected_generation: Option<u64> = None;
+            let mut desired: Option<String> = None;
+            let mut file: Option<PathBuf> = None;
+            let mut idempotency_key: Option<String> = None;
+            while let Some(token) = cursor.peek().map(String::from) {
+                if cursor.try_global(globals)? {
+                    continue;
+                }
+                match token.as_str() {
+                    "--expected-generation" => {
+                        let _consumed = cursor.take();
+                        let value = cursor.value("--expected-generation")?;
+                        expected_generation = Some(value.parse::<u64>().map_err(|error| {
+                            CliError::usage(format!("invalid expected generation: {error}"))
+                        })?);
+                    }
+                    "--desired" => {
+                        let _consumed = cursor.take();
+                        desired = Some(cursor.value("--desired")?);
+                    }
+                    "--file" => {
+                        let _consumed = cursor.take();
+                        let path = cursor.value("--file")?;
+                        file = Some(PathBuf::from(path));
+                    }
+                    "--idempotency-key" => {
+                        let _consumed = cursor.take();
+                        let value = cursor.value("--idempotency-key")?;
+                        if value.is_empty() {
+                            return Err(CliError::usage("--idempotency-key must be non-empty"));
+                        }
+                        idempotency_key = Some(value);
+                    }
+                    other => {
+                        return Err(CliError::usage(format!("unexpected argument {other}")));
+                    }
+                }
+            }
+            let expected_generation = expected_generation.ok_or_else(|| {
+                CliError::usage("config plan/apply requires --expected-generation N")
+            })?;
+            let desired_toml = match (desired, file) {
+                (Some(text), None) => text,
+                (None, Some(path)) => read_desired_file(&path)?,
+                (None, None) => {
+                    return Err(CliError::usage(
+                        "config plan/apply requires --desired TOML or --file PATH",
+                    ));
+                }
+                (Some(_), Some(_)) => {
+                    return Err(CliError::usage("use either --desired or --file, not both"));
+                }
+            };
+            if desired_toml.is_empty() {
+                return Err(CliError::usage("desired TOML must be non-empty"));
+            }
+            if sub == "plan" {
+                if idempotency_key.is_some() {
+                    return Err(CliError::usage(
+                        "--idempotency-key is only valid for config apply",
+                    ));
+                }
+                Ok(Command::ConfigPlan {
+                    expected_generation,
+                    desired_toml,
+                })
+            } else {
+                let idempotency_key = idempotency_key
+                    .unwrap_or_else(|| format!("netctl-apply-{expected_generation}"));
+                Ok(Command::ConfigApply {
+                    expected_generation,
+                    desired_toml,
+                    idempotency_key,
+                })
+            }
+        }
+        other => Err(CliError::usage(format!(
+            "unknown config subcommand {other}; expected explain|plan|apply"
+        ))),
+    }
+}
+
+fn read_desired_file(path: &PathBuf) -> Result<String, CliError> {
+    let metadata = std::fs::metadata(path).map_err(|error| {
+        CliError::usage(format!(
+            "cannot read desired TOML {}: {error}",
+            path.display()
+        ))
+    })?;
+    if metadata.len() > u64::try_from(MAX_DESIRED_TOML_BYTES).unwrap_or(u64::MAX) {
+        return Err(CliError::usage("desired TOML file exceeds size limit"));
+    }
+    std::fs::read_to_string(path).map_err(|error| {
+        CliError::usage(format!(
+            "cannot read desired TOML {}: {error}",
+            path.display()
+        ))
+    })
+}
+
+fn parse_doctor(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {
+    let mut repair = false;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            continue;
+        }
+        if token == "--repair" {
+            let _consumed = cursor.take();
+            repair = true;
+        } else {
+            return Err(CliError::usage(format!("unexpected argument {token}")));
+        }
+    }
+    Ok(Command::Doctor { repair })
+}
+
+fn parse_workload_action(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut positionals = Vec::new();
+    let mut idempotency_key: Option<String> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            continue;
+        }
+        if token == "--idempotency-key" {
+            let _consumed = cursor.take();
+            let value = cursor.value("--idempotency-key")?;
+            if value.is_empty() {
+                return Err(CliError::usage("--idempotency-key must be non-empty"));
+            }
+            idempotency_key = Some(value);
+        } else if token.starts_with('-') {
+            return Err(CliError::usage(format!("unexpected argument {token}")));
+        } else if let Some(value) = cursor.take() {
+            positionals.push(value);
+        }
+    }
+    if positionals.len() != 2 {
+        return Err(CliError::usage(
+            "workload-action requires WORKLOAD_ID ACTION",
+        ));
+    }
+    let workload_id = positionals.remove(0);
+    let action = positionals.remove(0);
+    let idempotency_key =
+        idempotency_key.unwrap_or_else(|| format!("netctl-workload-{action}-{workload_id}"));
+    Ok(Command::WorkloadAction {
+        workload_id,
+        action,
+        idempotency_key,
+    })
+}
+
+fn parse_operation(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut operation_id: Option<String> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            continue;
+        }
+        if token.starts_with('-') {
+            return Err(CliError::usage(format!("unexpected argument {token}")));
+        }
+        if operation_id.is_some() {
+            return Err(CliError::usage("operation requires exactly one id"));
+        }
+        operation_id = cursor.take();
+    }
+    let operation_id =
+        operation_id.ok_or_else(|| CliError::usage("operation requires OPERATION_ID"))?;
+    Ok(Command::Operation { operation_id })
+}
+
+fn parse_emergency_stop(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut reason: Option<String> = None;
+    let mut idempotency_key: Option<String> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            continue;
+        }
+        match token.as_str() {
+            "--reason" => {
+                let _consumed = cursor.take();
+                reason = Some(cursor.value("--reason")?);
+            }
+            "--idempotency-key" => {
+                let _consumed = cursor.take();
+                idempotency_key = Some(cursor.value("--idempotency-key")?);
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    let reason = reason.ok_or_else(|| CliError::usage("emergency-stop requires --reason TEXT"))?;
+    if reason.trim().is_empty() {
+        return Err(CliError::usage("--reason must be non-empty"));
+    }
+    let idempotency_key = idempotency_key.unwrap_or_else(|| String::from("netctl-emergency-stop"));
+    Ok(Command::EmergencyStop {
+        reason,
+        idempotency_key,
+    })
+}
+
+fn parse_logs(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {
+    let mut max_lines = 100_u32;
+    let mut follow = false;
+    let mut follow_polls: Option<u32> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            continue;
+        }
+        match token.as_str() {
+            "--max-lines" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--max-lines")?;
+                max_lines = value
+                    .parse::<u32>()
+                    .map_err(|error| CliError::usage(format!("invalid --max-lines: {error}")))?;
+                if max_lines == 0 {
+                    return Err(CliError::usage("--max-lines must be non-zero"));
+                }
+            }
+            "--follow" => {
+                let _consumed = cursor.take();
+                follow = true;
+            }
+            "--follow-polls" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--follow-polls")?;
+                let polls = value
+                    .parse::<u32>()
+                    .map_err(|error| CliError::usage(format!("invalid --follow-polls: {error}")))?;
+                if polls == 0 {
+                    return Err(CliError::usage("--follow-polls must be non-zero"));
+                }
+                follow = true;
+                follow_polls = Some(polls);
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    Ok(Command::LogTail {
+        max_lines,
+        follow,
+        follow_polls,
+    })
+}
+
+fn parse_events(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {
+    let mut after_sequence = 0_u64;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            continue;
+        }
+        if token == "--after-sequence" {
+            let _consumed = cursor.take();
+            let value = cursor.value("--after-sequence")?;
+            after_sequence = value
+                .parse::<u64>()
+                .map_err(|error| CliError::usage(format!("invalid --after-sequence: {error}")))?;
+        } else {
+            return Err(CliError::usage(format!("unexpected argument {token}")));
+        }
+    }
+    Ok(Command::Subscribe { after_sequence })
+}
+
+fn parse_completion(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut shell: Option<Shell> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            continue;
+        }
+        if token.starts_with('-') {
+            return Err(CliError::usage(format!("unexpected argument {token}")));
+        }
+        if shell.is_some() {
+            return Err(CliError::usage("completion requires exactly one shell"));
+        }
+        if let Some(value) = cursor.take() {
+            shell = Some(Shell::parse(&value)?);
+        }
+    }
+    let shell =
+        shell.ok_or_else(|| CliError::usage("completion requires bash|zsh|fish|powershell"))?;
+    Ok(Command::Completion { shell })
+}
+
+/// Returns usage/help text for the CLI.
+#[must_use]
+pub fn usage_text() -> String {
+    let mut out = String::from(
+        "netctl — thin unprivileged client over netd's local net-api surface\n\n\
+         Usage: netctl [GLOBAL OPTIONS] <COMMAND> [OPTIONS]\n\n\
+         Global options:\n  \
+         --socket NAME            local socket/Named Pipe endpoint\n  \
+         --session-file PATH      user-only netd session credential file\n  \
+         --state-dir DIR          state directory for defaults\n  \
+         --role ROLE              default role for socket/session defaults\n  \
+         --json                   emit JSON output\n  \
+         --confirm | --yes        explicitly confirm destructive actions\n  \
+         -h, --help               show help\n\n\
+         Commands:\n",
+    );
+    for spec in COMMAND_SPECS {
+        out.push_str(&format!("  {:<20} {}\n", spec.command, spec.summary));
+    }
+    out.push_str(
+        "\nMutation safety: config apply, workload-action, emergency-stop, and doctor --repair \
+         require --confirm after review. Use --help anywhere to show usage.\n",
+    );
+    out
+}

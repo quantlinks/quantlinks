@@ -1,0 +1,303 @@
+//! Thin `net-api` local client: OS peer check, bearer token envelope, and
+//! read-only vs admin session-chain selection.
+
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use net_api::{
+    ApiEvent, ApplyConfigResponse, ConfigPlanResponse, DoctorResponse, EmergencyStopResponse,
+    ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse, NodeStatus, OperationHandle,
+};
+use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
+
+use crate::credentials::SessionCredentials;
+use crate::error::{CliError, CliErrorKind};
+use crate::protocol::{LocalCall, LocalRequest, LocalResponse};
+
+/// Abstract client interface used by command execution and tests.
+pub trait DaemonClient {
+    /// Fetches node status.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn get_node_status(&self) -> Result<NodeStatus, CliError>;
+    /// Explains effective configuration with provenance.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn explain_config(&self) -> Result<ExplainConfigResponse, CliError>;
+    /// Plans a config patch.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn plan_config(
+        &self,
+        expected_generation: u64,
+        desired_toml: &str,
+    ) -> Result<ConfigPlanResponse, CliError>;
+    /// Applies a config patch.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn apply_config(
+        &self,
+        expected_generation: u64,
+        desired_toml: &str,
+        idempotency_key: &str,
+    ) -> Result<ApplyConfigResponse, CliError>;
+    /// Lists workloads.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn list_workloads(&self) -> Result<ListWorkloadsResponse, CliError>;
+    /// Performs a workload action.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn workload_action(
+        &self,
+        workload_id: &str,
+        action: &str,
+        idempotency_key: &str,
+    ) -> Result<OperationHandle, CliError>;
+    /// Fetches an operation.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn get_operation(&self, operation_id: &str) -> Result<OperationHandle, CliError>;
+    /// Triggers emergency stop.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn emergency_stop(
+        &self,
+        reason: &str,
+        idempotency_key: &str,
+    ) -> Result<EmergencyStopResponse, CliError>;
+    /// Returns a bounded log tail.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn log_tail(&self, max_lines: u32) -> Result<LogTailResponse, CliError>;
+    /// Runs doctor inspection or repair.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn doctor(&self, repair: bool) -> Result<DoctorResponse, CliError>;
+    /// Fetches push events after a sequence.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, CliError>;
+}
+
+/// Local socket / Named Pipe implementation of [`DaemonClient`].
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct LocalApiClient {
+    /// Local endpoint bound by `netd`.
+    endpoint: LocalEndpoint,
+    /// Per-launch credentials loaded from the session file.
+    credentials: SessionCredentials,
+}
+
+impl LocalApiClient {
+    /// Creates a local API client.
+    #[must_use]
+    pub const fn new(endpoint: LocalEndpoint, credentials: SessionCredentials) -> Self {
+        Self {
+            endpoint,
+            credentials,
+        }
+    }
+
+    /// Returns the local endpoint.
+    #[must_use]
+    pub const fn endpoint(&self) -> &LocalEndpoint {
+        &self.endpoint
+    }
+
+    /// Executes one local call, enforcing peer credentials and token auth.
+    fn call<T: serde::de::DeserializeOwned>(&self, call: LocalCall) -> Result<T, CliError> {
+        let mut connection = LocalConnection::connect(&self.endpoint).map_err(|error| {
+            CliError::new(
+                CliErrorKind::Connection,
+                alloc::format!("cannot connect to local daemon: {error}"),
+            )
+        })?;
+        let peer = connection.peer_credentials().map_err(|error| {
+            CliError::new(
+                CliErrorKind::PeerAuthentication,
+                alloc::format!("cannot read daemon peer credentials: {error}"),
+            )
+        })?;
+        let validator = PeerValidator::current_user().map_err(|error| {
+            CliError::new(
+                CliErrorKind::PeerAuthentication,
+                alloc::format!("cannot determine local user: {error}"),
+            )
+        })?;
+        validator.validate(&peer).map_err(|error| {
+            CliError::new(
+                CliErrorKind::PeerAuthentication,
+                alloc::format!("local daemon peer rejected: {error}"),
+            )
+        })?;
+        let request = LocalRequest::new(self.credentials.bearer_token(), call);
+        connection.write_json_line(&request).map_err(|error| {
+            CliError::new(
+                CliErrorKind::Connection,
+                alloc::format!("failed to send local request: {error}"),
+            )
+        })?;
+        let response: LocalResponse = connection.read_json_line().map_err(|error| {
+            CliError::new(
+                CliErrorKind::Connection,
+                alloc::format!("failed to read local response: {error}"),
+            )
+        })?;
+        if !response.ok {
+            return Err(CliError::from_api_message(response.error.unwrap_or_else(
+                || String::from("daemon returned an unspecified error"),
+            )));
+        }
+        serde_json::from_str(&response.result_json).map_err(|error| {
+            CliError::new(
+                CliErrorKind::Internal,
+                alloc::format!("invalid JSON payload from daemon: {error}"),
+            )
+        })
+    }
+
+    /// Returns the read-only chain for read RPCs.
+    fn read_chain(&self) -> Vec<u8> {
+        self.credentials.read_only_chain().to_vec()
+    }
+
+    /// Returns the admin chain for mutating/planning RPCs.
+    fn admin_chain(&self) -> Vec<u8> {
+        self.credentials.admin_chain().to_vec()
+    }
+}
+
+impl DaemonClient for LocalApiClient {
+    fn get_node_status(&self) -> Result<NodeStatus, CliError> {
+        self.call(LocalCall::GetNodeStatus {
+            session_chain: self.read_chain(),
+        })
+    }
+
+    fn explain_config(&self) -> Result<ExplainConfigResponse, CliError> {
+        self.call(LocalCall::ExplainConfig {
+            session_chain: self.read_chain(),
+        })
+    }
+
+    fn plan_config(
+        &self,
+        expected_generation: u64,
+        desired_toml: &str,
+    ) -> Result<ConfigPlanResponse, CliError> {
+        self.call(LocalCall::PlanConfig {
+            session_chain: self.admin_chain(),
+            expected_generation,
+            desired_toml: String::from(desired_toml),
+        })
+    }
+
+    fn apply_config(
+        &self,
+        expected_generation: u64,
+        desired_toml: &str,
+        idempotency_key: &str,
+    ) -> Result<ApplyConfigResponse, CliError> {
+        self.call(LocalCall::ApplyConfig {
+            session_chain: self.admin_chain(),
+            expected_generation,
+            desired_toml: String::from(desired_toml),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn list_workloads(&self) -> Result<ListWorkloadsResponse, CliError> {
+        self.call(LocalCall::ListWorkloads {
+            session_chain: self.read_chain(),
+        })
+    }
+
+    fn workload_action(
+        &self,
+        workload_id: &str,
+        action: &str,
+        idempotency_key: &str,
+    ) -> Result<OperationHandle, CliError> {
+        self.call(LocalCall::WorkloadAction {
+            session_chain: self.admin_chain(),
+            workload_id: String::from(workload_id),
+            action: String::from(action),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn get_operation(&self, operation_id: &str) -> Result<OperationHandle, CliError> {
+        let response: net_api::GetOperationResponse = self.call(LocalCall::GetOperation {
+            session_chain: self.read_chain(),
+            operation_id: String::from(operation_id),
+        })?;
+        response.operation.ok_or_else(|| {
+            CliError::new(
+                CliErrorKind::Api,
+                alloc::format!("operation not found: {operation_id}"),
+            )
+        })
+    }
+
+    fn emergency_stop(
+        &self,
+        reason: &str,
+        idempotency_key: &str,
+    ) -> Result<EmergencyStopResponse, CliError> {
+        self.call(LocalCall::EmergencyStop {
+            session_chain: self.admin_chain(),
+            reason: String::from(reason),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn log_tail(&self, max_lines: u32) -> Result<LogTailResponse, CliError> {
+        self.call(LocalCall::LogTail {
+            session_chain: self.read_chain(),
+            max_lines,
+        })
+    }
+
+    fn doctor(&self, repair: bool) -> Result<DoctorResponse, CliError> {
+        let chain = if repair {
+            self.admin_chain()
+        } else {
+            self.read_chain()
+        };
+        self.call(LocalCall::Doctor {
+            session_chain: chain,
+            repair,
+        })
+    }
+
+    fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, CliError> {
+        self.call(LocalCall::Subscribe {
+            session_chain: self.read_chain(),
+            after_sequence,
+        })
+    }
+}

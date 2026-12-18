@@ -15,6 +15,8 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 | `GetOperation` | `GetOperationRequest` | `GetOperationResponse` |
 | `EmergencyStop` | `EmergencyStopRequest` | `EmergencyStopResponse` |
 | `LogTail` | `LogTailRequest` | `LogTailResponse` |
+| `ExplainConfig` | `ExplainConfigRequest` | `ExplainConfigResponse` |
+| `Doctor` | `DoctorRequest` | `DoctorResponse` |
 
 ## Subscribe event classes
 
@@ -42,8 +44,10 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `ApiEvent`
 - `ApplyConfigResponse`
 - `ConfigChange`
+- `ConfigExplainEntry`
 - `ConfigPlanResponse`
 - `ContactWindowEvent`
+- `DoctorResponse`
 - `DutyCycleEvent`
 - `EmergencyStopEvent`
 - `EmergencyStopResponse`

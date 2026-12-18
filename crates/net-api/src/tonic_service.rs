@@ -15,8 +15,9 @@ use tower_service::Service;
 
 use crate::error::ApiError;
 use crate::messages::{
-    ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ConfigPlanResponse, EmergencyStopRequest,
-    EmergencyStopResponse, GetNodeStatusRequest, GetOperationRequest, GetOperationResponse,
+    ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ConfigPlanResponse, DoctorRequest,
+    DoctorResponse, EmergencyStopRequest, EmergencyStopResponse, ExplainConfigRequest,
+    ExplainConfigResponse, GetNodeStatusRequest, GetOperationRequest, GetOperationResponse,
     ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus,
     OperationHandle, PlanConfigRequest, SubscribeRequest, WorkloadActionRequest,
 };
@@ -139,6 +140,10 @@ where
         Poll::Ready(Ok(()))
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "tonic dispatch lists every NodeApi RPC route"
+    )]
     fn call(&mut self, request: http::Request<B>) -> Self::Future {
         let path = request.uri().path().to_string();
         let api = Arc::clone(&self.api);
@@ -218,6 +223,23 @@ where
                     let mut grpc =
                         Grpc::new(ProstCodec::<LogTailResponse, LogTailRequest>::default());
                     grpc.unary(UnaryAdapter::new(move |req| api.log_tail(req)), request)
+                        .await
+                }
+                "/quantlinks.api.v1.NodeApi/ExplainConfig" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        ExplainConfigResponse,
+                        ExplainConfigRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.explain_config(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/Doctor" => {
+                    let mut grpc =
+                        Grpc::new(ProstCodec::<DoctorResponse, DoctorRequest>::default());
+                    grpc.unary(UnaryAdapter::new(move |req| api.doctor(req)), request)
                         .await
                 }
                 _ => Status::unimplemented(format!("unknown NodeApi method {path}")).into_http(),

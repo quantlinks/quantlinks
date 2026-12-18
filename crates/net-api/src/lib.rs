@@ -35,14 +35,14 @@ pub use json::{
 };
 pub use messages::{
     AirtimeEvent, ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ConfigChange,
-    ConfigPlanResponse, ContactWindowEvent, DutyCycleEvent, EmergencyStopEvent,
-    EmergencyStopRequest, EmergencyStopResponse, EventClass, GetNodeStatusRequest,
-    GetOperationRequest, GetOperationResponse, ListWorkloadsRequest, ListWorkloadsResponse,
-    LogLine, LogTailEvent, LogTailRequest, LogTailResponse, MediaStateEvent, NodeStatus,
-    OperationHandle, PathChurnEvent, PeerPathEvent, PlanConfigRequest, PluginLifecycleEvent,
-    PolicyProvenanceEvent, QueueDepthEvent, SubscribeRequest, SuiteStatusEvent,
-    TimeToCompleteEvent, TransferProgressEvent, WorkloadActionRequest, WorkloadStatus,
-    WorkloadTransitionEvent,
+    ConfigExplainEntry, ConfigPlanResponse, ContactWindowEvent, DoctorRequest, DoctorResponse,
+    DutyCycleEvent, EmergencyStopEvent, EmergencyStopRequest, EmergencyStopResponse, EventClass,
+    ExplainConfigRequest, ExplainConfigResponse, GetNodeStatusRequest, GetOperationRequest,
+    GetOperationResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogLine, LogTailEvent,
+    LogTailRequest, LogTailResponse, MediaStateEvent, NodeStatus, OperationHandle, PathChurnEvent,
+    PeerPathEvent, PlanConfigRequest, PluginLifecycleEvent, PolicyProvenanceEvent, QueueDepthEvent,
+    SubscribeRequest, SuiteStatusEvent, TimeToCompleteEvent, TransferProgressEvent,
+    WorkloadActionRequest, WorkloadStatus, WorkloadTransitionEvent,
 };
 pub use service::{
     ApiStateSource, EventStream, MAX_LOG_TAIL_LINES, NodeApi, encode_session_chain,

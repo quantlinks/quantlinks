@@ -6,12 +6,17 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 
+use core::pin::Pin;
+use core::task::{Context, Poll};
+
 use net_api::{
-    ApiStateSource, ApplyConfigRequest, EmergencyStopRequest, GetNodeStatusRequest,
-    GetOperationRequest, ListWorkloadsRequest, LogTailRequest, NodeApi, OperationHandle,
-    PlanConfigRequest, WorkloadActionRequest, to_json,
+    ApiEvent, ApiStateSource, ApplyConfigRequest, DoctorRequest, EmergencyStopRequest, EventStream,
+    ExplainConfigRequest, GetNodeStatusRequest, GetOperationRequest, ListWorkloadsRequest,
+    LogTailRequest, NodeApi, OperationHandle, PlanConfigRequest, SubscribeRequest,
+    WorkloadActionRequest, to_json,
 };
 use serde::{Deserialize, Serialize};
+use tokio_stream::Stream;
 
 use crate::error::DaemonError;
 use crate::local_auth::SessionToken;
@@ -92,6 +97,25 @@ pub enum LocalCall {
         session_chain: Vec<u8>,
         /// Operation identifier.
         operation_id: String,
+    },
+    /// Explain effective configuration with provenance.
+    ExplainConfig {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+    },
+    /// Run doctor inspect/repair.
+    Doctor {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Whether to apply repairs.
+        repair: bool,
+    },
+    /// Fetch currently buffered push events after a sequence.
+    Subscribe {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Last seen sequence.
+        after_sequence: u64,
     },
     /// Trigger emergency stop (destructive; scope required by `net-api`).
     EmergencyStop {
@@ -259,6 +283,10 @@ impl<S: ApiStateSource + 'static> LocalServer<S> {
 }
 
 /// Dispatches a validated local call to the management API.
+#[allow(
+    clippy::too_many_lines,
+    reason = "local dispatch enumerates every net-api method"
+)]
 fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalResponse {
     let outcome: Result<String, String> = match call {
         LocalCall::GetNodeStatus { session_chain } => api
@@ -320,6 +348,33 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
             })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::ExplainConfig { session_chain } => api
+            .explain_config(ExplainConfigRequest { session_chain })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::Doctor {
+            session_chain,
+            repair,
+        } => api
+            .doctor(DoctorRequest {
+                session_chain,
+                repair,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::Subscribe {
+            session_chain,
+            after_sequence,
+        } => api
+            .subscribe(SubscribeRequest {
+                session_chain,
+                after_sequence,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|stream| {
+                collect_events(stream)
+                    .and_then(|events| to_json(&events).map_err(|error| error.to_string()))
+            }),
         LocalCall::EmergencyStop {
             session_chain,
             reason,
@@ -347,6 +402,22 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
         Ok(result_json) => LocalResponse::success(result_json),
         Err(error) => LocalResponse::failure(error),
     }
+}
+
+/// Collects currently ready events from the push stream.
+fn collect_events(stream: EventStream) -> Result<Vec<ApiEvent>, String> {
+    let mut pinned = Box::pin(stream);
+    let waker = core::task::Waker::noop();
+    let mut context = Context::from_waker(waker);
+    let mut events = Vec::new();
+    while events.len() < 4_096 {
+        match Pin::new(&mut pinned).poll_next(&mut context) {
+            Poll::Ready(Some(Ok(event))) => events.push(event),
+            Poll::Ready(Some(Err(status))) => return Err(status.message().to_string()),
+            Poll::Ready(None) | Poll::Pending => break,
+        }
+    }
+    Ok(events)
 }
 
 /// Local IPC client used by smoke tests and thin CLI clients.

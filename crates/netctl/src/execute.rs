@@ -1,0 +1,219 @@
+//! Command execution over [`DaemonClient`] with schema-derived payloads.
+
+use alloc::string::String;
+use core::time::Duration;
+
+use net_api::{ConfigExplainEntry, ExplainConfigResponse};
+use serde_json::json;
+
+use crate::client::DaemonClient;
+use crate::command::{Command, GlobalOptions};
+use crate::completion;
+use crate::error::{CliError, CliErrorKind};
+use crate::format::{
+    CommandOutput, filter_workloads, merge_log_tails, render_apply, render_config_explain,
+    render_crypto, render_doctor, render_emergency_stop, render_events, render_filtered_explain,
+    render_logs, render_network, render_operation, render_peers, render_plan, render_policy,
+    render_status, render_workloads, requests_title,
+};
+
+/// Renders commands that do not require connecting to a daemon.
+#[must_use]
+pub fn render_local_command(command: &Command) -> Option<CommandOutput> {
+    match command {
+        Command::Help => {
+            let text = crate::command::usage_text();
+            Some(CommandOutput::from_value(
+                serde_json::Value::String(text.clone()),
+                text,
+            ))
+        }
+        Command::Completion { shell } => {
+            let script = completion::generate(*shell);
+            Some(CommandOutput::from_value(
+                serde_json::Value::String(script.clone()),
+                script,
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// Executes a parsed command against a daemon client.
+///
+/// # Errors
+///
+/// Returns confirmation, client transport/API, or serialization errors.
+pub fn execute<C: DaemonClient>(
+    command: &Command,
+    client: &C,
+    globals: &GlobalOptions,
+) -> Result<CommandOutput, CliError> {
+    if command.requires_confirmation() && !globals.confirm {
+        return Err(CliError::confirmation(command.name()));
+    }
+    match command {
+        Command::Help | Command::Completion { .. } => render_local_command(command)
+            .ok_or_else(|| CliError::new(CliErrorKind::Internal, "local command dispatch failed")),
+        Command::Status => {
+            let status = client.get_node_status()?;
+            output(&status, render_status(&status))
+        }
+        Command::ConfigExplain => {
+            let response = client.explain_config()?;
+            output(&response, render_config_explain(&response))
+        }
+        Command::ConfigPlan {
+            expected_generation,
+            desired_toml,
+        } => {
+            let plan = client.plan_config(*expected_generation, desired_toml)?;
+            output(&plan, render_plan(&plan))
+        }
+        Command::ConfigApply {
+            expected_generation,
+            desired_toml,
+            idempotency_key,
+        } => {
+            let response =
+                client.apply_config(*expected_generation, desired_toml, idempotency_key)?;
+            output(&response, render_apply(&response))
+        }
+        Command::PolicyExplain => {
+            let status = client.get_node_status()?;
+            output(&status.policy_provenance, render_policy(&status))
+        }
+        Command::CryptoStatus => {
+            let status = client.get_node_status()?;
+            let explain = client.explain_config()?;
+            let filtered = filter_explain(&explain, &["crypto."]);
+            let payload = json!({
+                "node_status": status,
+                "explain": filtered,
+            });
+            Ok(CommandOutput::from_value(
+                payload,
+                render_crypto(&status, &explain),
+            ))
+        }
+        Command::ResilienceExplain => {
+            let explain = client.explain_config()?;
+            let filtered = filter_explain(&explain, &["resilience."]);
+            Ok(CommandOutput::from_value(
+                serde_json::to_value(&filtered)
+                    .map_err(|error| CliError::new(CliErrorKind::Internal, error.to_string()))?,
+                render_filtered_explain(&explain, &["resilience."], "resilience explain"),
+            ))
+        }
+        Command::Doctor { repair } => {
+            let response = client.doctor(*repair)?;
+            output(&response, render_doctor(&response))
+        }
+        Command::Peers => {
+            let status = client.get_node_status()?;
+            output(&status, render_peers(&status))
+        }
+        Command::Requests => {
+            let response = client.list_workloads()?;
+            let filtered = filter_workloads(&response, Some("other"));
+            output(&filtered, render_workloads(&filtered, requests_title()))
+        }
+        Command::Transfers => workload_view(client, "transfer", "transfers"),
+        Command::Sites => workload_view(client, "site", "sites"),
+        Command::Media => workload_view(client, "media", "media"),
+        Command::Plugins => workload_view(client, "plugin", "plugins"),
+        Command::Network => {
+            let status = client.get_node_status()?;
+            let explain = client.explain_config()?;
+            let filtered = filter_explain(&explain, &["network.", "routing.", "vpn."]);
+            let payload = json!({
+                "node_status": status,
+                "explain": filtered,
+            });
+            Ok(CommandOutput::from_value(
+                payload,
+                render_network(&status, &explain),
+            ))
+        }
+        Command::Workloads => {
+            let response = client.list_workloads()?;
+            output(&response, render_workloads(&response, "workloads"))
+        }
+        Command::WorkloadAction {
+            workload_id,
+            action,
+            idempotency_key,
+        } => {
+            let handle = client.workload_action(workload_id, action, idempotency_key)?;
+            output(&handle, render_operation(&handle))
+        }
+        Command::Operation { operation_id } => {
+            let handle = client.get_operation(operation_id)?;
+            output(&handle, render_operation(&handle))
+        }
+        Command::EmergencyStop {
+            reason,
+            idempotency_key,
+        } => {
+            let response = client.emergency_stop(reason, idempotency_key)?;
+            output(&response, render_emergency_stop(&response))
+        }
+        Command::LogTail {
+            max_lines,
+            follow,
+            follow_polls,
+        } => execute_logs(client, *max_lines, *follow, *follow_polls),
+        Command::Subscribe { after_sequence } => {
+            let events = client.subscribe(*after_sequence)?;
+            output(&events, render_events(&events))
+        }
+    }
+}
+
+fn output<T: serde::Serialize>(value: &T, human: String) -> Result<CommandOutput, CliError> {
+    CommandOutput::from_serializable(value, human)
+        .map_err(|error| CliError::new(CliErrorKind::Internal, error))
+}
+
+fn workload_view<C: DaemonClient>(
+    client: &C,
+    kind: &str,
+    title: &str,
+) -> Result<CommandOutput, CliError> {
+    let response = client.list_workloads()?;
+    let filtered = filter_workloads(&response, Some(kind));
+    output(&filtered, render_workloads(&filtered, title))
+}
+
+fn filter_explain(response: &ExplainConfigResponse, prefixes: &[&str]) -> ExplainConfigResponse {
+    let entries: Vec<ConfigExplainEntry> = response
+        .entries
+        .iter()
+        .filter(|entry| prefixes.iter().any(|prefix| entry.key.starts_with(prefix)))
+        .cloned()
+        .collect();
+    ExplainConfigResponse { entries }
+}
+
+fn execute_logs<C: DaemonClient>(
+    client: &C,
+    max_lines: u32,
+    follow: bool,
+    follow_polls: Option<u32>,
+) -> Result<CommandOutput, CliError> {
+    let first = client.log_tail(max_lines)?;
+    if !follow {
+        return output(&first, render_logs(&first));
+    }
+    let polls = follow_polls.ok_or_else(|| {
+        CliError::usage("unbounded --follow is streamed by run_with_args; use --follow-polls N")
+    })?;
+    let mut responses = Vec::new();
+    responses.push(first);
+    for _index in 1..polls {
+        std::thread::sleep(Duration::from_millis(100));
+        responses.push(client.log_tail(max_lines)?);
+    }
+    let merged = merge_log_tails(&responses);
+    output(&merged, render_logs(&merged))
+}

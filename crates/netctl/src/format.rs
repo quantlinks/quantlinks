@@ -1,0 +1,354 @@
+//! Human-readable output formatting derived directly from `net-api` messages.
+
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+
+use net_api::{
+    ApiEvent, ApplyConfigResponse, ConfigExplainEntry, ConfigPlanResponse, DoctorResponse,
+    EmergencyStopResponse, EventClass, ExplainConfigResponse, ListWorkloadsResponse, LogLine,
+    LogTailResponse, NodeStatus, OperationHandle, WorkloadStatus,
+};
+use serde::Serialize;
+
+/// Rendered command result: schema-derived JSON payload plus human text.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq)]
+pub struct CommandOutput {
+    /// JSON payload derived from `net-api` message types.
+    pub payload: serde_json::Value,
+    /// Human-readable output.
+    pub human: String,
+}
+
+impl CommandOutput {
+    /// Serializes a schema-backed payload and stores its human rendering.
+    ///
+    /// # Errors
+    ///
+    /// Returns serialization errors.
+    pub fn from_serializable<T: Serialize>(value: &T, human: String) -> Result<Self, String> {
+        let payload = serde_json::to_value(value).map_err(|error| error.to_string())?;
+        Ok(Self { payload, human })
+    }
+
+    /// Creates an output from an existing JSON value.
+    #[must_use]
+    pub fn from_value(payload: serde_json::Value, human: String) -> Self {
+        Self { payload, human }
+    }
+}
+
+/// Renders node status.
+#[must_use]
+pub fn render_status(status: &NodeStatus) -> String {
+    format!(
+        "role: {}\nenvelope: {}\npreset: {}\ngeneration: {}\nactive_peers: {}\nqueue_depth: {}\nairtime_utilization_permille: {}\nduty_cycle_compliant: {}\nsuite_id: {}\nsuite_state: {}\ncontact_window_active: {}\npolicy_provenance_layers: {}\n",
+        status.role,
+        status.envelope,
+        status.preset,
+        status.generation,
+        status.active_peers,
+        status.queue_depth,
+        status.airtime_utilization_permille,
+        status.duty_cycle_compliant,
+        status.suite_id,
+        status.suite_state,
+        status.contact_window_active,
+        status.policy_provenance.len()
+    )
+}
+
+/// Renders complete config provenance chains for every key.
+#[must_use]
+pub fn render_config_explain(response: &ExplainConfigResponse) -> String {
+    render_explain_entries(&response.entries, "configuration")
+}
+
+/// Renders filtered config entries.
+#[must_use]
+pub fn render_filtered_explain(
+    response: &ExplainConfigResponse,
+    prefixes: &[&str],
+    title: &str,
+) -> String {
+    let entries: Vec<ConfigExplainEntry> = response
+        .entries
+        .iter()
+        .filter(|entry| prefixes.iter().any(|prefix| entry.key.starts_with(prefix)))
+        .cloned()
+        .collect();
+    render_explain_entries(&entries, title)
+}
+
+fn render_explain_entries(entries: &[ConfigExplainEntry], title: &str) -> String {
+    let mut out = format!("{title}:\n");
+    if entries.is_empty() {
+        out.push_str("  (no entries)\n");
+        return out;
+    }
+    for entry in entries {
+        let layers = if entry.layers.is_empty() {
+            String::from("<none>")
+        } else {
+            entry.layers.join(" -> ")
+        };
+        out.push_str(&format!("{} = {}  [{}]\n", entry.key, entry.value, layers));
+    }
+    out
+}
+
+/// Renders a configuration plan.
+#[must_use]
+pub fn render_plan(plan: &ConfigPlanResponse) -> String {
+    let mut out = format!(
+        "config plan: generation {} -> {}\n",
+        plan.expected_generation, plan.next_generation
+    );
+    if plan.changes.is_empty() {
+        out.push_str("changes: none\n");
+    } else {
+        out.push_str("changes:\n");
+        for change in &plan.changes {
+            out.push_str(&format!(
+                "  {} [{}] {}: {:?} -> {:?}\n",
+                change.key, change.class, change.kind, change.old_value, change.new_value
+            ));
+        }
+    }
+    append_string_list(&mut out, "torn_down_sessions", &plan.torn_down_sessions);
+    append_string_list(&mut out, "torn_down_tunnels", &plan.torn_down_tunnels);
+    out.push_str(&format!(
+        "predicted_airtime_ms_per_day: {}\n",
+        plan.predicted_airtime_ms_per_day
+    ));
+    append_string_list(&mut out, "envelopes_affected", &plan.envelopes_affected);
+    append_string_list(
+        &mut out,
+        "suite_policy_implications",
+        &plan.suite_policy_implications,
+    );
+    append_string_list(
+        &mut out,
+        "contact_plan_implications",
+        &plan.contact_plan_implications,
+    );
+    out
+}
+
+fn append_string_list(out: &mut String, name: &str, values: &[String]) {
+    if values.is_empty() {
+        out.push_str(&format!("{name}: []\n"));
+    } else {
+        out.push_str(&format!("{name}: {}\n", values.join(", ")));
+    }
+}
+
+/// Renders an applied config response.
+#[must_use]
+pub fn render_apply(response: &ApplyConfigResponse) -> String {
+    let mut out = format!("config applied: generation {}\n", response.generation);
+    if let Some(operation) = &response.operation {
+        out.push_str(&render_operation(operation));
+    }
+    append_string_list(&mut out, "changed_keys", &response.changed_keys);
+    out
+}
+
+/// Renders an operation handle.
+#[must_use]
+pub fn render_operation(operation: &OperationHandle) -> String {
+    format!(
+        "operation: id={} kind={} state={} progress_permille={} terminal_cause={:?}\n",
+        operation.operation_id,
+        operation.kind,
+        operation.state,
+        operation.progress_permille,
+        operation.terminal_cause
+    )
+}
+
+/// Renders policy provenance.
+#[must_use]
+pub fn render_policy(status: &NodeStatus) -> String {
+    let mut out = String::from("policy provenance:\n");
+    if status.policy_provenance.is_empty() {
+        out.push_str("  (no policy provenance)\n");
+        return out;
+    }
+    for event in &status.policy_provenance {
+        let layers = if event.layers.is_empty() {
+            String::from("<none>")
+        } else {
+            event.layers.join(" -> ")
+        };
+        out.push_str(&format!(
+            "  {} = {}  [{}]\n",
+            event.key, event.value, layers
+        ));
+    }
+    out
+}
+
+/// Renders crypto status plus crypto config provenance.
+#[must_use]
+pub fn render_crypto(status: &NodeStatus, explain: &ExplainConfigResponse) -> String {
+    let mut out = format!(
+        "crypto status:\nsuite_id: {}\nsuite_state: {}\nduty_cycle_compliant: {}\n",
+        status.suite_id, status.suite_state, status.duty_cycle_compliant
+    );
+    out.push_str(&render_filtered_explain(
+        explain,
+        &["crypto."],
+        "crypto explain",
+    ));
+    out
+}
+
+/// Renders peer summary.
+#[must_use]
+pub fn render_peers(status: &NodeStatus) -> String {
+    format!(
+        "peers:\nactive_peers: {}\nqueue_depth: {}\nenvelope: {}\npreset: {}\n",
+        status.active_peers, status.queue_depth, status.envelope, status.preset
+    )
+}
+
+/// Renders network summary and relevant config provenance.
+#[must_use]
+pub fn render_network(status: &NodeStatus, explain: &ExplainConfigResponse) -> String {
+    let mut out = render_peers(status);
+    out.push_str(&render_filtered_explain(
+        explain,
+        &["network.", "routing.", "vpn."],
+        "network explain",
+    ));
+    out
+}
+
+/// Renders a workload list.
+#[must_use]
+pub fn render_workloads(response: &ListWorkloadsResponse, title: &str) -> String {
+    let mut out = format!("{title}:\n");
+    if response.workloads.is_empty() {
+        out.push_str("  (none)\n");
+        return out;
+    }
+    out.push_str("  ID\tKIND\tSTATE\tRESTARTS\tCAUSE\n");
+    for workload in &response.workloads {
+        out.push_str(&format!(
+            "  {}\t{}\t{}\t{}\t{}\n",
+            workload.id, workload.kind, workload.state, workload.restart_count, workload.cause
+        ));
+    }
+    out
+}
+
+/// Renders doctor response.
+#[must_use]
+pub fn render_doctor(response: &DoctorResponse) -> String {
+    format!(
+        "doctor:\nhealthy: {}\nrestored_from_journal: {}\nrestored_generation: {}\norphan_routes_removed: {}\nresolver_repaired: {}\nfirewall_repaired: {}\n",
+        response.healthy,
+        response.restored_from_journal,
+        response.restored_generation,
+        response.orphan_routes_removed.join(", "),
+        response.resolver_repaired,
+        response.firewall_repaired
+    )
+}
+
+/// Renders emergency stop result.
+#[must_use]
+pub fn render_emergency_stop(response: &EmergencyStopResponse) -> String {
+    format!(
+        "emergency stop:\ncompleted: {}\nsteps: {}\nidentity_preserved: {}\nledger_preserved: {}\n",
+        response.completed,
+        response.steps.join(" -> "),
+        response.identity_preserved,
+        response.ledger_preserved
+    )
+}
+
+/// Renders log tail lines.
+#[must_use]
+pub fn render_logs(response: &LogTailResponse) -> String {
+    let mut out = String::new();
+    for line in &response.lines {
+        append_log_line(&mut out, line);
+    }
+    out.push_str(&format!("dropped_lines: {}\n", response.dropped_lines));
+    out
+}
+
+fn append_log_line(out: &mut String, line: &LogLine) {
+    out.push_str(&format!(
+        "{} {} {} {}\n",
+        line.sequence, line.timestamp_ms, line.level, line.message
+    ));
+}
+
+/// Renders push events from the single Subscribe stream.
+#[must_use]
+pub fn render_events(events: &[ApiEvent]) -> String {
+    let mut out = format!("events: {}\n", events.len());
+    for event in events {
+        let class_name = EventClass::all()
+            .into_iter()
+            .find(|class| class.code() == event.class)
+            .map_or_else(
+                || format!("class_{}", event.class),
+                |class| String::from(class.name()),
+            );
+        let payload = serde_json::to_string(event).unwrap_or_else(|_| String::from("{}"));
+        out.push_str(&format!(
+            "  #{} t={} class={} payload={}\n",
+            event.sequence, event.timestamp_ms, class_name, payload
+        ));
+    }
+    out
+}
+
+/// Builds a deterministic sequence-deduplicated log tail from polled responses.
+#[must_use]
+pub fn merge_log_tails(responses: &[LogTailResponse]) -> LogTailResponse {
+    let mut lines_by_sequence = BTreeMap::new();
+    let mut dropped_lines = 0_u32;
+    for response in responses {
+        dropped_lines = response.dropped_lines;
+        for line in &response.lines {
+            let _previous = lines_by_sequence.insert(line.sequence, line.clone());
+        }
+    }
+    let lines: Vec<LogLine> = lines_by_sequence.into_values().collect();
+    LogTailResponse {
+        lines,
+        dropped_lines,
+    }
+}
+
+/// Renders a workload subset view.
+#[must_use]
+pub fn filter_workloads(
+    response: &ListWorkloadsResponse,
+    kind: Option<&str>,
+) -> ListWorkloadsResponse {
+    let workloads: Vec<WorkloadStatus> = response
+        .workloads
+        .iter()
+        .filter(|workload| match kind {
+            Some("other") => workload.kind == "other" && workload.id != "control-plane",
+            Some(expected) => workload.kind == expected,
+            None => true,
+        })
+        .cloned()
+        .collect();
+    ListWorkloadsResponse { workloads }
+}
+
+/// Returns a human description for a request view.
+#[must_use]
+pub fn requests_title() -> &'static str {
+    "pending requests"
+}
