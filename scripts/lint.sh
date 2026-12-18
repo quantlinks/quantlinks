@@ -62,8 +62,9 @@ import pathlib
 import sys
 
 bad = []
+exempt = pathlib.Path("crates") / "net-local-ipc" / "src" / "lib.rs"
 for path in sorted(pathlib.Path("crates").rglob("*.rs")):
-    if str(path) == "crates/net-local-ipc/src/lib.rs":
+    if path == exempt:
         continue
     for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         unix_endpoint_literal = '"quantlinks-state/netd-' in line and '.sock"' in line
