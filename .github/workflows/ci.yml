@@ -48,6 +48,7 @@ jobs:
           cargo test -p net-media --test fuzz_smoke
           cargo test -p net-overlay --test fuzz_smoke
           cargo test -p net-web --test fuzz_smoke
+          cargo test -p net-plugins --test fuzz_smoke
 
   ast-grep:
     name: ast-grep

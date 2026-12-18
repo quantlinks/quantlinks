@@ -1,0 +1,27 @@
+package p2p:service@0.1.0;
+
+interface chat-api {
+  resource channel {
+    send: func(message: string) -> result<string, string>;
+    recv: func() -> option<string>;
+  }
+  open-channel: func(room: string) -> result<channel, string>;
+}
+
+interface blobs-api {
+  resource blob-handle {
+    root-hash: func() -> list<u8>;
+    size: func() -> u64;
+  }
+  open-blob: func(root-hash: list<u8>, offset: u64, length: option<u64>) -> result<blob-handle, string>;
+}
+
+world chat {
+  import chat-api;
+  export handle-chat: func(request: string) -> result<string, string>;
+}
+
+world blobs {
+  import blobs-api;
+  export handle-blobs: func(request: string) -> result<string, string>;
+}
