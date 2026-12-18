@@ -1,0 +1,340 @@
+//! Plugin lifecycle management, supervisor hooks, health, and failure containment.
+
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+
+use net_auth::{RevocationState, TimeConfidence};
+use net_envelope::Envelope;
+use wasmtime::component::Val;
+
+use crate::error::PluginError;
+use crate::limits::{PluginLimits, ResourceAccounting};
+use crate::manifest::SignedPluginManifest;
+use crate::runtime::{SandboxedInstance, WasmPluginRuntime};
+use crate::sandbox::{NodeRole, PluginRuntimeGuard, SandboxConfig};
+use crate::token::BoundPluginToken;
+
+/// Plugin lifecycle state.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginStatus {
+    /// Manifest/token loaded and validated.
+    Loaded,
+    /// Instance is running.
+    Running,
+    /// Instance stopped cleanly.
+    Stopped,
+    /// Instance failed and is contained.
+    Failed,
+}
+
+/// Supervisor lifecycle hooks for the control plane.
+pub trait SupervisorHooks: Send {
+    /// Called when a plugin instance starts.
+    fn on_start(&mut self, plugin_id: &str);
+    /// Called when a plugin instance stops.
+    fn on_stop(&mut self, plugin_id: &str);
+    /// Called when a plugin fails and is contained.
+    fn on_failure(&mut self, plugin_id: &str, error: &str);
+}
+
+/// No-op supervisor hooks.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoopHooks;
+
+impl SupervisorHooks for NoopHooks {
+    fn on_start(&mut self, _plugin_id: &str) {}
+    fn on_stop(&mut self, _plugin_id: &str) {}
+    fn on_failure(&mut self, _plugin_id: &str, _error: &str) {}
+}
+
+/// Plugin health and resource accounting snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginHealth {
+    /// Plugin identifier.
+    pub plugin_id: String,
+    /// Current lifecycle state.
+    pub status: PluginStatus,
+    /// Resource accounting snapshot.
+    pub accounting: ResourceAccounting,
+    /// Number of restart attempts.
+    pub restart_count: u32,
+    /// Last failure cause, if any.
+    pub last_error: Option<String>,
+}
+
+/// Managed plugin entry.
+struct ManagedPlugin {
+    /// Signed manifest.
+    manifest: SignedPluginManifest,
+    /// Bound attenuated token.
+    token: BoundPluginToken,
+    /// Stored component bytes for restarts.
+    wasm: Vec<u8>,
+    /// Current status.
+    status: PluginStatus,
+    /// Running sandboxed instance.
+    instance: Option<SandboxedInstance>,
+    /// Accounting retained after stop/failure.
+    accounting: ResourceAccounting,
+    /// Restart attempts.
+    restart_count: u32,
+    /// Last failure message.
+    last_error: Option<String>,
+}
+
+/// Plugin supervisor managing lifecycle and containment.
+pub struct PluginSupervisor {
+    /// Supervisor hooks.
+    hooks: Box<dyn SupervisorHooks>,
+    /// Plugins keyed by plugin id.
+    plugins: BTreeMap<String, ManagedPlugin>,
+}
+
+#[allow(
+    clippy::missing_fields_in_debug,
+    reason = "manual Debug redacts hooks and plugin internals"
+)]
+impl core::fmt::Debug for PluginSupervisor {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PluginSupervisor")
+            .field("plugins", &self.plugins.len())
+            .finish()
+    }
+}
+
+impl PluginSupervisor {
+    /// Creates a supervisor with lifecycle hooks.
+    #[must_use]
+    pub fn new(hooks: Box<dyn SupervisorHooks>) -> Self {
+        Self {
+            hooks,
+            plugins: BTreeMap::new(),
+        }
+    }
+
+    /// Loads and validates a plugin manifest/token for a role and envelope.
+    ///
+    /// # Errors
+    ///
+    /// Returns role/envelope denial, manifest signature, token binding, or duplicate-id errors.
+    pub fn load(
+        &mut self,
+        manifest: SignedPluginManifest,
+        token: BoundPluginToken,
+        wasm: &[u8],
+        role: NodeRole,
+        envelope: Envelope,
+    ) -> Result<(), PluginError> {
+        PluginRuntimeGuard::ensure_allowed(role, envelope)?;
+        manifest.verify()?;
+        if token.manifest_digest() != manifest.digest()? {
+            return Err(PluginError::TokenInvalid("token manifest digest mismatch"));
+        }
+        if token.chain().is_empty() {
+            return Err(PluginError::TokenInvalid("empty plugin token chain"));
+        }
+        if wasm.is_empty() {
+            return Err(PluginError::InvalidConfig(
+                "plugin wasm bytes must be non-empty",
+            ));
+        }
+        let plugin_id = manifest.manifest.plugin_id.clone();
+        if self.plugins.contains_key(&plugin_id) {
+            return Err(PluginError::Lifecycle("plugin id already loaded"));
+        }
+        let _previous = self.plugins.insert(
+            plugin_id,
+            ManagedPlugin {
+                manifest,
+                token,
+                wasm: wasm.to_vec(),
+                status: PluginStatus::Loaded,
+                instance: None,
+                accounting: ResourceAccounting::new(),
+                restart_count: 0,
+                last_error: None,
+            },
+        );
+        Ok(())
+    }
+
+    /// Starts a loaded plugin instance.
+    ///
+    /// # Errors
+    ///
+    /// Returns role/envelope denial, token authorization, compilation, or instantiation errors.
+    pub fn start(
+        &mut self,
+        plugin_id: &str,
+        role: NodeRole,
+        envelope: Envelope,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
+    ) -> Result<(), PluginError> {
+        PluginRuntimeGuard::ensure_allowed(role, envelope)?;
+        let entry = self
+            .plugins
+            .get_mut(plugin_id)
+            .ok_or(PluginError::Lifecycle("unknown plugin id"))?;
+        if entry.status == PluginStatus::Running {
+            return Err(PluginError::Lifecycle("plugin already running"));
+        }
+        entry.manifest.verify()?;
+        let _verified = entry
+            .token
+            .authorize_start(&entry.manifest, time, revocations)?;
+        let runtime =
+            match WasmPluginRuntime::new(entry.manifest.manifest.limits, SandboxConfig::deny_all())
+            {
+                Ok(runtime) => runtime,
+                Err(error) => {
+                    entry.status = PluginStatus::Failed;
+                    entry.last_error = Some(error.to_string());
+                    self.hooks.on_failure(plugin_id, &error.to_string());
+                    return Err(error);
+                }
+            };
+        let result = runtime.compile(&entry.wasm).and_then(|component| {
+            runtime.instantiate(&component, &entry.manifest, &entry.token, time, revocations)
+        });
+        match result {
+            Ok(instance) => {
+                entry.instance = Some(instance);
+                entry.status = PluginStatus::Running;
+                entry.last_error = None;
+                self.hooks.on_start(plugin_id);
+                Ok(())
+            }
+            Err(error) => {
+                entry.instance = None;
+                entry.status = PluginStatus::Failed;
+                entry.last_error = Some(error.to_string());
+                self.hooks.on_failure(plugin_id, &error.to_string());
+                Err(error)
+            }
+        }
+    }
+
+    /// Stops a running plugin instance.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PluginError::Lifecycle`] for unknown or non-running plugins.
+    pub fn stop(&mut self, plugin_id: &str) -> Result<(), PluginError> {
+        let entry = self
+            .plugins
+            .get_mut(plugin_id)
+            .ok_or(PluginError::Lifecycle("unknown plugin id"))?;
+        if entry.status != PluginStatus::Running {
+            return Err(PluginError::Lifecycle("plugin is not running"));
+        }
+        if let Some(instance) = entry.instance.take() {
+            entry.accounting = instance.accounting();
+        }
+        entry.status = PluginStatus::Stopped;
+        self.hooks.on_stop(plugin_id);
+        Ok(())
+    }
+
+    /// Restarts a loaded or running plugin, incrementing the restart counter.
+    ///
+    /// # Errors
+    ///
+    /// Returns stop/start errors; failures are recorded and contained.
+    pub fn restart(
+        &mut self,
+        plugin_id: &str,
+        role: NodeRole,
+        envelope: Envelope,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
+    ) -> Result<(), PluginError> {
+        if let Some(entry) = self.plugins.get_mut(plugin_id) {
+            entry.restart_count = entry.restart_count.saturating_add(1);
+            if entry.status == PluginStatus::Running {
+                if let Some(instance) = entry.instance.take() {
+                    entry.accounting = instance.accounting();
+                }
+                entry.status = PluginStatus::Stopped;
+                self.hooks.on_stop(plugin_id);
+            }
+        } else {
+            return Err(PluginError::Lifecycle("unknown plugin id"));
+        }
+        self.start(plugin_id, role, envelope, time, revocations)
+    }
+
+    /// Calls an export on a running plugin, containing failures.
+    ///
+    /// # Errors
+    ///
+    /// Returns lifecycle or guest execution errors; failures move the plugin to Failed.
+    pub fn call_export(
+        &mut self,
+        plugin_id: &str,
+        name: &str,
+        params: &[Val],
+        results: &mut [Val],
+    ) -> Result<(), PluginError> {
+        let entry = self
+            .plugins
+            .get_mut(plugin_id)
+            .ok_or(PluginError::Lifecycle("unknown plugin id"))?;
+        let instance = entry
+            .instance
+            .as_mut()
+            .ok_or(PluginError::Lifecycle("plugin is not running"))?;
+        match instance.call_export(name, params, results) {
+            Ok(()) => {
+                entry.accounting = instance.accounting();
+                Ok(())
+            }
+            Err(error) => {
+                entry.accounting = instance.accounting();
+                entry.instance = None;
+                entry.status = PluginStatus::Failed;
+                entry.last_error = Some(error.to_string());
+                self.hooks.on_failure(plugin_id, &error.to_string());
+                Err(error)
+            }
+        }
+    }
+
+    /// Returns health and accounting for a plugin.
+    #[must_use]
+    pub fn health(&self, plugin_id: &str) -> Option<PluginHealth> {
+        self.plugins.get(plugin_id).map(|entry| PluginHealth {
+            plugin_id: entry.manifest.manifest.plugin_id.clone(),
+            status: entry.status,
+            accounting: entry
+                .instance
+                .as_ref()
+                .map_or(entry.accounting, SandboxedInstance::accounting),
+            restart_count: entry.restart_count,
+            last_error: entry.last_error.clone(),
+        })
+    }
+
+    /// Returns configured limits for a plugin.
+    #[must_use]
+    pub fn limits(&self, plugin_id: &str) -> Option<PluginLimits> {
+        self.plugins
+            .get(plugin_id)
+            .map(|entry| entry.manifest.manifest.limits)
+    }
+
+    /// Returns the number of managed plugins.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.plugins.len()
+    }
+
+    /// Returns whether no plugins are managed.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.plugins.is_empty()
+    }
+}

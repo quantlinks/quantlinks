@@ -1,0 +1,9 @@
+package wasi:http@0.3.0;
+
+world service {
+  export handle-request: func(request: string) -> result<string, string>;
+}
+
+world middleware {
+  export handle-request: func(request: string, next: string) -> result<string, string>;
+}
