@@ -1913,6 +1913,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "net-resolver"
+version = "0.1.0"
+dependencies = [
+ "net-auth",
+ "net-crypto",
+ "net-envelope",
+]
+
+[[package]]
 name = "net-sync"
 version = "0.1.0"
 dependencies = [
@@ -1949,6 +1958,18 @@ dependencies = [
  "noq-proto",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "net-vpn"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "net-auth",
+ "net-crypto",
+ "net-envelope",
+ "net-overlay",
+ "net-transport-proto",
 ]
 
 [[package]]

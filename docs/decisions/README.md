@@ -23,3 +23,4 @@ recorded here as ADRs.
 - [0008 — Constrained E0 parcel framing, ceremony ratchet, and durable custody](0008-constrained-parcel-storage.md)
 - [0009 — Airtime ledger, policy-driven regulatory profiles, and air-interface drivers](0009-airtime-ledger-interface-drivers.md)
 - [0010 — DTN contact plans, custody routing, deep-space authority, and link resilience](0010-dtn-contact-plans-resilience.md)
+- [0011 — Cross-platform VPN, prefix UCANs, kill switch, and split-DNS resolver](0011-vpn-resolver.md)
