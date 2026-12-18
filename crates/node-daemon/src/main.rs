@@ -1,0 +1,224 @@
+//! `netd` command-line entry point for headless daemon start, local smoke,
+//! doctor repair, and web-mode hardening configuration.
+
+#![allow(
+    clippy::arbitrary_source_item_ordering,
+    clippy::struct_excessive_bools,
+    reason = "CLI option fields are grouped by feature; boolean flags mirror CLI switches"
+)]
+
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use node_daemon::{
+    Daemon, DaemonConfig, DaemonError, FileJournal, LocalCall, LocalClient, LocalEndpoint,
+    LocalRequest, MockHostNetwork, NodeRole, TimeConfig, TimeSample, TimeSourceKind,
+};
+
+/// Parsed CLI options.
+struct Options {
+    /// Node role.
+    role: NodeRole,
+    /// Persistent state directory.
+    state_dir: PathBuf,
+    /// Optional explicit local socket/pipe endpoint.
+    socket: Option<String>,
+    /// Exit after one authenticated local status smoke request.
+    once: bool,
+    /// Enable loopback web mode.
+    web: bool,
+    /// Loopback web port.
+    web_port: u16,
+    /// Run doctor diagnostics.
+    doctor: bool,
+    /// Apply doctor repairs.
+    repair: bool,
+    /// Optional injected Unix time seconds.
+    time_unix: Option<u64>,
+    /// Print usage.
+    help: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            role: NodeRole::HeadlessRelay,
+            state_dir: PathBuf::from("quantlinks-state"),
+            socket: None,
+            once: false,
+            web: false,
+            web_port: 9_443,
+            doctor: false,
+            repair: false,
+            time_unix: None,
+            help: false,
+        }
+    }
+}
+
+/// Parses command-line arguments without ambient environment reads.
+fn parse_args() -> Result<Options, DaemonError> {
+    let mut options = Options::default();
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--headless" => {}
+            "--web" => options.web = true,
+            "--once" => options.once = true,
+            "--doctor" => options.doctor = true,
+            "--repair" => options.repair = true,
+            "--help" | "-h" => options.help = true,
+            "--role" => {
+                let value = next_value(&mut args, "--role")?;
+                options.role = NodeRole::parse(&value)?;
+            }
+            "--state-dir" => {
+                let value = next_value(&mut args, "--state-dir")?;
+                options.state_dir = PathBuf::from(value);
+            }
+            "--socket" => {
+                options.socket = Some(next_value(&mut args, "--socket")?);
+            }
+            "--web-port" => {
+                let value = next_value(&mut args, "--web-port")?;
+                options.web_port = value
+                    .parse::<u16>()
+                    .map_err(|error| DaemonError::InvalidConfig(error.to_string()))?;
+            }
+            "--time-unix" => {
+                let value = next_value(&mut args, "--time-unix")?;
+                options.time_unix = Some(
+                    value
+                        .parse::<u64>()
+                        .map_err(|error| DaemonError::InvalidConfig(error.to_string()))?,
+                );
+            }
+            other => {
+                return Err(DaemonError::InvalidConfig(format!(
+                    "unknown argument {other}"
+                )));
+            }
+        }
+    }
+    Ok(options)
+}
+
+/// Reads the value following a flag.
+fn next_value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<String, DaemonError> {
+    args.next()
+        .ok_or_else(|| DaemonError::InvalidConfig(format!("{flag} requires a value")))
+}
+
+/// Runs selected command mode and returns output to write to stdout.
+fn run(options: &Options) -> Result<String, DaemonError> {
+    if options.help {
+        return Ok(String::from(
+            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--once] [--doctor --repair] [--time-unix SECS]\n",
+        ));
+    }
+    std::fs::create_dir_all(&options.state_dir)
+        .map_err(|error| DaemonError::Io(error.to_string()))?;
+    let journal_path = options.state_dir.join("network-journal.json");
+    if options.doctor {
+        let mut host = MockHostNetwork::new();
+        let journal = FileJournal::new(&journal_path);
+        let report = if options.repair {
+            node_daemon::Doctor::repair(&mut host, &journal)?
+        } else {
+            node_daemon::Doctor::inspect(&host, &journal)?
+        };
+        return serde_json::to_string_pretty(&report)
+            .map_err(|error| DaemonError::Journal(error.to_string()));
+    }
+
+    let mut config = DaemonConfig::new(
+        options.role,
+        Box::new(MockHostNetwork::new()),
+        Box::new(FileJournal::new(&journal_path)),
+    )
+    .with_instance_lock(options.state_dir.join("netd.lock"));
+    if options.web {
+        config = config.with_web_port(options.web_port);
+    }
+    if let Some(seconds) = options.time_unix {
+        config = config.with_time(TimeConfig::Samples {
+            local_unix_ms: seconds.saturating_mul(1_000),
+            samples: vec![TimeSample::new(TimeSourceKind::Nts, 0, 100)],
+        });
+    }
+    let daemon = Daemon::start(config)?;
+    let endpoint = options.socket.as_ref().map_or_else(
+        || LocalEndpoint::for_state_dir(&options.state_dir, options.role.key()),
+        LocalEndpoint::new,
+    );
+    if !options.once {
+        let server = daemon.local_server(endpoint)?;
+        server.serve_forever()?;
+        return Ok(String::new());
+    }
+    let server = daemon.local_server(endpoint.clone())?;
+    let handle = std::thread::spawn(move || server.accept_one());
+    let request = LocalRequest::new(
+        daemon.credentials().bearer_token.expose(),
+        LocalCall::GetNodeStatus {
+            session_chain: daemon.credentials().admin_chain.clone(),
+        },
+    );
+    let response = LocalClient::call(&endpoint, &request)?;
+    let server_result = handle
+        .join()
+        .map_err(|_| DaemonError::Operation(String::from("local server thread panicked")))?;
+    server_result?;
+    if response.ok {
+        Ok(response.result_json)
+    } else {
+        Err(DaemonError::LocalIpc(response.error.unwrap_or_else(|| {
+            String::from("local status smoke failed")
+        })))
+    }
+}
+
+/// Writes one line to stdout.
+fn emit_stdout(text: &str) -> std::io::Result<()> {
+    writeln!(std::io::stdout().lock(), "{text}")
+}
+
+/// Writes one line to stderr.
+fn emit_stderr(text: &str) -> std::io::Result<()> {
+    writeln!(std::io::stderr().lock(), "{text}")
+}
+
+/// Best-effort stderr line for terminal error paths.
+fn emit_stderr_best_effort(text: &str) {
+    match emit_stderr(text) {
+        Ok(()) => {}
+        Err(_error) => {}
+    }
+}
+
+/// Entry point.
+fn main() -> ExitCode {
+    let options = match parse_args() {
+        Ok(options) => options,
+        Err(error) => {
+            emit_stderr_best_effort(&format!("netd: {error}"));
+            return ExitCode::from(2);
+        }
+    };
+    match run(&options) {
+        Ok(output) => {
+            if !output.is_empty()
+                && let Err(error) = emit_stdout(&output)
+            {
+                emit_stderr_best_effort(&format!("netd: {error}"));
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            emit_stderr_best_effort(&format!("netd: {error}"));
+            ExitCode::FAILURE
+        }
+    }
+}

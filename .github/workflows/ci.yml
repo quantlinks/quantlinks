@@ -122,6 +122,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: ShellCheck
         run: ./scripts/lint.sh shell
+      - name: Validate service-manager assets
+        run: ./scripts/lint.sh assets
 
   whitepaper:
     name: whitepaper

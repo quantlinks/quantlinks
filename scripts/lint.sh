@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
   cat <<'EOF'
-Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|whitepaper|shell]
+Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|shell]
 
 Runs the quantlinks lint and security gates locally.
   all         Run every available gate (default).
@@ -16,6 +16,7 @@ Runs the quantlinks lint and security gates locally.
   typos       Spell-check code and documentation.
   secrets     Scan git history and the working tree for secret material.
   whitepaper  Rebuild the PDF and verify it matches the committed artifact.
+  assets      Validate systemd, launchd, and Windows service-manager assets.
   shell       ShellCheck the lint and build scripts.
 EOF
 }
@@ -78,6 +79,20 @@ if missing:
 '
 }
 
+run_platform_lints() {
+  require cargo
+  local sysroot target
+  sysroot="$(rustc --print sysroot)"
+  for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
+    if [[ -d "$sysroot/lib/rustlib/$target/lib" ]]; then
+      echo "platform-lints: clippy net-local-ipc for $target"
+      cargo clippy -p net-local-ipc --all-targets --target "$target" -- -D warnings
+    else
+      echo "platform-lints: skipping $target (target std not installed locally)" >&2
+    fi
+  done
+}
+
 run_rust() {
   require cargo
   require python3
@@ -90,6 +105,7 @@ run_rust() {
   check_test_mutations
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets --all-features -- -D warnings
+  run_platform_lints
   RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
   cargo test --workspace --all-targets --all-features
   cargo run --quiet -p net-envelope --bin check-wire-budgets
@@ -141,6 +157,82 @@ run_whitepaper() {
   echo "whitepaper: PDF matches source"
 }
 
+run_assets() {
+  require python3
+  python3 - <<'PY'
+import pathlib
+import plistlib
+import sys
+
+
+def require(condition, message):
+    if not condition:
+        print(f"service-assets: {message}", file=sys.stderr)
+        sys.exit(1)
+
+
+unit = pathlib.Path("packaging/systemd/quantlinks-netd.service")
+require(unit.exists(), f"missing {unit}")
+text = unit.read_text(encoding="utf-8")
+lines = text.splitlines()
+for directive in [
+    "CapabilityBoundingSet=CAP_NET_ADMIN",
+    "AmbientCapabilities=CAP_NET_ADMIN",
+    "NoNewPrivileges=true",
+    "ProtectSystem=strict",
+    "SystemCallFilter=@system-service",
+    "Restart=on-failure",
+    "User=quantlinks",
+]:
+    require(directive in lines, f"{unit} missing {directive}")
+for forbidden in [
+    "NoNewPrivileges=false",
+    "ProtectSystem=false",
+    "Restart=no",
+    "CapabilityBoundingSet=CAP_SYS_ADMIN",
+]:
+    require(forbidden not in lines, f"{unit} contains forbidden {forbidden}")
+
+plist_path = pathlib.Path("packaging/launchd/org.quantlinks.netd.plist")
+require(plist_path.exists(), f"missing {plist_path}")
+with plist_path.open("rb") as handle:
+    plist = plistlib.load(handle)
+require(plist.get("Label") == "org.quantlinks.netd", "launchd Label mismatch")
+require(plist.get("RunAtLoad") is True, "launchd RunAtLoad must be true")
+args = plist.get("ProgramArguments") or []
+require(args and args[0].endswith("/netd"), "launchd ProgramArguments must invoke netd")
+require("--headless" in args, "launchd ProgramArguments must start headless")
+require("KeepAlive" in plist, "launchd KeepAlive must be configured")
+
+installer = pathlib.Path("packaging/windows/Install-NetdService.ps1")
+require(installer.exists(), f"missing {installer}")
+ps = installer.read_text(encoding="utf-8")
+for needle in [
+    "#Requires -RunAsAdministrator",
+    "wintun.dll",
+    "Copy-Item",
+    "New-Service",
+    "sc.exe failure",
+    "quantlinks-netd",
+]:
+    require(needle in ps, f"{installer} missing {needle}")
+require("-Verb RunAs" not in ps, f"{installer} must not self-elevate at runtime")
+
+readme = pathlib.Path("packaging/README.md")
+require(readme.exists(), f"missing {readme}")
+readme_text = readme.read_text(encoding="utf-8")
+for needle in [
+    "SMAppService",
+    "Wintun",
+    "CAP_NET_ADMIN",
+    "NoNewPrivileges=true",
+    "ProtectSystem=strict",
+]:
+    require(needle in readme_text, f"{readme} missing {needle}")
+print("service-assets: systemd, launchd, and Windows SCM assets validated", file=sys.stderr)
+PY
+}
+
 run_shell() {
   require shellcheck
   shellcheck .githooks/pre-commit scripts/*.sh docs/whitepaper/*.sh
@@ -155,6 +247,7 @@ case "$mode" in
     run_deny
     run_typos
     run_secrets
+    run_assets
     run_whitepaper
     run_shell
     ;;
@@ -165,6 +258,7 @@ case "$mode" in
   typos) run_typos ;;
   secrets) run_secrets ;;
   whitepaper) run_whitepaper ;;
+  assets) run_assets ;;
   shell) run_shell ;;
   -h | --help) usage ;;
   *)

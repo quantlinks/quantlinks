@@ -1,0 +1,795 @@
+//! Daemon state source implementing the `net-api` plan/apply, workload,
+//! emergency-stop, log-tail, and subscribe contracts over real daemon policy,
+//! journal, host, and supervisor components.
+
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::sync::Arc;
+use alloc::vec::Vec;
+use core::fmt;
+use std::sync::Mutex;
+
+use net_api::{
+    ApiError, ApiEvent, ApiStateSource, ApplyConfigResponse, ConfigChange, ConfigPlanResponse,
+    EmergencyStopEvent, EmergencyStopResponse, EventClass, EventStream, ListWorkloadsResponse,
+    LogLine, LogTailResponse, NodeStatus, OperationHandle, PolicyProvenanceEvent, WorkloadStatus,
+    WorkloadTransitionEvent,
+};
+use net_config::{
+    ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
+    ConfigPlan, ConfigPlanner, ConfigResolver,
+};
+use net_supervisor::{
+    BudgetGovernor, EmergencyStopHooks, HealthConfig, ResourceGovernor, RestartPolicy,
+    WorkloadKind, WorkloadState, WorkloadSupervisor,
+};
+
+use crate::error::DaemonError;
+use crate::host::{HostNetwork, HostNetworkSnapshot, NetworkIntent};
+use crate::journal::{
+    Doctor, JournalStore, JournaledNetworkState, ReconcileReport, reconcile_network_state,
+};
+use crate::obs::{ObservabilityEvent, ObservabilityHook};
+use crate::policy::{PolicyEnforcer, PolicyEvaluation};
+use crate::role::{NodeRole, RoleProfile, Surface};
+
+/// Maximum retained log lines in daemon memory.
+pub const MAX_RETAINED_LOG_LINES: usize = 4_096;
+
+/// Daemon state shared between API, local socket, and lifecycle controllers.
+#[derive(Clone)]
+pub struct DaemonState {
+    /// Shared mutable daemon inner state.
+    inner: Arc<Mutex<DaemonInner>>,
+}
+
+/// Mutable daemon state protected by one mutex.
+struct DaemonInner {
+    /// Advertised role.
+    role: NodeRole,
+    /// Role profile matrix row.
+    profile: RoleProfile,
+    /// Active configuration generation.
+    generation: u64,
+    /// Active validated configuration.
+    config: ConfigDocument,
+    /// Signed policy enforcer.
+    policy: PolicyEnforcer,
+    /// Effective policy provenance.
+    policy_provenance: Vec<PolicyProvenanceEvent>,
+    /// Operation handles keyed by id.
+    operations: BTreeMap<String, OperationHandle>,
+    /// Next operation sequence.
+    next_operation: u64,
+    /// Push events.
+    events: Vec<ApiEvent>,
+    /// Next event sequence.
+    next_event_sequence: u64,
+    /// Bounded log lines.
+    logs: Vec<LogLine>,
+    /// Next log sequence.
+    next_log_sequence: u64,
+    /// Virtual time in milliseconds for deterministic records.
+    virtual_ms: u64,
+    /// Workload supervisor.
+    supervisor: WorkloadSupervisor,
+    /// Host network interface.
+    host: Box<dyn HostNetwork>,
+    /// Durable network-state journal.
+    journal: Box<dyn JournalStore>,
+    /// Observability hook sink.
+    observability: Box<dyn ObservabilityHook>,
+    /// Boot reconciliation report.
+    boot_report: ReconcileReport,
+}
+
+impl fmt::Debug for DaemonState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let summary = self.inner.lock().map_or_else(
+            |_| String::from("<poisoned>"),
+            |inner| {
+                format!(
+                    "role={} generation={} workloads={}",
+                    inner.role.key(),
+                    inner.generation,
+                    inner.supervisor.workloads().len()
+                )
+            },
+        );
+        f.debug_struct("DaemonState")
+            .field("summary", &summary)
+            .finish()
+    }
+}
+
+/// Prepared desired configuration and plan for plan/apply.
+struct PreparedConfig {
+    /// Desired validated config.
+    document: ConfigDocument,
+    /// Desired network intent.
+    intent: NetworkIntent,
+    /// Policy evaluation/provenance.
+    policy: PolicyEvaluation,
+    /// Native config plan.
+    plan: ConfigPlan,
+    /// API plan response.
+    response: ConfigPlanResponse,
+}
+
+impl DaemonState {
+    /// Boots daemon state: validates role/config/policy, reconciles the journal
+    /// against the host interface, starts default workloads, and records boot.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, policy, reconciliation, journal, or supervisor errors.
+    pub fn bootstrap(
+        role: NodeRole,
+        initial_document: ConfigDocument,
+        policy: PolicyEnforcer,
+        mut host: Box<dyn HostNetwork>,
+        journal: Box<dyn JournalStore>,
+        observability: Box<dyn ObservabilityHook>,
+    ) -> Result<Self, DaemonError> {
+        let profile = role.profile();
+        profile.check_document(&initial_document)?;
+        let evaluation = policy.enforce(role, &initial_document)?;
+        let report = reconcile_network_state(host.as_mut(), journal.as_ref())?;
+
+        let governor: Box<dyn ResourceGovernor> = Box::new(BudgetGovernor::default());
+        let mut supervisor =
+            WorkloadSupervisor::new(RestartPolicy::default(), HealthConfig::default(), governor);
+        supervisor.register_workload("control-plane", WorkloadKind::Other)?;
+        supervisor.start("control-plane")?;
+        supervisor.mark_ready("control-plane")?;
+        supervisor.mark_running("control-plane")?;
+
+        let inner = DaemonInner {
+            role,
+            profile,
+            generation: report.restored_generation,
+            config: initial_document,
+            policy,
+            policy_provenance: evaluation.provenance,
+            operations: BTreeMap::new(),
+            next_operation: 0,
+            events: Vec::new(),
+            next_event_sequence: 0,
+            logs: Vec::new(),
+            next_log_sequence: 0,
+            virtual_ms: 0,
+            supervisor,
+            host,
+            journal,
+            observability,
+            boot_report: report,
+        };
+        let state = Self {
+            inner: Arc::new(Mutex::new(inner)),
+        };
+        {
+            let mut guard = state.lock()?;
+            let role_key = guard.role.key().to_string();
+            let restored_from_journal = guard.boot_report.restored_from_journal;
+            let message = format!(
+                "daemon started role={role_key} restored_from_journal={restored_from_journal}"
+            );
+            push_log(&mut guard, "info", &message);
+            notify(
+                &mut guard,
+                &ObservabilityEvent::Started {
+                    role: role_key,
+                    restored_from_journal,
+                },
+            );
+        }
+        Ok(state)
+    }
+
+    /// Returns the daemon role.
+    ///
+    /// # Errors
+    ///
+    /// Returns an internal error if the state lock is poisoned.
+    pub fn role(&self) -> Result<NodeRole, DaemonError> {
+        Ok(self.lock()?.role)
+    }
+
+    /// Returns the active configuration generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an internal error if the state lock is poisoned.
+    pub fn generation(&self) -> Result<u64, DaemonError> {
+        Ok(self.lock()?.generation)
+    }
+
+    /// Returns a clone of the active configuration document.
+    ///
+    /// # Errors
+    ///
+    /// Returns an internal error if the state lock is poisoned.
+    pub fn config(&self) -> Result<ConfigDocument, DaemonError> {
+        Ok(self.lock()?.config.clone())
+    }
+
+    /// Returns the boot reconciliation report.
+    ///
+    /// # Errors
+    ///
+    /// Returns an internal error if the state lock is poisoned.
+    pub fn boot_report(&self) -> Result<ReconcileReport, DaemonError> {
+        Ok(self.lock()?.boot_report.clone())
+    }
+
+    /// Returns a host interface snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns host or lock errors.
+    pub fn host_snapshot(&self) -> Result<HostNetworkSnapshot, DaemonError> {
+        self.lock()?.host.snapshot()
+    }
+
+    /// Authorizes a role-gated surface.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DaemonError::RoleDenied`] for wrong-role surfaces.
+    pub fn authorize_surface(&self, surface: Surface) -> Result<(), DaemonError> {
+        self.lock()?.profile.authorize_surface(surface)
+    }
+
+    /// Lists supervisor workloads through the native type.
+    ///
+    /// # Errors
+    ///
+    /// Returns an internal error if the state lock is poisoned.
+    pub fn native_workloads(&self) -> Result<Vec<net_supervisor::WorkloadStatus>, DaemonError> {
+        Ok(self.lock()?.supervisor.workloads())
+    }
+
+    /// Repairs host state from the journal using `doctor --repair` logic.
+    ///
+    /// # Errors
+    ///
+    /// Returns journal/host errors.
+    pub fn doctor_repair(&self) -> Result<ReconcileReport, DaemonError> {
+        let mut guard = self.lock()?;
+        let report = {
+            let DaemonInner { host, journal, .. } = &mut *guard;
+            Doctor::repair(host.as_mut(), journal.as_ref())?.reconcile
+        };
+        guard.boot_report = report.clone();
+        let message = format!(
+            "doctor repair restored_from_journal={} orphan_routes_removed={}",
+            report.restored_from_journal,
+            report.orphan_routes_removed.len()
+        );
+        push_log(&mut guard, "info", &message);
+        notify(
+            &mut guard,
+            &ObservabilityEvent::DoctorRepair {
+                restored_from_journal: report.restored_from_journal,
+                orphan_routes_removed: report.orphan_routes_removed.len(),
+            },
+        );
+        Ok(report)
+    }
+
+    /// Locks inner state or maps poisoning to a daemon error.
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, DaemonInner>, DaemonError> {
+        self.inner
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("daemon state lock poisoned")))
+    }
+
+    /// Evaluates a desired TOML patch against generation, role, and policy.
+    fn evaluate_locked(
+        inner: &DaemonInner,
+        expected_generation: u64,
+        desired_toml: &str,
+    ) -> Result<PreparedConfig, DaemonError> {
+        if expected_generation != inner.generation {
+            return Err(DaemonError::GenerationMismatch {
+                expected: expected_generation,
+                actual: inner.generation,
+            });
+        }
+        let patch = ConfigPatch::from_toml(desired_toml)?;
+        let mut desired = inner.config.clone();
+        let _touched = patch.apply_to(&mut desired)?;
+        desired.validate()?;
+        inner.profile.check_document(&desired)?;
+        let evaluation = inner.policy.enforce(inner.role, &desired)?;
+        let current_effective = ConfigResolver::new(inner.config.clone())?.resolve()?;
+        let desired_effective = ConfigResolver::new(desired.clone())?.resolve()?;
+        let plan = ConfigPlanner::plan(
+            &current_effective,
+            &desired_effective,
+            expected_generation,
+            inner.generation,
+        )?;
+        let response = plan_response(&plan);
+        Ok(PreparedConfig {
+            intent: NetworkIntent::from_document(&desired),
+            document: desired,
+            policy: evaluation,
+            plan,
+            response,
+        })
+    }
+
+    /// Applies one supervisor action and returns the resulting state name.
+    fn apply_workload_action(
+        supervisor: &mut WorkloadSupervisor,
+        workload_id: &str,
+        action: &str,
+        now_ms: u64,
+    ) -> Result<WorkloadState, DaemonError> {
+        match action {
+            "start" => {
+                bring_up(supervisor, workload_id)?;
+            }
+            "stop" => {
+                bring_down(supervisor, workload_id, now_ms)?;
+            }
+            "restart" => {
+                bring_down(supervisor, workload_id, now_ms)?;
+                bring_up(supervisor, workload_id)?;
+            }
+            other => {
+                return Err(DaemonError::Operation(format!(
+                    "unsupported workload action {other}"
+                )));
+            }
+        }
+        supervisor
+            .state(workload_id)
+            .cloned()
+            .ok_or_else(|| DaemonError::Operation(format!("unknown workload {workload_id}")))
+    }
+}
+
+/// Starts a stopped/failed workload through to running.
+fn bring_up(supervisor: &mut WorkloadSupervisor, workload_id: &str) -> Result<(), DaemonError> {
+    match supervisor.state(workload_id) {
+        Some(WorkloadState::Running) => Ok(()),
+        Some(WorkloadState::Stopped) => {
+            supervisor.start(workload_id)?;
+            supervisor.mark_ready(workload_id)?;
+            supervisor.mark_running(workload_id)?;
+            Ok(())
+        }
+        Some(WorkloadState::Failed { .. }) => {
+            supervisor.reset(workload_id)?;
+            supervisor.start(workload_id)?;
+            supervisor.mark_ready(workload_id)?;
+            supervisor.mark_running(workload_id)?;
+            Ok(())
+        }
+        Some(_) => Err(DaemonError::Supervisor(String::from(
+            "workload is mid-transition; cannot start",
+        ))),
+        None => Err(DaemonError::Operation(format!(
+            "unknown workload {workload_id}"
+        ))),
+    }
+}
+
+/// Drains or resets a workload down to stopped.
+fn bring_down(
+    supervisor: &mut WorkloadSupervisor,
+    workload_id: &str,
+    now_ms: u64,
+) -> Result<(), DaemonError> {
+    match supervisor.state(workload_id) {
+        Some(WorkloadState::Stopped) => Ok(()),
+        Some(WorkloadState::Failed { .. }) => {
+            supervisor.reset(workload_id)?;
+            Ok(())
+        }
+        Some(WorkloadState::Running) => {
+            supervisor.begin_drain(workload_id, now_ms.saturating_add(1_000), 0)?;
+            supervisor.finish_drain(workload_id)?;
+            Ok(())
+        }
+        Some(_) => Err(DaemonError::Supervisor(String::from(
+            "workload is not running or stopped",
+        ))),
+        None => Err(DaemonError::Operation(format!(
+            "unknown workload {workload_id}"
+        ))),
+    }
+}
+
+impl ApiStateSource for DaemonState {
+    fn node_status(&self) -> Result<NodeStatus, ApiError> {
+        let inner = self.lock().map_err(ApiError::from)?;
+        let envelope =
+            if inner.profile.e0_only || inner.config.node.preset == net_config::PresetName::Field {
+                String::from("e0")
+            } else {
+                String::from("e2")
+            };
+        let suite_id = u32::from(inner.config.crypto.suite_floor);
+        Ok(NodeStatus {
+            role: inner.role.key().to_string(),
+            envelope,
+            preset: inner.config.node.preset.key().to_string(),
+            generation: inner.generation,
+            active_peers: 0,
+            queue_depth: 0,
+            airtime_utilization_permille: 0,
+            duty_cycle_compliant: true,
+            suite_id,
+            suite_state: String::from("active"),
+            contact_window_active: inner.config.resilience.contact_plan_id.is_some(),
+            policy_provenance: inner.policy_provenance.clone(),
+        })
+    }
+
+    fn subscribe(&self, after_sequence: u64) -> Result<EventStream, ApiError> {
+        let inner = self.lock().map_err(ApiError::from)?;
+        let items: Vec<Result<ApiEvent, tonic::Status>> = inner
+            .events
+            .iter()
+            .filter(|event| event.sequence > after_sequence)
+            .cloned()
+            .map(Ok)
+            .collect();
+        Ok(EventStream::new(tokio_stream::iter(items)))
+    }
+
+    fn plan_config(
+        &self,
+        expected_generation: u64,
+        desired_toml: &str,
+    ) -> Result<ConfigPlanResponse, ApiError> {
+        let mut inner = self.lock().map_err(ApiError::from)?;
+        let prepared = Self::evaluate_locked(&inner, expected_generation, desired_toml)
+            .map_err(ApiError::from)?;
+        let message = format!(
+            "config plan expected_generation={} next_generation={} changes={}",
+            prepared.response.expected_generation,
+            prepared.response.next_generation,
+            prepared.response.changes.len()
+        );
+        push_log(&mut inner, "info", &message);
+        Ok(prepared.response)
+    }
+
+    fn apply_config(
+        &self,
+        expected_generation: u64,
+        desired_toml: &str,
+    ) -> Result<ApplyConfigResponse, ApiError> {
+        let mut inner = self.lock().map_err(ApiError::from)?;
+        let prepared = Self::evaluate_locked(&inner, expected_generation, desired_toml)
+            .map_err(ApiError::from)?;
+        let applied =
+            ConfigPlanner::apply(&prepared.plan, inner.generation).map_err(DaemonError::from)?;
+        let journal_entry = JournaledNetworkState {
+            generation: applied.generation,
+            intent: prepared.intent.clone(),
+        };
+        inner
+            .journal
+            .write(&journal_entry)
+            .map_err(ApiError::from)?;
+        inner
+            .host
+            .apply_network_state(&prepared.intent)
+            .map_err(ApiError::from)?;
+        inner.config = prepared.document;
+        inner.generation = applied.generation;
+        inner.policy_provenance = prepared.policy.provenance;
+        inner.next_operation = inner.next_operation.saturating_add(1);
+        let operation_id = format!("apply-{}", inner.next_operation);
+        let operation = OperationHandle {
+            operation_id: operation_id.clone(),
+            kind: String::from("apply_config"),
+            state: String::from("completed"),
+            progress_permille: 1_000,
+            terminal_cause: String::new(),
+        };
+        let _previous = inner.operations.insert(operation_id, operation.clone());
+        let message = format!(
+            "config applied generation={} changed_keys={}",
+            applied.generation,
+            applied.changed_keys.len()
+        );
+        push_log(&mut inner, "info", &message);
+        push_event(&mut inner, EventClass::PolicyProvenance, |event| {
+            event.policy = Some(PolicyProvenanceEvent {
+                key: String::from("config.generation"),
+                value: applied.generation.to_string(),
+                layers: vec![String::from("daemon")],
+            });
+        });
+        notify(
+            &mut inner,
+            &ObservabilityEvent::ConfigApplied {
+                generation: applied.generation,
+                changed_keys: applied.changed_keys.len(),
+            },
+        );
+        Ok(ApplyConfigResponse {
+            operation: Some(operation),
+            generation: applied.generation,
+            changed_keys: applied.changed_keys,
+        })
+    }
+
+    fn list_workloads(&self) -> Result<ListWorkloadsResponse, ApiError> {
+        let inner = self.lock().map_err(ApiError::from)?;
+        let workloads = inner
+            .supervisor
+            .workloads()
+            .into_iter()
+            .map(|workload| WorkloadStatus {
+                id: workload.id,
+                kind: workload.kind.name().to_string(),
+                state: workload.state.name().to_string(),
+                cause: workload.last_cause.unwrap_or_default(),
+                restart_count: workload.restart_count,
+            })
+            .collect();
+        Ok(ListWorkloadsResponse { workloads })
+    }
+
+    fn workload_action(
+        &self,
+        workload_id: &str,
+        action: &str,
+    ) -> Result<OperationHandle, ApiError> {
+        let mut inner = self.lock().map_err(ApiError::from)?;
+        let now_ms = inner.virtual_ms;
+        let state = Self::apply_workload_action(&mut inner.supervisor, workload_id, action, now_ms)
+            .map_err(ApiError::from)?;
+        inner.next_operation = inner.next_operation.saturating_add(1);
+        let operation_id = format!("workload-{}", inner.next_operation);
+        let operation = OperationHandle {
+            operation_id: operation_id.clone(),
+            kind: format!("{action}:{workload_id}"),
+            state: String::from("completed"),
+            progress_permille: 1_000,
+            terminal_cause: String::new(),
+        };
+        let _previous = inner.operations.insert(operation_id, operation.clone());
+        let message = format!(
+            "workload action id={workload_id} action={action} state={}",
+            state.name()
+        );
+        push_log(&mut inner, "info", &message);
+        let state_name = state.name().to_string();
+        push_event(&mut inner, EventClass::WorkloadTransition, |event| {
+            event.workload = Some(WorkloadTransitionEvent {
+                workload_id: workload_id.to_string(),
+                kind: String::from("workload"),
+                from_state: String::new(),
+                to_state: state_name.clone(),
+                cause: String::new(),
+            });
+        });
+        notify(
+            &mut inner,
+            &ObservabilityEvent::WorkloadAction {
+                workload_id: workload_id.to_string(),
+                action: action.to_string(),
+                state: state.name().to_string(),
+            },
+        );
+        Ok(operation)
+    }
+
+    fn get_operation(&self, operation_id: &str) -> Result<Option<OperationHandle>, ApiError> {
+        let inner = self.lock().map_err(ApiError::from)?;
+        Ok(inner.operations.get(operation_id).cloned())
+    }
+
+    fn emergency_stop(&self, reason: &str) -> Result<EmergencyStopResponse, ApiError> {
+        let mut guard = self.lock().map_err(ApiError::from)?;
+        let inner = &mut *guard;
+        let DaemonInner {
+            supervisor,
+            host,
+            events,
+            next_event_sequence,
+            virtual_ms,
+            logs,
+            next_log_sequence,
+            operations,
+            next_operation,
+            observability,
+            ..
+        } = inner;
+        let mut hooks = HostEmergencyHooks {
+            host: host.as_mut(),
+        };
+        let report = supervisor.emergency_stop(&mut hooks);
+        let steps: Vec<String> = report.step_names().into_iter().map(String::from).collect();
+        let response = EmergencyStopResponse {
+            completed: report.all_ok(),
+            steps: steps.clone(),
+            identity_preserved: report.identity_preserved,
+            ledger_preserved: report.ledger_preserved,
+        };
+        *next_event_sequence = next_event_sequence.saturating_add(1);
+        events.push(ApiEvent {
+            sequence: *next_event_sequence,
+            timestamp_ms: *virtual_ms,
+            class: EventClass::EmergencyStop.code(),
+            emergency_stop: Some(EmergencyStopEvent {
+                reason: reason.to_string(),
+                completed: response.completed,
+                steps,
+            }),
+            ..ApiEvent::default()
+        });
+        *next_log_sequence = next_log_sequence.saturating_add(1);
+        logs.push(LogLine {
+            sequence: *next_log_sequence,
+            timestamp_ms: *virtual_ms,
+            level: String::from("warn"),
+            message: format!(
+                "emergency stop reason={reason} completed={}",
+                response.completed
+            ),
+        });
+        logs.truncate(MAX_RETAINED_LOG_LINES);
+        observability.on_event(&ObservabilityEvent::EmergencyStop {
+            reason: reason.to_string(),
+            all_ok: response.completed,
+        });
+        *next_operation = next_operation.saturating_add(1);
+        let operation_id = format!("emergency-{}", *next_operation);
+        let _previous = operations.insert(
+            operation_id.clone(),
+            OperationHandle {
+                operation_id,
+                kind: String::from("emergency_stop"),
+                state: String::from("completed"),
+                progress_permille: 1_000,
+                terminal_cause: String::new(),
+            },
+        );
+        Ok(response)
+    }
+
+    fn log_tail(&self, max_lines: u32) -> Result<LogTailResponse, ApiError> {
+        let inner = self.lock().map_err(ApiError::from)?;
+        let max = usize::try_from(max_lines).unwrap_or(usize::MAX);
+        let total = inner.logs.len();
+        let start = total.saturating_sub(max);
+        let lines: Vec<LogLine> = inner.logs.iter().skip(start).cloned().collect();
+        let dropped = total.saturating_sub(lines.len());
+        Ok(LogTailResponse {
+            lines,
+            dropped_lines: u32::try_from(dropped).unwrap_or(u32::MAX),
+        })
+    }
+}
+
+/// Hooks delegating emergency stop steps to the host network interface.
+struct HostEmergencyHooks<'a> {
+    /// Host interface.
+    host: &'a mut dyn HostNetwork,
+}
+
+impl EmergencyStopHooks for HostEmergencyHooks<'_> {
+    fn abort_transfers(&mut self) -> Result<(), String> {
+        self.host.abort_transfers()
+    }
+
+    fn teardown_tunnels(&mut self) -> Result<(), String> {
+        self.host.teardown_tunnels()
+    }
+
+    fn unannounce(&mut self) -> Result<(), String> {
+        self.host.unannounce()
+    }
+
+    fn restore_host_routing(&mut self) -> Result<(), String> {
+        self.host.restore_host_routing()
+    }
+
+    fn restore_resolver(&mut self) -> Result<(), String> {
+        self.host.restore_resolver()
+    }
+
+    fn restore_firewall(&mut self) -> Result<(), String> {
+        self.host.restore_firewall()
+    }
+
+    fn clear_transmit_queue(&mut self) -> Result<(), String> {
+        self.host.clear_transmit_queue()
+    }
+}
+
+/// Pushes a bounded log line into daemon state.
+fn push_log(inner: &mut DaemonInner, level: &str, message: &str) {
+    inner.next_log_sequence = inner.next_log_sequence.saturating_add(1);
+    inner.logs.push(LogLine {
+        sequence: inner.next_log_sequence,
+        timestamp_ms: inner.virtual_ms,
+        level: level.to_string(),
+        message: message.to_string(),
+    });
+    if inner.logs.len() > MAX_RETAINED_LOG_LINES {
+        let excess = inner.logs.len().saturating_sub(MAX_RETAINED_LOG_LINES);
+        inner.logs.drain(..excess);
+    }
+    inner.virtual_ms = inner.virtual_ms.saturating_add(1);
+}
+
+/// Notifies the observability hook.
+fn notify(inner: &mut DaemonInner, event: &ObservabilityEvent) {
+    inner.observability.on_event(event);
+}
+
+/// Pushes one API push event.
+fn push_event(inner: &mut DaemonInner, class: EventClass, populate: impl FnOnce(&mut ApiEvent)) {
+    inner.next_event_sequence = inner.next_event_sequence.saturating_add(1);
+    let mut event = ApiEvent {
+        sequence: inner.next_event_sequence,
+        timestamp_ms: inner.virtual_ms,
+        class: class.code(),
+        ..ApiEvent::default()
+    };
+    populate(&mut event);
+    inner.events.push(event);
+}
+
+/// Maps a native config plan to the proto API response.
+fn plan_response(plan: &ConfigPlan) -> ConfigPlanResponse {
+    ConfigPlanResponse {
+        expected_generation: plan.expected_generation,
+        next_generation: plan.next_generation,
+        changes: plan.changes.iter().map(api_change).collect(),
+        torn_down_sessions: plan.torn_down_sessions.clone(),
+        torn_down_tunnels: plan.torn_down_tunnels.clone(),
+        predicted_airtime_ms_per_day: plan.predicted_airtime_cost.extra_airtime_ms_per_day,
+        envelopes_affected: plan.envelopes_affected.clone(),
+        suite_policy_implications: plan.suite_policy_implications.clone(),
+        contact_plan_implications: plan.contact_plan_implications.clone(),
+    }
+}
+
+/// Maps one native config diff change to the proto API type.
+fn api_change(change: &ConfigDiffChange) -> ConfigChange {
+    ConfigChange {
+        key: change.key.clone(),
+        class: change_class_name(change.class).to_string(),
+        kind: change_kind_name(change.kind).to_string(),
+        old_value: change.old_value.clone().unwrap_or_default(),
+        new_value: change.new_value.clone().unwrap_or_default(),
+    }
+}
+
+/// Returns the stable change class name.
+const fn change_class_name(class: ChangeClass) -> &'static str {
+    match class {
+        ChangeClass::General => "general",
+        ChangeClass::Network => "network",
+        ChangeClass::Crypto => "crypto",
+        ChangeClass::Routing => "routing",
+        ChangeClass::Vpn => "vpn",
+        ChangeClass::Media => "media",
+        ChangeClass::Plugins => "plugins",
+        ChangeClass::Resilience => "resilience",
+        ChangeClass::Secrets => "secrets",
+        _ => "other",
+    }
+}
+
+/// Returns the stable change kind name.
+const fn change_kind_name(kind: ChangeKind) -> &'static str {
+    match kind {
+        ChangeKind::Added => "added",
+        ChangeKind::Removed => "removed",
+        ChangeKind::Changed => "changed",
+        _ => "other",
+    }
+}

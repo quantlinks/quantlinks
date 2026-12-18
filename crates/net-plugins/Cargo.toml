@@ -25,8 +25,8 @@ tokio-stream = "0.1.18"
 tonic = { version = "=0.14.11", default-features = false, features = ["channel", "codegen", "router", "server", "transport"] }
 tonic-prost = "=0.14.11"
 tower-service = "0.3.3"
-wasmtime = { version = "=51.0.1", default-features = false, features = ["async", "component-model", "component-model-async", "cranelift", "runtime", "std", "wat"] }
-wasmtime-wasi = { version = "=51.0.1", default-features = false, features = ["p3"] }
+wasmtime = { version = "=51.0.2", default-features = false, features = ["async", "component-model", "component-model-async", "cranelift", "runtime", "std", "wat"] }
+wasmtime-wasi = { version = "=51.0.2", default-features = false, features = ["p3"] }
 
 [lints]
 workspace = true
