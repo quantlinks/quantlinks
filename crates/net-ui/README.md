@@ -1,0 +1,84 @@
+# net-ui
+
+Shared, unprivileged control-plane frontend for quantlinks. The same compiled
+bundle is embedded in the Tauri v2 desktop shell and served by `netd --web` on
+loopback for relay appliances and remote administration.
+
+## Trust boundary
+
+- The renderer holds no identity keys, bearer token, or session chain.
+- In the desktop shell, `net_api_call` is the only renderer data IPC command; it
+  delegates to the thin `netctl` local client over the user-scoped socket or
+  Named Pipe and resolves the user-only session file in the shell.
+- In web mode, `netd --web` serves static assets with strict CSP and requires the
+  per-launch bearer token, matching `Host` and `Origin`, and no cookies on every
+  `/api/*` call. The token is consumed from the URL fragment into memory and is
+  never displayed or persisted.
+- System webviews (WebView2/Blink, WKWebView, WebKitGTK) differ in rendering and
+  accessibility and are not treated as a memory-safety boundary.
+- The renderer network surface is limited to same-origin bundled assets and the
+  local `/api/*` bridge. The CSP forbids remote code, inline script/style, and
+  external connections.
+
+## Surfaces
+
+Overview, Connect, Peers & Requests (capability delegation inbox), Transfers,
+Sites, Media, Plugins, Network (routes/resolver/kill switch/plan-apply diff),
+Policy, Resilience, Diagnostics (qlog, link budget, leak test, redacted support
+bundle, doctor), Settings (schema-driven forms with provenance), and Docs
+(versioned markdown pinned to build anchors with contextual help deep links).
+
+Delegations are shown as effect previews, provenance chains, and scoped
+one-click revocations; raw tokens are never rendered. Encodings, CIDs, and byte
+ranges live behind a developer disclosure.
+
+## Localization and accessibility
+
+Launch locales are English, French, Simplified Chinese, Arabic, Spanish, and a
+pseudo-locale. Catalogues are Fluent messages with named placeholders, CLDR
+plural selectors, and gender selectors. `ar` switches to RTL with bidi isolation,
+`zh-CN` uses strict CJK line breaking, and bundled Noto variable fonts ship in
+`web/dist/fonts`. Dates, numbers, bytes, RTT, and throughput use `Intl`
+formatters. Canonical NFC normalization and locale-aware collation use ICU4X in
+the Rust crate. Non-English catalogs are marked as machine-generated pending
+human review.
+
+`build.rs` fails the build if a launch-locale message is missing, placeholder
+sets differ, the machine-translation marker is absent, the pinned documentation
+anchors are incomplete, or the compiled frontend bundle is missing.
+
+## Build, test, and desktop shell
+
+```sh
+cd crates/net-ui/web
+npm ci
+npm run build        # writes web/dist embedded by build.rs
+npm run typecheck
+npx playwright install chromium webkit
+npm test             # surfaces, axe accessibility, CSP/security, screenshots
+```
+
+Playwright runs every surface on Chromium (WebView2/Blink class) and WebKit
+(WKWebView/WebKitGTK class), performs axe WCAG 2 A/AA audits, checks keyboard
+reachability and accessible names, verifies same-origin request and CSP rules,
+and captures pseudo-locale, RTL, and CJK baseline screenshots in
+`web/tests/screenshots/`. Inputs use native text controls without custom key
+interception so IME composition and bidi editing remain platform-native; every
+interactive control also carries a contextual help link to its documentation
+anchor.
+
+The Tauri v2 shell lives in `src-tauri/` and is excluded from the Rust workspace
+so Linux CI does not require WebKitGTK development packages. Build it on a
+desktop with Tauri prerequisites:
+
+```sh
+cargo build --manifest-path crates/net-ui/src-tauri/Cargo.toml
+```
+
+Its configuration pins a strict CSP (IPC only to the local net-api bridge),
+registers `p2p://` deep links, wires a connection-state tray/menu-bar icon and
+system notifications, and strictly narrows the capability set.
+
+`netd --web` serves the same embedded bundle on `127.0.0.1:<port>` and exposes
+the authenticated JSON bridge described above. The web server is disabled by
+default.

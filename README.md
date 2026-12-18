@@ -86,6 +86,7 @@ Typst source under `docs/whitepaper/`.
 - [docs/decisions/](docs/decisions/) — architecture decision records
 - [docs/roles.md](docs/roles.md) — node roles and self-hostable network roles
 - [docs/api-reference.md](docs/api-reference.md) — generated proto3 management API reference
+- [crates/net-ui/README.md](crates/net-ui/README.md) — shared control-plane frontend, web bridge, and Tauri v2 shell
 - [packaging/](packaging/) — OS service-manager assets for `netd` (systemd, launchd/SMAppService, Windows SCM)
 - [docs/update-signing.md](docs/update-signing.md) — offline/HSM release signing and monotonic update policy
 - [GOVERNANCE.md](GOVERNANCE.md) — project governance and commons invariants
@@ -116,6 +117,8 @@ All lint and security gates run locally through one script:
 ./scripts/lint.sh typos    # spell-check
 ./scripts/lint.sh secrets  # gitleaks
 ./scripts/lint.sh whitepaper # rebuild PDF and verify it matches source
+./scripts/lint.sh assets   # service-manager assets
+./scripts/lint.sh ui       # frontend build, typecheck, Playwright/axe/CSP suites
 ./scripts/lint.sh shell    # shellcheck
 ```
 

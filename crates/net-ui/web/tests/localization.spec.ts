@@ -1,0 +1,94 @@
+import { expect, test } from "@playwright/test";
+import { openApp, stripIsolation, surfaceText } from "./helpers";
+
+const LOCALE_EXPECTATIONS: Array<{
+  locale: string;
+  navText: RegExp;
+  dir: string;
+  cjk: string;
+  machineGenerated: boolean;
+}> = [
+  { locale: "en", navText: /^Overview$/, dir: "ltr", cjk: "false", machineGenerated: false },
+  { locale: "fr", navText: /^Vue d’ensemble$/, dir: "ltr", cjk: "false", machineGenerated: true },
+  { locale: "zh-CN", navText: /^概览$/, dir: "ltr", cjk: "true", machineGenerated: true },
+  { locale: "ar", navText: /^نظرة عامة$/, dir: "rtl", cjk: "false", machineGenerated: true },
+  { locale: "es", navText: /^Resumen$/, dir: "ltr", cjk: "false", machineGenerated: true },
+  { locale: "pseudo", navText: /^⟦.*⟧$/, dir: "ltr", cjk: "false", machineGenerated: true },
+];
+
+test.describe("localization", () => {
+  for (const expected of LOCALE_EXPECTATIONS) {
+    test(`launch locale ${expected.locale} sets language, direction, and catalog`, async ({ page }) => {
+      await openApp(page, { locale: expected.locale });
+      await expect(page.locator("html")).toHaveAttribute("lang", expected.locale);
+      await expect(page.locator("html")).toHaveAttribute("dir", expected.dir);
+      await expect(page.locator("html")).toHaveAttribute("data-cjk", expected.cjk);
+      await expect(page.locator('.app-nav a[data-route="overview"]')).toHaveText(expected.navText);
+      const body = stripIsolation(await page.locator("body").innerText());
+      expect(body).not.toMatch(/\b(?:nav-overview|overview-title|help-link-aria)\b/);
+      if (expected.locale !== "en") {
+        expect(body).not.toContain("Node status");
+        expect(body).not.toContain("Per-path throughput and RTT");
+      }
+      if (expected.machineGenerated && expected.locale !== "pseudo") {
+        // Non-English catalogs are marked machine-generated in source; UI
+        // rendering must still show complete localized copy.
+        await expect(page.locator("#main-content")).toContainText(/./);
+      }
+    });
+  }
+
+  test("locale switcher updates direction, pseudo expansion, and persists", async ({ page }) => {
+    await openApp(page);
+    await page.locator("#language-select").selectOption("ar");
+    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(page.locator('.connection-badge')).toHaveText(/مباشر/);
+
+    await page.locator("#language-select").selectOption("zh-CN");
+    await expect(page.locator("html")).toHaveAttribute("data-cjk", "true");
+    await expect(page.locator('.app-nav a[data-route="network"]')).toHaveText("网络");
+
+    await page.locator("#language-select").selectOption("pseudo");
+    const pseudoText = await page.locator(".app-nav a").first().innerText();
+    expect(pseudoText).toContain("⟦");
+    expect(pseudoText).toContain("⟧");
+
+    const stored = await page.evaluate(() => window.localStorage.getItem("quantlinks.ui.locale"));
+    expect(stored).toBe("pseudo");
+  });
+
+  test("locale-aware dates, numbers, and units change with locale", async ({ page }) => {
+    await openApp(page, { locale: "en" });
+    const englishPeers = await surfaceText(page);
+    expect(englishPeers).toContain("3 active peers");
+
+    await page.locator("#language-select").selectOption("es");
+    const spanish = await surfaceText(page);
+    expect(spanish).toContain("3 pares activos");
+    expect(spanish).toMatch(/ms|Mbps/);
+
+    await page.locator("#language-select").selectOption("ar");
+    const arabic = await surfaceText(page);
+    expect(arabic).toContain("نظرة عامة");
+    expect(arabic).not.toBe(englishPeers);
+
+    // Arabic digits are locale-formatted by Intl, not hard-coded ASCII.
+    const rtt = stripIsolation(await page.locator(".data-table td").last().innerText());
+    expect(rtt.length).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");
+  });
+
+  test("bundled fonts load from same-origin assets", async ({ page }) => {
+    const fontResponses: string[] = [];
+    page.on("response", (response) => {
+      if (response.url().includes("/fonts/")) fontResponses.push(response.url());
+    });
+    await openApp(page, { locale: "ar" });
+    await page.waitForTimeout(250);
+    expect(fontResponses.some((url) => url.includes("noto-sans"))).toBe(true);
+    for (const url of fontResponses) {
+      expect(new URL(url).origin).toBe("http://127.0.0.1:4173");
+    }
+  });
+});

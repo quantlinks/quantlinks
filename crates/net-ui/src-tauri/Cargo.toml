@@ -1,0 +1,27 @@
+[package]
+name = "quantlinks-desktop"
+version = "0.1.0"
+description = "Tauri v2 desktop shell for the quantlinks unprivileged control-plane frontend"
+edition = "2024"
+rust-version = "1.90"
+license = "AGPL-3.0-only"
+repository = "https://github.com/quantlinks/quantlinks"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "=2.5.3", features = [] }
+
+[dependencies]
+net-api = { path = "../../net-api" }
+net-local-ipc = { path = "../../net-local-ipc" }
+net-ui = { path = ".." }
+netctl = { path = "../../netctl" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tauri = { version = "=2.9.5", features = ["tray-icon", "image-png"] }
+tauri-plugin-deep-link = "=2.6.3"
+tauri-plugin-notification = "=2.8.1"
+tauri-plugin-single-instance = { version = "=2.5.5", features = ["deep-link"] }
+
+[workspace]
+resolver = "3"

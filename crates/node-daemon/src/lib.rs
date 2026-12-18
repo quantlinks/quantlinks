@@ -56,4 +56,4 @@ pub use time_source::{
     BASE_UNCERTAINTY_MS, MAX_PEER_MEDIAN_DISAGREEMENT_MS, TimeConfidenceEstimator, TimeConfig,
     TimeSample, TimeSourceKind,
 };
-pub use web::{WebPolicy, WebRequest};
+pub use web::{NodeWebAuthorizer, NodeWebBackend, WebPolicy, WebRequest, WebServer};

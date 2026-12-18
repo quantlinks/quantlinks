@@ -1,12 +1,27 @@
 //! Loopback web-mode hardening: disabled by default, per-launch bearer token,
 //! strict Host/Origin checks, DNS-rebinding protection, and no cookie sessions.
 
+use alloc::format;
 use alloc::string::String;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::fmt;
 use core::net::Ipv4Addr;
+use core::net::SocketAddr;
+use core::time::Duration;
+use std::net::TcpListener;
+
+use net_api::{
+    ApplyConfigRequest, DoctorRequest, EmergencyStopRequest, ExplainConfigRequest,
+    GetNodeStatusRequest, GetOperationRequest, ListWorkloadsRequest, LogTailRequest, NodeApi,
+    PlanConfigRequest, SubscribeRequest, WorkloadActionRequest,
+};
+use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
 use crate::error::DaemonError;
+use crate::local::collect_events;
 use crate::local_auth::SessionToken;
+use crate::service::DaemonState;
 
 /// Web request metadata checked before dispatch.
 #[non_exhaustive]
@@ -45,6 +60,7 @@ impl WebRequest {
 }
 
 /// Loopback web administration policy.
+#[derive(Clone)]
 pub struct WebPolicy {
     /// Whether `netd --web` was explicitly enabled.
     enabled: bool,
@@ -154,17 +170,38 @@ impl WebPolicy {
         alloc::format!("http://{}:{}", self.bind, self.port)
     }
 
-    /// Authorizes a loopback web request.
+    /// Authorizes a static frontend asset request (GET/HEAD only, Host/Origin
+    /// checks, no cookie, no bearer token required because the bundle contains
+    /// no secrets and API calls remain token-protected).
     ///
     /// # Errors
     ///
-    /// Returns [`DaemonError::WebDisabled`] when web mode is off, or
-    /// [`DaemonError::WebHardening`] for Host, Origin, cookie, or token
-    /// violations.
-    pub fn authorize(&self, request: &WebRequest) -> Result<(), DaemonError> {
+    /// Returns [`DaemonError::WebDisabled`] or [`DaemonError::WebHardening`].
+    pub fn authorize_static(&self, request: &WebRequest) -> Result<(), DaemonError> {
         if !self.enabled {
             return Err(DaemonError::WebDisabled);
         }
+        self.check_cookie_and_host(request)?;
+        let safe_method = request.method.eq_ignore_ascii_case("GET")
+            || request.method.eq_ignore_ascii_case("HEAD");
+        if !safe_method {
+            return Err(DaemonError::WebHardening(String::from(
+                "static assets only support GET and HEAD",
+            )));
+        }
+        let expected_origin = self.expected_origin();
+        if let Some(origin) = request.origin.as_deref()
+            && origin != expected_origin
+        {
+            return Err(DaemonError::WebHardening(String::from(
+                "Origin header does not match the loopback origin (CSRF blocked)",
+            )));
+        }
+        Ok(())
+    }
+
+    /// Checks the cookie prohibition and Host/DNS-rebinding binding.
+    fn check_cookie_and_host(&self, request: &WebRequest) -> Result<(), DaemonError> {
         if request.cookie.is_some() {
             return Err(DaemonError::WebHardening(String::from(
                 "cookie-based sessions are not accepted",
@@ -180,6 +217,21 @@ impl WebPolicy {
                 "Host header must match the loopback authority (DNS rebinding blocked)",
             )));
         }
+        Ok(())
+    }
+
+    /// Authorizes a loopback web request.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DaemonError::WebDisabled`] when web mode is off, or
+    /// [`DaemonError::WebHardening`] for Host, Origin, cookie, or token
+    /// violations.
+    pub fn authorize(&self, request: &WebRequest) -> Result<(), DaemonError> {
+        if !self.enabled {
+            return Err(DaemonError::WebDisabled);
+        }
+        self.check_cookie_and_host(request)?;
         let expected_origin = self.expected_origin();
         match request.origin.as_deref() {
             Some(origin) if origin == expected_origin => {}
@@ -211,5 +263,316 @@ impl WebPolicy {
         self.token.validate(token).map_err(|_error| {
             DaemonError::WebHardening(String::from("invalid launch bearer token"))
         })
+    }
+}
+
+/// Adapts [`WebPolicy`] to the shared UI web bridge authorizer.
+pub struct NodeWebAuthorizer {
+    /// Underlying loopback web hardening policy.
+    policy: WebPolicy,
+}
+
+impl fmt::Debug for NodeWebAuthorizer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NodeWebAuthorizer")
+            .field("policy", &self.policy)
+            .finish()
+    }
+}
+
+impl NodeWebAuthorizer {
+    /// Wraps a loopback web policy.
+    #[must_use]
+    pub const fn new(policy: WebPolicy) -> Self {
+        Self { policy }
+    }
+}
+
+/// Converts shared request metadata into a daemon web-policy request.
+fn policy_meta(meta: &WebRequestMeta) -> WebRequest {
+    WebRequest::new(
+        &meta.method,
+        meta.host.as_deref(),
+        meta.origin.as_deref(),
+        meta.cookie.as_deref(),
+        meta.authorization.as_deref(),
+    )
+}
+
+impl WebAuthorizer for NodeWebAuthorizer {
+    /// Authorizes static bundle requests through the loopback policy.
+    fn authorize_static(&self, meta: &WebRequestMeta) -> Result<(), String> {
+        let request = policy_meta(meta);
+        self.policy
+            .authorize_static(&request)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Authorizes authenticated API requests through the loopback policy.
+    fn authorize_api(&self, meta: &WebRequestMeta) -> Result<(), String> {
+        let request = policy_meta(meta);
+        self.policy
+            .authorize(&request)
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// Daemon-backed management API bridge for `netd --web` and Tauri IPC.
+pub struct NodeWebBackend {
+    /// Shared management API service.
+    api: Arc<NodeApi<DaemonState>>,
+    /// Attenuated read-only session chain held server-side.
+    read_only_chain: Vec<u8>,
+    /// Admin session chain for mutations held server-side.
+    admin_chain: Vec<u8>,
+}
+
+impl fmt::Debug for NodeWebBackend {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NodeWebBackend")
+            .field("read_only_chain_len", &self.read_only_chain.len())
+            .field("admin_chain_len", &self.admin_chain.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl NodeWebBackend {
+    /// Builds a bridge over the live daemon API and server-held chains.
+    #[must_use]
+    pub const fn new(
+        api: Arc<NodeApi<DaemonState>>,
+        read_only_chain: Vec<u8>,
+        admin_chain: Vec<u8>,
+    ) -> Self {
+        Self {
+            api,
+            read_only_chain,
+            admin_chain,
+        }
+    }
+
+    /// Clones the attenuated read-only chain for a read call.
+    fn read_chain(&self) -> Vec<u8> {
+        self.read_only_chain.clone()
+    }
+
+    /// Clones the admin chain for a mutating call.
+    fn admin_chain(&self) -> Vec<u8> {
+        self.admin_chain.clone()
+    }
+}
+
+impl WebApiBackend for NodeWebBackend {
+    fn get_node_status(&self) -> Result<net_api::NodeStatus, String> {
+        self.api
+            .get_node_status(GetNodeStatusRequest {
+                session_chain: self.read_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn explain_config(&self) -> Result<net_api::ExplainConfigResponse, String> {
+        self.api
+            .explain_config(ExplainConfigRequest {
+                session_chain: self.read_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn plan_config(
+        &self,
+        expected_generation: u64,
+        desired_toml: &str,
+    ) -> Result<net_api::ConfigPlanResponse, String> {
+        self.api
+            .plan_config(PlanConfigRequest {
+                session_chain: self.admin_chain(),
+                expected_generation,
+                desired_toml: String::from(desired_toml),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn apply_config(
+        &self,
+        expected_generation: u64,
+        desired_toml: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::ApplyConfigResponse, String> {
+        self.api
+            .apply_config(ApplyConfigRequest {
+                session_chain: self.admin_chain(),
+                expected_generation,
+                desired_toml: String::from(desired_toml),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn list_workloads(&self) -> Result<net_api::ListWorkloadsResponse, String> {
+        self.api
+            .list_workloads(ListWorkloadsRequest {
+                session_chain: self.read_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn workload_action(
+        &self,
+        workload_id: &str,
+        action: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::OperationHandle, String> {
+        self.api
+            .workload_action(WorkloadActionRequest {
+                session_chain: self.admin_chain(),
+                workload_id: String::from(workload_id),
+                action: String::from(action),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn get_operation(&self, operation_id: &str) -> Result<net_api::OperationHandle, String> {
+        let response = self
+            .api
+            .get_operation(GetOperationRequest {
+                session_chain: self.read_chain(),
+                operation_id: String::from(operation_id),
+            })
+            .map_err(|error| error.to_string())?;
+        response
+            .operation
+            .ok_or_else(|| format!("operation not found: {operation_id}"))
+    }
+
+    fn emergency_stop(
+        &self,
+        reason: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::EmergencyStopResponse, String> {
+        self.api
+            .emergency_stop(EmergencyStopRequest {
+                session_chain: self.admin_chain(),
+                reason: String::from(reason),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn log_tail(&self, max_lines: u32) -> Result<net_api::LogTailResponse, String> {
+        self.api
+            .log_tail(LogTailRequest {
+                session_chain: self.read_chain(),
+                max_lines,
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn subscribe(&self, after_sequence: u64) -> Result<Vec<net_api::ApiEvent>, String> {
+        let stream = self
+            .api
+            .subscribe(SubscribeRequest {
+                session_chain: self.read_chain(),
+                after_sequence,
+            })
+            .map_err(|error| error.to_string())?;
+        collect_events(stream)
+    }
+
+    fn doctor(&self, repair: bool) -> Result<net_api::DoctorResponse, String> {
+        let chain = if repair {
+            self.admin_chain()
+        } else {
+            self.read_chain()
+        };
+        self.api
+            .doctor(DoctorRequest {
+                session_chain: chain,
+                repair,
+            })
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// Loopback HTTP server serving the shared UI bundle and authenticated local
+/// API bridge for `netd --web`.
+pub struct WebServer {
+    /// Bound loopback TCP listener.
+    listener: TcpListener,
+    /// Shared HTTP handler.
+    handler: Arc<WebHandler<NodeWebAuthorizer, NodeWebBackend>>,
+}
+
+impl fmt::Debug for WebServer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WebServer")
+            .field("listener", &self.listener)
+            .finish_non_exhaustive()
+    }
+}
+
+impl WebServer {
+    /// Binds the loopback web server for an enabled [`WebPolicy`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DaemonError::WebDisabled`] when web mode is off, or
+    /// [`DaemonError::Io`] when the loopback port cannot be bound.
+    pub fn bind(
+        policy: WebPolicy,
+        api: Arc<NodeApi<DaemonState>>,
+        read_only_chain: Vec<u8>,
+        admin_chain: Vec<u8>,
+    ) -> Result<Self, DaemonError> {
+        if !policy.is_enabled() {
+            return Err(DaemonError::WebDisabled);
+        }
+        let addr = SocketAddr::from((policy.bind_addr(), policy.port()));
+        let listener = TcpListener::bind(addr)
+            .map_err(|error| DaemonError::Io(format!("web bind {addr} failed: {error}")))?;
+        let authorizer = NodeWebAuthorizer::new(policy);
+        let backend = Arc::new(NodeWebBackend::new(api, read_only_chain, admin_chain));
+        let handler = Arc::new(WebHandler::new(authorizer, backend));
+        Ok(Self { listener, handler })
+    }
+
+    /// Returns the bound socket address.
+    ///
+    /// # Errors
+    ///
+    /// Returns socket metadata I/O errors.
+    pub fn local_addr(&self) -> Result<SocketAddr, DaemonError> {
+        self.listener
+            .local_addr()
+            .map_err(|error| DaemonError::Io(error.to_string()))
+    }
+
+    /// Accepts and serves loopback HTTP connections until the listener fails.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DaemonError::Io`] on accept failures.
+    pub fn serve_forever(&self) -> Result<(), DaemonError> {
+        for incoming in self.listener.incoming() {
+            let stream = incoming.map_err(|error| DaemonError::Io(error.to_string()))?;
+            if stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .is_err()
+            {
+                continue;
+            }
+            if stream
+                .set_write_timeout(Some(Duration::from_secs(5)))
+                .is_err()
+            {
+                continue;
+            }
+            let handler = Arc::clone(&self.handler);
+            let _worker = std::thread::spawn(move || {
+                let _outcome = net_ui::serve_connection(&handler, stream);
+            });
+        }
+        Ok(())
     }
 }

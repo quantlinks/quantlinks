@@ -405,7 +405,7 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
 }
 
 /// Collects currently ready events from the push stream.
-fn collect_events(stream: EventStream) -> Result<Vec<ApiEvent>, String> {
+pub(crate) fn collect_events(stream: EventStream) -> Result<Vec<ApiEvent>, String> {
     let mut pinned = Box::pin(stream);
     let waker = core::task::Waker::noop();
     let mut context = Context::from_waker(waker);

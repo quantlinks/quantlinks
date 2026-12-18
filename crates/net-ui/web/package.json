@@ -1,0 +1,24 @@
+{
+  "name": "quantlinks-net-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared quantlinks control-plane frontend bundle for the Tauri shell and netd --web",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test",
+    "test:a11y": "playwright test tests/accessibility.spec.ts",
+    "screenshots": "playwright test tests/screenshots.spec.ts --update-snapshots"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@fluent/bundle": "0.19.1",
+    "@fontsource-variable/noto-sans": "5.3.1",
+    "@fontsource-variable/noto-sans-arabic": "5.3.1",
+    "@fontsource-variable/noto-sans-sc": "5.3.2",
+    "@playwright/test": "1.66.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}

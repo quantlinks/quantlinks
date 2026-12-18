@@ -1,0 +1,385 @@
+import { createServer } from "node:http";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { extname, join, normalize, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const E2E_TOKEN = process.env.E2E_TOKEN ?? "e2e-launch-token-7f3a9c2e5b1d";
+const PORT = Number(process.env.PORT ?? 4173);
+const HOST = "127.0.0.1";
+const DIST = resolve(fileURLToPath(new URL("../dist", import.meta.url)));
+const CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".txt": "text/plain; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+};
+
+const status = {
+  role: "headless-relay",
+  envelope: "E2",
+  preset: "fast-transfer",
+  generation: 7,
+  active_peers: 3,
+  queue_depth: 2,
+  airtime_utilization_permille: 184,
+  duty_cycle_compliant: true,
+  suite_id: 1,
+  suite_state: "active",
+  contact_window_active: true,
+  policy_provenance: [
+    {
+      key: "policy.bundle",
+      value: "org.quantlinks.baseline@2026-12",
+      layers: ["compiled defaults", "signed policy bundle", "user profile"],
+    },
+    {
+      key: "policy.suite_floor",
+      value: "ML-DSA-87 + ML-KEM-1024",
+      layers: ["signed policy bundle"],
+    },
+  ],
+};
+
+const explain = {
+  entries: [
+    {
+      key: "network.kill_switch",
+      value: "true",
+      layers: ["compiled defaults", "signed policy bundle", "user profile"],
+    },
+    {
+      key: "network.default_profile",
+      value: "fast-transfer",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "routing.default_profile",
+      value: "fast-transfer",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "routing.allow_direct",
+      value: "true",
+      layers: ["compiled defaults"],
+    },
+    {
+      key: "resolver.upstream",
+      value: "DoQ relay",
+      layers: ["compiled defaults", "signed policy bundle"],
+    },
+    {
+      key: "vpn.tunnel_mtu",
+      value: "1400",
+      layers: ["compiled defaults", "signed policy bundle"],
+    },
+    {
+      key: "resilience.mode",
+      value: "contact-window",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "resilience.contact_plan",
+      value: "lunar-ops",
+      layers: ["compiled defaults", "signed policy bundle", "user profile"],
+    },
+    {
+      key: "contact.window_utc",
+      value: "02:00-04:00",
+      layers: ["signed policy bundle"],
+    },
+    {
+      key: "sites.aliases",
+      value: "notes -> p2p://notes.local",
+      layers: ["user profile"],
+    },
+    {
+      key: "policy.bundle",
+      value: "org.quantlinks.baseline@2026-12",
+      layers: ["compiled defaults", "signed policy bundle"],
+    },
+    {
+      key: "policy.suite_floor",
+      value: "ML-DSA-87 + ML-KEM-1024",
+      layers: ["signed policy bundle"],
+    },
+    {
+      key: "crypto.suite",
+      value: "ML-DSA-87 + ML-KEM-1024",
+      layers: ["compiled defaults", "signed policy bundle"],
+    },
+    {
+      key: "plugins.notes.scope",
+      value: "blob/read",
+      layers: ["user profile"],
+    },
+  ],
+};
+
+const workloads = {
+  workloads: [
+    { id: "transfer-001", kind: "transfer", state: "running", cause: "", restart_count: 0 },
+    { id: "site-001", kind: "site", state: "running", cause: "", restart_count: 0 },
+    { id: "media-001", kind: "media", state: "running", cause: "", restart_count: 1 },
+    { id: "plugin-notes", kind: "plugin", state: "running", cause: "", restart_count: 0 },
+    { id: "request-001", kind: "request", state: "pending", cause: "", restart_count: 0 },
+  ],
+};
+
+const events = [
+  {
+    sequence: 1,
+    timestamp_ms: 1790000000000,
+    class: 1,
+    peer_path: { peer_id: "peer-north", path_id: "path-direct", kind: "direct", rtt_ms: 42 },
+  },
+  {
+    sequence: 2,
+    timestamp_ms: 1790000001000,
+    class: 1,
+    peer_path: { peer_id: "peer-south", path_id: "path-relay", kind: "relay", rtt_ms: 180 },
+  },
+  {
+    sequence: 3,
+    timestamp_ms: 1790000002000,
+    class: 3,
+    transfer: {
+      transfer_id: "transfer-001",
+      bytes_done: 4194304,
+      total_bytes: 16777216,
+      state: "active",
+      time_to_complete_ms: 45000,
+    },
+  },
+  {
+    sequence: 4,
+    timestamp_ms: 1790000003000,
+    class: 4,
+    media: { session_id: "media-001", kind: "async-voice", state: "active", bitrate_bps: 16000, fps: 0 },
+  },
+  {
+    sequence: 5,
+    timestamp_ms: 1790000004000,
+    class: 5,
+    plugin: {
+      plugin_id: "plugin-notes",
+      status: "running",
+      fuel_used: 1200,
+      memory_bytes: 8388608,
+      disk_bytes: 1048576,
+      cause: "",
+    },
+  },
+  {
+    sequence: 6,
+    timestamp_ms: 1790000005000,
+    class: 8,
+    duty_cycle: { interface: "lorawan", used_permille: 120, limit_permille: 1000, compliant: true },
+  },
+];
+
+const logs = {
+  lines: [
+    { sequence: 101, timestamp_ms: 1790000000000, level: "info", message: "daemon started" },
+    { sequence: 102, timestamp_ms: 1790000001000, level: "info", message: "peer path established: direct" },
+    { sequence: 103, timestamp_ms: 1790000002000, level: "warning", message: "queue depth reached 2" },
+  ],
+  dropped_lines: 0,
+};
+
+function jsonBody(response, statusCode, payload) {
+  const body = JSON.stringify(payload);
+  response.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(body),
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  response.end(body);
+}
+
+function authorized(req) {
+  const host = req.headers.host ?? "";
+  const origin = req.headers.origin;
+  if (host !== `${HOST}:${PORT}`) return "Host header must match the loopback authority";
+  if (req.headers.cookie) return "cookie-based sessions are not accepted";
+  if (origin !== `http://${HOST}:${PORT}`) return "Origin header does not match the loopback origin";
+  const auth = req.headers.authorization ?? "";
+  if (auth !== `Bearer ${E2E_TOKEN}`) return "invalid launch bearer token";
+  return null;
+}
+
+function handleApi(req, res) {
+  const rejection = authorized(req);
+  if (rejection) {
+    jsonBody(res, 403, { ok: false, error: rejection });
+    return;
+  }
+  const method = req.url.slice("/api/".length);
+  let raw = "";
+  req.on("data", (chunk) => {
+    raw += chunk;
+  });
+  req.on("end", () => {
+    let params = {};
+    try {
+      params = raw.length > 0 ? JSON.parse(raw) : {};
+    } catch {
+      jsonBody(res, 200, { ok: false, error: "invalid JSON body" });
+      return;
+    }
+    let result;
+    switch (method) {
+      case "status":
+        result = status;
+        break;
+      case "explain_config":
+        result = explain;
+        break;
+      case "list_workloads":
+        result = workloads;
+        break;
+      case "subscribe":
+        result = events;
+        break;
+      case "log_tail":
+        result = logs;
+        break;
+      case "doctor":
+        result = {
+          healthy: true,
+          restored_from_journal: Boolean(params.repair),
+          restored_generation: params.repair ? 7 : 0,
+          orphan_routes_removed: params.repair ? ["fd00::/8 via tun0"] : [],
+          resolver_repaired: Boolean(params.repair),
+          firewall_repaired: Boolean(params.repair),
+        };
+        break;
+      case "plan_config":
+        result = {
+          expected_generation: Number(params.expected_generation ?? 0),
+          next_generation: Number(params.expected_generation ?? 0) + 1,
+          changes: [
+            {
+              key: "routing.default_profile",
+              class: "routing",
+              kind: "replace",
+              old_value: "fast-transfer",
+              new_value: "private-browse",
+            },
+            {
+              key: "network.kill_switch",
+              class: "network",
+              kind: "replace",
+              old_value: "false",
+              new_value: "true",
+            },
+          ],
+          torn_down_sessions: ["session-relay-old"],
+          torn_down_tunnels: ["tun0"],
+          predicted_airtime_ms_per_day: 4200,
+          envelopes_affected: ["E2", "E0"],
+          suite_policy_implications: ["suite floor unchanged"],
+          contact_plan_implications: ["contact window 02:00-04:00"],
+        };
+        break;
+      case "apply_config":
+        result = {
+          operation: {
+            operation_id: "op-apply-1",
+            kind: "apply-config",
+            state: "completed",
+            progress_permille: 1000,
+            terminal_cause: "",
+          },
+          generation: Number(params.expected_generation ?? 0) + 1,
+          changed_keys: ["routing.default_profile", "network.kill_switch"],
+        };
+        break;
+      case "workload_action":
+        result = {
+          operation_id: "op-workload-1",
+          kind: String(params.action ?? "action"),
+          state: "running",
+          progress_permille: 500,
+          terminal_cause: "",
+        };
+        break;
+      case "get_operation":
+        result = {
+          operation_id: String(params.operation_id ?? "op-1"),
+          kind: "apply-config",
+          state: "completed",
+          progress_permille: 1000,
+          terminal_cause: "",
+        };
+        break;
+      case "emergency_stop":
+        result = {
+          completed: true,
+          steps: ["abort transfers", "tear down tunnels", "restore routes"],
+          identity_preserved: true,
+          ledger_preserved: true,
+        };
+        break;
+      default:
+        jsonBody(res, 200, { ok: false, error: `unknown local API method ${method}` });
+        return;
+    }
+    jsonBody(res, 200, { ok: true, result });
+  });
+}
+
+function serveStatic(req, res) {
+  if (req.headers.cookie) {
+    jsonBody(res, 403, { ok: false, error: "cookie-based sessions are not accepted" });
+    return;
+  }
+  if ((req.method ?? "GET") !== "GET" && req.method !== "HEAD") {
+    jsonBody(res, 405, { ok: false, error: "method not allowed" });
+    return;
+  }
+  const urlPath = (req.url ?? "/").split("?")[0];
+  const clean = normalize(urlPath === "/" ? "/index.html" : urlPath).replace(/^(\.\.[/\\])+/, "");
+  const filePath = join(DIST, clean);
+  if (!filePath.startsWith(DIST) || !existsSync(filePath) || !statSync(filePath).isFile()) {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Content-Security-Policy": CSP });
+    res.end("not found\n");
+    return;
+  }
+  const body = readFileSync(filePath);
+  const headers = {
+    "Content-Type": MIME[extname(filePath)] ?? "application/octet-stream",
+    "Content-Length": body.length,
+    "Content-Security-Policy": CSP,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Cache-Control": "no-store",
+  };
+  res.writeHead(200, headers);
+  res.end(req.method === "HEAD" ? undefined : body);
+}
+
+const server = createServer((req, res) => {
+  const urlPath = (req.url ?? "/").split("?")[0];
+  if (urlPath.startsWith("/api/")) {
+    if (req.method !== "POST") {
+      jsonBody(res, 405, { ok: false, error: "API calls require POST" });
+      return;
+    }
+    handleApi(req, res);
+    return;
+  }
+  serveStatic(req, res);
+});
+
+server.listen(PORT, HOST, () => {
+  process.stdout.write(`net-ui e2e server listening on http://${HOST}:${PORT}\n`);
+});

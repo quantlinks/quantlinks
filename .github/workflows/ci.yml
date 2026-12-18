@@ -51,6 +51,38 @@ jobs:
           cargo test -p net-plugins --test fuzz_smoke
           cargo test -p net-config --test fuzz_smoke
 
+  ui:
+    name: net-ui (Playwright + locales)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/net-ui/web/package-lock.json
+      - name: Build and typecheck frontend bundle
+        working-directory: crates/net-ui/web
+        run: |
+          npm ci
+          npm run build
+          npm run typecheck
+      - name: Install Playwright engines (Chromium/WebView2 and WebKit)
+        working-directory: crates/net-ui/web
+        run: npx playwright install --with-deps chromium webkit
+      - name: Playwright surfaces, accessibility, CSP, and locale screenshots
+        working-directory: crates/net-ui/web
+        run: npm test
+      - name: Upload UI test artifacts
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: net-ui-playwright-results
+          path: |
+            crates/net-ui/web/test-results
+            crates/net-ui/web/playwright-report
+          if-no-files-found: ignore
+
   ast-grep:
     name: ast-grep
     runs-on: ubuntu-latest

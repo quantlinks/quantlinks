@@ -30,7 +30,7 @@ use crate::policy::PolicyEnforcer;
 use crate::role::NodeRole;
 use crate::service::DaemonState;
 use crate::time_source::{TimeConfig, TimeSample, TimeSourceKind};
-use crate::web::WebPolicy;
+use crate::web::{WebPolicy, WebServer};
 
 /// Per-launch local credentials minted at daemon start.
 #[non_exhaustive]
@@ -341,6 +341,22 @@ impl Daemon {
     #[must_use]
     pub const fn web_policy(&self) -> &WebPolicy {
         &self.web
+    }
+
+    /// Binds the loopback web server for `netd --web` over the live API and
+    /// server-held read-only/admin session chains.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DaemonError::WebDisabled`] when web mode was not enabled or
+    /// bind I/O errors.
+    pub fn web_server(&self) -> Result<WebServer, DaemonError> {
+        WebServer::bind(
+            self.web.clone(),
+            Arc::clone(&self.api),
+            self.credentials.read_only_chain.clone(),
+            self.credentials.admin_chain.clone(),
+        )
     }
 
     /// Verifies an admin session chain for a scope using the single daemon

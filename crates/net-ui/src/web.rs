@@ -1,0 +1,677 @@
+//! Loopback web bridge for the shared frontend bundle: strict static asset
+//! serving, authenticated JSON API dispatch, request parsing, and response
+//! serialization with security headers.
+
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::fmt;
+use core::str;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+
+use alloc::sync::Arc;
+use net_api::{
+    ApiEvent, ApplyConfigResponse, ConfigPlanResponse, DoctorResponse, EmergencyStopResponse,
+    ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse, NodeStatus, OperationHandle,
+};
+use serde_json::{Value, json};
+
+use crate::bundle::{find_asset, security_headers};
+
+/// Maximum accepted HTTP request size.
+pub const MAX_HTTP_REQUEST_BYTES: usize = 1_048_576;
+
+/// Parsed HTTP request.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpRequest {
+    /// HTTP method.
+    pub method: String,
+    /// Request target including any query string.
+    pub path: String,
+    /// Lower-cased header map.
+    pub headers: BTreeMap<String, String>,
+    /// Request body bytes.
+    pub body: Vec<u8>,
+}
+
+impl HttpRequest {
+    /// Creates a request from parsed parts.
+    #[must_use]
+    pub fn new(method: &str, path: &str, headers: BTreeMap<String, String>, body: Vec<u8>) -> Self {
+        Self {
+            method: String::from(method),
+            path: String::from(path),
+            headers,
+            body,
+        }
+    }
+
+    /// Returns a header value by case-insensitive name.
+    #[must_use]
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .get(&name.to_ascii_lowercase())
+            .map(String::as_str)
+    }
+}
+
+/// HTTP response ready to serialize on the loopback socket.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpResponse {
+    /// Status code.
+    pub status: u16,
+    /// Response headers.
+    pub headers: Vec<(String, String)>,
+    /// Response body.
+    pub body: Vec<u8>,
+}
+
+impl HttpResponse {
+    /// Builds an empty response with a status code.
+    #[must_use]
+    pub const fn empty(status: u16) -> Self {
+        Self {
+            status,
+            headers: Vec::new(),
+            body: Vec::new(),
+        }
+    }
+
+    /// Builds a text response.
+    #[must_use]
+    pub fn text(status: u16, content_type: &str, body: &str) -> Self {
+        let mut response = Self {
+            status,
+            headers: Vec::new(),
+            body: body.as_bytes().to_vec(),
+        };
+        let _header = response.add_header("Content-Type", content_type);
+        response
+    }
+
+    /// Builds a JSON response.
+    #[must_use]
+    pub fn json(status: u16, value: &Value) -> Self {
+        let body = serde_json::to_vec(value)
+            .unwrap_or_else(|_error| b"{\"ok\":false}".as_slice().to_vec());
+        let mut response = Self {
+            status,
+            headers: Vec::new(),
+            body,
+        };
+        let _header = response.add_header("Content-Type", "application/json; charset=utf-8");
+        response
+    }
+
+    /// Appends a header.
+    pub fn add_header(&mut self, name: &str, value: &str) -> &mut Self {
+        self.headers.push((String::from(name), String::from(value)));
+        self
+    }
+
+    /// Returns the first header value by case-insensitive name.
+    #[must_use]
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(header, _value)| header.eq_ignore_ascii_case(name))
+            .map(|(_header, value)| value.as_str())
+    }
+
+    /// Adds the strict security headers used by web mode.
+    #[must_use]
+    pub fn secured(mut self) -> Self {
+        for (name, value) in security_headers() {
+            let _header = self.add_header(&name, &value);
+        }
+        self
+    }
+}
+
+/// Request metadata checked by the local web policy.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebRequestMeta {
+    /// HTTP method.
+    pub method: String,
+    /// `Host` header.
+    pub host: Option<String>,
+    /// `Origin` header.
+    pub origin: Option<String>,
+    /// `Cookie` header (always rejected by policy).
+    pub cookie: Option<String>,
+    /// `Authorization` header.
+    pub authorization: Option<String>,
+}
+
+/// Authorizer applied to static asset and API requests.
+pub trait WebAuthorizer: Send + Sync {
+    /// Authorizes a static asset request (Host/Origin/cookie/method checks).
+    ///
+    /// # Errors
+    ///
+    /// Returns a policy reason when the request is rejected.
+    fn authorize_static(&self, meta: &WebRequestMeta) -> Result<(), String>;
+
+    /// Authorizes an API request including the per-launch bearer token.
+    ///
+    /// # Errors
+    ///
+    /// Returns a policy reason when the request is rejected.
+    fn authorize_api(&self, meta: &WebRequestMeta) -> Result<(), String>;
+}
+
+/// Management API backend used by the loopback web bridge.
+///
+/// Mutating calls receive server-held admin chains from the implementing
+/// daemon; the renderer never sees token or chain material.
+pub trait WebApiBackend: Send + Sync {
+    /// Fetches node status.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn get_node_status(&self) -> Result<NodeStatus, String>;
+    /// Explains effective configuration with provenance.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn explain_config(&self) -> Result<ExplainConfigResponse, String>;
+    /// Plans a configuration change.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn plan_config(
+        &self,
+        expected_generation: u64,
+        desired_toml: &str,
+    ) -> Result<ConfigPlanResponse, String>;
+    /// Applies a configuration change.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn apply_config(
+        &self,
+        expected_generation: u64,
+        desired_toml: &str,
+        idempotency_key: &str,
+    ) -> Result<ApplyConfigResponse, String>;
+    /// Lists workloads.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn list_workloads(&self) -> Result<ListWorkloadsResponse, String>;
+    /// Performs a workload action.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn workload_action(
+        &self,
+        workload_id: &str,
+        action: &str,
+        idempotency_key: &str,
+    ) -> Result<OperationHandle, String>;
+    /// Fetches an operation handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn get_operation(&self, operation_id: &str) -> Result<OperationHandle, String>;
+    /// Triggers emergency stop.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn emergency_stop(
+        &self,
+        reason: &str,
+        idempotency_key: &str,
+    ) -> Result<EmergencyStopResponse, String>;
+    /// Returns a bounded log tail.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn log_tail(&self, max_lines: u32) -> Result<LogTailResponse, String>;
+    /// Returns buffered push events after a sequence number.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, String>;
+    /// Runs doctor inspection or repair.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn doctor(&self, repair: bool) -> Result<DoctorResponse, String>;
+}
+
+/// HTTP bridge pairing an authorizer with a management backend.
+pub struct WebHandler<A: WebAuthorizer, B: WebApiBackend> {
+    /// Web policy authorizer.
+    authorizer: A,
+    /// Management backend.
+    backend: Arc<B>,
+}
+
+impl<A: WebAuthorizer, B: WebApiBackend> fmt::Debug for WebHandler<A, B> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WebHandler").finish_non_exhaustive()
+    }
+}
+
+impl<A: WebAuthorizer, B: WebApiBackend> WebHandler<A, B> {
+    /// Creates a web handler over an authorizer and backend.
+    #[must_use]
+    pub const fn new(authorizer: A, backend: Arc<B>) -> Self {
+        Self {
+            authorizer,
+            backend,
+        }
+    }
+
+    /// Handles one parsed HTTP request.
+    #[must_use]
+    pub fn handle(&self, request: &HttpRequest) -> HttpResponse {
+        let meta = request_meta(request);
+        let path = request
+            .path
+            .split('?')
+            .next()
+            .unwrap_or(request.path.as_str());
+        if let Some(method) = path.strip_prefix("/api/") {
+            return self.handle_api(method, request, &meta);
+        }
+        self.handle_static(path, request, &meta)
+    }
+
+    fn handle_api(
+        &self,
+        method: &str,
+        request: &HttpRequest,
+        meta: &WebRequestMeta,
+    ) -> HttpResponse {
+        if let Err(error) = self.authorizer.authorize_api(meta) {
+            return HttpResponse::json(403, &json!({"ok": false, "error": error})).secured();
+        }
+        if !request.method.eq_ignore_ascii_case("POST") {
+            return HttpResponse::json(
+                405,
+                &json!({"ok": false, "error": "API calls require POST"}),
+            )
+            .secured();
+        }
+        let outcome = self.dispatch_api(method, &request.body);
+        match outcome {
+            Ok(result) => HttpResponse::json(200, &json!({"ok": true, "result": result})).secured(),
+            Err(error) => HttpResponse::json(200, &json!({"ok": false, "error": error})).secured(),
+        }
+    }
+
+    fn handle_static(
+        &self,
+        path: &str,
+        request: &HttpRequest,
+        meta: &WebRequestMeta,
+    ) -> HttpResponse {
+        if let Err(error) = self.authorizer.authorize_static(meta) {
+            return HttpResponse::json(403, &json!({"ok": false, "error": error})).secured();
+        }
+        if !request.method.eq_ignore_ascii_case("GET")
+            && !request.method.eq_ignore_ascii_case("HEAD")
+        {
+            return HttpResponse::text(405, "text/plain; charset=utf-8", "method not allowed\n")
+                .secured();
+        }
+        let Some(asset) = find_asset(path) else {
+            return HttpResponse::text(404, "text/plain; charset=utf-8", "not found\n").secured();
+        };
+        let mut response = HttpResponse {
+            status: 200,
+            headers: Vec::new(),
+            body: if request.method.eq_ignore_ascii_case("HEAD") {
+                Vec::new()
+            } else {
+                asset.bytes.to_vec()
+            },
+        };
+        let _header = response.add_header("Content-Type", asset.content_type);
+        response.secured()
+    }
+
+    fn dispatch_api(&self, method: &str, body: &[u8]) -> Result<Value, String> {
+        let params: Value = if body.is_empty() {
+            json!({})
+        } else {
+            serde_json::from_slice(body).map_err(|error| format!("invalid JSON body: {error}"))?
+        };
+        if !params.is_object() {
+            return Err(String::from("API parameters must be a JSON object"));
+        }
+        dispatch_backend_call(self.backend.as_ref(), method, &params)
+    }
+}
+
+/// Dispatches a validated JSON API method call to a backend. Shared by the
+/// loopback web bridge and the Tauri shell's narrow `net_api_call` command.
+///
+/// # Errors
+///
+/// Returns parameter, backend API, or serialization errors.
+pub fn dispatch_backend_call<B: WebApiBackend>(
+    backend: &B,
+    method: &str,
+    params: &Value,
+) -> Result<Value, String> {
+    if !params.is_object() {
+        return Err(String::from("API parameters must be a JSON object"));
+    }
+    let value = match method {
+        "status" => to_value(&backend.get_node_status()?)?,
+        "explain_config" => to_value(&backend.explain_config()?)?,
+        "plan_config" => {
+            let expected = required_u64(params, "expected_generation")?;
+            let desired = required_str(params, "desired_toml")?;
+            to_value(&backend.plan_config(expected, &desired)?)?
+        }
+        "apply_config" => {
+            let expected = required_u64(params, "expected_generation")?;
+            let desired = required_str(params, "desired_toml")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.apply_config(expected, &desired, &key)?)?
+        }
+        "list_workloads" => to_value(&backend.list_workloads()?)?,
+        "workload_action" => {
+            let workload = required_str(params, "workload_id")?;
+            let action = required_str(params, "action")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.workload_action(&workload, &action, &key)?)?
+        }
+        "get_operation" => {
+            let operation = required_str(params, "operation_id")?;
+            to_value(&backend.get_operation(&operation)?)?
+        }
+        "emergency_stop" => {
+            let reason = required_str(params, "reason")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.emergency_stop(&reason, &key)?)?
+        }
+        "log_tail" => {
+            let max_lines = required_u32(params, "max_lines")?;
+            to_value(&backend.log_tail(max_lines)?)?
+        }
+        "subscribe" => {
+            let after = required_u64(params, "after_sequence")?;
+            to_value(&backend.subscribe(after)?)?
+        }
+        "doctor" => {
+            let repair = required_bool(params, "repair")?;
+            to_value(&backend.doctor(repair)?)?
+        }
+        other => return Err(format!("unknown local API method {other}")),
+    };
+    Ok(value)
+}
+
+fn request_meta(request: &HttpRequest) -> WebRequestMeta {
+    WebRequestMeta {
+        method: request.method.clone(),
+        host: request.header("host").map(String::from),
+        origin: request.header("origin").map(String::from),
+        cookie: request.header("cookie").map(String::from),
+        authorization: request.header("authorization").map(String::from),
+    }
+}
+
+fn to_value<T: serde::Serialize>(value: &T) -> Result<Value, String> {
+    serde_json::to_value(value).map_err(|error| format!("serialization failed: {error}"))
+}
+
+fn required_str(params: &Value, key: &str) -> Result<String, String> {
+    params
+        .get(key)
+        .and_then(Value::as_str)
+        .map(String::from)
+        .ok_or_else(|| format!("missing or invalid string parameter {key}"))
+}
+
+fn required_u64(params: &Value, key: &str) -> Result<u64, String> {
+    params
+        .get(key)
+        .and_then(Value::as_u64)
+        .ok_or_else(|| format!("missing or invalid integer parameter {key}"))
+}
+
+fn required_u32(params: &Value, key: &str) -> Result<u32, String> {
+    let value = required_u64(params, key)?;
+    u32::try_from(value).map_err(|_error| format!("parameter {key} is out of range"))
+}
+
+fn required_bool(params: &Value, key: &str) -> Result<bool, String> {
+    params
+        .get(key)
+        .and_then(Value::as_bool)
+        .ok_or_else(|| format!("missing or invalid boolean parameter {key}"))
+}
+
+/// HTTP parsing or transport error.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HttpError {
+    /// Request exceeded the configured size limit.
+    TooLarge,
+    /// Request was malformed.
+    Malformed(String),
+    /// Underlying socket I/O failed.
+    Io(String),
+}
+
+impl fmt::Display for HttpError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TooLarge => f.write_str("HTTP request exceeds maximum size"),
+            Self::Malformed(reason) => write!(f, "malformed HTTP request: {reason}"),
+            Self::Io(reason) => write!(f, "HTTP I/O error: {reason}"),
+        }
+    }
+}
+
+impl core::error::Error for HttpError {}
+
+/// Parses one HTTP/1.x request from raw bytes.
+///
+/// # Errors
+///
+/// Returns [`HttpError`] for oversized, malformed, or incomplete requests.
+#[allow(
+    clippy::indexing_slicing,
+    reason = "bounds are checked by the explicit length/offset guard below"
+)]
+pub fn parse_http_request(raw: &[u8]) -> Result<HttpRequest, HttpError> {
+    if raw.len() > MAX_HTTP_REQUEST_BYTES {
+        return Err(HttpError::TooLarge);
+    }
+    let Some(header_end) = find_header_end(raw) else {
+        return Err(HttpError::Malformed(String::from(
+            "missing header terminator",
+        )));
+    };
+    let head = str::from_utf8(&raw[..header_end])
+        .map_err(|error| HttpError::Malformed(format!("headers are not UTF-8: {error}")))?;
+    let mut lines = head.split("\r\n");
+    let request_line = lines
+        .next()
+        .ok_or_else(|| HttpError::Malformed(String::from("missing request line")))?;
+    let mut parts = request_line.split_whitespace();
+    let method = parts
+        .next()
+        .ok_or_else(|| HttpError::Malformed(String::from("missing method")))?;
+    let path = parts
+        .next()
+        .ok_or_else(|| HttpError::Malformed(String::from("missing request target")))?;
+    let version = parts
+        .next()
+        .ok_or_else(|| HttpError::Malformed(String::from("missing HTTP version")))?;
+    if parts.next().is_some() {
+        return Err(HttpError::Malformed(String::from(
+            "extra data on request line",
+        )));
+    }
+    if version != "HTTP/1.1" && version != "HTTP/1.0" {
+        return Err(HttpError::Malformed(format!(
+            "unsupported HTTP version {version}"
+        )));
+    }
+    let mut headers = BTreeMap::new();
+    for line in lines {
+        let Some((name, value)) = line.split_once(':') else {
+            return Err(HttpError::Malformed(format!(
+                "invalid header line {line:?}"
+            )));
+        };
+        let name = name.trim().to_ascii_lowercase();
+        if name.is_empty() {
+            return Err(HttpError::Malformed(String::from("empty header name")));
+        }
+        let value = value.trim();
+        if headers.insert(name.clone(), String::from(value)).is_some() {
+            return Err(HttpError::Malformed(format!("duplicate header {name}")));
+        }
+    }
+    let content_length = match headers.get("content-length") {
+        Some(text) => text
+            .parse::<usize>()
+            .map_err(|error| HttpError::Malformed(format!("invalid Content-Length: {error}")))?,
+        None => 0,
+    };
+    let body_start = header_end.saturating_add(4);
+    let body_end = body_start.saturating_add(content_length);
+    if raw.len() < body_end {
+        return Err(HttpError::Malformed(String::from(
+            "request body shorter than Content-Length",
+        )));
+    }
+    Ok(HttpRequest {
+        method: String::from(method),
+        path: String::from(path),
+        headers,
+        body: raw[body_start..body_end].to_vec(),
+    })
+}
+
+fn find_header_end(raw: &[u8]) -> Option<usize> {
+    raw.windows(4).position(|window| window == b"\r\n\r\n")
+}
+
+/// Reads one complete HTTP request from a stream.
+///
+/// # Errors
+///
+/// Returns [`HttpError`] for I/O, size, or malformed-request failures.
+pub fn read_http_request(stream: &mut impl Read) -> Result<HttpRequest, HttpError> {
+    let mut raw = Vec::new();
+    let mut chunk = [0_u8; 4096];
+    loop {
+        let read = stream
+            .read(&mut chunk)
+            .map_err(|error| HttpError::Io(error.to_string()))?;
+        if read == 0 {
+            break;
+        }
+        if raw.len().saturating_add(read) > MAX_HTTP_REQUEST_BYTES {
+            return Err(HttpError::TooLarge);
+        }
+        raw.extend_from_slice(&chunk[..read]);
+        if let Some(header_end) = find_header_end(&raw) {
+            let head = str::from_utf8(&raw[..header_end]).unwrap_or_default();
+            let content_length = head
+                .lines()
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    if name.trim().eq_ignore_ascii_case("content-length") {
+                        value.trim().parse::<usize>().ok()
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(0);
+            let needed = header_end.saturating_add(4).saturating_add(content_length);
+            if raw.len() >= needed {
+                break;
+            }
+        }
+    }
+    parse_http_request(&raw)
+}
+
+/// Serializes one HTTP response to a stream.
+///
+/// # Errors
+///
+/// Returns socket write errors.
+pub fn write_http_response(
+    stream: &mut impl Write,
+    response: &HttpResponse,
+) -> std::io::Result<()> {
+    let reason = status_reason(response.status);
+    let mut head = format!("HTTP/1.1 {} {reason}\r\n", response.status);
+    for (name, value) in &response.headers {
+        head.push_str(name);
+        head.push_str(": ");
+        head.push_str(value);
+        head.push_str("\r\n");
+    }
+    if response.header("Content-Length").is_none() {
+        head.push_str(&format!("Content-Length: {}\r\n", response.body.len()));
+    }
+    if response.header("Connection").is_none() {
+        head.push_str("Connection: close\r\n");
+    }
+    head.push_str("\r\n");
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(&response.body)?;
+    stream.flush()
+}
+
+const fn status_reason(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        400 => "Bad Request",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        413 => "Payload Too Large",
+        _ => "Error",
+    }
+}
+
+/// Serves one HTTP connection with the given handler.
+///
+/// # Errors
+///
+/// Returns socket read/write errors.
+pub fn serve_connection<A: WebAuthorizer, B: WebApiBackend>(
+    handler: &WebHandler<A, B>,
+    mut stream: TcpStream,
+) -> std::io::Result<()> {
+    let response = match read_http_request(&mut stream) {
+        Ok(request) => handler.handle(&request),
+        Err(HttpError::TooLarge) => {
+            HttpResponse::json(413, &json!({"ok": false, "error": "request too large"})).secured()
+        }
+        Err(error) => {
+            HttpResponse::json(400, &json!({"ok": false, "error": error.to_string()})).secured()
+        }
+    };
+    write_http_response(&mut stream, &response)
+}
