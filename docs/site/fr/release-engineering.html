@@ -192,7 +192,7 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
 <ul>
 <li><code>scripts/verify/check-upstream-pins.py</code> against <code>Cargo.lock</code>, Kani, Typst, and this checklist;</li>
 <li><code>scripts/verify/check-lockfiles.py</code> against every Cargo/npm lockfile, verifying Dependabot directory coverage, pinned Tauri versions, and desktop advisory floors;</li>
-<li><code>scripts/verify/check-release-signing.py</code> for macOS signing credential fail-closed behavior and release evidence checksum/provenance/SBOM/manifest verification;</li>
+<li><code>scripts/verify/check-release-signing.py</code> for macOS/Windows signing credential fail-closed behavior and release evidence checksum/provenance/ SBOM/manifest verification;</li>
 <li><code>scripts/verify/cargo-policy.py</code> (banned crates/policies);</li>
 <li><code>cargo deny check advisories bans licenses sources</code> and records the output;</li>
 <li>an optional unified diff against a retained baseline artifact (<code>SUPPLY_CHAIN_BASELINE</code> / scheduled workflow baseline).</li>

@@ -40,8 +40,15 @@ ML-DSA-87 + LMS/XMSS manifest signing, and clicks **Publish release**.
     Secret values are never printed or persisted. Partial macOS credential sets
     fail closed before building; when no credentials are configured, tag builds
     continue with ad-hoc signatures as unsigned smoke artifacts.
-  - Windows optional signing: follow the platform signing decision before
-    enabling; unsigned smoke installers remain the current behavior.
+  - Windows Authenticode signing/verification (all three or none):
+    `WINDOWS_CERTIFICATE_PFX_BASE64`, `WINDOWS_CERTIFICATE_PASSWORD`, and
+    `WINDOWS_SIGNING_SUBJECT`; optional repository variable
+    `WINDOWS_SIGNING_TIMESTAMP_URL` overrides the default timestamp service
+    `http://timestamp.digicert.com`. The workflow stages the ephemeral PFX
+    file under the runner temp directory, signs staged binaries and the NSIS
+    installer, verifies `Get-AuthenticodeSignature` status/subject/timestamp,
+    and always removes the file. Partial sets fail closed before building;
+    all-three-unset keeps the unsigned smoke installer path.
   - The release workflow uses the job-scoped `GITHUB_TOKEN` for draft release
     creation and attachment; no long-lived GitHub token is exposed to build
     jobs.
@@ -156,6 +163,9 @@ Before publishing, confirm:
       checksum, provenance, SBOM, channel/release-id, or manifest mismatches.
 - [ ] If macOS signing credentials are configured, the signed/notarized
       container is attached and the keychain cleanup step succeeded.
+- [ ] If Windows signing credentials are configured, the signed installer and
+      installed executables passed Authenticode verification and the PFX
+      cleanup step succeeded.
 - [ ] Offline-signed production manifests replace/attach beside the unsigned
       templates before updater rollout; private signing keys never enter CI.
 - [ ] The release is still a draft until the review is complete.
@@ -173,10 +183,15 @@ were not attached.
   fail closed; no secrets configured keeps ad-hoc signed smoke builds.
   `scripts/release/notarize-macos.sh` performs the notarization itself and the
   keychain is removed after the job.
-- **Windows:** NSIS installers are packaged and smoke-installed in CI. Windows
-  signing remains an explicit owner-managed follow-up until a signing provider
-  and certificate are configured; do not claim Authenticode signatures for
-  unsigned builds.
+- **Windows:** official tags with all three Windows signing secrets in the
+  protected `release` environment stage the PFX briefly under the runner temp
+  directory, sign staged first-party executables and the NSIS installer with
+  SHA-256 + RFC 3161 timestamping, verify `Get-AuthenticodeSignature` status,
+  signer subject substring, and timestamp, verify installed binaries in the
+  smoke step, and remove the PFX in an `always()` cleanup step. Partial secrets
+  fail closed; when no secrets are configured the smoke installer remains
+  unsigned and must not be described as Authenticode-signed. The third-party
+  `wintun.dll` is not re-signed.
 - **Offline update manifests:** production manifests are signed offline with
   ML-DSA-87 plus stateful LMS/XMSS as described in `docs/update-signing.md`.
   CI generates unsigned templates only.

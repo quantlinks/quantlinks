@@ -32,6 +32,7 @@ def main() -> int:
     args = parser.parse_args()
     root = pathlib.Path(args.root).resolve() if args.root else pathlib.Path(__file__).resolve().parents[2]
     macos = load_module("quantlinks_macos_signing", root / "scripts/release/macos-signing.py")
+    windows = load_module("quantlinks_windows_signing", root / "scripts/release/windows-signing.py")
     evidence = load_module("quantlinks_verify_release_evidence", root / "scripts/release/verify-release-evidence.py")
 
     require(macos.credential_mode({}, optional=True) == "disabled", "empty optional signing should disable")
@@ -48,6 +49,28 @@ def main() -> int:
     full = {name: "value" for name in macos.REQUIRED_ENV}
     full["MACOS_CERTIFICATE_P12_BASE64"] = base64.b64encode(b"certificate").decode()
     require(macos.credential_mode(full, optional=True) == "enabled", "complete signing should enable")
+
+    require(windows.credential_mode({}, optional=True) == "disabled", "empty optional Windows signing should disable")
+    windows_full = {
+        "WINDOWS_CERTIFICATE_PFX_BASE64": base64.b64encode(b"pfx").decode(),
+        "WINDOWS_CERTIFICATE_PASSWORD": "password",
+        "WINDOWS_SIGNING_SUBJECT": "CN=Example Publisher",
+    }
+    require(windows.credential_mode(windows_full, optional=True) == "enabled", "complete Windows signing should enable")
+    for environment in [
+        {},
+        {"WINDOWS_CERTIFICATE_PFX_BASE64": windows_full["WINDOWS_CERTIFICATE_PFX_BASE64"]},
+        {
+            "WINDOWS_CERTIFICATE_PFX_BASE64": "not-base64!",
+            "WINDOWS_CERTIFICATE_PASSWORD": "password",
+            "WINDOWS_SIGNING_SUBJECT": "CN=Example Publisher",
+        },
+    ]:
+        try:
+            windows.credential_mode(environment, optional=False)
+            require(False, "incomplete or invalid Windows signing credentials should fail")
+        except windows.SigningError:
+            pass
 
     with tempfile.TemporaryDirectory(prefix="quantlinks-release-evidence-") as temp:
         evidence_dir = pathlib.Path(temp)
@@ -126,6 +149,11 @@ def main() -> int:
         "MACOS_CERTIFICATE_PASSWORD",
         "scripts/release/verify-release-evidence.py",
         "MACOS_SIGNING_ENABLED",
+        "scripts/release/windows-signing.py setup --optional",
+        "scripts/release/windows-signing.py cleanup",
+        "WINDOWS_CERTIFICATE_PFX_BASE64",
+        "WINDOWS_SIGNING_SUBJECT",
+        "WINDOWS_SIGNING_ENABLED",
     ]:
         require(needle in workflow, f"release.yml missing {needle}")
     process_doc = (root / "docs/release-process.md").read_text(encoding="utf-8")
@@ -134,9 +162,13 @@ def main() -> int:
         "MACOS_CERTIFICATE_PASSWORD",
         "verify-release-evidence.py",
         "ephemeral keychain",
+        "WINDOWS_CERTIFICATE_PFX_BASE64",
+        "WINDOWS_CERTIFICATE_PASSWORD",
+        "WINDOWS_SIGNING_SUBJECT",
+        "ephemeral PFX",
     ]:
         require(needle in process_doc, f"docs/release-process.md missing {needle}")
-    print("release-signing: macOS credential validation, evidence verification, and workflow checks passed")
+    print("release-signing: macOS/Windows credential validation, evidence verification, and workflow checks passed")
     return 0
 
 

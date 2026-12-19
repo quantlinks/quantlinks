@@ -351,6 +351,7 @@ release_assets = [
     "scripts/verify/check-release-process.py",
     "scripts/release/verify-release-evidence.py",
     "scripts/release/macos-signing.py",
+    "scripts/release/windows-signing.py",
     "scripts/verify/check-release-signing.py",
     "docs/supply-chain-pins.json",
     "docs/measurements/README.md",

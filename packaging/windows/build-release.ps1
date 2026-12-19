@@ -15,6 +15,58 @@ $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location $Root
 
+function Find-SignTool {
+    if ($env:SIGNTOOL_PATH -and (Test-Path -LiteralPath $env:SIGNTOOL_PATH -PathType Leaf)) {
+        return $env:SIGNTOOL_PATH
+    }
+    $command = Get-Command signtool.exe -ErrorAction SilentlyContinue
+    if ($null -ne $command) {
+        return $command.Source
+    }
+    $kitsRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
+    if (Test-Path -LiteralPath $kitsRoot) {
+        $candidate = Get-ChildItem -LiteralPath $kitsRoot -Directory |
+            Sort-Object Name -Descending |
+            ForEach-Object {
+                $archPath = Join-Path $_.FullName "x64\signtool.exe"
+                if (Test-Path -LiteralPath $archPath) { $archPath }
+            } |
+            Select-Object -First 1
+        if ($candidate) {
+            return $candidate
+        }
+    }
+    throw "signtool.exe was not found; install the Windows SDK or set SIGNTOOL_PATH"
+}
+
+function Sign-Executable {
+    param(
+        [string]$Path,
+        [string]$SignTool,
+        [string]$PfxPath,
+        [string]$PfxPassword,
+        [string]$Subject,
+        [string]$TimestampUrl
+    )
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "signing target missing: $Path"
+    }
+    & $SignTool sign /fd SHA256 /f $PfxPath /p $PfxPassword /tr $TimestampUrl /td SHA256 $Path
+    if ($LASTEXITCODE -ne 0) {
+        throw "signtool sign failed for $Path"
+    }
+    $signature = Get-AuthenticodeSignature -LiteralPath $Path
+    if ($signature.Status -ne "Valid") {
+        throw "Authenticode verification failed for $Path ($($signature.Status)); cannot publish an unsigned or invalid artifact"
+    }
+    if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Subject -notlike "*$Subject*") {
+        throw "Authenticode signer subject mismatch for $Path"
+    }
+    if (-not $signature.TimeStamperCertificate) {
+        throw "Authenticode timestamp missing for $Path"
+    }
+}
+
 if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
     throw "NASM is required for aws-lc-rs on Windows; install it before building"
 }
@@ -23,6 +75,26 @@ if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
 }
 if (-not $WintunDllPath -or -not (Test-Path -LiteralPath $WintunDllPath -PathType Leaf)) {
     throw "provide the architecture-matched Wintun driver with -WintunDllPath or WINTUN_DLL_PATH"
+}
+
+$SigningEnabled = $env:WINDOWS_SIGNING_ENABLED -eq "true"
+$SigningPfxPath = $env:WINDOWS_SIGNING_PFX_PATH
+$SigningPfxPassword = $env:WINDOWS_SIGNING_PFX_PASSWORD
+$SigningSubject = $env:WINDOWS_SIGNING_SUBJECT
+$SigningTimestampUrl = if ($env:WINDOWS_SIGNING_TIMESTAMP_URL) {
+    $env:WINDOWS_SIGNING_TIMESTAMP_URL
+} else {
+    "http://timestamp.digicert.com"
+}
+$SignTool = $null
+if ($SigningEnabled) {
+    if (-not $SigningPfxPath -or -not (Test-Path -LiteralPath $SigningPfxPath -PathType Leaf)) {
+        throw "WINDOWS_SIGNING_ENABLED=true requires WINDOWS_SIGNING_PFX_PATH"
+    }
+    if (-not $SigningPfxPassword -or -not $SigningSubject) {
+        throw "Windows signing requires WINDOWS_SIGNING_PFX_PASSWORD and WINDOWS_SIGNING_SUBJECT"
+    }
+    $SignTool = Find-SignTool
 }
 
 $SourceDateEpoch = if ($env:SOURCE_DATE_EPOCH) { $env:SOURCE_DATE_EPOCH } else {
@@ -85,6 +157,11 @@ New-Item -ItemType Directory -Force -Path $binOut, (Join-Path $share "windows"),
 foreach ($name in $requiredBins) {
     Copy-Item -LiteralPath (Join-Path $binDir $name) -Destination (Join-Path $binOut $name)
 }
+if ($SigningEnabled) {
+    foreach ($exe in Get-ChildItem -LiteralPath $binOut -Filter "*.exe") {
+        Sign-Executable -Path $exe.FullName -SignTool $SignTool -PfxPath $SigningPfxPath -PfxPassword $SigningPfxPassword -Subject $SigningSubject -TimestampUrl $SigningTimestampUrl
+    }
+}
 Copy-Item -LiteralPath $WintunDllPath -Destination (Join-Path $binOut "wintun.dll")
 $wintunLicense = Join-Path (Split-Path -Parent $WintunDllPath) "LICENSE.txt"
 if (-not (Test-Path -LiteralPath $wintunLicense)) {
@@ -108,6 +185,9 @@ if ($null -ne $makensis) {
     throw "makensis is required to build the Windows installer"
 } else {
     Write-Warning "makensis not found; staged payload only (installer skipped)"
+}
+if ($SigningEnabled -and (Test-Path -LiteralPath $installer -PathType Leaf)) {
+    Sign-Executable -Path $installer -SignTool $SignTool -PfxPath $SigningPfxPath -PfxPassword $SigningPfxPassword -Subject $SigningSubject -TimestampUrl $SigningTimestampUrl
 }
 
 $archive = Join-Path $dist "quantlinks-windows-$Target.zip"

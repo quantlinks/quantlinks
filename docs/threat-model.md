@@ -139,8 +139,11 @@ require target-hardware measurement before any field claim.
   from nested pages, theme persistence, code copy, mobile navigation, and
   RTL/localized layouts in CI.
 - **Release signing and evidence:** macOS Developer ID credentials are imported
-  into an ephemeral per-job keychain and removed in an `always()` step; partial
-  credential configuration fails closed. `scripts/release/verify-release-evidence.py`
+  into an ephemeral per-job keychain and removed in an `always()` step; Windows
+  Authenticode PFX credentials are staged ephemerally, removed in an `always()`
+  step, and verified on staged/installed executables and the installer; partial
+  credential configuration fails closed on both platforms.
+  `scripts/release/verify-release-evidence.py`
   checks checksums, SLSA provenance, CycloneDX SBOM structure, release metadata,
   and unsigned manifest digests before draft publication. Offline ML-DSA-87 +
   LMS/XMSS upgrade manifests remain operator-held; CI never gains private key

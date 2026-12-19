@@ -366,9 +366,9 @@ host run.
 - `scripts/verify/check-lockfiles.py` against every Cargo/npm lockfile,
   verifying Dependabot directory coverage, pinned Tauri versions, and desktop
   advisory floors;
-- `scripts/verify/check-release-signing.py` for macOS signing credential
-  fail-closed behavior and release evidence checksum/provenance/SBOM/manifest
-  verification;
+- `scripts/verify/check-release-signing.py` for macOS/Windows signing
+  credential fail-closed behavior and release evidence checksum/provenance/
+  SBOM/manifest verification;
 - `scripts/verify/cargo-policy.py` (banned crates/policies);
 - `cargo deny check advisories bans licenses sources` and records the output;
 - an optional unified diff against a retained baseline artifact
