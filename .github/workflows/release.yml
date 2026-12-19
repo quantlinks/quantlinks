@@ -193,7 +193,7 @@ jobs:
           '
       - name: Package smoke and embedded audit metadata check
         run: ./scripts/release/smoke-package.sh dist/linux
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-linux
           path: dist/linux
@@ -269,7 +269,7 @@ jobs:
       - name: Remove ephemeral signing keychain
         if: always() && startsWith(github.ref, 'refs/tags/')
         run: python3 scripts/release/macos-signing.py cleanup
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-macos
           path: dist/macos
@@ -358,7 +358,7 @@ jobs:
           Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait
           Start-Sleep -Seconds 2
           if (Get-Service -Name "quantlinks-netd" -ErrorAction SilentlyContinue) { throw "service remained after uninstall" }
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows
           path: dist/windows
@@ -403,7 +403,7 @@ jobs:
             --evidence-dir dist/release-evidence \
             --release-id "${RELEASE_ID}" \
             --channel "${CHANNEL}"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-evidence
           path: dist/release-evidence
