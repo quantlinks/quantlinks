@@ -12,8 +12,9 @@ real-time/asynchronous voice and video over a single post-quantum identity,
 capability, and transport substrate. The same system is designed to run from
 10 Gbps fiber down to 5 bps LoRa, HF, or optical links.
 
-> **Status:** architecture and design stage; implementation is in development in
-> this repository. The architecture is published as the
+> **Status:** alpha testing; implementation is under active development in
+> this repository. APIs, wire behavior, packaging, and configuration may change
+> between releases. The architecture is published as the
 > [whitepaper PDF](docs/quantlinks-whitepaper.pdf).
 >
 > **Prototype notice:** This repository contains prototype code. It has not yet
@@ -54,8 +55,8 @@ capability, and transport substrate. The same system is designed to run from
 
 The repository is a modular Cargo workspace that separates pure, deterministic
 protocol state machines (sans-io) from OS-specific I/O and user-facing
-subsystems. The table below is the target crate map; crates are implemented
-phase by phase in this repository.
+subsystems. The table below summarizes the workspace crate map; crates are implemented
+incrementally in this repository.
 
 | Layer | Crates | Responsibility |
 | --- | --- | --- |

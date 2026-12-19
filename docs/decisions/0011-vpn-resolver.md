@@ -6,7 +6,7 @@
 
 ## Context
 
-Phase 13 adds `net-vpn` (approved platform crate for Layer 3 TUN, RFC 9221 QUIC
+The VPN and resolver layers provide `net-vpn` (approved platform crate for Layer 3 TUN, RFC 9221 QUIC
 datagram VPN transport, prefix UCAN authorization, kill switch, route
 isolation, state journal interface, and leak diagnostics) and `net-resolver`
 (split-DNS local zones, per-tunnel scoped resolvers/search domains, explicit
@@ -45,4 +45,5 @@ DoQ upstreams, cache restrictions, and resolv.conf ownership).
 - Prefix UCAN authorization/revocation, kill switch/leak probe, and resolver
   scoping tests run on all three OSes; privileged TUN/netns integration tests
   are ignored and skip cleanly in CI.
-- GUI controls and system-service installation remain Phases 19/22.
+- GUI controls and system-service installation are provided by the desktop/UI
+  and packaging layers.

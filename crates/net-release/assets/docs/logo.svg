@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">quantlinks</title>
+  <desc id="desc">A ring of connected nodes around a stylized Q mark.</desc>
+  <defs>
+    <linearGradient id="q-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#16263a"/>
+      <stop offset="1" stop-color="#0a111b"/>
+    </linearGradient>
+    <linearGradient id="q-accent" x1="14" y1="10" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#67e8b4"/>
+      <stop offset="0.55" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#q-bg)"/>
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="15.25" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1.5"/>
+  <g fill="none" stroke="url(#q-accent)" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="32" cy="31" r="16" stroke-width="3.2" opacity="0.22"/>
+    <path d="M32 15a16 16 0 1 1-11.31 4.69" stroke-width="3.2"/>
+    <path d="M35.5 34.5 47 46" stroke-width="4"/>
+    <path d="M43 18.5 32 11 21 18.5v12L32 38l11-7.5z" stroke-width="1.8" opacity="0.6"/>
+  </g>
+  <g fill="#67e8b4">
+    <circle cx="32" cy="11" r="2.6"/>
+    <circle cx="47" cy="46" r="2.8"/>
+    <circle cx="15" cy="39" r="2.2"/>
+  </g>
+  <circle cx="32" cy="31" r="4.4" fill="url(#q-accent)"/>
+</svg>

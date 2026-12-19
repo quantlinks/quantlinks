@@ -6,7 +6,7 @@
 
 ## Context
 
-Phase 27 turns sans-io workload crates into live daemon services: a loopback
+Live workload services turn sans-io workload crates into daemon services: a loopback
 HTTP/3/TLS gateway, durable blob/site/sync services, E0 DTN/custody/radio loop,
 media engine boundary, plugin host resources, and role-scoped workload matrix.
 The workspace already pins `noq`/rustls with aws-lc-rs for QUIC, and requires
@@ -43,7 +43,7 @@ bounded dependency versions and loopback-only TLS.
 
 ## Alternatives considered
 
-- **Keep sans-io planning only:** rejected because Phase 27 requires a live
-  local HTTP/3/TLS serving path.
-- **Use HTTP/1.1 over ad-hoc TLS:** rejected because the phase explicitly
+- **Keep sans-io planning only:** rejected because live workload services require
+  a local HTTP/3/TLS serving path.
+- **Use HTTP/1.1 over ad-hoc TLS:** rejected because the gateway explicitly
   targets HTTP/3 and the existing stack already provides QUIC/aws-lc-rs.

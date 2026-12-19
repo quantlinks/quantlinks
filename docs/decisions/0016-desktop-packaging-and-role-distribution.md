@@ -6,7 +6,7 @@
 
 ## Context
 
-Phase 28 requires installable desktop and role distribution on Linux, macOS,
+The distribution layer requires installable desktop and role distribution on Linux, macOS,
 and Windows without hosted-only roles or vendor accounts. The repository has a
 shared localized web frontend, a Tauri v2 shell in an isolated workspace, a
 privileged daemon/CLI, and release/supply-chain tooling, but previously shipped

@@ -3,60 +3,116 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="本地化、版本化的控制平面文档">
 <title>策略与网络范围 — quantlinks 文档</title>
 <link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../zh-CN/search-index.js"></script>
+<script defer src="../site.js"></script>
 </head>
-<body>
+<body class="ql-docs" data-page="policy" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。">
 <a class="skip" href="#content">跳到内容</a>
-<header><p class="tagline">本地化、版本化的控制平面文档</p><nav aria-label="文档导航"><ul><li><a href="../zh-CN/index.html">首页</a></li>
-<li><a href="../zh-CN/api-reference.html">API 参考</a></li>
-<li><a href="../zh-CN/config-reference.html">配置参考</a></li>
-<li><a href="../zh-CN/policy.html" aria-current="page">策略与网络范围</a></li>
-<li><a href="../zh-CN/roles.html">节点角色</a></li>
-<li><a href="../zh-CN/update-signing.html">更新签名</a></li>
-<li><a href="../zh-CN/release-engineering.html">发布工程</a></li>
-<li><a href="../zh-CN/threat-model.html">威胁模型</a></li>
-<li><a href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
-<li><a href="../zh-CN/quickstart.html">快速开始</a></li>
-<li><a href="../zh-CN/install.html">安装</a></li>
-<li><a href="../zh-CN/user-guide.html">用户指南</a></li>
-<li><a href="../zh-CN/operator-guide.html">运维指南</a></li>
-<li><a href="../zh-CN/cli-reference.html">CLI 参考</a></li>
-<li><a href="../zh-CN/configuration-guide.html">配置指南</a></li>
-<li><a href="../zh-CN/troubleshooting.html">故障排查</a></li>
-<li class="group">运维手册<ul><li><a href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
-<li><a href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
-<li><a href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
-<li><a href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
-</ul></li></ul></nav><nav class="languages" aria-label="语言"><ul><li><a href="../en/policy.html" lang="en">English</a></li><li><a href="../fr/policy.html" lang="fr">Français</a></li><li><a href="../zh-CN/policy.html" lang="zh-CN" aria-current="true">简体中文</a></li><li><a href="../ar/policy.html" lang="ar">العربية</a></li><li><a href="../es/policy.html" lang="es">Español</a></li><li><a href="../pseudo/policy.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
-<main id="content">
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="菜单" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../zh-CN/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">本地化、版本化的控制平面文档</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">搜索文档</label>
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="切换颜色主题" title="切换颜色主题" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="GitHub 仓库" title="GitHub 仓库">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="文档导航">
+<section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html">首页</a></li>
+<li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
+<li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
+<li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
+<li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/configuration-guide.html">配置指南</a></li>
+<li><a class="nav-link" href="../zh-CN/troubleshooting.html">故障排查</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">参考</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/api-reference.html">API 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/config-reference.html">配置参考</a></li>
+<li><a class="nav-link" href="../zh-CN/roles.html">节点角色</a></li>
+<li><a class="nav-link" href="../zh-CN/policy.html" aria-current="page">策略与网络范围</a></li>
+<li><a class="nav-link" href="../zh-CN/update-signing.html">更新签名</a></li>
+<li><a class="nav-link" href="../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">运维手册</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="语言">
+        <p class="section-label">语言</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/policy.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/policy.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../zh-CN/policy.html" lang="zh-CN" aria-current="true">简体中文</a></li>
+<li><a class="language-link" href="../ar/policy.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/policy.html" lang="es">Español</a></li>
+<li><a class="language-link" href="../pseudo/policy.html" lang="pseudo">Pseudo-locale</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article">
 <h1>Policy bundles, presets, and envelope cutoffs</h1>
 <p>Licensed under CC BY 4.0.</p>
-<h2>Envelopes</h2>
-<table><thead><tr><th>Envelope</th><th>Link rate</th><th>MTU</th><th>RTT</th><th>Transport</th><th>Key establishment</th><th>Discovery</th></tr></thead><tbody>
+<h2 id="envelopes">Envelopes</h2>
+<div class="table-wrap"><table><thead><tr><th>Envelope</th><th>Link rate</th><th>MTU</th><th>RTT</th><th>Transport</th><th>Key establishment</th><th>Discovery</th></tr></thead><tbody>
 <tr><td>E0 Constrained</td><td>5 bps – 10 kbps</td><td>64–255 B</td><td>2–600 s</td><td>Parcel (store-and-forward)</td><td>PSK + off-air PQ bootstrap; symmetric ratchet on air</td><td>DODAG + on-demand path request</td></tr>
 <tr><td>E1 Narrowband</td><td>10 kbps – 1 Mbps</td><td>255–1,200 B</td><td>0.2–5 s</td><td>Parcel + stream</td><td>Session ML-KEM-1024</td><td>DODAG / announce</td></tr>
 <tr><td>E2 Broadband</td><td>1–100 Mbps</td><td>1,200 B</td><td>20 ms–2 s</td><td>QUIC</td><td>Hybrid PQ</td><td>Announce + DHT</td></tr>
 <tr><td>E3 Fiber</td><td>100 Mbps – 10 Gbps</td><td>1,200 B (64 KB offload)</td><td>&lt;20 ms</td><td>QUIC Multipath</td><td>Hybrid PQ</td><td>DHT + multipath</td></tr>
-</tbody></table>
+</tbody></table></div>
 <p><code>select_path_envelope</code> chooses per path. Hard cutoffs reject instead of degrading: QUIC on E0 or RTT &gt; 5 s; DHT below E2; per-message capability chains below E2; interactive media at E0; plugin runtime and TUN workloads at E0.</p>
-<h2>Wire budgets</h2>
+<h2 id="wire-budgets">Wire budgets</h2>
 <p><code>crates/net-envelope/budgets/baseline.json</code> is the committed baseline for E0 per-message and E3 per-flow byte declarations. The <code>check-wire-budgets</code> binary (and <code>./scripts/lint.sh</code>) fails if any compiled declaration increases.</p>
-<h2>Transcript pinning</h2>
+<h2 id="transcript-pinning">Transcript pinning</h2>
 <p><code>NegotiatedTranscript</code> binds the selected envelope, suite, suite floor, allowed suites, and an explicit <code>SecurityState</code> (<code>FullyPostQuantum</code> or <code>ClassicalTransportPqEndToEnd</code>). <code>verify_against</code> rejects envelope/suite floors below policy or disallowed classical transport; there is no silent downgrade.</p>
-<h2>Intent presets</h2>
-<table><thead><tr><th>Preset</th><th>Default envelope</th><th>Default routing</th><th>Default media</th><th>Rejections</th></tr></thead><tbody>
+<h2 id="intent-presets">Intent presets</h2>
+<div class="table-wrap"><table><thead><tr><th>Preset</th><th>Default envelope</th><th>Default routing</th><th>Default media</th><th>Rejections</th></tr></thead><tbody>
 <tr><td>Fast transfer</td><td>E3</td><td>A: Direct/QNT Multipath</td><td>None</td><td>non-direct profile, E0/E1, full-duplex media</td></tr>
 <tr><td>Private browse</td><td>E2</td><td>A: Direct/QNT Multipath</td><td>None</td><td>non-direct profile, E0/E1</td></tr>
 <tr><td>Anonymous</td><td>E2</td><td>C: Garlic mixnet</td><td>None</td><td>E3 or multi-gigabit rates, non-garlic profile, live video/full duplex</td></tr>
 <tr><td>LAN mesh</td><td>E2</td><td>B: Compact spanning mesh</td><td>None</td><td>non-mesh profile, E0/E1</td></tr>
 <tr><td>Field</td><td>E0</td><td>D: Constrained parcel</td><td>None</td><td>non-parcel profile, E1+, non-async media, handshake below 10 kbps</td></tr>
 <tr><td>Deep space</td><td>E0</td><td>D: Constrained parcel</td><td>Async notes</td><td>non-parcel profile, E2/E3, full-duplex/live video</td></tr>
-</tbody></table>
+</tbody></table></div>
 <p>Each preset exposes a protection statement and an exposure statement through <code>IntentPreset::protects()</code> and <code>IntentPreset::exposes()</code>.</p>
-<h2>PolicyBundle schema</h2>
+<h2 id="policybundle-schema">PolicyBundle schema</h2>
 <p>A bundle is JSON matching <code>PolicyBundle</code> (<code>crates/net-policy/src/bundle.rs</code>, <code>JsonSchema</code> derived; unknown fields rejected):</p>
-<pre><code class="language-json">{
+<div class="code-block"><div class="code-toolbar"><span class="code-language">json</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-json">{
   &quot;version&quot;: 1,
   &quot;bundle_id&quot;: &quot;reference-high-duty-cycle&quot;,
   &quot;constraint_class&quot;: &quot;high-duty-cycle&quot;,
@@ -91,29 +147,37 @@
   },
   &quot;suite_floor&quot;: 1
 }
-</code></pre>
+</code></pre></div>
 <p>All sections and fields are optional except <code>version</code> (must be <code>1</code>) and <code>bundle_id</code>. <code>suite_floor</code> is the only cryptographic field and may only be raised by child layers. Reference bundles are data files in <code>crates/net-policy/bundles/</code> (named by constraint class, never by country). The shipped reference classes are <code>restricted-egress</code> (restricted network egress and residency), <code>high-duty-cycle</code> (spectrum/duty-cycle limits for constrained links), and <code>deep-space</code> (asynchronous contact-plan and feature constraints).</p>
-<h2>Layer merge and provenance</h2>
+<h2 id="layer-merge-and-provenance">Layer merge and provenance</h2>
 <p>Layers resolve in order: compiled defaults, system policy, user configuration, session overrides. <code>PolicyBundle::merge_restrictive</code> enforces:</p>
 <ul>
-<li>allow-lists (<code>allowed_bands</code>, <code>allowed_regions</code>, <code>enabled_features</code>,</li>
+<li>allow-lists (<code>allowed_bands</code>, <code>allowed_regions</code>, <code>enabled_features</code>, <code>allowed_routing_profiles</code>, <code>update_channels</code>, <code>mirrors</code>, <code>allowed_languages</code>, <code>fallback_languages</code>) must be subsets of the parent;</li>
+<li>deny-lists (<code>disabled_features</code>, <code>restricted_data_classes</code>, <code>legal_notices</code>) must retain every parent denial;</li>
+<li><code>max_duty_cycle_permille</code>, <code>max_dwell_time_ms</code>, <code>max_channel_width_khz</code> may only decrease; <code>lbt_required</code> cannot go from <code>true</code> to <code>false</code>;</li>
+<li><code>suite_floor</code> may only increase; <code>default_language</code>, <code>time_zone</code>, and <code>units</code> cannot override a parent-set value.</li>
 </ul>
-<p>  <code>allowed_routing_profiles</code>, <code>update_channels</code>, <code>mirrors</code>, <code>allowed_languages</code>, <code>fallback_languages</code>) must be subsets of the parent;</p>
-<ul>
-<li>deny-lists (<code>disabled_features</code>, <code>restricted_data_classes</code>, <code>legal_notices</code>)</li>
-</ul>
-<p>  must retain every parent denial;</p>
-<ul>
-<li><code>max_duty_cycle_permille</code>, <code>max_dwell_time_ms</code>, <code>max_channel_width_khz</code> may</li>
-</ul>
-<p>  only decrease; <code>lbt_required</code> cannot go from <code>true</code> to <code>false</code>;</p>
-<ul>
-<li><code>suite_floor</code> may only increase; <code>default_language</code>, <code>time_zone</code>, and <code>units</code></li>
-</ul>
-<p>  cannot override a parent-set value.</p>
 <p><code>EffectivePolicy</code> records each applied layer as a <code>ProvenanceEntry</code> and exposes <code>ExplainValue</code> outputs (<code>explain_suite_floor</code>, <code>explain_max_duty_cycle</code>).</p>
 
-</main>
-<footer><p>quantlinks 文档版本 0.1.0</p><p>机器生成翻译；待人工审核。</p></footer>
+      </article>
+      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#envelopes">Envelopes</a></li>
+<li><a class="toc-link" href="#wire-budgets">Wire budgets</a></li>
+<li><a class="toc-link" href="#transcript-pinning">Transcript pinning</a></li>
+<li><a class="toc-link" href="#intent-presets">Intent presets</a></li>
+<li><a class="toc-link" href="#policybundle-schema">PolicyBundle schema</a></li>
+<li><a class="toc-link" href="#layer-merge-and-provenance">Layer merge and provenance</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../zh-CN/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>quantlinks 文档</span></a>
+      <p>quantlinks 文档版本 0.1.0</p>
+    </div>
+    <p class="translation-note">机器生成翻译；待人工审核。</p>
+  </div>
+</footer>
 </body>
 </html>

@@ -32,3 +32,5 @@ recorded here as ADRs.
 - [0017 — Verification closure, conformance v2, and author-run hardware measurements](0017-verification-assurance-hardware-measurement.md)
 - [0018 — CI reliability, validated host commands, and full documentation delivery](0018-ci-reliability-host-commands-docs-pages.md)
 - [0019 — Documentation link integrity and locale review ledger](0019-docs-link-integrity-and-locale-review.md)
+- [0020 — Bounded storage-retention and quota soak coverage](0020-storage-retention-and-quota-soak.md)
+- [0021 — Polished docs-site presentation and alpha status](0021-docs-site-presentation-and-alpha-status.md)

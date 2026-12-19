@@ -5,8 +5,8 @@
 
 ## Context
 
-Phases 25–28 delivered live transport, services, roles, desktop packaging, and
-reference update/telemetry services. Model-level verification needed to close
+Live transport, services, roles, desktop packaging, and reference
+update/telemetry services are delivered. Model-level verification needed to close
 gaps at live service boundaries, cover new untrusted parsers/state machines
 with fuzzing/properties/formal checks, and record hardware-dependent energy and
 post-quantum timing claims honestly.

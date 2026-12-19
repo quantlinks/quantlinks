@@ -30,7 +30,7 @@ closed without panic or downgrade.
 
 The `docs/vectors/net-auth.md` file documents pq-ucan capability encodings,
 attenuation, lease/time-confidence, revocation, and chain invariants exercised by
-`crates/net-auth/tests/phase3.rs`.
+the `net-auth` auth-lane test suite under `crates/net-auth/tests/`.
 
 ## Vector file format
 

@@ -70,39 +70,37 @@ tracked engineering limitations (hardware energy measurements, noq/libcrux/
 Wasmtime maturity, media UX, locale quality, and regulatory configuration
 accuracy).
 
-## Completed phase checklists
+## Verification coverage
 
-Phase plans 00–26 are tracked as checklists in their pull requests per the
-working rules; Phase 24–26 acceptance checklists are checked in their PR
-descriptions.
-The repository gates above cover each phase's verification expectations:
-- Phase 00–17: KATs, fuzz smoke, simulation tests, policy/envelope budgets,
-  role surfaces, and packaging/service asset validators.
-- Phase 18–23: API/daemon/auth/IPC/UI/release tests, CSP/accessibility/locale
-  gates, SBOM/provenance/signing tooling, reproducible packaging, and docs-site
-  validation.
-- Phase 24: all eight stages, Kani/Bolero/fuzz, virtual-time simulators,
-  conformance vectors, commons acceptance, and threat-model synchronization.
+The repository gates cover the shipped surfaces end to end:
 
-- Phase 27: live loopback HTTP/3/TLS gateway and disk site/blob persistence,
-  persistent CRDT sync rooms/checkpoints/receipts, portable reference codec and
-  capture/playback/MOS tests, E0 DTN/custody/airtime/sneakernet crash-recovery
-  tests, role workload matrix refusals, and plugin host resource authorization
-  tests are covered by `phase27_*` suites and run in the workspace Rust gate.
-  External Opus/AV1/VP9 codecs and RFC 6330 interoperability are explicitly not
-  claimed (ADRs 0013 and 0014).
+- **Core protocol and cryptography:** KATs, fuzz smoke, simulation tests,
+  policy/envelope budgets, role surfaces, and packaging/service asset
+  validators.
+- **Management, UI, and release:** API/daemon/auth/IPC/UI/release tests,
+  CSP/accessibility/locale gates, SBOM/provenance/signing tooling, reproducible
+  packaging, and docs-site validation.
+- **Verification pipeline:** all eight stages, Kani/Bolero/fuzz, virtual-time
+  simulators, conformance vectors, commons acceptance, and threat-model
+  synchronization.
+- **Live workloads:** live loopback HTTP/3/TLS gateway and disk site/blob
+  persistence, persistent CRDT sync rooms/checkpoints/receipts, portable
+  reference codec and capture/playback/MOS tests, E0 DTN/custody/airtime/
+  sneakernet crash-recovery tests, role workload matrix refusals, and plugin
+  host resource authorization tests are covered by workspace integration test
+  suites and run in the workspace Rust gate. External Opus/AV1/VP9 codecs and
+  RFC 6330 interoperability are explicitly not claimed (ADRs 0013 and 0014).
+- **Desktop and packaging:** desktop/Tauri and packaging asset validation, live
+  Playwright E2E against loopback `netd --web`, macOS app/plist/entitlements/
+  notarization container checks, Windows NSIS installer
+  install/upgrade/uninstall smoke, Linux `.deb`/`.rpm`/tarball install smoke,
+  zero-account role entrypoint smoke tests, reference update server -> updater
+  flow, and daemon -> redacted OTLP collector flow are covered by CI jobs,
+  integration suites, and `./scripts/lint.sh assets`.
 
-- Phase 28: desktop/Tauri and packaging asset validation, live Playwright E2E
-  against loopback `netd --web`, macOS app/plist/entitlements/notarization
-  container checks, Windows NSIS installer install/upgrade/uninstall smoke,
-  Linux `.deb`/`.rpm`/tarball install smoke, zero-account role entrypoint smoke
-  tests, reference update server -> updater flow, and daemon -> redacted OTLP
-  collector flow are covered by CI jobs, `phase28_*` suites, and
-  `./scripts/lint.sh assets`.
+## Adversarial coverage, hardware evidence, and security review
 
-## Phase 29 closure: adversarial coverage, hardware evidence, and security review
-
-- **Fuzzing every untrusted boundary:** new targets cover VPN/TUN headers,
+- **Fuzzing every untrusted boundary:** targets cover VPN/TUN headers,
   CRDT sync logs/deltas/snapshots/checkpoints, update manifest/counter/delta/
   SBOM JSON, management API protobuf/JSON frames, air-interface framing
   (RNode/KISS/HDLC/AX.25/BLE/serial/Pipe), plugin WIT/resource boundaries, and
@@ -114,8 +112,8 @@ The repository gates above cover each phase's verification expectations:
   decode behavior, E0 parcel/SCHC headers, DTN replay windows, air
   fragmentation/reassembly, config policy monotonicity, and lease containment;
   Kani proofs cover E0 parcel/SCHC headers and lease containment, plus existing
-transport/auth/blobs harnesses; air fragmentation and DTN replay state machines
-are covered by expanded Bolero properties and soak tests.
+  transport/auth/blobs harnesses; air fragmentation and DTN replay state machines
+  are covered by expanded Bolero properties and soak tests.
 - **Sanitizers/Miri/integration:** ASan/LSan remain on unsafe platform crates;
   TSan covers IPC/API/observability/supervisor worker pools; Miri covers new
   pure VPN/constrained boundary models; the privileged Linux lane runs netns
@@ -125,8 +123,8 @@ are covered by expanded Bolero properties and soak tests.
   feature-gated and environment-gated; ML-DSA-87 timing and energy-per-byte
   harnesses write author-run metadata with `threshold_enforced: false` and no
   default CI wall-clock threshold. See `docs/measurements/README.md`.
-- **Security/supply-chain closure:** Phases 25–28 live attack surfaces are
-  audited in `docs/threat-model.md`; `scripts/verify/supply-chain-review.sh`
+- **Security/supply-chain closure:** live attack surfaces are audited in
+  `docs/threat-model.md`; `scripts/verify/supply-chain-review.sh`
   records advisory/license/ban/source checks and pinned upstream diffs;
   `docs/supply-chain-pins.json` and the upgrade checklist cover noq, wasmtime,
   libcrux, codecs, Typst, and Kani, with a documented cargo-vet equivalent.
@@ -134,13 +132,13 @@ are covered by expanded Bolero properties and soak tests.
   restart/recovery, A/B file-slot upgrade/rollback/restart, handle rotation/
   recovery, replay windows, and plugin resource quota abuse.
 
-## Phase 30 closure: workflow preflight, host-command hardening, and docs delivery
+## Workflow preflight, host-command hardening, and docs delivery
 
 - **Scheduled CI reliability:** `scripts/verify/check-workflows.py` validates
   local script references, pinned action SHAs, fuzz corpus/artifact retention,
   Pages workflow deployment settings, and that the reproducible-build job
   installs Node and builds `crates/net-ui/web` before running
-  `verify-reproducible.sh`. `crates/node-daemon/tests/phase30_ci_workflow.rs`
+  `verify-reproducible.sh`. The node-daemon workflow-preflight integration test
   runs the preflight in the Rust gate. `fuzz-smoke.sh` checks release-profile
   fuzz-bin compilation, and `verify-reproducible.sh` fails fast with an
   actionable message when the embedded frontend bundle is absent and prints
@@ -159,9 +157,11 @@ are covered by expanded Bolero properties and soak tests.
 - **Docs and Pages:** quick start, install, user, operator, CLI, configuration,
   and troubleshooting pages are generated/localized in docsgen and deployed to
   https://quantlinks.github.io/quantlinks/ by `.github/workflows/pages.yml`
-  using pinned-SHA Pages actions.
+  using pinned-SHA Pages actions. The docs site includes link search, theme
+  switching, responsive navigation, code copy controls, and section tables of
+  contents.
 
-## Phase 31 closure: documentation link integrity and locale review ledger
+## Documentation link integrity and locale review ledger
 
 - Docsgen rewrites local `.md` cross-links into generated `.html` pages for
   each locale/runbook path, and `pages.yml` continues to deploy validated
@@ -172,5 +172,15 @@ are covered by expanded Bolero properties and soak tests.
   sources; it runs in `./scripts/lint.sh docs`/pre-commit/CI/Pages.
 - `docs/i18n/review-status.json` records explicit locale review status; docsgen
   rejects missing/unknown locales, mismatched statuses, or pending translations
-  claiming a reviewer. `phase31_docs_integrity` test executes the docs-link
-  checker and validates the ledger.
+  claiming a reviewer. The docs-integrity integration test executes the
+  docs-link checker and validates the ledger.
+
+## Bounded retention and quota soak coverage
+
+- `net-obs` qlog burst soak verifies byte-budget rotation, anomaly retention,
+  oversized-record dropping, and redaction of secret fields in snapshots.
+- `net-resolver` cache soak verifies bounded replacement, expiry, E0-air
+  population rejection, and TTL overflow rejection.
+- `net-blobs` quota/GC soak verifies repeated eviction/removal cycles keep total
+  accounting within configured limits. All suites run deterministically in the
+  workspace Rust gate/pre-commit.

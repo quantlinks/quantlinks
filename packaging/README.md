@@ -31,7 +31,7 @@ assets locally and in CI. See `docs/release-engineering.md` for the full
 release, signing, supply-chain, and docs pipeline.
 
 
-## Phase 28 role and desktop distribution assets
+## Role and desktop distribution assets
 
 - `systemd/quantlinks-{transport,relay,gateway,bootstrap,propagation,update-server,telemetry-collector}.service` hardened role units; the telemetry collector is opt-in via `/etc/quantlinks/telemetry-enabled`.
 - `identity/quantlinks-identity.sh` wrapper for the identity/recovery tool.

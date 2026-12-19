@@ -4,7 +4,7 @@ This document records explicit residual risks and non-claims for the
 implemented routing/privacy foundations. It is updated alongside privacy
 features; see the architecture whitepaper for the full system model.
 
-## Profile C garlic/onion routing (Phase 9)
+## Profile C garlic/onion routing
 
 - **Model:** Profile C uses unidirectional 3-hop tunnels (separate outbound and
   inbound paths), garlic bundling for multiplexed stream cloves, and session
@@ -20,7 +20,7 @@ features; see the architecture whitepaper for the full system model.
   first-hop knowledge and isolates guards but does not defeat a global passive
   observer.
 - **No cover-traffic claim:** Profile C does not implement cover traffic, mix
-  batching, or padding schedules in this phase; no traffic-analysis-resistance
+  batching, or padding schedules in this profile; no traffic-analysis-resistance
   guarantee beyond what is stated is claimed. `ProfileCPolicy` explicitly records
   `cover_traffic_claimed = false`.
 - **Guard isolation:** long-lived guards are separated from public floodfills;
@@ -39,18 +39,19 @@ features; see the architecture whitepaper for the full system model.
   Trust in allowlisted peers is explicit and out of scope for anonymity
   guarantees between friends.
 
-## Explicit non-goals in Phase 9
+## Explicit non-goals for Profile C
 
 - Cover traffic/mix batching research, mobile UI, and relay deployment tooling
-  are out of scope for this phase.
+  are out of scope for this profile.
 - Residual timing/volume correlation under a global passive adversary and
   guard compromise/Sybil selection risks are documented rather than claimed
   solved.
 
 
-## Phase 29 live attack-surface audit (Phases 25–28)
+## Live attack-surface audit
 
-The Phase 29 review audited the live surfaces added in Phases 25–28 and records
+The live attack-surface audit reviewed the live transport, workload, role,
+packaging, and update/telemetry surfaces and records
 the verification evidence and residual risk for each:
 
 - **Local IPC and peer credentials (`net-local-ipc`, `net-api`, `net-supervisor`):**
@@ -108,7 +109,7 @@ measurements on named hosts/boards with no universal SLA; ML-DSA-87 timing
 variance under bursty field load and real radio energy-per-delivered-byte still
 require target-hardware measurement before any field claim.
 
-## Phase 30 operational hardening
+## Operational hardening
 
 - **CI/reproducibility drift:** scheduled-only failures are now guarded by
   workflow preflight (local script references, pinned action SHAs, frontend
@@ -125,9 +126,22 @@ require target-hardware measurement before any field claim.
 - **Keystore subprocess boundary:** tests guard invalid identifier rejection and
   prohibit secret material in argv; OS keychain/DPAPI/NRPT runtime behavior still
   depends on native platform sessions and operator smoke validation.
-- **Documentation delivery:** README, full user/operator/install/CLI/config/
-  troubleshooting set, and GitHub Pages deployment are generated from the same
-  checked docs sources; no docs claim is treated as an external audit or SLA.
+- **Documentation delivery:** README (alpha status), full user/operator/install/
+  CLI/config/troubleshooting set, and a polished searchable GitHub Pages site
+  with theme switching, responsive navigation, section tables of contents, and
+  code-copy controls are generated from the same checked docs sources; internal
+  build-stage labels are excluded from product docs, and no docs claim is
+  treated as an external audit or SLA.
+
+
+## Retention and quota soak coverage
+
+Bounded deterministic soak suites assert qlog byte-budget rotation and secret
+redaction under burst load, resolver cache expiry/replacement with E0-air
+rejection, and blob-store quota/GC cycles never exceed configured accounting.
+These close fail-open retention gaps in tested paths; large production-state
+memory/throughput and hardware-dependent behavior remain operational monitoring
+items rather than universal SLAs.
 
 
 The following tracked risks are consolidated with the architecture whitepaper

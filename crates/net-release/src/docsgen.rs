@@ -17,13 +17,16 @@ use crate::release::{parse_channel, parse_stateful_scheme};
 pub const DOCS_SITE_LOCALES: [&str; 6] = ["en", "fr", "zh-CN", "ar", "es", "pseudo"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 29] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 45] = [
     "site_title",
     "site_tagline",
     "skip_content",
     "nav_label",
     "language_label",
     "nav_runbooks",
+    "nav_get_started",
+    "nav_guides",
+    "nav_reference",
     "page-home",
     "page-api-reference",
     "page-config-reference",
@@ -44,6 +47,19 @@ pub const REQUIRED_SITE_STRINGS: [&str; 29] = [
     "page-cli-reference",
     "page-configuration-guide",
     "page-troubleshooting",
+    "ui_menu",
+    "ui_theme",
+    "ui_search",
+    "ui_search_empty",
+    "ui_toc",
+    "ui_copy",
+    "ui_copied",
+    "ui_alpha",
+    "ui_repository",
+    "hero_quickstart",
+    "hero_install",
+    "hero_user_guide",
+    "hero_cli_reference",
     "footer_version",
     "footer_human_translation",
     "footer_machine_translation",
@@ -677,21 +693,55 @@ pub fn build_docs_site(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, Release
     let mut files = BTreeMap::new();
 
     let _css = files.insert(String::from("site.css"), site_css().as_bytes().to_vec());
+    let _js = files.insert(String::from("site.js"), site_js().as_bytes().to_vec());
+    let _logo = files.insert(
+        String::from("assets/logo.svg"),
+        site_logo_svg().as_bytes().to_vec(),
+    );
     let _nojekyll = files.insert(String::from(".nojekyll"), Vec::new());
 
     let mut locale_links = String::new();
     for locale_id in DOCS_SITE_LOCALES {
         if let Some(locale) = locales.get(locale_id) {
             locale_links.push_str(&format!(
-                "<li><a href=\"{}/index.html\" lang=\"{}\">{}</a></li>\n",
-                escape_html(locale_id),
-                escape_html(locale_id),
-                escape_html(&locale.language_name)
+                "<li><a class=\"locale-card\" href=\"{id}/index.html\" lang=\"{id}\" hreflang=\"{id}\"><span class=\"locale-code\">{code}</span><span class=\"locale-name\">{name}</span><span class=\"locale-arrow\" aria-hidden=\"true\">&rarr;</span></a></li>\n",
+                id = escape_html(locale_id),
+                code = escape_html(&locale_id.to_uppercase()),
+                name = escape_html(&locale.language_name)
             ));
         }
     }
     let root_html = format!(
-        "<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>quantlinks documentation</title><link rel=\"stylesheet\" href=\"site.css\"></head>\n<body><main><h1>quantlinks documentation</h1><p>Choose a language:</p><ul>{locale_links}</ul></main></body>\n</html>\n"
+        r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="Post-quantum peer-to-peer network and service stack documentation.">
+<title>quantlinks documentation</title>
+<link rel="stylesheet" href="site.css">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<script defer src="site.js"></script>
+</head>
+<body class="ql-root">
+<main class="root-shell">
+  <section class="root-hero">
+    <img class="root-logo" src="assets/logo.svg" alt="quantlinks" width="88" height="88">
+    <div><span class="alpha-pill">Alpha</span></div>
+    <h1>quantlinks</h1>
+    <p class="root-tagline">Post-quantum peer-to-peer network and service stack. Choose a language to read the documentation.</p>
+    <a class="btn btn-primary" href="en/index.html">English documentation</a>
+  </section>
+  <section class="locale-section">
+    <h2>Choose a language</h2>
+    <ul class="locale-grid">{locale_links}</ul>
+  </section>
+  <footer class="root-footer"><p>quantlinks documentation</p></footer>
+</main>
+</body>
+</html>
+"#
     );
     let _root = files.insert(String::from("index.html"), root_html.into_bytes());
 
@@ -699,6 +749,11 @@ pub fn build_docs_site(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, Release
         let Some(locale) = locales.get(locale_id) else {
             continue;
         };
+        let search_index = build_search_index(locale, &pages)?;
+        let _search_inserted = files.insert(
+            format!("{locale_id}/search-index.js"),
+            search_index.into_bytes(),
+        );
         for page in &DOC_PAGES {
             let Some(markdown) = pages.get(page.slug) else {
                 continue;
@@ -783,6 +838,216 @@ fn read_doc(root: &Path, relative: &str) -> Result<String, ReleaseError> {
     })
 }
 
+/// Navigation groups shown in the localized docs sidebar.
+const NAV_GROUPS: [(&str, &[&str]); 4] = [
+    (
+        "nav_get_started",
+        &[
+            "home",
+            "quickstart",
+            "install",
+            "user-guide",
+            "operator-guide",
+        ],
+    ),
+    (
+        "nav_guides",
+        &[
+            "ui-guide",
+            "cli-reference",
+            "configuration-guide",
+            "troubleshooting",
+        ],
+    ),
+    (
+        "nav_reference",
+        &[
+            "api-reference",
+            "config-reference",
+            "roles",
+            "policy",
+            "update-signing",
+            "release-engineering",
+            "threat-model",
+        ],
+    ),
+    (
+        "nav_runbooks",
+        &[
+            "runbooks/relay-operation",
+            "runbooks/identity-rotation",
+            "runbooks/orphaned-route-recovery",
+            "runbooks/incident-response",
+        ],
+    ),
+];
+
+fn localized<'a>(strings: &'a BTreeMap<String, String>, key: &str, fallback: &'a str) -> &'a str {
+    strings.get(key).map_or(fallback, String::as_str)
+}
+
+fn page_href(root_prefix: &str, locale_id: &str, slug: &str) -> String {
+    let file = if slug == "home" {
+        String::from("index.html")
+    } else {
+        format!("{slug}.html")
+    };
+    format!("{root_prefix}{locale_id}/{file}")
+}
+
+fn strip_leading_h1(markdown: &str) -> String {
+    let mut out = String::new();
+    let mut skipped = false;
+    for line in markdown.lines() {
+        if !skipped && line.trim_start().starts_with("# ") {
+            skipped = true;
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+fn build_search_index(
+    locale: &SiteLocale,
+    pages: &BTreeMap<&'static str, String>,
+) -> Result<String, ReleaseError> {
+    let mut entries = Vec::new();
+    for page in &DOC_PAGES {
+        let Some(markdown) = pages.get(page.slug) else {
+            continue;
+        };
+        let title = locale
+            .strings
+            .get(page.title_key)
+            .map_or(page.slug, String::as_str);
+        let href = if page.slug == "home" {
+            String::from("index.html")
+        } else {
+            format!("{}.html", page.slug)
+        };
+        let (headings, text) = search_fields(markdown);
+        entries.push(serde_json::json!({
+            "title": title,
+            "href": href,
+            "headings": headings,
+            "text": text,
+        }));
+    }
+    let json = serde_json::to_string(&entries)
+        .map_err(|error| ReleaseError::Serialization(error.to_string()))?;
+    Ok(format!("window.__QL_SEARCH_INDEX__ = {json};\n"))
+}
+
+fn search_fields(markdown: &str) -> (Vec<String>, String) {
+    let mut headings = Vec::new();
+    let mut text = String::new();
+    for line in markdown.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with("```") {
+            continue;
+        }
+        if trimmed.starts_with('#') {
+            let heading = trimmed.trim_start_matches('#').trim();
+            if !heading.is_empty() {
+                headings.push(heading_plain_text(heading));
+            }
+        }
+        let cleaned = search_clean(trimmed);
+        if !cleaned.is_empty() {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(&cleaned);
+        }
+    }
+    (headings, text)
+}
+
+fn search_clean(text: &str) -> String {
+    let mut out = String::new();
+    let mut pending_space = false;
+    for ch in text.chars() {
+        if ch.is_alphanumeric() || matches!(ch, '-' | '_' | '.' | '/' | ':' | '+' | '@') {
+            if pending_space && !out.is_empty() {
+                out.push(' ');
+            }
+            pending_space = false;
+            for lower in ch.to_lowercase() {
+                out.push(lower);
+            }
+        } else {
+            pending_space = true;
+        }
+    }
+    out
+}
+
+fn render_home_hero(
+    locale_id: &str,
+    root_prefix: &str,
+    strings: &BTreeMap<String, String>,
+) -> String {
+    let site_title = localized(strings, "site_title", "quantlinks documentation");
+    let tagline = localized(strings, "site_tagline", "");
+    let alpha = localized(strings, "ui_alpha", "Alpha");
+    let quickstart = localized(strings, "page-quickstart", "Quick start");
+    let install = localized(strings, "page-install", "Install");
+    let user_guide = localized(strings, "page-user-guide", "User guide");
+    let cli_reference = localized(strings, "page-cli-reference", "CLI reference");
+    let repository = localized(strings, "ui_repository", "Repository");
+    let cards = [
+        (
+            "quickstart",
+            "01",
+            quickstart,
+            localized(strings, "hero_quickstart", ""),
+        ),
+        (
+            "install",
+            "02",
+            install,
+            localized(strings, "hero_install", ""),
+        ),
+        (
+            "user-guide",
+            "03",
+            user_guide,
+            localized(strings, "hero_user_guide", ""),
+        ),
+        (
+            "cli-reference",
+            "04",
+            cli_reference,
+            localized(strings, "hero_cli_reference", ""),
+        ),
+    ];
+    let mut card_html = String::new();
+    for (slug, index, title, description) in cards {
+        card_html.push_str(&format!(
+            "<a class=\"hero-card\" href=\"{href}\"><span class=\"card-index\">{index}</span><span class=\"card-title\">{title}</span><span class=\"card-desc\">{description}</span></a>\n",
+            href = escape_html(&page_href(root_prefix, locale_id, slug)),
+            index = escape_html(index),
+            title = escape_html(title),
+            description = escape_html(description),
+        ));
+    }
+    format!(
+        "<section class=\"hero\">\n<div class=\"hero-mark\"><img src=\"{prefix}assets/logo.svg\" alt=\"\" width=\"72\" height=\"72\"></div>\n<div class=\"hero-kicker\"><span class=\"alpha-pill\">{alpha}</span></div>\n<h1>{site_title}</h1>\n<p class=\"hero-lede\">{tagline}</p>\n<div class=\"hero-actions\"><a class=\"btn btn-primary\" href=\"{quick_href}\">{quickstart}</a><a class=\"btn\" href=\"{install_href}\">{install}</a><a class=\"btn\" href=\"https://github.com/quantlinks/quantlinks\">{repository}</a></div>\n<div class=\"hero-grid\">\n{cards}</div>\n</section>\n",
+        prefix = escape_html(root_prefix),
+        site_title = escape_html(site_title),
+        tagline = escape_html(tagline),
+        quick_href = escape_html(&page_href(root_prefix, locale_id, "quickstart")),
+        quickstart = escape_html(quickstart),
+        install_href = escape_html(&page_href(root_prefix, locale_id, "install")),
+        install = escape_html(install),
+        repository = escape_html(repository),
+        cards = card_html,
+        alpha = escape_html(alpha),
+    )
+}
+
 fn render_page(
     locale_id: &str,
     locale: &SiteLocale,
@@ -794,109 +1059,225 @@ fn render_page(
     locales: &BTreeMap<String, SiteLocale>,
 ) -> String {
     let strings = &locale.strings;
-    let site_title = strings
-        .get("site_title")
-        .map_or("quantlinks documentation", String::as_str);
-    let tagline = strings.get("site_tagline").map_or("", String::as_str);
-    let nav_label = strings
-        .get("nav_label")
-        .map_or("Documentation", String::as_str);
-    let skip = strings
-        .get("skip_content")
-        .map_or("Skip to content", String::as_str);
-    let language_label = strings
-        .get("language_label")
-        .map_or("Language", String::as_str);
+    let site_title = localized(strings, "site_title", "quantlinks documentation");
+    let tagline = localized(strings, "site_tagline", "");
+    let nav_label = localized(strings, "nav_label", "Documentation");
+    let skip = localized(strings, "skip_content", "Skip to content");
+    let language_label = localized(strings, "language_label", "Language");
+    let menu = localized(strings, "ui_menu", "Menu");
+    let theme = localized(strings, "ui_theme", "Toggle color theme");
+    let search = localized(strings, "ui_search", "Search documentation");
+    let search_empty = localized(strings, "ui_search_empty", "No matching pages.");
+    let toc_label = localized(strings, "ui_toc", "On this page");
+    let copy_label = localized(strings, "ui_copy", "Copy");
+    let copied_label = localized(strings, "ui_copied", "Copied!");
+    let alpha = localized(strings, "ui_alpha", "Alpha");
+    let repository = localized(strings, "ui_repository", "Repository");
+    let home_href = page_href(root_prefix, locale_id, "home");
 
-    let mut nav = String::new();
-    let mut runbook_nav = String::new();
-    for page in &DOC_PAGES {
-        let label = strings
-            .get(page.title_key)
-            .map_or(page.slug, String::as_str);
-        let href = if page.slug == "home" {
-            format!("{root_prefix}{locale_id}/index.html")
-        } else {
-            format!("{root_prefix}{locale_id}/{}.html", page.slug)
-        };
-        let current_attr = if page.slug == current.slug {
-            " aria-current=\"page\""
-        } else {
-            ""
-        };
-        let link = format!(
-            "<li><a href=\"{}\"{}>{}</a></li>\n",
-            escape_html(&href),
-            current_attr,
-            escape_html(label)
-        );
-        if page.runbook {
-            runbook_nav.push_str(&link);
-        } else {
-            nav.push_str(&link);
+    let mut nav_sections = String::new();
+    for (group_key, slugs) in NAV_GROUPS {
+        let group_label = localized(strings, group_key, group_key);
+        let mut items = String::new();
+        for slug in slugs {
+            let Some(page) = DOC_PAGES.iter().find(|page| page.slug == *slug) else {
+                continue;
+            };
+            let label = localized(strings, page.title_key, page.slug);
+            let href = page_href(root_prefix, locale_id, page.slug);
+            let current_attr = if page.slug == current.slug {
+                " aria-current=\"page\""
+            } else {
+                ""
+            };
+            items.push_str(&format!(
+                "<li><a class=\"nav-link\" href=\"{}\"{}>{}</a></li>\n",
+                escape_html(&href),
+                current_attr,
+                escape_html(label)
+            ));
         }
+        nav_sections.push_str(&format!(
+            "<section class=\"nav-section\"><p class=\"section-label\">{}</p><ul class=\"nav-list\">{items}</ul></section>\n",
+            escape_html(group_label)
+        ));
     }
 
     let mut languages = String::new();
-    for locale_id in DOCS_SITE_LOCALES {
-        let Some(entry) = locales.get(locale_id) else {
+    for entry_id in DOCS_SITE_LOCALES {
+        let Some(entry) = locales.get(entry_id) else {
             continue;
         };
-        let target = if current.slug == "home" {
-            format!("{root_prefix}{locale_id}/index.html")
-        } else {
-            format!("{root_prefix}{locale_id}/{}.html", current.slug)
-        };
-        let current_attr = if locale_id == locale.locale {
+        let target = page_href(root_prefix, entry_id, current.slug);
+        let current_attr = if entry_id == locale.locale {
             " aria-current=\"true\""
         } else {
             ""
         };
         languages.push_str(&format!(
-            "<li><a href=\"{}\" lang=\"{}\"{}>{}</a></li>",
+            "<li><a class=\"language-link\" href=\"{}\" lang=\"{}\"{}>{}</a></li>\n",
             escape_html(&target),
-            escape_html(locale_id),
+            escape_html(entry_id),
             current_attr,
             escape_html(&entry.language_name)
         ));
     }
 
     let translation_notice = if locale.machine_generated {
-        strings.get("footer_machine_translation").map_or(
+        localized(
+            strings,
+            "footer_machine_translation",
             "Machine-generated translation; pending human review.",
-            String::as_str,
         )
     } else {
-        strings
-            .get("footer_human_translation")
-            .map_or("Reviewed translation.", String::as_str)
+        localized(strings, "footer_human_translation", "Reviewed translation.")
     };
-    let footer_version = strings
-        .get("footer_version")
-        .map_or("Version {version}", String::as_str)
-        .replace("{version}", version);
-    let body = rewrite_site_links(&markdown_to_html(markdown), current);
+    let footer_version =
+        localized(strings, "footer_version", "Version {version}").replace("{version}", version);
+    let markdown_body = if current.slug == "home" {
+        strip_leading_h1(markdown)
+    } else {
+        markdown.to_string()
+    };
+    let rendered = render_markdown(&markdown_body, copy_label);
+    let body = rewrite_site_links(&rendered.html, current);
+    let mut toc_items = String::new();
+    for entry in &rendered.toc {
+        let class = if entry.level >= 3 {
+            "toc-link toc-link-sub"
+        } else {
+            "toc-link"
+        };
+        toc_items.push_str(&format!(
+            "<li><a class=\"{}\" href=\"#{}\">{}</a></li>\n",
+            class,
+            escape_html(&entry.id),
+            escape_html(&entry.label)
+        ));
+    }
+    let toc_aside = if toc_items.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "<aside class=\"toc\" aria-label=\"{label}\"><p class=\"toc-title\">{label}</p><ul class=\"toc-list\">{toc_items}</ul></aside>",
+            label = escape_html(toc_label),
+        )
+    };
+    let content_class = if toc_aside.is_empty() {
+        "content-wrap no-toc"
+    } else {
+        "content-wrap"
+    };
+    let hero = if current.slug == "home" {
+        render_home_hero(locale_id, root_prefix, strings)
+    } else {
+        String::new()
+    };
+    let search_script = format!("{root_prefix}{locale_id}/search-index.js");
     format!(
-        "<!doctype html>\n<html lang=\"{lang}\" dir=\"{dir}\" data-machine-translation=\"{machine}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{page_title} — {site_title}</title>\n<link rel=\"stylesheet\" href=\"{prefix}site.css\">\n</head>\n<body>\n<a class=\"skip\" href=\"#content\">{skip}</a>\n<header><p class=\"tagline\">{tagline}</p><nav aria-label=\"{nav_label}\"><ul>{nav}<li class=\"group\">{runbook_group}<ul>{runbook_nav}</ul></li></ul></nav><nav class=\"languages\" aria-label=\"{language_label}\"><ul>{languages}</ul></nav></header>\n<main id=\"content\">\n{body}\n</main>\n<footer><p>{footer_version}</p><p>{translation_notice}</p></footer>\n</body>\n</html>\n",
+        r##"<!doctype html>
+<html lang="{lang}" dir="{dir}" data-machine-translation="{machine}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="{tagline}">
+<title>{page_title} — {site_title}</title>
+<link rel="stylesheet" href="{prefix}site.css">
+<link rel="icon" href="{prefix}assets/logo.svg" type="image/svg+xml">
+<script defer src="{search_script}"></script>
+<script defer src="{prefix}site.js"></script>
+</head>
+<body class="ql-docs" data-page="{page_slug}" data-copy="{copy_label}" data-copied="{copied_label}" data-search-empty="{search_empty}">
+<a class="skip" href="#content">{skip}</a>
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="{menu}" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="{home_href}">
+      <img class="brand-logo" src="{prefix}assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">{site_title}</span><span class="brand-tagline">{tagline}</span></span>
+    </a>
+    <span class="alpha-pill">{alpha}</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">{search_label}</label>
+        <input id="site-search" class="search-input" type="search" placeholder="{search_label}" aria-label="{search_label}" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="{theme}" title="{theme}" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="{repository}" title="{repository}">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="{nav_label}">
+{nav_sections}
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="{language_label}">
+        <p class="section-label">{language_label}</p>
+        <ul class="language-list">{languages}</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="{content_class}">
+      <article class="article">
+{hero}{body}
+      </article>
+      {toc_aside}
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="{home_href}"><img src="{prefix}assets/logo.svg" alt="" width="22" height="22"><span>{site_title}</span></a>
+      <p>{footer_version}</p>
+    </div>
+    <p class="translation-note">{translation_notice}</p>
+  </div>
+</footer>
+</body>
+</html>
+"##,
         lang = escape_html(locale_id),
         dir = escape_html(&locale.direction),
         machine = locale.machine_generated,
         page_title = escape_html(title),
         site_title = escape_html(site_title),
-        prefix = root_prefix,
-        skip = escape_html(skip),
         tagline = escape_html(tagline),
+        prefix = escape_html(root_prefix),
+        search_script = escape_html(&search_script),
+        page_slug = escape_html(current.slug),
+        copy_label = escape_html(copy_label),
+        copied_label = escape_html(copied_label),
+        search_empty = escape_html(search_empty),
+        skip = escape_html(skip),
+        menu = escape_html(menu),
+        home_href = escape_html(&home_href),
+        alpha = escape_html(alpha),
+        search_label = escape_html(search),
+        theme = escape_html(theme),
+        repository = escape_html(repository),
         nav_label = escape_html(nav_label),
-        nav = nav,
-        runbook_group = escape_html(
-            strings
-                .get("nav_runbooks")
-                .map_or("Runbooks", String::as_str)
-        ),
-        runbook_nav = runbook_nav,
+        nav_sections = nav_sections,
         language_label = escape_html(language_label),
         languages = languages,
+        content_class = content_class,
+        hero = hero,
         body = body,
+        toc_aside = toc_aside,
         footer_version = escape_html(&footer_version),
         translation_notice = escape_html(translation_notice),
     )
@@ -986,7 +1367,15 @@ fn walk_files(root: &Path) -> Result<Vec<String>, std::io::Error> {
 }
 
 fn site_css() -> &'static str {
-    "body{margin:0;font-family:system-ui,sans-serif;line-height:1.55;color:#172033;background:#f5f7fb}header,footer{background:#fff;border-block-end:1px solid #cbd5e4;padding:1rem 1.5rem}footer{border-block-start:1px solid #cbd5e4;border-block-end:0;margin-block-start:2rem;color:#4a5870}main{max-width:68rem;margin:1.5rem auto;padding:0 1.25rem}nav ul{display:flex;flex-wrap:wrap;gap:.35rem 1rem;list-style:none;margin:.5rem 0;padding:0}nav a{color:#0d5bd7}nav a[aria-current]{font-weight:700;color:#172033}.tagline{font-weight:700;font-size:1.2rem}table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{border:1px solid #cbd5e4;padding:.4rem .55rem;text-align:start;vertical-align:top}th{background:#eef2f8}code{background:#eef2f8;padding:.05rem .25rem;border-radius:4px}pre{overflow:auto;background:#172033;color:#f5f7fb;padding:.85rem;border-radius:8px}pre code{background:none;padding:0}img{max-width:100%}.skip{position:absolute;inset-block-start:-4rem}.skip:focus{inset-block-start:.5rem;background:#fff;padding:.4rem}html[dir=rtl] body{text-align:start}"
+    include_str!("../assets/docs/site.css")
+}
+
+fn site_js() -> &'static str {
+    include_str!("../assets/docs/site.js")
+}
+
+fn site_logo_svg() -> &'static str {
+    include_str!("../assets/docs/logo.svg")
 }
 
 /// Rewrites local Markdown cross-links to generated HTML site pages.
@@ -1061,8 +1450,41 @@ fn rewrite_doc_link(value: &str, current: &DocPageSpec) -> Option<String> {
 /// Renders a practical safe subset of Markdown into HTML.
 #[must_use]
 pub fn markdown_to_html(markdown: &str) -> String {
+    render_markdown(markdown, "Copy").html
+}
+
+/// One table-of-contents entry extracted while rendering Markdown.
+struct TocEntry {
+    /// Heading depth (2 or 3).
+    level: u8,
+    /// Stable HTML id assigned to the heading.
+    id: String,
+    /// Plain-text heading label.
+    label: String,
+}
+
+/// Markdown output plus extracted table-of-contents entries.
+struct RenderedMarkdown {
+    /// Rendered HTML.
+    html: String,
+    /// Section headings for the page table of contents.
+    toc: Vec<TocEntry>,
+}
+
+/// One list marker kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ListKind {
+    /// Bulleted list.
+    Unordered,
+    /// Numbered list.
+    Ordered,
+}
+
+fn render_markdown(markdown: &str, copy_label: &str) -> RenderedMarkdown {
     let lines: Vec<&str> = markdown.lines().collect();
     let mut out = String::new();
+    let mut toc = Vec::new();
+    let mut heading_ids = BTreeMap::new();
     let mut index = 0_usize;
     while let Some(line) = lines.get(index) {
         let trimmed = line.trim();
@@ -1070,8 +1492,8 @@ pub fn markdown_to_html(markdown: &str) -> String {
             index = index.saturating_add(1);
             continue;
         }
-        if let Some(fence) = trimmed.strip_prefix("```") {
-            let language = fence.trim();
+        if trimmed.starts_with("```") {
+            let language = trimmed.trim_start_matches("```").trim();
             let mut code = String::new();
             index = index.saturating_add(1);
             while let Some(code_line) = lines.get(index) {
@@ -1083,16 +1505,26 @@ pub fn markdown_to_html(markdown: &str) -> String {
                 code.push('\n');
                 index = index.saturating_add(1);
             }
-            if language.is_empty() {
-                out.push_str("<pre><code>");
+            let language_label = if language.is_empty() {
+                "code"
             } else {
-                out.push_str(&format!(
-                    "<pre><code class=\"language-{}\">",
-                    escape_html(language)
-                ));
+                language
+            };
+            out.push_str("<div class=\"code-block\"><div class=\"code-toolbar\"><span class=\"code-language\">");
+            out.push_str(&escape_html(language_label));
+            out.push_str("</span><button type=\"button\" class=\"copy-button\" data-copy-button aria-label=\"");
+            out.push_str(&escape_html(copy_label));
+            out.push_str("\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z\"/></svg><span class=\"copy-label\">");
+            out.push_str(&escape_html(copy_label));
+            out.push_str("</span></button></div><pre><code");
+            if !language.is_empty() {
+                out.push_str(" class=\"language-");
+                out.push_str(&escape_html(language));
+                out.push('"');
             }
+            out.push('>');
             out.push_str(&escape_html(&code));
-            out.push_str("</code></pre>\n");
+            out.push_str("</code></pre></div>\n");
             continue;
         }
         if trimmed.starts_with('#') {
@@ -1102,35 +1534,53 @@ pub fn markdown_to_html(markdown: &str) -> String {
                 .count()
                 .clamp(1, 6);
             let text = trimmed.trim_start_matches('#').trim();
-            out.push_str(&format!("<h{level}>{}</h{level}>\n", inline_markdown(text)));
-            index = index.saturating_add(1);
-            continue;
-        }
-        if trimmed.starts_with("- ") || trimmed.starts_with("* ") {
-            out.push_str("<ul>\n");
-            let mut cursor = index;
-            while let Some(item_line) = lines.get(cursor) {
-                let item_trimmed = item_line.trim();
-                if let Some(item) = item_trimmed
-                    .strip_prefix("- ")
-                    .or_else(|| item_trimmed.strip_prefix("* "))
-                {
-                    out.push_str(&format!("<li>{}</li>\n", inline_markdown(item)));
-                    cursor = cursor.saturating_add(1);
-                } else {
-                    break;
+            let inline = inline_markdown(text);
+            if level == 1 {
+                out.push_str("<h1>");
+                out.push_str(&inline);
+                out.push_str("</h1>\n");
+            } else {
+                let id = unique_heading_id(text, &mut heading_ids);
+                out.push_str(&format!(
+                    "<h{level} id=\"{}\">{inline}</h{level}>\n",
+                    escape_html(&id)
+                ));
+                if level <= 3 {
+                    toc.push(TocEntry {
+                        level: u8::try_from(level).unwrap_or(2),
+                        id,
+                        label: heading_plain_text(text),
+                    });
                 }
             }
-            out.push_str("</ul>\n");
-            index = cursor;
+            index = index.saturating_add(1);
             continue;
         }
-        if let Some(rest) = trimmed.strip_prefix("> ") {
+        if matches!(trimmed, "---" | "***" | "___") {
+            out.push_str("<hr>\n");
+            index = index.saturating_add(1);
+            continue;
+        }
+        if trimmed.starts_with('>') {
+            let mut quote = String::new();
+            while let Some(quote_line) = lines.get(index) {
+                let quote_trimmed = quote_line.trim();
+                let Some(rest) = quote_trimmed.strip_prefix('>') else {
+                    break;
+                };
+                let rest = rest.trim();
+                if !rest.is_empty() {
+                    if !quote.is_empty() {
+                        quote.push(' ');
+                    }
+                    quote.push_str(rest);
+                }
+                index = index.saturating_add(1);
+            }
             out.push_str(&format!(
                 "<blockquote><p>{}</p></blockquote>\n",
-                inline_markdown(rest)
+                inline_markdown(&quote)
             ));
-            index = index.saturating_add(1);
             continue;
         }
         if trimmed.starts_with('|')
@@ -1139,7 +1589,7 @@ pub fn markdown_to_html(markdown: &str) -> String {
                 .is_some_and(|next| next.contains("---"))
         {
             let headers = split_table_row(trimmed);
-            out.push_str("<table><thead><tr>");
+            out.push_str("<div class=\"table-wrap\"><table><thead><tr>");
             for header in headers {
                 out.push_str(&format!("<th>{}</th>", inline_markdown(&header)));
             }
@@ -1157,30 +1607,193 @@ pub fn markdown_to_html(markdown: &str) -> String {
                 out.push_str("</tr>\n");
                 cursor = cursor.saturating_add(1);
             }
-            out.push_str("</tbody></table>\n");
+            out.push_str("</tbody></table></div>\n");
             index = cursor;
             continue;
         }
-        let mut paragraph = String::from(*line);
+        if let Some((kind, indent, _)) = parse_list_marker(line) {
+            out.push_str(&render_list(&lines, &mut index, kind, indent));
+            continue;
+        }
+        let mut paragraph = String::from(line.trim());
         index = index.saturating_add(1);
         while let Some(next) = lines.get(index) {
-            let next_trimmed = next.trim();
-            if next_trimmed.is_empty()
-                || next_trimmed.starts_with('#')
-                || next_trimmed.starts_with("```")
-                || next_trimmed.starts_with("- ")
-                || next_trimmed.starts_with("* ")
-                || next_trimmed.starts_with('|')
-            {
+            if starts_block(&lines, index) {
                 break;
             }
             paragraph.push(' ');
-            paragraph.push_str(next_trimmed);
+            paragraph.push_str(next.trim());
             index = index.saturating_add(1);
         }
         out.push_str(&format!("<p>{}</p>\n", inline_markdown(&paragraph)));
     }
+    RenderedMarkdown { html: out, toc }
+}
+
+fn leading_spaces(line: &str) -> usize {
+    line.chars().take_while(|ch| *ch == ' ').count()
+}
+
+fn parse_list_marker(line: &str) -> Option<(ListKind, usize, &str)> {
+    let indent = leading_spaces(line);
+    let body = line.trim_start_matches(' ');
+    if let Some(rest) = body
+        .strip_prefix("- ")
+        .or_else(|| body.strip_prefix("* "))
+        .or_else(|| body.strip_prefix("+ "))
+    {
+        return Some((ListKind::Unordered, indent, rest.trim_start()));
+    }
+    let digits = body.chars().take_while(char::is_ascii_digit).count();
+    if digits > 0 {
+        let rest = body.get(digits..)?;
+        if let Some(item) = rest.strip_prefix(". ").or_else(|| rest.strip_prefix(") ")) {
+            return Some((ListKind::Ordered, indent, item.trim_start()));
+        }
+    }
+    None
+}
+
+fn starts_block(lines: &[&str], index: usize) -> bool {
+    let Some(line) = lines.get(index) else {
+        return true;
+    };
+    let trimmed = line.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with("```")
+        || trimmed.starts_with('#')
+        || trimmed.starts_with('>')
+        || matches!(trimmed, "---" | "***" | "___")
+        || parse_list_marker(line).is_some()
+    {
+        return true;
+    }
+    trimmed.starts_with('|')
+        && lines
+            .get(index.saturating_add(1))
+            .is_some_and(|next| next.contains("---"))
+}
+
+fn render_list(lines: &[&str], index: &mut usize, kind: ListKind, base_indent: usize) -> String {
+    let tag = match kind {
+        ListKind::Unordered => "ul",
+        ListKind::Ordered => "ol",
+    };
+    let mut html = format!("<{tag}>\n");
+    while let Some(line) = lines.get(*index) {
+        if line.trim().is_empty() {
+            let mut look = index.saturating_add(1);
+            while lines.get(look).is_some_and(|next| next.trim().is_empty()) {
+                look = look.saturating_add(1);
+            }
+            let Some(next) = lines.get(look) else {
+                break;
+            };
+            if leading_spaces(next) == base_indent
+                && parse_list_marker(next).is_some_and(|(next_kind, _, _)| next_kind == kind)
+            {
+                *index = look;
+                continue;
+            }
+            break;
+        }
+        let Some((marker_kind, indent, first_text)) = parse_list_marker(line) else {
+            break;
+        };
+        if marker_kind != kind || indent != base_indent {
+            break;
+        }
+        *index = index.saturating_add(1);
+        let mut content = String::from(first_text.trim());
+        let mut nested = String::new();
+        while let Some(next) = lines.get(*index) {
+            if next.trim().is_empty() {
+                let mut look = index.saturating_add(1);
+                while lines
+                    .get(look)
+                    .is_some_and(|candidate| candidate.trim().is_empty())
+                {
+                    look = look.saturating_add(1);
+                }
+                if let Some(nonblank) = lines.get(look)
+                    && leading_spaces(nonblank) > base_indent
+                {
+                    *index = look;
+                    continue;
+                }
+                break;
+            }
+            let next_indent = leading_spaces(next);
+            if next_indent <= base_indent {
+                break;
+            }
+            if let Some((nested_kind, nested_indent, _)) = parse_list_marker(next) {
+                if nested.is_empty() {
+                    nested.push('\n');
+                }
+                nested.push_str(&render_list(lines, index, nested_kind, nested_indent));
+                continue;
+            }
+            if !content.is_empty() {
+                content.push(' ');
+            }
+            content.push_str(next.trim());
+            *index = index.saturating_add(1);
+        }
+        html.push_str("<li>");
+        html.push_str(&inline_markdown(&content));
+        if !nested.is_empty() {
+            html.push_str(&nested);
+        }
+        html.push_str("</li>\n");
+    }
+    html.push_str(&format!("</{tag}>\n"));
+    html
+}
+
+fn heading_plain_text(text: &str) -> String {
+    let mut out = String::new();
+    for ch in text.chars() {
+        if !matches!(ch, '`' | '*') {
+            out.push(ch);
+        }
+    }
     out
+}
+
+fn heading_slug(text: &str) -> String {
+    let plain = heading_plain_text(text);
+    let mut slug = String::new();
+    let mut pending_dash = false;
+    for ch in plain.chars() {
+        if ch.is_alphanumeric() {
+            if pending_dash && !slug.is_empty() {
+                slug.push('-');
+            }
+            pending_dash = false;
+            for lower in ch.to_lowercase() {
+                slug.push(lower);
+            }
+        } else {
+            pending_dash = true;
+        }
+    }
+    if slug.is_empty() {
+        String::from("section")
+    } else {
+        slug
+    }
+}
+
+fn unique_heading_id(text: &str, seen: &mut BTreeMap<String, usize>) -> String {
+    let base = heading_slug(text);
+    let count = seen.get(&base).copied().unwrap_or(0);
+    let _previous = seen.insert(base.clone(), count.saturating_add(1));
+    if count == 0 {
+        base
+    } else {
+        format!("{base}-{}", count.saturating_add(1))
+    }
 }
 
 fn split_table_row(row: &str) -> Vec<String> {

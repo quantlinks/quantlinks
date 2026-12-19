@@ -3,41 +3,106 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="本地化、版本化的控制平面文档">
 <title>首页 — quantlinks 文档</title>
 <link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../zh-CN/search-index.js"></script>
+<script defer src="../site.js"></script>
 </head>
-<body>
+<body class="ql-docs" data-page="home" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。">
 <a class="skip" href="#content">跳到内容</a>
-<header><p class="tagline">本地化、版本化的控制平面文档</p><nav aria-label="文档导航"><ul><li><a href="../zh-CN/index.html" aria-current="page">首页</a></li>
-<li><a href="../zh-CN/api-reference.html">API 参考</a></li>
-<li><a href="../zh-CN/config-reference.html">配置参考</a></li>
-<li><a href="../zh-CN/policy.html">策略与网络范围</a></li>
-<li><a href="../zh-CN/roles.html">节点角色</a></li>
-<li><a href="../zh-CN/update-signing.html">更新签名</a></li>
-<li><a href="../zh-CN/release-engineering.html">发布工程</a></li>
-<li><a href="../zh-CN/threat-model.html">威胁模型</a></li>
-<li><a href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
-<li><a href="../zh-CN/quickstart.html">快速开始</a></li>
-<li><a href="../zh-CN/install.html">安装</a></li>
-<li><a href="../zh-CN/user-guide.html">用户指南</a></li>
-<li><a href="../zh-CN/operator-guide.html">运维指南</a></li>
-<li><a href="../zh-CN/cli-reference.html">CLI 参考</a></li>
-<li><a href="../zh-CN/configuration-guide.html">配置指南</a></li>
-<li><a href="../zh-CN/troubleshooting.html">故障排查</a></li>
-<li class="group">运维手册<ul><li><a href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
-<li><a href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
-<li><a href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
-<li><a href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
-</ul></li></ul></nav><nav class="languages" aria-label="语言"><ul><li><a href="../en/index.html" lang="en">English</a></li><li><a href="../fr/index.html" lang="fr">Français</a></li><li><a href="../zh-CN/index.html" lang="zh-CN" aria-current="true">简体中文</a></li><li><a href="../ar/index.html" lang="ar">العربية</a></li><li><a href="../es/index.html" lang="es">Español</a></li><li><a href="../pseudo/index.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
-<main id="content">
-<h1>quantlinks documentation</h1>
-<p>This directory holds the versioned architecture specification, decision records, and supporting documentation for quantlinks.</p>
-<h2>Layout</h2>
-<ul>
-<li><code>quantlinks-whitepaper.pdf</code> — typeset, human-readable architecture whitepaper</li>
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="菜单" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../zh-CN/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">本地化、版本化的控制平面文档</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">搜索文档</label>
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="切换颜色主题" title="切换颜色主题" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="GitHub 仓库" title="GitHub 仓库">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="文档导航">
+<section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html" aria-current="page">首页</a></li>
+<li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
+<li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
+<li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
+<li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/configuration-guide.html">配置指南</a></li>
+<li><a class="nav-link" href="../zh-CN/troubleshooting.html">故障排查</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">参考</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/api-reference.html">API 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/config-reference.html">配置参考</a></li>
+<li><a class="nav-link" href="../zh-CN/roles.html">节点角色</a></li>
+<li><a class="nav-link" href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a class="nav-link" href="../zh-CN/update-signing.html">更新签名</a></li>
+<li><a class="nav-link" href="../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">运维手册</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="语言">
+        <p class="section-label">语言</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/index.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/index.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../zh-CN/index.html" lang="zh-CN" aria-current="true">简体中文</a></li>
+<li><a class="language-link" href="../ar/index.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/index.html" lang="es">Español</a></li>
+<li><a class="language-link" href="../pseudo/index.html" lang="pseudo">Pseudo-locale</a></li>
 </ul>
-<p>  (the primary specification). Built from <code>whitepaper/quantlinks-whitepaper.typ</code>.</p>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article">
+<section class="hero">
+<div class="hero-mark"><img src="../assets/logo.svg" alt="" width="72" height="72"></div>
+<div class="hero-kicker"><span class="alpha-pill">Alpha</span></div>
+<h1>quantlinks 文档</h1>
+<p class="hero-lede">本地化、版本化的控制平面文档</p>
+<div class="hero-actions"><a class="btn btn-primary" href="../zh-CN/quickstart.html">快速开始</a><a class="btn" href="../zh-CN/install.html">安装</a><a class="btn" href="https://github.com/quantlinks/quantlinks">GitHub 仓库</a></div>
+<div class="hero-grid">
+<a class="hero-card" href="../zh-CN/quickstart.html"><span class="card-index">01</span><span class="card-title">快速开始</span><span class="card-desc">安装、启动本地节点并验证您的设置。</span></a>
+<a class="hero-card" href="../zh-CN/install.html"><span class="card-index">02</span><span class="card-title">安装</span><span class="card-desc">各平台的软件包、服务集成和源码构建。</span></a>
+<a class="hero-card" href="../zh-CN/user-guide.html"><span class="card-index">03</span><span class="card-title">用户指南</span><span class="card-desc">连接、管理节点和传输，并使用控制平面。</span></a>
+<a class="hero-card" href="../zh-CN/cli-reference.html"><span class="card-index">04</span><span class="card-title">CLI 参考</span><span class="card-desc">一览命令、选项和工具入口。</span></a>
+</div>
+</section>
+<p>This directory holds the versioned architecture specification, decision records, and supporting documentation for quantlinks.</p>
+<h2 id="layout">Layout</h2>
 <ul>
+<li><code>quantlinks-whitepaper.pdf</code> — typeset, human-readable architecture whitepaper (the primary specification). Built from <code>whitepaper/quantlinks-whitepaper.typ</code>.</li>
 <li><code>whitepaper/</code> — editable Typst source and build script for the whitepaper.</li>
 <li><code>decisions/</code> — Architecture Decision Records (ADRs).</li>
 <li><code>quickstart.md</code> — first-run quick start for desktop, CLI, and headless nodes.</li>
@@ -59,34 +124,47 @@
 <li><code>threat-model.md</code> — residual risks and non-claims (including Profile C garlic routing).</li>
 <li><code>measurements/</code> — author-run hardware measurement harness notes and metadata template.</li>
 <li><code>i18n/</code> — localized documentation site strings for launch locales and pseudo-locale plus <code>review-status.json</code> human-review ledger validated by docsgen.</li>
-<li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>) and deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by <code>.github/workflows/pages.yml</code>.</li>
+<li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by <code>.github/workflows/pages.yml</code>. Theme source assets live under <code>crates/net-release/assets/docs/</code>.</li>
 </ul>
 <p>The architecture text is licensed under CC BY 4.0 (see <code>../LICENSE-DOCS</code>). Repository code is licensed under AGPL-3.0-only (see <code>../LICENSE</code>).</p>
-<h2>Building the whitepaper</h2>
+<h2 id="building-the-whitepaper">Building the whitepaper</h2>
 <p>Requires Typst 0.15.1. The build uses only Typst&#39;s embedded fonts and a fixed creation timestamp so the output is reproducible.</p>
-<pre><code class="language-sh">docs/whitepaper/build.sh                    # writes docs/quantlinks-whitepaper.pdf
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">docs/whitepaper/build.sh                    # writes docs/quantlinks-whitepaper.pdf
 docs/whitepaper/build.sh /tmp/check.pdf     # writes to another path
 ./scripts/lint.sh whitepaper                # builds and checks PDF matches source
-</code></pre>
+</code></pre></div>
 <p>CI runs the same check and fails if the committed PDF drifts from the Typst source. Edit <code>whitepaper/quantlinks-whitepaper.typ</code>, rebuild, inspect the rendered pages, and commit both source and PDF together.</p>
-<h2>Documentation style</h2>
+<h2 id="documentation-style">Documentation style</h2>
 <ul>
-<li>Treat the whitepaper as the source of truth; keep section numbering and</li>
-</ul>
-<p>  references stable when editing.</p>
-<ul>
+<li>Treat the whitepaper as the source of truth; keep section numbering and references stable when editing.</li>
 <li>ADRs record decisions that affect architecture, licensing, or governance.</li>
 <li>Operational runbooks live in <code>docs/runbooks/</code> and are built into the localized static site.</li>
 </ul>
-<h2>Building the localized docs site</h2>
+<h2 id="building-the-localized-docs-site">Building the localized docs site</h2>
 <p>Requires the pinned Rust toolchain:</p>
-<pre><code class="language-sh">cargo run -p net-release --bin quantlinks-docs -- references --root . --write
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">cargo run -p net-release --bin quantlinks-docs -- references --root . --write
 cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write
 cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
-</code></pre>
+</code></pre></div>
 <p>The build fails on a missing launch locale, missing translation string, unmarked machine-generated translation, missing policy/reference asset, stale generated API/config reference, or a missing in-app docs anchor.</p>
 
-</main>
-<footer><p>quantlinks 文档版本 0.1.0</p><p>机器生成翻译；待人工审核。</p></footer>
+      </article>
+      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#layout">Layout</a></li>
+<li><a class="toc-link" href="#building-the-whitepaper">Building the whitepaper</a></li>
+<li><a class="toc-link" href="#documentation-style">Documentation style</a></li>
+<li><a class="toc-link" href="#building-the-localized-docs-site">Building the localized docs site</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../zh-CN/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>quantlinks 文档</span></a>
+      <p>quantlinks 文档版本 0.1.0</p>
+    </div>
+    <p class="translation-note">机器生成翻译；待人工审核。</p>
+  </div>
+</footer>
 </body>
 </html>

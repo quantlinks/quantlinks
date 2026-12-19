@@ -26,8 +26,8 @@ could drift silently.
   source/pending-human-review/pseudo status per locale. Docsgen validates every
   launch locale and pseudo-locale entry, requires pending translations to have no
   reviewer, and rejects unknown locales.
-- Keep the existing site footer notices and release CI docs gate; add Phase 31
-  regression tests and docs updates.
+- Keep the existing site footer notices and release CI docs gate; add
+  docs-integrity regression tests and documentation updates.
 
 ## Consequences
 

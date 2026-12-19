@@ -1,11 +1,10 @@
 ## Summary
 
-<!-- What changed and why? Link the phase or issue. -->
+<!-- What changed and why? Link the issue or design document. -->
 
-## Phase / scope
+## Scope
 
-- Phase: <!-- e.g. Phase 00 — Governance and whitepaper baseline -->
-- [ ] This PR implements one phase only (or is a small fix)
+- [ ] This PR is focused on one cohesive change (or is a small fix)
 
 ## Checklist
 

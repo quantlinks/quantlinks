@@ -6,10 +6,10 @@
 
 ## Context
 
-Phase 9 adds Profile C privacy routing on top of `net-overlay`. It needs
+Profile C privacy routing adds a privacy layer on top of `net-overlay`. It needs
 unidirectional 3-hop tunnels with garlic bundling and session multiplexing,
 guard isolation and randomized build-delay hooks, F2F allowlist mode, and
-Phase 4/5 anonymous-session contracts. Threat-model residual risks must be
+anonymous-session contracts. Threat-model residual risks must be
 explicit rather than silently promising properties.
 
 ## Decision
@@ -39,4 +39,5 @@ explicit rather than silently promising properties.
   and dropped-hop behavior without panics.
 - No latency/throughput or cover-traffic guarantees are made; operational guard
   diversity and deployment trust remain future work.
-- Profile D constrained parcel routing remains Phase 10.
+- Profile D constrained parcel routing is handled by the constrained parcel
+  layer.

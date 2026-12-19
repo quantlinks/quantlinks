@@ -556,6 +556,9 @@ fn docs_site_builds_all_locales_and_generated_references() {
     let files = build_docs_site(&root).unwrap();
     assert!(files.contains_key("index.html"));
     assert!(files.contains_key("site.css"));
+    assert!(files.contains_key("site.js"));
+    assert!(files.contains_key("assets/logo.svg"));
+    assert!(files.contains_key("en/search-index.js"));
     for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"] {
         for page in [
             "index.html",
@@ -586,7 +589,12 @@ fn docs_site_builds_all_locales_and_generated_references() {
     assert!(pseudo.contains('⟦'));
     let english = String::from_utf8(files["en/index.html"].clone()).unwrap();
     assert!(english.contains("quantlinks documentation version 0.1.0"));
-    assert!(!english.contains("<script"));
+    assert!(english.contains("<script defer src=\"../en/search-index.js\"></script>"));
+    assert!(english.contains("<script defer src=\"../site.js\"></script>"));
+    assert!(
+        !english.contains("<script>"),
+        "docs pages must not use inline scripts"
+    );
     let api_page = String::from_utf8(files["en/api-reference.html"].clone()).unwrap();
     assert!(api_page.contains("GetNodeStatus"));
     let config_page = String::from_utf8(files["en/config-reference.html"].clone()).unwrap();

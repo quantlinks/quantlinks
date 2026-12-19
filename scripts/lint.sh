@@ -348,7 +348,7 @@ release_assets = [
     "scripts/verify/check-upstream-pins.py",
     "docs/supply-chain-pins.json",
     "docs/measurements/README.md",
-    "docs/measurements/phase29-hardware-template.json",
+    "docs/measurements/hardware-template.json",
     "docs/vectors/schema-v2.json",
     "docs/vectors/services-v2.json",
     "docs/decisions/0017-verification-assurance-hardware-measurement.md",
@@ -429,7 +429,7 @@ for needle in [
     "ProtectSystem=strict",
 ]:
     require(needle in readme_text, f"{readme} missing {needle}")
-# Phase 28 self-hostable role units, desktop assets, installer, and Tauri config.
+# Self-hostable role units, desktop assets, installer, and Tauri config.
 role_units = [
     "quantlinks-transport.service",
     "quantlinks-relay.service",
@@ -578,7 +578,7 @@ role_asset_files = {
 for label, source in role_asset_files.items():
     require(pathlib.Path(source).is_file(), f"missing role entrypoint source {label}: {source}")
 
-# Phase 29 verification closure: schema/vector metadata, fuzz targets, and
+# Verification closure: schema/vector metadata, fuzz targets, and
 # hardware/supply-chain assets must stay wired into the repository gates.
 schema_v2 = json.loads(pathlib.Path("docs/vectors/schema-v2.json").read_text(encoding="utf-8"))
 require(schema_v2.get("properties", {}).get("spec", {}).get("const") == "quantlinks-conformance-v2",
@@ -602,11 +602,11 @@ for key in ["noq", "noq-proto", "wasmtime", "wasmtime-wasi", "libcrux-ml-kem", "
     require(key in pins.get("cargo", {}), f"docs/supply-chain-pins.json missing Cargo pin {key}")
 require("kani" in pins.get("tools", {}) and "typst" in pins.get("tools", {}),
         "docs/supply-chain-pins.json missing tool pins")
-require("Phase 29" in pathlib.Path("docs/verification.md").read_text(encoding="utf-8"),
-        "docs/verification.md missing Phase 29 closure section")
+require("Adversarial coverage, hardware evidence, and security review" in pathlib.Path("docs/verification.md").read_text(encoding="utf-8"),
+        "docs/verification.md missing adversarial coverage and security review section")
 require("live attack-surface audit" in pathlib.Path("docs/threat-model.md").read_text(encoding="utf-8"),
-        "docs/threat-model.md missing Phase 29 live attack-surface audit")
-print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, Phase 29/30 verification, docs workflow, and role assets validated", file=sys.stderr)
+        "docs/threat-model.md missing live attack-surface audit")
+print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, verification, docs workflow, and role assets validated", file=sys.stderr)
 PY
   python3 scripts/verify/check-workflows.py
 }

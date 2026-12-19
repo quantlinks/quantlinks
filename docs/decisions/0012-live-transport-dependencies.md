@@ -6,7 +6,7 @@
 
 ## Context
 
-Phase 26 replaces mock/model-only transport boundaries with live OS I/O and
+Live runtime integration replaces mock/model-only transport boundaries with live OS I/O and
 QUIC/VPN/DNS/overlay/radio paths. That requires a small number of published
 runtime crates plus platform-specific loading paths while preserving the CNSA
 2.0 provider rules, AGPL-compatible licensing, strict cargo-deny duplicate
@@ -35,7 +35,7 @@ policy, and the approved-crate `unsafe` rule.
   `hardware` feature for real TTY/com-port framing, avoiding `libudev`.
   Deterministic/mock drivers and `#![forbid(unsafe_code)]` remain unchanged.
   BLE GATT fragmentation/reassembly is pure safe Rust; no BLE radio stack crate
-  is added in this phase.
+  is added here.
 - `net-overlay` adds the shared RPC packet codec/driver; live socket loops stay
   in the runtime layer rather than adding ambient I/O to the sans-io crate.
 - No unpinned git dependencies, `ring`, `openssl`, or classical-only TLS stacks

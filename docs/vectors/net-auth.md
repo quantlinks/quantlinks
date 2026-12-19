@@ -1,7 +1,7 @@
 # net-auth conformance vectors
 
 Licensed under CC BY 4.0. These vectors describe the deterministic rules and
-canonical encodings exercised by `crates/net-auth/tests/phase3.rs`.
+canonical encodings exercised by the `net-auth` auth-lane test suite.
 
 ## Canonical capability encodings
 
