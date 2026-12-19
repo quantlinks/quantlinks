@@ -744,7 +744,8 @@ impl TunDevice for PlatformTun {
     }
 
     fn close(&mut self) -> Result<(), VpnError> {
-        crate::wintun::close(self)
+        crate::wintun::close(self);
+        Ok(())
     }
 }
 

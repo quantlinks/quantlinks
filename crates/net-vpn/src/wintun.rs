@@ -25,6 +25,14 @@ const RING_CAPACITY_BYTES: u32 = 4 * 1024 * 1024;
 const MAX_ADAPTER_NAME_CHARS: usize = 128;
 
 /// Dynamically resolved Wintun export table.
+// SAFETY: WintunApi only owns an immutable module handle and immutable C
+// function pointers; concurrent calls are governed by the documented Wintun
+// session locking and this crate's `&mut` access to WintunSession.
+unsafe impl Send for WintunApi {}
+// SAFETY: Shared references to WintunApi only read the loaded module handle and
+// immutable function pointers; mutable ring state remains behind `&mut`.
+unsafe impl Sync for WintunApi {}
+
 struct WintunApi {
     /// Loaded `wintun.dll` module handle.
     module: HMODULE,
@@ -323,7 +331,7 @@ impl WintunSession {
         loop {
             let mut packet_size = 0_u32;
             // SAFETY: `session` is live and `packet_size` is a valid out-pointer.
-            let packet = unsafe { (self.api.receive_packet)(self.session, &mut packet_size) };
+            let packet = unsafe { (self.api.receive_packet)(self.session, &raw mut packet_size) };
             if !packet.is_null() {
                 let length = usize::try_from(packet_size)
                     .map_err(|_| VpnError::PlatformUnavailable("Wintun packet length overflow"))?;
@@ -420,9 +428,8 @@ pub(super) fn write_packet(tun: &mut PlatformTun, packet: &[u8]) -> Result<usize
 }
 
 /// Closes a platform TUN wrapper holding a Wintun session.
-pub(super) fn close(tun: &mut PlatformTun) -> Result<(), VpnError> {
+pub(super) fn close(tun: &mut PlatformTun) {
     if let Some(mut session) = tun.wintun.take() {
         session.close();
     }
-    Ok(())
 }
