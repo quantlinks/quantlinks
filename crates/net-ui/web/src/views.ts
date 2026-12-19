@@ -1001,7 +1001,6 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
   section.append(heading(i18n, "surface-heading", "diagnostics-title", "diagnostics"));
   section.append(el("p", { class: "intro" }, [i18n.t("diagnostics-intro")]));
 
-  // qlog viewer
   const logBody = state.logs.length === 0
     ? emptyMessage(i18n)
     : table(
@@ -1016,7 +1015,6 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
       );
   section.append(card(i18n.t("diagnostics-qlog"), [logBody]));
 
-  // link budget
   const budgetRows: Array<Array<string>> = [];
   if (state.status) {
     budgetRows.push([
@@ -1047,7 +1045,6 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
     ]),
   );
 
-  // leak test
   const leakButton = el(
     "button",
     {
@@ -1086,7 +1083,6 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
     ]),
   );
 
-  // support bundle review
   const reviewId = "support-bundle-reviewed";
   const review = el("input", {
     id: reviewId,
@@ -1135,7 +1131,6 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
     ]),
   );
 
-  // doctor
   const inspect = el(
     "button",
     {
@@ -1607,18 +1602,6 @@ function renderDocs(anchor: string | null, ctx: ViewContext): HTMLElement {
   return section;
 }
 
-export function ensureSurfaceHelpAnchor(anchor: string): void {
-  if (!DOC_ANCHORS.includes(anchor)) {
-    throw new Error(`unknown documentation anchor ${anchor}`);
-  }
-}
-
-export function firstSurfaceForHelpAnchor(anchor: string): string {
-  const match = SURFACES.find((surface) => surface.anchor === anchor);
-  return match?.route ?? "docs";
-}
-
-export function docTitleForAnchor(anchor: string): string | null {
-  const found = parseDocSections(DOCS_MARKDOWN).find((section) => section.anchor === anchor);
-  return found?.title ?? null;
+export function ensureSurfaceHelpAnchor(anchor: string): string | null {
+  return DOC_ANCHORS.includes(anchor) ? anchor : null;
 }

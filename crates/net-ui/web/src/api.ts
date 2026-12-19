@@ -278,6 +278,8 @@ declare global {
   }
 }
 
+type ApiCall = <T>(method: string, params?: Record<string, unknown>) => Promise<T>;
+
 let launchToken: string | null = null;
 
 export function consumeLaunchToken(): void {
@@ -291,20 +293,64 @@ export function consumeLaunchToken(): void {
 
 export function createClient(): NetApiClient {
   if (window.__TAURI_INTERNALS__) {
-    return new TauriClient(window.__TAURI_INTERNALS__);
+    return clientFromCall(tauriCall(window.__TAURI_INTERNALS__));
   }
-  return new HttpClient(launchToken);
+  return clientFromCall(httpCall(launchToken));
 }
 
-class HttpClient implements NetApiClient {
-  private readonly token: string | null;
+function clientFromCall(call: ApiCall): NetApiClient {
+  return {
+    getNodeStatus: () => call("status"),
+    explainConfig: () => call("explain_config"),
+    planConfig: (expectedGeneration, desiredToml) =>
+      call("plan_config", {
+        expected_generation: expectedGeneration,
+        desired_toml: desiredToml,
+      }),
+    applyConfig: (expectedGeneration, desiredToml, idempotencyKey) =>
+      call("apply_config", {
+        expected_generation: expectedGeneration,
+        desired_toml: desiredToml,
+        idempotency_key: idempotencyKey,
+      }),
+    listWorkloads: () => call("list_workloads"),
+    workloadAction: (workloadId, action, idempotencyKey) =>
+      call("workload_action", {
+        workload_id: workloadId,
+        action,
+        idempotency_key: idempotencyKey,
+      }),
+    getOperation: (operationId) => call("get_operation", { operation_id: operationId }),
+    emergencyStop: (reason, idempotencyKey) =>
+      call("emergency_stop", {
+        reason,
+        idempotency_key: idempotencyKey,
+      }),
+    logTail: (maxLines) => call("log_tail", { max_lines: maxLines }),
+    subscribe: (afterSequence) => call("subscribe", { after_sequence: afterSequence }),
+    doctor: (repair) => call("doctor", { repair }),
+    planUpdate: (signedManifestJson) =>
+      call("plan_update", { signed_manifest_json: signedManifestJson }),
+    applyUpdate: (signedManifestJson, artifactPath, idempotencyKey) =>
+      call("apply_update", {
+        signed_manifest_json: signedManifestJson,
+        artifact_path: artifactPath,
+        idempotency_key: idempotencyKey,
+      }),
+    listDelegations: () => call("list_delegations"),
+    revokeDelegation: (delegationId, idempotencyKey) =>
+      call("revoke_delegation", {
+        delegation_id: delegationId,
+        idempotency_key: idempotencyKey,
+      }),
+    leakTest: () => call("leak_test"),
+    exportSupportBundle: (reviewed) => call("export_support_bundle", { reviewed }),
+  };
+}
 
-  constructor(token: string | null) {
-    this.token = token;
-  }
-
-  protected async call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    if (!this.token) {
+function httpCall(token: string | null): ApiCall {
+  return async <T>(method: string, params: Record<string, unknown> = {}): Promise<T> => {
+    if (!token) {
       throw new Error("launch token is missing from this session");
     }
     const response = await fetch(`/api/${method}`, {
@@ -312,9 +358,8 @@ class HttpClient implements NetApiClient {
       credentials: "omit",
       cache: "no-store",
       headers: {
-        Authorization: `Bearer ${this.token}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
-        "X-Quantlinks-Client": "web",
       },
       body: JSON.stringify(params),
     });
@@ -326,229 +371,15 @@ class HttpClient implements NetApiClient {
       throw new Error(envelope.error ?? "local API call failed");
     }
     return envelope.result as T;
-  }
-
-  getNodeStatus(): Promise<NodeStatus> {
-    return this.call("status");
-  }
-
-  explainConfig(): Promise<ExplainConfigResponse> {
-    return this.call("explain_config");
-  }
-
-  planConfig(expectedGeneration: number, desiredToml: string): Promise<ConfigPlanResponse> {
-    return this.call("plan_config", {
-      expected_generation: expectedGeneration,
-      desired_toml: desiredToml,
-    });
-  }
-
-  applyConfig(
-    expectedGeneration: number,
-    desiredToml: string,
-    idempotencyKey: string,
-  ): Promise<ApplyConfigResponse> {
-    return this.call("apply_config", {
-      expected_generation: expectedGeneration,
-      desired_toml: desiredToml,
-      idempotency_key: idempotencyKey,
-    });
-  }
-
-  listWorkloads(): Promise<ListWorkloadsResponse> {
-    return this.call("list_workloads");
-  }
-
-  workloadAction(
-    workloadId: string,
-    action: string,
-    idempotencyKey: string,
-  ): Promise<OperationHandle> {
-    return this.call("workload_action", {
-      workload_id: workloadId,
-      action,
-      idempotency_key: idempotencyKey,
-    });
-  }
-
-  getOperation(operationId: string): Promise<OperationHandle> {
-    return this.call("get_operation", { operation_id: operationId });
-  }
-
-  emergencyStop(reason: string, idempotencyKey: string): Promise<EmergencyStopResponse> {
-    return this.call("emergency_stop", {
-      reason,
-      idempotency_key: idempotencyKey,
-    });
-  }
-
-  logTail(maxLines: number): Promise<LogTailResponse> {
-    return this.call("log_tail", { max_lines: maxLines });
-  }
-
-  subscribe(afterSequence: number): Promise<ApiEvent[]> {
-    return this.call("subscribe", { after_sequence: afterSequence });
-  }
-
-  doctor(repair: boolean): Promise<DoctorResponse> {
-    return this.call("doctor", { repair });
-  }
-
-  planUpdate(signedManifestJson: string): Promise<UpdatePlanResponse> {
-    return this.call("plan_update", { signed_manifest_json: signedManifestJson });
-  }
-
-  applyUpdate(
-    signedManifestJson: string,
-    artifactPath: string,
-    idempotencyKey: string,
-  ): Promise<ApplyUpdateResponse> {
-    return this.call("apply_update", {
-      signed_manifest_json: signedManifestJson,
-      artifact_path: artifactPath,
-      idempotency_key: idempotencyKey,
-    });
-  }
-
-  listDelegations(): Promise<ListDelegationsResponse> {
-    return this.call("list_delegations");
-  }
-
-  revokeDelegation(
-    delegationId: string,
-    idempotencyKey: string,
-  ): Promise<RevokeDelegationResponse> {
-    return this.call("revoke_delegation", {
-      delegation_id: delegationId,
-      idempotency_key: idempotencyKey,
-    });
-  }
-
-  leakTest(): Promise<LeakTestResponse> {
-    return this.call("leak_test");
-  }
-
-  exportSupportBundle(reviewed: boolean): Promise<ExportSupportBundleResponse> {
-    return this.call("export_support_bundle", { reviewed });
-  }
+  };
 }
 
-class TauriClient implements NetApiClient {
-  private readonly internals: TauriInternals;
-
-  constructor(internals: TauriInternals) {
-    this.internals = internals;
-  }
-
-  private async call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    const result = await this.internals.invoke("net_api_call", { method, params });
+function tauriCall(internals: TauriInternals): ApiCall {
+  return async <T>(method: string, params: Record<string, unknown> = {}): Promise<T> => {
+    const result = await internals.invoke("net_api_call", { method, params });
     if (typeof result === "string") {
       return JSON.parse(result) as T;
     }
     return result as T;
-  }
-
-  getNodeStatus(): Promise<NodeStatus> {
-    return this.call("status");
-  }
-
-  explainConfig(): Promise<ExplainConfigResponse> {
-    return this.call("explain_config");
-  }
-
-  planConfig(expectedGeneration: number, desiredToml: string): Promise<ConfigPlanResponse> {
-    return this.call("plan_config", {
-      expected_generation: expectedGeneration,
-      desired_toml: desiredToml,
-    });
-  }
-
-  applyConfig(
-    expectedGeneration: number,
-    desiredToml: string,
-    idempotencyKey: string,
-  ): Promise<ApplyConfigResponse> {
-    return this.call("apply_config", {
-      expected_generation: expectedGeneration,
-      desired_toml: desiredToml,
-      idempotency_key: idempotencyKey,
-    });
-  }
-
-  listWorkloads(): Promise<ListWorkloadsResponse> {
-    return this.call("list_workloads");
-  }
-
-  workloadAction(
-    workloadId: string,
-    action: string,
-    idempotencyKey: string,
-  ): Promise<OperationHandle> {
-    return this.call("workload_action", {
-      workload_id: workloadId,
-      action,
-      idempotency_key: idempotencyKey,
-    });
-  }
-
-  getOperation(operationId: string): Promise<OperationHandle> {
-    return this.call("get_operation", { operation_id: operationId });
-  }
-
-  emergencyStop(reason: string, idempotencyKey: string): Promise<EmergencyStopResponse> {
-    return this.call("emergency_stop", {
-      reason,
-      idempotency_key: idempotencyKey,
-    });
-  }
-
-  logTail(maxLines: number): Promise<LogTailResponse> {
-    return this.call("log_tail", { max_lines: maxLines });
-  }
-
-  subscribe(afterSequence: number): Promise<ApiEvent[]> {
-    return this.call("subscribe", { after_sequence: afterSequence });
-  }
-
-  doctor(repair: boolean): Promise<DoctorResponse> {
-    return this.call("doctor", { repair });
-  }
-
-  planUpdate(signedManifestJson: string): Promise<UpdatePlanResponse> {
-    return this.call("plan_update", { signed_manifest_json: signedManifestJson });
-  }
-
-  applyUpdate(
-    signedManifestJson: string,
-    artifactPath: string,
-    idempotencyKey: string,
-  ): Promise<ApplyUpdateResponse> {
-    return this.call("apply_update", {
-      signed_manifest_json: signedManifestJson,
-      artifact_path: artifactPath,
-      idempotency_key: idempotencyKey,
-    });
-  }
-
-  listDelegations(): Promise<ListDelegationsResponse> {
-    return this.call("list_delegations");
-  }
-
-  revokeDelegation(
-    delegationId: string,
-    idempotencyKey: string,
-  ): Promise<RevokeDelegationResponse> {
-    return this.call("revoke_delegation", {
-      delegation_id: delegationId,
-      idempotency_key: idempotencyKey,
-    });
-  }
-
-  leakTest(): Promise<LeakTestResponse> {
-    return this.call("leak_test");
-  }
-
-  exportSupportBundle(reviewed: boolean): Promise<ExportSupportBundleResponse> {
-    return this.call("export_support_bundle", { reviewed });
-  }
+  };
 }

@@ -127,7 +127,6 @@ request-encoding = الترميز
 request-cid = CID
 request-byte-range = نطاق البايتات
 delegation-revoke = إلغاء هذا التفويض
-delegation-revoke-aria = إلغاء التفويض الخاص بـ { $requester }
 delegation-revoked-status = أُلغي التفويض؛ يُحظر أي استخدام مستقبلي فورًا.
 delegation-revoke-failed = لم يُلغِ البرنامج الخفي هذا التفويض.
 delegation-revoked-count = { $count ->
@@ -139,7 +138,6 @@ delegation-revoked-count = { $count ->
    *[other] أُلغي { $count } تفويض في هذه الجلسة.
 }
 transfers-title = النقل
-workloads-title = أعباء العمل
 workloads-caption = أعباء العمل الخاضعة للإشراف
 workloads-empty = لا توجد أعباء عمل من هذا النوع.
 workload-id = المعرف

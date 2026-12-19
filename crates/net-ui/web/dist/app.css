@@ -1545,11 +1545,6 @@ textarea {
   font-weight: 650;
 }
 
-.label-id {
-  color: var(--ink-muted);
-  font-weight: 400;
-}
-
 .explainer {
   margin: 0.45rem 0 0;
   color: var(--ink-muted);

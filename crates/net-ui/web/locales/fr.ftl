@@ -119,7 +119,6 @@ request-encoding = Encodage
 request-cid = CID
 request-byte-range = Plage d’octets
 delegation-revoke = Révoquer cette délégation
-delegation-revoke-aria = Révoquer la délégation de { $requester }
 delegation-revoked-status = Délégation révoquée ; toute utilisation future est immédiatement bloquée.
 delegation-revoke-failed = Le démon n’a pas révoqué cette délégation.
 delegation-revoked-count = { $count ->
@@ -127,7 +126,6 @@ delegation-revoked-count = { $count ->
    *[other] { $count } délégations révoquées dans cette session.
 }
 transfers-title = Transferts
-workloads-title = Charges de travail
 workloads-caption = Charges de travail supervisées
 workloads-empty = Aucune charge de travail de ce type.
 workload-id = Identifiant

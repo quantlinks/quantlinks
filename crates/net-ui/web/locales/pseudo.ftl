@@ -119,7 +119,6 @@ request-encoding = ⟦Ëñçöđïñĝ⟧
 request-cid = ⟦ÇÏĐ⟧
 request-byte-range = ⟦Ɓýţë ŕåñĝë⟧
 delegation-revoke = ⟦Ŕëṽöķë ţħïş đëļëĝåţïöñ⟧
-delegation-revoke-aria = ⟦Ŕëṽöķë đëļëĝåţïöñ ƒöŕ⟧ { $requester }
 delegation-revoked-status = ⟦Đëļëĝåţïöñ ŕëṽöķëđ; ƒüţüŕë üşë ïş ƀļöçķëđ ïɱɱëđïåţëļý.⟧
 delegation-revoke-failed = ⟦Ţħë đåëɱöñ đïđ ñöţ ŕëṽöķë ţħïş đëļëĝåţïöñ.⟧
 delegation-revoked-count = { $count ->
@@ -127,7 +126,6 @@ delegation-revoked-count = { $count ->
    *[other] { $count } ⟦đëļëĝåţïöñş ŕëṽöķëđ ïñ ţħïş şëşşïöñ.⟧
 }
 transfers-title = ⟦Ţŕåñşƒëŕş⟧
-workloads-title = ⟦Ŵöŕķļöåđş⟧
 workloads-caption = ⟦Şüṕëŕṽïşëđ ŵöŕķļöåđş⟧
 workloads-empty = ⟦Ñö ŵöŕķļöåđş öƒ ţħïş ķïñđ.⟧
 workload-id = ⟦Ïđëñţïƒïëŕ⟧

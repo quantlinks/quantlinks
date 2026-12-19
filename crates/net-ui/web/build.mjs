@@ -9,12 +9,12 @@ const distDir = join(webDir, "dist");
 const generatedDir = join(webDir, ".generated");
 
 const LOCALES = [
-  { id: "en", labelKey: "locale-en", dir: "ltr", intlLocale: "en", machineGenerated: false },
-  { id: "fr", labelKey: "locale-fr", dir: "ltr", intlLocale: "fr", machineGenerated: true },
-  { id: "zh-CN", labelKey: "locale-zh-CN", dir: "ltr", intlLocale: "zh-CN", machineGenerated: true },
-  { id: "ar", labelKey: "locale-ar", dir: "rtl", intlLocale: "ar", machineGenerated: true },
-  { id: "es", labelKey: "locale-es", dir: "ltr", intlLocale: "es", machineGenerated: true },
-  { id: "pseudo", labelKey: "locale-pseudo", dir: "ltr", intlLocale: "en", machineGenerated: true },
+  { id: "en", labelKey: "locale-en", dir: "ltr", intlLocale: "en" },
+  { id: "fr", labelKey: "locale-fr", dir: "ltr", intlLocale: "fr" },
+  { id: "zh-CN", labelKey: "locale-zh-CN", dir: "ltr", intlLocale: "zh-CN" },
+  { id: "ar", labelKey: "locale-ar", dir: "rtl", intlLocale: "ar" },
+  { id: "es", labelKey: "locale-es", dir: "ltr", intlLocale: "es" },
+  { id: "pseudo", labelKey: "locale-pseudo", dir: "ltr", intlLocale: "en" },
 ];
 
 function crateVersion() {
@@ -45,7 +45,6 @@ export interface LocaleMetadata {
   labelKey: string;
   dir: "ltr" | "rtl";
   intlLocale: string;
-  machineGenerated: boolean;
 }
 
 export const BUILD_VERSION = ${JSON.stringify(version)};
