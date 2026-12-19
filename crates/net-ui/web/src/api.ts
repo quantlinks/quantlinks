@@ -84,6 +84,40 @@ export interface DoctorResponse {
   firewall_repaired: boolean;
 }
 
+export interface UpdateInstalledRelease {
+  slot: string;
+  release_id: string;
+  counter: number;
+  full_release_hash_hex: string;
+  artifact_sha384_hex: string;
+}
+
+export interface UpdateDiffEntry {
+  field: string;
+  previous: string;
+  next: string;
+}
+
+export interface UpdatePlanResponse {
+  release_id: string;
+  channel: string;
+  proposed_counter: number;
+  stored_counter: number;
+  action: string;
+  current_release: UpdateInstalledRelease | null;
+  diff: UpdateDiffEntry[];
+  health_check_required: boolean;
+}
+
+export interface ApplyUpdateResponse {
+  activated: boolean;
+  slot: string;
+  release: UpdateInstalledRelease | null;
+  previous: UpdateInstalledRelease | null;
+  cause: string;
+  stored_counter: number;
+}
+
 export interface LogLine {
   sequence: number;
   timestamp_ms: number;
@@ -177,6 +211,12 @@ export interface NetApiClient {
   logTail(maxLines: number): Promise<LogTailResponse>;
   subscribe(afterSequence: number): Promise<ApiEvent[]>;
   doctor(repair: boolean): Promise<DoctorResponse>;
+  planUpdate(signedManifestJson: string): Promise<UpdatePlanResponse>;
+  applyUpdate(
+    signedManifestJson: string,
+    artifactPath: string,
+    idempotencyKey: string,
+  ): Promise<ApplyUpdateResponse>;
 }
 
 interface BridgeEnvelope {
@@ -310,6 +350,22 @@ class HttpClient implements NetApiClient {
   doctor(repair: boolean): Promise<DoctorResponse> {
     return this.call("doctor", { repair });
   }
+
+  planUpdate(signedManifestJson: string): Promise<UpdatePlanResponse> {
+    return this.call("plan_update", { signed_manifest_json: signedManifestJson });
+  }
+
+  applyUpdate(
+    signedManifestJson: string,
+    artifactPath: string,
+    idempotencyKey: string,
+  ): Promise<ApplyUpdateResponse> {
+    return this.call("apply_update", {
+      signed_manifest_json: signedManifestJson,
+      artifact_path: artifactPath,
+      idempotency_key: idempotencyKey,
+    });
+  }
 }
 
 class TauriClient implements NetApiClient {
@@ -391,5 +447,21 @@ class TauriClient implements NetApiClient {
 
   doctor(repair: boolean): Promise<DoctorResponse> {
     return this.call("doctor", { repair });
+  }
+
+  planUpdate(signedManifestJson: string): Promise<UpdatePlanResponse> {
+    return this.call("plan_update", { signed_manifest_json: signedManifestJson });
+  }
+
+  applyUpdate(
+    signedManifestJson: string,
+    artifactPath: string,
+    idempotencyKey: string,
+  ): Promise<ApplyUpdateResponse> {
+    return this.call("apply_update", {
+      signed_manifest_json: signedManifestJson,
+      artifact_path: artifactPath,
+      idempotency_key: idempotencyKey,
+    });
   }
 }

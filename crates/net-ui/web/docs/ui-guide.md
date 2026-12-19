@@ -69,10 +69,16 @@ begin work that exceeds the airtime budget.
 ## Diagnostics {#diagnostics}
 
 Diagnostics contains the bounded qlog viewer, link-budget view, resolver leak
-test, support-bundle review, and doctor inspection or repair. A support bundle
-must be reviewed before export; the redaction pipeline excludes key material,
-tokens, plaintext payloads, and peer addresses by default. Doctor repair is a
-destructive mutation and requires explicit confirmation.
+test, support-bundle review, doctor inspection or repair, and the signed
+release update workflow. A support bundle must be reviewed before export; the
+redaction pipeline excludes key material, tokens, plaintext payloads, and peer
+addresses by default. Doctor repair is a destructive mutation and requires
+explicit confirmation. The update workflow accepts a signed manifest JSON and
+a daemon-local artifact path, shows the verified release/channel/action,
+counters, current release, and diff, and only enables apply after the operator
+confirms slot activation or rollback. The renderer never holds release keys or
+counter-signing state; the daemon verifies signatures, channel, anti-rollback
+counter, and artifact digests before touching A/B slots.
 
 ## Settings and provenance {#settings}
 

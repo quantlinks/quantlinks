@@ -1122,7 +1122,241 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
       ]),
     ]),
   );
+
+  section.append(renderUpdateCard(ctx));
   return section;
+}
+
+function renderUpdateCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state, client } = ctx;
+  const manifestId = "update-manifest-json";
+  const manifestInput = el("textarea", {
+    id: manifestId,
+    name: "signed_manifest_json",
+    ariaLabel: i18n.t("diagnostics-update-manifest"),
+    ariaRequired: true,
+    data: { helpAnchor: "diagnostics" },
+  });
+  manifestInput.rows = 8;
+  manifestInput.value = state.updateManifest;
+  manifestInput.addEventListener("input", () => {
+    state.updateManifest = manifestInput.value;
+    if (state.updatePlan && state.updateManifest.trim() !== state.updatePlannedManifest) {
+      state.updatePlan = null;
+      const stalePlan = document.getElementById("update-plan-result");
+      stalePlan?.remove();
+      const applyControl = document.getElementById("update-apply-button") as HTMLButtonElement | null;
+      if (applyControl) applyControl.disabled = true;
+    }
+  });
+
+  const artifactId = "update-artifact-path";
+  const artifactInput = el("input", {
+    id: artifactId,
+    type: "text",
+    name: "artifact_path",
+    ariaLabel: i18n.t("diagnostics-update-artifact"),
+    data: { helpAnchor: "diagnostics" },
+  });
+  artifactInput.value = state.updateArtifactPath;
+  artifactInput.addEventListener("input", () => {
+    state.updateArtifactPath = artifactInput.value;
+  });
+
+  const confirmId = "update-confirm-apply";
+  const confirm = el("input", {
+    id: confirmId,
+    type: "checkbox",
+    name: "confirm_update",
+    ariaLabel: i18n.t("diagnostics-update-confirm"),
+  });
+  const applyButton = el(
+    "button",
+    {
+      type: "button",
+      id: "update-apply-button",
+      class: "danger-button",
+      ariaLabel: i18n.t("diagnostics-update-apply-button"),
+      disabled: true,
+      data: { helpAnchor: "diagnostics" },
+    },
+    [i18n.t("diagnostics-update-apply-button")],
+  );
+  confirm.addEventListener("change", () => {
+    applyButton.disabled = !(
+      confirm.checked &&
+      state.updatePlan &&
+      state.updateManifest.trim() === state.updatePlannedManifest
+    );
+  });
+
+  const planButton = el(
+    "button",
+    {
+      type: "button",
+      id: "update-plan-button",
+      ariaLabel: i18n.t("diagnostics-update-plan-button"),
+      data: { helpAnchor: "diagnostics" },
+    },
+    [i18n.t("diagnostics-update-plan-button")],
+  );
+  planButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const manifest = manifestInput.value.trim();
+      if (!manifest) throw new Error(i18n.t("diagnostics-update-manifest-required"));
+      state.updateManifest = manifest;
+      state.updateArtifactPath = artifactInput.value.trim();
+      const plan = await client.planUpdate(manifest);
+      state.updatePlan = plan;
+      state.updatePlannedManifest = manifest;
+      state.updateResult = null;
+      ctx.setNotice(i18n.t("diagnostics-update-plan-ready", { release: plan.release_id }));
+    });
+  });
+  applyButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (!state.updatePlan) throw new Error(i18n.t("diagnostics-update-plan-missing"));
+      if (!confirm.checked) throw new Error(i18n.t("confirm-required"));
+      if (state.updateManifest.trim() !== state.updatePlannedManifest) {
+        throw new Error(i18n.t("diagnostics-update-plan-stale"));
+      }
+      const artifactPath = artifactInput.value.trim();
+      if (!artifactPath) throw new Error(i18n.t("diagnostics-update-artifact-required"));
+      state.updateArtifactPath = artifactPath;
+      const result = await client.applyUpdate(
+        state.updatePlannedManifest,
+        artifactPath,
+        `ui-update-${state.updatePlan.proposed_counter}-${Date.now()}`,
+      );
+      state.updateResult = result;
+      if (result.activated) {
+        ctx.setNotice(
+          i18n.t("diagnostics-update-applied", {
+            release: result.release?.release_id ?? i18n.t("diagnostics-update-none"),
+            slot: result.slot,
+            counter: i18n.richNumber(result.stored_counter),
+          }),
+        );
+      } else {
+        ctx.setNotice(
+          i18n.t("diagnostics-update-rolled-back", {
+            slot: result.slot,
+            cause: result.cause || i18n.t("diagnostics-update-unknown-cause"),
+          }),
+        );
+      }
+      state.updatePlan = null;
+    });
+  });
+
+  const children: Array<Node | string | null | undefined> = [
+    el("p", { class: "explainer" }, [i18n.t("diagnostics-update-intro")]),
+    el("label", { class: "field-label", for: manifestId }, [i18n.t("diagnostics-update-manifest")]),
+    helpLink(i18n, "diagnostics-update-manifest", "diagnostics"),
+    manifestInput,
+    el("label", { class: "field-label", for: artifactId }, [i18n.t("diagnostics-update-artifact")]),
+    helpLink(i18n, "diagnostics-update-artifact", "diagnostics"),
+    artifactInput,
+    el("div", { class: "action-row" }, [
+      planButton,
+      helpLink(i18n, "diagnostics-update-plan-button", "diagnostics"),
+    ]),
+  ];
+
+  if (state.updatePlan) {
+    const plan = state.updatePlan;
+    const planResult = el("div", {
+      class: "plan-result",
+      id: "update-plan-result",
+      ariaLive: "polite",
+    });
+    planResult.append(
+      el("h3", {}, [i18n.t("diagnostics-update-plan-result")]),
+      definitionList([
+        [i18n.t("diagnostics-update-release"), plan.release_id],
+        [i18n.t("diagnostics-update-channel"), plan.channel],
+        [i18n.t("diagnostics-update-action"), plan.action],
+        [i18n.t("diagnostics-update-stored-counter"), i18n.richNumber(plan.stored_counter)],
+        [i18n.t("diagnostics-update-proposed-counter"), i18n.richNumber(plan.proposed_counter)],
+        [i18n.t("diagnostics-update-health-check"), plan.health_check_required ? i18n.t("yes") : i18n.t("no")],
+      ]),
+    );
+    const current = plan.current_release;
+    planResult.append(
+      el("h3", {}, [i18n.t("diagnostics-update-current-release")]),
+      current
+        ? definitionList([
+            [i18n.t("diagnostics-update-slot"), current.slot],
+            [i18n.t("diagnostics-update-release-id"), current.release_id],
+            [i18n.t("diagnostics-update-counter"), i18n.richNumber(current.counter)],
+          ])
+        : el("p", { class: "empty" }, [i18n.t("diagnostics-update-none")]),
+    );
+    planResult.append(
+      el("h3", {}, [i18n.t("diagnostics-update-diff")]),
+      plan.diff.length === 0
+        ? el("p", { class: "empty" }, [i18n.t("diagnostics-update-none")])
+        : table(
+            i18n.t("diagnostics-update-diff"),
+            [
+              i18n.t("diagnostics-update-field"),
+              i18n.t("diagnostics-update-previous"),
+              i18n.t("diagnostics-update-next"),
+            ],
+            plan.diff.map((entry) => [entry.field, entry.previous, entry.next]),
+          ),
+    );
+    children.push(planResult);
+  }
+
+  children.push(
+    el("div", { class: "form-row" }, [
+      confirm,
+      el("label", { class: "field-label", for: confirmId }, [i18n.t("diagnostics-update-confirm")]),
+      helpLink(i18n, "diagnostics-update-confirm", "diagnostics"),
+    ]),
+    el("div", { class: "action-row" }, [
+      applyButton,
+      helpLink(i18n, "diagnostics-update-apply-button", "diagnostics"),
+    ]),
+  );
+
+  if (state.updateResult) {
+    const result = state.updateResult;
+    const resultBody = el("div", { class: "plan-result", id: "update-result", ariaLive: "polite" });
+    resultBody.append(
+      el("h3", {}, [i18n.t("diagnostics-update-result")]),
+      definitionList([
+        [
+          i18n.t("diagnostics-update-activated"),
+          result.activated ? i18n.t("yes") : i18n.t("no"),
+        ],
+        [i18n.t("diagnostics-update-slot"), result.slot],
+        [
+          i18n.t("diagnostics-update-release-id"),
+          result.release ? result.release.release_id : i18n.t("diagnostics-update-none"),
+        ],
+        [
+          i18n.t("diagnostics-update-counter"),
+          result.release ? i18n.richNumber(result.release.counter) : "—",
+        ],
+        [
+          i18n.t("diagnostics-update-stored-counter"),
+          i18n.richNumber(result.stored_counter),
+        ],
+        [
+          i18n.t("diagnostics-update-previous-release"),
+          result.previous
+            ? `${result.previous.release_id} (${result.previous.slot})`
+            : i18n.t("diagnostics-update-none"),
+        ],
+        [i18n.t("diagnostics-update-cause"), result.cause || i18n.t("diagnostics-update-none")],
+      ]),
+    );
+    children.push(resultBody);
+  }
+
+  return card(i18n.t("diagnostics-update"), children);
 }
 
 function renderSettings(ctx: ViewContext): HTMLElement {

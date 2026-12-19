@@ -103,6 +103,46 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#main-content")).toContainText(/fd00::\/8 via tun0/);
   });
 
+  test("diagnostics update plan, confirmation, apply, and rollback", async ({ page }) => {
+    await openApp(page, { route: "diagnostics" });
+    await page.locator("#update-manifest-json").fill('{"manifest":{"release_id":"v2.0.0"}}');
+    await page.locator("#update-artifact-path").fill("/var/lib/quantlinks/update.tar.gz");
+    await page.getByRole("button", { name: /Plan update/i }).click();
+    await expect(page.locator("#update-plan-result")).toContainText(/Verified update plan/i);
+    await expect(page.locator("#update-plan-result")).toContainText(/v2\.0\.0/);
+    await expect(page.locator("#update-plan-result")).toContainText(/release_id/);
+    expect(stripIsolation(await page.locator("#notice-region").innerText())).toContain(
+      "Update plan ready for v2.0.0.",
+    );
+
+    const apply = page.locator("#update-apply-button");
+    await expect(apply).toBeDisabled();
+    await page
+      .getByRole("checkbox", { name: /I reviewed the plan and confirm slot activation or rollback/i })
+      .check();
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await expect(page.locator("#update-result")).toContainText(/Update result/i);
+    await expect(page.locator("#update-result")).toContainText(/v1\.0\.0 \(a\)/);
+    expect(stripIsolation(await page.locator("#notice-region").innerText())).toContain(
+      "Update activated in slot b as v2.0.0 counter 2.",
+    );
+    await expect(page.locator("#notice-region")).not.toContainText(/Bearer|e2e-launch-token/);
+
+    // Planning again with an artifact that fails health checks shows rollback.
+    await page.locator("#update-artifact-path").fill("/var/lib/quantlinks/rollback.bin");
+    await page.getByRole("button", { name: /Plan update/i }).click();
+    await expect(page.locator("#update-plan-result")).toBeVisible();
+    await page
+      .getByRole("checkbox", { name: /I reviewed the plan and confirm slot activation or rollback/i })
+      .check();
+    await apply.click();
+    await expect(page.locator("#notice-region")).toContainText(/Update rolled back/i);
+    await expect(page.locator("#update-result")).toContainText(
+      /post-update health probe returned unhealthy/,
+    );
+  });
+
   test("settings are schema-driven and show provenance", async ({ page }) => {
     await openApp(page, { route: "settings" });
     await expect(page.locator("#setting-network-kill_switch")).toBeChecked();

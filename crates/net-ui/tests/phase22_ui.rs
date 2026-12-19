@@ -25,9 +25,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ConfigPlanResponse, DoctorResponse, EmergencyStopResponse,
-    ExplainConfigResponse, ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus,
-    OperationHandle, PolicyProvenanceEvent,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DoctorResponse,
+    EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
+    NodeStatus, OperationHandle, PolicyProvenanceEvent, UpdateDiffEntry, UpdateInstalledRelease,
+    UpdatePlanResponse,
 };
 use net_ui::{
     ALL_CATALOG_LOCALES, HttpRequest, HttpResponse, LOCALE_DESCRIPTORS, LineBreakMode,
@@ -285,6 +286,8 @@ impl WebAuthorizer for MockAuthorizer {
 struct MockBackend {
     plan_calls: Mutex<Vec<(u64, String)>>,
     apply_calls: Mutex<Vec<(u64, String, String)>>,
+    plan_update_calls: Mutex<Vec<String>>,
+    apply_update_calls: Mutex<Vec<(String, String, String)>>,
     emergency_calls: AtomicUsize,
 }
 
@@ -357,6 +360,66 @@ impl WebApiBackend for MockBackend {
             }),
             generation: expected_generation + 1,
             changed_keys: vec![String::from("network.kill_switch")],
+        })
+    }
+
+    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, String> {
+        self.plan_update_calls
+            .lock()
+            .unwrap()
+            .push(String::from(signed_manifest_json));
+        Ok(UpdatePlanResponse {
+            release_id: String::from("v2.0.0"),
+            channel: String::from("stable"),
+            proposed_counter: 2,
+            stored_counter: 1,
+            action: String::from("full"),
+            current_release: Some(UpdateInstalledRelease {
+                slot: String::from("a"),
+                release_id: String::from("v1.0.0"),
+                counter: 1,
+                full_release_hash_hex: "aa".repeat(48),
+                artifact_sha384_hex: "aa".repeat(48),
+            }),
+            diff: vec![UpdateDiffEntry {
+                field: String::from("release_id"),
+                previous: String::from("v1.0.0"),
+                next: String::from("v2.0.0"),
+            }],
+            health_check_required: true,
+        })
+    }
+
+    fn apply_update(
+        &self,
+        signed_manifest_json: &str,
+        artifact_path: &str,
+        idempotency_key: &str,
+    ) -> Result<ApplyUpdateResponse, String> {
+        self.apply_update_calls.lock().unwrap().push((
+            String::from(signed_manifest_json),
+            String::from(artifact_path),
+            String::from(idempotency_key),
+        ));
+        Ok(ApplyUpdateResponse {
+            activated: true,
+            slot: String::from("b"),
+            release: Some(UpdateInstalledRelease {
+                slot: String::from("b"),
+                release_id: String::from("v2.0.0"),
+                counter: 2,
+                full_release_hash_hex: "bb".repeat(48),
+                artifact_sha384_hex: "bb".repeat(48),
+            }),
+            previous: Some(UpdateInstalledRelease {
+                slot: String::from("a"),
+                release_id: String::from("v1.0.0"),
+                counter: 1,
+                full_release_hash_hex: "aa".repeat(48),
+                artifact_sha384_hex: "aa".repeat(48),
+            }),
+            cause: String::new(),
+            stored_counter: 2,
         })
     }
 
@@ -606,6 +669,35 @@ fn web_bridge_requires_token_and_origin_and_dispatches_api_calls() {
     let apply_json: Value = serde_json::from_slice(&apply.body).unwrap();
     assert_eq!(apply_json["result"]["generation"], 6);
 
+    let update_plan = handler.handle(&request(
+        "POST",
+        "/api/plan_update",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        r#"{"signed_manifest_json":"{\"manifest\":{}}"}"#,
+    ));
+    let update_plan_json: Value = serde_json::from_slice(&update_plan.body).unwrap();
+    assert_eq!(update_plan_json["ok"], Value::Bool(true));
+    assert_eq!(update_plan_json["result"]["proposed_counter"], 2);
+
+    let update_apply = handler.handle(&request(
+        "POST",
+        "/api/apply_update",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        r#"{"signed_manifest_json":"{}","artifact_path":"/tmp/artifact.bin","idempotency_key":"u-1"}"#,
+    ));
+    let update_apply_json: Value = serde_json::from_slice(&update_apply.body).unwrap();
+    assert_eq!(update_apply_json["ok"], Value::Bool(true));
+    assert_eq!(update_apply_json["result"]["activated"], Value::Bool(true));
+    assert_eq!(update_apply_json["result"]["stored_counter"], 2);
+
     let stop = handler.handle(&request(
         "POST",
         "/api/emergency_stop",
@@ -676,6 +768,26 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
         )
         .is_ok()
     );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "plan_update",
+            &json!({"signed_manifest_json": "{}"})
+        )
+        .is_ok()
+    );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "apply_update",
+            &json!({
+                "signed_manifest_json": "{}",
+                "artifact_path": "/tmp/artifact.bin",
+                "idempotency_key": "u-1"
+            })
+        )
+        .is_ok()
+    );
     assert!(dispatch_backend_call(&backend, "list_workloads", &json!({})).is_ok());
     assert!(
         dispatch_backend_call(
@@ -704,6 +816,20 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
     assert_eq!(backend.emergency_calls.load(Ordering::Relaxed), 1);
     assert_eq!(backend.plan_calls.lock().unwrap().len(), 1);
     assert_eq!(backend.apply_calls.lock().unwrap().len(), 1);
+    assert_eq!(backend.plan_update_calls.lock().unwrap().len(), 1);
+    assert_eq!(backend.apply_update_calls.lock().unwrap().len(), 1);
+    assert!(
+        dispatch_backend_call(&backend, "plan_update", &json!({"signed_manifest_json": 7}))
+            .is_err()
+    );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "apply_update",
+            &json!({"signed_manifest_json": "{}", "artifact_path": "/tmp/a", "idempotency_key": 2})
+        )
+        .is_err()
+    );
 }
 
 #[test]

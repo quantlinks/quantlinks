@@ -116,7 +116,7 @@
 <li><strong>Network:</strong> effective network/VPN keys with provenance, route/kill-switch state, config plan/apply diff, and explicit confirmation.</li>
 <li><strong>Policy:</strong> effective policy provenance and suite status.</li>
 <li><strong>Resilience:</strong> contact-plan state and delivery estimates on constrained links.</li>
-<li><strong>Diagnostics:</strong> qlog viewer, link budget, resolver leak test, redacted support bundle review, and doctor inspect/repair.</li>
+<li><strong>Diagnostics:</strong> qlog viewer, link budget, resolver leak test, redacted support bundle review, doctor inspect/repair, and signed release update plan/apply with verified diff, explicit confirmation, and activation/rollback results.</li>
 <li><strong>Settings:</strong> schema-driven forms with complete provenance; changes are staged as previews and applied only through Network plan/apply.</li>
 <li><strong>Docs:</strong> versioned in-app documentation anchored to this build.</li>
 </ul>
@@ -133,6 +133,10 @@ netctl --state-dir &quot;$STATE&quot; --role desktop policy explain
 netctl --state-dir &quot;$STATE&quot; --role desktop crypto status
 netctl --state-dir &quot;$STATE&quot; --role desktop config plan --patch patch.toml --json
 netctl --state-dir &quot;$STATE&quot; --role desktop config apply --patch patch.toml --confirm
+
+# Signed update plan/apply
+netctl --state-dir &quot;$STATE&quot; --role desktop update plan --manifest signed-manifest.json --json
+netctl --state-dir &quot;$STATE&quot; --role desktop update apply --manifest signed-manifest.json --artifact quantlinks.tar.gz --confirm
 
 # Workloads and network
 netctl --state-dir &quot;$STATE&quot; --role desktop workloads --json

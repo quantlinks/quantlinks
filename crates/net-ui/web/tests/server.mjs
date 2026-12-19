@@ -301,6 +301,66 @@ function handleApi(req, res) {
           changed_keys: ["routing.default_profile", "network.kill_switch"],
         };
         break;
+      case "plan_update":
+        result = {
+          release_id: "v2.0.0",
+          channel: "stable",
+          proposed_counter: 2,
+          stored_counter: 1,
+          action: "full",
+          current_release: {
+            slot: "a",
+            release_id: "v1.0.0",
+            counter: 1,
+            full_release_hash_hex: "aa".repeat(48),
+            artifact_sha384_hex: "aa".repeat(48),
+          },
+          diff: [
+            { field: "release_id", previous: "v1.0.0", next: "v2.0.0" },
+            { field: "counter", previous: "1", next: "2" },
+          ],
+          health_check_required: true,
+        };
+        break;
+      case "apply_update":
+        if (String(params.artifact_path ?? "").includes("rollback")) {
+          result = {
+            activated: false,
+            slot: "b",
+            release: {
+              slot: "a",
+              release_id: "v1.0.0",
+              counter: 1,
+              full_release_hash_hex: "aa".repeat(48),
+              artifact_sha384_hex: "aa".repeat(48),
+            },
+            previous: null,
+            cause: "post-update health probe returned unhealthy",
+            stored_counter: 1,
+          };
+        } else {
+          result = {
+            activated: true,
+            slot: "b",
+            release: {
+              slot: "b",
+              release_id: "v2.0.0",
+              counter: 2,
+              full_release_hash_hex: "bb".repeat(48),
+              artifact_sha384_hex: "bb".repeat(48),
+            },
+            previous: {
+              slot: "a",
+              release_id: "v1.0.0",
+              counter: 1,
+              full_release_hash_hex: "aa".repeat(48),
+              artifact_sha384_hex: "aa".repeat(48),
+            },
+            cause: "",
+            stored_counter: 2,
+          };
+        }
+        break;
       case "workload_action":
         result = {
           operation_id: "op-workload-1",

@@ -13,8 +13,9 @@ use std::net::TcpStream;
 
 use alloc::sync::Arc;
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ConfigPlanResponse, DoctorResponse, EmergencyStopResponse,
-    ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse, NodeStatus, OperationHandle,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DoctorResponse,
+    EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse,
+    NodeStatus, OperationHandle, UpdatePlanResponse,
 };
 use serde_json::{Value, json};
 
@@ -203,6 +204,23 @@ pub trait WebApiBackend: Send + Sync {
         desired_toml: &str,
         idempotency_key: &str,
     ) -> Result<ApplyConfigResponse, String>;
+    /// Plans a signed release update.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, String>;
+    /// Applies a signed release update from a daemon-local artifact path.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn apply_update(
+        &self,
+        signed_manifest_json: &str,
+        artifact_path: &str,
+        idempotency_key: &str,
+    ) -> Result<ApplyUpdateResponse, String>;
     /// Lists workloads.
     ///
     /// # Errors
@@ -389,6 +407,16 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             let desired = required_str(params, "desired_toml")?;
             let key = required_str(params, "idempotency_key")?;
             to_value(&backend.apply_config(expected, &desired, &key)?)?
+        }
+        "plan_update" => {
+            let manifest = required_str(params, "signed_manifest_json")?;
+            to_value(&backend.plan_update(&manifest)?)?
+        }
+        "apply_update" => {
+            let manifest = required_str(params, "signed_manifest_json")?;
+            let artifact_path = required_str(params, "artifact_path")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.apply_update(&manifest, &artifact_path, &key)?)?
         }
         "list_workloads" => to_value(&backend.list_workloads()?)?,
         "workload_action" => {

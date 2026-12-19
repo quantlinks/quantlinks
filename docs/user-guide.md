@@ -50,7 +50,8 @@ local `net-api` bridge.
 - **Policy:** effective policy provenance and suite status.
 - **Resilience:** contact-plan state and delivery estimates on constrained links.
 - **Diagnostics:** qlog viewer, link budget, resolver leak test, redacted support
-  bundle review, and doctor inspect/repair.
+  bundle review, doctor inspect/repair, and signed release update plan/apply
+  with verified diff, explicit confirmation, and activation/rollback results.
 - **Settings:** schema-driven forms with complete provenance; changes are staged
   as previews and applied only through Network plan/apply.
 - **Docs:** versioned in-app documentation anchored to this build.
@@ -73,6 +74,10 @@ netctl --state-dir "$STATE" --role desktop policy explain
 netctl --state-dir "$STATE" --role desktop crypto status
 netctl --state-dir "$STATE" --role desktop config plan --patch patch.toml --json
 netctl --state-dir "$STATE" --role desktop config apply --patch patch.toml --confirm
+
+# Signed update plan/apply
+netctl --state-dir "$STATE" --role desktop update plan --manifest signed-manifest.json --json
+netctl --state-dir "$STATE" --role desktop update apply --manifest signed-manifest.json --artifact quantlinks.tar.gz --confirm
 
 # Workloads and network
 netctl --state-dir "$STATE" --role desktop workloads --json

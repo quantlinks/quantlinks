@@ -23,9 +23,14 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
+use net_crypto::{XmssSha256H10KeyPair, identity_from_seed};
+use net_update::{
+    ReleaseManifest, ReleaseTrustRoot, SignedReleaseManifest, StatefulScheme, StatefulSignature,
+    UpdateChannel,
+};
 use node_daemon::{
-    Daemon, DaemonConfig, DaemonError, MemoryJournal, MockHostNetwork, NodeRole, WebPolicy,
-    WebRequest,
+    Daemon, DaemonConfig, DaemonError, MemoryJournal, MockHostNetwork, NodeRole,
+    UpdateControlConfig, WebPolicy, WebRequest,
 };
 use serde_json::Value;
 
@@ -153,6 +158,127 @@ fn web_mode_disabled_by_default() {
     .unwrap();
     assert!(!daemon.web_policy().is_enabled());
     assert!(matches!(daemon.web_server(), Err(DaemonError::WebDisabled)));
+}
+
+#[test]
+fn web_api_plans_and_applies_signed_updates_with_admin_chain() {
+    let dir = std::env::temp_dir().join(format!(
+        "ql37-web-update-{}-{}",
+        std::process::id(),
+        free_port()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let state_dir = dir.join("state");
+    let artifact = b"web-update-artifact-bytes".to_vec();
+    let artifact_path = dir.join("artifact.bin");
+    std::fs::write(&artifact_path, &artifact).unwrap();
+    let ml = identity_from_seed(&[81_u8; 32]).unwrap();
+    let mut xmss = XmssSha256H10KeyPair::from_seed(&[82_u8; 96]).unwrap();
+    let root = ReleaseTrustRoot::new(
+        ml.public_key().as_bytes().to_vec(),
+        None,
+        Some(xmss.verifying_key_bytes()),
+    )
+    .unwrap();
+    let digest = net_crypto::hash::sha384(&artifact).unwrap().to_vec();
+    let manifest =
+        ReleaseManifest::new_full("v5.0.0", 1, UpdateChannel::Stable, digest, None).unwrap();
+    let payload = manifest.signing_bytes().unwrap();
+    let ml_signature = net_update::sign_manifest_ml_dsa(&manifest, &ml).unwrap();
+    let stateful_signature = xmss.sign_detached(&payload).unwrap();
+    let signed = SignedReleaseManifest::new(
+        manifest,
+        ml_signature,
+        StatefulSignature::new(StatefulScheme::XmssSha256H10, stateful_signature),
+    );
+    let manifest_json = serde_json::to_string(&signed).unwrap();
+
+    let port = free_port();
+    let daemon = Daemon::start(
+        DaemonConfig::new(
+            NodeRole::HeadlessRelay,
+            Box::new(MockHostNetwork::new()),
+            Box::new(MemoryJournal::new()),
+        )
+        .with_state_dir(&state_dir)
+        .with_signing_seed([13_u8; 32])
+        .with_web_port(port)
+        .with_update_control(
+            UpdateControlConfig::under_state_dir(&state_dir, root, UpdateChannel::Stable)
+                .with_state_seed([83_u8; 32]),
+        ),
+    )
+    .unwrap();
+    let token = daemon.credentials().bearer_token.expose().to_owned();
+    let server = daemon.web_server().unwrap();
+    let _server_thread = std::thread::spawn(move || {
+        let _outcome = server.serve_forever();
+    });
+    let origin = format!("http://127.0.0.1:{port}");
+
+    let plan_body = serde_json::json!({"signed_manifest_json": manifest_json}).to_string();
+    let (status, plan_json) = api_post(
+        port,
+        "/api/plan_update",
+        Some(&token),
+        Some(&origin),
+        &plan_body,
+    );
+    assert_eq!(status, 200);
+    assert_eq!(plan_json["ok"], Value::Bool(true));
+    assert_eq!(plan_json["result"]["release_id"], "v5.0.0");
+    assert_eq!(plan_json["result"]["stored_counter"], 0);
+    assert_eq!(plan_json["result"]["proposed_counter"], 1);
+    assert_eq!(plan_json["result"]["action"], "full");
+    assert!(!plan_json.to_string().contains(&token));
+
+    let apply_body = serde_json::json!({
+        "signed_manifest_json": manifest_json,
+        "artifact_path": artifact_path.display().to_string(),
+        "idempotency_key": "web-update-1",
+    })
+    .to_string();
+    let (status, apply_json) = api_post(
+        port,
+        "/api/apply_update",
+        Some(&token),
+        Some(&origin),
+        &apply_body,
+    );
+    assert_eq!(status, 200);
+    assert_eq!(apply_json["ok"], Value::Bool(true));
+    assert_eq!(apply_json["result"]["activated"], Value::Bool(true));
+    assert_eq!(apply_json["result"]["slot"], "b");
+    assert_eq!(apply_json["result"]["stored_counter"], 1);
+    assert_eq!(apply_json["result"]["release"]["release_id"], "v5.0.0");
+    assert_eq!(
+        std::fs::read(state_dir.join("update/slots/slot-b/artifact.bin")).unwrap(),
+        artifact
+    );
+    assert!(!apply_json.to_string().contains(&token));
+
+    let replay_body = serde_json::json!({
+        "signed_manifest_json": manifest_json,
+        "artifact_path": artifact_path.display().to_string(),
+        "idempotency_key": "web-update-2",
+    })
+    .to_string();
+    let (status, replay_json) = api_post(
+        port,
+        "/api/apply_update",
+        Some(&token),
+        Some(&origin),
+        &replay_body,
+    );
+    assert_eq!(status, 200);
+    assert_eq!(replay_json["ok"], Value::Bool(false));
+    assert!(
+        replay_json["error"]
+            .as_str()
+            .unwrap()
+            .contains("rollback/replay rejected")
+    );
+    let _cleanup = std::fs::remove_dir_all(dir);
 }
 
 #[test]
