@@ -1021,11 +1021,11 @@ impl WorkloadServices {
     /// # Errors
     ///
     /// Returns role, chain, checkpoint, or signing errors.
-    pub fn sync_e0_batch(&self, key: &SignatureKeyPair) -> Result<E0LogBatch, DaemonError> {
+    pub fn sync_e0_batch(&mut self, key: &SignatureKeyPair) -> Result<E0LogBatch, DaemonError> {
         self.require_surface(Surface::SiteBackend)?;
         let sync = self
             .sync
-            .as_ref()
+            .as_mut()
             .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
         Ok(sync.e0_batch(key)?)
     }

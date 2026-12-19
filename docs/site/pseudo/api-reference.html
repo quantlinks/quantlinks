@@ -107,6 +107,9 @@
 <tr><td><code>GetDiagnostics</code></td><td><code>GetDiagnosticsRequest</code></td><td><code>DiagnosticsSnapshot</code></td></tr>
 <tr><td><code>PrepareSupportBundle</code></td><td><code>PrepareSupportBundleRequest</code></td><td><code>SupportBundlePreviewResponse</code></td></tr>
 <tr><td><code>WriteSupportBundle</code></td><td><code>WriteSupportBundleRequest</code></td><td><code>WriteSupportBundleResponse</code></td></tr>
+<tr><td><code>ListDelegations</code></td><td><code>ListDelegationsRequest</code></td><td><code>ListDelegationsResponse</code></td></tr>
+<tr><td><code>RevokeDelegation</code></td><td><code>RevokeDelegationRequest</code></td><td><code>RevokeDelegationResponse</code></td></tr>
+<tr><td><code>LeakTest</code></td><td><code>LeakTestRequest</code></td><td><code>LeakTestResponse</code></td></tr>
 </tbody></table></div>
 <h2 id="subscribe-event-classes">Subscribe event classes</h2>
 <p><code>Subscribe</code> is the single server-streaming push RPC. <code>ApiEvent.class</code> covers:</p>
@@ -138,6 +141,10 @@
 <li><code>ConfigExplainEntry</code></li>
 <li><code>ConfigPlanResponse</code></li>
 <li><code>ContactWindowEvent</code></li>
+<li><code>DelegationDisclosure</code></li>
+<li><code>DelegationEffect</code></li>
+<li><code>DelegationProvenance</code></li>
+<li><code>DelegationRecord</code></li>
 <li><code>DiagnosticsMetric</code></li>
 <li><code>DiagnosticsMetricLabel</code></li>
 <li><code>DiagnosticsService</code></li>
@@ -150,6 +157,11 @@
 <li><code>EmergencyStopResponse</code></li>
 <li><code>GetDiagnosticsRequest</code></li>
 <li><code>GetNodeStatusRequest</code></li>
+<li><code>LeakCheckResult</code></li>
+<li><code>LeakTestRequest</code></li>
+<li><code>LeakTestResponse</code></li>
+<li><code>ListDelegationsRequest</code></li>
+<li><code>ListDelegationsResponse</code></li>
 <li><code>LogLine</code></li>
 <li><code>LogTailEvent</code></li>
 <li><code>MediaStateEvent</code></li>
@@ -162,6 +174,8 @@
 <li><code>PolicyProvenanceEvent</code></li>
 <li><code>PrepareSupportBundleRequest</code></li>
 <li><code>QueueDepthEvent</code></li>
+<li><code>RevokeDelegationRequest</code></li>
+<li><code>RevokeDelegationResponse</code></li>
 <li><code>SubscribeRequest</code></li>
 <li><code>SuiteStatusEvent</code></li>
 <li><code>SupportBundlePreviewResponse</code></li>

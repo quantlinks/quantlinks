@@ -238,6 +238,38 @@ export interface EmergencyStopResponse {
   ledger_preserved: boolean;
 }
 
+export interface DelegationRecord {
+  id: string;
+  requester: string;
+  gender: string;
+  effect?: {
+    action: string;
+    resource: string;
+    expires_at_ms: number;
+  } | null;
+  provenance: Array<{ role: string; signer: string }>;
+  scopes: string[];
+  disclosure?: {
+    encoding: string;
+    cid: string;
+    byte_range: string;
+  } | null;
+}
+
+export interface ListDelegationsResponse {
+  delegations: DelegationRecord[];
+}
+
+export interface RevokeDelegationResponse {
+  revoked: boolean;
+  delegation_id: string;
+}
+
+export interface LeakTestResponse {
+  passed: boolean;
+  checks: Array<{ name: string; passed: boolean; detail: string }>;
+}
+
 export interface ApiEvent {
   sequence: number;
   timestamp_ms: number;
@@ -320,6 +352,9 @@ export interface NetApiClient {
     manifestUrl?: string,
     artifactUrl?: string,
   ): Promise<ApplyUpdateResponse>;
+  listDelegations(): Promise<ListDelegationsResponse>;
+  revokeDelegation(delegationId: string, idempotencyKey: string): Promise<RevokeDelegationResponse>;
+  leakTest(): Promise<LeakTestResponse>;
   diagnostics(): Promise<DiagnosticsSnapshot>;
   prepareSupportBundle(): Promise<SupportBundlePreviewResponse>;
   writeSupportBundle(
@@ -417,6 +452,13 @@ function clientFromCall(call: ApiCall): NetApiClient {
         artifact_url: artifactUrl,
         idempotency_key: idempotencyKey,
       }),
+    listDelegations: () => call("list_delegations"),
+    revokeDelegation: (delegationId, idempotencyKey) =>
+      call("revoke_delegation", {
+        delegation_id: delegationId,
+        idempotency_key: idempotencyKey,
+      }),
+    leakTest: () => call("leak_test"),
     diagnostics: () => call("diagnostics"),
     prepareSupportBundle: () => call("support_bundle_prepare"),
     writeSupportBundle: (reviewer, expectedDigestHex, idempotencyKey) =>

@@ -16,8 +16,9 @@ use std::time::Duration;
 
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
-    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse,
-    LogTailResponse, NodeStatus, OperationHandle, SupportBundlePreviewResponse, UpdatePlanResponse,
+    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, LeakTestResponse,
+    ListDelegationsResponse, ListWorkloadsResponse, LogTailResponse, NodeStatus, OperationHandle,
+    RevokeDelegationResponse, SupportBundlePreviewResponse, UpdatePlanResponse,
     WriteSupportBundleResponse,
 };
 use net_local_ipc::LocalEndpoint;
@@ -256,6 +257,28 @@ impl WebApiBackend for ShellBackend {
             .doctor(repair)
             .map_err(|error| error.to_string())
     }
+
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, String> {
+        self.client()?
+            .list_delegations()
+            .map_err(|error| error.to_string())
+    }
+
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        idempotency_key: &str,
+    ) -> Result<RevokeDelegationResponse, String> {
+        self.client()?
+            .revoke_delegation(delegation_id, idempotency_key)
+            .map_err(|error| error.to_string())
+    }
+
+    fn leak_test(&self) -> Result<LeakTestResponse, String> {
+        self.client()?
+            .leak_test()
+            .map_err(|error| error.to_string())
+    }
 }
 
 /// Probes one bounded local HTTP diagnostics endpoint.
@@ -473,6 +496,20 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn register_launch_daemon() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let Some(macos_dir) = exe.parent() else {
+        return;
+    };
+    let helper = macos_dir.join("../Helpers/quantlinks-daemon-registrar");
+    if helper.is_file() {
+        let _status = std::process::Command::new(helper).arg("register").status();
+    }
+}
+
 fn main() {
     if std::env::args().any(|arg| arg == "--help" || arg == "-h") {
         println!(
@@ -486,6 +523,8 @@ fn main() {
     }
     let config = ShellConfig::from_process_args();
     let backend = Arc::new(ShellBackend { config });
+    #[cfg(target_os = "macos")]
+    register_launch_daemon();
     if std::env::args().any(|arg| arg == "--diagnostics-smoke") {
         let daemon = dispatch_backend_call(backend.as_ref(), "diagnostics", &serde_json::json!({}));
         let probes = dispatch_backend_call(

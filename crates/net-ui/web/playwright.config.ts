@@ -13,7 +13,14 @@ export default defineConfig({
   workers: process.env.CI ? 2 : undefined,
   reporter: [["list"], ["html", { open: "never" }]],
   timeout: 30_000,
-  expect: { timeout: 7_500 },
+  expect: {
+    timeout: 7_500,
+    toHaveScreenshot: {
+      pathTemplate: "{testDir}/screenshots/{arg}{ext}",
+      animations: "disabled",
+      maxDiffPixelRatio: 0.02,
+    },
+  },
   use: {
     baseURL: BASE_URL,
     trace: "retain-on-failure",

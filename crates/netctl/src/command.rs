@@ -132,8 +132,18 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
     },
     CommandSpec {
         command: "requests",
-        api_methods: &["ListWorkloads"],
-        summary: "List pending request workloads",
+        api_methods: &["ListDelegations"],
+        summary: "List pending capability delegations",
+    },
+    CommandSpec {
+        command: "revoke-delegation",
+        api_methods: &["RevokeDelegation"],
+        summary: "Revoke one pending capability delegation (requires --confirm)",
+    },
+    CommandSpec {
+        command: "leak-test",
+        api_methods: &["LeakTest"],
+        summary: "Run the resolver/route leak test",
     },
     CommandSpec {
         command: "transfers",
@@ -390,6 +400,15 @@ pub enum Command {
     },
     /// Show usage help.
     Help,
+    /// Revoke one pending capability delegation.
+    RevokeDelegation {
+        /// Delegation identifier.
+        delegation_id: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Run the leak test.
+    LeakTest,
 }
 
 impl Command {
@@ -425,6 +444,8 @@ impl Command {
             Self::Subscribe { .. } => "events",
             Self::Completion { .. } => "completion",
             Self::Help => "help",
+            Self::RevokeDelegation { .. } => "revoke-delegation",
+            Self::LeakTest => "leak-test",
         }
     }
 
@@ -439,6 +460,7 @@ impl Command {
                 | Self::WorkloadAction { .. }
                 | Self::EmergencyStop { .. }
                 | Self::Doctor { repair: true }
+                | Self::RevokeDelegation { .. }
         )
     }
 }
@@ -621,6 +643,11 @@ fn parse_command(
         "help" => {
             drain_only_globals(cursor, globals)?;
             Ok(Command::Help)
+        }
+        "revoke-delegation" => parse_revoke_delegation(cursor, globals),
+        "leak-test" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::LeakTest)
         }
         other => Err(CliError::usage(format!("unknown command {other}"))),
     }
@@ -1070,6 +1097,45 @@ fn parse_workload_action(
     Ok(Command::WorkloadAction {
         workload_id,
         action,
+        idempotency_key,
+    })
+}
+
+fn parse_revoke_delegation(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut delegation_id: Option<String> = None;
+    let mut idempotency_key: Option<String> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            continue;
+        }
+        if token == "--idempotency-key" {
+            let _flag = cursor.take();
+            idempotency_key = Some(
+                cursor
+                    .take()
+                    .ok_or_else(|| CliError::usage("--idempotency-key requires a value"))?,
+            );
+            continue;
+        }
+        if token.starts_with('-') {
+            return Err(CliError::usage(format!("unexpected argument {token}")));
+        }
+        if delegation_id.is_some() {
+            return Err(CliError::usage(
+                "revoke-delegation requires exactly one delegation id",
+            ));
+        }
+        delegation_id = cursor.take();
+    }
+    let delegation_id =
+        delegation_id.ok_or_else(|| CliError::usage("revoke-delegation requires DELEGATION_ID"))?;
+    let idempotency_key =
+        idempotency_key.unwrap_or_else(|| format!("netctl-revoke-{delegation_id}"));
+    Ok(Command::RevokeDelegation {
+        delegation_id,
         idempotency_key,
     })
 }

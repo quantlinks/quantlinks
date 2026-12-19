@@ -14,9 +14,9 @@ use std::net::TcpListener;
 use net_api::{
     ApplyConfigRequest, ApplyUpdateRequest, DoctorRequest, EmergencyStopRequest,
     ExplainConfigRequest, GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest,
-    ListWorkloadsRequest, LogTailRequest, NodeApi, PlanConfigRequest, PlanUpdateRequest,
-    PrepareSupportBundleRequest, SubscribeRequest, WorkloadActionRequest,
-    WriteSupportBundleRequest,
+    LeakTestRequest, ListDelegationsRequest, ListWorkloadsRequest, LogTailRequest, NodeApi,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest,
+    SubscribeRequest, WorkloadActionRequest, WriteSupportBundleRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
@@ -559,6 +559,36 @@ impl WebApiBackend for NodeWebBackend {
             .doctor(DoctorRequest {
                 session_chain: chain,
                 repair,
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn list_delegations(&self) -> Result<net_api::ListDelegationsResponse, String> {
+        self.api
+            .list_delegations(ListDelegationsRequest {
+                session_chain: self.read_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::RevokeDelegationResponse, String> {
+        self.api
+            .revoke_delegation(RevokeDelegationRequest {
+                session_chain: self.admin_chain(),
+                delegation_id: String::from(delegation_id),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn leak_test(&self) -> Result<net_api::LeakTestResponse, String> {
+        self.api
+            .leak_test(LeakTestRequest {
+                session_chain: self.read_chain(),
             })
             .map_err(|error| error.to_string())
     }

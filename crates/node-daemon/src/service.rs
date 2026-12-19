@@ -18,10 +18,11 @@ use net_api::{
     ConfigExplainEntry, ConfigPlanResponse, DiagnosticsMetric, DiagnosticsMetricLabel,
     DiagnosticsService, DiagnosticsSnapshot, DiagnosticsSubsystem, DiagnosticsUpdateSummary,
     DoctorResponse, EmergencyStopEvent, EmergencyStopResponse, EventClass, EventStream,
-    ExplainConfigResponse, ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus,
-    OperationHandle, PolicyProvenanceEvent, SupportBundlePreviewResponse, SupportRedactionCount,
-    SupportRedactionSummary, UpdatePlanResponse, WorkloadStatus, WorkloadTransitionEvent,
-    WriteSupportBundleResponse,
+    ExplainConfigResponse, LeakCheckResult, LeakTestResponse, ListDelegationsResponse,
+    ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus, OperationHandle,
+    PolicyProvenanceEvent, RevokeDelegationResponse, SupportBundlePreviewResponse,
+    SupportRedactionCount, SupportRedactionSummary, UpdatePlanResponse, WorkloadStatus,
+    WorkloadTransitionEvent, WriteSupportBundleResponse,
 };
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
@@ -98,6 +99,10 @@ struct DaemonInner {
     next_log_sequence: u64,
     /// Virtual time in milliseconds for deterministic records.
     virtual_ms: u64,
+    /// Injected daemon clock in milliseconds.
+    clock_ms: u64,
+    /// Pending capability delegations exposed to the control plane.
+    delegations: Vec<net_api::DelegationRecord>,
     /// Workload supervisor.
     supervisor: WorkloadSupervisor,
     /// Host network interface.
@@ -151,6 +156,10 @@ impl DaemonState {
     /// # Errors
     ///
     /// Returns role, policy, reconciliation, journal, or supervisor errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "bootstrap wires role, config, policy, host, journal, observability, state dir, and injected clock"
+    )]
     pub fn bootstrap(
         role: NodeRole,
         initial_document: ConfigDocument,
@@ -159,6 +168,7 @@ impl DaemonState {
         journal: Box<dyn JournalStore>,
         observability: Box<dyn ObservabilityHook>,
         state_dir: Option<&std::path::Path>,
+        clock_ms: u64,
     ) -> Result<Self, DaemonError> {
         let persisted = journal.read()?;
         let document = persisted
@@ -182,6 +192,16 @@ impl DaemonState {
             supervisor.start(workload_id)?;
             supervisor.mark_ready(workload_id)?;
             supervisor.mark_running(workload_id)?;
+            supervisor.record_health(workload_id, net_supervisor::HealthStatus::Healthy)?;
+            let _verdict = supervisor.record_resources(
+                workload_id,
+                net_supervisor::ResourceSample {
+                    cpu_permille: 0,
+                    memory_bytes: 0,
+                    fuel_used: 0,
+                },
+                0,
+            )?;
         }
 
         let inner = DaemonInner {
@@ -199,6 +219,8 @@ impl DaemonState {
             logs: Vec::new(),
             next_log_sequence: 0,
             virtual_ms: 0,
+            clock_ms,
+            delegations: Vec::new(),
             supervisor,
             host,
             journal,
@@ -230,6 +252,18 @@ impl DaemonState {
             );
         }
         Ok(state)
+    }
+
+    /// Sets the injected daemon clock used by observability timestamps.
+    ///
+    /// # Errors
+    ///
+    /// Returns lock errors.
+    pub fn set_clock_ms(&self, clock_ms: u64) -> Result<(), DaemonError> {
+        let mut inner = self.lock()?;
+        inner.clock_ms = clock_ms;
+        inner.observability.set_clock_ms(clock_ms);
+        Ok(())
     }
 
     /// Attaches a configured live signed-update engine.
@@ -1132,9 +1166,34 @@ impl ApiStateSource for DaemonState {
     ) -> Result<OperationHandle, ApiError> {
         let mut inner = self.lock().map_err(ApiError::from)?;
         ensure_workload_allowed(inner.role, workload_id).map_err(ApiError::from)?;
-        let now_ms = inner.virtual_ms;
-        let state = Self::apply_workload_action(&mut inner.supervisor, workload_id, action, now_ms)
-            .map_err(ApiError::from)?;
+        let now_ms = inner.clock_ms.max(inner.virtual_ms);
+        let state =
+            match Self::apply_workload_action(&mut inner.supervisor, workload_id, action, now_ms) {
+                Ok(state) => {
+                    let health = if matches!(state, WorkloadState::Running) {
+                        net_supervisor::HealthStatus::Healthy
+                    } else {
+                        net_supervisor::HealthStatus::Unhealthy(format!("workload {action}"))
+                    };
+                    let _health = inner.supervisor.record_health(workload_id, health);
+                    let _resources = inner.supervisor.record_resources(
+                        workload_id,
+                        net_supervisor::ResourceSample {
+                            cpu_permille: 0,
+                            memory_bytes: 0,
+                            fuel_used: 0,
+                        },
+                        now_ms,
+                    );
+                    state
+                }
+                Err(error) => {
+                    let _failed = inner
+                        .supervisor
+                        .fail(workload_id, &error.to_string(), now_ms);
+                    return Err(ApiError::from(error));
+                }
+            };
         inner.next_operation = inner.next_operation.saturating_add(1);
         let operation_id = format!("workload-{}", inner.next_operation);
         let operation = OperationHandle {
@@ -1188,6 +1247,7 @@ impl ApiStateSource for DaemonState {
             events,
             next_event_sequence,
             virtual_ms,
+            clock_ms,
             logs,
             next_log_sequence,
             operations,
@@ -1229,6 +1289,7 @@ impl ApiStateSource for DaemonState {
             ),
         });
         logs.truncate(MAX_RETAINED_LOG_LINES);
+        observability.set_clock_ms(*clock_ms);
         observability.on_event(&ObservabilityEvent::EmergencyStop {
             reason: reason.to_string(),
             all_ok: response.completed,
@@ -1363,6 +1424,81 @@ impl ApiStateSource for DaemonState {
     ) -> Result<WriteSupportBundleResponse, ApiError> {
         self.write_support_bundle_native(reviewer, expected_digest_hex)
             .map_err(ApiError::from)
+    }
+
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, ApiError> {
+        let inner = self.lock().map_err(ApiError::from)?;
+        Ok(ListDelegationsResponse {
+            delegations: inner.delegations.clone(),
+        })
+    }
+
+    fn revoke_delegation(&self, delegation_id: &str) -> Result<RevokeDelegationResponse, ApiError> {
+        let mut inner = self.lock().map_err(ApiError::from)?;
+        let before = inner.delegations.len();
+        inner
+            .delegations
+            .retain(|delegation| delegation.id != delegation_id);
+        let revoked = inner.delegations.len() < before;
+        if revoked {
+            push_log(
+                &mut inner,
+                "info",
+                &format!("delegation revoked id={delegation_id}"),
+            );
+        }
+        Ok(RevokeDelegationResponse {
+            revoked,
+            delegation_id: delegation_id.to_string(),
+        })
+    }
+
+    fn leak_test(&self) -> Result<LeakTestResponse, ApiError> {
+        let inner = self.lock().map_err(ApiError::from)?;
+        let snapshot = inner.host.snapshot().map_err(ApiError::from)?;
+        let kill_switch = inner.config.vpn.kill_switch;
+        let firewall_passed = snapshot.firewall_enabled == kill_switch;
+        let resolver_passed = if inner.config.vpn.enabled {
+            snapshot.resolver != net_config::DnsMode::Disabled
+        } else {
+            true
+        };
+        let route_passed = !snapshot.routes.iter().any(|route| {
+            route.starts_with("0.0.0.0/") || route.starts_with("::/") || route == "0.0.0.0/0"
+        });
+        let checks = vec![
+            LeakCheckResult {
+                name: String::from("kill_switch_firewall"),
+                passed: firewall_passed,
+                detail: if firewall_passed {
+                    String::from("firewall state matches kill-switch policy")
+                } else {
+                    String::from("firewall state does not match kill-switch policy")
+                },
+            },
+            LeakCheckResult {
+                name: String::from("route_isolation"),
+                passed: route_passed,
+                detail: if route_passed {
+                    String::from("host default route is preserved")
+                } else {
+                    String::from("default route override detected")
+                },
+            },
+            LeakCheckResult {
+                name: String::from("resolver_scoping"),
+                passed: resolver_passed,
+                detail: if resolver_passed {
+                    String::from("tunnel DNS queries are scoped")
+                } else {
+                    String::from("tunnel traffic may resolve via host DNS")
+                },
+            },
+        ];
+        Ok(LeakTestResponse {
+            passed: checks.iter().all(|check| check.passed),
+            checks,
+        })
     }
 
     fn log_tail(&self, max_lines: u32) -> Result<LogTailResponse, ApiError> {
@@ -1517,6 +1653,7 @@ fn push_log(inner: &mut DaemonInner, level: &str, message: &str) {
 
 /// Notifies the observability hook.
 fn notify(inner: &mut DaemonInner, event: &ObservabilityEvent) {
+    inner.observability.set_clock_ms(inner.clock_ms);
     inner.observability.on_event(event);
 }
 

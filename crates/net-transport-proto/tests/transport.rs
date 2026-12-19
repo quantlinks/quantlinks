@@ -326,6 +326,42 @@ fn handshake_rejects_version_floor_envelope_auth_and_time_failures() {
 }
 
 #[test]
+fn constrained_capability_chain_cap_is_enforced() {
+    let session = identity(2);
+    let mut auth_policy = AuthPolicy::new(vec![SessionAuthMode::RawPublicKey]).unwrap();
+    auth_policy.constrained_profile = true;
+    auth_policy.max_chain_bytes = Some(8);
+    let config =
+        SessionConfig::new(Envelope::E2, transcript_policy(Envelope::E2), auth_policy).unwrap();
+    let mut engine = SessionEngine::new(config).unwrap();
+    engine.add_path(PathId::new(1)).unwrap();
+    engine
+        .begin_handshake(&time(), 1, 1, SessionAuthMode::RawPublicKey)
+        .unwrap();
+    engine.record_client_flight_bytes(5_000);
+    engine.authorize_server_flight(7_219).unwrap();
+    engine
+        .complete_handshake(
+            &time(),
+            session.public_key().clone(),
+            SuiteId::V1,
+            EXPORTER,
+            false,
+        )
+        .unwrap();
+    let invocation = make_invocation(&session, EXPORTER, &time());
+    assert_eq!(
+        engine.bind_capability(&time(), invocation, PathId::new(1), &EXPORTER),
+        Err(TransportError::ChainCapExceeded)
+    );
+    engine.enforce_max_chain_bytes(8).unwrap();
+    assert_eq!(
+        engine.enforce_max_chain_bytes(9),
+        Err(TransportError::ChainCapExceeded)
+    );
+}
+
+#[test]
 fn resumption_and_migration_re_evaluate_capabilities() {
     let session = identity(2);
     let engine = established_engine();

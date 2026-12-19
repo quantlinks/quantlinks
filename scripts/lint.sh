@@ -474,6 +474,20 @@ for mac_asset in [
 mac_info = pathlib.Path("packaging/macos/Info.plist").read_text(encoding="utf-8")
 require("org.quantlinks.control" in mac_info and "CFBundleURLSchemes" in mac_info,
         "macOS Info.plist missing bundle id or p2p URL scheme")
+require("13.0" in mac_info, "macOS Info.plist must declare minimum system version 13.0")
+tauri_info = pathlib.Path("crates/net-ui/src-tauri/Info.plist").read_text(encoding="utf-8")
+require("13.0" in tauri_info, "Tauri Info.plist must declare minimum system version 13.0")
+tauri_conf = pathlib.Path("crates/net-ui/src-tauri/tauri.conf.json").read_text(encoding="utf-8")
+require('"minimumSystemVersion": "13.0"' in tauri_conf,
+        "Tauri config must declare minimumSystemVersion 13.0")
+macos_build = pathlib.Path("packaging/macos/build-universal.sh").read_text(encoding="utf-8")
+require("quantlinks-daemon-registrar" in macos_build and "swiftc" in macos_build
+        and "SMAppServiceRegistrar.swift" in macos_build
+        and "register-daemon.sh" in macos_build,
+        "macOS build must compile the SMAppService registrar helper")
+register_daemon = pathlib.Path("packaging/macos/register-daemon.sh").read_text(encoding="utf-8")
+require("quantlinks-daemon-registrar" in register_daemon and "register" in register_daemon,
+        "macOS register-daemon.sh must invoke the compiled SMAppService helper")
 registrar = pathlib.Path("packaging/macos/SMAppServiceRegistrar.swift").read_text(encoding="utf-8")
 require("SMAppService.daemon" in registrar and "org.quantlinks.netd.plist" in registrar,
         "macOS SMAppService registrar missing daemon registration")

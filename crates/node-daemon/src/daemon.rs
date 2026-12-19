@@ -280,6 +280,7 @@ impl Daemon {
             Some(path) => Some(InstanceLock::acquire(path)?),
             None => None,
         };
+        apply_startup_memory_protection();
         let time = config.time.resolve()?;
         let lease = admin_lease(&time)?;
         let now_ms = time.earliest().saturating_mul(1_000);
@@ -307,7 +308,9 @@ impl Daemon {
             config.journal,
             config.observability,
             config.state_dir.as_deref(),
+            now_ms,
         )?;
+        state.set_clock_ms(now_ms)?;
         if let Some(update_control) = pending_update_control {
             let source_base = update_control.source_base_url().map(String::from);
             let engine = build_update_engine(&update_control)?;
@@ -496,6 +499,24 @@ impl Daemon {
         Ok(())
     }
 }
+
+/// Applies Unix memory locking and dump exclusion without failing startup.
+#[cfg(unix)]
+fn apply_startup_memory_protection() {
+    let plan = net_keystore::MemoryProtectionPlan::default();
+    if net_keystore::apply_memory_protection(plan).is_err() {
+        drop(net_keystore::apply_memory_protection(
+            net_keystore::MemoryProtectionPlan {
+                lock_memory: false,
+                exclude_dumps: true,
+            },
+        ));
+    }
+}
+
+/// Non-Unix hosts have no process memory-lock hook at daemon startup.
+#[cfg(not(unix))]
+const fn apply_startup_memory_protection() {}
 
 /// Builds an admin lease that contains the full time-confidence interval.
 fn admin_lease(time: &TimeConfidence) -> Result<Lease, DaemonError> {

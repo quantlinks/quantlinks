@@ -707,5 +707,6 @@ pub fn smoke_state(role: SelfHostRole) -> Result<DaemonState, DaemonError> {
         Box::new(MemoryJournal::new()),
         Box::new(crate::obs::NoopObservability),
         None,
+        0,
     )
 }

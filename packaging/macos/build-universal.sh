@@ -69,11 +69,22 @@ install -m 0644 crates/net-ui/src-tauri/icons/icon.png "$app/Contents/Resources/
 install -m 0644 packaging/launchd/org.quantlinks.netd.plist \
   "$app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist"
 install -m 0644 packaging/macos/quantlinks.entitlements "$app/Contents/Resources/quantlinks.entitlements"
-if xcrun --find swiftc >/dev/null 2>&1; then
-  xcrun swiftc packaging/macos/SMAppServiceRegistrar.swift \
-    -o "$app/Contents/Helpers/quantlinks-daemon-registrar"
-  chmod 0755 "$app/Contents/Helpers/quantlinks-daemon-registrar"
+if ! xcrun --find swiftc >/dev/null 2>&1; then
+  echo "error: swiftc is required to compile SMAppServiceRegistrar.swift" >&2
+  exit 1
 fi
+xcrun swiftc -O -target x86_64-apple-macos13.0 \
+  packaging/macos/SMAppServiceRegistrar.swift \
+  -o "$dist/bin/quantlinks-daemon-registrar-x86_64"
+xcrun swiftc -O -target arm64-apple-macos13.0 \
+  packaging/macos/SMAppServiceRegistrar.swift \
+  -o "$dist/bin/quantlinks-daemon-registrar-arm64"
+lipo -create "$dist/bin/quantlinks-daemon-registrar-x86_64" \
+  "$dist/bin/quantlinks-daemon-registrar-arm64" \
+  -output "$app/Contents/Helpers/quantlinks-daemon-registrar"
+chmod 0755 "$app/Contents/Helpers/quantlinks-daemon-registrar"
+install -m 0755 packaging/macos/register-daemon.sh \
+  "$app/Contents/Helpers/register-daemon.sh"
 install -m 0644 packaging/launchd/org.quantlinks.netd.plist \
   "$dist/share/quantlinks/launchd/org.quantlinks.netd.plist"
 install -m 0644 LICENSE "$dist/share/quantlinks/licenses/LICENSE"

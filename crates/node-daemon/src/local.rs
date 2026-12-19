@@ -12,9 +12,10 @@ use core::task::{Context, Poll};
 use net_api::{
     ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyUpdateRequest, DoctorRequest,
     EmergencyStopRequest, EventStream, ExplainConfigRequest, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, ListWorkloadsRequest, LogTailRequest, NodeApi,
-    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    SubscribeRequest, WorkloadActionRequest, WriteSupportBundleRequest, to_json,
+    GetNodeStatusRequest, GetOperationRequest, LeakTestRequest, ListDelegationsRequest,
+    ListWorkloadsRequest, LogTailRequest, NodeApi, OperationHandle, PlanConfigRequest,
+    PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest, SubscribeRequest,
+    WorkloadActionRequest, WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
 
@@ -305,6 +306,26 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
             })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::ListDelegations { session_chain } => api
+            .list_delegations(ListDelegationsRequest { session_chain })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::RevokeDelegation {
+            session_chain,
+            delegation_id,
+            idempotency_key,
+        } => api
+            .revoke_delegation(RevokeDelegationRequest {
+                session_chain,
+                delegation_id,
+                idempotency_key,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::LeakTest { session_chain } => api
+            .leak_test(LeakTestRequest { session_chain })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
         _ => Err(String::from("unsupported local RPC call")),
     };
     match outcome {
@@ -345,6 +366,9 @@ impl LocalClient {
         request: &LocalRequest,
     ) -> Result<LocalResponse, DaemonError> {
         let mut connection = LocalConnection::connect(endpoint)?;
+        let peer = connection.peer_credentials()?;
+        let validator = crate::local_auth::PeerValidator::current_user()?;
+        validator.validate(&peer)?;
         connection.write_json_line(request)?;
         let response = connection.read_json_line()?;
         Ok(response)

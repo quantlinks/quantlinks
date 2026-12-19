@@ -93,7 +93,7 @@
 <h2 id="supported-platforms">Supported platforms</h2>
 <div class="table-wrap"><table><thead><tr><th>Platform</th><th>Release artifacts</th><th>Service / desktop integration</th></tr></thead><tbody>
 <tr><td>Linux x86_64</td><td><code>.deb</code>, <code>.rpm</code> (when <code>rpmbuild</code> is available), <code>.tar.gz</code></td><td>systemd units + <code>quantlinks.desktop</code> + <code>p2p://</code> MIME handler</td></tr>
-<tr><td>macOS (<code>x86_64</code> + <code>arm64</code>)</td><td><code>Quantlinks.app</code>, <code>.dmg</code>, notary-ready <code>.zip</code></td><td>LaunchDaemon plist + <code>SMAppService</code> registrar helper</td></tr>
+<tr><td>macOS 13+ (<code>x86_64</code> + <code>arm64</code>)</td><td><code>Quantlinks.app</code>, <code>.dmg</code>, notary-ready <code>.zip</code></td><td>LaunchDaemon plist + <code>SMAppService</code> registrar helper</td></tr>
 <tr><td>Windows x86_64/arm64 MSVC</td><td>NSIS installer (<code>.exe</code>) + zip payload</td><td>SCM <code>quantlinks-netd</code> service, Wintun DLL, shortcuts, <code>p2p://</code> protocol</td></tr>
 </tbody></table></div>
 <h2 id="linux-packages">Linux packages</h2>
@@ -115,7 +115,7 @@ netctl --role headless-relay status --json
 </code></pre></div>
 <h2 id="macos-app-bundle">macOS app bundle</h2>
 <p>The universal app is built with <code>packaging/macos/build-universal.sh</code> and staged as <code>Quantlinks.app</code> with a <code>.dmg</code> and <code>.zip</code>. Open the <code>.dmg</code>, copy the app to <code>/Applications</code>, and launch it. The app includes the shared frontend bundle, the desktop shell, role binaries, daemon components, licenses, and docs.</p>
-<p>For local/CI smoke builds, the app is ad-hoc signed. For distribution signing and notarization, provide operator credentials through <code>scripts/release/notarize-macos.sh</code>; credentials are never read from the repo. The daemon LaunchDaemon is intended to be registered through the bundled <code>SMAppService</code> helper at install/run time.</p>
+<p>For local/CI smoke builds, the app is ad-hoc signed. For distribution signing and notarization, provide operator credentials through <code>scripts/release/notarize-macos.sh</code>; credentials are never read from the repo. macOS 13.0 is the minimum supported release. The daemon LaunchDaemon is registered through the bundled <code>SMAppService</code> helper (<code>Contents/Helpers/register-daemon.sh</code>) at install/run time.</p>
 <h2 id="windows-nsis-installer">Windows NSIS installer</h2>
 <p>Run the installer from an elevated prompt. It:</p>
 <ul>

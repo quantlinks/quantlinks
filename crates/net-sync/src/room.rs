@@ -905,14 +905,15 @@ impl SyncRoom {
     /// # Errors
     ///
     /// Returns chain, checkpoint, or signing errors.
-    pub fn e0_batch(&self, key: &SignatureKeyPair) -> Result<E0LogBatch, SyncError> {
+    pub fn e0_batch(&mut self, key: &SignatureKeyPair) -> Result<E0LogBatch, SyncError> {
+        let snapshots = self.document_snapshots()?;
+        let snapshot_root = snapshot_root_hash(&self.room_id, &snapshots)?;
         let batch = E0LogBatch::new(&self.room_id, self.log.events().to_vec())?;
         let checkpoint = Checkpoint {
             room_id: self.room_id.clone(),
             event_count: u64::try_from(self.log.events().len()).unwrap_or(u64::MAX),
             head_hash: self.log.head_hash(),
-            snapshot_root: sha384(b"quantlinks.sync.e0-batch.v1")
-                .map_err(|_| SyncError::CrdtBackend("batch hash failed"))?,
+            snapshot_root,
         };
         let signed = SignedCheckpoint::sign(checkpoint, key)?;
         batch.with_checkpoint(signed)

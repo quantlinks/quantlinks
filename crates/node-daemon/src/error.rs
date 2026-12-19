@@ -56,6 +56,8 @@ pub enum DaemonError {
     Operation(String),
     /// Signed update verification, slot, artifact, or counter error.
     Update(String),
+    /// Host operation is not supported by the current platform backend.
+    Unsupported(String),
     /// Observability/support-bundle/diagnostics error.
     Observability(String),
 }
@@ -95,6 +97,7 @@ impl fmt::Display for DaemonError {
             Self::Auth(reason) => write!(f, "authorization error: {reason}"),
             Self::Operation(reason) => write!(f, "operation error: {reason}"),
             Self::Update(reason) => write!(f, "update error: {reason}"),
+            Self::Unsupported(reason) => write!(f, "unsupported host operation: {reason}"),
             Self::Observability(reason) => write!(f, "observability error: {reason}"),
         }
     }

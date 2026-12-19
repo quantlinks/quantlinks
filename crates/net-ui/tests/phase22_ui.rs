@@ -28,9 +28,10 @@ use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsMetric,
     DiagnosticsMetricLabel, DiagnosticsService, DiagnosticsSnapshot, DiagnosticsSubsystem,
     DiagnosticsUpdateSummary, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
-    ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus, OperationHandle,
-    PolicyProvenanceEvent, SupportBundlePreviewResponse, SupportRedactionSummary, UpdateDiffEntry,
-    UpdateInstalledRelease, UpdatePlanResponse, WriteSupportBundleResponse,
+    LeakTestResponse, ListDelegationsResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
+    NodeStatus, OperationHandle, PolicyProvenanceEvent, RevokeDelegationResponse,
+    SupportBundlePreviewResponse, SupportRedactionSummary, UpdateDiffEntry, UpdateInstalledRelease,
+    UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_ui::{
     ALL_CATALOG_LOCALES, HttpRequest, HttpResponse, LOCALE_DESCRIPTORS, LineBreakMode,
@@ -591,6 +592,30 @@ impl WebApiBackend for MockBackend {
             orphan_routes_removed: vec![],
             resolver_repaired: repair,
             firewall_repaired: repair,
+        })
+    }
+
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, String> {
+        Ok(ListDelegationsResponse {
+            delegations: vec![],
+        })
+    }
+
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        _idempotency_key: &str,
+    ) -> Result<RevokeDelegationResponse, String> {
+        Ok(RevokeDelegationResponse {
+            revoked: true,
+            delegation_id: String::from(delegation_id),
+        })
+    }
+
+    fn leak_test(&self) -> Result<LeakTestResponse, String> {
+        Ok(LeakTestResponse {
+            passed: true,
+            checks: vec![],
         })
     }
 }

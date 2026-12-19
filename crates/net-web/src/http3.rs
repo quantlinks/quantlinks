@@ -13,6 +13,8 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::net::SocketAddr;
 use core::str::FromStr;
+use core::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 
 use bytes::{Buf, Bytes};
 use h3::server::RequestStream;
@@ -62,6 +64,10 @@ pub struct Http3Gateway {
     local_addr: SocketAddr,
     /// Validated gateway bind policy.
     config: crate::gateway::GatewayConfig,
+    /// Per-connection serve errors observed by `serve_forever`.
+    connection_errors: Arc<AtomicU64>,
+    /// Last per-connection serve error, if any.
+    last_connection_error: Arc<Mutex<Option<String>>>,
 }
 
 impl core::fmt::Debug for Http3Gateway {
@@ -69,6 +75,10 @@ impl core::fmt::Debug for Http3Gateway {
         f.debug_struct("Http3Gateway")
             .field("local_addr", &self.local_addr)
             .field("config", &self.config)
+            .field(
+                "connection_errors",
+                &self.connection_errors.load(Ordering::Relaxed),
+            )
             .finish_non_exhaustive()
     }
 }
@@ -120,7 +130,24 @@ impl Http3Gateway {
             endpoint,
             local_addr,
             config,
+            connection_errors: Arc::new(AtomicU64::new(0)),
+            last_connection_error: Arc::new(Mutex::new(None)),
         })
+    }
+
+    /// Returns the number of per-connection serve errors observed so far.
+    #[must_use]
+    pub fn connection_error_count(&self) -> u64 {
+        self.connection_errors.load(Ordering::Relaxed)
+    }
+
+    /// Returns the last per-connection serve error, if any.
+    #[must_use]
+    pub fn last_connection_error(&self) -> Option<String> {
+        self.last_connection_error
+            .lock()
+            .ok()
+            .and_then(|guard| guard.clone())
     }
 
     /// Returns the bound loopback socket address.
@@ -205,8 +232,15 @@ impl Http3Gateway {
         loop {
             let connection = self.accept().await?;
             let task_handler = Arc::clone(&handler);
+            let connection_errors = Arc::clone(&self.connection_errors);
+            let last_connection_error = Arc::clone(&self.last_connection_error);
             let _task = tokio::spawn(async move {
-                let _ignored = Self::serve_connection(connection, task_handler).await;
+                if let Err(error) = Self::serve_connection(connection, task_handler).await {
+                    let _previous: u64 = connection_errors.fetch_add(1, Ordering::Relaxed);
+                    if let Ok(mut last) = last_connection_error.lock() {
+                        *last = Some(error.to_string());
+                    }
+                }
             });
         }
     }

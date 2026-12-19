@@ -2,6 +2,7 @@ import type {
   ApiEvent,
   ApplyUpdateResponse,
   ConfigPlanResponse,
+  DelegationRecord,
   DiagnosticProbe,
   DiagnosticsSnapshot,
   DoctorResponse,
@@ -64,6 +65,8 @@ export interface AppState {
   delegations: DelegationRequest[];
   revokedIds: string[];
   leakTest: "not-run" | "clean" | "leaking";
+  leakDetail: string;
+  supportBundlePath: string;
   supportBundleReviewed: boolean;
   notice: string;
   error: string;
@@ -89,7 +92,6 @@ const PRESET_NAMES = [
 export const PRESETS = PRESET_NAMES;
 
 export function createState(): AppState {
-  const now = Date.now();
   return {
     status: null,
     explain: null,
@@ -115,52 +117,12 @@ export function createState(): AppState {
     selectedPreset: "fast-transfer",
     killSwitch: true,
     draftToml: DEFAULT_DRAFT_TOML,
-    delegations: [
-      {
-        id: "delegation-001",
-        requester: "Mira Chen",
-        gender: "feminine",
-        effect: {
-          action: "read-files",
-          resource: "files under sha384:4c7a…e91d",
-          expiresAtMs: now + 24 * 60 * 60 * 1000,
-        },
-        provenance: [
-          { role: "root", signer: "root session" },
-          { role: "device", signer: "workstation-7" },
-          { role: "plugin", signer: "org.quantlinks.notes" },
-        ],
-        scopes: ["blob/read", "blob/list"],
-        disclosure: {
-          encoding: "base64url (ucan/1.0.0)",
-          cid: "bafyreiq4c7ae91d7f2b4c8f0a1",
-          byteRange: "0-65535 (16 KiB chunks)",
-        },
-      },
-      {
-        id: "delegation-002",
-        requester: "Tomas Rivera",
-        gender: "masculine",
-        effect: {
-          action: "send-media",
-          resource: "async voice notes for room:field-team",
-          expiresAtMs: now + 6 * 60 * 60 * 1000,
-        },
-        provenance: [
-          { role: "root", signer: "root session" },
-          { role: "device", signer: "field-handset" },
-        ],
-        scopes: ["media/send", "media/receive"],
-        disclosure: {
-          encoding: "base64url (ucan/1.0.0)",
-          cid: "bafkreib3f8a9d0d1e2f3a4b5c6d7",
-          byteRange: "0-262143 (media burst)",
-        },
-      },
-    ],
+    delegations: [],
     revokedIds: [],
     leakTest: "not-run",
+    leakDetail: "",
     supportBundleReviewed: false,
+    supportBundlePath: "",
     notice: "",
     error: "",
   };
@@ -174,11 +136,12 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     client.listWorkloads(),
     client.subscribe(0),
     client.logTail(50),
+    client.listDelegations(),
     client.diagnostics(),
     client.diagnosticProbes(),
     client.shellDiagnostics(),
   ]);
-  const [status, explain, workloads, events, logs, diagnostics, probes, shell] = results;
+  const [status, explain, workloads, events, logs, delegations, diagnostics, probes, shell] = results;
   if (status.status === "fulfilled") {
     state.status = status.value;
     if (!state.selectedPreset || state.selectedPreset === "fast-transfer") {
@@ -190,6 +153,9 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (workloads.status === "fulfilled") state.workloads = workloads.value.workloads;
   if (events.status === "fulfilled") state.events = events.value;
   if (logs.status === "fulfilled") state.logs = logs.value.lines;
+  if (delegations.status === "fulfilled") {
+    state.delegations = delegations.value.delegations.map(delegationFromApi);
+  }
   if (diagnostics.status === "fulfilled") state.diagnostics = diagnostics.value;
   if (probes.status === "fulfilled") state.diagnosticProbes = probes.value;
   if (shell.status === "fulfilled") state.shellDiagnostics = shell.value;
@@ -197,6 +163,34 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (failures.length > 0) {
     state.error = failures.map((failure) => String(failure.reason)).join("; ");
   }
+}
+
+function delegationFromApi(record: DelegationRecord): DelegationRequest {
+  const action = record.effect?.action;
+  const gender = record.gender === "masculine" || record.gender === "feminine" ? record.gender : "other";
+  return {
+    id: record.id,
+    requester: record.requester,
+    gender,
+    effect: {
+      action:
+        action === "send-media" || action === "write-site" || action === "read-files"
+          ? action
+          : "read-files",
+      resource: record.effect?.resource ?? "",
+      expiresAtMs: record.effect?.expires_at_ms ?? 0,
+    },
+    provenance: record.provenance.map((entry) => ({
+      role: entry.role === "device" || entry.role === "plugin" ? entry.role : "root",
+      signer: entry.signer,
+    })),
+    scopes: record.scopes,
+    disclosure: {
+      encoding: record.disclosure?.encoding ?? "",
+      cid: record.disclosure?.cid ?? "",
+      byteRange: record.disclosure?.byte_range ?? "",
+    },
+  };
 }
 
 export function revokeDelegation(state: AppState, id: string): DelegationRequest | null {
@@ -221,10 +215,8 @@ export function explainEntry(state: AppState, key: string): { value: string; lay
 export function derivedConnectionKind(state: AppState): "direct" | "relay" | "degraded" | "blocked" {
   if (state.status && !state.status.duty_cycle_compliant) return "degraded";
   if (state.status && state.status.active_peers === 0) return "blocked";
-  const hasDirect = state.events.some(
-    (event) => event.peer_path && event.peer_path.kind === "direct",
-  );
-  if (hasDirect) return "direct";
+  const hasLivePath = latestPaths(state).length > 0;
+  if (hasLivePath) return "direct";
   if (state.status && state.status.active_peers > 0) return "relay";
   return "blocked";
 }
@@ -234,19 +226,24 @@ export function latestPaths(state: AppState): Array<{
   pathId: string;
   kind: string;
   rttMs: number;
-  throughputMbps: number;
 }> {
-  const byPath = new Map<string, { peerId: string; pathId: string; kind: string; rttMs: number; throughputMbps: number }>();
+  const byPath = new Map<string, { peerId: string; pathId: string; kind: string; rttMs: number }>();
   for (const event of state.events) {
     if (!event.peer_path) continue;
     const peerPath = event.peer_path;
-    byPath.set(`${peerPath.peer_id}:${peerPath.path_id}`, {
-      peerId: peerPath.peer_id,
-      pathId: peerPath.path_id,
-      kind: peerPath.kind,
-      rttMs: peerPath.rtt_ms,
-      throughputMbps: 18.5 + (byPath.size + 1) * 7.25,
-    });
+    const key = `${peerPath.peer_id}:${peerPath.path_id}`;
+    if (peerPath.kind === "removed") {
+      byPath.delete(key);
+      continue;
+    }
+    if (peerPath.kind === "added" || peerPath.kind === "migrated") {
+      byPath.set(key, {
+        peerId: peerPath.peer_id,
+        pathId: peerPath.path_id,
+        kind: peerPath.kind,
+        rttMs: peerPath.rtt_ms,
+      });
+    }
   }
   return Array.from(byPath.values());
 }

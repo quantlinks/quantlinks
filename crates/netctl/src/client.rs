@@ -6,8 +6,9 @@ use alloc::vec::Vec;
 
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
-    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LocalCall,
-    LocalRequest, LocalResponse, LogTailResponse, NodeStatus, OperationHandle,
+    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, LeakTestResponse,
+    ListDelegationsResponse, ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse,
+    LogTailResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
     SupportBundlePreviewResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
@@ -147,6 +148,28 @@ pub trait DaemonClient {
     ///
     /// Returns transport or API errors.
     fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, CliError>;
+    /// Lists pending capability delegations.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, CliError>;
+    /// Revokes one pending capability delegation.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        idempotency_key: &str,
+    ) -> Result<RevokeDelegationResponse, CliError>;
+    /// Runs the leak test.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn leak_test(&self) -> Result<LeakTestResponse, CliError>;
 }
 
 /// Local socket / Named Pipe implementation of [`DaemonClient`].
@@ -402,6 +425,30 @@ impl DaemonClient for LocalApiClient {
         self.call(LocalCall::Subscribe {
             session_chain: self.read_chain(),
             after_sequence,
+        })
+    }
+
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, CliError> {
+        self.call(LocalCall::ListDelegations {
+            session_chain: self.read_chain(),
+        })
+    }
+
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        idempotency_key: &str,
+    ) -> Result<RevokeDelegationResponse, CliError> {
+        self.call(LocalCall::RevokeDelegation {
+            session_chain: self.admin_chain(),
+            delegation_id: String::from(delegation_id),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn leak_test(&self) -> Result<LeakTestResponse, CliError> {
+        self.call(LocalCall::LeakTest {
+            session_chain: self.read_chain(),
         })
     }
 }

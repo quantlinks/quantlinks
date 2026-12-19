@@ -53,6 +53,17 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "WriteSupportBundleRequest",
         "WriteSupportBundleResponse",
     ),
+    (
+        "ListDelegations",
+        "ListDelegationsRequest",
+        "ListDelegationsResponse",
+    ),
+    (
+        "RevokeDelegation",
+        "RevokeDelegationRequest",
+        "RevokeDelegationResponse",
+    ),
+    ("LeakTest", "LeakTestRequest", "LeakTestResponse"),
 ];
 
 /// Required message names in the proto schema.
@@ -104,6 +115,17 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "SupportBundlePreviewResponse",
     "WriteSupportBundleRequest",
     "WriteSupportBundleResponse",
+    "ListDelegationsRequest",
+    "DelegationProvenance",
+    "DelegationEffect",
+    "DelegationDisclosure",
+    "DelegationRecord",
+    "ListDelegationsResponse",
+    "RevokeDelegationRequest",
+    "RevokeDelegationResponse",
+    "LeakTestRequest",
+    "LeakCheckResult",
+    "LeakTestResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.

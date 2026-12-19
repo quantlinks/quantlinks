@@ -22,6 +22,9 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 | `GetDiagnostics` | `GetDiagnosticsRequest` | `DiagnosticsSnapshot` |
 | `PrepareSupportBundle` | `PrepareSupportBundleRequest` | `SupportBundlePreviewResponse` |
 | `WriteSupportBundle` | `WriteSupportBundleRequest` | `WriteSupportBundleResponse` |
+| `ListDelegations` | `ListDelegationsRequest` | `ListDelegationsResponse` |
+| `RevokeDelegation` | `RevokeDelegationRequest` | `RevokeDelegationResponse` |
+| `LeakTest` | `LeakTestRequest` | `LeakTestResponse` |
 
 ## Subscribe event classes
 
@@ -54,6 +57,10 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `ConfigExplainEntry`
 - `ConfigPlanResponse`
 - `ContactWindowEvent`
+- `DelegationDisclosure`
+- `DelegationEffect`
+- `DelegationProvenance`
+- `DelegationRecord`
 - `DiagnosticsMetric`
 - `DiagnosticsMetricLabel`
 - `DiagnosticsService`
@@ -66,6 +73,11 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `EmergencyStopResponse`
 - `GetDiagnosticsRequest`
 - `GetNodeStatusRequest`
+- `LeakCheckResult`
+- `LeakTestRequest`
+- `LeakTestResponse`
+- `ListDelegationsRequest`
+- `ListDelegationsResponse`
 - `LogLine`
 - `LogTailEvent`
 - `MediaStateEvent`
@@ -78,6 +90,8 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `PolicyProvenanceEvent`
 - `PrepareSupportBundleRequest`
 - `QueueDepthEvent`
+- `RevokeDelegationRequest`
+- `RevokeDelegationResponse`
 - `SubscribeRequest`
 - `SuiteStatusEvent`
 - `SupportBundlePreviewResponse`

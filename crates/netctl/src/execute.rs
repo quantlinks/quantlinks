@@ -15,7 +15,6 @@ use crate::format::{
     render_events, render_filtered_explain, render_logs, render_network, render_operation,
     render_peers, render_plan, render_policy, render_status, render_support_preview,
     render_support_write, render_update_apply, render_update_plan, render_workloads,
-    requests_title,
 };
 
 /// Renders commands that do not require connecting to a daemon.
@@ -156,9 +155,28 @@ pub fn execute<C: DaemonClient>(
             output(&status, render_peers(&status))
         }
         Command::Requests => {
-            let response = client.list_workloads()?;
-            let filtered = filter_workloads(&response, Some("other"));
-            output(&filtered, render_workloads(&filtered, requests_title()))
+            let response = client.list_delegations()?;
+            output(
+                &response,
+                format!("pending delegations: {}", response.delegations.len()),
+            )
+        }
+        Command::RevokeDelegation {
+            delegation_id,
+            idempotency_key,
+        } => {
+            let response = client.revoke_delegation(delegation_id, idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "delegation {}: revoked={}",
+                    response.delegation_id, response.revoked
+                ),
+            )
+        }
+        Command::LeakTest => {
+            let response = client.leak_test()?;
+            output(&response, format!("leak test passed={}", response.passed))
         }
         Command::Transfers => workload_view(client, "transfer", "transfers"),
         Command::Sites => workload_view(client, "site", "sites"),

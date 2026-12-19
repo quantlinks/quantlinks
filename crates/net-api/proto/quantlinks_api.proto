@@ -21,6 +21,9 @@ service NodeApi {
   rpc GetDiagnostics(GetDiagnosticsRequest) returns (DiagnosticsSnapshot);
   rpc PrepareSupportBundle(PrepareSupportBundleRequest) returns (SupportBundlePreviewResponse);
   rpc WriteSupportBundle(WriteSupportBundleRequest) returns (WriteSupportBundleResponse);
+  rpc ListDelegations(ListDelegationsRequest) returns (ListDelegationsResponse);
+  rpc RevokeDelegation(RevokeDelegationRequest) returns (RevokeDelegationResponse);
+  rpc LeakTest(LeakTestRequest) returns (LeakTestResponse);
 }
 
 enum EventClass {
@@ -472,4 +475,65 @@ message WriteSupportBundleResponse {
   string digest_hex = 4;
   string reviewer = 5;
   SupportRedactionSummary redactions = 6;
+}
+
+message ListDelegationsRequest {
+  bytes session_chain = 1;
+}
+
+message DelegationProvenance {
+  string role = 1;
+  string signer = 2;
+}
+
+message DelegationEffect {
+  string action = 1;
+  string resource = 2;
+  uint64 expires_at_ms = 3;
+}
+
+message DelegationDisclosure {
+  string encoding = 1;
+  string cid = 2;
+  string byte_range = 3;
+}
+
+message DelegationRecord {
+  string id = 1;
+  string requester = 2;
+  string gender = 3;
+  DelegationEffect effect = 4;
+  repeated DelegationProvenance provenance = 5;
+  repeated string scopes = 6;
+  DelegationDisclosure disclosure = 7;
+}
+
+message ListDelegationsResponse {
+  repeated DelegationRecord delegations = 1;
+}
+
+message RevokeDelegationRequest {
+  bytes session_chain = 1;
+  string delegation_id = 2;
+  string idempotency_key = 3;
+}
+
+message RevokeDelegationResponse {
+  bool revoked = 1;
+  string delegation_id = 2;
+}
+
+message LeakTestRequest {
+  bytes session_chain = 1;
+}
+
+message LeakCheckResult {
+  string name = 1;
+  bool passed = 2;
+  string detail = 3;
+}
+
+message LeakTestResponse {
+  bool passed = 1;
+  repeated LeakCheckResult checks = 2;
 }
