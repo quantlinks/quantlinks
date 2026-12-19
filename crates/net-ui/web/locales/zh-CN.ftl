@@ -114,13 +114,11 @@ request-encoding = 编码
 request-cid = CID
 request-byte-range = 字节范围
 delegation-revoke = 撤销此委派
-delegation-revoke-aria = 撤销对 { $requester } 的委派
 delegation-revoked-status = 委派已撤销；后续使用将立即被阻止。
 delegation-revoked-count = { $count ->
    *[other] 本次会话已撤销 { $count } 个委派。
 }
 transfers-title = 传输
-workloads-title = 工作负载
 workloads-caption = 受监督工作负载
 workloads-empty = 没有此类型的工作负载。
 workload-id = 标识符

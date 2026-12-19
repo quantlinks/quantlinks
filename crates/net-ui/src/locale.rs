@@ -125,12 +125,6 @@ pub const LOCALE_DESCRIPTORS: [LocaleDescriptor; 6] = [
     },
 ];
 
-/// Returns all shipped locale descriptors.
-#[must_use]
-pub const fn descriptors() -> &'static [LocaleDescriptor] {
-    &LOCALE_DESCRIPTORS
-}
-
 /// Finds a locale descriptor by identifier.
 #[must_use]
 pub fn find_locale(id: &str) -> Option<&'static LocaleDescriptor> {

@@ -30,7 +30,7 @@ function initialLocale(): string {
 
 const i18n = new I18n(initialLocale());
 i18n.setLocale(i18n.locale.id);
-const state = createState(i18n.locale.id);
+const state = createState();
 const client = createClient();
 let loaded = false;
 
@@ -47,8 +47,8 @@ function currentRoute(): { route: string; docAnchor: string | null } {
 
 function render(): void {
   const activeId = document.activeElement instanceof HTMLElement ? document.activeElement.id : "";
-  const { route, docAnchor } = currentRoute();
-  if (docAnchor) ensureSurfaceHelpAnchor(docAnchor);
+  const { route, docAnchor: requestedDocAnchor } = currentRoute();
+  const docAnchor = requestedDocAnchor ? ensureSurfaceHelpAnchor(requestedDocAnchor) : null;
 
   const context: ViewContext = {
     i18n,
@@ -93,7 +93,6 @@ function render(): void {
   localeSelect.addEventListener("change", () => {
     const next = localeSelect.value;
     i18n.setLocale(next);
-    state.localeId = next;
     try {
       window.localStorage.setItem(STORAGE_LOCALE_KEY, next);
     } catch {

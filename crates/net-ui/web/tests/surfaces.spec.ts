@@ -152,6 +152,17 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#notice-region")).toContainText(/Settings preview staged/i);
   });
 
+  test("unknown docs hash falls back to the docs surface", async ({ page }) => {
+    await openApp(page);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await navigate(page, "docs/not-a-real-anchor");
+    await expect(page.locator("#main-content .surface")).toContainText(/Versioned in-app documentation/i);
+    await expect(page.locator('.app-nav a[data-route="docs"]')).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+    expect(errors, `page errors: ${errors.join("\n")}`).toEqual([]);
+  });
+
   test("overview refreshes status", async ({ page }) => {
     await openApp(page);
     expect(await surfaceText(page)).toContain("3 active peers");
