@@ -42,6 +42,10 @@ jobs:
             echo "::error::Official releases require an exact vX.Y.Z tag."
             exit 1
           fi
+          if [[ "${{ github.ref_protected }}" != "true" ]]; then
+            echo "::error::Official releases require a protected release tag (repository ruleset)."
+            exit 1
+          fi
           VERSION="$(python3 scripts/release/cut-release.py --print-version)"
           if [[ "${TAG}" != "v${VERSION}" ]]; then
             echo "::error::Tag ${TAG} does not match crate version v${VERSION}."

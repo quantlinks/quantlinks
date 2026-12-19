@@ -109,7 +109,7 @@
 <li>The release workflow uses the job-scoped <code>GITHUB_TOKEN</code> for draft release creation and attachment; no long-lived GitHub token is exposed to build jobs.</li>
 </ul>
 </li>
-<li>Recommended repository ruleset: protect <code>v*</code> tags against deletion/update so published tags and drafts cannot be retagged.</li>
+<li>Repository rulesets: protect <code>v*</code> tags against deletion/update so published tags and drafts cannot be retagged. The <code>release-cut</code> environment allows only <code>main</code>, and the <code>release</code> environment allows only <code>v*</code> tags.</li>
 <li>Local fallback prerequisites: Git, Rust (pinned toolchain), Node.js/npm, Python 3, <code>cargo-deny</code>, and <code>node_modules</code> in <code>crates/net-ui/web</code>.</li>
 </ul>
 <h2 id="recommended-cut-from-github-actions">Recommended: cut from GitHub Actions</h2>

@@ -38,8 +38,9 @@ ML-DSA-87 + LMS/XMSS manifest signing, and clicks **Publish release**.
   - The release workflow uses the job-scoped `GITHUB_TOKEN` for draft release
     creation and attachment; no long-lived GitHub token is exposed to build
     jobs.
-- Recommended repository ruleset: protect `v*` tags against deletion/update so
-  published tags and drafts cannot be retagged.
+- Repository rulesets: protect `v*` tags against deletion/update so published
+  tags and drafts cannot be retagged. The `release-cut` environment allows only
+  `main`, and the `release` environment allows only `v*` tags.
 - Local fallback prerequisites: Git, Rust (pinned toolchain), Node.js/npm, Python
   3, `cargo-deny`, and `node_modules` in `crates/net-ui/web`.
 
