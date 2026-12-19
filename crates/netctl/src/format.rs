@@ -68,6 +68,21 @@ pub fn render_config_explain(response: &ExplainConfigResponse) -> String {
     render_explain_entries(&response.entries, "configuration")
 }
 
+/// Filters explain entries whose keys start with any of the prefixes.
+#[must_use]
+pub fn filter_explain(
+    response: &ExplainConfigResponse,
+    prefixes: &[&str],
+) -> ExplainConfigResponse {
+    let entries: Vec<ConfigExplainEntry> = response
+        .entries
+        .iter()
+        .filter(|entry| prefixes.iter().any(|prefix| entry.key.starts_with(prefix)))
+        .cloned()
+        .collect();
+    ExplainConfigResponse { entries }
+}
+
 /// Renders filtered config entries.
 #[must_use]
 pub fn render_filtered_explain(
@@ -75,13 +90,7 @@ pub fn render_filtered_explain(
     prefixes: &[&str],
     title: &str,
 ) -> String {
-    let entries: Vec<ConfigExplainEntry> = response
-        .entries
-        .iter()
-        .filter(|entry| prefixes.iter().any(|prefix| entry.key.starts_with(prefix)))
-        .cloned()
-        .collect();
-    render_explain_entries(&entries, title)
+    render_explain_entries(&filter_explain(response, prefixes).entries, title)
 }
 
 fn render_explain_entries(entries: &[ConfigExplainEntry], title: &str) -> String {

@@ -13,9 +13,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Launch locales that must ship a complete catalog.
-pub const LAUNCH_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
-
 /// All shipped catalogs including the pseudo-locale for layout testing.
 pub const ALL_LOCALES: [&str; 6] = ["en", "fr", "zh-CN", "ar", "es", "pseudo"];
 

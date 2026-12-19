@@ -3,7 +3,6 @@
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::sync::Arc;
-use alloc::vec::Vec;
 use core::fmt;
 use std::sync::Mutex;
 
@@ -94,33 +93,6 @@ pub struct NoopObservability;
 
 impl ObservabilityHook for NoopObservability {
     fn on_event(&mut self, _event: &ObservabilityEvent) {}
-}
-
-/// In-memory observability sink for tests and headless diagnostics.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct MemoryObservability {
-    /// Events recorded in order.
-    events: Vec<ObservabilityEvent>,
-}
-
-impl MemoryObservability {
-    /// Creates an empty recorder.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self { events: Vec::new() }
-    }
-
-    /// Returns recorded events.
-    #[must_use]
-    pub fn events(&self) -> &[ObservabilityEvent] {
-        &self.events
-    }
-}
-
-impl ObservabilityHook for MemoryObservability {
-    fn on_event(&mut self, event: &ObservabilityEvent) {
-        self.events.push(event.clone());
-    }
 }
 
 impl fmt::Display for ObservabilityEvent {

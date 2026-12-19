@@ -129,12 +129,6 @@ impl UpdateEngine {
         }
     }
 
-    /// Returns the pinned trust root.
-    #[must_use]
-    pub const fn trust_root(&self) -> &ReleaseTrustRoot {
-        &self.trust_root
-    }
-
     /// Returns the policy-allowed channel.
     #[must_use]
     pub const fn allowed_channel(&self) -> UpdateChannel {

@@ -36,8 +36,8 @@ pub use address::{
     SHORT_HANDLE_LEN, ServiceId,
 };
 pub use ceremony::{
-    CeremonyBundle, CeremonyIdentityDocument, accept_offline_ceremony, ceremony_handle_len,
-    finish_offline_ceremony, start_offline_ceremony,
+    CeremonyBundle, CeremonyIdentityDocument, accept_offline_ceremony, finish_offline_ceremony,
+    start_offline_ceremony,
 };
 pub use custody::{CustodyConfig, CustodyEntry, CustodyQueue, SneakernetBundle};
 pub use dodag::{
@@ -65,7 +65,7 @@ pub use ratchet::{
 pub use simulation::{
     AlwaysAllowDutyCycle, DutyCycleBudget, DutyCycleHook, MAX_CONTROL_BYTES_PER_NODE,
     SIM_DEFAULT_NODES, SIM_MTU_BYTES, SIM_RTT_MS, SimulationConfig, SimulationReport,
-    VirtualTimeSimulator, simulation_overhead, simulation_service,
+    VirtualTimeSimulator,
 };
 pub use wire::{MAX_WIRE_FIELD_LEN, WireReader, put_bytes, put_u8, put_u16, put_u32, put_u64};
 

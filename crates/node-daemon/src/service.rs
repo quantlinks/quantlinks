@@ -34,7 +34,7 @@ use net_supervisor::{
 };
 
 use crate::error::DaemonError;
-use crate::host::{HostNetwork, HostNetworkSnapshot, NetworkIntent};
+use crate::host::{HostNetwork, NetworkIntent};
 use crate::journal::{
     Doctor, JournalStore, JournaledNetworkState, ReconcileReport, reconcile_network_state,
 };
@@ -244,12 +244,6 @@ impl DaemonState {
     pub fn with_update_source_base(mut self, source_base: Option<String>) -> Self {
         self.update_source_base = source_base;
         self
-    }
-
-    /// Returns whether the update control plane is configured.
-    #[must_use]
-    pub const fn has_update_control(&self) -> bool {
-        self.update.is_some()
     }
 
     /// Plans a signed release update through the live update engine.
@@ -807,15 +801,6 @@ impl DaemonState {
         Ok(guard.snapshot())
     }
 
-    /// Returns a host interface snapshot.
-    ///
-    /// # Errors
-    ///
-    /// Returns host or lock errors.
-    pub fn host_snapshot(&self) -> Result<HostNetworkSnapshot, DaemonError> {
-        self.lock()?.host.snapshot()
-    }
-
     /// Authorizes a role-gated surface.
     ///
     /// # Errors
@@ -1271,9 +1256,12 @@ impl ApiStateSource for DaemonState {
             .resolve()
             .map_err(DaemonError::from)
             .map_err(ApiError::from)?;
-        let defaults = net_config::flatten_document(&ConfigDocument::defaults());
+        let flattened = effective
+            .flattened()
+            .map_err(DaemonError::from)
+            .map_err(ApiError::from)?;
         let mut entries = Vec::new();
-        for (key, value) in effective.flattened() {
+        for (key, value) in flattened {
             let mut layers = Vec::new();
             if let Some(provenance) = effective.provenance().get(&key) {
                 for item in provenance {
@@ -1286,17 +1274,6 @@ impl ApiStateSource for DaemonState {
                         item.layer.name(),
                         item.source
                     ));
-                }
-            }
-            if layers.is_empty() {
-                layers.push(String::from("compiled_defaults:compiled-defaults"));
-            }
-            if defaults.get(&key).is_some_and(|default| default != &value) {
-                layers.push(String::from("user_configuration:node-config"));
-            }
-            for policy in &inner.policy_provenance {
-                for layer in &policy.layers {
-                    layers.push(alloc::format!("signed_policy:{layer}"));
                 }
             }
             entries.push(ConfigExplainEntry { key, value, layers });
@@ -1498,7 +1475,6 @@ const fn metric_kind_name(kind: net_obs::MetricKind) -> &'static str {
 fn metric_value_string(metric: net_obs::MetricValue) -> String {
     match metric {
         net_obs::MetricValue::Unsigned(unsigned) => unsigned.to_string(),
-        net_obs::MetricValue::Signed(signed) => signed.to_string(),
         _ => String::from("unknown"),
     }
 }

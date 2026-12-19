@@ -13,6 +13,7 @@ compio = ["dep:compio"]
 
 [dependencies]
 bytes = "1.12.2"
+net-crypto = { path = "../net-crypto", version = "0.1.0" }
 net-resolver = { path = "../net-resolver", version = "0.1.0" }
 net-transport-proto = { path = "../net-transport-proto", version = "0.1.0" }
 noq = { version = "=1.7.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }

@@ -67,8 +67,6 @@ export interface AppState {
   supportBundleReviewed: boolean;
   notice: string;
   error: string;
-  localeId: string;
-  selectedWorkloadId: string;
 }
 
 export const DEFAULT_DRAFT_TOML = `[network]
@@ -90,7 +88,7 @@ const PRESET_NAMES = [
 
 export const PRESETS = PRESET_NAMES;
 
-export function createState(localeId: string): AppState {
+export function createState(): AppState {
   const now = Date.now();
   return {
     status: null,
@@ -165,8 +163,6 @@ export function createState(localeId: string): AppState {
     supportBundleReviewed: false,
     notice: "",
     error: "",
-    localeId,
-    selectedWorkloadId: "",
   };
 }
 
@@ -201,17 +197,6 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (failures.length > 0) {
     state.error = failures.map((failure) => String(failure.reason)).join("; ");
   }
-  if (!state.selectedWorkloadId && state.workloads.length > 0) {
-    state.selectedWorkloadId = state.workloads[0]?.id ?? "";
-  }
-  void status;
-  void explain;
-  void workloads;
-  void events;
-  void logs;
-  void diagnostics;
-  void probes;
-  void shell;
 }
 
 export function revokeDelegation(state: AppState, id: string): DelegationRequest | null {
@@ -222,14 +207,6 @@ export function revokeDelegation(state: AppState, id: string): DelegationRequest
     state.revokedIds.push(id);
   }
   return removed ?? null;
-}
-
-export function workloadCounts(workloads: WorkloadStatus[]): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const workload of workloads) {
-    counts[workload.kind] = (counts[workload.kind] ?? 0) + 1;
-  }
-  return counts;
 }
 
 export function workloadsOfKind(workloads: WorkloadStatus[], kind: string): WorkloadStatus[] {

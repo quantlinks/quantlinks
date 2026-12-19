@@ -6,9 +6,6 @@ use std::sync::{Mutex, MutexGuard};
 
 use crate::error::IoError;
 
-/// Default receive/send scratch buffer size (one maximum IPv4/IPv6 UDP payload).
-pub const DEFAULT_BUFFER_BYTES: usize = 65_535;
-
 /// Buffer pool allocation counters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BufferPoolStats {

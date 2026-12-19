@@ -22,8 +22,6 @@ use std::sync::Mutex;
 
 /// Maximum accepted HTTP request header bytes.
 pub const MAX_UPDATE_SERVER_HEADER_BYTES: usize = 16_384;
-/// Maximum request body bytes accepted by the static update server.
-pub const MAX_UPDATE_SERVER_BODY_BYTES: usize = 64 * 1024;
 
 /// Per-request result surfaced by the reference update server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

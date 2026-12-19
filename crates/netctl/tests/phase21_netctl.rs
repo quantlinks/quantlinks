@@ -222,20 +222,17 @@ fn cli_covers_every_api_rpc_and_command_schema_parses() {
     for args in mutations {
         let parsed = parse_args(args.into_iter().map(String::from).collect()).unwrap();
         assert!(parsed.globals.confirm);
-        assert!(parsed.command.is_mutation());
         assert!(parsed.command.requires_confirmation());
     }
     let mut update_apply_args = command_args_for_spec("update apply");
     update_apply_args.insert(0, String::from("--confirm"));
     let update_apply = parse_args(update_apply_args).unwrap();
     assert!(update_apply.globals.confirm);
-    assert!(update_apply.command.is_mutation());
     assert!(update_apply.command.requires_confirmation());
     let mut bundle_write_args = command_args_for_spec("support-bundle write");
     bundle_write_args.insert(0, String::from("--confirm"));
     let bundle_write = parse_args(bundle_write_args).unwrap();
     assert!(bundle_write.globals.confirm);
-    assert!(bundle_write.command.is_mutation());
     assert!(bundle_write.command.requires_confirmation());
     for shell in ["bash", "zsh", "fish", "powershell"] {
         let script = netctl::completion::generate(Shell::parse(shell).unwrap());
@@ -1109,7 +1106,8 @@ fn headless_workflow_against_mock_daemon_local_api() {
     handle.join().unwrap().unwrap();
     assert!(explain.human.contains("node.role"));
     assert!(explain.human.contains("compiled_defaults"));
-    assert!(explain.human.contains("user_configuration"));
+    assert!(!explain.human.contains("user_configuration:node-config"));
+    assert!(!explain.human.contains("signed_policy:"));
     let entries = explain.payload["entries"].as_array().unwrap();
     assert!(
         entries

@@ -13,14 +13,12 @@
     clippy::missing_docs_in_private_items,
     clippy::arithmetic_side_effects,
     clippy::integer_division_remainder_used,
-    clippy::indexing_slicing,
     clippy::items_after_statements,
     clippy::shadow_unrelated,
     clippy::shadow_reuse,
     clippy::too_many_lines,
     clippy::format_push_string,
-    clippy::unwrap_used,
-    reason = "UI bridge formats deterministic JSON/diagnostics; bounds and lengths are checked immediately before slicing; dependency duplicates are governed by cargo-deny; translated catalog parsing reports structured errors"
+    reason = "UI bridge formats deterministic JSON/diagnostics; dependency duplicates are governed by cargo-deny; translated catalog parsing reports structured errors"
 )]
 
 extern crate alloc;
@@ -40,10 +38,10 @@ pub use docs::{
 };
 pub use locale::{
     ALL_LOCALES, LOCALE_DESCRIPTORS, LineBreakMode, LocaleDescriptor, LocaleError, TextDirection,
-    collate, descriptors, find_locale, is_supported_locale, normalize_for_display, sort_labels,
+    collate, find_locale, is_supported_locale, normalize_for_display, sort_labels,
 };
 pub use locale_check::{
-    ALL_LOCALES as ALL_CATALOG_LOCALES, CatalogSummary, LAUNCH_LOCALES, MACHINE_TRANSLATION_MARKER,
+    ALL_LOCALES as ALL_CATALOG_LOCALES, CatalogSummary, MACHINE_TRANSLATION_MARKER,
     extract_placeholders, parse_catalog, validate_catalogs,
 };
 pub use web::{

@@ -364,39 +364,28 @@ impl<S: ApiStateSource> NodeApi<S> {
             )));
         }
         let fingerprint = format!("{}:{}", request.expected_generation, request.desired_toml);
-        {
-            let cache = self
-                .idempotency
-                .lock()
-                .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
-            if let Some(entry) = cache.get(&request.idempotency_key) {
-                return match entry {
-                    IdempotencyEntry::Apply {
-                        fingerprint: cached,
-                        response,
-                    } if cached == &fingerprint => Ok(response.clone()),
-                    _ => Err(ApiError::IdempotencyConflict(
-                        request.idempotency_key.clone(),
-                    )),
-                };
-            }
-        }
-        let response = self
-            .state
-            .apply_config(request.expected_generation, &request.desired_toml)?;
-        let mut cache = self
-            .idempotency
-            .lock()
-            .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
-        let _previous = cache.insert(
+        self.with_idempotency(
             request.idempotency_key,
-            IdempotencyEntry::Apply {
-                fingerprint,
-                response: response.clone(),
+            fingerprint,
+            |entry| match entry {
+                IdempotencyEntry::Apply {
+                    fingerprint: cached,
+                    response,
+                } => Some((cached, response)),
+                IdempotencyEntry::Workload { .. }
+                | IdempotencyEntry::Emergency { .. }
+                | IdempotencyEntry::Update { .. }
+                | IdempotencyEntry::SupportBundle { .. } => None,
             },
-        );
-        drop(cache);
-        Ok(response)
+            |stored_fingerprint, response| IdempotencyEntry::Apply {
+                fingerprint: stored_fingerprint,
+                response,
+            },
+            || {
+                self.state
+                    .apply_config(request.expected_generation, &request.desired_toml)
+            },
+        )
     }
 
     /// Lists workloads.
@@ -437,39 +426,28 @@ impl<S: ApiStateSource> NodeApi<S> {
             )));
         }
         let fingerprint = format!("{}:{}", request.workload_id, request.action);
-        {
-            let cache = self
-                .idempotency
-                .lock()
-                .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
-            if let Some(entry) = cache.get(&request.idempotency_key) {
-                return match entry {
-                    IdempotencyEntry::Workload {
-                        fingerprint: cached,
-                        response,
-                    } if cached == &fingerprint => Ok(response.clone()),
-                    _ => Err(ApiError::IdempotencyConflict(
-                        request.idempotency_key.clone(),
-                    )),
-                };
-            }
-        }
-        let response = self
-            .state
-            .workload_action(&request.workload_id, &request.action)?;
-        let mut cache = self
-            .idempotency
-            .lock()
-            .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
-        let _previous = cache.insert(
+        self.with_idempotency(
             request.idempotency_key,
-            IdempotencyEntry::Workload {
-                fingerprint,
-                response: response.clone(),
+            fingerprint,
+            |entry| match entry {
+                IdempotencyEntry::Workload {
+                    fingerprint: cached,
+                    response,
+                } => Some((cached, response)),
+                IdempotencyEntry::Apply { .. }
+                | IdempotencyEntry::Emergency { .. }
+                | IdempotencyEntry::Update { .. }
+                | IdempotencyEntry::SupportBundle { .. } => None,
             },
-        );
-        drop(cache);
-        Ok(response)
+            |stored_fingerprint, response| IdempotencyEntry::Workload {
+                fingerprint: stored_fingerprint,
+                response,
+            },
+            || {
+                self.state
+                    .workload_action(&request.workload_id, &request.action)
+            },
+        )
     }
 
     /// Returns an operation handle.
@@ -511,37 +489,25 @@ impl<S: ApiStateSource> NodeApi<S> {
             )));
         }
         let fingerprint = request.reason.clone();
-        {
-            let cache = self
-                .idempotency
-                .lock()
-                .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
-            if let Some(entry) = cache.get(&request.idempotency_key) {
-                return match entry {
-                    IdempotencyEntry::Emergency {
-                        fingerprint: cached,
-                        response,
-                    } if cached == &fingerprint => Ok(response.clone()),
-                    _ => Err(ApiError::IdempotencyConflict(
-                        request.idempotency_key.clone(),
-                    )),
-                };
-            }
-        }
-        let response = self.state.emergency_stop(&request.reason)?;
-        let mut cache = self
-            .idempotency
-            .lock()
-            .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
-        let _previous = cache.insert(
+        self.with_idempotency(
             request.idempotency_key,
-            IdempotencyEntry::Emergency {
-                fingerprint,
-                response: response.clone(),
+            fingerprint,
+            |entry| match entry {
+                IdempotencyEntry::Emergency {
+                    fingerprint: cached,
+                    response,
+                } => Some((cached, response)),
+                IdempotencyEntry::Apply { .. }
+                | IdempotencyEntry::Workload { .. }
+                | IdempotencyEntry::Update { .. }
+                | IdempotencyEntry::SupportBundle { .. } => None,
             },
-        );
-        drop(cache);
-        Ok(response)
+            |stored_fingerprint, response| IdempotencyEntry::Emergency {
+                fingerprint: stored_fingerprint,
+                response,
+            },
+            || self.state.emergency_stop(&request.reason),
+        )
     }
 
     /// Returns effective configuration explanations with complete provenance.
@@ -650,41 +616,68 @@ impl<S: ApiStateSource> NodeApi<S> {
             request.artifact_url,
             request.artifact.len()
         );
+        self.with_idempotency(
+            request.idempotency_key,
+            fingerprint,
+            |entry| match entry {
+                IdempotencyEntry::Update {
+                    fingerprint: cached,
+                    response,
+                } => Some((cached, response)),
+                IdempotencyEntry::Apply { .. }
+                | IdempotencyEntry::Workload { .. }
+                | IdempotencyEntry::Emergency { .. }
+                | IdempotencyEntry::SupportBundle { .. } => None,
+            },
+            |stored_fingerprint, response| IdempotencyEntry::Update {
+                fingerprint: stored_fingerprint,
+                response,
+            },
+            || {
+                self.state.apply_update(
+                    &request.signed_manifest_json,
+                    &request.manifest_url,
+                    &request.artifact,
+                    &request.artifact_path,
+                    &request.artifact_url,
+                )
+            },
+        )
+    }
+
+    /// Replays a cached mutation when the idempotency key and fingerprint match.
+    fn with_idempotency<T, Replay, Store, Execute>(
+        &self,
+        key: String,
+        fingerprint: String,
+        replay: Replay,
+        store: Store,
+        execute: Execute,
+    ) -> Result<T, ApiError>
+    where
+        T: Clone,
+        Replay: Fn(&IdempotencyEntry) -> Option<(&String, &T)>,
+        Store: FnOnce(String, T) -> IdempotencyEntry,
+        Execute: FnOnce() -> Result<T, ApiError>,
+    {
         {
             let cache = self
                 .idempotency
                 .lock()
                 .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
-            if let Some(entry) = cache.get(&request.idempotency_key) {
-                return match entry {
-                    IdempotencyEntry::Update {
-                        fingerprint: cached,
-                        response,
-                    } if cached == &fingerprint => Ok(response.clone()),
-                    _ => Err(ApiError::IdempotencyConflict(
-                        request.idempotency_key.clone(),
-                    )),
+            if let Some(entry) = cache.get(&key) {
+                return match replay(entry) {
+                    Some((cached, response)) if cached == &fingerprint => Ok(response.clone()),
+                    Some(_) | None => Err(ApiError::IdempotencyConflict(key)),
                 };
             }
         }
-        let response = self.state.apply_update(
-            &request.signed_manifest_json,
-            &request.manifest_url,
-            &request.artifact,
-            &request.artifact_path,
-            &request.artifact_url,
-        )?;
+        let response = execute()?;
         let mut cache = self
             .idempotency
             .lock()
             .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
-        let _previous = cache.insert(
-            request.idempotency_key,
-            IdempotencyEntry::Update {
-                fingerprint,
-                response: response.clone(),
-            },
-        );
+        let _previous = cache.insert(key, store(fingerprint, response.clone()));
         drop(cache);
         Ok(response)
     }
@@ -747,39 +740,28 @@ impl<S: ApiStateSource> NodeApi<S> {
             )));
         }
         let fingerprint = alloc::format!("{}|{}", request.reviewer, request.expected_digest_hex);
-        {
-            let cache = self
-                .idempotency
-                .lock()
-                .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
-            if let Some(entry) = cache.get(&request.idempotency_key) {
-                return match entry {
-                    IdempotencyEntry::SupportBundle {
-                        fingerprint: cached,
-                        response,
-                    } if cached == &fingerprint => Ok(response.clone()),
-                    _ => Err(ApiError::IdempotencyConflict(
-                        request.idempotency_key.clone(),
-                    )),
-                };
-            }
-        }
-        let response = self
-            .state
-            .write_support_bundle(&request.reviewer, &request.expected_digest_hex)?;
-        let mut cache = self
-            .idempotency
-            .lock()
-            .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
-        let _previous = cache.insert(
+        self.with_idempotency(
             request.idempotency_key,
-            IdempotencyEntry::SupportBundle {
-                fingerprint,
-                response: response.clone(),
+            fingerprint,
+            |entry| match entry {
+                IdempotencyEntry::SupportBundle {
+                    fingerprint: cached,
+                    response,
+                } => Some((cached, response)),
+                IdempotencyEntry::Apply { .. }
+                | IdempotencyEntry::Workload { .. }
+                | IdempotencyEntry::Emergency { .. }
+                | IdempotencyEntry::Update { .. } => None,
             },
-        );
-        drop(cache);
-        Ok(response)
+            |stored_fingerprint, response| IdempotencyEntry::SupportBundle {
+                fingerprint: stored_fingerprint,
+                response,
+            },
+            || {
+                self.state
+                    .write_support_bundle(&request.reviewer, &request.expected_digest_hex)
+            },
+        )
     }
 }
 
@@ -869,10 +851,4 @@ fn validate_source_url(url: &str, field: &str) -> Result<(), ApiError> {
 /// Returns encoding errors from `net-auth`.
 pub fn encode_session_chain(chain: &[net_auth::Delegation]) -> Result<Vec<u8>, ApiError> {
     net_auth::encode_e1_session_chain(chain).map_err(ApiError::Auth)
-}
-
-/// Convenience for building an idempotency conflict message.
-#[must_use]
-pub fn idempotency_conflict_message(key: &str) -> String {
-    format!("idempotency key conflict for {key}")
 }

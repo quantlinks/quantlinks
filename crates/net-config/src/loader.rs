@@ -188,9 +188,3 @@ pub fn write_config_document_file(
     }
     Ok(())
 }
-
-/// Returns a display label for a layer path for diagnostics.
-#[must_use]
-pub fn describe_layer_path(path: &Path) -> String {
-    format!("file:{}", path.display())
-}

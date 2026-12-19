@@ -22,7 +22,7 @@ tower-service = "0.3.3"
 
 [dev-dependencies]
 net-crypto = { path = "../net-crypto", version = "0.1.0" }
-tokio = { version = "1.48.0", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "sync", "time"] }
 
 [lints]
 workspace = true

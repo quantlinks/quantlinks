@@ -34,9 +34,7 @@ pub use collector::{
 };
 pub use error::ObsError;
 pub use host::collect_host_metrics;
-pub use metrics::{
-    MetricKind, MetricSample, MetricValue, MetricsRegistry, PQ_HANDSHAKE_BUCKETS_MS,
-};
+pub use metrics::{MetricKind, MetricSample, MetricValue, MetricsRegistry};
 pub use pipeline::{
     ExportOutcome, HttpOtlpTransport, ObservabilityConfig, ObservabilityPipeline, OtlpTransport,
     RecordingTransport, TelemetryMode,
@@ -47,7 +45,7 @@ pub use qlog::{
 };
 pub use redaction::{
     LogLevel, LogRecord, RedactionClass, RedactionSummary, Redactor, contains_unredacted_sensitive,
-    redact_text, redact_text_summary,
+    redact_text,
 };
 pub use support::{
     ApprovedSupportBundle, SupportArtifact, SupportBundleDraft, SupportBundlePreview,

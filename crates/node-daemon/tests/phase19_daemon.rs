@@ -35,8 +35,8 @@ use std::process::Command;
 use std::sync::Mutex;
 
 use net_api::{
-    ApiError, ApplyConfigRequest, EmergencyStopRequest, GetNodeStatusRequest, NodeStatus,
-    PlanConfigRequest,
+    ApiError, ApplyConfigRequest, EmergencyStopRequest, ExplainConfigRequest, GetNodeStatusRequest,
+    NodeStatus, PlanConfigRequest,
 };
 use net_config::{ConfigDocument, NodeRoleName, PresetName, RoutingProfileName};
 use net_keystore::{KeyClass, SecretBytes, UnlockPolicy};
@@ -819,6 +819,49 @@ fn plan_apply_generation_policy_regulatory_time_and_observability() {
         event,
         ObservabilityEvent::ConfigApplied { generation: 1, .. }
     )));
+
+    let explain = daemon
+        .api()
+        .explain_config(ExplainConfigRequest {
+            session_chain: chain.clone(),
+        })
+        .unwrap();
+    assert!(!explain.entries.is_empty());
+    for entry in &explain.entries {
+        assert!(
+            entry
+                .layers
+                .iter()
+                .any(|layer| layer.starts_with("compiled_defaults:")),
+            "missing resolver provenance for {}: {:?}",
+            entry.key,
+            entry.layers
+        );
+        assert!(
+            !entry
+                .layers
+                .iter()
+                .any(|layer| layer == "user_configuration:node-config"),
+            "synthetic user_configuration:node-config must not appear on {}: {:?}",
+            entry.key,
+            entry.layers
+        );
+        assert!(
+            !entry
+                .layers
+                .iter()
+                .any(|layer| layer.starts_with("signed_policy:")),
+            "signed policy provenance must not be attached to {}: {:?}",
+            entry.key,
+            entry.layers
+        );
+    }
+    let max_peers = explain
+        .entries
+        .iter()
+        .find(|entry| entry.key == "network.max_peers")
+        .unwrap();
+    assert_eq!(max_peers.value, "32");
 
     // Airtime/regulatory refusal: E0/Field preset without spectrum policy.
     let regulatory = daemon

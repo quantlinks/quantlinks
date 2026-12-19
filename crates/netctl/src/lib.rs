@@ -32,7 +32,6 @@ pub mod credentials;
 pub mod error;
 pub mod execute;
 pub mod format;
-pub mod protocol;
 
 pub use client::{DaemonClient, LocalApiClient};
 pub use command::{

@@ -22,10 +22,6 @@ export function parseDocSections(markdown: string): DocSection[] {
   return sections;
 }
 
-export function extractDocAnchors(markdown: string): string[] {
-  return parseDocSections(markdown).map((section) => section.anchor);
-}
-
 function renderInline(text: string): Node[] {
   const nodes: Node[] = [];
   const pattern = /(`[^`]+`|\*\*[^*]+\*\*)/g;

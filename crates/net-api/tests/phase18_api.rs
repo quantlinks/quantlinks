@@ -40,8 +40,7 @@ use net_api::{
     SCOPE_WORKLOAD, SessionAuthority, SubscribeRequest, SuiteStatusEvent, TimeToCompleteEvent,
     TransferProgressEvent, UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse,
     WorkloadActionRequest, WorkloadStatus, WorkloadTransitionEvent, check_proto_schema,
-    encode_session_chain, event_from_json, event_to_json, from_json, node_status_to_json,
-    proto_text, reference_markdown, scope_covers,
+    encode_session_chain, from_json, proto_text, reference_markdown, scope_covers, to_json,
 };
 use net_auth::{
     AuthError, Lease, RevocationBundle, RevocationState, TimeConfidence, mint_session_admin_token,
@@ -567,21 +566,21 @@ fn proto_schema_docs_and_json_transcoding() {
             layers: vec![String::from("system_policy")],
         }],
     };
-    let status_json = node_status_to_json(&status).unwrap();
+    let status_json = to_json(&status).unwrap();
     assert!(status_json.contains("\"generation\":4"));
     assert!(status_json.contains("policy_provenance"));
     let status_back: NodeStatus = from_json(&status_json).unwrap();
     assert_eq!(status_back, status);
 
     let event = sample_event(EventClass::PeerPath, 9);
-    let event_json = event_to_json(&event).unwrap();
+    let event_json = to_json(&event).unwrap();
     assert!(event_json.contains("\"sequence\":9"));
     assert!(event_json.contains("peer_path"));
-    assert_eq!(event_from_json(&event_json).unwrap(), event);
+    assert_eq!(from_json::<ApiEvent>(&event_json).unwrap(), event);
     for class in EventClass::all() {
         let event = sample_event(class, 1);
-        let json = event_to_json(&event).unwrap();
-        assert_eq!(event_from_json(&json).unwrap(), event);
+        let json = to_json(&event).unwrap();
+        assert_eq!(from_json::<ApiEvent>(&json).unwrap(), event);
     }
 
     let plan = ConfigPlanResponse {
@@ -601,7 +600,7 @@ fn proto_schema_docs_and_json_transcoding() {
         suite_policy_implications: Vec::new(),
         contact_plan_implications: Vec::new(),
     };
-    let plan_json = net_api::config_plan_to_json(&plan).unwrap();
+    let plan_json = to_json(&plan).unwrap();
     assert!(plan_json.contains("torn_down_tunnels"));
     assert_eq!(from_json::<ConfigPlanResponse>(&plan_json).unwrap(), plan);
     assert!(matches!(

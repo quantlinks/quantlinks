@@ -97,7 +97,3 @@ export function replace(node: HTMLElement, children: Array<Node | string | null 
     node.append(typeof child === "string" ? document.createTextNode(child) : child);
   }
 }
-
-export function labelFor(id: string, text: string): HTMLLabelElement {
-  return el("label", { class: "field-label" }, [text, el("span", { class: "label-id" }, [` ${id}`])]);
-}

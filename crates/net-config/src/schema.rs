@@ -608,12 +608,6 @@ impl ConfigDocument {
         request.validate()?;
         Ok(request)
     }
-
-    /// Returns whether the document enables live video.
-    #[must_use]
-    pub const fn live_video_enabled(&self) -> bool {
-        self.media.video_enabled && self.media.ptt_enabled
-    }
 }
 
 /// Validates a secret reference is a keystore handle and not raw material.

@@ -23,18 +23,6 @@ pub enum QlogAnomaly {
     CongestionCollapse,
 }
 
-impl QlogAnomaly {
-    /// Returns the anomaly name.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::PathMigration => "path_migration",
-            Self::HandshakeFailure => "handshake_failure",
-            Self::CongestionCollapse => "congestion_collapse",
-        }
-    }
-}
-
 /// One qlog event record.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

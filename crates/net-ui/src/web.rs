@@ -425,16 +425,20 @@ impl<A: WebAuthorizer, B: WebApiBackend> WebHandler<A, B> {
         let Some(asset) = find_asset(path) else {
             return HttpResponse::text(404, "text/plain; charset=utf-8", "not found\n").secured();
         };
+        let head = request.method.eq_ignore_ascii_case("HEAD");
         let mut response = HttpResponse {
             status: 200,
             headers: Vec::new(),
-            body: if request.method.eq_ignore_ascii_case("HEAD") {
+            body: if head {
                 Vec::new()
             } else {
                 asset.bytes.to_vec()
             },
         };
         let _header = response.add_header("Content-Type", asset.content_type);
+        if head {
+            let _length = response.add_header("Content-Length", &asset.bytes.len().to_string());
+        }
         response.secured()
     }
 
@@ -703,6 +707,10 @@ fn find_header_end(raw: &[u8]) -> Option<usize> {
 /// # Errors
 ///
 /// Returns [`HttpError`] for I/O, size, or malformed-request failures.
+#[allow(
+    clippy::indexing_slicing,
+    reason = "chunk reads are bounded by Read::read and header_end is found inside raw"
+)]
 pub fn read_http_request(stream: &mut impl Read) -> Result<HttpRequest, HttpError> {
     let mut raw = Vec::new();
     let mut chunk = [0_u8; 4096];
@@ -718,7 +726,8 @@ pub fn read_http_request(stream: &mut impl Read) -> Result<HttpRequest, HttpErro
         }
         raw.extend_from_slice(&chunk[..read]);
         if let Some(header_end) = find_header_end(&raw) {
-            let head = str::from_utf8(&raw[..header_end]).unwrap_or_default();
+            let head = str::from_utf8(&raw[..header_end])
+                .map_err(|error| HttpError::Malformed(format!("headers are not UTF-8: {error}")))?;
             let content_length = head
                 .lines()
                 .find_map(|line| {

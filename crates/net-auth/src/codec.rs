@@ -5,11 +5,6 @@ use crate::error::AuthError;
 /// Maximum length of any length-prefixed field decoded from untrusted input.
 pub const MAX_FIELD_LEN: usize = 65_536;
 
-/// Appends a `u16` in big-endian order.
-pub fn put_u16(out: &mut Vec<u8>, value: u16) {
-    out.extend_from_slice(&value.to_be_bytes());
-}
-
 /// Appends a `u32` in big-endian order.
 pub fn put_u32(out: &mut Vec<u8>, value: u32) {
     out.extend_from_slice(&value.to_be_bytes());

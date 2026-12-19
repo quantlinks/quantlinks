@@ -63,20 +63,6 @@ pub enum LogLevel {
     Error,
 }
 
-impl LogLevel {
-    /// Returns the lowercase level name.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Trace => "trace",
-            Self::Debug => "debug",
-            Self::Info => "info",
-            Self::Warn => "warn",
-            Self::Error => "error",
-        }
-    }
-}
-
 /// Structured log record before or after redaction.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -251,12 +237,6 @@ impl Redactor {
 #[must_use]
 pub fn redact_text(text: &str) -> String {
     Redactor::new().redact_text(text)
-}
-
-/// Convenience free function for default text redaction with counts.
-#[must_use]
-pub fn redact_text_summary(text: &str) -> (String, RedactionSummary) {
-    Redactor::new().redact_text_with_summary(text)
 }
 
 /// Returns whether text still contains a recognizable sensitive value.

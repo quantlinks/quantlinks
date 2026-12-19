@@ -1483,7 +1483,6 @@ dependencies = [
  "net-envelope",
  "noq-proto",
  "serde",
- "serde_json",
 ]
 
 [[package]]
