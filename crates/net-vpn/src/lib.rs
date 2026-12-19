@@ -60,3 +60,5 @@ pub use transport::{
     VPN_DATAGRAM_VERSION, VPN_MIN_MTU, VPN_MTU_CLAMP, VpnDatagram, VpnPath, VpnTransport,
     VpnTransportConfig, clamp_mtu, select_vpn_path,
 };
+#[cfg(all(windows, feature = "wintun-embed"))]
+pub use wintun::wintun_driver_version;

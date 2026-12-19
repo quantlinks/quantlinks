@@ -1963,6 +1963,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
+name = "net-air-iface"
+version = "0.1.0"
+
+[[package]]
 name = "net-auth"
 version = "0.1.0"
 dependencies = [
@@ -2020,6 +2024,7 @@ name = "net-crypto-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
+ "net-air-iface",
  "net-auth",
  "net-blobs",
  "net-config",
@@ -2030,6 +2035,7 @@ dependencies = [
  "net-overlay",
  "net-plugins",
  "net-policy",
+ "net-resolver",
  "net-transport-proto",
  "net-web",
  "prost",
@@ -2108,6 +2114,14 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "net-resolver"
+version = "0.1.0"
+dependencies = [
+ "net-auth",
+ "net-envelope",
 ]
 
 [[package]]

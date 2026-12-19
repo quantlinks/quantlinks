@@ -12,8 +12,15 @@ publish = false
 compio = ["dep:compio"]
 
 [dependencies]
+bytes = "1.12.2"
+net-resolver = { path = "../net-resolver", version = "0.1.0" }
 net-transport-proto = { path = "../net-transport-proto", version = "0.1.0" }
-tokio = { version = "1.54.2", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time"] }
+noq = { version = "=1.7.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+tokio = { version = "1.54.2", default-features = false, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
+
+[dev-dependencies]
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs"] }
+tokio = { version = "1.54.2", features = ["macros"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"

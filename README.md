@@ -15,6 +15,10 @@ capability, and transport substrate. The same system is designed to run from
 > **Status:** architecture and design stage; implementation is in development in
 > this repository. The architecture is published as the
 > [whitepaper PDF](docs/quantlinks-whitepaper.pdf).
+>
+> **Prototype notice:** This repository contains prototype code. It has not yet
+> undergone an independent external security review, and it must not be treated
+> as production-hardened or security-audited software.
 
 ## Design goals
 

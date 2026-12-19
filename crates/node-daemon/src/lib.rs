@@ -29,6 +29,7 @@ pub mod local;
 pub mod local_auth;
 pub mod obs;
 pub mod policy;
+pub mod resolver_host;
 pub mod role;
 pub mod service;
 pub mod time_source;

@@ -1,9 +1,8 @@
 //! Platform host-network backend for production `netd`.
 //!
-//! This backend performs real host route and firewall programming through a
-//! small injectable command runner while keeping deterministic test doubles.
-//! Resolver ownership is intentionally fail-closed until the live split-DNS
-//! backend is wired; disabled resolver intent is always supported.
+//! This backend performs real host route, firewall, and resolver programming
+//! through a small injectable command runner and crash-safe resolver ownership
+//! backend while keeping deterministic test doubles.
 
 use alloc::collections::BTreeSet;
 use alloc::format;
@@ -16,6 +15,7 @@ use net_config::DnsMode;
 
 use crate::error::DaemonError;
 use crate::host::{HostNetwork, HostNetworkSnapshot, NetworkIntent};
+use crate::resolver_host::SystemResolverHost;
 
 /// Executes one host command.
 pub trait CommandRunner: Send {
@@ -85,6 +85,8 @@ pub struct SystemHostOps<R: CommandRunner = SystemCommandRunner> {
     runner: R,
     /// Whether firewall rules are currently installed.
     firewall_installed: bool,
+    /// Resolver ownership/restore state machine.
+    resolver: SystemResolverHost,
 }
 
 impl Default for SystemHostOps<SystemCommandRunner> {
@@ -97,17 +99,26 @@ impl<R: CommandRunner> fmt::Debug for SystemHostOps<R> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SystemHostOps")
             .field("firewall_installed", &self.firewall_installed)
+            .field("resolver", &self.resolver)
             .finish_non_exhaustive()
     }
 }
 
 impl<R: CommandRunner> SystemHostOps<R> {
     /// Creates system host operations with an injected command runner.
-    pub const fn new(runner: R) -> Self {
+    pub fn new(runner: R) -> Self {
         Self {
             runner,
             firewall_installed: false,
+            resolver: SystemResolverHost::for_current_os(),
         }
+    }
+
+    /// Replaces the resolver backend with a file-backed path (tests/containers).
+    #[must_use]
+    pub fn with_resolver_file(mut self, path: impl Into<std::path::PathBuf>) -> Self {
+        self.resolver = SystemResolverHost::for_file(path);
+        self
     }
 
     /// Runs one command through the runner.
@@ -185,13 +196,9 @@ impl<R: CommandRunner> PlatformHostOps for SystemHostOps<R> {
     }
 
     fn apply_resolver(&mut self, mode: DnsMode) -> Result<(), DaemonError> {
-        if mode == DnsMode::Disabled {
-            Ok(())
-        } else {
-            Err(DaemonError::Io(String::from(
-                "platform resolver programming requires the live net-resolver backend (Phase 26)",
-            )))
-        }
+        self.resolver
+            .apply_mode(mode)
+            .map_err(|error| DaemonError::Io(error.to_string()))
     }
 
     #[allow(
@@ -454,8 +461,14 @@ impl HostNetwork for PlatformHostNetwork {
     }
 
     fn restore_resolver(&mut self) -> Result<(), String> {
-        self.set_resolver(DnsMode::Disabled)
-            .map_err(|error| error.to_string())
+        // Always ask the backend to restore/repair: a new daemon process has a
+        // clean in-memory snapshot that cannot tell whether a crashed previous
+        // process left an owned resolver file or NRPT rule behind.
+        self.ops
+            .apply_resolver(DnsMode::Disabled)
+            .map_err(|error| error.to_string())?;
+        self.resolver = DnsMode::Disabled;
+        Ok(())
     }
 
     fn restore_firewall(&mut self) -> Result<(), String> {

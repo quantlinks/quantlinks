@@ -88,3 +88,89 @@ impl BleFramer {
             .to_vec())
     }
 }
+
+/// Minimum ATT MTU defined by Bluetooth Core Specification.
+pub const MIN_ATT_MTU: usize = 23;
+/// Maximum negotiated ATT MTU supported by this framer.
+pub const MAX_ATT_MTU: usize = 517;
+/// ATT notification header bytes (opcode + attribute handle).
+pub const ATT_NOTIFICATION_HEADER_BYTES: usize = 3;
+
+/// BLE GATT notification fragmenter/reassembler around [`BleFramer`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BleGattFramer {
+    /// Negotiated ATT MTU in bytes.
+    att_mtu: usize,
+}
+
+impl BleGattFramer {
+    /// Creates a GATT framer for a negotiated ATT MTU.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`IfaceError::InvalidConfig`] when MTU is outside 23..=517.
+    pub const fn new(att_mtu: usize) -> Result<Self, IfaceError> {
+        if att_mtu < MIN_ATT_MTU || att_mtu > MAX_ATT_MTU {
+            return Err(IfaceError::InvalidConfig("ATT MTU must be in 23..=517"));
+        }
+        Ok(Self { att_mtu })
+    }
+
+    /// Returns the negotiated ATT MTU.
+    #[must_use]
+    pub const fn att_mtu(&self) -> usize {
+        self.att_mtu
+    }
+
+    /// Returns the maximum fragment payload bytes per notification.
+    #[must_use]
+    pub const fn max_fragment_bytes(&self) -> usize {
+        self.att_mtu.saturating_sub(ATT_NOTIFICATION_HEADER_BYTES)
+    }
+
+    /// Splits a length-prefixed BLE wire frame into GATT notification fragments.
+    ///
+    /// # Errors
+    ///
+    /// Returns config/frame-size errors from the inner [`BleFramer`].
+    pub fn fragment(&self, payload: &[u8]) -> Result<Vec<Vec<u8>>, IfaceError> {
+        let framer = BleFramer::new(MAX_BLE_FRAME)?;
+        let wire = framer.encode(payload)?;
+        let chunk = self.max_fragment_bytes();
+        if chunk == 0 {
+            return Err(IfaceError::InvalidConfig("ATT fragment size is zero"));
+        }
+        let mut fragments = Vec::with_capacity(wire.len().div_ceil(chunk));
+        for part in wire.chunks(chunk) {
+            fragments.push(part.to_vec());
+        }
+        Ok(fragments)
+    }
+
+    /// Reassembles GATT notification fragments into one BLE payload.
+    ///
+    /// # Errors
+    ///
+    /// Returns encoding/frame-size errors for empty, oversized, or malformed
+    /// fragments and inner length-prefix validation failures.
+    pub fn reassemble(&self, fragments: &[&[u8]]) -> Result<Vec<u8>, IfaceError> {
+        if fragments.is_empty() {
+            return Err(IfaceError::InvalidEncoding("empty BLE GATT fragment list"));
+        }
+        let chunk = self.max_fragment_bytes();
+        let mut wire = Vec::new();
+        for fragment in fragments {
+            if fragment.is_empty() || fragment.len() > chunk {
+                return Err(IfaceError::InvalidEncoding(
+                    "BLE GATT fragment length out of range",
+                ));
+            }
+            if wire.len().saturating_add(fragment.len()) > MAX_BLE_FRAME.saturating_add(2) {
+                return Err(IfaceError::FrameTooLarge);
+            }
+            wire.extend_from_slice(fragment);
+        }
+        let framer = BleFramer::new(MAX_BLE_FRAME)?;
+        framer.decode(&wire)
+    }
+}

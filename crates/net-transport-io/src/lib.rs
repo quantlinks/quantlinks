@@ -27,10 +27,13 @@ pub mod buffer;
 #[cfg(all(target_os = "linux", feature = "compio"))]
 pub mod compio_worker;
 pub mod config;
+pub mod doq;
 pub mod driver;
 pub mod error;
+pub mod live;
 pub mod offload;
 pub mod platform;
+pub mod reactor;
 pub mod runtime;
 pub mod shard;
 pub mod worker;
@@ -42,16 +45,23 @@ pub use config::{
     RMEM_MAX_GUIDANCE, ShrinkReason, SocketBuffers, SocketConfig, TokenBucketPacer,
     TransportPolicy, rmem_max_guidance,
 };
+pub use doq::{DEFAULT_DOQ_TIMEOUT, DOQ_ALPN, LiveDoqClient};
 pub use driver::{
     DEFAULT_MAX_DATAGRAMS_PER_BATCH, EcnCodepoint, MAX_DATAGRAMS_PER_BATCH, MAX_UDP_PAYLOAD_BYTES,
     OutboundDatagram, ReceivedDatagram, UdpDriver,
 };
 pub use error::IoError;
+pub use live::{
+    LiveBiStream, LiveConnection, LiveEndpoint, allowed_plane_names, build_client_config,
+    build_client_config_with_alpn, build_server_config, build_server_config_with_alpn,
+    root_store_from_certificates,
+};
 pub use offload::{
     MAX_GSO_SEGMENTS, OffloadCapabilities, OffloadPlan, OffloadRequest, parse_kernel_major_minor,
     supports_io_uring, supports_udp_gso,
 };
 pub use platform::PlatformDriver;
+pub use reactor::{DatagramHandler, OwnedOutboundDatagram, ReactorStats, ReactorTick, UdpReactor};
 pub use runtime::{BulkWorkerKind, ControlCommand, ControlEvent, ControlPlane, select_bulk_worker};
 pub use shard::{
     BulkFlowSet, BulkSendReport, ChunkPlan, DEFAULT_CHUNK_BYTES, MAX_SHARDS, ShardConfig, ShardId,

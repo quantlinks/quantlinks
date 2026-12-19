@@ -44,6 +44,22 @@ Every driver binds through `PlatformDriver::bind(addr, &SocketConfig)`, reports
 - `TransportPolicy` preserves BBR/CUBIC, ECN, and pacing pass-through from
   `net-transport-proto` and validates tuning via `TransportConfig` construction.
 
+## Live QUIC, DoQ, and UDP reactor
+
+- `LiveEndpoint`/`LiveConnection` wrap a real `noq` endpoint over OS UDP with
+  TLS 1.3 (rustls + aws-lc-rs, no `ring`), enforced ALPN planes, stream framing,
+  and RFC 9221 datagrams. `build_*_config` applies `TransportTuning` to the live
+  QUIC stack.
+- `LiveDoqClient` implements `net_resolver::DoqQueryBackend` over real
+  DNS-over-QUIC streams with explicit root certificates, ALPN `doq`, bounded
+  per-step timeouts, and strict DNS message framing.
+- `UdpReactor` couples any `UdpDriver` to a `DatagramHandler` with bounded
+  receive/transmit batches and idle/backpressure metrics.
+- `tests/phase26_live_transport.rs`, `phase26_doq.rs`, and
+  `phase26_two_process.rs` exercise loopback handshakes, ALPN rejection,
+  stream/datagram I/O, local DoQ collector exchange, and two-process CLI
+  server/client communication.
+
 ## Tests and benchmark
 
 - `tests/phase6.rs`: loopback driver batch send/receive (IPv4/IPv6), offload

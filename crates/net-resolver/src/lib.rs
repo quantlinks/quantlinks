@@ -19,6 +19,7 @@ pub mod doq;
 pub mod error;
 pub mod resolv_conf;
 pub mod resolver;
+pub mod wire;
 pub mod zone;
 
 pub use doq::{DoqQueryBackend, DoqUpstream, MockDoqBackend};
@@ -31,4 +32,5 @@ pub use resolver::{
     CacheSource, QueryPlan, ResolveRoute, ResolvedRecord, ResolverCache, ResolverConfig,
     ResolverStats, ScopedResolver, SearchDomain, SplitDnsResolver,
 };
+pub use wire::{MAX_DNS_WIRE_BYTES, decode_response, encode_query, is_supported_type};
 pub use zone::{DnsRecord, PeerZone, RecordType, canonical_name};

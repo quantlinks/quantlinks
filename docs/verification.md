@@ -67,9 +67,9 @@ accuracy).
 
 ## Completed phase checklists
 
-Phase plans 00–25 are tracked as checklists in their pull requests per the
-working rules; Phase 24 and Phase 25 acceptance checklists are checked in their
-PR descriptions.
+Phase plans 00–26 are tracked as checklists in their pull requests per the
+working rules; Phase 24–26 acceptance checklists are checked in their PR
+descriptions.
 The repository gates above cover each phase's verification expectations:
 - Phase 00–17: KATs, fuzz smoke, simulation tests, policy/envelope budgets,
   role surfaces, and packaging/service asset validators.

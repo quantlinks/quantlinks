@@ -79,3 +79,12 @@ flight.
 - Threat-model residual risks (global passive correlation, no cover traffic,
   guard/Sybil limits) are documented in `docs/threat-model.md`. Fuzz target
   `decode_tunnel_cell` covers tunnel cell/frame parsing.
+
+## Live RPC driver
+
+`OverlayPacket` provides a bounded canonical datagram codec for DHT put/get/
+value, targeted announce/unannounce, mesh beacons, garlic tunnel cells, and
+revocation gossip. `OverlayDriver` dispatches packets into the sans-io
+`DhtNode` and `MeshTreeCrdt` state, enforces E2+ DHT cutoffs and E0 tunnel
+cutoffs, verifies records/beacons/bindings, and queues outbound RPCs for the
+runtime transport loop.

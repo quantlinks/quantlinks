@@ -366,11 +366,14 @@ pub struct PlatformTun {
 #[derive(Debug)]
 pub struct PlatformTun {
     /// Interface name.
-    name: String,
+    pub(crate) name: String,
     /// Configured MTU.
-    mtu: usize,
+    pub(crate) mtu: usize,
     /// Platform kind.
-    platform: TunPlatform,
+    pub(crate) platform: TunPlatform,
+    /// Wintun adapter/ring session on Windows when the feature is enabled.
+    #[cfg(all(windows, feature = "wintun-embed"))]
+    pub(crate) wintun: Option<crate::wintun::WintunSession>,
 }
 
 #[cfg(target_os = "linux")]
@@ -618,10 +621,20 @@ impl PlatformTun {
                 "platform TUN backend not implemented",
             ))
         }
-        #[cfg(not(unix))]
+        #[cfg(all(windows, feature = "wintun-embed"))]
+        {
+            crate::wintun::open(name, mtu)
+        }
+        #[cfg(all(windows, not(feature = "wintun-embed")))]
         {
             Err(VpnError::PlatformUnavailable(
                 "Wintun embedding requires the wintun-embed platform feature",
+            ))
+        }
+        #[cfg(all(not(unix), not(windows)))]
+        {
+            Err(VpnError::PlatformUnavailable(
+                "platform TUN backend not implemented",
             ))
         }
     }
@@ -708,7 +721,34 @@ impl TunDevice for PlatformTun {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(all(windows, feature = "wintun-embed"))]
+impl TunDevice for PlatformTun {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn mtu(&self) -> usize {
+        self.mtu
+    }
+
+    fn platform(&self) -> TunPlatform {
+        self.platform
+    }
+
+    fn read_packet(&mut self, buf: &mut [u8]) -> Result<usize, VpnError> {
+        crate::wintun::read_packet(self, buf)
+    }
+
+    fn write_packet(&mut self, packet: &[u8]) -> Result<usize, VpnError> {
+        crate::wintun::write_packet(self, packet)
+    }
+
+    fn close(&mut self) -> Result<(), VpnError> {
+        crate::wintun::close(self)
+    }
+}
+
+#[cfg(all(not(unix), not(all(windows, feature = "wintun-embed"))))]
 impl TunDevice for PlatformTun {
     fn name(&self) -> &str {
         &self.name
