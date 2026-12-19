@@ -166,7 +166,7 @@ sudo touch /etc/quantlinks/telemetry-enabled   # systemd unit stays off without 
 <li>Build artifacts reproducibly (frontend bundle must be built first for desktop): <code>REPRO_PACKAGES=net-release ./scripts/release/verify-reproducible.sh</code>.</li>
 <li>Run full local gates: <code>./scripts/lint.sh all</code>, <code>./scripts/verify/property-tests.sh</code>, <code>./scripts/verify/fuzz-smoke.sh</code>, and <code>./scripts/verify/commons-acceptance.sh</code>.</li>
 <li>Scheduled verification covers long fuzzing with retained corpus artifacts, sanitizers/Miri/TSan, privileged Linux netns/TUN/resolver lanes, hardware measurement metadata, and supply-chain advisory/license/ban diffs.</li>
-<li>Pinned upstream upgrades follow the checklist in <code>release-engineering.md</code>; <code>docs/supply-chain-pins.json</code> records noq, wasmtime, libcrux, codecs, Typst, and Kani pins.</li>
+<li>Pinned upstream upgrades follow the checklist in <code>release-engineering.md</code>; <code>docs/supply-chain-pins.json</code> records noq, wasmtime, libcrux, Typst, and Kani pins.</li>
 </ul>
 
       </article>

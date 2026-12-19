@@ -134,7 +134,7 @@ netctl config apply --patch desired.toml --confirm
 <li>locale defaults/time zone/units cannot override a parent-set value.</li>
 </ul>
 <p>Reference bundles live in <code>crates/net-policy/bundles/</code> and are named by constraint class (<code>restricted-egress</code>, <code>high-duty-cycle</code>, <code>deep-space</code>) — never by country. <code>netctl policy explain</code> shows effective value and provenance.</p>
-<p>For E0 <code>field-relay</code>, a signed spectrum bundle is required for transmitting; missing or invalid policy fails closed. Sign and verify policy offline/HSM with <code>netctl</code>/<code>net-policy</code> tooling; private keys never enter config or logs.</p>
+<p>For E0 <code>field-relay</code>, a signed spectrum bundle is required for transmitting; missing or invalid policy fails closed. Sign and verify policy offline/HSM with the <code>SignedPolicyBundle::sign</code> library API; private keys never enter config or logs.</p>
 <h2 id="intent-presets-and-profiles">Intent presets and profiles</h2>
 <p>Presets select an envelope, routing profile, media policy, and rejection rules:</p>
 <div class="table-wrap"><table><thead><tr><th>Preset</th><th>Envelope</th><th>Routing</th><th>Media</th></tr></thead><tbody>

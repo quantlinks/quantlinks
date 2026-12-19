@@ -17,7 +17,6 @@ and supporting documentation for quantlinks.
 - `configuration-guide.md` — layered config, policy bundles, provenance, and plan/apply.
 - `troubleshooting.md` — diagnostics, host-state repair, packaging, and Pages checks.
 - `policy.md` — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.
-- `vectors/` — conformance vector notes (CC BY 4.0).
 - `roles.md` — node roles and self-hostable network roles.
 - `config-reference.md` / `config-schema.json` — generated from the `net-config` JSON Schema.
 - `update-signing.md` — offline/HSM release-signing and one-time key-index policy.

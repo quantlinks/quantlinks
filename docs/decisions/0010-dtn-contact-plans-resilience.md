@@ -4,6 +4,10 @@
 - **Date:** 2026-12-17
 - **Deciders:** maintainers
 
+> Naming note: ADR 0014 records that the E0 fountain codec is a documented
+> non-interoperable profile, not RFC 6330 RaptorQ. Historical "RaptorQ"
+> wording in this record is retained.
+
 ## Context
 
 The delay-tolerant layer provides `net-dtn` (signed contact plans, BPv7/LTP-informed bundles and

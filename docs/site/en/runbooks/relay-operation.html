@@ -92,7 +92,7 @@
 <h2 id="preconditions">Preconditions</h2>
 <ul>
 <li>A signed release archive whose manifest verifies with <code>net-release verify --signed ... --trust-root ... --artifact ...</code>.</li>
-<li><code>daemon-cap-linux</code>/systemd unit installed from <code>packaging/systemd/quantlinks-netd.service</code> with <code>CAP_NET_ADMIN</code> only, or the Windows SCM installer with the architecture-matched <code>wintun.dll</code>, or the macOS LaunchDaemon registered through <code>SMAppService</code>.</li>
+<li>systemd unit installed from <code>packaging/systemd/quantlinks-netd.service</code> with <code>CapabilityBoundingSet=CAP_NET_ADMIN</code> and <code>AmbientCapabilities=CAP_NET_ADMIN</code> only, or the Windows SCM installer with the architecture-matched <code>wintun.dll</code>, or the macOS LaunchDaemon registered through <code>SMAppService</code>.</li>
 <li>User-only local session credential file written by <code>netd</code> (mode <code>0600</code>).</li>
 </ul>
 <h2 id="procedure">Procedure</h2>

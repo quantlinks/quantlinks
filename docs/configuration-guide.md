@@ -78,7 +78,8 @@ by country. `netctl policy explain` shows effective value and provenance.
 
 For E0 `field-relay`, a signed spectrum bundle is required for transmitting;
 missing or invalid policy fails closed. Sign and verify policy offline/HSM with
-`netctl`/`net-policy` tooling; private keys never enter config or logs.
+the `SignedPolicyBundle::sign` library API; private keys never enter config or
+logs.
 
 ## Intent presets and profiles
 

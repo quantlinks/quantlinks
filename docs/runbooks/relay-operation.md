@@ -7,9 +7,10 @@ traffic without a user identity.
 
 - A signed release archive whose manifest verifies with
   `net-release verify --signed ... --trust-root ... --artifact ...`.
-- `daemon-cap-linux`/systemd unit installed from `packaging/systemd/quantlinks-netd.service`
-  with `CAP_NET_ADMIN` only, or the Windows SCM installer with the
-  architecture-matched `wintun.dll`, or the macOS LaunchDaemon registered
+- systemd unit installed from `packaging/systemd/quantlinks-netd.service`
+  with `CapabilityBoundingSet=CAP_NET_ADMIN` and
+  `AmbientCapabilities=CAP_NET_ADMIN` only, or the Windows SCM installer with
+  the architecture-matched `wintun.dll`, or the macOS LaunchDaemon registered
   through `SMAppService`.
 - User-only local session credential file written by `netd` (mode `0600`).
 
