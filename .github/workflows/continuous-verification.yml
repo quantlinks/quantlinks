@@ -34,7 +34,7 @@ jobs:
         run: ./scripts/verify/fuzz-long.sh
       - name: Retain corpus artifacts
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-corpus-${{ github.run_id }}
           path: |
@@ -59,7 +59,7 @@ jobs:
             ./scripts/verify/bench-netns.sh
       - name: Upload benchmark dashboard and raw artifacts
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: netns-benchmark-${{ github.run_id }}
           path: target/benchmarks
@@ -79,7 +79,7 @@ jobs:
         run: ./scripts/verify/commons-acceptance.sh
       - name: Upload commons logs on failure
         if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: commons-failure-${{ github.run_id }}
           path: target/commons
@@ -125,7 +125,7 @@ jobs:
         run: rustup show
       - name: Collect host/board metadata and optional author-run measurements
         run: ./scripts/verify/hardware-measurements.sh
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hardware-measurements-${{ github.run_id }}
           path: target/hardware
@@ -173,7 +173,7 @@ jobs:
         env:
           SUPPLY_CHAIN_BASELINE: target/supply-chain-baseline/cargo-deny.txt
         run: ./scripts/verify/supply-chain-review.sh
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: supply-chain-review-${{ github.run_id }}
           path: target/supply-chain
