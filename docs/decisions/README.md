@@ -35,3 +35,4 @@ recorded here as ADRs.
 - [0020 — Bounded storage-retention and quota soak coverage](0020-storage-retention-and-quota-soak.md)
 - [0021 — Polished docs-site presentation and alpha status](0021-docs-site-presentation-and-alpha-status.md)
 - [0022 — Dependency lockfile coverage, desktop advisory floors, and docs-site E2E](0022-dependency-lockfiles-and-docs-e2e.md)
+- [0023 — Release cutting, grouped release notes, and draft-first publishing](0023-release-process-and-draft-publishing.md)

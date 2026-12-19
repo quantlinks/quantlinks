@@ -348,6 +348,7 @@ release_assets = [
     "scripts/verify/supply-chain-diff.py",
     "scripts/verify/check-upstream-pins.py",
     "scripts/verify/check-lockfiles.py",
+    "scripts/verify/check-release-process.py",
     "docs/supply-chain-pins.json",
     "docs/measurements/README.md",
     "docs/measurements/hardware-template.json",
@@ -412,10 +413,13 @@ for python_asset in [
     "scripts/verify/hardware_report.py",
     "scripts/verify/check-upstream-pins.py",
     "scripts/verify/check-lockfiles.py",
+    "scripts/verify/check-release-process.py",
     "scripts/verify/supply-chain-diff.py",
     "scripts/verify/check-workflows.py",
     "scripts/verify/upstream-upgrade-plan.py",
     "scripts/verify/check-docs-links.py",
+    "scripts/release/cut-release.py",
+    "scripts/release/generate-release-notes.py",
 ]:
     script = pathlib.Path(python_asset)
     require(script.is_file(), f"missing release Python helper {python_asset}")
@@ -612,6 +616,7 @@ require("live attack-surface audit" in pathlib.Path("docs/threat-model.md").read
 print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, verification, docs workflow, and role assets validated", file=sys.stderr)
 PY
   python3 scripts/verify/check-workflows.py
+  python3 scripts/verify/check-release-process.py
 }
 
 run_ui() {

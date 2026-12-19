@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Self-tests for release cutting, version bumping, notes, and workflows."""
+
+import argparse
+import importlib.util
+import pathlib
+import sys
+import tempfile
+
+
+def load_module(name: str, path: pathlib.Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        print(f"release-process: {message}", file=sys.stderr)
+        raise SystemExit(1)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", default="")
+    args = parser.parse_args()
+    root = pathlib.Path(args.root).resolve() if args.root else pathlib.Path(__file__).resolve().parents[2]
+    cut = load_module("quantlinks_cut_release", root / "scripts/release/cut-release.py")
+    notes_module = load_module("quantlinks_release_notes", root / "scripts/release/generate-release-notes.py")
+
+    require(cut.parse_semver("0.1.0") == (0, 1, 0), "semver parse failed")
+    require(cut.bump_version("0.1.0", "patch") == "0.1.1", "patch bump failed")
+    require(cut.bump_version("0.1.0", "minor") == "0.2.0", "minor bump failed")
+    require(cut.bump_version("0.1.0", "major") == "1.0.0", "major bump failed")
+    require(cut.bump_version("0.1.0", "0.2.3") == "0.2.3", "exact bump failed")
+    require(cut.auto_bump([("fix: repair thing", "")]) == "patch", "fix auto bump failed")
+    require(cut.auto_bump([("feat(core): add feature", "")]) == "minor", "feat auto bump failed")
+    require(cut.auto_bump([("feat!: breaking change", "")]) == "major", "breaking auto bump failed")
+    require(cut.auto_bump([("Implement Phase 1", "")]) == "patch", "default auto bump failed")
+
+    with tempfile.TemporaryDirectory(prefix="quantlinks-release-process-") as temp:
+        fixture = pathlib.Path(temp)
+        (fixture / "crates/foo").mkdir(parents=True)
+        (fixture / "crates/net-ui/web").mkdir(parents=True)
+        (fixture / "crates/net-ui/src-tauri").mkdir(parents=True)
+        (fixture / "packaging/macos").mkdir(parents=True)
+        (fixture / "crates/foo/Cargo.toml").write_text(
+            '[package]\nname = "foo"\nversion = "0.1.0"\n[dependencies]\nbar = { path = "../bar", version = "0.1.0" }\n',
+            encoding="utf-8",
+        )
+        (fixture / "crates/net-ui/src-tauri/Cargo.toml").write_text(
+            '[package]\nname = "desktop"\nversion = "0.1.0"\n', encoding="utf-8"
+        )
+        (fixture / "crates/net-ui/src-tauri/Info.plist").write_text(
+            "<string>0.1.0</string><string>0.1.0</string>", encoding="utf-8"
+        )
+        (fixture / "crates/net-ui/src-tauri/tauri.conf.json").write_text(
+            '{"version": "0.1.0"}', encoding="utf-8"
+        )
+        (fixture / "crates/net-ui/web/package.json").write_text(
+            '{\n  "version": "0.1.0"\n}\n', encoding="utf-8"
+        )
+        (fixture / "crates/net-ui/web/package-lock.json").write_text(
+            '{\n  "version": "0.1.0",\n  "packages": {\n    "": {\n      "version": "0.1.0"\n    }\n  }\n}\n',
+            encoding="utf-8",
+        )
+        (fixture / "packaging/macos/Info.plist").write_text(
+            "<string>0.1.0</string><string>0.1.0</string>", encoding="utf-8"
+        )
+        (fixture / "Cargo.lock").write_text(
+            'version = 4\n\n[[package]]\nname = "foo"\nversion = "0.1.0"\n\n[[package]]\nname = "dep"\nversion = "0.1.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n',
+            encoding="utf-8",
+        )
+        changed = cut.apply_version(fixture, "0.1.0", "0.2.0")
+        require(len(changed) >= 7, "version update changed too few files")
+        require('version = "0.2.0"' in (fixture / "crates/foo/Cargo.toml").read_text(encoding="utf-8"),
+                "crate manifest version not updated")
+        require('path = "../bar", version = "0.2.0"' in (fixture / "crates/foo/Cargo.toml").read_text(encoding="utf-8"),
+                "path dependency version not updated")
+        lock_text = (fixture / "Cargo.lock").read_text(encoding="utf-8")
+        require('name = "foo"\nversion = "0.2.0"' in lock_text, "local lock package not updated")
+        require('name = "dep"\nversion = "0.1.0"' in lock_text, "external lock package was modified")
+
+    groups = notes_module.group_commits(
+        [
+            ("a1", "feat: add thing", ""),
+            ("b2", "fix: repair thing", ""),
+            ("c3", "chore: tidy", ""),
+            ("d4", "feat!: break api", ""),
+        ]
+    )
+    require(len(groups["Features"]) == 1 and len(groups["Fixes"]) == 1, "release notes grouping failed")
+    require(len(groups["Breaking Changes"]) == 1 and len(groups["Other Changes"]) == 1, "release notes categories failed")
+
+    cut_workflow = (root / ".github/workflows/cut-release.yml").read_text(encoding="utf-8")
+    for needle in [
+        "workflow_dispatch:",
+        "environment: release-cut",
+        "RELEASE_CUT_TOKEN",
+        "scripts/release/cut-release.py",
+        "--prepare-only",
+        "--push-only",
+        "--dry-run",
+    ]:
+        require(needle in cut_workflow, f"cut-release.yml missing {needle}")
+    release_workflow = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    for needle in [
+        "authorize-release:",
+        "prepare-release:",
+        "attach-release-assets:",
+        "--draft",
+        "gh release upload",
+        "isDraft",
+        "scripts/release/generate-release-notes.py",
+    ]:
+        require(needle in release_workflow, f"release.yml missing {needle}")
+    print("release-process: version bump, notes grouping, cut-release, and draft release checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

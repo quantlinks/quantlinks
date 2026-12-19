@@ -61,6 +61,7 @@
 <li><a class="nav-link" href="../fr/policy.html">Politique et enveloppes</a></li>
 <li><a class="nav-link" href="../fr/update-signing.html">Signature des mises à jour</a></li>
 <li><a class="nav-link" href="../fr/release-engineering.html">Ingénierie des versions</a></li>
+<li><a class="nav-link" href="../fr/release-process.html">Processus de version</a></li>
 <li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides opérationnels</p><ul class="nav-list"><li><a class="nav-link" href="../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
@@ -145,6 +146,7 @@ sudo touch /etc/quantlinks/telemetry-enabled   # systemd unit stays off without 
 </ul>
 <p><code>netd</code> journals intended host-network state before applying it and reconciles on startup. Inspect with <code>netd --doctor</code>/<code>netctl doctor --json</code>; repair only after review with <code>--repair</code>/<code>doctor --repair --confirm</code>. Emergency stop and crash soaks are covered in verification.</p>
 <h2 id="release-and-supply-chain-operations">Release and supply-chain operations</h2>
+<p>Release maintainers cut releases from <strong>Actions → Cut release</strong> or with <code>scripts/release/cut-release.py</code>; artifacts land in a draft GitHub release for review before manual publication. See <code>docs/release-process.md</code>.</p>
 <ul>
 <li>Build artifacts reproducibly (frontend bundle must be built first for desktop): <code>REPRO_PACKAGES=net-release ./scripts/release/verify-reproducible.sh</code>.</li>
 <li>Run full local gates: <code>./scripts/lint.sh all</code>, <code>./scripts/verify/property-tests.sh</code>, <code>./scripts/verify/fuzz-smoke.sh</code>, and <code>./scripts/verify/commons-acceptance.sh</code>.</li>

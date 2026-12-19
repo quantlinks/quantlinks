@@ -1,0 +1,158 @@
+name: Cut release
+
+# Primary maintainer path: cut a release from Actions.
+#
+# Requires protected-environment secret RELEASE_CUT_TOKEN — a repo-admin PAT (or
+# GitHub App token) with contents:write + workflows:write. The default
+# GITHUB_TOKEN cannot trigger release.yml on the resulting tag push.
+#
+# Does NOT publish a GitHub Release. It bumps/tags, then release.yml builds
+# artifacts into a draft release for review and manual publication.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump (auto, patch, minor, major, or exact X.Y.Z)"
+        required: false
+        default: auto
+        type: string
+      dry_run:
+        description: "Preview the computed version only; do not bump, tag, or push"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cut-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Cut release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release-cut
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        run: rustup show
+
+      - name: Setup Node for frontend/docs build
+        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/net-ui/web/package-lock.json
+
+      - name: Install cargo-deny for release preflight
+        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-deny@0.22.3
+
+      - name: Preview version bump
+        id: preview
+        env:
+          BUMP_INPUT: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release/cut-release.py \
+            --bump "${BUMP_INPUT:-auto}" \
+            --dry-run \
+            --github-output "$GITHUB_OUTPUT" \
+            --summary-output "$GITHUB_STEP_SUMMARY"
+
+      - name: Stop after dry-run preview
+        if: ${{ inputs.dry_run == true || inputs.dry_run == 'true' }}
+        run: echo "dry_run=true — not bumping, tagging, or pushing."
+
+      - name: Install frontend dependencies
+        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        working-directory: crates/net-ui/web
+        run: npm ci
+
+      - name: Configure git identity
+        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+      - name: Prepare release without push credentials
+        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        env:
+          QUANTLINKS_RELEASE_YES: "1"
+          RELEASE_BUMP: ${{ steps.preview.outputs.bump }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${RELEASE_BUMP}" ]]; then
+            echo "::error::missing resolved bump from preview step"
+            exit 1
+          fi
+          case "${RELEASE_BUMP}" in
+            initial)
+              BUMP=auto
+              ;;
+            patch|minor|major)
+              BUMP="${RELEASE_BUMP}"
+              ;;
+            exact)
+              BUMP="${{ steps.preview.outputs.next_version }}"
+              ;;
+            *)
+              echo "::error::unexpected resolved bump: ${RELEASE_BUMP}"
+              exit 1
+              ;;
+          esac
+          python3 scripts/release/cut-release.py --bump "${BUMP}" --prepare-only --yes
+
+      - name: Push prepared release
+        if: ${{ inputs.dry_run != true && inputs.dry_run != 'true' }}
+        env:
+          RELEASE_CUT_TOKEN: ${{ secrets.RELEASE_CUT_TOKEN }}
+          RELEASE_TAG: ${{ steps.preview.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${RELEASE_CUT_TOKEN}" ]]; then
+            echo '::error::Set release-cut environment secret RELEASE_CUT_TOKEN (repo-admin PAT with contents:write + workflows:write).'
+            exit 1
+          fi
+          ASKPASS="${RUNNER_TEMP}/quantlinks-release-askpass.sh"
+          cleanup() {
+            rm -f "${ASKPASS}"
+            unset GIT_ASKPASS GIT_TERMINAL_PROMPT RELEASE_CUT_TOKEN
+          }
+          trap cleanup EXIT
+          umask 077
+          # Keep variable expansion inside the askpass process, not while creating it.
+          # shellcheck disable=SC2016
+          printf '%s\n' \
+            '#!/bin/sh' \
+            'case "$1" in' \
+            '  *Username*) printf "%s\n" "x-access-token" ;;' \
+            '  *) printf "%s\n" "$RELEASE_CUT_TOKEN" ;;' \
+            'esac' > "${ASKPASS}"
+          chmod 700 "${ASKPASS}"
+          export GIT_ASKPASS="${ASKPASS}"
+          export GIT_TERMINAL_PROMPT=0
+          python3 scripts/release/cut-release.py --push-only
+          {
+            echo "## Next steps"
+            echo ""
+            echo "1. Wait for **Release** (\`release.yml\`) to finish attaching assets to the draft."
+            echo "2. Open the draft for \`${RELEASE_TAG}\` and verify artifacts, checksums, SBOM, provenance, and unsigned manifests."
+            echo "3. Complete offline ML-DSA-87 + LMS/XMSS manifest signing, then click **Publish release**."
+          } >> "$GITHUB_STEP_SUMMARY"

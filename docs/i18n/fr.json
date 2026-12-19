@@ -17,6 +17,7 @@
     "page-roles": "Rôles des nœuds",
     "page-update-signing": "Signature des mises à jour",
     "page-release-engineering": "Ingénierie des versions",
+    "page-release-process": "Processus de version",
     "page-threat-model": "Modèle de menace",
     "page-runbook-relay-operation": "Exploitation du relais",
     "page-runbook-identity-rotation": "Rotation d’identité",
