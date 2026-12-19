@@ -258,6 +258,47 @@ impl SignedPluginManifest {
         Ok(signed)
     }
 
+    /// Loads and verifies a signed manifest file, enforcing the manifest size bound.
+    ///
+    /// # Errors
+    ///
+    /// Returns I/O, encoding, schema, or signature errors.
+    pub fn load_file(path: &std::path::Path) -> Result<Self, PluginError> {
+        let metadata = std::fs::metadata(path)
+            .map_err(|_| PluginError::InvalidEncoding("cannot stat plugin manifest file"))?;
+        if metadata.len() > u64::try_from(MAX_PLUGIN_MANIFEST_BYTES).unwrap_or(u64::MAX) {
+            return Err(PluginError::ManifestInvalid(
+                "plugin manifest file exceeds limit",
+            ));
+        }
+        let bytes = std::fs::read(path)
+            .map_err(|_| PluginError::InvalidEncoding("cannot read plugin manifest file"))?;
+        Self::decode(&bytes)
+    }
+
+    /// Persists a verified signed manifest atomically to `path`.
+    ///
+    /// # Errors
+    ///
+    /// Returns verification, encoding, or I/O errors.
+    pub fn save_file(&self, path: &std::path::Path) -> Result<(), PluginError> {
+        self.verify()?;
+        let bytes = self.encode()?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|_| PluginError::InvalidEncoding("cannot create manifest directory"))?;
+        }
+        let temp = path.with_extension("json.tmp");
+        std::fs::write(&temp, &bytes)
+            .map_err(|_| PluginError::InvalidEncoding("cannot write manifest temp file"))?;
+        if std::fs::rename(&temp, path).is_err() {
+            let _ignored = std::fs::remove_file(path);
+            std::fs::rename(&temp, path)
+                .map_err(|_| PluginError::InvalidEncoding("cannot replace manifest file"))?;
+        }
+        Ok(())
+    }
+
     /// Computes the SHA-384 digest of canonical signed manifest JSON bytes.
     ///
     /// # Errors

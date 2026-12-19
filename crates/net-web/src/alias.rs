@@ -58,6 +58,13 @@ impl AliasBook {
     pub fn is_empty(&self) -> bool {
         self.aliases.is_empty()
     }
+
+    /// Iterates local aliases in deterministic name order.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &SiteId)> {
+        self.aliases
+            .iter()
+            .map(|(name, site)| (name.as_str(), site))
+    }
 }
 
 /// Validates a local-only alias name.

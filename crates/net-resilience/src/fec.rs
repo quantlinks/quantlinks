@@ -20,7 +20,7 @@ use crate::link::LinkObservation;
 pub enum FecPreference {
     /// Low-density parity-check preference.
     Ldpc,
-    /// RaptorQ fountain/erasure preference.
+    /// E0 fountain-profile/erasure preference (legacy `RaptorQ` label; non-RFC-6330 ADR 0014).
     RaptorQ,
 }
 

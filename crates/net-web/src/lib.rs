@@ -25,9 +25,12 @@ pub mod bundle;
 mod cbor;
 pub mod error;
 pub mod gateway;
+mod h3_noq;
 mod hex;
+pub mod http3;
 pub mod manifest;
 pub mod resolver;
+pub mod store;
 pub mod table;
 pub mod url;
 
@@ -41,10 +44,12 @@ pub use gateway::{
     AssetProvider, AssetRange, E0SitePlan, Gateway, GatewayConfig, GatewayMethod, GatewayRequest,
     GatewayResponse, GatewayStatus, MemoryAssetProvider,
 };
+pub use http3::{Http3Gateway, Http3GatewayClient, HttpGatewayHandler};
 pub use manifest::{
     CodecMetadata, MAX_CODECS, MAX_MANIFEST_BYTES, MAX_SITE_ASSETS, MAX_TABLES,
     SITE_MANIFEST_VERSION, SignedSiteManifest, SiteAsset, SiteCodecKind, SiteManifest, TableSpec,
 };
 pub use resolver::{ResolutionSource, ResolvedSite, SiteCache, SiteDirectory, SiteResolver};
+pub use store::{DiskSiteStore, STORE_FILE, SiteGcReport, SiteStoreConfig};
 pub use table::{DynamicTable, TableCell, TableOp, WritePolicy, issue_owner_write_delegation};
 pub use url::{P2pUrl, SITE_HASH_LEN, SiteId};

@@ -87,6 +87,8 @@ pub struct DaemonConfig {
     observability: Box<dyn ObservabilityHook>,
     /// Optional deterministic daemon signing seed for tests.
     signing_seed: Option<[u8; 32]>,
+    /// Optional durable workload state directory.
+    state_dir: Option<PathBuf>,
 }
 
 impl fmt::Debug for DaemonConfig {
@@ -98,6 +100,7 @@ impl fmt::Debug for DaemonConfig {
             .field("unlock_policy", &self.unlock_policy)
             .field("web_port", &self.web_port)
             .field("instance_lock_path", &self.instance_lock_path)
+            .field("state_dir", &self.state_dir)
             .finish_non_exhaustive()
     }
 }
@@ -132,6 +135,7 @@ impl DaemonConfig {
             instance_lock_path: None,
             observability: Box::new(NoopObservability),
             signing_seed: None,
+            state_dir: None,
         }
     }
 
@@ -212,6 +216,13 @@ impl DaemonConfig {
         self.signing_seed = Some(seed);
         self
     }
+
+    /// Enables durable workload services rooted at `state_dir`.
+    #[must_use]
+    pub fn with_state_dir(mut self, state_dir: impl Into<PathBuf>) -> Self {
+        self.state_dir = Some(state_dir.into());
+        self
+    }
 }
 
 /// Running daemon with assembled authority and API service.
@@ -285,6 +296,7 @@ impl Daemon {
             config.host,
             config.journal,
             config.observability,
+            config.state_dir.as_deref(),
         )?;
 
         let daemon_key = match config.signing_seed {
@@ -350,6 +362,21 @@ impl Daemon {
     #[must_use]
     pub const fn state(&self) -> &DaemonState {
         &self.state
+    }
+
+    /// Returns shared live workload services for management operations.
+    #[must_use]
+    pub fn workload_services(&self) -> Arc<std::sync::Mutex<crate::workloads::WorkloadServices>> {
+        self.state.services()
+    }
+
+    /// Binds the loopback HTTP/3 site gateway workload on `port`.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, TLS, configuration, or bind errors.
+    pub fn bind_http3_gateway(&self, port: u16) -> Result<core::net::SocketAddr, DaemonError> {
+        self.state.bind_http3_gateway(port)
     }
 
     /// Returns the shared management API service.

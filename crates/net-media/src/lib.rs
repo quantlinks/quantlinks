@@ -2,7 +2,7 @@
 //!
 //! Implements PTT half-duplex state with channel-busy and explicit over
 //! signalling, one-way live video policy/scheduling, async voice/video media
-//! bundles with RaptorQ symbols/transcripts/thumbnails/priority/expiry/custody,
+//! bundles with E0 fountain-profile symbols (non-RFC-6330)/transcripts/thumbnails/priority/expiry/custody,
 //! session-ratchet-derived media keys with fixed-tag frames (no per-frame
 //! signature), adaptive RTT+jitter playout buffer, MOS/quality harness hooks,
 //! and envelope guards that reject live media at E0 while accepting
@@ -21,7 +21,9 @@
 extern crate alloc;
 
 pub mod bundle;
+pub mod capture;
 pub mod codec;
+pub mod engine;
 pub mod envelope;
 pub mod error;
 pub mod frame;
@@ -35,9 +37,16 @@ pub use bundle::{
     MAX_THUMBNAIL_BYTES, MAX_TRANSCRIPT_TEXT_LEN, MediaBundle, MediaBundleId, MediaNoteKind,
     MediaTranscript,
 };
+pub use capture::{
+    AudioCapture, AudioPlayback, MAX_CAPTURE_SAMPLES, VirtualMicrophone, VirtualSpeaker,
+};
 pub use codec::{
     Av1Provider, CodecDescriptor, CodecKind, CodecProvider, CodecRegistry, MediaClass,
     OpusProvider, PttAudioConfig, VideoConfig, Vp9Provider, default_codec_registry,
+};
+pub use engine::{
+    CodecEngine, MAX_PORTABLE_CODEC_INPUT_BYTES, PORTABLE_CODEC_CHECKSUM_LEN,
+    PORTABLE_CODEC_HEADER_LEN, PORTABLE_CODEC_OVERHEAD, PortableCodec, PortableCodecKind,
 };
 pub use envelope::{AsyncParcelPlan, MediaBudget, ensure_media_envelope, plan_async_parcels};
 pub use error::MediaError;
@@ -48,6 +57,7 @@ pub use frame::{
 pub use playout::{PlayoutBuffer, PlayoutPacket, PlayoutStats};
 pub use ptt::{MediaUiHint, PttAction, PttConfig, PttController, PttState};
 pub use quality::{
-    QualityHarness, RecordingQualityHarness, VideoQualitySample, VoiceQualitySample,
+    QualityHarness, RecordingQualityHarness, VideoQualitySample, VoiceQualityEstimate,
+    VoiceQualitySample,
 };
 pub use video::{LiveVideoStream, VideoFrameMeta};

@@ -11,7 +11,7 @@ use wasmtime::component::Val;
 
 use crate::error::PluginError;
 use crate::limits::{PluginLimits, ResourceAccounting};
-use crate::manifest::SignedPluginManifest;
+use crate::manifest::{PluginWorld, SignedPluginManifest};
 use crate::runtime::{SandboxedInstance, WasmPluginRuntime};
 use crate::sandbox::{NodeRole, PluginRuntimeGuard, SandboxConfig};
 use crate::token::BoundPluginToken;
@@ -161,6 +161,33 @@ impl PluginSupervisor {
         Ok(())
     }
 
+    /// Loads a signed manifest and component bytes from files, verifies the
+    /// manifest, and registers the plugin under role/envelope policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns file, verification, role, token, duplicate, or size errors.
+    pub fn load_files(
+        &mut self,
+        manifest_path: &std::path::Path,
+        wasm_path: &std::path::Path,
+        token: BoundPluginToken,
+        role: NodeRole,
+        envelope: Envelope,
+    ) -> Result<String, PluginError> {
+        let manifest = SignedPluginManifest::load_file(manifest_path)?;
+        let wasm = std::fs::read(wasm_path)
+            .map_err(|_| PluginError::InvalidEncoding("cannot read plugin wasm file"))?;
+        if wasm.len() > 32 * 1024 * 1024 {
+            return Err(PluginError::InvalidConfig(
+                "plugin wasm file exceeds 32 MiB limit",
+            ));
+        }
+        let plugin_id = manifest.manifest.plugin_id.clone();
+        self.load(manifest, token, &wasm, role, envelope)?;
+        Ok(plugin_id)
+    }
+
     /// Starts a loaded plugin instance.
     ///
     /// # Errors
@@ -294,6 +321,45 @@ impl PluginSupervisor {
             }
             Err(error) => {
                 entry.accounting = instance.accounting();
+                entry.instance = None;
+                entry.status = PluginStatus::Failed;
+                entry.last_error = Some(error.to_string());
+                self.hooks.on_failure(plugin_id, &error.to_string());
+                Err(error)
+            }
+        }
+    }
+
+    /// Calls the typed manifest world entry for a running plugin.
+    ///
+    /// # Errors
+    ///
+    /// Returns lifecycle, fuel, wasm, or guest-level errors; failures are
+    /// contained exactly like generic export calls.
+    pub fn call_entry(
+        &mut self,
+        plugin_id: &str,
+        request: &str,
+    ) -> Result<Result<String, String>, PluginError> {
+        let entry = self
+            .plugins
+            .get_mut(plugin_id)
+            .ok_or(PluginError::Lifecycle("unknown plugin id"))?;
+        let world = entry.manifest.manifest.world;
+        let instance = entry
+            .instance
+            .as_mut()
+            .ok_or(PluginError::Lifecycle("plugin is not running"))?;
+        let outcome = match world {
+            PluginWorld::Chat => instance.call_handle_chat(request),
+            PluginWorld::Blobs => instance.call_handle_blobs(request),
+            PluginWorld::HttpService => instance.call_handle_request(request),
+            PluginWorld::HttpMiddleware => instance.call_handle_middleware(request, "next"),
+        };
+        entry.accounting = instance.accounting();
+        match outcome {
+            Ok(result) => Ok(result),
+            Err(error) => {
                 entry.instance = None;
                 entry.status = PluginStatus::Failed;
                 entry.last_error = Some(error.to_string());

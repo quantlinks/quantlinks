@@ -167,3 +167,54 @@ impl From<net_air::AirError> for DaemonError {
         Self::RegulatoryRefused(error.to_string())
     }
 }
+
+impl From<net_web::WebError> for DaemonError {
+    fn from(error: net_web::WebError) -> Self {
+        Self::Operation(error.to_string())
+    }
+}
+
+impl From<net_blobs::BlobError> for DaemonError {
+    fn from(error: net_blobs::BlobError) -> Self {
+        Self::Operation(error.to_string())
+    }
+}
+
+impl From<net_sync::SyncError> for DaemonError {
+    fn from(error: net_sync::SyncError) -> Self {
+        Self::Operation(error.to_string())
+    }
+}
+
+impl From<net_parcel::ParcelError> for DaemonError {
+    fn from(error: net_parcel::ParcelError) -> Self {
+        Self::Operation(error.to_string())
+    }
+}
+
+impl From<net_dtn::DtnError> for DaemonError {
+    fn from(error: net_dtn::DtnError) -> Self {
+        Self::Operation(error.to_string())
+    }
+}
+
+impl From<net_constrained::ConstrainedError> for DaemonError {
+    fn from(error: net_constrained::ConstrainedError) -> Self {
+        Self::Operation(error.to_string())
+    }
+}
+
+impl From<net_media::MediaError> for DaemonError {
+    fn from(error: net_media::MediaError) -> Self {
+        Self::Operation(error.to_string())
+    }
+}
+
+impl From<net_plugins::PluginError> for DaemonError {
+    fn from(error: net_plugins::PluginError) -> Self {
+        match error {
+            net_plugins::PluginError::RoleDenied(reason) => Self::RoleDenied(String::from(reason)),
+            other => Self::Operation(other.to_string()),
+        }
+    }
+}

@@ -46,6 +46,10 @@ pub enum WebError {
     Blob(BlobError),
     /// A CRDT sync operation failed.
     Sync(SyncError),
+    /// A live gateway transport or I/O operation failed.
+    Io(&'static str),
+    /// A live HTTP/3 or TLS transport operation failed.
+    Transport(String),
 }
 
 impl fmt::Display for WebError {
@@ -71,6 +75,8 @@ impl fmt::Display for WebError {
             Self::Auth(error) => write!(f, "web authorization error: {error}"),
             Self::Blob(error) => write!(f, "web blob error: {error}"),
             Self::Sync(error) => write!(f, "web sync error: {error}"),
+            Self::Io(reason) => write!(f, "web gateway I/O error: {reason}"),
+            Self::Transport(reason) => write!(f, "web gateway transport error: {reason}"),
         }
     }
 }

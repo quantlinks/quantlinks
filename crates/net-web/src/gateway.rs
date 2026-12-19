@@ -6,7 +6,8 @@ use alloc::vec::Vec;
 use core::net::IpAddr;
 
 use net_blobs::{
-    Hash, MerkleTree, RangeRequest, RangeResponse, build_range_response, is_chunk_aligned,
+    BlobStore, Hash, MerkleTree, RangeRequest, RangeResponse, build_range_response,
+    is_chunk_aligned,
 };
 use net_crypto::SuiteId;
 use net_transport_proto::Plane;
@@ -267,6 +268,32 @@ impl AssetProvider for MemoryAssetProvider {
             .range_responses
             .get(&(asset.root_hash, request.offset, request.length))
             .cloned())
+    }
+}
+
+impl AssetProvider for BlobStore {
+    fn load_full_asset(&mut self, asset: &SiteAsset) -> Result<Option<Vec<u8>>, WebError> {
+        match self.read(&asset.root_hash) {
+            Ok(data) => Ok(Some(data)),
+            Err(net_blobs::BlobError::BlobNotFound) => Ok(None),
+            Err(error) => Err(WebError::Blob(error)),
+        }
+    }
+
+    fn load_range_response(
+        &mut self,
+        asset: &SiteAsset,
+        request: &RangeRequest,
+    ) -> Result<Option<Vec<u8>>, WebError> {
+        match self.read_range(&asset.root_hash, request.offset, request.length) {
+            Ok(data) => {
+                let proof = self.range_proof(&asset.root_hash, request.offset, request.length)?;
+                let response = RangeResponse { proof, data };
+                Ok(Some(response.encode()?))
+            }
+            Err(net_blobs::BlobError::BlobNotFound) => Ok(None),
+            Err(error) => Err(WebError::Blob(error)),
+        }
     }
 }
 

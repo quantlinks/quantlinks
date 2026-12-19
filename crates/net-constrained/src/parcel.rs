@@ -1,5 +1,7 @@
 //! Parcel envelope, dedupe/sequence windows, per-source sequence vectors, and
-//! RaptorQ-compatible fountain symbol framing with object-hash verification.
+//! E0 fountain-profile symbol framing with object-hash verification.
+//!
+//! This is a non-interoperable constrained profile, not RFC 6330 RaptorQ (ADR 0014).
 #![allow(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
@@ -23,9 +25,9 @@ pub const MESSAGE_ID_LEN: usize = 16;
 pub const MAX_PARCEL_PAYLOAD: usize = 4096;
 /// Sequence window width in entries.
 pub const SEQUENCE_WINDOW_BITS: u64 = 128;
-/// Minimum RaptorQ-compatible fountain symbol payload length.
+/// Minimum E0 fountain-profile symbol payload length.
 pub const MIN_FOUNTAIN_SYMBOL_LEN: usize = 128;
-/// Maximum RaptorQ-compatible fountain symbol payload length.
+/// Maximum E0 fountain-profile symbol payload length.
 pub const MAX_FOUNTAIN_SYMBOL_LEN: usize = 256;
 /// Fountain symbol identifier length (4 bytes, no per-symbol MAC).
 pub const FOUNTAIN_SYMBOL_ID_LEN: usize = 4;
@@ -594,7 +596,7 @@ impl SequenceVector {
     }
 }
 
-/// RaptorQ-compatible fountain symbol: 4-byte symbol id + 128..=256-byte payload.
+/// E0 fountain-profile symbol: 4-byte symbol id + 128..=256-byte payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FountainSymbol {
     /// Four-byte symbol identifier.

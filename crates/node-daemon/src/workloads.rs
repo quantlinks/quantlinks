@@ -1,0 +1,1527 @@
+//! Live Phase 27 workload services: role workload matrix, durable blob/site/
+//! sync services, E0 DTN/custody/airtime loop, media codec/capture boundary,
+//! and role-gated plugin lifecycle integration.
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::integer_division_remainder_used,
+    clippy::missing_errors_doc,
+    clippy::too_many_lines,
+    reason = "workload service integration coordinates bounded local stores and validates inputs at boundaries"
+)]
+
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::sync::{Arc, Weak};
+use alloc::vec::Vec;
+use core::net::SocketAddr;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use net_air::{
+    AirNodeId, AirtimeLedger, AirtimeModel, EnergyModel, InterfaceId, LedgerConfig,
+    LedgerPersistence, LedgerSnapshot, RegulatoryProfile, TransmitRequest,
+};
+use net_blobs::{BlobStore, QuotaConfig, StoredBlob};
+use net_constrained::{
+    Handle, MessageId, Parcel, ParcelEnvelope, ParcelPriority, SneakernetBundle,
+};
+use net_crypto::{SignatureKeyPair, VerifyingKey};
+use net_dtn::{
+    Bundle, BundleId, BundlePriority, ContactPlan, DtnError, RouteDecision, TaiTime, route_earliest,
+};
+use net_envelope::Envelope;
+use net_media::{CodecEngine, PortableCodec, VoiceQualityEstimate, VoiceQualitySample};
+use net_parcel::{DurableCustodyStore, ParcelStoreConfig};
+use net_plugins::{NoopHooks, PluginHealth, PluginSupervisor, PluginWorld, SignedPluginManifest};
+use net_sync::{
+    CompactionResult, DocumentSnapshot, DocumentType, E0LogBatch, PersistentSyncRoom, SignedEvent,
+    SyncDocumentOp,
+};
+use net_web::{
+    DiskSiteStore, Gateway, GatewayRequest, GatewayResponse, P2pUrl, SignedSiteManifest, SiteId,
+    SiteStoreConfig,
+};
+
+use crate::error::DaemonError;
+use crate::role::{NodeRole, RoleProfile, Surface};
+
+/// Durable workload identifier for the control plane.
+pub const WORKLOAD_CONTROL_PLANE: &str = "control-plane";
+/// Durable workload identifier for the local HTTP/3 site gateway.
+pub const WORKLOAD_SITE_GATEWAY: &str = "site-gateway";
+/// Durable workload identifier for verified blob storage.
+pub const WORKLOAD_BLOB_STORE: &str = "blob-store";
+/// Durable workload identifier for CRDT sync persistence.
+pub const WORKLOAD_SYNC_ROOM: &str = "sync-room";
+/// Durable workload identifier for media engine services.
+pub const WORKLOAD_MEDIA_ENGINE: &str = "media-engine";
+/// Durable workload identifier for plugin lifecycle supervision.
+pub const WORKLOAD_PLUGIN_HOST: &str = "plugin-host";
+/// Durable workload identifier for E0 parcel/custody/radio loop.
+pub const WORKLOAD_DTN_CUSTODY: &str = "dtn-custody";
+/// Durable workload identifier for relay/DHT forwarding.
+pub const WORKLOAD_RELAY_CORE: &str = "relay-core";
+/// Durable workload identifier for TUN/VPN services.
+pub const WORKLOAD_TUN_VPN: &str = "tun-vpn";
+
+/// Returns the role-gated workload ids in deterministic order.
+#[must_use]
+pub fn workload_ids_for_role(role: NodeRole) -> Vec<&'static str> {
+    let profile = role.profile();
+    let candidates: [(&'static str, Surface); 9] = [
+        (WORKLOAD_CONTROL_PLANE, Surface::LocalApi),
+        (WORKLOAD_SITE_GATEWAY, Surface::SiteBackend),
+        (WORKLOAD_BLOB_STORE, Surface::SiteBackend),
+        (WORKLOAD_SYNC_ROOM, Surface::SiteBackend),
+        (WORKLOAD_MEDIA_ENGINE, Surface::Media),
+        (WORKLOAD_PLUGIN_HOST, Surface::Plugins),
+        (WORKLOAD_DTN_CUSTODY, Surface::ParcelE0),
+        (WORKLOAD_RELAY_CORE, Surface::Relay),
+        (WORKLOAD_TUN_VPN, Surface::TunVpn),
+    ];
+    candidates
+        .into_iter()
+        .filter(|(_, surface)| profile.supports(*surface))
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// Returns the surface required by a known workload id, if recognized.
+#[must_use]
+pub fn workload_surface(workload_id: &str) -> Option<Surface> {
+    match workload_id {
+        WORKLOAD_CONTROL_PLANE => Some(Surface::LocalApi),
+        WORKLOAD_SITE_GATEWAY | WORKLOAD_BLOB_STORE | WORKLOAD_SYNC_ROOM => {
+            Some(Surface::SiteBackend)
+        }
+        WORKLOAD_MEDIA_ENGINE => Some(Surface::Media),
+        WORKLOAD_PLUGIN_HOST => Some(Surface::Plugins),
+        WORKLOAD_DTN_CUSTODY => Some(Surface::ParcelE0),
+        WORKLOAD_RELAY_CORE => Some(Surface::Relay),
+        WORKLOAD_TUN_VPN => Some(Surface::TunVpn),
+        _ => None,
+    }
+}
+
+/// Fails closed when a workload is not allowed for the role.
+///
+/// # Errors
+///
+/// Returns [`DaemonError::RoleDenied`] or [`DaemonError::Operation`] for unknown ids.
+pub fn ensure_workload_allowed(role: NodeRole, workload_id: &str) -> Result<(), DaemonError> {
+    let surface = workload_surface(workload_id)
+        .ok_or_else(|| DaemonError::Operation(format!("unknown workload {workload_id}")))?;
+    role.profile().authorize_surface(surface)
+}
+
+/// Converts a daemon role to the plugin host role guard enum.
+#[must_use]
+pub const fn plugin_role(role: NodeRole) -> net_plugins::NodeRole {
+    match role {
+        NodeRole::Desktop => net_plugins::NodeRole::Desktop,
+        NodeRole::HeadlessRelay => net_plugins::NodeRole::HeadlessRelay,
+        NodeRole::FieldRelay => net_plugins::NodeRole::FieldRelay,
+        NodeRole::Appliance => net_plugins::NodeRole::Appliance,
+        NodeRole::Ci => net_plugins::NodeRole::Ci,
+    }
+}
+
+/// Read-only snapshot of live workload service state for management surfaces.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WorkloadServiceSnapshot {
+    /// Durable state root, if configured.
+    pub state_dir: Option<PathBuf>,
+    /// Number of manifests in the site cache.
+    pub site_manifests: usize,
+    /// Number of local site aliases.
+    pub site_aliases: usize,
+    /// Number of stored blobs.
+    pub blob_count: usize,
+    /// Total blob store bytes.
+    pub blob_bytes: u64,
+    /// Number of CRDT documents in the persistent sync room.
+    pub sync_documents: usize,
+    /// Number of signed sync events persisted.
+    pub sync_events: usize,
+    /// Queued durable E0 custody entries.
+    pub dtn_entries: usize,
+    /// Stored sneakernet bundles.
+    pub dtn_sneakernet_bundles: usize,
+    /// Monotonic E0 airtime ledger sequence, when a ledger is active.
+    pub dtn_ledger_sequence: Option<u64>,
+    /// Bound loopback HTTP/3 gateway address, if running.
+    pub gateway_addr: Option<SocketAddr>,
+    /// Managed plugins loaded in the plugin supervisor.
+    pub plugins: usize,
+}
+
+/// Result of one E0 radio transmit scheduling pass.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DtnTransmitReport {
+    /// Active peer DID, if a contact window was open.
+    pub active_peer: Option<String>,
+    /// Whether no active non-guarded contact was available.
+    pub blackout: bool,
+    /// Number of parcels transmitted and acknowledged from custody.
+    pub transmitted: usize,
+    /// Ledger sequences of committed transmissions.
+    pub ledger_sequences: Vec<u64>,
+    /// Number of due parcels left for a later pass.
+    pub remaining_due: usize,
+}
+
+/// File-backed ledger persistence hook using canonical `LedgerSnapshot` encoding.
+#[derive(Debug)]
+struct FileLedgerPersistence {
+    /// Snapshot file path.
+    path: PathBuf,
+}
+
+impl LedgerPersistence for FileLedgerPersistence {
+    fn save(&mut self, snapshot: &LedgerSnapshot) -> Result<(), net_air::AirError> {
+        let bytes = snapshot.encode()?;
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent).map_err(|_| {
+                net_air::AirError::Persistence("cannot create ledger snapshot directory")
+            })?;
+        }
+        let temp = self.path.with_extension("tmp");
+        fs::write(&temp, &bytes)
+            .map_err(|_| net_air::AirError::Persistence("cannot write ledger snapshot"))?;
+        if fs::rename(&temp, &self.path).is_err() {
+            let _ignored = fs::remove_file(&self.path);
+            fs::rename(&temp, &self.path)
+                .map_err(|_| net_air::AirError::Persistence("cannot replace ledger snapshot"))?;
+        }
+        Ok(())
+    }
+
+    fn load(&mut self) -> Result<Option<LedgerSnapshot>, net_air::AirError> {
+        if !self.path.is_file() {
+            return Ok(None);
+        }
+        let bytes = fs::read(&self.path)
+            .map_err(|_| net_air::AirError::Persistence("cannot read ledger snapshot"))?;
+        LedgerSnapshot::decode(&bytes).map(Some)
+    }
+}
+
+/// Durable E0 custody queue, contact plan, airtime ledger, and sneakernet loop.
+pub struct DtnRuntime {
+    /// Durable custody queue storage.
+    store: DurableCustodyStore,
+    /// Current signed contact plan, if loaded.
+    contact_plan: Option<ContactPlan>,
+    /// Contact plan persistence path.
+    contact_path: PathBuf,
+    /// Airtime ledger, present when a spectrum regulatory profile is configured.
+    ledger: Option<AirtimeLedger>,
+    /// Ledger snapshot persistence path.
+    ledger_path: PathBuf,
+    /// Regulatory profile used for ledger construction.
+    regulatory: Option<RegulatoryProfile>,
+    /// Next local E0 message sequence.
+    next_sequence: u64,
+}
+
+impl core::fmt::Debug for DtnRuntime {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("DtnRuntime")
+            .field(
+                "contact_plan",
+                &self.contact_plan.as_ref().map(ContactPlan::plan_id),
+            )
+            .field(
+                "ledger_sequence",
+                &self.ledger.as_ref().map(AirtimeLedger::sequence),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
+impl DtnRuntime {
+    /// Opens durable custody storage, restores contact plan and ledger snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage, ledger, or encoding errors.
+    pub fn open(dir: &Path, regulatory: Option<RegulatoryProfile>) -> Result<Self, DaemonError> {
+        fs::create_dir_all(dir)
+            .map_err(|_| DaemonError::Io(String::from("cannot create DTN dir")))?;
+        let store =
+            DurableCustodyStore::open(&dir.join("custody.redb"), ParcelStoreConfig::default())?;
+        let contact_path = dir.join("contact-plan.bin");
+        let contact_plan = if contact_path.is_file() {
+            let bytes = fs::read(&contact_path)
+                .map_err(|_| DaemonError::Io(String::from("cannot read contact plan file")))?;
+            Some(ContactPlan::decode(&bytes)?)
+        } else {
+            None
+        };
+        let ledger_path = dir.join("airtime-ledger.bin");
+        let mut ledger = match &regulatory {
+            Some(profile) => {
+                let airtime = AirtimeModel::new(50_000)
+                    .map_err(|error| DaemonError::RegulatoryRefused(error.to_string()))?;
+                let energy = EnergyModel::new(5, 2)
+                    .map_err(|error| DaemonError::RegulatoryRefused(error.to_string()))?;
+                let config =
+                    LedgerConfig::new(net_air::DEFAULT_DUTY_WINDOW_MS, Some(65_536), 8_192)
+                        .map_err(|error| DaemonError::RegulatoryRefused(error.to_string()))?;
+                Some(AirtimeLedger::new(profile.clone(), airtime, energy, config))
+            }
+            None => None,
+        };
+        if let Some(active) = &mut ledger {
+            let mut persistence = FileLedgerPersistence {
+                path: ledger_path.clone(),
+            };
+            let _restored = active
+                .restore(&mut persistence)
+                .map_err(|error| DaemonError::RegulatoryRefused(error.to_string()))?;
+        }
+        let sequence = store.load_sequence_vector()?;
+        let next_sequence = sequence
+            .window(&Handle::from_bytes([1; 8]))
+            .and_then(net_constrained::SequenceWindow::highest)
+            .map_or(0, |value| value.saturating_add(1));
+        Ok(Self {
+            store,
+            contact_plan,
+            contact_path,
+            ledger,
+            ledger_path,
+            regulatory,
+            next_sequence,
+        })
+    }
+
+    /// Installs and persists a verified signed contact plan.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, encoding, or I/O errors.
+    pub fn install_contact_plan(&mut self, plan: ContactPlan) -> Result<(), DaemonError> {
+        plan.verify()?;
+        let bytes = plan.encode()?;
+        let temp = self.contact_path.with_extension("tmp");
+        fs::write(&temp, &bytes)
+            .map_err(|_| DaemonError::Io(String::from("cannot write contact plan")))?;
+        if fs::rename(&temp, &self.contact_path).is_err() {
+            let _ignored = fs::remove_file(&self.contact_path);
+            fs::rename(&temp, &self.contact_path)
+                .map_err(|_| DaemonError::Io(String::from("cannot replace contact plan")))?;
+        }
+        self.contact_plan = Some(plan);
+        Ok(())
+    }
+
+    /// Returns the active signed contact plan.
+    #[must_use]
+    pub const fn contact_plan(&self) -> Option<&ContactPlan> {
+        self.contact_plan.as_ref()
+    }
+
+    /// Returns the regulatory profile when configured.
+    #[must_use]
+    pub const fn regulatory(&self) -> Option<&RegulatoryProfile> {
+        self.regulatory.as_ref()
+    }
+
+    /// Returns the current ledger sequence, if a ledger is configured.
+    #[must_use]
+    pub fn ledger_sequence(&self) -> Option<u64> {
+        self.ledger.as_ref().map(AirtimeLedger::sequence)
+    }
+
+    /// Returns custody queue entry count.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn queued_entries(&self) -> Result<usize, DaemonError> {
+        Ok(self.store.accounting()?.entries)
+    }
+
+    /// Enqueues a received or locally authored parcel in durable custody.
+    ///
+    /// # Errors
+    ///
+    /// Returns expiry, dedupe, sequence, quota, or storage errors.
+    pub fn enqueue(&mut self, parcel: Parcel, now_ms: u64) -> Result<(), DaemonError> {
+        self.store.enqueue(parcel, now_ms)?;
+        Ok(())
+    }
+
+    /// Builds a parcel envelope with a locally allocated sequence number.
+    ///
+    /// # Errors
+    ///
+    /// Returns encoding/crypto errors for the message id derivation.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "constructor mirrors parcel envelope fields for deterministic loop tests"
+    )]
+    pub fn build_parcel(
+        &mut self,
+        label: &str,
+        source: Handle,
+        destination: Handle,
+        expiry_ms: u64,
+        priority: ParcelPriority,
+        custody: bool,
+        payload: Vec<u8>,
+    ) -> Result<Parcel, DaemonError> {
+        let message_id = MessageId::derive(label, &payload)?;
+        let sequence = self.next_sequence;
+        self.next_sequence = self.next_sequence.saturating_add(1);
+        Ok(Parcel {
+            envelope: ParcelEnvelope {
+                message_id,
+                source,
+                destination,
+                expiry_ms,
+                priority,
+                custody,
+                sequence,
+            },
+            payload,
+        })
+    }
+
+    /// Dequeues the highest-priority due parcel for local delivery and updates
+    /// ledger delivery accounting.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage or ledger errors.
+    pub fn deliver_next(&mut self, now_ms: u64) -> Result<Option<Parcel>, DaemonError> {
+        let Some(record) = self.store.dequeue_next(now_ms)? else {
+            return Ok(None);
+        };
+        let bytes = record.parcel.payload.len();
+        if let Some(ledger) = &mut self.ledger {
+            ledger
+                .record_delivery(bytes.max(1), 1)
+                .map_err(|error| DaemonError::RegulatoryRefused(error.to_string()))?;
+            self.persist_ledger()?;
+        }
+        Ok(Some(record.parcel))
+    }
+
+    /// Runs one contact-scheduled transmit pass: routes due parcels through the
+    /// signed contact plan, enforces regulatory/duty/byte budgets, commits
+    /// ledger receipts, and removes acknowledged parcels from custody.
+    ///
+    /// # Errors
+    ///
+    /// Returns contact plan, routing, ledger budget, or storage errors.
+    pub fn transmit_due(
+        &mut self,
+        now_tai_secs: u64,
+        now_ms: u64,
+        max_packets: usize,
+    ) -> Result<DtnTransmitReport, DaemonError> {
+        let plan = self
+            .contact_plan
+            .clone()
+            .ok_or(DtnError::PolicyRejected("no signed contact plan installed"))?;
+        plan.verify()?;
+        let now = TaiTime::new(now_tai_secs);
+        let active = plan
+            .contacts()
+            .iter()
+            .find(|contact| contact.is_active_at(now))
+            .cloned();
+        let Some(contact) = active else {
+            return Ok(DtnTransmitReport {
+                active_peer: None,
+                blackout: true,
+                transmitted: 0,
+                ledger_sequences: Vec::new(),
+                remaining_due: usize::from(self.store.peek_due(now_ms)?.is_some()),
+            });
+        };
+        let Some(profile) = self.regulatory.clone() else {
+            return Err(DaemonError::RegulatoryRefused(String::from(
+                "E0 transmit requires signed spectrum policy",
+            )));
+        };
+        let band = profile
+            .allowed_bands()
+            .iter()
+            .next()
+            .cloned()
+            .ok_or_else(|| {
+                DaemonError::RegulatoryRefused(String::from("spectrum policy has no allowed band"))
+            })?;
+        let mut report = DtnTransmitReport {
+            active_peer: Some(contact.peer.to_did_string()),
+            blackout: false,
+            transmitted: 0,
+            ledger_sequences: Vec::new(),
+            remaining_due: 0,
+        };
+        for _ in 0..max_packets {
+            let Some(record) = self.store.peek_due(now_ms)? else {
+                break;
+            };
+            let parcel = record.parcel;
+            let expiry_secs = parcel
+                .envelope
+                .expiry_ms
+                .div_ceil(1_000)
+                .max(now_tai_secs.saturating_add(1));
+            let bundle_id = BundleId::derive("e0-parcel", &parcel.payload)?;
+            let bundle = Bundle::new(
+                bundle_id,
+                plan.issuer().clone(),
+                contact.peer.clone(),
+                now,
+                TaiTime::new(expiry_secs),
+                map_priority(parcel.envelope.priority),
+                parcel.envelope.custody,
+                parcel.envelope.sequence,
+                parcel.payload.clone(),
+            )?;
+            let decision: RouteDecision = route_earliest(&plan, &bundle, now)?;
+            if decision.next_hop != contact.peer {
+                report.remaining_due = 1;
+                break;
+            }
+            let frame_bytes = parcel.encode()?.len();
+            let request = TransmitRequest {
+                node: AirNodeId::from_u64(1),
+                interface: InterfaceId::new(0),
+                channel: 0,
+                band: band.clone(),
+                channel_width_khz: 1,
+                tx_power_dbm: 0,
+                frame_bytes,
+                lbt_clear: true,
+            };
+            let ledger = self.ledger.as_mut().ok_or_else(|| {
+                DaemonError::RegulatoryRefused(String::from("airtime ledger unavailable"))
+            })?;
+            let receipt = ledger
+                .transmit(&request, now_ms)
+                .map_err(|error| DaemonError::RegulatoryRefused(error.to_string()))?;
+            ledger
+                .record_delivery(frame_bytes, receipt.plan.airtime_ms.max(1))
+                .map_err(|error| DaemonError::RegulatoryRefused(error.to_string()))?;
+            let _removed = self.store.ack(&parcel.envelope.message_id)?;
+            report.ledger_sequences.push(receipt.sequence);
+            report.transmitted = report.transmitted.saturating_add(1);
+            self.persist_ledger()?;
+        }
+        report.remaining_due = match self.store.peek_due(now_ms)? {
+            Some(_) => report.remaining_due.saturating_add(1),
+            None => report.remaining_due,
+        };
+        Ok(report)
+    }
+
+    /// Exports parcels into an encrypted, signed sneakernet bundle and stores it
+    /// in the durable bundle table.
+    ///
+    /// # Errors
+    ///
+    /// Returns empty-list, crypto, encoding, quota, or storage errors.
+    pub fn export_sneakernet(
+        &mut self,
+        bundle_id: [u8; 16],
+        parcels: &[Parcel],
+        key_bytes: &[u8],
+        identity: &SignatureKeyPair,
+        created_at_ms: u64,
+        expires_at_ms: u64,
+    ) -> Result<Vec<u8>, DaemonError> {
+        let bytes = SneakernetBundle::export(
+            bundle_id,
+            parcels,
+            key_bytes,
+            identity,
+            created_at_ms,
+            expires_at_ms,
+        )?;
+        self.store.store_sneakernet_bundle(bundle_id, &bytes)?;
+        self.persist_ledger()?;
+        Ok(bytes)
+    }
+
+    /// Loads, verifies, decrypts, and imports a stored sneakernet bundle into
+    /// durable custody, then removes the bundle file from storage.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage, signature, expiry, crypto, dedupe, or quota errors.
+    pub fn import_sneakernet(
+        &mut self,
+        bundle_id: &[u8; 16],
+        exporter_key: &VerifyingKey,
+        key_bytes: &[u8],
+        now_ms: u64,
+    ) -> Result<usize, DaemonError> {
+        let bytes = self
+            .store
+            .load_sneakernet_bundle(bundle_id)?
+            .ok_or_else(|| DaemonError::Operation(String::from("sneakernet bundle not found")))?;
+        let parcels = SneakernetBundle::open(&bytes, exporter_key, key_bytes, now_ms)?;
+        let mut imported = 0_usize;
+        for parcel in parcels {
+            self.store.enqueue(parcel, now_ms)?;
+            imported = imported.saturating_add(1);
+        }
+        let _removed = self.store.remove_sneakernet_bundle(bundle_id)?;
+        Ok(imported)
+    }
+
+    /// Returns stored sneakernet bundle count.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn sneakernet_bundles(&self) -> Result<usize, DaemonError> {
+        Ok(self.store.accounting()?.sneakernet_bundles)
+    }
+
+    /// Persists the airtime ledger snapshot atomically.
+    fn persist_ledger(&self) -> Result<(), DaemonError> {
+        if let Some(ledger) = &self.ledger {
+            let mut persistence = FileLedgerPersistence {
+                path: self.ledger_path.clone(),
+            };
+            ledger
+                .persist(&mut persistence)
+                .map_err(|error| DaemonError::RegulatoryRefused(error.to_string()))?;
+        }
+        Ok(())
+    }
+}
+
+/// Maps constrained parcel priority to DTN bundle priority.
+const fn map_priority(priority: ParcelPriority) -> BundlePriority {
+    match priority {
+        ParcelPriority::Bulk => BundlePriority::Bulk,
+        ParcelPriority::Low => BundlePriority::Low,
+        ParcelPriority::High => BundlePriority::High,
+        ParcelPriority::Emergency => BundlePriority::Emergency,
+        _ => BundlePriority::Normal,
+    }
+}
+
+/// Shared live workload services owned by the daemon state.
+pub struct WorkloadServices {
+    /// Role profile governing which services may exist and run.
+    profile: RoleProfile,
+    /// Durable state root, when configured.
+    state_dir: Option<PathBuf>,
+    /// Disk-backed site manifest/alias store.
+    sites: Option<DiskSiteStore>,
+    /// On-disk verified blob store.
+    blobs: Option<BlobStore>,
+    /// Persistent CRDT sync room.
+    sync: Option<PersistentSyncRoom>,
+    /// E0 DTN/custody/radio loop.
+    dtn: Option<DtnRuntime>,
+    /// Plugin lifecycle supervisor.
+    plugins: Option<PluginSupervisor>,
+    /// Bound loopback HTTP/3 gateway endpoint.
+    gateway: Option<Arc<net_web::Http3Gateway>>,
+    /// Tokio runtime driving the bound gateway and active connection tasks.
+    gateway_runtime: Option<tokio::runtime::Runtime>,
+}
+
+impl core::fmt::Debug for WorkloadServices {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("WorkloadServices")
+            .field("profile", &self.profile)
+            .field("state_dir", &self.state_dir)
+            .field("sites", &self.sites.is_some())
+            .field("blobs", &self.blobs.is_some())
+            .field("sync", &self.sync.is_some())
+            .field("dtn", &self.dtn.is_some())
+            .field("plugins", &self.plugins.as_ref().map(PluginSupervisor::len))
+            .field(
+                "gateway",
+                &self.gateway.as_ref().map(|gateway| gateway.local_addr()),
+            )
+            .field("gateway_runtime", &self.gateway_runtime.is_some())
+            .finish()
+    }
+}
+
+impl WorkloadServices {
+    /// Constructs services allowed for the role, opening durable stores under
+    /// `state_dir` when configured.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage, sync, custody, or regulatory persistence errors.
+    pub fn open(
+        profile: RoleProfile,
+        state_dir: Option<&Path>,
+        regulatory: Option<RegulatoryProfile>,
+    ) -> Result<Self, DaemonError> {
+        let work_dir = state_dir.map(|root| root.join("workloads"));
+        let mut sites = None;
+        let mut blobs = None;
+        let mut sync = None;
+        let mut dtn = None;
+        let mut plugins = None;
+        if let Some(base) = &work_dir {
+            if profile.supports(Surface::SiteBackend) {
+                let sites_dir = base.join("sites");
+                fs::create_dir_all(&sites_dir)
+                    .map_err(|_| DaemonError::Io(String::from("cannot create site store dir")))?;
+                sites = Some(DiskSiteStore::open(&sites_dir, SiteStoreConfig::default())?);
+                let mut per_workload = BTreeMap::new();
+                let _gateway_previous =
+                    per_workload.insert(String::from("gateway"), 128 * 1024 * 1024);
+                let _sync_previous = per_workload.insert(String::from("sync"), 128 * 1024 * 1024);
+                blobs = Some(BlobStore::open(
+                    &base.join("blobs"),
+                    QuotaConfig::new(256 * 1024 * 1024, per_workload),
+                )?);
+                sync = Some(PersistentSyncRoom::open(
+                    &base.join("sync").join("room-default.bin"),
+                    "default",
+                    1,
+                )?);
+            }
+            if profile.supports(Surface::ParcelE0) {
+                dtn = Some(DtnRuntime::open(&base.join("dtn"), regulatory)?);
+            }
+        }
+        if profile.supports(Surface::Plugins) {
+            plugins = Some(PluginSupervisor::new(Box::new(NoopHooks)));
+        }
+        Ok(Self {
+            profile,
+            state_dir: state_dir.map(Path::to_path_buf),
+            sites,
+            blobs,
+            sync,
+            dtn,
+            plugins,
+            gateway: None,
+            gateway_runtime: None,
+        })
+    }
+
+    /// Returns the role profile governing services.
+    #[must_use]
+    pub const fn profile(&self) -> &RoleProfile {
+        &self.profile
+    }
+
+    /// Returns a live service snapshot for management/status streams.
+    #[must_use]
+    pub fn snapshot(&self) -> WorkloadServiceSnapshot {
+        let site_manifests = self.sites.as_ref().map_or(0, DiskSiteStore::len);
+        let site_aliases = self.sites.as_ref().map_or(0, |store| store.aliases().len());
+        let (blob_count, blob_bytes) = self.blobs.as_ref().map_or((0, 0), |store| {
+            let bytes = store.total_accounting().map_or(0, |acc| acc.total_bytes);
+            (store.len(), bytes)
+        });
+        let (sync_documents, sync_events) = self.sync.as_ref().map_or((0, 0), |room| {
+            (
+                room.room().document_ids().len(),
+                room.room().log().events().len(),
+            )
+        });
+        let dtn_entries = self
+            .dtn
+            .as_ref()
+            .and_then(|dtn| dtn.queued_entries().ok())
+            .unwrap_or(0);
+        let dtn_sneakernet_bundles = self
+            .dtn
+            .as_ref()
+            .and_then(|dtn| dtn.sneakernet_bundles().ok())
+            .unwrap_or(0);
+        let dtn_ledger_sequence = self.dtn.as_ref().and_then(DtnRuntime::ledger_sequence);
+        WorkloadServiceSnapshot {
+            state_dir: self.state_dir.clone(),
+            site_manifests,
+            site_aliases,
+            blob_count,
+            blob_bytes,
+            sync_documents,
+            sync_events,
+            dtn_entries,
+            dtn_sneakernet_bundles,
+            dtn_ledger_sequence,
+            gateway_addr: self.gateway.as_ref().map(|gateway| gateway.local_addr()),
+            plugins: self.plugins.as_ref().map_or(0, PluginSupervisor::len),
+        }
+    }
+
+    /// Ensures the service's role authorizes a surface before mutating state.
+    fn require_surface(&self, surface: Surface) -> Result<(), DaemonError> {
+        self.profile.authorize_surface(surface)
+    }
+
+    /// Stores a verified signed site manifest in the durable cache.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, store, verification, quota, or I/O errors.
+    pub fn store_site_manifest(
+        &mut self,
+        manifest: SignedSiteManifest,
+    ) -> Result<[u8; 48], DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sites = self
+            .sites
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("site store is not configured")))?;
+        Ok(sites.store_manifest(manifest)?)
+    }
+
+    /// Installs a local alias for a cached site.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, validation, quota, or I/O errors.
+    pub fn set_site_alias(&mut self, name: &str, site: SiteId) -> Result<(), DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sites = self
+            .sites
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("site store is not configured")))?;
+        Ok(sites.set_alias(name, site)?)
+    }
+
+    /// Resolves a local site alias.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, validation, or lookup errors.
+    pub fn resolve_site_alias(&self, name: &str) -> Result<net_web::ResolvedSite, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sites = self
+            .sites
+            .as_ref()
+            .ok_or_else(|| DaemonError::Operation(String::from("site store is not configured")))?;
+        Ok(sites.resolve_alias(name)?)
+    }
+
+    /// Serves a verified gateway request from the disk site cache and blob store.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, resolution, verification, range, or blob errors.
+    pub fn serve_site_request(
+        &mut self,
+        request: &GatewayRequest,
+    ) -> Result<GatewayResponse, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let Some(sites) = self.sites.as_ref() else {
+            return Err(DaemonError::Operation(String::from(
+                "site store is not configured",
+            )));
+        };
+        let blobs = self
+            .blobs
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("blob store is not configured")))?;
+        let resolved = sites.resolve_url(&request.url)?;
+        let asset = resolved
+            .asset
+            .clone()
+            .ok_or(net_web::WebError::AssetNotFound)?;
+        let gateway = Gateway::default();
+        Ok(gateway.serve_resolved(&resolved, &asset, request, blobs)?)
+    }
+
+    /// Garbage-collects the site cache and blob store.
+    ///
+    /// # Errors
+    ///
+    /// Returns role or storage errors.
+    pub fn gc_storage(&mut self) -> Result<net_web::SiteGcReport, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sites = self
+            .sites
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("site store is not configured")))?;
+        let report = sites.gc()?;
+        if let Some(blobs) = &mut self.blobs {
+            let _blob_report = blobs.gc()?;
+        }
+        Ok(report)
+    }
+
+    /// Stores plaintext bytes in the durable blob store under a workload owner.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, quota, hash, or I/O errors.
+    pub fn store_blob(&mut self, data: &[u8], workload: &str) -> Result<StoredBlob, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let blobs = self
+            .blobs
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("blob store is not configured")))?;
+        Ok(blobs.put(data, workload)?)
+    }
+
+    /// Reads and verifies a stored blob.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, missing, hash, or I/O errors.
+    pub fn read_blob(&mut self, root_hash: &[u8; 48]) -> Result<Vec<u8>, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let blobs = self
+            .blobs
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("blob store is not configured")))?;
+        Ok(blobs.read(root_hash)?)
+    }
+
+    /// Pins or unpins a blob for a workload owner.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, missing, or configuration errors.
+    pub fn pin_blob(&mut self, root_hash: &[u8; 48], owner: &str) -> Result<(), DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let blobs = self
+            .blobs
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("blob store is not configured")))?;
+        Ok(blobs.pin(root_hash, owner)?)
+    }
+
+    /// Adds a CRDT document to the persistent sync room.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, duplicate, or persistence errors.
+    pub fn sync_add_document(
+        &mut self,
+        document_id: &str,
+        document_type: DocumentType,
+    ) -> Result<(), DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sync = self
+            .sync
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
+        Ok(sync.add_document(document_id, document_type)?)
+    }
+
+    /// Applies a local CRDT operation and persists its signed log event.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, CRDT, signing, or persistence errors.
+    pub fn sync_apply_local(
+        &mut self,
+        document_id: &str,
+        op: SyncDocumentOp,
+        key: &SignatureKeyPair,
+    ) -> Result<SignedEvent, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sync = self
+            .sync
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
+        Ok(sync.apply_local_op(document_id, op, key)?)
+    }
+
+    /// Applies a remote signed event to the persistent sync room.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, signature, chain, or persistence errors.
+    pub fn sync_apply_remote(&mut self, event: SignedEvent) -> Result<(), DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sync = self
+            .sync
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
+        Ok(sync.apply_remote_event(event)?)
+    }
+
+    /// Applies a binary delta message to the persistent sync room.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, decoding, backend, or persistence errors.
+    pub fn sync_apply_delta(&mut self, bytes: &[u8]) -> Result<(), DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sync = self
+            .sync
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
+        Ok(sync.apply_delta_message(bytes)?)
+    }
+
+    /// Builds a delta message for a peer state vector.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, document, backend, or encoding errors.
+    pub fn sync_delta_message(
+        &mut self,
+        document_id: &str,
+        peer_state_vector: &[u8],
+    ) -> Result<Vec<u8>, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sync = self
+            .sync
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
+        Ok(sync.delta_message(document_id, peer_state_vector)?)
+    }
+
+    /// Creates and persists a signed sync checkpoint.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, snapshot, signing, or persistence errors.
+    pub fn sync_checkpoint(
+        &mut self,
+        key: &SignatureKeyPair,
+    ) -> Result<(Vec<DocumentSnapshot>, net_sync::SignedCheckpoint), DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sync = self
+            .sync
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
+        Ok(sync.checkpoint(key)?)
+    }
+
+    /// Runs compaction when requested by the supplied policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, snapshot, signing, or persistence errors.
+    pub fn sync_compact<P: net_sync::CompactionPolicy>(
+        &mut self,
+        policy: &P,
+        key: &SignatureKeyPair,
+    ) -> Result<Option<CompactionResult>, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sync = self
+            .sync
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
+        Ok(sync.maybe_compact(policy, key)?)
+    }
+
+    /// Builds an E0 log batch from the persistent sync room.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, chain, checkpoint, or signing errors.
+    pub fn sync_e0_batch(&self, key: &SignatureKeyPair) -> Result<E0LogBatch, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sync = self
+            .sync
+            .as_ref()
+            .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
+        Ok(sync.e0_batch(key)?)
+    }
+
+    /// Returns current converged text for a sync document.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, document, or CRDT errors.
+    pub fn sync_document_text(&self, document_id: &str) -> Result<String, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sync = self
+            .sync
+            .as_ref()
+            .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
+        Ok(sync.room().document_text(document_id)?)
+    }
+
+    /// Installs a signed E0 contact plan into the DTN loop.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, contact plan, or persistence errors.
+    pub fn dtn_install_contact_plan(&mut self, plan: ContactPlan) -> Result<(), DaemonError> {
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.install_contact_plan(plan)
+    }
+
+    /// Returns the active contact plan, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns role or configuration errors.
+    pub fn dtn_contact_plan(&self) -> Result<Option<&ContactPlan>, DaemonError> {
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_ref()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        Ok(dtn.contact_plan())
+    }
+
+    /// Enqueues a parcel into durable E0 custody.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, expiry, dedupe, sequence, quota, or storage errors.
+    pub fn dtn_enqueue(&mut self, parcel: Parcel, now_ms: u64) -> Result<(), DaemonError> {
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.enqueue(parcel, now_ms)
+    }
+
+    /// Builds a local E0 parcel envelope and payload.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, encoding, or configuration errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "management API mirrors parcel envelope fields for deterministic tests"
+    )]
+    pub fn dtn_build_parcel(
+        &mut self,
+        label: &str,
+        source: Handle,
+        destination: Handle,
+        expiry_ms: u64,
+        priority: ParcelPriority,
+        custody: bool,
+        payload: Vec<u8>,
+    ) -> Result<Parcel, DaemonError> {
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.build_parcel(
+            label,
+            source,
+            destination,
+            expiry_ms,
+            priority,
+            custody,
+            payload,
+        )
+    }
+
+    /// Receives/dequeues one due parcel for local delivery.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, storage, or ledger errors.
+    pub fn dtn_receive_next(&mut self, now_ms: u64) -> Result<Option<Parcel>, DaemonError> {
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.deliver_next(now_ms)
+    }
+
+    /// Runs one E0 contact-scheduled transmit pass.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, contact, routing, ledger, or storage errors.
+    pub fn dtn_transmit_due(
+        &mut self,
+        now_tai_secs: u64,
+        now_ms: u64,
+        max_packets: usize,
+    ) -> Result<DtnTransmitReport, DaemonError> {
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.transmit_due(now_tai_secs, now_ms, max_packets)
+    }
+
+    /// Exports parcels as an encrypted/signed sneakernet bundle.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, crypto, quota, or storage errors.
+    pub fn dtn_export_sneakernet(
+        &mut self,
+        bundle_id: [u8; 16],
+        parcels: &[Parcel],
+        key_bytes: &[u8],
+        identity: &SignatureKeyPair,
+        created_at_ms: u64,
+        expires_at_ms: u64,
+    ) -> Result<Vec<u8>, DaemonError> {
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.export_sneakernet(
+            bundle_id,
+            parcels,
+            key_bytes,
+            identity,
+            created_at_ms,
+            expires_at_ms,
+        )
+    }
+
+    /// Imports a stored sneakernet bundle into durable custody.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, signature, expiry, crypto, dedupe, or quota errors.
+    pub fn dtn_import_sneakernet(
+        &mut self,
+        bundle_id: &[u8; 16],
+        exporter_key: &VerifyingKey,
+        key_bytes: &[u8],
+        now_ms: u64,
+    ) -> Result<usize, DaemonError> {
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.import_sneakernet(bundle_id, exporter_key, key_bytes, now_ms)
+    }
+
+    /// Loads a signed plugin manifest and wasm component from files.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, envelope, file, signature, token, or lifecycle errors.
+    pub fn load_plugin_files(
+        &mut self,
+        manifest_path: &Path,
+        wasm_path: &Path,
+        token: net_plugins::BoundPluginToken,
+        role: NodeRole,
+        envelope: Envelope,
+    ) -> Result<String, DaemonError> {
+        self.require_surface(Surface::Plugins)?;
+        let plugins = self.plugins.as_mut().ok_or_else(|| {
+            DaemonError::Operation(String::from("plugin supervisor is not configured"))
+        })?;
+        Ok(plugins.load_files(manifest_path, wasm_path, token, plugin_role(role), envelope)?)
+    }
+
+    /// Starts a loaded plugin under role/envelope/token policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, token, wasm, or lifecycle errors.
+    pub fn start_plugin(
+        &mut self,
+        plugin_id: &str,
+        role: NodeRole,
+        envelope: Envelope,
+        time: &net_auth::TimeConfidence,
+        revocations: &net_auth::RevocationState,
+    ) -> Result<(), DaemonError> {
+        self.require_surface(Surface::Plugins)?;
+        let plugins = self.plugins.as_mut().ok_or_else(|| {
+            DaemonError::Operation(String::from("plugin supervisor is not configured"))
+        })?;
+        Ok(plugins.start(plugin_id, plugin_role(role), envelope, time, revocations)?)
+    }
+
+    /// Calls a running plugin's typed manifest world entry.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, lifecycle, fuel, or guest errors.
+    pub fn call_plugin_entry(
+        &mut self,
+        plugin_id: &str,
+        request: &str,
+    ) -> Result<Result<String, String>, DaemonError> {
+        self.require_surface(Surface::Plugins)?;
+        let plugins = self.plugins.as_mut().ok_or_else(|| {
+            DaemonError::Operation(String::from("plugin supervisor is not configured"))
+        })?;
+        Ok(plugins.call_entry(plugin_id, request)?)
+    }
+
+    /// Returns health for a managed plugin.
+    ///
+    /// # Errors
+    ///
+    /// Returns role errors.
+    pub fn plugin_health(&self, plugin_id: &str) -> Result<Option<PluginHealth>, DaemonError> {
+        self.require_surface(Surface::Plugins)?;
+        Ok(self
+            .plugins
+            .as_ref()
+            .and_then(|plugins| plugins.health(plugin_id)))
+    }
+
+    /// Returns the descriptor/world list for built-in plugins (none hardcoded).
+    #[must_use]
+    pub const fn plugin_worlds() -> [PluginWorld; 4] {
+        [
+            PluginWorld::HttpService,
+            PluginWorld::HttpMiddleware,
+            PluginWorld::Chat,
+            PluginWorld::Blobs,
+        ]
+    }
+
+    /// Encodes a frame with the selected portable codec and enforces size limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, codec, or frame-size errors.
+    pub fn media_encode(
+        &self,
+        codec_id: &str,
+        plaintext: &[u8],
+        max_output: usize,
+    ) -> Result<Vec<u8>, DaemonError> {
+        self.require_surface(Surface::Media)?;
+        let mut codec = PortableCodec::from_id(codec_id)?;
+        Ok(codec.encode(plaintext, max_output)?)
+    }
+
+    /// Decodes and authenticates a portable codec frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, codec, tamper, or size errors.
+    pub fn media_decode(
+        &self,
+        codec_id: &str,
+        payload: &[u8],
+        max_output: usize,
+    ) -> Result<Vec<u8>, DaemonError> {
+        self.require_surface(Surface::Media)?;
+        let mut codec = PortableCodec::from_id(codec_id)?;
+        Ok(codec.decode(payload, max_output)?)
+    }
+
+    /// Computes a MOS/quality estimate from a voice quality sample.
+    ///
+    /// # Errors
+    ///
+    /// Returns role errors.
+    pub fn media_quality_estimate(
+        &self,
+        sample: VoiceQualitySample,
+    ) -> Result<VoiceQualityEstimate, DaemonError> {
+        self.require_surface(Surface::Media)?;
+        Ok(sample.estimate_mos())
+    }
+
+    /// Parses a `p2p://` URL for gateway integration tests/controls.
+    ///
+    /// # Errors
+    ///
+    /// Returns role or URL syntax errors.
+    pub fn parse_site_url(&self, url: &str) -> Result<P2pUrl, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        Ok(P2pUrl::parse(url)?)
+    }
+
+    /// Binds a loopback HTTP/3 gateway endpoint with a freshly generated
+    /// self-signed TLS certificate, storing DER material under `state_dir`.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, TLS, state-dir, port, or bind errors.
+    pub fn bind_gateway(&mut self, port: u16) -> Result<SocketAddr, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        if self.gateway.is_some() {
+            return Err(DaemonError::Operation(String::from(
+                "gateway already bound",
+            )));
+        }
+        let config = net_web::GatewayConfig::local_loopback(port)?;
+        let certified = rcgen::generate_simple_self_signed(vec![String::from("localhost")])
+            .map_err(|_| {
+                DaemonError::Operation(String::from("gateway certificate generation failed"))
+            })?;
+        let cert_der = certified.cert.der().to_vec();
+        let key_der = certified.signing_key.serialize_der();
+        if let Some(dir) = &self.state_dir {
+            let gw_dir = dir.join("workloads").join("gateway");
+            fs::create_dir_all(&gw_dir)
+                .map_err(|_| DaemonError::Io(String::from("cannot create gateway state dir")))?;
+            fs::write(gw_dir.join("cert.der"), &cert_der)
+                .map_err(|_| DaemonError::Io(String::from("cannot store gateway certificate")))?;
+            fs::write(gw_dir.join("key.der"), &key_der)
+                .map_err(|_| DaemonError::Io(String::from("cannot store gateway key")))?;
+        }
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_io()
+            .enable_time()
+            .build()
+            .map_err(|_| DaemonError::Io(String::from("cannot create gateway runtime")))?;
+        let gateway = {
+            let _guard = runtime.enter();
+            net_web::Http3Gateway::bind(config, vec![cert_der], key_der)?
+        };
+        let addr = gateway.local_addr();
+        self.gateway = Some(Arc::new(gateway));
+        self.gateway_runtime = Some(runtime);
+        Ok(addr)
+    }
+
+    /// Spawns the gateway accept/serve loop and HTTP/3 service handler on the
+    /// gateway runtime. Call after [`Self::bind_gateway`].
+    ///
+    /// # Errors
+    ///
+    /// Returns configuration errors if no gateway/runtime is bound.
+    pub fn serve_gateway(
+        &mut self,
+        shared: &Arc<std::sync::Mutex<Self>>,
+    ) -> Result<(), DaemonError> {
+        let gateway = Arc::clone(
+            self.gateway
+                .as_ref()
+                .ok_or_else(|| DaemonError::Operation(String::from("gateway is not bound")))?,
+        );
+        let runtime = self
+            .gateway_runtime
+            .as_ref()
+            .ok_or_else(|| DaemonError::Operation(String::from("gateway runtime unavailable")))?;
+        let handler = Arc::new(ServiceGatewayHandler::new(shared));
+        let _task = runtime.spawn(async move {
+            let _result = gateway.serve_forever(handler).await;
+        });
+        Ok(())
+    }
+
+    /// Returns the bound gateway address, if any.
+    #[must_use]
+    pub fn gateway_addr(&self) -> Option<SocketAddr> {
+        self.gateway.as_ref().map(|gateway| gateway.local_addr())
+    }
+
+    /// Returns a reference to the bound gateway endpoint.
+    #[must_use]
+    pub fn gateway(&self) -> Option<&net_web::Http3Gateway> {
+        self.gateway.as_deref()
+    }
+
+    /// Stops the bound gateway and clears volatile service state while
+    /// preserving durable identity, ledger, custody, and sync files.
+    pub fn emergency_stop(&mut self) {
+        if let Some(gateway) = self.gateway.take() {
+            gateway.close(0, b"emergency-stop");
+        }
+        self.gateway_runtime = None;
+    }
+
+    /// Registers a known blob size on the plugin host authorization state (tests).
+    ///
+    /// # Errors
+    ///
+    /// Returns role errors.
+    pub fn plugin_authorization_manifest(&self) -> Result<Option<&PluginSupervisor>, DaemonError> {
+        self.require_surface(Surface::Plugins)?;
+        Ok(self.plugins.as_ref())
+    }
+
+    /// Returns the configured blob store for direct management inspection.
+    #[must_use]
+    pub const fn blob_store(&self) -> Option<&BlobStore> {
+        self.blobs.as_ref()
+    }
+
+    /// Returns the configured sync room for direct management inspection.
+    #[must_use]
+    pub const fn sync_room(&self) -> Option<&PersistentSyncRoom> {
+        self.sync.as_ref()
+    }
+
+    /// Returns the configured site store for direct management inspection.
+    #[must_use]
+    pub const fn site_store(&self) -> Option<&DiskSiteStore> {
+        self.sites.as_ref()
+    }
+
+    /// Returns the DTN runtime for direct management inspection.
+    #[must_use]
+    pub const fn dtn_runtime(&self) -> Option<&DtnRuntime> {
+        self.dtn.as_ref()
+    }
+
+    /// Wraps this service collection for shared HTTP/3 handler use.
+    #[must_use]
+    pub fn shared(self) -> Arc<std::sync::Mutex<Self>> {
+        Arc::new(std::sync::Mutex::new(self))
+    }
+}
+
+/// HTTP/3 handler backed by shared live workload services.
+#[derive(Clone)]
+pub struct ServiceGatewayHandler {
+    /// Weak handle to shared workload services to avoid shutdown cycles.
+    services: Weak<std::sync::Mutex<WorkloadServices>>,
+}
+
+impl core::fmt::Debug for ServiceGatewayHandler {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ServiceGatewayHandler")
+            .finish_non_exhaustive()
+    }
+}
+
+impl ServiceGatewayHandler {
+    /// Creates a handler over shared workload services.
+    #[must_use]
+    pub fn new(services: &Arc<std::sync::Mutex<WorkloadServices>>) -> Self {
+        Self {
+            services: Arc::downgrade(services),
+        }
+    }
+}
+
+impl net_web::HttpGatewayHandler for ServiceGatewayHandler {
+    fn handle(&self, request: &GatewayRequest) -> Result<GatewayResponse, net_web::WebError> {
+        let services = self
+            .services
+            .upgrade()
+            .ok_or(net_web::WebError::Io("workload services shutting down"))?;
+        let mut guard = services
+            .lock()
+            .map_err(|_| net_web::WebError::Io("workload service lock poisoned"))?;
+        guard.serve_site_request(request).map_err(|error| {
+            net_web::WebError::Io(match error {
+                DaemonError::Operation(_) => "gateway service rejection",
+                _ => "gateway service unavailable",
+            })
+        })
+    }
+}
+
+/// Unused manifest world helper kept for management introspection.
+#[must_use]
+pub const fn plugin_world_name(world: PluginWorld) -> &'static str {
+    world.wit_name()
+}
+
+/// Looks up a manifest object without exposing raw key material.
+#[must_use]
+pub fn manifest_plugin_id(manifest: &SignedPluginManifest) -> &str {
+    &manifest.manifest.plugin_id
+}

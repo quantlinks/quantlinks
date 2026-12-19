@@ -748,6 +748,70 @@ impl SyncRoom {
         &self.log
     }
 
+    /// Returns the current document identifiers.
+    #[must_use]
+    pub fn document_ids(&self) -> Vec<String> {
+        self.documents.keys().cloned().collect()
+    }
+
+    /// Restores a room from validated document snapshots and signed log events.
+    ///
+    /// # Errors
+    ///
+    /// Returns chain, snapshot, backend, or projection replay errors.
+    pub fn from_parts(
+        room_id: &str,
+        snapshots: &[DocumentSnapshot],
+        events: Vec<SignedEvent>,
+    ) -> Result<Self, SyncError> {
+        let log = EventLog::from_events(room_id, events)?;
+        let projection = RelationalProjection::from_log(&log)?;
+        let mut documents = BTreeMap::new();
+        for snapshot in snapshots {
+            let mut doc = SyncDocument::from_snapshot(
+                &snapshot.document_id,
+                snapshot.document_type,
+                snapshot.backend_kind,
+                &snapshot.snapshot,
+            )?;
+            let state_vector = doc.state_vector()?;
+            if state_vector != snapshot.state_vector {
+                return Err(SyncError::SnapshotInvalid(
+                    "document state vector differs from snapshot record",
+                ));
+            }
+            let _previous = documents.insert(snapshot.document_id.clone(), doc);
+        }
+        Ok(Self {
+            room_id: String::from(room_id),
+            documents,
+            log,
+            projection,
+            receipts: ReceiptState::new(),
+        })
+    }
+
+    /// Snapshots all documents for persistence or checkpointing.
+    ///
+    /// # Errors
+    ///
+    /// Returns backend errors.
+    pub fn document_snapshots(&mut self) -> Result<Vec<DocumentSnapshot>, SyncError> {
+        let mut snapshots = Vec::with_capacity(self.documents.len());
+        for (document_id, document) in &mut self.documents {
+            let snapshot = document.snapshot()?;
+            let state_vector = document.state_vector()?;
+            snapshots.push(DocumentSnapshot {
+                document_id: document_id.clone(),
+                document_type: document.document_type(),
+                backend_kind: document.backend_kind(),
+                snapshot,
+                state_vector,
+            });
+        }
+        Ok(snapshots)
+    }
+
     /// Returns the relational projection.
     #[must_use]
     pub const fn projection(&self) -> &RelationalProjection {

@@ -22,6 +22,7 @@ pub mod log;
 pub mod projection;
 pub mod receipt;
 pub mod room;
+pub mod store;
 pub mod wire;
 
 pub use crdt::{
@@ -40,3 +41,4 @@ pub use room::{
     Checkpoint, CompactionPolicy, CompactionResult, DeltaMessage, DocumentSnapshot, E0LogBatch,
     SignedCheckpoint, SnapshotPolicy, SyncDocument, SyncRoom,
 };
+pub use store::PersistentSyncRoom;
