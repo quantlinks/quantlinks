@@ -169,8 +169,11 @@ and remain explicit engineering items rather than footnotes:
   conversation is not offered; the UI sets expectations rather than pretending
   otherwise.
 - **Locale quality:** launch translations are machine-generated and marked for
-  human review; RTL/CJK/pseudo screenshot gates catch layout defects, not
-  translation quality.
+  human review; `docs/i18n/review-status.json` and docsgen validation make the
+  pending-review status explicit (no locale may claim a reviewer while still
+  marked machine-generated), RTL/CJK/pseudo screenshot gates catch layout
+  defects, and docs link integrity checks prevent broken published links. These
+  gates do not replace human translation review or validate translation quality.
 - **Fast/constrained wire divergence:** shared sans-io core, byte-budget gates,
   and separate deterministic simulations bound drift without allowing E0
   concerns onto the fast path.

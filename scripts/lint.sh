@@ -412,6 +412,7 @@ for python_asset in [
     "scripts/verify/supply-chain-diff.py",
     "scripts/verify/check-workflows.py",
     "scripts/verify/upstream-upgrade-plan.py",
+    "scripts/verify/check-docs-links.py",
 ]:
     script = pathlib.Path(python_asset)
     require(script.is_file(), f"missing release Python helper {python_asset}")
@@ -629,6 +630,7 @@ run_docs() {
   require cargo
   cargo run --quiet -p net-release --bin quantlinks-docs -- references --root . --check
   cargo run --quiet -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
+  python3 scripts/verify/check-docs-links.py
 }
 
 run_policy() {

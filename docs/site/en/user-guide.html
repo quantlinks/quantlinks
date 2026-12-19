@@ -31,7 +31,7 @@
 </ul></li></ul></nav><nav class="languages" aria-label="Language"><ul><li><a href="../en/user-guide.html" lang="en" aria-current="true">English</a></li><li><a href="../fr/user-guide.html" lang="fr">Français</a></li><li><a href="../zh-CN/user-guide.html" lang="zh-CN">简体中文</a></li><li><a href="../ar/user-guide.html" lang="ar">العربية</a></li><li><a href="../es/user-guide.html" lang="es">Español</a></li><li><a href="../pseudo/user-guide.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
 <main id="content">
 <h1>User guide</h1>
-<p>This guide covers day-to-day use of a quantlinks node through the desktop/web control plane and <code>netctl</code>. For installation see <a href="install.md">install.md</a>; for service and recovery operations see <a href="operator-guide.md">operator-guide.md</a>.</p>
+<p>This guide covers day-to-day use of a quantlinks node through the desktop/web control plane and <code>netctl</code>. For installation see <a href="install.html">install.md</a>; for service and recovery operations see <a href="operator-guide.html">operator-guide.md</a>.</p>
 <h2>Identity and roles</h2>
 <p>A node has one post-quantum identity (<code>did:key</code>, ML-DSA-87) with suite- v1 ML-KEM-1024 session establishment. Node roles select the exposed surface:</p>
 <table><thead><tr><th>Role</th><th>Use</th></tr></thead><tbody>
@@ -100,7 +100,7 @@ netctl --state-dir &quot;$STATE&quot; --role desktop workloads --json
 netctl --state-dir &quot;$STATE&quot; --role desktop workload-action --id control-plane --action restart --confirm
 netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --confirm
 </code></pre>
-<p>Use <code>netctl help</code> or <code>netctl &lt;command&gt; --help</code> for exact flags; see <a href="cli-reference.md">cli-reference.md</a>.</p>
+<p>Use <code>netctl help</code> or <code>netctl &lt;command&gt; --help</code> for exact flags; see <a href="cli-reference.html">cli-reference.md</a>.</p>
 <h2>Privacy and safety defaults</h2>
 <ul>
 <li>Telemetry is disabled by default and only exports to an operator-selected</li>
@@ -118,16 +118,16 @@ netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --confirm
 <p>  state, and preserves identity and airtime/regulatory ledgers.</p>
 <h2>Where to go next</h2>
 <ul>
-<li><a href="configuration-guide.md">configuration-guide.md</a> — config files, policy, and</li>
+<li><a href="configuration-guide.html">configuration-guide.md</a> — config files, policy, and</li>
 </ul>
 <p>  generated references.</p>
 <ul>
-<li><a href="operator-guide.md">operator-guide.md</a> — headless roles, services, updates,</li>
+<li><a href="operator-guide.html">operator-guide.md</a> — headless roles, services, updates,</li>
 </ul>
 <p>  and recovery.</p>
 <ul>
-<li><a href="troubleshooting.md">troubleshooting.md</a> — diagnostics and common fixes.</li>
-<li><a href="vectors/README.md">vectors/README.md</a> — conformance vector instructions.</li>
+<li><a href="troubleshooting.html">troubleshooting.md</a> — diagnostics and common fixes.</li>
+<li><code>vectors/README.md</code> — conformance vector instructions.</li>
 </ul>
 
 </main>

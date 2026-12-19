@@ -31,3 +31,4 @@ recorded here as ADRs.
 - [0016 — Desktop packaging, platform installers, role binaries, and reference service roles](0016-desktop-packaging-and-role-distribution.md)
 - [0017 — Verification closure, conformance v2, and author-run hardware measurements](0017-verification-assurance-hardware-measurement.md)
 - [0018 — CI reliability, validated host commands, and full documentation delivery](0018-ci-reliability-host-commands-docs-pages.md)
+- [0019 — Documentation link integrity and locale review ledger](0019-docs-link-integrity-and-locale-review.md)

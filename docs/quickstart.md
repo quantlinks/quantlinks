@@ -109,5 +109,4 @@ reviewing the report.
 - [cli-reference.md](cli-reference.md) — commands and flags
 - [configuration-guide.md](configuration-guide.md) — config, policy, and plans
 - [troubleshooting.md](troubleshooting.md) — diagnostics and common failures
-- [threat-model.md](threat-model.md) and [verification.md](verification.md) —
-  prototype notice, residual risks, and verification gates
+- `threat-model.md` and `verification.md` — prototype notice, residual risks, and verification gates

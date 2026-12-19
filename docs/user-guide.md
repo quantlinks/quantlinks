@@ -101,4 +101,4 @@ Use `netctl help` or `netctl <command> --help` for exact flags; see
 - [operator-guide.md](operator-guide.md) — headless roles, services, updates,
   and recovery.
 - [troubleshooting.md](troubleshooting.md) — diagnostics and common fixes.
-- [vectors/README.md](vectors/README.md) — conformance vector instructions.
+- `vectors/README.md` — conformance vector instructions.
