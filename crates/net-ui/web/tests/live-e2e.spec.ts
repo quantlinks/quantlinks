@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const BASE = process.env.QUANTLINKS_LIVE_URL ?? "http://127.0.0.1:19443";
+const LIVE_CONFIGURED = Boolean(process.env.QUANTLINKS_LIVE_URL && process.env.QUANTLINKS_LIVE_TOKEN);
 const TOKEN = process.env.QUANTLINKS_LIVE_TOKEN ?? "";
 const ROLE = process.env.QUANTLINKS_LIVE_ROLE ?? "desktop";
 
@@ -13,6 +14,8 @@ async function openLive(page: Page, locale: string, route: string): Promise<stri
 }
 
 test.describe("live Tauri bridge / netd --web E2E", () => {
+  test.skip(!LIVE_CONFIGURED, "live netd --web E2E is launched by scripts/release/live-e2e.sh");
+
   test("shipped frontend talks to real netd --web with strict CSP and redacted token", async ({ page }) => {
     expect(TOKEN.length).toBeGreaterThan(16);
     const errors = await openLive(page, "en", "overview");

@@ -6,6 +6,7 @@ export const E2E_TOKEN = "e2e-launch-token-7f3a9c2e5b1d";
 
 export default defineConfig({
   testDir: "./tests",
+  testIgnore: "**/live-e2e.spec.ts",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

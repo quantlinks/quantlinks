@@ -495,6 +495,24 @@ permissions = caps.get("permissions", [])
 require(set(permissions) <= {"core:default", "notification:default", "deep-link:default"},
         "Tauri capabilities grant unreviewed permissions")
 
+# Prevent cwd-relative Tauri build hooks that fail on Windows runners and ensure
+# the live Playwright lane is isolated from the default mock-server suite.
+for hook in ["beforeBuildCommand", "beforeDevCommand"]:
+    command = tauri_conf.get("build", {}).get(hook, "")
+    require("cd .." not in command,
+            f"Tauri {hook} must not depend on src-tauri working directory: {command}")
+    require("crates/net-ui/web" in command and pathlib.Path("crates/net-ui/web/package.json").is_file(),
+            f"Tauri {hook} must use repo-root-relative frontend path: {command}")
+playwright_default = pathlib.Path("crates/net-ui/web/playwright.config.ts").read_text(encoding="utf-8")
+require("testIgnore" in playwright_default and "live-e2e.spec.ts" in playwright_default,
+        "default Playwright config must ignore live-e2e.spec.ts")
+playwright_live = pathlib.Path("crates/net-ui/web/playwright.live.config.ts").read_text(encoding="utf-8")
+require("live-e2e.spec.ts" in playwright_live and "testMatch" in playwright_live,
+        "live Playwright config must select live-e2e.spec.ts")
+live_spec = pathlib.Path("crates/net-ui/web/tests/live-e2e.spec.ts").read_text(encoding="utf-8")
+require("QUANTLINKS_LIVE_URL" in live_spec and "test.skip" in live_spec,
+        "live E2E spec must require live env configuration and skip otherwise")
+
 for script_asset in [
     "scripts/release/build-desktop.sh",
     "scripts/release/live-e2e.sh",
