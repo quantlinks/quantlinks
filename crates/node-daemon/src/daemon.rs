@@ -16,8 +16,7 @@ use net_auth::{
     mint_session_admin_token,
 };
 use net_config::{
-    ConfigDocument, ConfigLayerPaths, NodeRoleName, PresetName, RoutingProfileName,
-    load_layered_config,
+    ConfigDocument, ConfigLayerPaths, PresetName, RoutingProfileName, load_layered_config,
 };
 use net_keystore::{SecretBytes, UnlockPolicy};
 use net_policy::SignedPolicyBundle;
@@ -25,7 +24,7 @@ use net_policy::SignedPolicyBundle;
 use crate::error::DaemonError;
 use crate::host::HostNetwork;
 use crate::identity::{IdentityBackend, IdentityCustody};
-use crate::journal::{InstanceLock, JournalStore, ReconcileReport};
+use crate::journal::{InstanceLock, JournalStore};
 use crate::local::{LocalEndpoint, LocalServer};
 use crate::local_auth::{PeerValidator, SessionToken};
 use crate::obs::{NoopObservability, ObservabilityHook};
@@ -251,8 +250,6 @@ pub struct Daemon {
     credentials: LaunchCredentials,
     /// Loopback web policy.
     web: WebPolicy,
-    /// Session verification authority (single revocation mechanism).
-    authority: SessionAuthority,
     /// Held single-instance lock, if configured.
     _instance_lock: Option<InstanceLock>,
 }
@@ -356,7 +353,7 @@ impl Daemon {
             None => WebPolicy::disabled(bearer_token),
         };
         let authority = SessionAuthority::new(time, RevocationState::new());
-        let api = Arc::new(NodeApi::new(state.clone(), authority.clone()));
+        let api = Arc::new(NodeApi::new(state.clone(), authority));
         Ok(Self {
             role: config.role,
             state,
@@ -364,7 +361,6 @@ impl Daemon {
             identity,
             credentials,
             web,
-            authority,
             _instance_lock: lock,
         })
     }
@@ -379,12 +375,6 @@ impl Daemon {
     #[must_use]
     pub const fn state(&self) -> &DaemonState {
         &self.state
-    }
-
-    /// Returns shared live workload services for management operations.
-    #[must_use]
-    pub fn workload_services(&self) -> Arc<std::sync::Mutex<crate::workloads::WorkloadServices>> {
-        self.state.services()
     }
 
     /// Binds the loopback HTTP/3 site gateway workload on `port`.
@@ -434,20 +424,6 @@ impl Daemon {
             self.credentials.read_only_chain.clone(),
             self.credentials.admin_chain.clone(),
         )
-    }
-
-    /// Verifies an admin session chain for a scope using the single daemon
-    /// revocation/time authority.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DaemonError::Auth`] for invalid/expired/revoked/insufficient
-    /// chains.
-    pub fn authorize_chain(&self, chain: &[u8], required_scope: &str) -> Result<(), DaemonError> {
-        self.authority
-            .authorize(chain, required_scope)
-            .map(|_verified| ())
-            .map_err(|error| DaemonError::Auth(error.to_string()))
     }
 
     /// Binds a local server over the daemon API with current-user peer checks
@@ -516,15 +492,6 @@ impl Daemon {
         }
         Ok(())
     }
-
-    /// Runs `doctor --repair` on the live daemon host/journal interfaces.    /// Runs `doctor --repair` on the live daemon host/journal interfaces.
-    ///
-    /// # Errors
-    ///
-    /// Returns journal/host errors.
-    pub fn doctor_repair(&self) -> Result<ReconcileReport, DaemonError> {
-        self.state.doctor_repair()
-    }
 }
 
 /// Builds an admin lease that contains the full time-confidence interval.
@@ -535,10 +502,4 @@ fn admin_lease(time: &TimeConfidence) -> Result<Lease, DaemonError> {
         .saturating_add(3_600)
         .max(start.saturating_add(1));
     Lease::new(Some(start), end).map_err(DaemonError::from)
-}
-
-/// Maps a config role name for diagnostics without exposing config internals.
-#[must_use]
-pub const fn role_config_name(role: NodeRoleName) -> &'static str {
-    role.key()
 }

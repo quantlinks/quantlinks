@@ -31,9 +31,7 @@ pub use docs::{
     REQUIRED_MESSAGES, REQUIRED_RPCS, check_proto_schema, proto_text, reference_markdown,
 };
 pub use error::ApiError;
-pub use json::{
-    config_plan_to_json, event_from_json, event_to_json, from_json, node_status_to_json, to_json,
-};
+pub use json::{from_json, to_json};
 pub use local_protocol::{LocalCall, LocalRequest, LocalResponse};
 pub use messages::{
     AirtimeEvent, ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest,
@@ -51,6 +49,5 @@ pub use messages::{
 pub use service::{
     ApiStateSource, EventStream, MAX_LOG_TAIL_LINES, MAX_UPDATE_ARTIFACT_BYTES,
     MAX_UPDATE_ARTIFACT_PATH_BYTES, MAX_UPDATE_MANIFEST_BYTES, NodeApi, encode_session_chain,
-    idempotency_conflict_message,
 };
 pub use tonic_service::{NODE_API_SERVICE_NAME, NodeApiServer};

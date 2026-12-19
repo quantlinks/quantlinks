@@ -110,23 +110,6 @@ impl TimeConfidenceEstimator {
         estimator
     }
 
-    /// Adds an authenticated sample.
-    pub fn add_authenticated(&mut self, sample: TimeSample) {
-        if matches!(
-            sample.source,
-            TimeSourceKind::Nts | TimeSourceKind::Roughtime
-        ) {
-            self.authenticated.push(sample);
-        }
-    }
-
-    /// Adds a peer median sample.
-    pub fn add_peer(&mut self, sample: TimeSample) {
-        if sample.source == TimeSourceKind::Peer {
-            self.peers.push(sample);
-        }
-    }
-
     /// Returns the current authenticated sample count.
     #[must_use]
     pub const fn authenticated_count(&self) -> usize {

@@ -3,7 +3,6 @@
 use alloc::string::String;
 use core::time::Duration;
 
-use net_api::{ConfigExplainEntry, ExplainConfigResponse};
 use serde_json::json;
 
 use crate::client::DaemonClient;
@@ -11,10 +10,11 @@ use crate::command::{Command, GlobalOptions};
 use crate::completion;
 use crate::error::{CliError, CliErrorKind};
 use crate::format::{
-    CommandOutput, filter_workloads, merge_log_tails, render_apply, render_config_explain,
-    render_crypto, render_doctor, render_emergency_stop, render_events, render_filtered_explain,
-    render_logs, render_network, render_operation, render_peers, render_plan, render_policy,
-    render_status, render_update_apply, render_update_plan, render_workloads, requests_title,
+    CommandOutput, filter_explain, filter_workloads, merge_log_tails, render_apply,
+    render_config_explain, render_crypto, render_doctor, render_emergency_stop, render_events,
+    render_filtered_explain, render_logs, render_network, render_operation, render_peers,
+    render_plan, render_policy, render_status, render_update_apply, render_update_plan,
+    render_workloads, requests_title,
 };
 
 /// Renders commands that do not require connecting to a daemon.
@@ -199,16 +199,6 @@ fn workload_view<C: DaemonClient>(
     let response = client.list_workloads()?;
     let filtered = filter_workloads(&response, Some(kind));
     output(&filtered, render_workloads(&filtered, title))
-}
-
-fn filter_explain(response: &ExplainConfigResponse, prefixes: &[&str]) -> ExplainConfigResponse {
-    let entries: Vec<ConfigExplainEntry> = response
-        .entries
-        .iter()
-        .filter(|entry| prefixes.iter().any(|prefix| entry.key.starts_with(prefix)))
-        .cloned()
-        .collect();
-    ExplainConfigResponse { entries }
 }
 
 fn execute_logs<C: DaemonClient>(

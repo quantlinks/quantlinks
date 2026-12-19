@@ -38,18 +38,6 @@ impl PolicyEnforcer {
         Self { bundles }
     }
 
-    /// Returns the number of policy bundles.
-    #[must_use]
-    pub const fn len(&self) -> usize {
-        self.bundles.len()
-    }
-
-    /// Returns whether no policy bundles are configured.
-    #[must_use]
-    pub const fn is_empty(&self) -> bool {
-        self.bundles.is_empty()
-    }
-
     /// Verifies and merges bundles, then enforces restrictions on a document.
     ///
     /// # Errors
