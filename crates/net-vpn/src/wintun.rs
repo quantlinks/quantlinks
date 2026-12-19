@@ -29,25 +29,43 @@ struct WintunApi {
     /// Loaded `wintun.dll` module handle.
     module: HMODULE,
     /// Creates or opens an adapter.
-    create_adapter:
-        unsafe extern "system" fn(*const u16, *const u16, *const GUID) -> HANDLE,
+    // SAFETY: Function pointer is resolved from wintun.dll and called only
+    // with the documented `WintunCreateAdapter` UTF-16/GUID ABI.
+    create_adapter: unsafe extern "system" fn(*const u16, *const u16, *const GUID) -> HANDLE,
     /// Closes an adapter handle.
+    // SAFETY: Function pointer is resolved from wintun.dll and called only with a
+    // live handle previously returned by WintunCreateAdapter.
     close_adapter: unsafe extern "system" fn(HANDLE),
     /// Starts a packet ring session.
+    // SAFETY: Function pointer is resolved from wintun.dll and called only with a
+    // live adapter handle and validated ring-capacity integer.
     start_session: unsafe extern "system" fn(HANDLE, u32) -> HANDLE,
     /// Ends a packet ring session.
+    // SAFETY: Function pointer is resolved from wintun.dll and called only with a
+    // live session handle owned by WintunSession.
     end_session: unsafe extern "system" fn(HANDLE),
     /// Returns the read-wait event for a session.
+    // SAFETY: Function pointer is resolved from wintun.dll and called only with a
+    // live session handle owned by WintunSession.
     get_read_wait_event: unsafe extern "system" fn(HANDLE) -> HANDLE,
     /// Receives one packet pointer from the ring.
+    // SAFETY: Function pointer is resolved from wintun.dll and called only with a
+    // live session handle and valid out-pointer for packet size.
     receive_packet: unsafe extern "system" fn(HANDLE, *mut u32) -> *mut u8,
     /// Releases a received packet back to the ring.
+    // SAFETY: Function pointer is resolved from wintun.dll and called only with a
+    // live session handle and pointer previously returned by receive_packet.
     release_receive_packet: unsafe extern "system" fn(HANDLE, *const u8),
     /// Allocates one send packet in the ring.
+    // SAFETY: Function pointer is resolved from wintun.dll and called only with a
+    // live session handle and packet length validated against the TUN MTU.
     allocate_send_packet: unsafe extern "system" fn(HANDLE, u32) -> *mut u8,
     /// Commits a send packet to the ring.
+    // SAFETY: Function pointer is resolved from wintun.dll and called only with a
+    // live session handle and pointer previously returned by allocate_send_packet.
     send_packet: unsafe extern "system" fn(HANDLE, *const u8),
     /// Returns the running Wintun driver version.
+    // SAFETY: Function pointer is resolved from wintun.dll and takes no arguments.
     get_running_driver_version: unsafe extern "system" fn() -> u32,
 }
 
@@ -81,6 +99,7 @@ impl Drop for WintunApi {
 ///
 /// `module` must be a valid loaded module handle for the lifetime of the call,
 /// and `T` must be the exact function-pointer type exported under `name`.
+// SAFETY: Caller supplies a valid HMODULE and exact function-pointer type for the named export.
 unsafe fn load_symbol<T: Copy>(module: HMODULE, name: &'static [u8]) -> Result<T, VpnError> {
     // SAFETY: caller guarantees `module` is a valid loaded HMODULE and `name`
     // is NUL-terminated.

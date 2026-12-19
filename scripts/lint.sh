@@ -186,6 +186,7 @@ run_rust() {
   check_test_mutations
   check_portable_endpoints
   check_ui_assets
+  bash scripts/verify/unsafe-boundaries.sh
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets --all-features -- -D warnings
   run_platform_lints
