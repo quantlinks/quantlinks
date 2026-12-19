@@ -20,6 +20,7 @@ test.describe("pseudo-locale, RTL, and CJK screenshots", () => {
       mkdirSync(SCREENSHOT_DIR, { recursive: true });
       await page.setViewportSize({ width: 1280, height: 900 });
       await openApp(page, { locale: screenshot.locale, route: screenshot.route });
+      await page.evaluate(() => document.fonts.ready);
       const target = join(SCREENSHOT_DIR, `${screenshot.name}.png`);
       expect(existsSync(target), `missing committed baseline ${target}`).toBe(true);
       const baseline = readFileSync(target);

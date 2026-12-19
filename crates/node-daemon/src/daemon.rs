@@ -498,20 +498,22 @@ impl Daemon {
 }
 
 /// Applies Unix memory locking and dump exclusion without failing startup.
+#[cfg(unix)]
 fn apply_startup_memory_protection() {
-    #[cfg(unix)]
-    {
-        let plan = net_keystore::MemoryProtectionPlan::default();
-        if net_keystore::apply_memory_protection(plan).is_err() {
-            drop(net_keystore::apply_memory_protection(
-                net_keystore::MemoryProtectionPlan {
-                    lock_memory: false,
-                    exclude_dumps: true,
-                },
-            ));
-        }
+    let plan = net_keystore::MemoryProtectionPlan::default();
+    if net_keystore::apply_memory_protection(plan).is_err() {
+        drop(net_keystore::apply_memory_protection(
+            net_keystore::MemoryProtectionPlan {
+                lock_memory: false,
+                exclude_dumps: true,
+            },
+        ));
     }
 }
+
+/// Non-Unix hosts have no process memory-lock hook at daemon startup.
+#[cfg(not(unix))]
+const fn apply_startup_memory_protection() {}
 
 /// Builds an admin lease that contains the full time-confidence interval.
 fn admin_lease(time: &TimeConfidence) -> Result<Lease, DaemonError> {
