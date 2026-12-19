@@ -490,6 +490,19 @@ require(bundle.get("active") is True and bundle.get("fileAssociations"), "Tauri 
 require(bundle.get("macOS", {}).get("hardenedRuntime") is True, "Tauri macOS hardenedRuntime must be enabled")
 require(bundle.get("macOS", {}).get("entitlements"), "Tauri macOS entitlements missing")
 require(bundle.get("windows", {}).get("nsis"), "Tauri Windows NSIS config missing")
+tauri_icons = bundle.get("icon", [])
+require("icons/icon.png" in tauri_icons, "Tauri bundle icon list missing icons/icon.png")
+require("icons/icon.ico" in tauri_icons,
+        "Tauri bundle icon list missing icons/icon.ico required by tauri-build on Windows")
+ico_path = pathlib.Path("crates/net-ui/src-tauri/icons/icon.ico")
+require(ico_path.is_file(), f"missing Windows Tauri icon resource {ico_path}")
+ico_bytes = ico_path.read_bytes()
+require(len(ico_bytes) >= 6 and ico_bytes[:4] == b"\x00\x00\x01\x00" and
+        int.from_bytes(ico_bytes[4:6], "little") >= 1,
+        f"invalid Windows ICO header in {ico_path}")
+png_path = pathlib.Path("crates/net-ui/src-tauri/icons/icon.png")
+require(png_path.is_file() and png_path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n",
+        f"missing or invalid PNG icon resource {png_path}")
 caps = json.loads(pathlib.Path("crates/net-ui/src-tauri/capabilities/default.json").read_text(encoding="utf-8"))
 permissions = caps.get("permissions", [])
 require(set(permissions) <= {"core:default", "notification:default", "deep-link:default"},

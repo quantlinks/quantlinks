@@ -97,3 +97,34 @@ fn live_playwright_lane_is_isolated_from_default_suite() {
     assert!(live_spec.contains("QUANTLINKS_LIVE_URL"));
     assert!(live_spec.contains("test.skip"));
 }
+
+#[test]
+fn tauri_bundle_icons_include_valid_windows_ico() {
+    let root = repo_root();
+    let config_text =
+        std::fs::read_to_string(root.join("crates/net-ui/src-tauri/tauri.conf.json")).unwrap();
+    let config: serde_json::Value = serde_json::from_str(&config_text).unwrap();
+    let icons = config
+        .get("bundle")
+        .and_then(|bundle| bundle.get("icon"))
+        .and_then(serde_json::Value::as_array)
+        .unwrap();
+    let icon_names: Vec<&str> = icons.iter().filter_map(serde_json::Value::as_str).collect();
+    assert!(icon_names.contains(&"icons/icon.png"));
+    assert!(
+        icon_names.contains(&"icons/icon.ico"),
+        "tauri-build requires icons/icon.ico for the Windows resource file"
+    );
+    let png = std::fs::read(root.join("crates/net-ui/src-tauri/icons/icon.png")).unwrap();
+    assert_eq!(png.get(..8), Some(&b"\x89PNG\r\n\x1a\n"[..]));
+    let ico = std::fs::read(root.join("crates/net-ui/src-tauri/icons/icon.ico")).unwrap();
+    assert_eq!(ico.get(..4), Some(&[0, 0, 1, 0][..]));
+    let image_count = ico
+        .get(4..6)
+        .and_then(|bytes| <[u8; 2]>::try_from(bytes).ok())
+        .map_or(0, u16::from_le_bytes);
+    assert!(
+        image_count >= 1,
+        "ICO resource must contain at least one image"
+    );
+}
