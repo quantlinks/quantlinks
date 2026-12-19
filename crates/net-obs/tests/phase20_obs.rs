@@ -526,3 +526,42 @@ fn redaction_never_leaks_in_generated_corpus() {
         assert_eq!(approved.reviewer(), "fuzz-reviewer");
     }
 }
+
+#[test]
+fn collector_and_host_metrics_endpoints_report_structured_diagnostics() {
+    use core::net::SocketAddr;
+    use core::time::Duration;
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    use net_obs::{CollectorConfig, TelemetryCollector, collect_host_metrics};
+
+    let metrics = collect_host_metrics("test-process");
+    assert!(metrics.iter().any(|m| m.name == "host_cpu_count"));
+    assert!(metrics.iter().any(|m| m.name == "host_memory_total_bytes"));
+    assert!(metrics.iter().any(|m| m.name == "process_pid"));
+
+    let collector =
+        TelemetryCollector::bind("127.0.0.1:0".parse().unwrap(), CollectorConfig::default())
+            .unwrap();
+    let addr = collector.local_addr().unwrap();
+    let thread = std::thread::spawn(move || collector.serve_n(2).unwrap());
+    let request = |addr: SocketAddr, path: &str| -> String {
+        let mut stream = TcpStream::connect(addr).unwrap();
+        let _timeout = stream.set_read_timeout(Some(Duration::from_secs(5)));
+        let raw = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        stream.write_all(raw.as_bytes()).unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        response
+    };
+    let health = request(addr, "/healthz");
+    assert!(health.starts_with("HTTP/1.1 200"), "{health}");
+    assert!(health.contains("\"role\":\"telemetry-collector\""));
+    assert!(health.contains("\"received\":0"));
+    let metrics_response = request(addr, "/metrics");
+    assert!(metrics_response.starts_with("HTTP/1.1 200"));
+    assert!(metrics_response.contains("\"max_body_bytes\""));
+    assert!(metrics_response.contains("host_cpu_count"));
+    thread.join().unwrap();
+}

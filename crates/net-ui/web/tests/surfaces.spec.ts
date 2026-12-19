@@ -85,13 +85,6 @@ test.describe("control-plane surfaces", () => {
     await page.getByRole("button", { name: /Run leak test/i }).click();
     await expect(page.locator("#notice-region")).toContainText(/Leak test passed/i);
 
-    const review = page.getByRole("checkbox", { name: /I reviewed the redacted support bundle/i });
-    await expect(review).not.toBeChecked();
-    await review.check();
-    await expect(review).toBeChecked();
-    await page.locator("#support-bundle-export").click();
-    await expect(page.locator("#notice-region")).toContainText(/Support bundle exported/i);
-
     await page.locator("#doctor-inspect").click();
     await expect(page.locator("#notice-region")).toContainText(/Doctor result updated/i);
     await expect(page.locator("#main-content")).toContainText(/Healthy/);
@@ -142,6 +135,52 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#notice-region")).toContainText(/Update rolled back/i);
     await expect(page.locator("#update-result")).toContainText(
       /post-update health probe returned unhealthy/,
+    );
+  });
+
+  test("diagnostics aggregate metrics, probes, and support-bundle workflow", async ({ page }) => {
+    await openApp(page, { route: "diagnostics" });
+    await expect(page.locator("#main-content")).toContainText(/Service diagnostics/i);
+    await expect(page.locator("#main-content")).toContainText(/host_cpu_usage_permille/);
+    await expect(page.locator("#main-content")).toContainText(/Applications and sources/i);
+    await expect(page.locator("#main-content")).toContainText(/update-server/);
+    await expect(page.locator("#main-content")).toContainText(/telemetry-collector/);
+
+    await page.locator("#support-bundle-prepare").click();
+    await expect(page.locator("#support-bundle-preview")).toContainText(/abcd1234ef567890/);
+    await expect(page.locator("#support-bundle-preview")).toContainText(/service\.json/);
+    const write = page.locator("#support-bundle-write");
+    await expect(write).toBeDisabled();
+    await page.locator("#support-bundle-reviewer").fill("alice");
+    await page
+      .getByRole("checkbox", { name: /I reviewed the redacted support bundle/i })
+      .check();
+    await expect(write).toBeEnabled();
+    await write.click();
+    await expect(page.locator("#support-bundle-written")).toContainText(
+      /support-bundles\/bundle-abcd1234ef56/,
+    );
+    expect(stripIsolation(await page.locator("#notice-region").innerText())).toContain(
+      "Approved support bundle written to the state directory.",
+    );
+  });
+
+  test("diagnostics update plan from URL sources", async ({ page }) => {
+    await openApp(page, { route: "diagnostics" });
+    await page.locator("#update-manifest-url").fill("http://127.0.0.1:8080/manifest.json");
+    await page.locator("#update-artifact-url").fill("http://127.0.0.1:8080/quantlinks.tar.gz");
+    await page.getByRole("button", { name: /Plan update/i }).click();
+    await expect(page.locator("#update-plan-result")).toContainText(/Verified update plan/i);
+    await expect(page.locator("#update-plan-result")).toContainText(/v2\.0\.0/);
+    const apply = page.locator("#update-apply-button");
+    await page
+      .getByRole("checkbox", { name: /I reviewed the plan and confirm slot activation or rollback/i })
+      .check();
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await expect(page.locator("#update-result")).toContainText(/Update result/i);
+    expect(stripIsolation(await page.locator("#notice-region").innerText())).toContain(
+      "Update activated in slot b as v2.0.0 counter 2.",
     );
   });
 

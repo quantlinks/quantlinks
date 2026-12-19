@@ -58,6 +58,8 @@ pub enum DaemonError {
     Update(String),
     /// Host operation is not supported by the current platform backend.
     Unsupported(String),
+    /// Observability/support-bundle/diagnostics error.
+    Observability(String),
 }
 
 impl fmt::Display for DaemonError {
@@ -96,6 +98,7 @@ impl fmt::Display for DaemonError {
             Self::Operation(reason) => write!(f, "operation error: {reason}"),
             Self::Update(reason) => write!(f, "update error: {reason}"),
             Self::Unsupported(reason) => write!(f, "unsupported host operation: {reason}"),
+            Self::Observability(reason) => write!(f, "observability error: {reason}"),
         }
     }
 }
@@ -228,5 +231,11 @@ impl From<net_plugins::PluginError> for DaemonError {
 impl From<net_update::UpdateError> for DaemonError {
     fn from(error: net_update::UpdateError) -> Self {
         Self::Update(error.to_string())
+    }
+}
+
+impl From<net_obs::ObsError> for DaemonError {
+    fn from(error: net_obs::ObsError) -> Self {
+        Self::Observability(error.to_string())
     }
 }

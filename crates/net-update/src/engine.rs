@@ -129,6 +129,21 @@ impl UpdateEngine {
         }
     }
 
+    /// Returns the policy-allowed channel.
+    #[must_use]
+    pub const fn allowed_channel(&self) -> UpdateChannel {
+        self.allowed_channel
+    }
+
+    /// Returns the active release metadata without modifying slots.
+    ///
+    /// # Errors
+    ///
+    /// Returns slot-state errors.
+    pub fn active_release(&self) -> Result<Option<InstalledRelease>, UpdateError> {
+        self.slots.active_release()
+    }
+
     /// Loads and verifies the persisted monotonic counter (0 when absent).
     ///
     /// # Errors

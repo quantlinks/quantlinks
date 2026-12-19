@@ -3,6 +3,8 @@ import type {
   ApplyUpdateResponse,
   ConfigPlanResponse,
   DelegationRecord,
+  DiagnosticProbe,
+  DiagnosticsSnapshot,
   DoctorResponse,
   ExplainConfigResponse,
   ListWorkloadsResponse,
@@ -10,8 +12,11 @@ import type {
   NetApiClient,
   NodeStatus,
   OperationHandle,
+  ShellDiagnostics,
+  SupportBundlePreviewResponse,
   UpdatePlanResponse,
   WorkloadStatus,
+  WriteSupportBundleResponse,
 } from "./api";
 
 export interface DelegationRequest {
@@ -38,11 +43,19 @@ export interface AppState {
   workloads: WorkloadStatus[];
   events: ApiEvent[];
   doctor: DoctorResponse | null;
+  diagnostics: DiagnosticsSnapshot | null;
+  diagnosticProbes: DiagnosticProbe[];
+  shellDiagnostics: ShellDiagnostics | null;
   updateManifest: string;
+  updateManifestUrl: string;
   updateArtifactPath: string;
+  updateArtifactUrl: string;
   updatePlannedManifest: string;
   updatePlan: UpdatePlanResponse | null;
   updateResult: ApplyUpdateResponse | null;
+  supportPreview: SupportBundlePreviewResponse | null;
+  supportWrite: WriteSupportBundleResponse | null;
+  supportReviewer: string;
   logs: LogLine[];
   plan: ConfigPlanResponse | null;
   lastOperation: OperationHandle | null;
@@ -85,11 +98,19 @@ export function createState(): AppState {
     workloads: [],
     events: [],
     doctor: null,
+    diagnostics: null,
+    diagnosticProbes: [],
+    shellDiagnostics: null,
     updateManifest: "",
+    updateManifestUrl: "",
     updateArtifactPath: "",
+    updateArtifactUrl: "",
     updatePlannedManifest: "",
     updatePlan: null,
     updateResult: null,
+    supportPreview: null,
+    supportWrite: null,
+    supportReviewer: "",
     logs: [],
     plan: null,
     lastOperation: null,
@@ -116,8 +137,11 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     client.subscribe(0),
     client.logTail(50),
     client.listDelegations(),
+    client.diagnostics(),
+    client.diagnosticProbes(),
+    client.shellDiagnostics(),
   ]);
-  const [status, explain, workloads, events, logs, delegations] = results;
+  const [status, explain, workloads, events, logs, delegations, diagnostics, probes, shell] = results;
   if (status.status === "fulfilled") {
     state.status = status.value;
     if (!state.selectedPreset || state.selectedPreset === "fast-transfer") {
@@ -132,6 +156,9 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (delegations.status === "fulfilled") {
     state.delegations = delegations.value.delegations.map(delegationFromApi);
   }
+  if (diagnostics.status === "fulfilled") state.diagnostics = diagnostics.value;
+  if (probes.status === "fulfilled") state.diagnosticProbes = probes.value;
+  if (shell.status === "fulfilled") state.shellDiagnostics = shell.value;
   const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (failures.length > 0) {
     state.error = failures.map((failure) => String(failure.reason)).join("; ");

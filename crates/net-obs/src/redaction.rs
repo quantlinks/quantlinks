@@ -23,6 +23,17 @@ pub enum RedactionClass {
 }
 
 impl RedactionClass {
+    /// Returns the stable lowercase class name.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::KeyMaterial => "key_material",
+            Self::SessionToken => "session_token",
+            Self::PlaintextPayload => "plaintext_payload",
+            Self::PeerAddress => "peer_address",
+        }
+    }
+
     /// Returns the redaction marker that replaces this class.
     #[must_use]
     pub const fn marker(self) -> &'static str {

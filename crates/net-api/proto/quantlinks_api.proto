@@ -18,10 +18,12 @@ service NodeApi {
   rpc Doctor(DoctorRequest) returns (DoctorResponse);
   rpc PlanUpdate(PlanUpdateRequest) returns (UpdatePlanResponse);
   rpc ApplyUpdate(ApplyUpdateRequest) returns (ApplyUpdateResponse);
+  rpc GetDiagnostics(GetDiagnosticsRequest) returns (DiagnosticsSnapshot);
+  rpc PrepareSupportBundle(PrepareSupportBundleRequest) returns (SupportBundlePreviewResponse);
+  rpc WriteSupportBundle(WriteSupportBundleRequest) returns (WriteSupportBundleResponse);
   rpc ListDelegations(ListDelegationsRequest) returns (ListDelegationsResponse);
   rpc RevokeDelegation(RevokeDelegationRequest) returns (RevokeDelegationResponse);
   rpc LeakTest(LeakTestRequest) returns (LeakTestResponse);
-  rpc ExportSupportBundle(ExportSupportBundleRequest) returns (ExportSupportBundleResponse);
 }
 
 enum EventClass {
@@ -331,6 +333,7 @@ message DoctorResponse {
 message PlanUpdateRequest {
   bytes session_chain = 1;
   string signed_manifest_json = 2;
+  string manifest_url = 3;
 }
 
 message UpdateInstalledRelease {
@@ -364,6 +367,8 @@ message ApplyUpdateRequest {
   bytes artifact = 3;
   string artifact_path = 4;
   string idempotency_key = 5;
+  string manifest_url = 6;
+  string artifact_url = 7;
 }
 
 message ApplyUpdateResponse {
@@ -373,6 +378,103 @@ message ApplyUpdateResponse {
   UpdateInstalledRelease previous = 4;
   string cause = 5;
   uint64 stored_counter = 6;
+}
+
+message GetDiagnosticsRequest {
+  bytes session_chain = 1;
+}
+
+message DiagnosticsMetricLabel {
+  string key = 1;
+  string value = 2;
+}
+
+message DiagnosticsMetric {
+  string name = 1;
+  repeated DiagnosticsMetricLabel labels = 2;
+  string kind = 3;
+  string value = 4;
+}
+
+message DiagnosticsSubsystem {
+  string name = 1;
+  string status = 2;
+  string detail = 3;
+}
+
+message DiagnosticsService {
+  string name = 1;
+  string version = 2;
+  string role = 3;
+  uint32 pid = 4;
+  string target = 5;
+  string state_dir = 6;
+  bool telemetry_enabled = 7;
+  string telemetry_mode = 8;
+  bool update_configured = 9;
+}
+
+message DiagnosticsUpdateSummary {
+  bool configured = 1;
+  bool source_configured = 2;
+  string allowed_channel = 3;
+  string active_slot = 4;
+  string active_release_id = 5;
+  uint64 stored_counter = 6;
+}
+
+message DiagnosticsSnapshot {
+  DiagnosticsService service = 1;
+  uint64 config_generation = 2;
+  uint64 virtual_time_ms = 3;
+  repeated DiagnosticsSubsystem subsystems = 4;
+  repeated DiagnosticsMetric metrics = 5;
+  repeated LogLine logs = 6;
+  uint64 qlog_retained_records = 7;
+  uint64 qlog_retained_bytes = 8;
+  uint64 qlog_anomaly_records = 9;
+  uint64 qlog_dropped = 10;
+  DiagnosticsUpdateSummary update = 11;
+  uint64 workload_count = 12;
+  uint64 subscriber_count = 13;
+}
+
+message PrepareSupportBundleRequest {
+  bytes session_chain = 1;
+}
+
+message SupportRedactionCount {
+  string class = 1;
+  uint64 count = 2;
+}
+
+message SupportRedactionSummary {
+  uint64 fields_redacted = 1;
+  uint64 total_occurrences = 2;
+  repeated SupportRedactionCount by_class = 3;
+}
+
+message SupportBundlePreviewResponse {
+  repeated string artifact_names = 1;
+  string digest_hex = 2;
+  bool ready_for_approval = 3;
+  SupportRedactionSummary redactions = 4;
+}
+
+message WriteSupportBundleRequest {
+  bytes session_chain = 1;
+  string reviewer = 2;
+  string expected_digest_hex = 3;
+  string idempotency_key = 4;
+}
+
+message WriteSupportBundleResponse {
+  string output_dir = 1;
+  string manifest_path = 2;
+  repeated string artifact_names = 3;
+  string digest_hex = 4;
+  string reviewer = 5;
+  SupportRedactionSummary redactions = 6;
 }
 
 message ListDelegationsRequest {
@@ -434,16 +536,4 @@ message LeakCheckResult {
 message LeakTestResponse {
   bool passed = 1;
   repeated LeakCheckResult checks = 2;
-}
-
-message ExportSupportBundleRequest {
-  bytes session_chain = 1;
-  bool reviewed = 2;
-}
-
-message ExportSupportBundleResponse {
-  bool exported = 1;
-  string path = 2;
-  string digest_hex = 3;
-  repeated string artifact_names = 4;
 }

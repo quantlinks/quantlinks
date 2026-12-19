@@ -35,10 +35,12 @@ use std::thread::JoinHandle;
 
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigChange, ConfigExplainEntry,
-    ConfigPlanResponse, ContactWindowEvent, DoctorResponse, EmergencyStopResponse, EventClass,
-    ExplainConfigResponse, ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus,
-    OperationHandle, PolicyProvenanceEvent, REQUIRED_RPCS, UpdateDiffEntry, UpdateInstalledRelease,
-    UpdatePlanResponse, WorkloadStatus, check_proto_schema, proto_text,
+    ConfigPlanResponse, ContactWindowEvent, DiagnosticsMetric, DiagnosticsService,
+    DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, EventClass, ExplainConfigResponse,
+    ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus, OperationHandle,
+    PolicyProvenanceEvent, REQUIRED_RPCS, SupportBundlePreviewResponse, SupportRedactionSummary,
+    UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse, WorkloadStatus,
+    WriteSupportBundleResponse, check_proto_schema, proto_text,
 };
 use netctl::{
     COMMAND_SPECS, CliError, CliErrorKind, Command, DaemonClient, GlobalOptions, LocalApiClient,
@@ -138,6 +140,16 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 ]);
             }
         }
+        "support-bundle write" => {
+            parts.extend([
+                String::from("--reviewer"),
+                String::from("reviewer"),
+                String::from("--expected-digest"),
+                String::from("abcd1234"),
+                String::from("--idempotency-key"),
+                String::from("bundle-1"),
+            ]);
+        }
         "workload-action" => {
             parts.extend([
                 String::from("worker-1"),
@@ -224,6 +236,11 @@ fn cli_covers_every_api_rpc_and_command_schema_parses() {
     let update_apply = parse_args(update_apply_args).unwrap();
     assert!(update_apply.globals.confirm);
     assert!(update_apply.command.requires_confirmation());
+    let mut bundle_write_args = command_args_for_spec("support-bundle write");
+    bundle_write_args.insert(0, String::from("--confirm"));
+    let bundle_write = parse_args(bundle_write_args).unwrap();
+    assert!(bundle_write.globals.confirm);
+    assert!(bundle_write.command.requires_confirmation());
     for shell in ["bash", "zsh", "fish", "powershell"] {
         let script = netctl::completion::generate(Shell::parse(shell).unwrap());
         for spec in COMMAND_SPECS {
@@ -357,7 +374,11 @@ impl DaemonClient for MockClient {
         Ok(response)
     }
 
-    fn plan_update(&self, _signed_manifest_json: &str) -> Result<UpdatePlanResponse, CliError> {
+    fn plan_update(
+        &self,
+        _signed_manifest_json: &str,
+        _manifest_url: &str,
+    ) -> Result<UpdatePlanResponse, CliError> {
         self.record("PlanUpdate");
         Ok(sample_update_plan())
     }
@@ -365,13 +386,61 @@ impl DaemonClient for MockClient {
     fn apply_update(
         &self,
         _signed_manifest_json: &str,
-        artifact_path: &str,
+        _manifest_url: &str,
+        artifact_path: Option<&str>,
+        artifact_url: &str,
         _idempotency_key: &str,
     ) -> Result<ApplyUpdateResponse, CliError> {
         self.record("ApplyUpdate");
         let mut response = sample_update_apply();
-        response.cause = format!("artifact={artifact_path}");
+        response.cause = format!(
+            "artifact={} url={}",
+            artifact_path.unwrap_or(""),
+            artifact_url
+        );
         Ok(response)
+    }
+
+    fn diagnostics(&self) -> Result<DiagnosticsSnapshot, CliError> {
+        self.record("GetDiagnostics");
+        Ok(sample_diagnostics())
+    }
+
+    fn prepare_support_bundle(&self) -> Result<SupportBundlePreviewResponse, CliError> {
+        self.record("PrepareSupportBundle");
+        Ok(SupportBundlePreviewResponse {
+            artifact_names: vec![String::from("service.json")],
+            digest_hex: String::from("abcd1234"),
+            ready_for_approval: true,
+            redactions: Some(SupportRedactionSummary {
+                fields_redacted: 1,
+                total_occurrences: 2,
+                by_class: vec![],
+            }),
+        })
+    }
+
+    fn write_support_bundle(
+        &self,
+        reviewer: &str,
+        expected_digest_hex: &str,
+        _idempotency_key: &str,
+    ) -> Result<WriteSupportBundleResponse, CliError> {
+        self.record("WriteSupportBundle");
+        Ok(WriteSupportBundleResponse {
+            output_dir: String::from("/tmp/state/support-bundles/bundle-abcd1234"),
+            manifest_path: String::from(
+                "/tmp/state/support-bundles/bundle-abcd1234/bundle-manifest.json",
+            ),
+            artifact_names: vec![String::from("service.json")],
+            digest_hex: String::from(expected_digest_hex),
+            reviewer: String::from(reviewer),
+            redactions: Some(SupportRedactionSummary {
+                fields_redacted: 1,
+                total_occurrences: 2,
+                by_class: vec![],
+            }),
+        })
     }
 
     fn list_workloads(&self) -> Result<ListWorkloadsResponse, CliError> {
@@ -479,19 +548,6 @@ impl DaemonClient for MockClient {
             checks: Vec::new(),
         })
     }
-
-    fn export_support_bundle(
-        &self,
-        _reviewed: bool,
-    ) -> Result<net_api::ExportSupportBundleResponse, CliError> {
-        self.record("ExportSupportBundle");
-        Ok(net_api::ExportSupportBundleResponse {
-            exported: true,
-            path: String::from("support-bundle"),
-            digest_hex: String::from("00"),
-            artifact_names: Vec::new(),
-        })
-    }
 }
 
 #[test]
@@ -545,13 +601,16 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
     assert_eq!(repaired.payload["orphan_routes_removed"][0], "192.0.2.0/24");
     let update_plan = Command::UpdatePlan {
         signed_manifest_json: String::from("{}"),
+        manifest_url: String::new(),
     };
     let planned = execute(&update_plan, &client, &globals).unwrap();
     assert_eq!(planned.payload["release_id"], "v1.2.3");
     assert!(planned.human.contains("update plan: release_id=v1.2.3"));
     let update_apply = Command::UpdateApply {
         signed_manifest_json: String::from("{}"),
-        artifact_path: PathBuf::from("artifact.bin"),
+        artifact_path: Some(PathBuf::from("artifact.bin")),
+        artifact_url: String::new(),
+        manifest_url: String::new(),
         idempotency_key: String::from("update-1"),
     };
     let applied_update = execute(&update_apply, &client, &globals).unwrap();
@@ -561,6 +620,20 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
             .human
             .contains("update applied: activated=true slot=b")
     );
+    let diagnostics = execute(&Command::Diagnostics, &client, &globals).unwrap();
+    assert_eq!(diagnostics.payload["service"]["role"], "headless-relay");
+    assert!(diagnostics.human.contains("diagnostics:"));
+    let preview = execute(&Command::SupportBundlePrepare, &client, &globals).unwrap();
+    assert_eq!(preview.payload["digest_hex"], "abcd1234");
+    assert!(preview.human.contains("support bundle preview"));
+    let bundle_write = Command::SupportBundleWrite {
+        reviewer: String::from("reviewer"),
+        expected_digest_hex: String::from("abcd1234"),
+        idempotency_key: String::from("bundle-1"),
+    };
+    let written = execute(&bundle_write, &client, &globals).unwrap();
+    assert_eq!(written.payload["reviewer"], "reviewer");
+    assert!(written.human.contains("support bundle written"));
     assert_eq!(
         client.calls(),
         vec![
@@ -570,7 +643,10 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
             "DoctorInspect",
             "DoctorRepair",
             "PlanUpdate",
-            "ApplyUpdate"
+            "ApplyUpdate",
+            "GetDiagnostics",
+            "PrepareSupportBundle",
+            "WriteSupportBundle"
         ]
     );
 
@@ -853,6 +929,39 @@ fn sample_update_apply() -> ApplyUpdateResponse {
         previous: Some(sample_installed_release()),
         cause: String::new(),
         stored_counter: 5,
+    }
+}
+
+fn sample_diagnostics() -> DiagnosticsSnapshot {
+    DiagnosticsSnapshot {
+        service: Some(DiagnosticsService {
+            name: String::from("netd"),
+            version: String::from("0.1.0"),
+            role: String::from("headless-relay"),
+            pid: 7,
+            target: String::from("linux-x86_64"),
+            state_dir: String::from("/tmp/state"),
+            telemetry_enabled: false,
+            telemetry_mode: String::from("disabled"),
+            update_configured: true,
+        }),
+        config_generation: 1,
+        virtual_time_ms: 2,
+        subsystems: vec![],
+        metrics: vec![DiagnosticsMetric {
+            name: String::from("host_cpu_count"),
+            labels: vec![],
+            kind: String::from("gauge"),
+            value: String::from("4"),
+        }],
+        logs: vec![],
+        qlog_retained_records: 0,
+        qlog_retained_bytes: 0,
+        qlog_anomaly_records: 0,
+        qlog_dropped: 0,
+        update: None,
+        workload_count: 1,
+        subscriber_count: 0,
     }
 }
 

@@ -19,10 +19,12 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 | `Doctor` | `DoctorRequest` | `DoctorResponse` |
 | `PlanUpdate` | `PlanUpdateRequest` | `UpdatePlanResponse` |
 | `ApplyUpdate` | `ApplyUpdateRequest` | `ApplyUpdateResponse` |
+| `GetDiagnostics` | `GetDiagnosticsRequest` | `DiagnosticsSnapshot` |
+| `PrepareSupportBundle` | `PrepareSupportBundleRequest` | `SupportBundlePreviewResponse` |
+| `WriteSupportBundle` | `WriteSupportBundleRequest` | `WriteSupportBundleResponse` |
 | `ListDelegations` | `ListDelegationsRequest` | `ListDelegationsResponse` |
 | `RevokeDelegation` | `RevokeDelegationRequest` | `RevokeDelegationResponse` |
 | `LeakTest` | `LeakTestRequest` | `LeakTestResponse` |
-| `ExportSupportBundle` | `ExportSupportBundleRequest` | `ExportSupportBundleResponse` |
 
 ## Subscribe event classes
 
@@ -59,12 +61,17 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `DelegationEffect`
 - `DelegationProvenance`
 - `DelegationRecord`
+- `DiagnosticsMetric`
+- `DiagnosticsMetricLabel`
+- `DiagnosticsService`
+- `DiagnosticsSnapshot`
+- `DiagnosticsSubsystem`
+- `DiagnosticsUpdateSummary`
 - `DoctorResponse`
 - `DutyCycleEvent`
 - `EmergencyStopEvent`
 - `EmergencyStopResponse`
-- `ExportSupportBundleRequest`
-- `ExportSupportBundleResponse`
+- `GetDiagnosticsRequest`
 - `GetNodeStatusRequest`
 - `LeakCheckResult`
 - `LeakTestRequest`
@@ -81,11 +88,15 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `PlanUpdateRequest`
 - `PluginLifecycleEvent`
 - `PolicyProvenanceEvent`
+- `PrepareSupportBundleRequest`
 - `QueueDepthEvent`
 - `RevokeDelegationRequest`
 - `RevokeDelegationResponse`
 - `SubscribeRequest`
 - `SuiteStatusEvent`
+- `SupportBundlePreviewResponse`
+- `SupportRedactionCount`
+- `SupportRedactionSummary`
 - `TimeToCompleteEvent`
 - `TransferProgressEvent`
 - `UpdateDiffEntry`
@@ -93,6 +104,8 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `UpdatePlanResponse`
 - `WorkloadStatus`
 - `WorkloadTransitionEvent`
+- `WriteSupportBundleRequest`
+- `WriteSupportBundleResponse`
 
 ## JSON transcoding
 

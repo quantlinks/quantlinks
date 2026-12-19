@@ -6,7 +6,33 @@ use alloc::sync::Arc;
 use core::fmt;
 use std::sync::Mutex;
 
-use net_obs::{LogLevel, ObservabilityPipeline, OtlpTransport, QlogRecord, QlogStore};
+use net_obs::{
+    LogLevel, MetricSample, ObservabilityPipeline, OtlpTransport, QlogRecord, QlogStore,
+};
+
+/// Diagnostics summary extracted from an observability sink.
+#[non_exhaustive]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ObservabilityDiagnostics {
+    /// Metric samples from the registry.
+    pub metrics: Vec<MetricSample>,
+    /// Number of redacted structured log records retained.
+    pub log_count: usize,
+    /// qlog retained record count.
+    pub qlog_retained_records: u64,
+    /// qlog retained bytes.
+    pub qlog_retained_bytes: u64,
+    /// qlog anomaly records observed.
+    pub qlog_anomaly_records: u64,
+    /// qlog sampled-out/dropped records.
+    pub qlog_dropped: u64,
+    /// Whether OTLP telemetry is enabled.
+    pub telemetry_enabled: bool,
+    /// Telemetry mode string (`disabled` or `otlp`).
+    pub telemetry_mode: String,
+    /// Configured OTLP endpoint when enabled.
+    pub otlp_endpoint: Option<String>,
+}
 
 /// Structured daemon observability event.
 #[non_exhaustive]
@@ -58,6 +84,11 @@ pub trait ObservabilityHook: Send {
 
     /// Updates the injected daemon clock used by timestamped sinks.
     fn set_clock_ms(&mut self, _clock_ms: u64) {}
+
+    /// Returns a diagnostics summary when supported by this sink.
+    fn diagnostics(&self) -> ObservabilityDiagnostics {
+        ObservabilityDiagnostics::default()
+    }
 }
 
 /// No-op observability sink.
@@ -249,6 +280,28 @@ impl ObservabilityHook for ObservabilityBridge {
 
     fn set_clock_ms(&mut self, clock_ms: u64) {
         self.clock_ms = clock_ms;
+    }
+
+    fn diagnostics(&self) -> ObservabilityDiagnostics {
+        let Ok(pipeline) = self.pipeline.lock() else {
+            return ObservabilityDiagnostics::default();
+        };
+        let retention = pipeline.qlog().retention();
+        ObservabilityDiagnostics {
+            metrics: pipeline.metrics(),
+            log_count: pipeline.logs().len(),
+            qlog_retained_records: u64::try_from(retention.retained_records).unwrap_or(u64::MAX),
+            qlog_retained_bytes: u64::try_from(retention.retained_bytes).unwrap_or(u64::MAX),
+            qlog_anomaly_records: retention.anomaly_records,
+            qlog_dropped: retention.dropped.saturating_add(retention.sampled_out),
+            telemetry_enabled: pipeline.telemetry_enabled(),
+            telemetry_mode: if pipeline.telemetry_enabled() {
+                String::from("otlp")
+            } else {
+                String::from("disabled")
+            },
+            otlp_endpoint: pipeline.otlp_endpoint().map(String::from),
+        }
     }
 }
 

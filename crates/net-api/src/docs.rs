@@ -39,6 +39,21 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
     ("PlanUpdate", "PlanUpdateRequest", "UpdatePlanResponse"),
     ("ApplyUpdate", "ApplyUpdateRequest", "ApplyUpdateResponse"),
     (
+        "GetDiagnostics",
+        "GetDiagnosticsRequest",
+        "DiagnosticsSnapshot",
+    ),
+    (
+        "PrepareSupportBundle",
+        "PrepareSupportBundleRequest",
+        "SupportBundlePreviewResponse",
+    ),
+    (
+        "WriteSupportBundle",
+        "WriteSupportBundleRequest",
+        "WriteSupportBundleResponse",
+    ),
+    (
         "ListDelegations",
         "ListDelegationsRequest",
         "ListDelegationsResponse",
@@ -49,11 +64,6 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "RevokeDelegationResponse",
     ),
     ("LeakTest", "LeakTestRequest", "LeakTestResponse"),
-    (
-        "ExportSupportBundle",
-        "ExportSupportBundleRequest",
-        "ExportSupportBundleResponse",
-    ),
 ];
 
 /// Required message names in the proto schema.
@@ -92,6 +102,19 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "UpdatePlanResponse",
     "ApplyUpdateRequest",
     "ApplyUpdateResponse",
+    "GetDiagnosticsRequest",
+    "DiagnosticsMetricLabel",
+    "DiagnosticsMetric",
+    "DiagnosticsSubsystem",
+    "DiagnosticsService",
+    "DiagnosticsUpdateSummary",
+    "DiagnosticsSnapshot",
+    "PrepareSupportBundleRequest",
+    "SupportRedactionCount",
+    "SupportRedactionSummary",
+    "SupportBundlePreviewResponse",
+    "WriteSupportBundleRequest",
+    "WriteSupportBundleResponse",
     "ListDelegationsRequest",
     "DelegationProvenance",
     "DelegationEffect",
@@ -103,8 +126,6 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "LeakTestRequest",
     "LeakCheckResult",
     "LeakTestResponse",
-    "ExportSupportBundleRequest",
-    "ExportSupportBundleResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.

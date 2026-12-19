@@ -91,6 +91,21 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Apply a signed release update (requires --confirm)",
     },
     CommandSpec {
+        command: "diagnostics",
+        api_methods: &["GetDiagnostics"],
+        summary: "Show comprehensive service metrics and diagnostics snapshot",
+    },
+    CommandSpec {
+        command: "support-bundle prepare",
+        api_methods: &["PrepareSupportBundle"],
+        summary: "Prepare a redacted support-bundle preview for review",
+    },
+    CommandSpec {
+        command: "support-bundle write",
+        api_methods: &["WriteSupportBundle"],
+        summary: "Write a reviewed support bundle (requires --confirm)",
+    },
+    CommandSpec {
         command: "policy explain",
         api_methods: &["GetNodeStatus"],
         summary: "Show policy provenance chain",
@@ -129,11 +144,6 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         command: "leak-test",
         api_methods: &["LeakTest"],
         summary: "Run the resolver/route leak test",
-    },
-    CommandSpec {
-        command: "support-bundle",
-        api_methods: &["ExportSupportBundle"],
-        summary: "Export a reviewed support bundle (requires --confirm)",
     },
     CommandSpec {
         command: "transfers",
@@ -292,13 +302,32 @@ pub enum Command {
     UpdatePlan {
         /// Signed release manifest JSON.
         signed_manifest_json: String,
+        /// Allowlisted manifest URL.
+        manifest_url: String,
     },
     /// Apply a signed release update.
     UpdateApply {
         /// Signed release manifest JSON.
         signed_manifest_json: String,
-        /// Local daemon-side artifact path.
-        artifact_path: PathBuf,
+        /// Allowlisted manifest URL.
+        manifest_url: String,
+        /// Local daemon-side artifact path, when not using a URL.
+        artifact_path: Option<PathBuf>,
+        /// Allowlisted artifact URL, when not using a local path.
+        artifact_url: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Fetch comprehensive diagnostics/metrics.
+    Diagnostics,
+    /// Prepare a redacted support-bundle preview.
+    SupportBundlePrepare,
+    /// Write an approved support bundle.
+    SupportBundleWrite {
+        /// Reviewer identifier.
+        reviewer: String,
+        /// Digest expected from prepare review.
+        expected_digest_hex: String,
         /// Idempotency key.
         idempotency_key: String,
     },
@@ -380,8 +409,6 @@ pub enum Command {
     },
     /// Run the leak test.
     LeakTest,
-    /// Export a reviewed support bundle.
-    SupportBundle,
 }
 
 impl Command {
@@ -395,6 +422,9 @@ impl Command {
             Self::ConfigApply { .. } => "config apply",
             Self::UpdatePlan { .. } => "update plan",
             Self::UpdateApply { .. } => "update apply",
+            Self::Diagnostics => "diagnostics",
+            Self::SupportBundlePrepare => "support-bundle prepare",
+            Self::SupportBundleWrite { .. } => "support-bundle write",
             Self::PolicyExplain => "policy explain",
             Self::CryptoStatus => "crypto status",
             Self::ResilienceExplain => "resilience explain",
@@ -416,7 +446,6 @@ impl Command {
             Self::Help => "help",
             Self::RevokeDelegation { .. } => "revoke-delegation",
             Self::LeakTest => "leak-test",
-            Self::SupportBundle => "support-bundle",
         }
     }
 
@@ -427,11 +456,11 @@ impl Command {
             self,
             Self::ConfigApply { .. }
                 | Self::UpdateApply { .. }
+                | Self::SupportBundleWrite { .. }
                 | Self::WorkloadAction { .. }
                 | Self::EmergencyStop { .. }
                 | Self::Doctor { repair: true }
                 | Self::RevokeDelegation { .. }
-                | Self::SupportBundle
         )
     }
 }
@@ -550,6 +579,11 @@ fn parse_command(
         }
         "config" => parse_config(cursor, globals),
         "update" => parse_update(cursor, globals),
+        "diagnostics" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::Diagnostics)
+        }
+        "support-bundle" => parse_support_bundle(cursor, globals),
         "policy" => {
             expect_subcommand(cursor, globals, "explain", "policy")?;
             Ok(Command::PolicyExplain)
@@ -614,10 +648,6 @@ fn parse_command(
         "leak-test" => {
             drain_only_globals(cursor, globals)?;
             Ok(Command::LeakTest)
-        }
-        "support-bundle" => {
-            drain_only_globals(cursor, globals)?;
-            Ok(Command::SupportBundle)
         }
         other => Err(CliError::usage(format!("unknown command {other}"))),
     }
@@ -776,7 +806,9 @@ fn parse_update(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<C
         return Err(CliError::usage("update requires plan or apply"));
     };
     let mut manifest: Option<PathBuf> = None;
+    let mut manifest_url: Option<String> = None;
     let mut artifact: Option<PathBuf> = None;
+    let mut artifact_url: Option<String> = None;
     let mut idempotency_key: Option<String> = None;
     while let Some(token) = cursor.peek().map(String::from) {
         if cursor.try_global(globals)? {
@@ -787,9 +819,17 @@ fn parse_update(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<C
                 let _consumed = cursor.take();
                 manifest = Some(PathBuf::from(cursor.value("--manifest")?));
             }
+            "--manifest-url" => {
+                let _consumed = cursor.take();
+                manifest_url = Some(cursor.value("--manifest-url")?);
+            }
             "--artifact" => {
                 let _consumed = cursor.take();
                 artifact = Some(PathBuf::from(cursor.value("--artifact")?));
+            }
+            "--artifact-url" => {
+                let _consumed = cursor.take();
+                artifact_url = Some(cursor.value("--artifact-url")?);
             }
             "--idempotency-key" => {
                 let _consumed = cursor.take();
@@ -804,20 +844,38 @@ fn parse_update(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<C
             }
         }
     }
-    let manifest_path =
-        manifest.ok_or_else(|| CliError::usage("update plan/apply requires --manifest PATH"))?;
-    let signed_manifest_json = read_bounded_text(
-        &manifest_path,
-        net_api::MAX_UPDATE_MANIFEST_BYTES,
-        "signed manifest",
-    )?;
-    if signed_manifest_json.trim().is_empty() {
+    let (signed_manifest_json, manifest_url) = match (manifest, manifest_url) {
+        (Some(path), None) => (
+            read_bounded_text(&path, net_api::MAX_UPDATE_MANIFEST_BYTES, "signed manifest")?,
+            String::new(),
+        ),
+        (None, Some(url)) => {
+            validate_update_url(&url, "--manifest-url")?;
+            (String::new(), url)
+        }
+        (None, None) => {
+            return Err(CliError::usage(
+                "update plan/apply requires --manifest PATH or --manifest-url URL",
+            ));
+        }
+        (Some(_), Some(_)) => {
+            return Err(CliError::usage(
+                "use either --manifest or --manifest-url, not both",
+            ));
+        }
+    };
+    if !manifest_url.is_empty() && manifest_url.trim().is_empty() {
+        return Err(CliError::usage("--manifest-url must be non-empty"));
+    }
+    if signed_manifest_json.trim().is_empty() && manifest_url.is_empty() {
         return Err(CliError::usage("signed manifest must be non-empty"));
     }
     match sub.as_str() {
         "plan" => {
-            if artifact.is_some() {
-                return Err(CliError::usage("--artifact is only valid for update apply"));
+            if artifact.is_some() || artifact_url.is_some() {
+                return Err(CliError::usage(
+                    "--artifact/--artifact-url are only valid for update apply",
+                ));
             }
             if idempotency_key.is_some() {
                 return Err(CliError::usage(
@@ -826,26 +884,48 @@ fn parse_update(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<C
             }
             Ok(Command::UpdatePlan {
                 signed_manifest_json,
+                manifest_url,
             })
         }
         "apply" => {
-            let artifact =
-                artifact.ok_or_else(|| CliError::usage("update apply requires --artifact PATH"))?;
-            let artifact_path = std::path::absolute(&artifact).map_err(|error| {
-                CliError::usage(format!(
-                    "cannot resolve artifact path {}: {error}",
-                    artifact.display()
-                ))
-            })?;
+            let (artifact_path, artifact_url) = match (artifact, artifact_url) {
+                (Some(path), None) => {
+                    let resolved = std::path::absolute(&path).map_err(|error| {
+                        CliError::usage(format!(
+                            "cannot resolve artifact path {}: {error}",
+                            path.display()
+                        ))
+                    })?;
+                    (Some(resolved), String::new())
+                }
+                (None, Some(url)) => {
+                    validate_update_url(&url, "--artifact-url")?;
+                    (None, url)
+                }
+                (None, None) => {
+                    return Err(CliError::usage(
+                        "update apply requires --artifact PATH or --artifact-url URL",
+                    ));
+                }
+                (Some(_), Some(_)) => {
+                    return Err(CliError::usage(
+                        "use either --artifact or --artifact-url, not both",
+                    ));
+                }
+            };
+            let source_for_hash = if manifest_url.is_empty() {
+                signed_manifest_json.as_bytes()
+            } else {
+                manifest_url.as_bytes()
+            };
             let idempotency_key = idempotency_key.unwrap_or_else(|| {
-                format!(
-                    "netctl-update-apply-{:016x}",
-                    fnv1a64(signed_manifest_json.as_bytes())
-                )
+                format!("netctl-update-apply-{:016x}", fnv1a64(source_for_hash))
             });
             Ok(Command::UpdateApply {
                 signed_manifest_json,
+                manifest_url,
                 artifact_path,
+                artifact_url,
                 idempotency_key,
             })
         }
@@ -853,6 +933,96 @@ fn parse_update(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<C
             "unknown update subcommand {other}; expected plan|apply"
         ))),
     }
+}
+
+fn parse_support_bundle(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    while cursor.try_global(globals)? {
+        if globals.help {
+            return Ok(Command::Help);
+        }
+    }
+    let Some(sub) = cursor.take() else {
+        return Err(CliError::usage("support-bundle requires prepare or write"));
+    };
+    match sub.as_str() {
+        "prepare" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::SupportBundlePrepare)
+        }
+        "write" => {
+            let mut reviewer: Option<String> = None;
+            let mut expected_digest_hex: Option<String> = None;
+            let mut idempotency_key: Option<String> = None;
+            while let Some(token) = cursor.peek().map(String::from) {
+                if cursor.try_global(globals)? {
+                    continue;
+                }
+                match token.as_str() {
+                    "--reviewer" => {
+                        let _consumed = cursor.take();
+                        reviewer = Some(cursor.value("--reviewer")?);
+                    }
+                    "--expected-digest" => {
+                        let _consumed = cursor.take();
+                        expected_digest_hex = Some(cursor.value("--expected-digest")?);
+                    }
+                    "--idempotency-key" => {
+                        let _consumed = cursor.take();
+                        let value = cursor.value("--idempotency-key")?;
+                        if value.is_empty() {
+                            return Err(CliError::usage("--idempotency-key must be non-empty"));
+                        }
+                        idempotency_key = Some(value);
+                    }
+                    other => {
+                        return Err(CliError::usage(format!("unexpected argument {other}")));
+                    }
+                }
+            }
+            let reviewer = reviewer
+                .ok_or_else(|| CliError::usage("support-bundle write requires --reviewer NAME"))?;
+            if reviewer.trim().is_empty() {
+                return Err(CliError::usage("--reviewer must be non-empty"));
+            }
+            let expected_digest_hex = expected_digest_hex.ok_or_else(|| {
+                CliError::usage("support-bundle write requires --expected-digest HEX")
+            })?;
+            if expected_digest_hex.trim().is_empty() {
+                return Err(CliError::usage("--expected-digest must be non-empty"));
+            }
+            let idempotency_key = idempotency_key
+                .unwrap_or_else(|| format!("netctl-support-bundle-{}", expected_digest_hex.trim()));
+            Ok(Command::SupportBundleWrite {
+                reviewer,
+                expected_digest_hex,
+                idempotency_key,
+            })
+        }
+        other => Err(CliError::usage(format!(
+            "unknown support-bundle subcommand {other}; expected prepare|write"
+        ))),
+    }
+}
+
+fn validate_update_url(url: &str, flag: &str) -> Result<(), CliError> {
+    if url.is_empty() {
+        return Err(CliError::usage(format!("{flag} must be non-empty")));
+    }
+    if url.len() > net_api::MAX_UPDATE_SOURCE_URL_BYTES {
+        return Err(CliError::usage(format!("{flag} exceeds length limit")));
+    }
+    if url.chars().any(|ch| ch.is_control() || ch.is_whitespace()) {
+        return Err(CliError::usage(format!(
+            "{flag} contains invalid characters"
+        )));
+    }
+    if !url.starts_with("http://") {
+        return Err(CliError::usage(format!("{flag} must use http://")));
+    }
+    Ok(())
 }
 
 fn read_bounded_text(path: &PathBuf, max_bytes: usize, label: &str) -> Result<String, CliError> {
@@ -1133,7 +1303,7 @@ pub fn usage_text() -> String {
         out.push_str(&format!("  {:<20} {}\n", spec.command, spec.summary));
     }
     out.push_str(
-        "\nMutation safety: config apply, update apply, workload-action, emergency-stop, and doctor --repair \
+        "\nMutation safety: config apply, update apply, support-bundle write, workload-action, emergency-stop, and doctor --repair \
          require --confirm after review. Use --help anywhere to show usage.\n",
     );
     out
