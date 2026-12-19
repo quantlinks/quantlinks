@@ -33,13 +33,6 @@ require() {
   fi
 }
 
-has_members() {
-  local count
-  count="$(cargo metadata --no-deps --format-version 1 |
-    python3 -c 'import json, sys; print(len(json.load(sys.stdin)["packages"]))')"
-  [[ "$count" -gt 0 ]]
-}
-
 check_test_mutations() {
   python3 - <<'PY'
 import pathlib
@@ -181,10 +174,6 @@ run_rust() {
   require cargo
   require python3
   cargo metadata --no-deps --format-version 1 >/dev/null
-  if ! has_members; then
-    echo "rust: workspace has no member crates yet; manifest validated, skipping build lints"
-    return 0
-  fi
   check_workspace_lints
   check_test_mutations
   check_portable_endpoints
@@ -216,10 +205,6 @@ run_semgrep() {
 
 run_deny() {
   require cargo
-  if ! has_members; then
-    echo "deny: workspace has no member crates yet; skipping dependency checks"
-    return 0
-  fi
   require cargo-deny
   cargo deny check advisories bans licenses sources
   python3 scripts/verify/check-lockfiles.py
@@ -338,7 +323,6 @@ release_assets = [
     "scripts/verify/check-country-branches.py",
     "scripts/verify/cargo-policy.py",
     "scripts/verify/check-kani-compat.py",
-    "scripts/verify/policy-lint.sh",
     "scripts/verify/thread-sanitizer.sh",
     "scripts/verify/linux-integration.sh",
     "scripts/verify/hardware-measurements.sh",

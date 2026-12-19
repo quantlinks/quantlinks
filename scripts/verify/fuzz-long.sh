@@ -4,7 +4,15 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 seconds="${FUZZ_SECONDS:-120}"
-targets="${FUZZ_TARGETS:-mutate_transport mutate_quic_packets mutate_udp_datagrams decode_vpn_packets decode_sync_objects decode_update_objects decode_api_frames decode_air_framing decode_auth_objects decode_web_objects decode_plugin_inputs}"
+if [[ -n "${FUZZ_TARGETS:-}" ]]; then
+  targets="$FUZZ_TARGETS"
+else
+  targets="$(python3 -c '
+import pathlib, tomllib
+bins = tomllib.loads(pathlib.Path("fuzz/Cargo.toml").read_text(encoding="utf-8")).get("bin", [])
+print(" ".join(item["name"] for item in bins))
+')"
+fi
 
 if ! command -v cargo >/dev/null 2>&1; then
   echo "error: cargo is required" >&2

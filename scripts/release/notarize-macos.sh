@@ -50,9 +50,9 @@ case "$target" in
     app="$(find "$work/unpacked" -maxdepth 2 -name '*.app' -type d | head -1)"
     if [[ -n "$app" ]]; then
       xcrun stapler staple "$app"
+      xcrun stapler validate "$app"
       rm -f "$target"
       (cd "$(dirname "$app")" && zip -qry "$target" "$(basename "$app")")
-      xcrun stapler validate "$target" 2>/dev/null || true
     fi
     ;;
   *)

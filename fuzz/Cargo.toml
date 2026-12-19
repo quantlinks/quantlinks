@@ -1,3 +1,6 @@
+[workspace]
+members = ["."]
+
 [package]
 name = "net-crypto-fuzz"
 version = "0.0.0"
@@ -165,8 +168,6 @@ test = false
 doc = false
 bench = false
 
-[workspace]
-members = ["."]
 [[bin]]
 name = "mutate_quic_packets"
 path = "fuzz_targets/mutate_quic_packets.rs"

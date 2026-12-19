@@ -9,7 +9,7 @@
 )]
 
 use bolero::check;
-use net_crypto::{identity_from_seed, verify};
+use net_crypto::identity_from_seed;
 use net_update::{
     DeltaDescriptor, ReleaseManifest, SbomComponent, SbomDocument, SignedCounter, SignedReleaseManifest,
     UpdateChannel, issue_signed_counter, verify_signed_counter,
@@ -108,6 +108,4 @@ fn sbom_digest_roundtrips_through_component_metadata() {
     let encoded = serde_json::to_vec(&sbom).expect("SBOM serializes");
     let decoded: SbomDocument = serde_json::from_slice(&encoded).expect("SBOM parses");
     assert_eq!(decoded, sbom);
-    // Ensure imported verify symbol matches the update signature API contract.
-    let _ = verify;
 }

@@ -21,8 +21,13 @@ fn bundle_id_derivation_is_deterministic_and_domain_separated() {
         let second = BundleId::derive(label, payload).expect("bundle id derives");
         assert_eq!(first, second);
         assert_eq!(first.as_bytes().len(), 16);
-        let changed = BundleId::derive(label, payload).expect("bundle id derives");
-        assert_eq!(changed, first);
+        let other_label = if label == "domain" {
+            "domain-separated"
+        } else {
+            "domain"
+        };
+        let separated = BundleId::derive(other_label, payload).expect("bundle id derives");
+        assert_ne!(separated, first);
     });
     let mut bytes = vec![0_u8; 64];
     let _ = Bundle::decode(&bytes);
