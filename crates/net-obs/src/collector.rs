@@ -128,7 +128,8 @@ impl TelemetryCollector {
     /// Returns accept or connection I/O errors.
     pub fn serve_once(&self) -> Result<(), std::io::Error> {
         let (stream, _remote) = self.listener.accept()?;
-        self.handle_stream(stream)
+        self.handle_stream(stream);
+        Ok(())
     }
 
     /// Serves `count` requests and returns.
@@ -159,7 +160,7 @@ impl TelemetryCollector {
         }
     }
 
-    fn handle_stream(&self, mut stream: TcpStream) -> Result<(), std::io::Error> {
+    fn handle_stream(&self, mut stream: TcpStream) {
         let _timeout_read = stream.set_read_timeout(Some(Duration::from_secs(5)));
         let _timeout_write = stream.set_write_timeout(Some(Duration::from_secs(5)));
         if let Ok(mut count) = self.requests.lock() {
@@ -169,34 +170,34 @@ impl TelemetryCollector {
             Ok(request) => request,
             Err((status, message)) => {
                 let _error_response = write_json_response(&mut stream, status, message.as_bytes());
-                return Ok(());
+                return;
             }
         };
         if request.method == "GET" && request.path == "/healthz" {
             let received = self.received.lock().map_or(0, |items| items.len());
             let body = format!("{{\"status\":\"ok\",\"received\":{received}}}");
-            write_json_response(&mut stream, 200, body.as_bytes())?;
-            return Ok(());
+            let _ignored = write_json_response(&mut stream, 200, body.as_bytes());
+            return;
         }
         if request.method != "POST" {
             let _ignored =
                 write_json_response(&mut stream, 405, b"{\"error\":\"method not allowed\"}");
-            return Ok(());
+            return;
         }
         if !request.path.starts_with("/v1/") {
             let _ignored =
                 write_json_response(&mut stream, 404, b"{\"error\":\"unknown OTLP path\"}");
-            return Ok(());
+            return;
         }
         let Ok(text) = core::str::from_utf8(&request.body) else {
             let _utf8_response =
                 write_json_response(&mut stream, 400, b"{\"error\":\"invalid UTF-8\"}");
-            return Ok(());
+            return;
         };
         if serde_json::from_str::<serde_json::Value>(text).is_err() {
             let _ignored =
                 write_json_response(&mut stream, 400, b"{\"error\":\"invalid OTLP JSON\"}");
-            return Ok(());
+            return;
         }
         let redacted = Redactor::new().redact_text(text);
         if let Ok(mut items) = self.received.lock() {
@@ -205,7 +206,11 @@ impl TelemetryCollector {
                 payload: redacted.into_bytes(),
             });
         }
-        write_json_response(&mut stream, 200, b"{\"partialSuccess\":{}}")
+        // The request is fully handled and recorded before the response is sent.
+        // A client may close early (for example after reading only part of the
+        // response); treat that as a connection-level event rather than letting
+        // one disconnect terminate a serving loop.
+        let _ignored = write_json_response(&mut stream, 200, b"{\"partialSuccess\":{}}");
     }
 }
 

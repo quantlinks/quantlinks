@@ -80,6 +80,17 @@ def main() -> int:
             if artifact not in long_fuzz:
                 errors.append(f"continuous-verification long-fuzz job must retain {artifact}")
 
+    ci = workflow_dir / "ci.yml"
+    if not ci.is_file():
+        errors.append("missing ci.yml")
+    else:
+        ui = job_blocks(ci.read_text(encoding="utf-8")).get("ui", "")
+        if "npm run test:docs" not in ui:
+            errors.append("ci.yml ui job must run the docs-site Playwright smoke (npm run test:docs)")
+        package_json = (root / "crates/net-ui/web/package.json").read_text(encoding="utf-8")
+        if "playwright.docs.config.ts" not in package_json:
+            errors.append("net-ui package.json must expose the docs-site Playwright script")
+
     pages = workflow_dir / "pages.yml"
     if not pages.is_file():
         errors.append("missing GitHub Pages workflow .github/workflows/pages.yml")

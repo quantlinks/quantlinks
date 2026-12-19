@@ -13,6 +13,17 @@
   },
   "cargo_vet_equivalent": "docs/release-engineering.md#supply-chain-review-and-cargo-vet-equivalent",
   "checklist": "docs/release-engineering.md#pinned-upstream-upgrade-checklist",
+  "desktop": {
+    "advisory_floors": {
+      "glib": "0.20.0"
+    },
+    "exact_pins": {
+      "tauri": "2.13.1",
+      "tauri-build": "2.8.1"
+    },
+    "lockfile": "crates/net-ui/src-tauri/Cargo.lock",
+    "manifest": "crates/net-ui/src-tauri/Cargo.toml"
+  },
   "schema": "quantlinks-supply-chain-pins-v1",
   "tools": {
     "kani": "0.68.0",

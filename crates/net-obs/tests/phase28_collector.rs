@@ -79,3 +79,31 @@ fn collector_binary_help_and_smoke() {
     assert!(text.contains("\"role\":\"telemetry-collector\""));
     assert!(text.contains("\"status\":\"ready\""));
 }
+
+#[test]
+fn collector_keeps_serving_after_client_disconnects_before_reading_response() {
+    let collector =
+        TelemetryCollector::bind("127.0.0.1:0".parse().unwrap(), CollectorConfig::default())
+            .unwrap();
+    let addr = collector.local_addr().unwrap();
+    let serving = collector.clone();
+    let thread = thread::spawn(move || serving.serve_n(2).unwrap());
+
+    let payload = "{\"resource\":\"quantlinks.node\",\"logs\":[]}";
+    let req = format!(
+        "POST /v1/otlp HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+        payload.len()
+    );
+    let mut stream = TcpStream::connect(addr).unwrap();
+    stream.write_all(req.as_bytes()).unwrap();
+    let mut partial = [0_u8; 64];
+    let _read = stream.read(&mut partial);
+    drop(stream);
+
+    let ok = request(addr, payload);
+    assert!(ok.starts_with("HTTP/1.1 200"));
+    thread.join().unwrap();
+    let received = collector.received();
+    assert_eq!(received.len(), 2);
+    assert_eq!(received[0].path, "/v1/otlp");
+}

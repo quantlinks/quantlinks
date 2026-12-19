@@ -338,6 +338,13 @@ supply-chain review). Before changing any pinned upstream or tool:
    `docs/whitepaper/build.sh`, `scripts/verify/kani.sh`, and pinned workflow
    installs together; rebuild the whitepaper PDF, rerun `check-kani-compat.py`,
    and run the Kani proof suite plus `./scripts/lint.sh all`.
+6. **Tauri desktop stack (`tauri`, `tauri-build`, `wry`, `tao`, GTK/GLib):**
+   update the exact pins in `crates/net-ui/src-tauri/Cargo.toml` and regenerate
+   its standalone `Cargo.lock`; keep `glib >= 0.20.0` (GHSA-wrw7-89jp-8q8g /
+   RUSTSEC-2024-0429) enforced by `docs/supply-chain-pins.json` and
+   `scripts/verify/check-lockfiles.py`; run Tauri clippy/builds plus the
+   docs-site Playwright smoke. Dependabot must cover the nested Tauri, fuzz,
+   property-test, and frontend lockfiles.
 
 Any upgrade PR must regenerate the docs site and the CycloneDX SBOM/SLSA
 provenance path, record residual upstream risks in `docs/threat-model.md`, and
@@ -350,6 +357,9 @@ host run.
 
 - `scripts/verify/check-upstream-pins.py` against `Cargo.lock`, Kani, Typst,
   and this checklist;
+- `scripts/verify/check-lockfiles.py` against every Cargo/npm lockfile,
+  verifying Dependabot directory coverage, pinned Tauri versions, and desktop
+  advisory floors;
 - `scripts/verify/cargo-policy.py` (banned crates/policies);
 - `cargo deny check advisories bans licenses sources` and records the output;
 - an optional unified diff against a retained baseline artifact

@@ -202,11 +202,25 @@ impl OtlpTransport for HttpOtlpTransport {
         stream
             .flush()
             .map_err(|error| ObsError::Export(error.to_string()))?;
-        let mut response = [0_u8; 64];
-        let read = stream
-            .read(&mut response)
-            .map_err(|error| ObsError::Export(error.to_string()))?;
-        let line = core::str::from_utf8(response.get(..read).unwrap_or(&[]))
+        // Drain the bounded HTTP response so closing the socket does not leave
+        // unread bytes (which can surface as a reset on Windows) and so the
+        // server observes a clean close.
+        let mut response = Vec::new();
+        let mut chunk = [0_u8; 512];
+        loop {
+            let read = stream
+                .read(&mut chunk)
+                .map_err(|error| ObsError::Export(error.to_string()))?;
+            if read == 0 {
+                break;
+            }
+            let bytes = chunk.get(..read).unwrap_or(&[]);
+            response.extend_from_slice(bytes);
+            if response.len() >= 8_192 {
+                break;
+            }
+        }
+        let line = core::str::from_utf8(response.get(..response.len().min(256)).unwrap_or(&[]))
             .unwrap_or("")
             .lines()
             .next()

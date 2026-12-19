@@ -10,7 +10,8 @@
     "test": "playwright test",
     "test:a11y": "playwright test tests/accessibility.spec.ts",
     "screenshots": "playwright test tests/screenshots.spec.ts --update-snapshots",
-    "test:live": "playwright test --config playwright.live.config.ts tests/live-e2e.spec.ts"
+    "test:live": "playwright test --config playwright.live.config.ts tests/live-e2e.spec.ts",
+    "test:docs": "playwright test --config playwright.docs.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

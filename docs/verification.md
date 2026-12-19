@@ -91,12 +91,18 @@ The repository gates cover the shipped surfaces end to end:
   suites and run in the workspace Rust gate. External Opus/AV1/VP9 codecs and
   RFC 6330 interoperability are explicitly not claimed (ADRs 0013 and 0014).
 - **Desktop and packaging:** desktop/Tauri and packaging asset validation, live
-  Playwright E2E against loopback `netd --web`, macOS app/plist/entitlements/
+  Playwright E2E against loopback `netd --web`, docs-site Playwright smoke
+  (search resolution across root and nested pages, theme persistence, code-copy,
+  mobile navigation, RTL/locale layout), macOS app/plist/entitlements/
   notarization container checks, Windows NSIS installer
   install/upgrade/uninstall smoke, Linux `.deb`/`.rpm`/tarball install smoke,
   zero-account role entrypoint smoke tests, reference update server -> updater
   flow, and daemon -> redacted OTLP collector flow are covered by CI jobs,
   integration suites, and `./scripts/lint.sh assets`.
+- **Dependency lockfiles:** `scripts/verify/check-lockfiles.py` runs in
+  `./scripts/lint.sh deny` and supply-chain review, verifying Dependabot covers
+  every Cargo/npm lockfile, Tauri exact pins match the standalone lockfile, and
+  desktop advisory floors (GLib >= 0.20.0) hold.
 
 ## Adversarial coverage, hardware evidence, and security review
 
