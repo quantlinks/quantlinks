@@ -81,6 +81,16 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Apply a config patch (requires --confirm)",
     },
     CommandSpec {
+        command: "update plan",
+        api_methods: &["PlanUpdate"],
+        summary: "Plan a signed release update from a signed manifest file",
+    },
+    CommandSpec {
+        command: "update apply",
+        api_methods: &["ApplyUpdate"],
+        summary: "Apply a signed release update (requires --confirm)",
+    },
+    CommandSpec {
         command: "policy explain",
         api_methods: &["GetNodeStatus"],
         summary: "Show policy provenance chain",
@@ -263,6 +273,20 @@ pub enum Command {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Plan a signed release update.
+    UpdatePlan {
+        /// Signed release manifest JSON.
+        signed_manifest_json: String,
+    },
+    /// Apply a signed release update.
+    UpdateApply {
+        /// Signed release manifest JSON.
+        signed_manifest_json: String,
+        /// Local daemon-side artifact path.
+        artifact_path: PathBuf,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Show policy provenance.
     PolicyExplain,
     /// Show crypto/suite status.
@@ -343,6 +367,8 @@ impl Command {
             Self::ConfigExplain => "config explain",
             Self::ConfigPlan { .. } => "config plan",
             Self::ConfigApply { .. } => "config apply",
+            Self::UpdatePlan { .. } => "update plan",
+            Self::UpdateApply { .. } => "update apply",
             Self::PolicyExplain => "policy explain",
             Self::CryptoStatus => "crypto status",
             Self::ResilienceExplain => "resilience explain",
@@ -371,6 +397,7 @@ impl Command {
         matches!(
             self,
             Self::ConfigApply { .. }
+                | Self::UpdateApply { .. }
                 | Self::WorkloadAction { .. }
                 | Self::EmergencyStop { .. }
                 | Self::Doctor { repair: true }
@@ -497,6 +524,7 @@ fn parse_command(
             Ok(Command::Status)
         }
         "config" => parse_config(cursor, globals),
+        "update" => parse_update(cursor, globals),
         "policy" => {
             expect_subcommand(cursor, globals, "explain", "policy")?;
             Ok(Command::PolicyExplain)
@@ -702,6 +730,116 @@ fn read_desired_file(path: &PathBuf) -> Result<String, CliError> {
             path.display()
         ))
     })
+}
+
+fn parse_update(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {
+    while cursor.try_global(globals)? {
+        if globals.help {
+            return Ok(Command::Help);
+        }
+    }
+    let Some(sub) = cursor.take() else {
+        return Err(CliError::usage("update requires plan or apply"));
+    };
+    let mut manifest: Option<PathBuf> = None;
+    let mut artifact: Option<PathBuf> = None;
+    let mut idempotency_key: Option<String> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            continue;
+        }
+        match token.as_str() {
+            "--manifest" => {
+                let _consumed = cursor.take();
+                manifest = Some(PathBuf::from(cursor.value("--manifest")?));
+            }
+            "--artifact" => {
+                let _consumed = cursor.take();
+                artifact = Some(PathBuf::from(cursor.value("--artifact")?));
+            }
+            "--idempotency-key" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--idempotency-key")?;
+                if value.is_empty() {
+                    return Err(CliError::usage("--idempotency-key must be non-empty"));
+                }
+                idempotency_key = Some(value);
+            }
+            other => {
+                return Err(CliError::usage(format!("unexpected argument {other}")));
+            }
+        }
+    }
+    let manifest_path =
+        manifest.ok_or_else(|| CliError::usage("update plan/apply requires --manifest PATH"))?;
+    let signed_manifest_json = read_bounded_text(
+        &manifest_path,
+        net_api::MAX_UPDATE_MANIFEST_BYTES,
+        "signed manifest",
+    )?;
+    if signed_manifest_json.trim().is_empty() {
+        return Err(CliError::usage("signed manifest must be non-empty"));
+    }
+    match sub.as_str() {
+        "plan" => {
+            if artifact.is_some() {
+                return Err(CliError::usage("--artifact is only valid for update apply"));
+            }
+            if idempotency_key.is_some() {
+                return Err(CliError::usage(
+                    "--idempotency-key is only valid for update apply",
+                ));
+            }
+            Ok(Command::UpdatePlan {
+                signed_manifest_json,
+            })
+        }
+        "apply" => {
+            let artifact =
+                artifact.ok_or_else(|| CliError::usage("update apply requires --artifact PATH"))?;
+            let artifact_path = std::path::absolute(&artifact).map_err(|error| {
+                CliError::usage(format!(
+                    "cannot resolve artifact path {}: {error}",
+                    artifact.display()
+                ))
+            })?;
+            let idempotency_key = idempotency_key.unwrap_or_else(|| {
+                format!(
+                    "netctl-update-apply-{:016x}",
+                    fnv1a64(signed_manifest_json.as_bytes())
+                )
+            });
+            Ok(Command::UpdateApply {
+                signed_manifest_json,
+                artifact_path,
+                idempotency_key,
+            })
+        }
+        other => Err(CliError::usage(format!(
+            "unknown update subcommand {other}; expected plan|apply"
+        ))),
+    }
+}
+
+fn read_bounded_text(path: &PathBuf, max_bytes: usize, label: &str) -> Result<String, CliError> {
+    let metadata = std::fs::metadata(path).map_err(|error| {
+        CliError::usage(format!("cannot read {label} {}: {error}", path.display()))
+    })?;
+    if metadata.len() > u64::try_from(max_bytes).unwrap_or(u64::MAX) {
+        return Err(CliError::usage(format!("{label} file exceeds size limit")));
+    }
+    std::fs::read_to_string(path).map_err(|error| {
+        CliError::usage(format!("cannot read {label} {}: {error}", path.display()))
+    })
+}
+
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
 }
 
 fn parse_doctor(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {
@@ -922,7 +1060,7 @@ pub fn usage_text() -> String {
         out.push_str(&format!("  {:<20} {}\n", spec.command, spec.summary));
     }
     out.push_str(
-        "\nMutation safety: config apply, workload-action, emergency-stop, and doctor --repair \
+        "\nMutation safety: config apply, update apply, workload-action, emergency-stop, and doctor --repair \
          require --confirm after review. Use --help anywhere to show usage.\n",
     );
     out

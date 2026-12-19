@@ -5,8 +5,9 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ConfigPlanResponse, DoctorResponse, EmergencyStopResponse,
-    ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse, NodeStatus, OperationHandle,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DoctorResponse,
+    EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse,
+    NodeStatus, OperationHandle, UpdatePlanResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -49,6 +50,23 @@ pub trait DaemonClient {
         desired_toml: &str,
         idempotency_key: &str,
     ) -> Result<ApplyConfigResponse, CliError>;
+    /// Plans a signed release update.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, CliError>;
+    /// Applies a signed release update from a local artifact path.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn apply_update(
+        &self,
+        signed_manifest_json: &str,
+        artifact_path: &str,
+        idempotency_key: &str,
+    ) -> Result<ApplyUpdateResponse, CliError>;
     /// Lists workloads.
     ///
     /// # Errors
@@ -226,6 +244,28 @@ impl DaemonClient for LocalApiClient {
             session_chain: self.admin_chain(),
             expected_generation,
             desired_toml: String::from(desired_toml),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, CliError> {
+        self.call(LocalCall::PlanUpdate {
+            session_chain: self.admin_chain(),
+            signed_manifest_json: String::from(signed_manifest_json),
+        })
+    }
+
+    fn apply_update(
+        &self,
+        signed_manifest_json: &str,
+        artifact_path: &str,
+        idempotency_key: &str,
+    ) -> Result<ApplyUpdateResponse, CliError> {
+        self.call(LocalCall::ApplyUpdate {
+            session_chain: self.admin_chain(),
+            signed_manifest_json: String::from(signed_manifest_json),
+            artifact: Vec::new(),
+            artifact_path: String::from(artifact_path),
             idempotency_key: String::from(idempotency_key),
         })
     }

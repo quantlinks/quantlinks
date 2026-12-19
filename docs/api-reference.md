@@ -17,6 +17,8 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 | `LogTail` | `LogTailRequest` | `LogTailResponse` |
 | `ExplainConfig` | `ExplainConfigRequest` | `ExplainConfigResponse` |
 | `Doctor` | `DoctorRequest` | `DoctorResponse` |
+| `PlanUpdate` | `PlanUpdateRequest` | `UpdatePlanResponse` |
+| `ApplyUpdate` | `ApplyUpdateRequest` | `ApplyUpdateResponse` |
 
 ## Subscribe event classes
 
@@ -43,6 +45,8 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `AirtimeEvent`
 - `ApiEvent`
 - `ApplyConfigResponse`
+- `ApplyUpdateRequest`
+- `ApplyUpdateResponse`
 - `ConfigChange`
 - `ConfigExplainEntry`
 - `ConfigPlanResponse`
@@ -59,6 +63,7 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `OperationHandle`
 - `PathChurnEvent`
 - `PeerPathEvent`
+- `PlanUpdateRequest`
 - `PluginLifecycleEvent`
 - `PolicyProvenanceEvent`
 - `QueueDepthEvent`
@@ -66,6 +71,9 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `SuiteStatusEvent`
 - `TimeToCompleteEvent`
 - `TransferProgressEvent`
+- `UpdateDiffEntry`
+- `UpdateInstalledRelease`
+- `UpdatePlanResponse`
 - `WorkloadStatus`
 - `WorkloadTransitionEvent`
 

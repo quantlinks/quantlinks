@@ -20,14 +20,15 @@ netctl [GLOBAL OPTIONS] <COMMAND> [OPTIONS]
 -h, --help               show help
 ```
 
-Commands include status, config plan/apply/explain, policy/crypto status,
+Commands include status, config plan/apply/explain, update plan/apply, policy/crypto status,
 workloads and workload actions, doctor inspect/repair, logs (including follow),
 events, peers, network, plan/operation output, emergency stop, and shell
 completion (`netctl completion bash|zsh|fish|powershell`). Use
 `netctl <command> --help` for command-specific options.
 
-Mutation safety: `config apply`, `workload-action`, `emergency-stop`, and
-`doctor --repair` require `--confirm` after reviewing the plan.
+Mutation safety: `config apply`, `update apply`, `workload-action`,
+`emergency-stop`, and `doctor --repair` require `--confirm` after reviewing the
+plan.
 
 Examples:
 
@@ -36,6 +37,8 @@ netctl --state-dir "$STATE" --role desktop status --json
 netctl --state-dir "$STATE" --role desktop config explain --json
 netctl --state-dir "$STATE" --role desktop config plan --patch change.toml --json
 netctl --state-dir "$STATE" --role desktop config apply --patch change.toml --confirm
+netctl --state-dir "$STATE" --role desktop update plan --manifest dist/signed-manifest.json --json
+netctl --state-dir "$STATE" --role desktop update apply --manifest dist/signed-manifest.json --artifact dist/quantlinks.tar.gz --confirm
 netctl --state-dir "$STATE" --role desktop workloads --json
 netctl --state-dir "$STATE" --role desktop logs --follow --max-lines 200
 netctl --state-dir "$STATE" --role desktop doctor --json
@@ -49,18 +52,23 @@ netctl --state-dir "$STATE" --role desktop emergency-stop --confirm
 netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
      [--socket NAME] [--session-file PATH] [--once] [--doctor --repair]
      [--time-unix SECS] [--otlp-endpoint URL]
+     [--update-trust-root PATH] [--update-channel stable|beta|nightly]
 ```
 
 - `--role`: `desktop`, `headless-relay`, `field-relay`, `appliance`, or `ci`.
 - `--web --web-port N`: explicit loopback web admin opt-in.
 - `--doctor [--repair]`: inspect or repair journaled host-network state.
 - `--otlp-endpoint URL`: opt-in OTLP/HTTP export; disabled when omitted.
+- `--update-trust-root PATH --update-channel CHANNEL`: enable the live signed
+  update plan/apply control plane with the pinned `net-release trust-root` JSON
+  document (channel defaults to `stable`).
 
 ## Dedicated role entrypoints
 
 All support `--state-dir DIR`, `--socket NAME`, `--session-file PATH`,
 `--web-port N`, `--gateway-port N`, `--policy-bundle PATH`,
-`--otlp-endpoint URL`, `--time-unix SECS`, `--smoke`, and `--help`:
+`--otlp-endpoint URL`, `--time-unix SECS`, `--update-trust-root PATH`,
+`--update-channel CHANNEL`, `--smoke`, and `--help`:
 
 | Binary | Role surface |
 | --- | --- |

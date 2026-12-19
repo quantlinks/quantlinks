@@ -34,6 +34,7 @@ pub mod role;
 pub mod role_entry;
 pub mod service;
 pub mod time_source;
+pub mod update;
 pub mod web;
 pub mod workloads;
 
@@ -67,6 +68,10 @@ pub use service::{DaemonState, MAX_RETAINED_LOG_LINES};
 pub use time_source::{
     BASE_UNCERTAINTY_MS, MAX_PEER_MEDIAN_DISAGREEMENT_MS, TimeConfidenceEstimator, TimeConfig,
     TimeSample, TimeSourceKind,
+};
+pub use update::{
+    UpdateControlConfig, build_update_engine, load_trust_root_json, parse_signed_manifest_json,
+    parse_trust_root_json, parse_update_channel,
 };
 pub use web::{NodeWebAuthorizer, NodeWebBackend, WebPolicy, WebRequest, WebServer};
 pub use workloads::{

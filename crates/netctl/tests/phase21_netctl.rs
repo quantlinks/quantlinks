@@ -34,10 +34,11 @@ use std::sync::Mutex as StdMutex;
 use std::thread::JoinHandle;
 
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ConfigChange, ConfigExplainEntry, ConfigPlanResponse,
-    ContactWindowEvent, DoctorResponse, EmergencyStopResponse, EventClass, ExplainConfigResponse,
-    ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus, OperationHandle,
-    PolicyProvenanceEvent, REQUIRED_RPCS, WorkloadStatus, check_proto_schema, proto_text,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigChange, ConfigExplainEntry,
+    ConfigPlanResponse, ContactWindowEvent, DoctorResponse, EmergencyStopResponse, EventClass,
+    ExplainConfigResponse, ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus,
+    OperationHandle, PolicyProvenanceEvent, REQUIRED_RPCS, UpdateDiffEntry, UpdateInstalledRelease,
+    UpdatePlanResponse, WorkloadStatus, check_proto_schema, proto_text,
 };
 use netctl::{
     COMMAND_SPECS, CliError, CliErrorKind, Command, DaemonClient, GlobalOptions, LocalApiClient,
@@ -120,6 +121,23 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 String::from("apply-test"),
             ]);
         }
+        "update plan" | "update apply" => {
+            let manifest = std::env::temp_dir().join(format!(
+                "quantlinks-p21-{}-{}.json",
+                std::process::id(),
+                command.replace(' ', "-")
+            ));
+            std::fs::write(&manifest, "{}").unwrap();
+            parts.extend([String::from("--manifest"), manifest.display().to_string()]);
+            if command == "update apply" {
+                parts.extend([
+                    String::from("--artifact"),
+                    String::from("Cargo.toml"),
+                    String::from("--idempotency-key"),
+                    String::from("update-test"),
+                ]);
+            }
+        }
         "workload-action" => {
             parts.extend([
                 String::from("worker-1"),
@@ -195,6 +213,12 @@ fn cli_covers_every_api_rpc_and_command_schema_parses() {
         assert!(parsed.command.is_mutation());
         assert!(parsed.command.requires_confirmation());
     }
+    let mut update_apply_args = command_args_for_spec("update apply");
+    update_apply_args.insert(0, String::from("--confirm"));
+    let update_apply = parse_args(update_apply_args).unwrap();
+    assert!(update_apply.globals.confirm);
+    assert!(update_apply.command.is_mutation());
+    assert!(update_apply.command.requires_confirmation());
     for shell in ["bash", "zsh", "fish", "powershell"] {
         let script = netctl::completion::generate(Shell::parse(shell).unwrap());
         for spec in COMMAND_SPECS {
@@ -328,6 +352,23 @@ impl DaemonClient for MockClient {
         Ok(response)
     }
 
+    fn plan_update(&self, _signed_manifest_json: &str) -> Result<UpdatePlanResponse, CliError> {
+        self.record("PlanUpdate");
+        Ok(sample_update_plan())
+    }
+
+    fn apply_update(
+        &self,
+        _signed_manifest_json: &str,
+        artifact_path: &str,
+        _idempotency_key: &str,
+    ) -> Result<ApplyUpdateResponse, CliError> {
+        self.record("ApplyUpdate");
+        let mut response = sample_update_apply();
+        response.cause = format!("artifact={artifact_path}");
+        Ok(response)
+    }
+
     fn list_workloads(&self) -> Result<ListWorkloadsResponse, CliError> {
         self.record("ListWorkloads");
         Ok(sample_workloads())
@@ -457,6 +498,24 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
     assert_eq!(inspect.payload["healthy"], true);
     let repaired = execute(&repair, &client, &globals).unwrap();
     assert_eq!(repaired.payload["orphan_routes_removed"][0], "192.0.2.0/24");
+    let update_plan = Command::UpdatePlan {
+        signed_manifest_json: String::from("{}"),
+    };
+    let planned = execute(&update_plan, &client, &globals).unwrap();
+    assert_eq!(planned.payload["release_id"], "v1.2.3");
+    assert!(planned.human.contains("update plan: release_id=v1.2.3"));
+    let update_apply = Command::UpdateApply {
+        signed_manifest_json: String::from("{}"),
+        artifact_path: PathBuf::from("artifact.bin"),
+        idempotency_key: String::from("update-1"),
+    };
+    let applied_update = execute(&update_apply, &client, &globals).unwrap();
+    assert_eq!(applied_update.payload["activated"], true);
+    assert!(
+        applied_update
+            .human
+            .contains("update applied: activated=true slot=b")
+    );
     assert_eq!(
         client.calls(),
         vec![
@@ -464,7 +523,9 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
             "WorkloadAction",
             "EmergencyStop",
             "DoctorInspect",
-            "DoctorRepair"
+            "DoctorRepair",
+            "PlanUpdate",
+            "ApplyUpdate"
         ]
     );
 
@@ -703,6 +764,50 @@ fn sample_apply() -> ApplyConfigResponse {
         operation: Some(sample_operation()),
         generation: 2,
         changed_keys: vec![String::from("network.max_peers")],
+    }
+}
+
+fn sample_installed_release() -> UpdateInstalledRelease {
+    UpdateInstalledRelease {
+        slot: String::from("a"),
+        release_id: String::from("v1.2.2"),
+        counter: 4,
+        full_release_hash_hex: "aa".repeat(48),
+        artifact_sha384_hex: "aa".repeat(48),
+    }
+}
+
+fn sample_update_plan() -> UpdatePlanResponse {
+    UpdatePlanResponse {
+        release_id: String::from("v1.2.3"),
+        channel: String::from("stable"),
+        proposed_counter: 5,
+        stored_counter: 4,
+        action: String::from("full"),
+        current_release: Some(sample_installed_release()),
+        diff: vec![UpdateDiffEntry {
+            field: String::from("release_id"),
+            previous: String::from("v1.2.2"),
+            next: String::from("v1.2.3"),
+        }],
+        health_check_required: true,
+    }
+}
+
+fn sample_update_apply() -> ApplyUpdateResponse {
+    ApplyUpdateResponse {
+        activated: true,
+        slot: String::from("b"),
+        release: Some(UpdateInstalledRelease {
+            slot: String::from("b"),
+            release_id: String::from("v1.2.3"),
+            counter: 5,
+            full_release_hash_hex: "bb".repeat(48),
+            artifact_sha384_hex: "bb".repeat(48),
+        }),
+        previous: Some(sample_installed_release()),
+        cause: String::new(),
+        stored_counter: 5,
     }
 }
 

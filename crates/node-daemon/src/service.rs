@@ -14,10 +14,11 @@ use tokio_stream::StreamExt;
 use tokio_stream::wrappers::ReceiverStream;
 
 use net_api::{
-    ApiError, ApiEvent, ApiStateSource, ApplyConfigResponse, ConfigChange, ConfigExplainEntry,
-    ConfigPlanResponse, DoctorResponse, EmergencyStopEvent, EmergencyStopResponse, EventClass,
-    EventStream, ExplainConfigResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
-    NodeStatus, OperationHandle, PolicyProvenanceEvent, WorkloadStatus, WorkloadTransitionEvent,
+    ApiError, ApiEvent, ApiStateSource, ApplyConfigResponse, ApplyUpdateResponse, ConfigChange,
+    ConfigExplainEntry, ConfigPlanResponse, DoctorResponse, EmergencyStopEvent,
+    EmergencyStopResponse, EventClass, EventStream, ExplainConfigResponse, ListWorkloadsResponse,
+    LogLine, LogTailResponse, NodeStatus, OperationHandle, PolicyProvenanceEvent,
+    UpdatePlanResponse, WorkloadStatus, WorkloadTransitionEvent,
 };
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
@@ -36,6 +37,9 @@ use crate::journal::{
 use crate::obs::{ObservabilityEvent, ObservabilityHook};
 use crate::policy::{PolicyEnforcer, PolicyEvaluation};
 use crate::role::{NodeRole, RoleProfile, Surface};
+use crate::update::{
+    apply_outcome_to_api, parse_signed_manifest_json, plan_to_api, resolve_update_artifact,
+};
 use crate::workloads::{
     WorkloadServiceSnapshot, WorkloadServices, ensure_workload_allowed, workload_ids_for_role,
 };
@@ -50,6 +54,8 @@ pub struct DaemonState {
     inner: Arc<Mutex<DaemonInner>>,
     /// Shared live workload services.
     services: Arc<Mutex<WorkloadServices>>,
+    /// Optional live signed-update engine.
+    update: Option<Arc<Mutex<net_update::UpdateEngine>>>,
 }
 
 /// Mutable daemon state protected by one mutex.
@@ -192,6 +198,7 @@ impl DaemonState {
         let state = Self {
             inner: Arc::new(Mutex::new(inner)),
             services,
+            update: None,
         };
         {
             let mut guard = state.lock()?;
@@ -210,6 +217,114 @@ impl DaemonState {
             );
         }
         Ok(state)
+    }
+
+    /// Attaches a configured live signed-update engine.
+    #[must_use]
+    pub fn with_update_engine(mut self, engine: net_update::UpdateEngine) -> Self {
+        self.update = Some(Arc::new(Mutex::new(engine)));
+        self
+    }
+
+    /// Returns whether the update control plane is configured.
+    #[must_use]
+    pub const fn has_update_control(&self) -> bool {
+        self.update.is_some()
+    }
+
+    /// Plans a signed release update through the live update engine.
+    ///
+    /// # Errors
+    ///
+    /// Returns configuration, manifest, signature, channel, rollback, slot, or
+    /// lock errors.
+    pub fn plan_signed_update(
+        &self,
+        signed_manifest_json: &str,
+    ) -> Result<UpdatePlanResponse, DaemonError> {
+        let signed = parse_signed_manifest_json(signed_manifest_json)?;
+        let engine = self.update.as_ref().ok_or_else(|| {
+            DaemonError::Update(String::from("update control plane is not configured"))
+        })?;
+        let plan = {
+            let guard = engine
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("update engine lock poisoned")))?;
+            guard.plan(&signed)?
+        };
+        let response = plan_to_api(&plan);
+        let message = format!(
+            "update plan release_id={} channel={} action={} stored_counter={} proposed_counter={}",
+            response.release_id,
+            response.channel,
+            response.action,
+            response.stored_counter,
+            response.proposed_counter
+        );
+        {
+            let mut inner = self.lock()?;
+            push_log(&mut inner, "info", &message);
+        }
+        Ok(response)
+    }
+
+    /// Applies a signed release update through the live update engine.
+    ///
+    /// # Errors
+    ///
+    /// Returns configuration, artifact, manifest, signature, channel,
+    /// rollback, slot, health, counter, or lock errors.
+    pub fn apply_signed_update(
+        &self,
+        signed_manifest_json: &str,
+        artifact: &[u8],
+        artifact_path: &str,
+    ) -> Result<ApplyUpdateResponse, DaemonError> {
+        let signed = parse_signed_manifest_json(signed_manifest_json)?;
+        let artifact_bytes = resolve_update_artifact(artifact, artifact_path)?;
+        let engine = self.update.as_ref().ok_or_else(|| {
+            DaemonError::Update(String::from("update control plane is not configured"))
+        })?;
+        let outcome = {
+            let mut guard = engine
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("update engine lock poisoned")))?;
+            let outcome = guard.apply(&signed, &artifact_bytes)?;
+            let stored_counter = guard.stored_counter()?;
+            (outcome, stored_counter)
+        };
+        let response = apply_outcome_to_api(&outcome.0, outcome.1);
+        let message = if response.activated {
+            format!(
+                "update activated slot={} release_id={} counter={} previous={}",
+                response.slot,
+                response
+                    .release
+                    .as_ref()
+                    .map_or("", |release| release.release_id.as_str()),
+                response.stored_counter,
+                response
+                    .previous
+                    .as_ref()
+                    .map_or("<none>", |release| release.release_id.as_str())
+            )
+        } else {
+            format!(
+                "update rolled back slot={} restored={} cause={}",
+                response.slot,
+                response
+                    .release
+                    .as_ref()
+                    .map_or("<none>", |release| release.release_id.as_str()),
+                response.cause
+            )
+        };
+        {
+            let mut inner = self.lock()?;
+            let level = if response.activated { "info" } else { "warn" };
+            push_log(&mut inner, level, &message);
+        }
+        Ok(response)
     }
 
     /// Returns the daemon role.
@@ -840,6 +955,21 @@ impl ApiStateSource for DaemonState {
             resolver_repaired: report.resolver_repaired,
             firewall_repaired: report.firewall_repaired,
         })
+    }
+
+    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, ApiError> {
+        self.plan_signed_update(signed_manifest_json)
+            .map_err(ApiError::from)
+    }
+
+    fn apply_update(
+        &self,
+        signed_manifest_json: &str,
+        artifact: &[u8],
+        artifact_path: &str,
+    ) -> Result<ApplyUpdateResponse, ApiError> {
+        self.apply_signed_update(signed_manifest_json, artifact, artifact_path)
+            .map_err(ApiError::from)
     }
 
     fn log_tail(&self, max_lines: u32) -> Result<LogTailResponse, ApiError> {

@@ -37,3 +37,4 @@ recorded here as ADRs.
 - [0022 — Dependency lockfile coverage, desktop advisory floors, and docs-site E2E](0022-dependency-lockfiles-and-docs-e2e.md)
 - [0023 — Release cutting, grouped release notes, and draft-first publishing](0023-release-process-and-draft-publishing.md)
 - [0024 — macOS signing credential automation and release-evidence verification](0024-release-signing-and-evidence-verification.md)
+- [0025 — Live signed-update control plane in the daemon and CLI](0025-live-update-control-plane.md)

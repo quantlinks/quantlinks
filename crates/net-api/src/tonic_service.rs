@@ -15,11 +15,12 @@ use tower_service::Service;
 
 use crate::error::ApiError;
 use crate::messages::{
-    ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ConfigPlanResponse, DoctorRequest,
-    DoctorResponse, EmergencyStopRequest, EmergencyStopResponse, ExplainConfigRequest,
-    ExplainConfigResponse, GetNodeStatusRequest, GetOperationRequest, GetOperationResponse,
-    ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus,
-    OperationHandle, PlanConfigRequest, SubscribeRequest, WorkloadActionRequest,
+    ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest, ApplyUpdateResponse,
+    ConfigPlanResponse, DoctorRequest, DoctorResponse, EmergencyStopRequest, EmergencyStopResponse,
+    ExplainConfigRequest, ExplainConfigResponse, GetNodeStatusRequest, GetOperationRequest,
+    GetOperationResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
+    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
+    SubscribeRequest, UpdatePlanResponse, WorkloadActionRequest,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
 
@@ -240,6 +241,18 @@ where
                     let mut grpc =
                         Grpc::new(ProstCodec::<DoctorResponse, DoctorRequest>::default());
                     grpc.unary(UnaryAdapter::new(move |req| api.doctor(req)), request)
+                        .await
+                }
+                "/quantlinks.api.v1.NodeApi/PlanUpdate" => {
+                    let mut grpc =
+                        Grpc::new(ProstCodec::<UpdatePlanResponse, PlanUpdateRequest>::default());
+                    grpc.unary(UnaryAdapter::new(move |req| api.plan_update(req)), request)
+                        .await
+                }
+                "/quantlinks.api.v1.NodeApi/ApplyUpdate" => {
+                    let mut grpc =
+                        Grpc::new(ProstCodec::<ApplyUpdateResponse, ApplyUpdateRequest>::default());
+                    grpc.unary(UnaryAdapter::new(move |req| api.apply_update(req)), request)
                         .await
                 }
                 _ => Status::unimplemented(format!("unknown NodeApi method {path}")).into_http(),

@@ -54,6 +54,8 @@ pub enum DaemonError {
     Auth(String),
     /// Operation lookup failed.
     Operation(String),
+    /// Signed update verification, slot, artifact, or counter error.
+    Update(String),
 }
 
 impl fmt::Display for DaemonError {
@@ -90,6 +92,7 @@ impl fmt::Display for DaemonError {
             Self::Config(reason) => write!(f, "configuration error: {reason}"),
             Self::Auth(reason) => write!(f, "authorization error: {reason}"),
             Self::Operation(reason) => write!(f, "operation error: {reason}"),
+            Self::Update(reason) => write!(f, "update error: {reason}"),
         }
     }
 }
@@ -216,5 +219,11 @@ impl From<net_plugins::PluginError> for DaemonError {
             net_plugins::PluginError::RoleDenied(reason) => Self::RoleDenied(String::from(reason)),
             other => Self::Operation(other.to_string()),
         }
+    }
+}
+
+impl From<net_update::UpdateError> for DaemonError {
+    fn from(error: net_update::UpdateError) -> Self {
+        Self::Update(error.to_string())
     }
 }

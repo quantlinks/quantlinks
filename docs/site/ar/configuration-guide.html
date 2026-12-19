@@ -147,7 +147,7 @@ netctl config apply --patch desired.toml --confirm
 </tbody></table></div>
 <p>See <code>policy.md</code> for envelope cutoffs, wire budgets, and transcript pinning.</p>
 <h2 id="updates-and-release-configuration">Updates and release configuration</h2>
-<p>Update channels (<code>stable</code>, <code>beta</code>, <code>nightly</code>) and trust roots are operator inputs. The monotonic update counter is stored outside replaceable install slots; A/B slots activate only after health checks. Release signing and SBOMs are documented in <code>update-signing.md</code>/<code>release-engineering.md</code>.</p>
+<p>Update channels (<code>stable</code>, <code>beta</code>, <code>nightly</code>) and trust roots are operator inputs. The monotonic update counter is stored outside replaceable install slots; A/B slots activate only after health checks. The live daemon control plane is enabled with <code>netd --update-trust-root PATH --update-channel CHANNEL</code> and stores slots, the signed counter, and the local counter-signing seed under <code>&lt;state-dir&gt;/update/</code>; review updates with <code>netctl update plan --manifest PATH</code> and apply them with <code>netctl --confirm update apply --manifest PATH --artifact PATH</code>. Release signing and SBOMs are documented in <code>update-signing.md</code>/<code>release-engineering.md</code>.</p>
 <h2 id="verification-keys-and-files">Verification keys and files</h2>
 <ul>
 <li><code>netctl config explain</code> — effective values + provenance</li>

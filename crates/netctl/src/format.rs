@@ -6,9 +6,10 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ConfigExplainEntry, ConfigPlanResponse, DoctorResponse,
-    EmergencyStopResponse, EventClass, ExplainConfigResponse, ListWorkloadsResponse, LogLine,
-    LogTailResponse, NodeStatus, OperationHandle, WorkloadStatus,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigExplainEntry, ConfigPlanResponse,
+    DoctorResponse, EmergencyStopResponse, EventClass, ExplainConfigResponse,
+    ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus, OperationHandle,
+    UpdatePlanResponse, WorkloadStatus,
 };
 use serde::Serialize;
 
@@ -153,6 +154,76 @@ pub fn render_apply(response: &ApplyConfigResponse) -> String {
         out.push_str(&render_operation(operation));
     }
     append_string_list(&mut out, "changed_keys", &response.changed_keys);
+    out
+}
+
+/// Renders a verified update plan.
+#[must_use]
+pub fn render_update_plan(plan: &UpdatePlanResponse) -> String {
+    let mut out = format!(
+        "update plan: release_id={} channel={} action={}\nstored_counter: {}\nproposed_counter: {}\nhealth_check_required: {}\n",
+        plan.release_id,
+        plan.channel,
+        plan.action,
+        plan.stored_counter,
+        plan.proposed_counter,
+        plan.health_check_required
+    );
+    if let Some(current) = &plan.current_release {
+        out.push_str(&format!(
+            "current_release: slot={} release_id={} counter={} full_release_hash_hex={} artifact_sha384_hex={}\n",
+            current.slot,
+            current.release_id,
+            current.counter,
+            current.full_release_hash_hex,
+            current.artifact_sha384_hex
+        ));
+    } else {
+        out.push_str("current_release: none\n");
+    }
+    if plan.diff.is_empty() {
+        out.push_str("diff:\n  (none)\n");
+    } else {
+        out.push_str("diff:\n");
+        for entry in &plan.diff {
+            out.push_str(&format!(
+                "  {}: {} -> {}\n",
+                entry.field, entry.previous, entry.next
+            ));
+        }
+    }
+    out
+}
+
+/// Renders an update apply outcome.
+#[must_use]
+pub fn render_update_apply(response: &ApplyUpdateResponse) -> String {
+    let mut out = format!(
+        "update applied: activated={} slot={} stored_counter={}\n",
+        response.activated, response.slot, response.stored_counter
+    );
+    if let Some(release) = &response.release {
+        out.push_str(&format!(
+            "release: release_id={} counter={} full_release_hash_hex={} artifact_sha384_hex={}\n",
+            release.release_id,
+            release.counter,
+            release.full_release_hash_hex,
+            release.artifact_sha384_hex
+        ));
+    } else {
+        out.push_str("release: none\n");
+    }
+    if let Some(previous) = &response.previous {
+        out.push_str(&format!(
+            "previous: slot={} release_id={} counter={}\n",
+            previous.slot, previous.release_id, previous.counter
+        ));
+    } else {
+        out.push_str("previous: none\n");
+    }
+    if !response.cause.is_empty() {
+        out.push_str(&format!("cause: {}\n", response.cause));
+    }
     out
 }
 

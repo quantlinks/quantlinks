@@ -33,6 +33,7 @@ use crate::local::LocalEndpoint;
 use crate::role::{NodeRole, Surface};
 use crate::service::DaemonState;
 use crate::time_source::{TimeConfig, TimeSample, TimeSourceKind};
+use crate::update::{UpdateControlConfig, load_trust_root_json, parse_update_channel};
 use crate::workloads::{WorkloadServices, workload_ids_for_role};
 
 /// Self-hostable reference role exposed as a dedicated binary entrypoint.
@@ -183,6 +184,10 @@ struct RoleOptions {
     otlp_endpoint: Option<String>,
     /// Optional injected virtual time seconds.
     time_unix: Option<u64>,
+    /// Optional update trust-root JSON document path.
+    update_trust_root: Option<PathBuf>,
+    /// Update policy-allowed release channel.
+    update_channel: String,
     /// Run a bounded zero-account smoke test and exit.
     smoke: bool,
     /// Print usage and exit.
@@ -195,6 +200,7 @@ impl RoleOptions {
         Self {
             state_dir: PathBuf::from("quantlinks-role-state"),
             gateway_port: 9_443,
+            update_channel: String::from("stable"),
             ..Self::default()
         }
     }
@@ -266,7 +272,7 @@ pub fn run_with_args(role: SelfHostRole, args: &[String]) -> Result<String, Daem
 
 fn usage(role: SelfHostRole) -> String {
     format!(
-        "Usage: {} [--state-dir DIR] [--socket NAME] [--session-file PATH] [--web-port N] [--gateway-port N] [--policy-bundle PATH] [--otlp-endpoint URL] [--time-unix SECS] [--smoke] [--help]\nrole: {}\nnode_role: {}\nservice_asset: {}\n",
+        "Usage: {} [--state-dir DIR] [--socket NAME] [--session-file PATH] [--web-port N] [--gateway-port N] [--policy-bundle PATH] [--otlp-endpoint URL] [--time-unix SECS] [--update-trust-root PATH] [--update-channel stable|beta|nightly] [--smoke] [--help]\nrole: {}\nnode_role: {}\nservice_asset: {}\n",
         role.entrypoint(),
         role.key(),
         role.node_role().map_or("utility", NodeRole::key),
@@ -319,6 +325,16 @@ fn parse_options(args: &[String]) -> Result<RoleOptions, DaemonError> {
                 options.time_unix = Some(value.parse::<u64>().map_err(|error| {
                     DaemonError::InvalidConfig(format!("invalid --time-unix: {error}"))
                 })?);
+            }
+            "--update-trust-root" => {
+                options.update_trust_root = Some(PathBuf::from(next_value(
+                    args,
+                    &mut index,
+                    "--update-trust-root",
+                )?));
+            }
+            "--update-channel" => {
+                options.update_channel = next_value(args, &mut index, "--update-channel")?;
             }
             other => {
                 return Err(DaemonError::InvalidConfig(format!(
@@ -542,6 +558,19 @@ fn run_daemon_role(role: SelfHostRole, options: &RoleOptions) -> Result<String, 
             local_unix_ms: seconds.saturating_mul(1_000),
             samples: vec![TimeSample::new(TimeSourceKind::Nts, 0, 100)],
         });
+    }
+    let update_channel = parse_update_channel(&options.update_channel)?;
+    if let Some(trust_root_path) = &options.update_trust_root {
+        let trust_root = load_trust_root_json(trust_root_path)?;
+        config = config.with_update_control(UpdateControlConfig::under_state_dir(
+            &options.state_dir,
+            trust_root,
+            update_channel,
+        ));
+    } else if options.update_channel != "stable" {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "--update-channel requires --update-trust-root",
+        )));
     }
     let daemon = Daemon::start(config)?;
     let session_path = options.session_file.clone().unwrap_or_else(|| {

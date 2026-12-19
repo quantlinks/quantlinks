@@ -14,7 +14,7 @@ use crate::format::{
     CommandOutput, filter_workloads, merge_log_tails, render_apply, render_config_explain,
     render_crypto, render_doctor, render_emergency_stop, render_events, render_filtered_explain,
     render_logs, render_network, render_operation, render_peers, render_plan, render_policy,
-    render_status, render_workloads, requests_title,
+    render_status, render_update_apply, render_update_plan, render_workloads, requests_title,
 };
 
 /// Renders commands that do not require connecting to a daemon.
@@ -78,6 +78,22 @@ pub fn execute<C: DaemonClient>(
             let response =
                 client.apply_config(*expected_generation, desired_toml, idempotency_key)?;
             output(&response, render_apply(&response))
+        }
+        Command::UpdatePlan {
+            signed_manifest_json,
+        } => {
+            let plan = client.plan_update(signed_manifest_json)?;
+            output(&plan, render_update_plan(&plan))
+        }
+        Command::UpdateApply {
+            signed_manifest_json,
+            artifact_path,
+            idempotency_key,
+        } => {
+            let artifact_path = artifact_path.to_string_lossy();
+            let response =
+                client.apply_update(signed_manifest_json, &artifact_path, idempotency_key)?;
+            output(&response, render_update_apply(&response))
         }
         Command::PolicyExplain => {
             let status = client.get_node_status()?;

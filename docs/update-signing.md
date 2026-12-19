@@ -49,14 +49,28 @@ private keys and publishes the offline-signed manifest alongside checksums,
 SBOM, provenance, and installers.
 
 The updater library exposes bounded HTTP fetch helpers
-(`net_update::fetch_http_url`, `net_update::fetch_release_files`). An operator
-or `netd` update workflow fetches the signed manifest and artifact, parses the
-signed manifest, runs `UpdateEngine::plan`, and applies it through the
-persistent A/B `FileSlotManager` and external signed counter store; signatures,
-channel, anti-rollback counter, artifact digest, and health/rollback semantics
-remain enforced exactly as above. The `net-release` update-server integration
-tests prove the reference server, client fetch, and updater consumption end to
-end.
+(`net_update::fetch_http_url`, `net_update::fetch_release_files`). The live
+daemon control plane wires the updater through `netd` and `netctl`: start the
+daemon with `--update-trust-root dist/trust-root.json --update-channel stable`
+(or configure `DaemonConfig` through `UpdateControlConfig`), then call
+`netctl update plan --manifest dist/signed-manifest.json` and, after review,
+`netctl --confirm update apply --manifest dist/signed-manifest.json --artifact
+dist/quantlinks-linux-x86_64.tar.gz`. The daemon parses the signed manifest,
+runs `UpdateEngine::plan`/`apply` over the persistent A/B `FileSlotManager` and
+external signed counter store, and returns the verified diff/outcome through
+the `PlanUpdate`/`ApplyUpdate` local API RPCs. Signatures, channel,
+anti-rollback counter, artifact digest, health check/rollback, and idempotency
+semantics remain enforced exactly as above. The `net-release` update-server
+integration tests prove the reference server, client fetch, and updater
+consumption end to end.
+
+Counter-signing state is local to the daemon state directory (`update/slots/`,
+`update/counter.json`, and user-private `update/state-key.bin`). The
+`state-key.bin` seed signs monotonic counter records and is separate from
+release-signing keys, which never enter the daemon or CI. Inline artifact bytes
+are accepted for small local/test payloads; larger local artifacts are passed
+as a bounded regular file path (64 MiB maximum) resolved by the daemon with
+admin session authority.
 
 ## Conformance v2 update vectors
 
