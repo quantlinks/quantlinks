@@ -18,7 +18,7 @@ make-before-break path queueing, and resilience mode policies for quantlinks.
 ## Erasure coding and path changes
 
 - `encode_erasure_symbols`, `decode_erasure_symbols`, and
-  `simulate_contact_erasure` use the RaptorQ-compatible fountain codec from
+  `simulate_contact_erasure` use the E0 fountain-profile (non-RFC-6330) fountain codec from
   `net-constrained` to complete transfers across simulated failed contacts.
 - `MakeBeforeBreakQueue` prepares a new path, queues frames before teardown,
   and drains them in order on switch.

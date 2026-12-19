@@ -28,5 +28,8 @@ tower-service = "0.3.3"
 wasmtime = { version = "=51.0.2", default-features = false, features = ["async", "component-model", "component-model-async", "cranelift", "runtime", "std", "wat"] }
 wasmtime-wasi = { version = "=51.0.2", default-features = false, features = ["p3"] }
 
+[dev-dependencies]
+tempfile = "3.27.0"
+
 [lints]
 workspace = true

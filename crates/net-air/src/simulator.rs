@@ -45,7 +45,7 @@ pub struct AirBudgetBaseline {
     pub max_e0_overhead_bytes: u64,
     /// Maximum SCHC header bytes.
     pub max_e0_schc_header_bytes: u64,
-    /// Maximum RaptorQ symbol id bytes.
+    /// Maximum E0 fountain-profile symbol id bytes (ADR 0014).
     pub max_e0_raptorq_symbol_id_bytes: u64,
     /// Minimum supported link rate in bits per second.
     pub min_link_rate_bps: u64,

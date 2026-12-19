@@ -2,7 +2,7 @@
 
 SHA-384 Merkle verified streaming, resumable multi-peer downloads, on-disk blob
 lifecycle, compression manifests, authorized ephemeral blob tickets, and E0
-RaptorQ compatibility.
+fountain-profile (non-RFC-6330) compatibility.
 
 ## Layout and verification
 
@@ -41,8 +41,9 @@ closed, and the plaintext Merkle root is verified after decompression.
 
 `BlobTicket` wraps an attenuated pq-ucan `BlobRead` invocation binding signed by
 the workload, verifies lease/time confidence/session binding, and enforces the
-root hash and byte-range containment. `E0RaptorQObject` provides the shared
-root-hash compatibility interface for E0 RaptorQ objects.
+root hash and byte-range containment. `E0RaptorQObject` (legacy API name) provides the shared root-hash
+compatibility interface for E0 fountain-profile objects (see ADR 0014; not
+RFC 6330 RaptorQ).
 
 ## Tests
 

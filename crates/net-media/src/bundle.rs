@@ -1,4 +1,5 @@
-//! Asynchronous voice/video media bundles with RaptorQ symbols, transcripts,
+//! Asynchronous voice/video media bundles with E0 fountain-profile symbols
+//! (non-RFC-6330), transcripts,
 //! thumbnails, priority, expiry, custody, and tamper detection.
 #![allow(
     clippy::arithmetic_side_effects,
@@ -181,7 +182,7 @@ impl MediaTranscript {
     }
 }
 
-/// Asynchronous media bundle carrying RaptorQ symbols and metadata.
+/// Asynchronous media bundle carrying E0 fountain-profile symbols and metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaBundle {
     /// Bundle identifier.
@@ -208,14 +209,14 @@ pub struct MediaBundle {
     pub total_payload_len: u32,
     /// SHA-384 object hash.
     pub object_hash: [u8; 48],
-    /// RaptorQ-compatible symbols.
+    /// E0 fountain-profile symbols (non-RFC-6330; ADR 0014).
     pub symbols: Vec<FountainSymbol>,
     /// SHA-384 integrity digest over metadata+symbols (tamper detection).
     pub integrity: [u8; 48],
 }
 
 impl MediaBundle {
-    /// Creates a media bundle from a payload using RaptorQ fountain symbols.
+    /// Creates a media bundle from a payload using E0 fountain-profile symbols.
     ///
     /// # Errors
     ///

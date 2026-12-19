@@ -258,6 +258,37 @@ impl DynamicTable {
         })
     }
 
+    /// Restores a dynamic table from a persisted CRDT snapshot and signed manifest.
+    ///
+    /// # Errors
+    ///
+    /// Returns manifest, table declaration, or CRDT snapshot errors.
+    pub fn from_snapshot(
+        manifest: SignedSiteManifest,
+        table_name: &str,
+        snapshot: &[u8],
+    ) -> Result<Self, WebError> {
+        manifest.verify()?;
+        let spec = manifest
+            .manifest
+            .table(table_name)
+            .cloned()
+            .ok_or(WebError::ManifestInvalid("dynamic table not declared"))?;
+        let document_id = alloc::format!("table:{}", spec.path);
+        let backend_kind = DocumentType::Structured.default_backend();
+        let document = SyncDocument::from_snapshot(
+            &document_id,
+            DocumentType::Structured,
+            backend_kind,
+            snapshot,
+        )?;
+        Ok(Self {
+            manifest,
+            spec,
+            document,
+        })
+    }
+
     /// Returns the table declaration.
     #[must_use]
     pub const fn spec(&self) -> &TableSpec {

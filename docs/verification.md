@@ -78,3 +78,11 @@ The repository gates above cover each phase's verification expectations:
   validation.
 - Phase 24: all eight stages, Kani/Bolero/fuzz, virtual-time simulators,
   conformance vectors, commons acceptance, and threat-model synchronization.
+
+- Phase 27: live loopback HTTP/3/TLS gateway and disk site/blob persistence,
+  persistent CRDT sync rooms/checkpoints/receipts, portable reference codec and
+  capture/playback/MOS tests, E0 DTN/custody/airtime/sneakernet crash-recovery
+  tests, role workload matrix refusals, and plugin host resource authorization
+  tests are covered by `phase27_*` suites and run in the workspace Rust gate.
+  External Opus/AV1/VP9 codecs and RFC 6330 interoperability are explicitly not
+  claimed (ADRs 0013 and 0014).

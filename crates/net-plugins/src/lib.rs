@@ -19,6 +19,7 @@
 extern crate alloc;
 
 pub mod error;
+pub mod host;
 pub mod ipc;
 pub mod lifecycle;
 pub mod limits;

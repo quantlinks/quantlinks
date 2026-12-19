@@ -1,5 +1,5 @@
 //! Erasure-coded transfers across simulated failed contacts using the
-//! RaptorQ-compatible fountain codec from `net-constrained`.
+//! E0 fountain-profile codec from `net-constrained` (non-RFC-6330; ADR 0014).
 
 use alloc::vec::Vec;
 

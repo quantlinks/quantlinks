@@ -25,3 +25,6 @@ recorded here as ADRs.
 - [0010 — DTN contact plans, custody routing, deep-space authority, and link resilience](0010-dtn-contact-plans-resilience.md)
 - [0011 — Cross-platform VPN, prefix UCANs, kill switch, and split-DNS resolver](0011-vpn-resolver.md)
 - [0012 — Live transport, DoQ, Wintun, and serial hardware dependencies](0012-live-transport-dependencies.md)
+- [0013 — Media codec engine boundary, reference codecs, capture, and MOS](0013-media-codecs-capture-and-mos.md)
+- [0014 — E0 fountain codec is a non-interoperable profile, not RFC 6330 RaptorQ](0014-raptorq-rfc6330-profile.md)
+- [0015 — Live daemon workload services and HTTP/3 gateway dependency path](0015-live-workload-services.md)

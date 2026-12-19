@@ -1569,6 +1569,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "h3"
+version = "0.0.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1f4e2c6a913fc1792a3f22d0e4b6f48378956aec17a6dc5a59b52c2e7138944e"
+dependencies = [
+ "bytes",
+ "fastrand",
+ "futures-util",
+ "http",
+ "pin-project-lite",
+ "tokio",
+]
+
+[[package]]
 name = "hash32"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2880,6 +2894,7 @@ dependencies = [
  "prost",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-stream",
  "tonic",
@@ -2947,6 +2962,7 @@ dependencies = [
  "net-envelope",
  "serde",
  "serde_json",
+ "tempfile",
  "yrs",
 ]
 
@@ -3037,6 +3053,9 @@ dependencies = [
 name = "net-web"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "h3",
+ "http",
  "net-auth",
  "net-blobs",
  "net-constrained",
@@ -3044,6 +3063,12 @@ dependencies = [
  "net-envelope",
  "net-sync",
  "net-transport-proto",
+ "noq",
+ "rcgen",
+ "redb",
+ "tempfile",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]
@@ -3077,15 +3102,25 @@ dependencies = [
  "net-air",
  "net-api",
  "net-auth",
+ "net-blobs",
  "net-config",
+ "net-constrained",
  "net-crypto",
+ "net-dtn",
+ "net-envelope",
  "net-keystore",
  "net-local-ipc",
+ "net-media",
  "net-obs",
+ "net-parcel",
+ "net-plugins",
  "net-policy",
  "net-resolver",
  "net-supervisor",
+ "net-sync",
  "net-ui",
+ "net-web",
+ "rcgen",
  "serde",
  "serde_json",
  "tokio",

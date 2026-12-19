@@ -36,6 +36,9 @@ use crate::journal::{
 use crate::obs::{ObservabilityEvent, ObservabilityHook};
 use crate::policy::{PolicyEnforcer, PolicyEvaluation};
 use crate::role::{NodeRole, RoleProfile, Surface};
+use crate::workloads::{
+    WorkloadServiceSnapshot, WorkloadServices, ensure_workload_allowed, workload_ids_for_role,
+};
 
 /// Maximum retained log lines in daemon memory.
 pub const MAX_RETAINED_LOG_LINES: usize = 4_096;
@@ -45,6 +48,8 @@ pub const MAX_RETAINED_LOG_LINES: usize = 4_096;
 pub struct DaemonState {
     /// Shared mutable daemon inner state.
     inner: Arc<Mutex<DaemonInner>>,
+    /// Shared live workload services.
+    services: Arc<Mutex<WorkloadServices>>,
 }
 
 /// Mutable daemon state protected by one mutex.
@@ -104,7 +109,8 @@ impl fmt::Debug for DaemonState {
         );
         f.debug_struct("DaemonState")
             .field("summary", &summary)
-            .finish()
+            .field("services", &"<live workload services>")
+            .finish_non_exhaustive()
     }
 }
 
@@ -136,6 +142,7 @@ impl DaemonState {
         mut host: Box<dyn HostNetwork>,
         journal: Box<dyn JournalStore>,
         observability: Box<dyn ObservabilityHook>,
+        state_dir: Option<&std::path::Path>,
     ) -> Result<Self, DaemonError> {
         let persisted = journal.read()?;
         let document = persisted
@@ -145,15 +152,21 @@ impl DaemonState {
         let profile = role.profile();
         profile.check_document(&document)?;
         let evaluation = policy.enforce(role, &document)?;
+        let opened_services =
+            WorkloadServices::open(profile, state_dir, evaluation.regulatory.clone())?;
+        let services = Arc::new(Mutex::new(opened_services));
         let report = reconcile_network_state(host.as_mut(), journal.as_ref())?;
 
         let governor: Box<dyn ResourceGovernor> = Box::new(BudgetGovernor::default());
         let mut supervisor =
             WorkloadSupervisor::new(RestartPolicy::default(), HealthConfig::default(), governor);
-        supervisor.register_workload("control-plane", WorkloadKind::Other)?;
-        supervisor.start("control-plane")?;
-        supervisor.mark_ready("control-plane")?;
-        supervisor.mark_running("control-plane")?;
+        for workload_id in workload_ids_for_role(role) {
+            let kind = workload_kind(workload_id);
+            supervisor.register_workload(workload_id, kind)?;
+            supervisor.start(workload_id)?;
+            supervisor.mark_ready(workload_id)?;
+            supervisor.mark_running(workload_id)?;
+        }
 
         let inner = DaemonInner {
             role,
@@ -178,6 +191,7 @@ impl DaemonState {
         };
         let state = Self {
             inner: Arc::new(Mutex::new(inner)),
+            services,
         };
         {
             let mut guard = state.lock()?;
@@ -232,6 +246,63 @@ impl DaemonState {
     /// Returns an internal error if the state lock is poisoned.
     pub fn boot_report(&self) -> Result<ReconcileReport, DaemonError> {
         Ok(self.lock()?.boot_report.clone())
+    }
+
+    /// Returns shared live workload services.
+    #[must_use]
+    pub fn services(&self) -> Arc<Mutex<WorkloadServices>> {
+        Arc::clone(&self.services)
+    }
+
+    /// Runs a closure against the live workload services.
+    ///
+    /// # Errors
+    ///
+    /// Returns service operation or lock errors.
+    pub fn with_services<T>(
+        &self,
+        operation: impl FnOnce(&mut WorkloadServices) -> Result<T, DaemonError>,
+    ) -> Result<T, DaemonError> {
+        let services = self.services();
+        let mut guard = services
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("workload service lock poisoned")))?;
+        operation(&mut guard)
+    }
+
+    /// Binds and starts the loopback HTTP/3 gateway service on `port`.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, TLS, bind, runtime, or service-lock errors.
+    pub fn bind_http3_gateway(&self, port: u16) -> Result<core::net::SocketAddr, DaemonError> {
+        let services = self.services();
+        let addr = {
+            let mut guard = services.lock().map_err(|_| {
+                DaemonError::Operation(String::from("workload service lock poisoned"))
+            })?;
+            guard.bind_gateway(port)?
+        };
+        {
+            let mut guard = services.lock().map_err(|_| {
+                DaemonError::Operation(String::from("workload service lock poisoned"))
+            })?;
+            guard.serve_gateway(&services)?;
+        }
+        Ok(addr)
+    }
+
+    /// Returns a snapshot of live workload service state.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error if service state is poisoned.
+    pub fn service_snapshot(&self) -> Result<WorkloadServiceSnapshot, DaemonError> {
+        let services = self.services();
+        let guard = services
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("workload service lock poisoned")))?;
+        Ok(guard.snapshot())
     }
 
     /// Returns a host interface snapshot.
@@ -425,18 +496,30 @@ impl ApiStateSource for DaemonState {
                 String::from("e2")
             };
         let suite_id = u32::from(inner.config.crypto.suite_floor);
+        let service_snapshot = self.services.lock().map_or_else(
+            |_| WorkloadServiceSnapshot::default(),
+            |services| services.snapshot(),
+        );
+        let queue_depth = u32::try_from(service_snapshot.dtn_entries).unwrap_or(u32::MAX);
+        let contact_plan_active = self
+            .services
+            .lock()
+            .ok()
+            .and_then(|services| services.dtn_contact_plan().ok().flatten().map(|_| true))
+            .unwrap_or(false);
         Ok(NodeStatus {
             role: inner.role.key().to_string(),
             envelope,
             preset: inner.config.node.preset.key().to_string(),
             generation: inner.generation,
             active_peers: 0,
-            queue_depth: 0,
+            queue_depth,
             airtime_utilization_permille: 0,
             duty_cycle_compliant: true,
             suite_id,
             suite_state: String::from("active"),
-            contact_window_active: inner.config.resilience.contact_plan_id.is_some(),
+            contact_window_active: inner.config.resilience.contact_plan_id.is_some()
+                || contact_plan_active,
             policy_provenance: inner.policy_provenance.clone(),
         })
     }
@@ -561,6 +644,7 @@ impl ApiStateSource for DaemonState {
         action: &str,
     ) -> Result<OperationHandle, ApiError> {
         let mut inner = self.lock().map_err(ApiError::from)?;
+        ensure_workload_allowed(inner.role, workload_id).map_err(ApiError::from)?;
         let now_ms = inner.virtual_ms;
         let state = Self::apply_workload_action(&mut inner.supervisor, workload_id, action, now_ms)
             .map_err(ApiError::from)?;
@@ -607,6 +691,9 @@ impl ApiStateSource for DaemonState {
 
     fn emergency_stop(&self, reason: &str) -> Result<EmergencyStopResponse, ApiError> {
         let mut guard = self.lock().map_err(ApiError::from)?;
+        if let Ok(mut services) = self.services.lock() {
+            services.emergency_stop();
+        }
         let inner = &mut *guard;
         let DaemonInner {
             supervisor,
@@ -896,5 +983,17 @@ const fn change_kind_name(kind: ChangeKind) -> &'static str {
         ChangeKind::Removed => "removed",
         ChangeKind::Changed => "changed",
         _ => "other",
+    }
+}
+
+/// Maps a registered workload id to its supervisor kind label.
+fn workload_kind(id: &str) -> WorkloadKind {
+    match id {
+        "site-gateway" => WorkloadKind::Site,
+        "blob-store" => WorkloadKind::Transfer,
+        "media-engine" => WorkloadKind::Media,
+        "plugin-host" => WorkloadKind::Plugin,
+        "tun-vpn" => WorkloadKind::Tunnel,
+        _ => WorkloadKind::Other,
     }
 }

@@ -34,6 +34,7 @@ pub mod role;
 pub mod service;
 pub mod time_source;
 pub mod web;
+pub mod workloads;
 
 pub use daemon::{Daemon, DaemonConfig, LaunchCredentials, role_config_name};
 pub use doctor::{Doctor, DoctorReport};
@@ -66,3 +67,10 @@ pub use time_source::{
     TimeSample, TimeSourceKind,
 };
 pub use web::{NodeWebAuthorizer, NodeWebBackend, WebPolicy, WebRequest, WebServer};
+pub use workloads::{
+    DtnRuntime, DtnTransmitReport, ServiceGatewayHandler, WORKLOAD_BLOB_STORE,
+    WORKLOAD_CONTROL_PLANE, WORKLOAD_DTN_CUSTODY, WORKLOAD_MEDIA_ENGINE, WORKLOAD_PLUGIN_HOST,
+    WORKLOAD_RELAY_CORE, WORKLOAD_SITE_GATEWAY, WORKLOAD_SYNC_ROOM, WORKLOAD_TUN_VPN,
+    WorkloadServiceSnapshot, WorkloadServices, ensure_workload_allowed, plugin_role,
+    workload_ids_for_role, workload_surface,
+};

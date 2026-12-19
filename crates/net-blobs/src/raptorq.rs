@@ -1,4 +1,5 @@
-//! Compatibility interface for E0 RaptorQ objects carrying the same root hash.
+//! Compatibility interface for E0 fountain-profile objects carrying the same
+//! root hash. This is not an RFC 6330 RaptorQ implementation; see ADR 0014.
 
 use alloc::vec::Vec;
 
@@ -12,7 +13,7 @@ pub struct E0RaptorQObject {
     root_hash: Hash,
     /// Total plaintext object length.
     total_len: u64,
-    /// RaptorQ symbol size in bytes.
+    /// E0 fountain-profile symbol size in bytes.
     symbol_size: u16,
     /// Source object bytes carried through E0 symbols.
     payload: Vec<u8>,
@@ -75,7 +76,7 @@ impl E0RaptorQObject {
         self.total_len
     }
 
-    /// Returns the RaptorQ symbol size.
+    /// Returns the E0 fountain-profile symbol size.
     #[must_use]
     pub const fn symbol_size(&self) -> u16 {
         self.symbol_size
@@ -87,7 +88,7 @@ impl E0RaptorQObject {
         &self.payload
     }
 
-    /// Returns the number of RaptorQ source symbols (`ceil(len / symbol_size)`).
+    /// Returns the number of E0 fountain-profile source symbols (`ceil(len / symbol_size)`).
     #[must_use]
     pub fn source_symbol_count(&self) -> u32 {
         if self.total_len == 0 {

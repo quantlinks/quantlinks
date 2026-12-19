@@ -170,6 +170,7 @@ fn run(options: &Options) -> Result<String, DaemonError> {
         keystore_fallback,
     )?)
     .with_config_layers(ConfigLayerPaths::under(&options.state_dir))
+    .with_state_dir(options.state_dir.clone())
     .with_instance_lock(options.state_dir.join("netd.lock"));
     if options.web {
         config = config.with_web_port(options.web_port);

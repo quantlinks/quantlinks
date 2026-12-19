@@ -29,7 +29,7 @@ network, environment, or clock reads.
 - `parcel`: parcel envelope (message id, source/destination handles, expiry,
   priority, custody flag, sequence), sliding 128-entry per-source sequence
   window, message-id dedupe, per-source `SequenceVector` sync (no Bloom
-  filters), and RaptorQ-compatible 4-byte-id fountain symbols (128–256 B
+  filters), and E0 fountain-profile (non-RFC-6330) 4-byte-id fountain symbols (128–256 B
   payload) with deterministic GF(256) Cauchy MDS decoding and final SHA-384
   object-hash verification.
 - `dodag`: DODAG/RPL-style topology with ETX * airtime metric, Trickle timer

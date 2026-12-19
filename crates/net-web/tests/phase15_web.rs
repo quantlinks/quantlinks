@@ -1101,7 +1101,12 @@ fn ucan_write_policy_and_crdt_dynamic_table_convergence() {
     );
     assert!(table_a.cell("missing", "message").unwrap().is_none());
     assert!(!table_a.ops().unwrap().is_empty());
-    assert!(!table_a.snapshot().unwrap().is_empty());
+    let persisted_snapshot = table_a.snapshot().unwrap();
+    assert!(!persisted_snapshot.is_empty());
+    let restored =
+        DynamicTable::from_snapshot(signed.clone(), "guestbook", &persisted_snapshot).unwrap();
+    assert_eq!(restored.rows().unwrap(), rows_a);
+    assert!(DynamicTable::from_snapshot(signed, "missing", &persisted_snapshot).is_err());
     assert!(TableOp::decode_line("bad").is_err());
     let op = TableOp::new(9, "a", "r", "c", "v");
     assert_eq!(TableOp::decode_line(&op.encode_line()).unwrap(), op);

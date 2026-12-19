@@ -217,6 +217,14 @@ impl OpaqueResourceHandle {
     }
 }
 
+impl OpaqueResourceHandle {
+    /// Reconstructs an opaque handle from a WIT resource representation.
+    #[must_use]
+    pub const fn from_rep(rep: u32) -> Self {
+        Self(rep)
+    }
+}
+
 /// Opaque resource table wrapping Wasmtime's `ResourceTable`.
 pub struct HostResourceTable {
     /// Underlying Wasmtime resource table.

@@ -24,6 +24,8 @@ pub enum SyncError {
     ReceiptInvalid(&'static str),
     /// Authorization failure for a sync operation.
     Unauthorized(&'static str),
+    /// Persistent sync store I/O failure.
+    Io(&'static str),
 }
 
 impl fmt::Display for SyncError {
@@ -38,6 +40,7 @@ impl fmt::Display for SyncError {
             Self::AttachmentMismatch => f.write_str("attachment handle mismatch"),
             Self::ReceiptInvalid(reason) => write!(f, "invalid delivery receipt: {reason}"),
             Self::Unauthorized(reason) => write!(f, "sync operation unauthorized: {reason}"),
+            Self::Io(reason) => write!(f, "sync persistence I/O error: {reason}"),
         }
     }
 }
