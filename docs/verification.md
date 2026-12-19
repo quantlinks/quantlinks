@@ -105,8 +105,10 @@ The repository gates cover the shipped surfaces end to end:
   desktop advisory floors (GLib >= 0.20.0) hold.
 - **Release process:** `scripts/verify/check-release-process.py` validates
   version bumping, grouped release notes, the Cut release workflow boundary,
-  and draft-release safeguards; workflow preflight and the release guard run
-  the same checks.
+  and draft-release safeguards. `scripts/verify/check-release-signing.py` covers
+  macOS credential fail-closed validation and release evidence checksum/
+  provenance/SBOM/manifest verification. Workflow preflight and the release
+  guard run the same checks.
 
 ## Adversarial coverage, hardware evidence, and security review
 

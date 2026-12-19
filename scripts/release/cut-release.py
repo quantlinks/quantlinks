@@ -31,6 +31,7 @@ PREFLIGHT_COMMANDS = [
     ["python3", "scripts/verify/check-workflows.py"],
     ["python3", "scripts/verify/check-lockfiles.py"],
     ["python3", "scripts/verify/check-release-process.py"],
+    ["python3", "scripts/verify/check-release-signing.py"],
     ["./scripts/lint.sh", "docs"],
     ["python3", "scripts/verify/check-docs-links.py"],
     ["./scripts/lint.sh", "assets"],
