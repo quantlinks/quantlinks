@@ -567,8 +567,12 @@ fn control_frames_and_transport_tuning() {
     let session = identity(2);
     let invocation = make_invocation(&session, EXPORTER, &time());
     let frame = ControlFrame::CapabilityInvocation {
-        binding: invocation.clone(),
+        binding: Box::new(invocation.clone()),
     };
+    assert!(
+        size_of::<ControlFrame>() <= 2 * size_of::<usize>(),
+        "ControlFrame must keep the large invocation binding boxed"
+    );
     let encoded = frame.encode().unwrap();
     assert_eq!(ControlFrame::decode(&encoded).unwrap(), frame);
 
