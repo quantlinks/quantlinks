@@ -18,6 +18,7 @@ use net_api::{
 };
 use net_local_ipc::LocalEndpoint;
 use net_ui::{WebApiBackend, dispatch_backend_call};
+use netctl::client::DaemonClient;
 use netctl::{LocalApiClient, SessionCredentials};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
