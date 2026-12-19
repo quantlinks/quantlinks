@@ -405,7 +405,10 @@ fn tagged_encoding_and_secret_debug_are_safe() {
 #[test]
 fn tls_provider_is_restricted_to_suite_v1_algorithms() {
     let provider = net_crypto::tls::crypto_provider().unwrap();
-    assert_eq!(provider.cipher_suites.len(), 1);
+    let default = rustls::crypto::aws_lc_rs::default_provider();
+    assert!(default.cipher_suites.len() > 1);
+    assert!(default.kx_groups.len() > 1);
+    assert_eq!(provider.cipher_suites.len(), 2);
     assert_eq!(provider.kx_groups.len(), 1);
     assert_eq!(
         provider
@@ -415,7 +418,37 @@ fn tls_provider_is_restricted_to_suite_v1_algorithms() {
         Some(rustls::CipherSuite::TLS13_AES_256_GCM_SHA384)
     );
     assert_eq!(
+        provider
+            .cipher_suites
+            .get(1)
+            .map(rustls::SupportedCipherSuite::suite),
+        Some(rustls::CipherSuite::TLS13_AES_128_GCM_SHA256)
+    );
+    assert_eq!(
         provider.kx_groups.first().map(|group| group.name()),
         Some(rustls::NamedGroup::secp384r1MLKEM1024)
     );
+    for suite in &default.cipher_suites {
+        let id = suite.suite();
+        if id != rustls::CipherSuite::TLS13_AES_256_GCM_SHA384
+            && id != rustls::CipherSuite::TLS13_AES_128_GCM_SHA256
+        {
+            assert!(
+                provider
+                    .cipher_suites
+                    .iter()
+                    .all(|pinned| pinned.suite() != id)
+            );
+        }
+    }
+    for group in &default.kx_groups {
+        if group.name() != rustls::NamedGroup::secp384r1MLKEM1024 {
+            assert!(
+                provider
+                    .kx_groups
+                    .iter()
+                    .all(|pinned| pinned.name() != group.name())
+            );
+        }
+    }
 }

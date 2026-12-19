@@ -166,21 +166,6 @@ impl SuiteRegistry {
         Ok(())
     }
 
-    /// Sets a custom overlap window in months for a suite.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::UnsupportedSuite`] if the suite is not registered.
-    pub fn set_overlap_window(&mut self, id: SuiteId, months: u32) -> Result<(), Error> {
-        let entry = self
-            .entries
-            .iter_mut()
-            .find(|entry| entry.suite.id() == id)
-            .ok_or_else(|| Error::UnsupportedSuite(id.get()))?;
-        entry.overlap_months = months;
-        Ok(())
-    }
-
     /// Emergency-disables a suite so it is rejected for all sessions.
     ///
     /// # Errors

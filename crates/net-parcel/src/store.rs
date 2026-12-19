@@ -12,9 +12,7 @@
 use alloc::vec::Vec;
 use std::path::Path;
 
-use net_constrained::{
-    Handle, MessageId, Parcel, ParcelPriority, SequenceVector, WireReader, put_bytes, put_u64,
-};
+use net_constrained::{MessageId, Parcel, SequenceVector, WireReader, put_bytes, put_u64};
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 
 use crate::error::ParcelError;
@@ -324,19 +322,7 @@ impl DurableCustodyStore {
             .begin_read()
             .map_err(|_| ParcelError::Backend("cannot begin read transaction"))?;
         let parcels = read_txn.open_table(PARCELS_TABLE).map_err(backend_error)?;
-        let mut best: Option<(ScheduleKey, CustodyRecord)> = None;
-        for entry in parcels.iter().map_err(backend_error)? {
-            let (_key, value) = entry.map_err(backend_error)?;
-            let record = decode_custody_record(value.value())?;
-            if record.parcel.envelope.expiry_ms <= now_ms {
-                continue;
-            }
-            let key = schedule_key(&record);
-            if best.as_ref().is_none_or(|(current, _)| key < *current) {
-                best = Some((key, record));
-            }
-        }
-        Ok(best.map(|(_, record)| record))
+        select_due_record(&parcels, now_ms)
     }
 
     /// Removes and returns the next due record (TTL/priority ordering).
@@ -351,21 +337,9 @@ impl DurableCustodyStore {
             .map_err(|_| ParcelError::Backend("cannot begin dequeue transaction"))?;
         let selected = {
             let mut parcels = write_txn.open_table(PARCELS_TABLE).map_err(backend_error)?;
-            let mut best: Option<(ScheduleKey, MessageId, CustodyRecord)> = None;
-            for entry in parcels.iter().map_err(backend_error)? {
-                let (_key, value) = entry.map_err(backend_error)?;
-                let record = decode_custody_record(value.value())?;
-                if record.parcel.envelope.expiry_ms <= now_ms {
-                    continue;
-                }
-                let key = schedule_key(&record);
-                if best.as_ref().is_none_or(|(current, _, _)| key < *current) {
-                    best = Some((key, record.parcel.envelope.message_id, record));
-                }
-            }
-            if let Some((_key, message_id, record)) = best {
+            if let Some(record) = select_due_record(&parcels, now_ms)? {
                 let _removed = parcels
-                    .remove(message_id.as_bytes().as_slice())
+                    .remove(record.parcel.envelope.message_id.as_bytes().as_slice())
                     .map_err(backend_error)?;
                 Some(record)
             } else {
@@ -668,6 +642,26 @@ impl DurableCustodyStore {
     }
 }
 
+/// Selects the next unexpired custody record under TTL/priority ordering.
+fn select_due_record<T>(parcels: &T, now_ms: u64) -> Result<Option<CustodyRecord>, ParcelError>
+where
+    T: ReadableTable<&'static [u8], &'static [u8]>,
+{
+    let mut best: Option<(ScheduleKey, CustodyRecord)> = None;
+    for entry in parcels.iter().map_err(backend_error)? {
+        let (_key, value) = entry.map_err(backend_error)?;
+        let record = decode_custody_record(value.value())?;
+        if record.parcel.envelope.expiry_ms <= now_ms {
+            continue;
+        }
+        let key = schedule_key(&record);
+        if best.as_ref().is_none_or(|(current, _)| key < *current) {
+            best = Some((key, record));
+        }
+    }
+    Ok(best.map(|(_, record)| record))
+}
+
 /// Priority/expiry/sequence ordering key for TTL-priority scheduling.
 type ScheduleKey = (core::cmp::Reverse<u8>, u64, u64);
 
@@ -693,17 +687,4 @@ const fn eviction_key(record: &CustodyRecord) -> (u8, u64, u64) {
 /// Maps any redb backend error to a static storage error.
 fn backend_error<E>(_error: E) -> ParcelError {
     ParcelError::Backend("redb storage error")
-}
-
-/// Helper preserving a static priority wrapper for summary APIs.
-#[must_use]
-pub const fn priority_rank(priority: ParcelPriority) -> u8 {
-    priority.to_u8()
-}
-
-/// Helper for source-handle sorting in test fixtures.
-#[must_use]
-pub fn sorted_sources(handles: &mut [Handle]) -> Vec<Handle> {
-    handles.sort_unstable();
-    handles.to_vec()
 }

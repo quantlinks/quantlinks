@@ -4,15 +4,13 @@
 
 use alloc::vec::Vec;
 
-use net_crypto::ceremony::{
-    CeremonyInitiator, accept_ceremony, finish_ceremony, generate_ceremony_kem_keypair,
-};
+use net_crypto::ceremony::{CeremonyInitiator, accept_ceremony, finish_ceremony};
 use net_crypto::{
     KemCiphertext, KemPublicKey, Signature, SignatureKeyPair, SuiteId, VerifyingKey, sign, verify,
 };
 use zeroize::Zeroizing;
 
-use crate::address::{Handle, SHORT_HANDLE_LEN};
+use crate::address::Handle;
 use crate::error::ConstrainedError;
 use crate::wire::{WireReader, put_bytes, put_u8, put_u16};
 
@@ -198,16 +196,6 @@ impl CeremonyBundle {
         })
     }
 
-    /// Generates a fresh ML-KEM-1024 key pair for a trust ceremony.
-    ///
-    /// # Errors
-    ///
-    /// Returns crypto errors if key generation fails.
-    pub fn generate_kem_keypair() -> Result<net_crypto::KemKeyPair, ConstrainedError> {
-        generate_ceremony_kem_keypair()
-            .map_err(|_| ConstrainedError::Crypto("ceremony KEM key generation failed"))
-    }
-
     /// Returns the identity document.
     #[must_use]
     pub const fn identity_document(&self) -> &CeremonyIdentityDocument {
@@ -328,10 +316,4 @@ pub fn finish_offline_ceremony(
 ) -> Result<Zeroizing<Vec<u8>>, ConstrainedError> {
     finish_ceremony(initiator, ciphertext, transcript)
         .map_err(|_| ConstrainedError::Crypto("ceremony finish failed"))
-}
-
-/// Returns the ceremony handle length for tests.
-#[must_use]
-pub const fn ceremony_handle_len() -> usize {
-    SHORT_HANDLE_LEN
 }

@@ -8,8 +8,6 @@ use core::fmt;
 pub enum EnvelopeError {
     /// A hard cutoff forbids the requested operation on this envelope or path.
     HardCutoff(&'static str),
-    /// No operating envelope matches the path profile.
-    UnsupportedPath(&'static str),
     /// A path profile field was invalid.
     InvalidPath(&'static str),
     /// A budget regression exceeded the baseline.
@@ -39,7 +37,6 @@ impl fmt::Display for EnvelopeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::HardCutoff(reason) => write!(f, "hard cutoff: {reason}"),
-            Self::UnsupportedPath(reason) => write!(f, "unsupported path: {reason}"),
             Self::InvalidPath(reason) => write!(f, "invalid path: {reason}"),
             Self::BudgetExceeded {
                 feature,

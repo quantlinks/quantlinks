@@ -44,8 +44,6 @@ pub enum TransportError {
     InvalidPolicy(&'static str),
     /// Path is unknown.
     UnknownPath,
-    /// Peer identity failed verification.
-    PeerAuthenticationFailed,
 }
 
 impl fmt::Display for TransportError {
@@ -74,7 +72,6 @@ impl fmt::Display for TransportError {
             Self::InvalidConfig(reason) => write!(f, "invalid transport configuration: {reason}"),
             Self::InvalidPolicy(reason) => write!(f, "invalid policy: {reason}"),
             Self::UnknownPath => f.write_str("unknown path id"),
-            Self::PeerAuthenticationFailed => f.write_str("peer authentication failed"),
         }
     }
 }

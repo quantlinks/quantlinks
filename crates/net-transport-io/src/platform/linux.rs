@@ -11,7 +11,9 @@
 use core::ffi::CStr;
 #[cfg(feature = "compio")]
 use core::mem::MaybeUninit;
-use core::mem::{size_of, size_of_val};
+use core::mem::size_of;
+#[cfg(feature = "compio")]
+use core::mem::size_of_val;
 use core::net::SocketAddr;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
