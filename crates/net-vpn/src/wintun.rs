@@ -11,10 +11,10 @@ use alloc::vec::Vec;
 use core::mem::{size_of, size_of_val};
 use core::ptr;
 
-use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::{FreeLibrary, HANDLE, HMODULE, WAIT_FAILED, WAIT_OBJECT_0};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
+use windows_sys::core::GUID;
 
 use crate::error::VpnError;
 use crate::platform::{PlatformTun, TunPlatform};
@@ -24,7 +24,6 @@ const RING_CAPACITY_BYTES: u32 = 4 * 1024 * 1024;
 /// Maximum adapter name characters accepted by Wintun.
 const MAX_ADAPTER_NAME_CHARS: usize = 128;
 
-/// Dynamically resolved Wintun export table.
 // SAFETY: WintunApi only owns an immutable module handle and immutable C
 // function pointers; concurrent calls are governed by the documented Wintun
 // session locking and this crate's `&mut` access to WintunSession.
@@ -33,6 +32,7 @@ unsafe impl Send for WintunApi {}
 // immutable function pointers; mutable ring state remains behind `&mut`.
 unsafe impl Sync for WintunApi {}
 
+/// Dynamically resolved Wintun export table.
 struct WintunApi {
     /// Loaded `wintun.dll` module handle.
     module: HMODULE,
@@ -114,9 +114,7 @@ unsafe fn load_symbol<T: Copy>(module: HMODULE, name: &'static [u8]) -> Result<T
     let raw = unsafe { GetProcAddress(module, name.as_ptr()) }
         .ok_or(VpnError::PlatformUnavailable("Wintun export missing"))?;
     if size_of::<T>() != size_of_val(&raw) {
-        return Err(VpnError::PlatformUnavailable(
-            "Wintun export ABI mismatch",
-        ));
+        return Err(VpnError::PlatformUnavailable("Wintun export ABI mismatch"));
     }
     // SAFETY: the size check above confirms the function pointer has the same
     // representation as the resolved export and caller supplied its exact type.
@@ -158,8 +156,9 @@ impl WintunApi {
             )?
         };
         // SAFETY: export name is NUL-terminated and prototype matches Wintun.
-        let close_adapter =
-            unsafe { load_symbol::<unsafe extern "system" fn(HANDLE)>(module, b"WintunCloseAdapter\0")? };
+        let close_adapter = unsafe {
+            load_symbol::<unsafe extern "system" fn(HANDLE)>(module, b"WintunCloseAdapter\0")?
+        };
         // SAFETY: export name is NUL-terminated and prototype matches Wintun.
         let start_session = unsafe {
             load_symbol::<unsafe extern "system" fn(HANDLE, u32) -> HANDLE>(
@@ -168,8 +167,9 @@ impl WintunApi {
             )?
         };
         // SAFETY: export name is NUL-terminated and prototype matches Wintun.
-        let end_session =
-            unsafe { load_symbol::<unsafe extern "system" fn(HANDLE)>(module, b"WintunEndSession\0")? };
+        let end_session = unsafe {
+            load_symbol::<unsafe extern "system" fn(HANDLE)>(module, b"WintunEndSession\0")?
+        };
         // SAFETY: export name is NUL-terminated and prototype matches Wintun.
         let get_read_wait_event = unsafe {
             load_symbol::<unsafe extern "system" fn(HANDLE) -> HANDLE>(
@@ -382,7 +382,6 @@ impl WintunSession {
         unsafe { (self.api.send_packet)(self.session, target) };
         Ok(packet.len())
     }
-
 }
 
 impl Drop for WintunSession {
@@ -406,10 +405,7 @@ pub fn wintun_driver_version() -> Result<u32, VpnError> {
 }
 
 /// Reads one packet from a platform TUN wrapper holding a Wintun session.
-pub(super) fn read_packet(
-    tun: &mut PlatformTun,
-    buffer: &mut [u8],
-) -> Result<usize, VpnError> {
+pub(super) fn read_packet(tun: &mut PlatformTun, buffer: &mut [u8]) -> Result<usize, VpnError> {
     tun.wintun
         .as_mut()
         .ok_or(VpnError::PlatformUnavailable("Wintun adapter closed"))?

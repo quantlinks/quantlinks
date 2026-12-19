@@ -32,6 +32,8 @@ pub mod prefix;
 pub mod prefix_auth;
 pub mod route;
 pub mod transport;
+#[cfg(all(windows, feature = "wintun-embed"))]
+pub mod wintun;
 
 pub use error::VpnError;
 pub use kill_switch::{
