@@ -10,7 +10,7 @@ run in `.github/workflows/release.yml`.
 
 | Stage | Gate / script | PR coverage | Scheduled / release coverage |
 | --- | --- | --- | --- |
-| 1. NIST KAT, sanitizers, Miri, FFI boundaries | `net-crypto` ACVP KAT tests; `scripts/verify/unsafe-boundaries.sh`; `scripts/verify/sanitizers.sh`; `scripts/verify/miri.sh` | `rust` runs KATs and tests; `verification` job runs unsafe boundaries, ASan over `net-transport-io`/`net-vpn`/`net-air-iface`, and Miri over pure boundary models | Scheduled sanitizer/Miri reruns and release evidence |
+| 1. NIST KAT, sanitizers, Miri, FFI boundaries | `net-crypto` ACVP KAT tests; `scripts/verify/unsafe-boundaries.sh`; `scripts/verify/sanitizers.sh`; `scripts/verify/miri.sh` | `rust` and pre-commit run `unsafe-boundaries.sh` plus KATs/tests; `verification` job reruns unsafe boundaries, ASan over `net-transport-io`/`net-vpn`/`net-air-iface`, and Miri over pure boundary models | Scheduled sanitizer/Miri reruns and release evidence |
 | 2. Bolero property tests and Kani | `scripts/verify/property-tests.sh`; `scripts/verify/kani.sh`; `property-tests/` Bolero workspace; `crates/*/kani/*.rs` harnesses | `verification` job runs Bolero property tests and `kani` job proves `net-transport-proto`, `net-auth`, and `net-blobs` harnesses | PR gate on every change |
 | 3. Continuous fuzzing and packet-mutation harnesses | `scripts/verify/fuzz-smoke.sh`; `scripts/verify/fuzz-long.sh`; `fuzz/fuzz_targets/*`; `net-transport-proto/tests/attack_harness.rs` | `fuzz-smoke` builds all libFuzzer targets and runs deterministic corpus/attack harnesses; `mutate_quic_packets`/`mutate_udp_datagrams` mutate control and UDP-like datagrams | Scheduled long fuzz runs retain corpus artifacts under `fuzz/corpus` |
 | 4. Deterministic qlog snapshots | `insta` snapshots in `net-obs` and `net-transport-proto` tests | Rust gate and `simulators` job assert qlog anomaly and Multipath migration snapshots | Snapshots stay committed in source and are rerun by the PR gates |
@@ -67,9 +67,9 @@ accuracy).
 
 ## Completed phase checklists
 
-Phase plans 00–25 are tracked as checklists in their pull requests per the
-working rules; Phase 24 and Phase 25 acceptance checklists are checked in their
-PR descriptions.
+Phase plans 00–26 are tracked as checklists in their pull requests per the
+working rules; Phase 24–26 acceptance checklists are checked in their PR
+descriptions.
 The repository gates above cover each phase's verification expectations:
 - Phase 00–17: KATs, fuzz smoke, simulation tests, policy/envelope budgets,
   role surfaces, and packaging/service asset validators.

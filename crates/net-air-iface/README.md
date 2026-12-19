@@ -23,9 +23,13 @@ I/O; hardware-dependent probes are ignored unless hardware is present.
   `BleDriver` support deterministic loopback mode, and `PipeDriver::pair`
   provides a connected deterministic mock pair.
 - `HotplugTracker` records attach/detach/failure events with virtual timestamps.
-- `hardware` is an optional Cargo feature for future platform FFI; the crate
-  currently keeps `#![forbid(unsafe_code)]`. Hardware-dependent tests are
-  marked `#[ignore]` unless hardware is present.
+- `hardware` is an optional Cargo feature backed by `serial2` for live
+  TTY/com-port transport. `HardwareSerialDriver` applies RNode, KISS, serial,
+  AX.25-over-KISS, and BLE length-prefix framing over a real serial port and
+  returns explicit hardware-unavailable errors when disabled. `BleGattFramer`
+  fragments/reassembles BLE frames against a negotiated ATT MTU. The crate keeps
+  `#![forbid(unsafe_code)]`; hardware-dependent tests are `#[ignore]` unless
+  hardware is present, while PTY-pair tests run deterministically.
 
 ## Tests
 

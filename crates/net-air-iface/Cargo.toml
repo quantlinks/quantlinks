@@ -9,9 +9,15 @@ repository.workspace = true
 publish = false
 
 [features]
-hardware = []
+hardware = ["dep:serial2"]
 
 [dependencies]
+
+[target.'cfg(unix)'.dependencies]
+serial2 = { version = "=0.2.41", optional = true, features = ["unix"] }
+
+[target.'cfg(windows)'.dependencies]
+serial2 = { version = "=0.2.41", optional = true, features = ["windows"] }
 
 [lints]
 workspace = true

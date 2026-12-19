@@ -1,0 +1,382 @@
+//! OS resolver ownership backend for `PlatformHostNetwork`.
+//!
+//! `net-resolver` stays sans-io and defines the resolver plan/rendering/manager
+//! state machines. This module provides the live filesystem/command backend:
+//! Linux/BSD `/etc/resolv.conf`, macOS scoped `/etc/resolver` entries, and
+//! Windows NRPT commands. Original resolver state is persisted in a sibling
+//! backup file so crash recovery can restore/repair without an in-memory
+//! manager instance.
+
+use alloc::boxed::Box;
+use alloc::format;
+use alloc::string::String;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use net_config::DnsMode;
+use net_resolver::{
+    ResolvConfBackend, ResolvConfManager, ResolvConfTarget, ResolverConfig, ResolverError,
+};
+
+use crate::host_platform::CommandRunner;
+
+/// Persists the pre-tunnel resolver configuration beside the managed file.
+#[derive(Debug, Clone)]
+struct FileResolverBackend {
+    /// Active resolver configuration path.
+    path: PathBuf,
+    /// Backup path containing the original configuration during tunnel ownership.
+    backup_path: PathBuf,
+}
+
+impl FileResolverBackend {
+    /// Creates a file backend for `path`.
+    fn new(path: impl Into<PathBuf>) -> Self {
+        let normalized_path = path.into();
+        let backup_path = sibling_backup_path(&normalized_path);
+        Self {
+            path: normalized_path,
+            backup_path,
+        }
+    }
+}
+
+/// Returns a sibling backup path for `path`.
+fn sibling_backup_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".quantlinks-backup");
+    PathBuf::from(name)
+}
+
+/// Writes `content` atomically with a temporary sibling file.
+fn write_atomic(path: &Path, content: &[u8]) -> Result<(), ResolverError> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|_| ResolverError::ResolvConf("cannot create resolver directory"))?;
+    }
+    let temp = sibling_backup_path(path).with_extension("tmp");
+    fs::write(&temp, content)
+        .map_err(|_| ResolverError::ResolvConf("cannot write resolver temp file"))?;
+    if fs::rename(&temp, path).is_err() {
+        if fs::remove_file(path).is_err() {
+            return Err(ResolverError::ResolvConf(
+                "cannot replace existing resolver file",
+            ));
+        }
+        fs::rename(&temp, path)
+            .map_err(|_| ResolverError::ResolvConf("cannot replace resolver file"))?;
+    }
+    Ok(())
+}
+
+/// Removes a resolver backup file if present.
+fn remove_backup(backup_path: &Path) -> Result<(), ResolverError> {
+    match fs::remove_file(backup_path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(ResolverError::ResolvConf(
+            "cannot remove resolver backup file",
+        )),
+    }
+}
+
+impl ResolvConfBackend for FileResolverBackend {
+    fn read(&mut self) -> Result<String, ResolverError> {
+        match fs::read_to_string(&self.path) {
+            Ok(content) => Ok(content),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            Err(_) => Err(ResolverError::ResolvConf(
+                "cannot read resolver configuration",
+            )),
+        }
+    }
+
+    fn write(&mut self, content: &str) -> Result<(), ResolverError> {
+        if !self.backup_path.exists() {
+            let original = self.read()?;
+            write_atomic(&self.backup_path, original.as_bytes())?;
+        }
+        write_atomic(&self.path, content.as_bytes())
+    }
+
+    fn restore(&mut self, original: &str) -> Result<(), ResolverError> {
+        write_atomic(&self.path, original.as_bytes())?;
+        remove_backup(&self.backup_path)
+    }
+}
+
+impl FileResolverBackend {
+    /// Restores an orphaned tunnel-owned resolver configuration after a crash.
+    fn repair_crash(&self) -> Result<bool, ResolverError> {
+        if !self.backup_path.exists() {
+            return Ok(false);
+        }
+        let original = fs::read_to_string(&self.backup_path)
+            .map_err(|_| ResolverError::ResolvConf("cannot read crash-recovery resolver backup"))?;
+        write_atomic(&self.path, original.as_bytes())?;
+        remove_backup(&self.backup_path)?;
+        Ok(true)
+    }
+}
+
+/// Windows NRPT resolver backend driven by `PowerShell` DNS client commands.
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "Windows NRPT resolver backend is exercised on Windows targets"
+    )
+)]
+struct CommandResolverBackend {
+    /// Host command runner.
+    runner: Box<dyn CommandRunner>,
+    /// Backup marker recording that a tunnel-owned NRPT rule exists.
+    backup_path: PathBuf,
+}
+
+impl core::fmt::Debug for CommandResolverBackend {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("CommandResolverBackend")
+            .field("backup_path", &self.backup_path)
+            .finish_non_exhaustive()
+    }
+}
+
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "Windows NRPT resolver backend is exercised on Windows targets"
+    )
+)]
+impl CommandResolverBackend {
+    /// Creates a Windows NRPT backend.
+    fn new(runner: Box<dyn CommandRunner>, backup_path: impl Into<PathBuf>) -> Self {
+        Self {
+            runner,
+            backup_path: backup_path.into(),
+        }
+    }
+
+    /// Runs one `PowerShell` NRPT command.
+    fn run_nrpt_command(&mut self, command: &str) -> Result<(), ResolverError> {
+        let args = [
+            String::from("-NoProfile"),
+            String::from("-NonInteractive"),
+            String::from("-Command"),
+            String::from(command),
+        ];
+        self.runner
+            .run("powershell.exe", &args)
+            .map_err(|_| ResolverError::ResolvConf("Windows NRPT command failed"))
+    }
+
+    /// Removes the quantlinks NRPT rule and its backup marker.
+    fn remove_rule(&mut self) -> Result<(), ResolverError> {
+        self.run_nrpt_command(
+            "Remove-DnsClientNrptRule -Name 'quantlinks' -Force -ErrorAction SilentlyContinue",
+        )?;
+        remove_backup(&self.backup_path)
+    }
+
+    /// Restores an orphaned NRPT rule after a crash.
+    fn repair_crash(&mut self) -> Result<bool, ResolverError> {
+        if !self.backup_path.exists() {
+            return Ok(false);
+        }
+        self.remove_rule()?;
+        Ok(true)
+    }
+}
+
+impl ResolvConfBackend for CommandResolverBackend {
+    fn read(&mut self) -> Result<String, ResolverError> {
+        match fs::read_to_string(&self.backup_path) {
+            Ok(content) => Ok(content),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+            Err(_) => Err(ResolverError::ResolvConf(
+                "cannot read Windows NRPT backup marker",
+            )),
+        }
+    }
+
+    fn write(&mut self, content: &str) -> Result<(), ResolverError> {
+        if !self.backup_path.exists() {
+            write_atomic(&self.backup_path, b"")?;
+        }
+        let command = format!(
+            "Add-DnsClientNrptRule -Namespace '.quantlinks' -NameServers '127.0.0.53' -Comment 'quantlinks' # {}",
+            content.lines().count()
+        );
+        self.run_nrpt_command(&command)
+    }
+
+    fn restore(&mut self, _original: &str) -> Result<(), ResolverError> {
+        self.remove_rule()
+    }
+}
+
+/// Concrete resolver backend selected for this host.
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "Windows NRPT resolver backend is exercised on Windows targets"
+    )
+)]
+enum SystemResolverBackend {
+    /// File-backed Linux/BSD or macOS scoped resolver ownership.
+    File(FileResolverBackend),
+    /// Windows NRPT command ownership.
+    Command(CommandResolverBackend),
+}
+
+impl core::fmt::Debug for SystemResolverBackend {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::File(backend) => f.debug_tuple("File").field(backend).finish(),
+            Self::Command(backend) => f.debug_tuple("Command").field(backend).finish(),
+        }
+    }
+}
+
+impl SystemResolverBackend {
+    /// Repairs an orphaned ownership state after a crash.
+    fn repair_crash(&mut self) -> Result<bool, ResolverError> {
+        match self {
+            Self::File(backend) => backend.repair_crash(),
+            Self::Command(backend) => backend.repair_crash(),
+        }
+    }
+}
+
+impl ResolvConfBackend for SystemResolverBackend {
+    fn read(&mut self) -> Result<String, ResolverError> {
+        match self {
+            Self::File(backend) => backend.read(),
+            Self::Command(backend) => backend.read(),
+        }
+    }
+
+    fn write(&mut self, content: &str) -> Result<(), ResolverError> {
+        match self {
+            Self::File(backend) => backend.write(content),
+            Self::Command(backend) => backend.write(content),
+        }
+    }
+
+    fn restore(&mut self, original: &str) -> Result<(), ResolverError> {
+        match self {
+            Self::File(backend) => backend.restore(original),
+            Self::Command(backend) => backend.restore(original),
+        }
+    }
+}
+
+/// Live resolver ownership manager used by `SystemHostOps`.
+pub struct SystemResolverHost {
+    /// Platform target used for rendered configuration metadata.
+    target: ResolvConfTarget,
+    /// Resolver backend.
+    backend: SystemResolverBackend,
+    /// Sans-io ownership/restore/repair state machine.
+    manager: ResolvConfManager,
+    /// Last successfully applied mode.
+    mode: DnsMode,
+}
+
+impl core::fmt::Debug for SystemResolverHost {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("SystemResolverHost")
+            .field("target", &self.target)
+            .field("mode", &self.mode)
+            .field("active", &self.manager.is_active())
+            .finish_non_exhaustive()
+    }
+}
+
+impl SystemResolverHost {
+    /// Creates the platform-appropriate resolver host.
+    #[must_use]
+    pub fn for_current_os() -> Self {
+        #[cfg(windows)]
+        {
+            let target = ResolvConfTarget::WindowsNrpt;
+            Self {
+                target,
+                backend: SystemResolverBackend::Command(CommandResolverBackend::new(
+                    Box::new(crate::host_platform::SystemCommandRunner),
+                    PathBuf::from(r"C:\ProgramData\quantlinks\resolver-nrpt.backup"),
+                )),
+                manager: ResolvConfManager::new(target),
+                mode: DnsMode::Disabled,
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let path = if cfg!(target_os = "macos") {
+                PathBuf::from("/etc/resolver/quantlinks")
+            } else {
+                PathBuf::from("/etc/resolv.conf")
+            };
+            Self::for_file(path)
+        }
+    }
+
+    /// Creates a file-backed resolver host for tests/embedded deployments.
+    #[must_use]
+    pub fn for_file(path: impl Into<PathBuf>) -> Self {
+        let target = ResolvConfTarget::current_os();
+        Self {
+            target,
+            backend: SystemResolverBackend::File(FileResolverBackend::new(path)),
+            manager: ResolvConfManager::new(target),
+            mode: DnsMode::Disabled,
+        }
+    }
+
+    /// Applies a resolver mode with crash-safe backup/restore semantics.
+    pub fn apply_mode(&mut self, mode: DnsMode) -> Result<(), ResolverError> {
+        if mode == DnsMode::Disabled {
+            if self.manager.is_active() {
+                self.manager.end(&mut self.backend)?;
+            }
+            let _repaired = self.backend.repair_crash()?;
+            self.mode = DnsMode::Disabled;
+            return Ok(());
+        }
+        if self.manager.is_active() && self.mode == mode {
+            return Ok(());
+        }
+        if self.manager.is_active() {
+            self.manager.end(&mut self.backend)?;
+        }
+        let _repaired = self.backend.repair_crash()?;
+        let config = Self::resolver_config(mode)?;
+        let _rendered = self.manager.begin(&mut self.backend, &config)?;
+        self.mode = mode;
+        Ok(())
+    }
+
+    /// Builds a validated resolver config for the requested mode.
+    fn resolver_config(mode: DnsMode) -> Result<ResolverConfig, ResolverError> {
+        let mut config = ResolverConfig::new();
+        let domain = match mode {
+            DnsMode::LocalSplit => "local.quantlinks",
+            DnsMode::Remote => "remote.quantlinks",
+            DnsMode::Disabled => {
+                return Err(ResolverError::InvalidConfig(
+                    "disabled resolver mode has no configuration",
+                ));
+            }
+            _ => {
+                return Err(ResolverError::InvalidConfig("unsupported resolver mode"));
+            }
+        };
+        config.add_search_domain(domain, 0)?;
+        config.validate()?;
+        Ok(config)
+    }
+}

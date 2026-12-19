@@ -32,6 +32,8 @@ pub mod prefix;
 pub mod prefix_auth;
 pub mod route;
 pub mod transport;
+#[cfg(all(windows, feature = "wintun-embed"))]
+pub mod wintun;
 
 pub use error::VpnError;
 pub use kill_switch::{
@@ -60,3 +62,5 @@ pub use transport::{
     VPN_DATAGRAM_VERSION, VPN_MIN_MTU, VPN_MTU_CLAMP, VpnDatagram, VpnPath, VpnTransport,
     VpnTransportConfig, clamp_mtu, select_vpn_path,
 };
+#[cfg(all(windows, feature = "wintun-embed"))]
+pub use wintun::wintun_driver_version;

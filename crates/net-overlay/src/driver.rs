@@ -1,0 +1,459 @@
+//! Live overlay RPC driver over an injected transport.
+//!
+//! Encodes DHT put/get/value, announcement/unannouncement, mesh-beacon,
+//! garlic tunnel-cell, and revocation-relay messages into bounded datagrams
+//! and dispatches them into sans-io `DhtNode`/`MeshTreeCrdt` state. The
+//! crate stays I/O-free; the live transport loop lives in `net-transport-io`
+//! and `node-daemon`.
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::too_many_lines,
+    reason = "RPC frame handling is a flat bounded tag dispatch table"
+)]
+
+use alloc::collections::BTreeMap;
+use alloc::vec;
+use alloc::vec::Vec;
+
+use net_auth::RevocationBundle;
+use net_crypto::VerifyingKey;
+use net_envelope::Envelope;
+
+use crate::dht::{DhtKey, DhtNode, DhtRecord, ensure_dht_envelope};
+use crate::error::OverlayError;
+use crate::mesh::{MeshTreeCrdt, SignedMeshBeacon};
+use crate::rendezvous::SignedPeerBinding;
+use crate::tunnel::TunnelCell;
+use crate::wire::{OverlayReader, put_bytes, put_key, put_u8, put_u64};
+
+/// Maximum encoded overlay RPC packet bytes.
+pub const MAX_OVERLAY_PACKET_BYTES: usize = 256 * 1024;
+
+/// One overlay control/data-plane RPC packet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum OverlayPacket {
+    /// Liveness request.
+    Ping(u64),
+    /// Liveness response.
+    Pong(u64),
+    /// Store one verified DHT record.
+    DhtPut(Vec<u8>),
+    /// Fetch one DHT key.
+    DhtGet(DhtKey),
+    /// Fetch/put response carrying an optional verified record.
+    DhtValue {
+        /// Requested/acknowledged key.
+        key: DhtKey,
+        /// encoded record bytes, when present.
+        record: Option<Vec<u8>>,
+    },
+    /// Targeted signed peer-binding announcement stored as a mutable record.
+    Announce(Vec<u8>),
+    /// Targeted removal of a peer binding.
+    Unannounce(DhtKey),
+    /// Signed Profile B mesh beacon.
+    MeshBeacon(Vec<u8>),
+    /// Profile C garlic tunnel cell.
+    TunnelCell(Vec<u8>),
+    /// Encoded signed revocation-epoch bundle relayed for short-lived gossip.
+    Revocation(Vec<u8>),
+}
+
+impl OverlayPacket {
+    /// Encodes the packet canonically into bounded wire bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns encoding/size errors when a field exceeds overlay bounds.
+    pub fn encode(&self) -> Result<Vec<u8>, OverlayError> {
+        let mut out = Vec::new();
+        match self {
+            Self::Ping(nonce) => {
+                put_u8(&mut out, 1);
+                put_u64(&mut out, *nonce);
+            }
+            Self::Pong(nonce) => {
+                put_u8(&mut out, 2);
+                put_u64(&mut out, *nonce);
+            }
+            Self::DhtPut(bytes) => {
+                put_u8(&mut out, 3);
+                put_bytes(&mut out, bytes)?;
+            }
+            Self::DhtGet(key) => {
+                put_u8(&mut out, 4);
+                put_key(&mut out, key.as_bytes());
+            }
+            Self::DhtValue { key, record } => {
+                put_u8(&mut out, 5);
+                put_key(&mut out, key.as_bytes());
+                if let Some(bytes) = record {
+                    put_u8(&mut out, 1);
+                    put_bytes(&mut out, bytes)?;
+                } else {
+                    put_u8(&mut out, 0);
+                }
+            }
+            Self::Announce(bytes) => {
+                put_u8(&mut out, 6);
+                put_bytes(&mut out, bytes)?;
+            }
+            Self::Unannounce(key) => {
+                put_u8(&mut out, 7);
+                put_key(&mut out, key.as_bytes());
+            }
+            Self::MeshBeacon(bytes) => {
+                put_u8(&mut out, 8);
+                put_bytes(&mut out, bytes)?;
+            }
+            Self::TunnelCell(bytes) => {
+                put_u8(&mut out, 9);
+                put_bytes(&mut out, bytes)?;
+            }
+            Self::Revocation(bytes) => {
+                put_u8(&mut out, 10);
+                put_bytes(&mut out, bytes)?;
+            }
+        }
+        if out.len() > MAX_OVERLAY_PACKET_BYTES {
+            return Err(OverlayError::InvalidEncoding("overlay packet too large"));
+        }
+        Ok(out)
+    }
+
+    /// Decodes one packet strictly from untrusted wire bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OverlayError::InvalidEncoding`] for malformed/oversized input.
+    pub fn decode(bytes: &[u8]) -> Result<Self, OverlayError> {
+        if bytes.len() > MAX_OVERLAY_PACKET_BYTES {
+            return Err(OverlayError::InvalidEncoding("overlay packet too large"));
+        }
+        let mut reader = OverlayReader::new(bytes);
+        let tag = reader.u8()?;
+        let packet = match tag {
+            1 => Self::Ping(reader.u64()?),
+            2 => Self::Pong(reader.u64()?),
+            3 => Self::DhtPut(reader.bytes()?),
+            4 => Self::DhtGet(DhtKey::from_bytes(reader.key()?)),
+            5 => {
+                let key = DhtKey::from_bytes(reader.key()?);
+                let present = reader.u8()?;
+                let record = match present {
+                    0 => None,
+                    1 => Some(reader.bytes()?),
+                    _ => {
+                        return Err(OverlayError::InvalidEncoding(
+                            "invalid DHT value presence flag",
+                        ));
+                    }
+                };
+                Self::DhtValue { key, record }
+            }
+            6 => Self::Announce(reader.bytes()?),
+            7 => Self::Unannounce(DhtKey::from_bytes(reader.key()?)),
+            8 => Self::MeshBeacon(reader.bytes()?),
+            9 => Self::TunnelCell(reader.bytes()?),
+            10 => Self::Revocation(reader.bytes()?),
+            _ => return Err(OverlayError::InvalidEncoding("unknown overlay packet tag")),
+        };
+        reader.finish()?;
+        Ok(packet)
+    }
+}
+
+/// Sans-io overlay node driver with queued outbound RPCs and verified state.
+#[derive(Debug)]
+pub struct OverlayDriver {
+    /// Operating envelope enforced on DHT/tunnel operations.
+    envelope: Envelope,
+    /// DHT node state when envelope is E2+.
+    dht: Option<DhtNode>,
+    /// Verified Profile B mesh tree state.
+    mesh: MeshTreeCrdt,
+    /// Verified peer bindings learned from announcements.
+    bindings: BTreeMap<DhtKey, SignedPeerBinding>,
+    /// Received verified garlic cells.
+    received_cells: Vec<TunnelCell>,
+    /// Received verified revocation bundles (encoded bytes).
+    revocations: Vec<Vec<u8>>,
+    /// Outbound queued packets awaiting transport send.
+    outbound: Vec<OverlayPacket>,
+}
+
+impl OverlayDriver {
+    /// Creates a driver for `envelope` and local node identity.
+    ///
+    /// # Errors
+    ///
+    /// Returns DHT cutoff/config errors when E2+ DHT initialization fails.
+    pub fn new(
+        envelope: Envelope,
+        local_identity: &VerifyingKey,
+        k: usize,
+    ) -> Result<Self, OverlayError> {
+        let dht = if matches!(envelope, Envelope::E2 | Envelope::E3) {
+            Some(DhtNode::new(envelope, local_identity, k)?)
+        } else {
+            None
+        };
+        Ok(Self {
+            envelope,
+            dht,
+            mesh: MeshTreeCrdt::new(),
+            bindings: BTreeMap::new(),
+            received_cells: Vec::new(),
+            revocations: Vec::new(),
+            outbound: Vec::new(),
+        })
+    }
+
+    /// Returns the operating envelope.
+    #[must_use]
+    pub const fn envelope(&self) -> Envelope {
+        self.envelope
+    }
+
+    /// Returns the DHT node when available (E2+).
+    #[must_use]
+    pub const fn dht(&self) -> Option<&DhtNode> {
+        self.dht.as_ref()
+    }
+
+    /// Returns verified mesh-tree state.
+    #[must_use]
+    pub const fn mesh(&self) -> &MeshTreeCrdt {
+        &self.mesh
+    }
+
+    /// Returns a learned peer binding by DHT key.
+    #[must_use]
+    pub fn binding(&self, key: &DhtKey) -> Option<&SignedPeerBinding> {
+        self.bindings.get(key)
+    }
+
+    /// Returns received verified tunnel cells.
+    #[must_use]
+    pub fn received_cells(&self) -> &[TunnelCell] {
+        &self.received_cells
+    }
+
+    /// Returns received verified revocation bundle bytes.
+    #[must_use]
+    pub fn revocations(&self) -> &[Vec<u8>] {
+        &self.revocations
+    }
+
+    /// Drains queued outbound packets.
+    pub fn drain_outbound(&mut self) -> Vec<OverlayPacket> {
+        core::mem::take(&mut self.outbound)
+    }
+
+    /// Queues a ping packet.
+    pub fn queue_ping(&mut self, nonce: u64) {
+        self.outbound.push(OverlayPacket::Ping(nonce));
+    }
+
+    /// Queues a DHT record put after local verification/encoding.
+    ///
+    /// # Errors
+    ///
+    /// Rejects DHT below E2 or invalid records.
+    pub fn queue_dht_put(&mut self, record: &DhtRecord) -> Result<(), OverlayError> {
+        ensure_dht_envelope(self.envelope)?;
+        record.verify()?;
+        self.outbound.push(OverlayPacket::DhtPut(record.encode()?));
+        Ok(())
+    }
+
+    /// Queues a targeted DHT get.
+    ///
+    /// # Errors
+    ///
+    /// Rejects DHT below E2.
+    pub fn queue_dht_get(&mut self, key: DhtKey) -> Result<(), OverlayError> {
+        ensure_dht_envelope(self.envelope)?;
+        self.outbound.push(OverlayPacket::DhtGet(key));
+        Ok(())
+    }
+
+    /// Queues a signed peer-binding announcement as a targeted DHT put.
+    ///
+    /// # Errors
+    ///
+    /// Rejects DHT below E2 or invalid bindings.
+    pub fn queue_announcement(&mut self, binding: &SignedPeerBinding) -> Result<(), OverlayError> {
+        ensure_dht_envelope(self.envelope)?;
+        binding.verify()?;
+        let record = DhtRecord::Mutable(binding.record().clone());
+        self.outbound
+            .push(OverlayPacket::Announce(record.encode()?));
+        Ok(())
+    }
+
+    /// Queues a targeted unannounce packet.
+    ///
+    /// # Errors
+    ///
+    /// Rejects DHT below E2.
+    pub fn queue_unannounce(&mut self, key: DhtKey) -> Result<(), OverlayError> {
+        ensure_dht_envelope(self.envelope)?;
+        self.outbound.push(OverlayPacket::Unannounce(key));
+        Ok(())
+    }
+
+    /// Queues a signed mesh beacon for Profile B dissemination.
+    ///
+    /// # Errors
+    ///
+    /// Returns beacon verification/encoding errors.
+    pub fn queue_mesh_beacon(&mut self, beacon: &SignedMeshBeacon) -> Result<(), OverlayError> {
+        beacon.verify()?;
+        self.outbound
+            .push(OverlayPacket::MeshBeacon(beacon.encode()?));
+        Ok(())
+    }
+
+    /// Queues a Profile C tunnel cell (forbidden on E0 constrained links).
+    ///
+    /// # Errors
+    ///
+    /// Rejects E0 links or malformed cells.
+    pub fn queue_tunnel_cell(&mut self, cell: &TunnelCell) -> Result<(), OverlayError> {
+        if self.envelope == Envelope::E0 {
+            return Err(OverlayError::PolicyRejected(
+                "garlic tunnel cells are not permitted on E0 constrained links",
+            ));
+        }
+        self.outbound
+            .push(OverlayPacket::TunnelCell(cell.encode()?));
+        Ok(())
+    }
+
+    /// Queues a verified revocation epoch bundle for short-lived gossip.
+    ///
+    /// # Errors
+    ///
+    /// Returns verification/encoding errors.
+    pub fn queue_revocation(&mut self, bundle: &RevocationBundle) -> Result<(), OverlayError> {
+        bundle
+            .verify()
+            .map_err(|_| OverlayError::SignatureInvalid)?;
+        self.outbound
+            .push(OverlayPacket::Revocation(bundle.encode().map_err(
+                |_| OverlayError::InvalidEncoding("revocation bundle encoding failed"),
+            )?));
+        Ok(())
+    }
+
+    /// Handles one inbound packet and returns immediate response packets.
+    ///
+    /// `now_ms` is the injected virtual time used for mesh soft-state expiry.
+    ///
+    /// # Errors
+    ///
+    /// Returns cutoff, verification, sequence-rollback, or encoding errors.
+    pub fn handle_packet(
+        &mut self,
+        packet: OverlayPacket,
+        now_ms: u64,
+    ) -> Result<Vec<OverlayPacket>, OverlayError> {
+        match packet {
+            OverlayPacket::Ping(nonce) => Ok(vec![OverlayPacket::Pong(nonce)]),
+            OverlayPacket::Pong(_) => Ok(Vec::new()),
+            OverlayPacket::DhtPut(bytes) => {
+                ensure_dht_envelope(self.envelope)?;
+                let record = DhtRecord::decode_verified(&bytes)?;
+                let key = record.key();
+                let encoded = record.encode()?;
+                let node = self
+                    .dht
+                    .as_mut()
+                    .ok_or(OverlayError::DhtCutoff("DHT unavailable below E2"))?;
+                let _outcome = node.put_record(record)?;
+                Ok(vec![OverlayPacket::DhtValue {
+                    key,
+                    record: Some(encoded),
+                }])
+            }
+            OverlayPacket::DhtGet(key) => {
+                ensure_dht_envelope(self.envelope)?;
+                let node = self
+                    .dht
+                    .as_ref()
+                    .ok_or(OverlayError::DhtCutoff("DHT unavailable below E2"))?;
+                let record = node.get_record(&key).map(DhtRecord::encode).transpose()?;
+                Ok(vec![OverlayPacket::DhtValue { key, record }])
+            }
+            OverlayPacket::DhtValue { key, record } => {
+                ensure_dht_envelope(self.envelope)?;
+                if let Some(bytes) = record {
+                    let decoded = DhtRecord::decode_verified(&bytes)?;
+                    if decoded.key() != key {
+                        return Err(OverlayError::RecordKeyMismatch);
+                    }
+                    let node = self
+                        .dht
+                        .as_mut()
+                        .ok_or(OverlayError::DhtCutoff("DHT unavailable below E2"))?;
+                    let _outcome = node.put_record(decoded)?;
+                }
+                Ok(Vec::new())
+            }
+            OverlayPacket::Announce(bytes) => {
+                ensure_dht_envelope(self.envelope)?;
+                let record = DhtRecord::decode_verified(&bytes)?;
+                let DhtRecord::Mutable(mutable) = record else {
+                    return Err(OverlayError::InvalidEncoding(
+                        "announcement must be a mutable signed record",
+                    ));
+                };
+                let binding = SignedPeerBinding::from_record(&mutable)?;
+                binding.verify()?;
+                let key = binding.dht_key();
+                let node = self
+                    .dht
+                    .as_mut()
+                    .ok_or(OverlayError::DhtCutoff("DHT unavailable below E2"))?;
+                let _outcome = node.put_record(DhtRecord::Mutable(mutable))?;
+                let _previous = self.bindings.insert(key, binding);
+                Ok(Vec::new())
+            }
+            OverlayPacket::Unannounce(key) => {
+                ensure_dht_envelope(self.envelope)?;
+                if let Some(node) = self.dht.as_mut() {
+                    let _removed = node.remove_record(&key);
+                }
+                let _removed = self.bindings.remove(&key);
+                Ok(Vec::new())
+            }
+            OverlayPacket::MeshBeacon(bytes) => {
+                let beacon = SignedMeshBeacon::decode(&bytes)?;
+                beacon.verify()?;
+                let _changed = self.mesh.apply_beacon(&beacon, now_ms)?;
+                Ok(Vec::new())
+            }
+            OverlayPacket::TunnelCell(bytes) => {
+                if self.envelope == Envelope::E0 {
+                    return Err(OverlayError::PolicyRejected(
+                        "garlic tunnel cells are not permitted on E0 constrained links",
+                    ));
+                }
+                let cell = TunnelCell::decode(&bytes)?;
+                self.received_cells.push(cell);
+                Ok(Vec::new())
+            }
+            OverlayPacket::Revocation(bytes) => {
+                let bundle = RevocationBundle::decode(&bytes)
+                    .map_err(|_| OverlayError::InvalidEncoding("invalid revocation bundle"))?;
+                bundle
+                    .verify()
+                    .map_err(|_| OverlayError::SignatureInvalid)?;
+                self.revocations.push(bytes);
+                Ok(Vec::new())
+            }
+        }
+    }
+}

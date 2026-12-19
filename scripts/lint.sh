@@ -166,8 +166,10 @@ run_platform_lints() {
   sysroot="$(rustc --print sysroot)"
   for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
     if [[ -d "$sysroot/lib/rustlib/$target/lib" ]]; then
-      echo "platform-lints: clippy net-local-ipc for $target"
-      cargo clippy -p net-local-ipc --all-targets --target "$target" -- -D warnings
+      for package in net-local-ipc net-air-iface; do
+        echo "platform-lints: clippy $package for $target"
+        cargo clippy -p "$package" --all-targets --all-features --target "$target" -- -D warnings
+      done
     else
       echo "platform-lints: skipping $target (target std not installed locally)" >&2
     fi
@@ -186,8 +188,13 @@ run_rust() {
   check_test_mutations
   check_portable_endpoints
   check_ui_assets
+  bash scripts/verify/unsafe-boundaries.sh
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets --all-features -- -D warnings
+  # Feature-gated crates must also compile and test with default features so
+  # cfg(not(feature = ...)) test paths are covered before CI sanitizer jobs.
+  cargo clippy -p net-air-iface --all-targets -- -D warnings
+  cargo test -p net-air-iface --all-targets
   run_platform_lints
   RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
   cargo test --workspace --all-targets --all-features

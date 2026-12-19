@@ -13,8 +13,11 @@ block carries a `SAFETY` comment.
 - `TunDevice` abstracts Layer 3 TUN; `MockTun` is the deterministic test
   device; `PlatformTun` opens Linux `/dev/net/tun` or macOS
   `com.apple.net.utun_control` and returns typed privilege/unavailable errors.
-  `MacOsUtunCodec` strips/adds the macOS 4-byte family header. Privileged TUN
-  open tests are `#[ignore]`d and skip cleanly in CI.
+  `MacOsUtunCodec` strips/adds the macOS 4-byte family header. On Windows with
+  the `wintun-embed` feature, `PlatformTun` dynamically loads an
+  architecture-matched `wintun.dll`, creates an adapter/ring session, and maps
+  ring read/write/close errors into typed VPN errors. Privileged TUN open tests
+  are `#[ignore]`d and skip cleanly in CI.
 
 ## VPN transport and addressing
 

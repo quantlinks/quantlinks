@@ -11,6 +11,8 @@ cargo test --locked -p net-constrained --test fuzz_smoke
 cargo test --locked -p net-dtn --test fuzz_smoke
 cargo test --locked -p net-media --test fuzz_smoke
 cargo test --locked -p net-overlay --test fuzz_smoke
+cargo test --locked -p net-resolver --test fuzz_smoke
+cargo test --locked -p net-air-iface --test fuzz_smoke
 cargo test --locked -p net-web --test fuzz_smoke
 cargo test --locked -p net-plugins --test fuzz_smoke
 cargo test --locked -p net-config --test fuzz_smoke

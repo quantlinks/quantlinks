@@ -28,6 +28,13 @@ writes rendered search domains/local stub nameserver/DoQ upstream comments,
 restores on end, and repairs after crash. `InMemoryResolvConfBackend` is the
 deterministic test backend.
 
+## DNS wire codec
+
+`encode_query` and `decode_response` implement strict RFC 1035 wire encoding
+and response parsing for A/AAAA/TXT records with bounds checks, compression
+pointer loop/depth limits, NXDOMAIN handling, and RCODE validation. Live DoQ
+transport is provided by `net-transport-io::LiveDoqClient` using this codec.
+
 ## Tests
 
 - `tests/phase13_resolver.rs`: local zones/names, split-DNS scoping and

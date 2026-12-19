@@ -20,6 +20,7 @@
 extern crate alloc;
 
 pub mod dht;
+pub mod driver;
 pub mod error;
 pub mod mesh;
 pub mod privacy;
@@ -34,11 +35,13 @@ pub use dht::{
     MAX_DHT_VALUE_BYTES, MutableRecord, PeerContact, PutOutcome, RoutingTable, ensure_dht_envelope,
     immutable_key_for, mutable_key_for, xor_distance,
 };
+pub use driver::{MAX_OVERLAY_PACKET_BYTES, OverlayDriver, OverlayPacket};
 pub use error::OverlayError;
 pub use mesh::{
-    CgnatFallback, DEFAULT_SOFT_TTL_MS, HOP_PENALTY, LanMode, LanMulticast, LinkMetric, MeshNodeId,
-    MeshTreeCrdt, NatType, NeighborLink, RouteResult, SignedMeshBeacon, TreeEdge, better_edge,
-    cgnat_policy, cgnat_relay_address, choose_parent, greedy_route, path_to_root, tree_distance,
+    CgnatFallback, DEFAULT_SOFT_TTL_MS, HOP_PENALTY, LanMode, LanMulticast, LinkMetric,
+    MAX_MESH_BEACON_BYTES, MeshNodeId, MeshTreeCrdt, NatType, NeighborLink, RouteResult,
+    SignedMeshBeacon, TreeEdge, better_edge, cgnat_policy, cgnat_relay_address, choose_parent,
+    greedy_route, path_to_root, tree_distance,
 };
 pub use privacy::{
     AnonymousSessionId, DEFAULT_BUILD_DELAY_MAX_MS, DEFAULT_BUILD_DELAY_MIN_MS, DeterministicRng,

@@ -1,0 +1,500 @@
+//! Feature-gated live serial/TTY air-interface transport.
+//!
+//! With the `hardware` feature enabled this driver opens real POSIX/com-port
+//! TTY devices through the `serial2` crate and applies the RNode/KISS/serial/
+//! AX.25/BLE framing paths. Without the feature (or when a device cannot be
+//! opened) every operation returns an explicit hardware-unavailable error.
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::too_many_lines,
+    reason = "serial framing offset math is bounded by validated wire frame limits"
+)]
+
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::fmt;
+#[cfg(feature = "hardware")]
+use core::time::Duration;
+#[cfg(feature = "hardware")]
+use std::io::ErrorKind;
+
+#[cfg(feature = "hardware")]
+use serial2::SerialPort;
+
+use crate::ax25::{Ax25Address, Ax25Frame};
+use crate::ble::{BleFramer, MAX_BLE_FRAME};
+use crate::driver::{DriverEvent, DriverStatus, InterfaceDriver, InterfaceKind};
+use crate::error::IfaceError;
+use crate::hdlc::HDLC_FLAG;
+use crate::kiss::{KISS_FEND, KissFramer};
+use crate::rnode::{RNodeCommand, RNodeFramer};
+use crate::serial::SerialFramer;
+
+/// Live serial/TTY interface driver with framing for all air-interface kinds.
+pub struct HardwareSerialDriver {
+    /// Interface protocol/framing kind.
+    kind: InterfaceKind,
+    /// Configured payload MTU.
+    mtu: usize,
+    /// TTY path or com-port name.
+    path: String,
+    /// Serial baud rate.
+    baud: u32,
+    /// Current driver status.
+    status: DriverStatus,
+    /// Pending lifecycle events.
+    events: Vec<DriverEvent>,
+    /// Last encoded wire frame.
+    last_wire: Option<Vec<u8>>,
+    /// Partial inbound wire bytes awaiting a complete frame.
+    rx_buffer: Vec<u8>,
+    /// Local AX.25 address for AX.25 over TTY operation.
+    ax25_local: Option<Ax25Address>,
+    /// Peer AX.25 address for AX.25 over TTY operation.
+    ax25_peer: Option<Ax25Address>,
+    /// Open serial port when the hardware feature is active.
+    #[cfg(feature = "hardware")]
+    port: Option<SerialPort>,
+}
+
+impl fmt::Debug for HardwareSerialDriver {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HardwareSerialDriver")
+            .field("kind", &self.kind)
+            .field("mtu", &self.mtu)
+            .field("path", &self.path)
+            .field("baud", &self.baud)
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Maps serial I/O failures to explicit typed interface errors.
+#[cfg(feature = "hardware")]
+fn map_io(error: &std::io::Error, action: &'static str) -> IfaceError {
+    match error.kind() {
+        ErrorKind::PermissionDenied => IfaceError::Unsupported("serial port permission denied"),
+        ErrorKind::NotFound => IfaceError::Unsupported("serial device not found"),
+        ErrorKind::WouldBlock | ErrorKind::TimedOut => {
+            IfaceError::DriverFailed("serial port read timed out")
+        }
+        _ => IfaceError::DriverFailed(action),
+    }
+}
+
+impl HardwareSerialDriver {
+    /// Creates a hardware serial/TTY driver (opened on [`InterfaceDriver::open`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns config errors for invalid path/baud/MTU or unsupported Pipe kind.
+    pub fn new(
+        path: impl Into<String>,
+        baud: u32,
+        kind: InterfaceKind,
+        mtu: usize,
+    ) -> Result<Self, IfaceError> {
+        let normalized_path = path.into();
+        if normalized_path.trim().is_empty() || baud == 0 || mtu == 0 {
+            return Err(IfaceError::InvalidConfig(
+                "serial path, baud, and MTU must be non-zero",
+            ));
+        }
+        if kind == InterfaceKind::Pipe {
+            return Err(IfaceError::InvalidConfig(
+                "Pipe framing does not use a hardware serial port",
+            ));
+        }
+        Ok(Self {
+            kind,
+            mtu,
+            path: normalized_path,
+            baud,
+            status: DriverStatus::Detached,
+            events: Vec::new(),
+            last_wire: None,
+            rx_buffer: Vec::new(),
+            ax25_local: None,
+            ax25_peer: None,
+            #[cfg(feature = "hardware")]
+            port: None,
+        })
+    }
+
+    /// Supplies local and peer AX.25 addresses for `InterfaceKind::Ax25`.
+    #[must_use]
+    pub fn with_ax25_addresses(mut self, local: Ax25Address, peer: Ax25Address) -> Self {
+        self.ax25_local = Some(local);
+        self.ax25_peer = Some(peer);
+        self
+    }
+
+    /// Returns the configured interface kind.
+    #[must_use]
+    pub const fn kind(&self) -> InterfaceKind {
+        self.kind
+    }
+
+    /// Returns the configured payload MTU.
+    #[must_use]
+    pub const fn mtu(&self) -> usize {
+        self.mtu
+    }
+
+    /// Returns the configured path.
+    #[must_use]
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// Returns the current status.
+    #[must_use]
+    pub const fn status(&self) -> DriverStatus {
+        self.status
+    }
+
+    /// Ensures the driver is attached.
+    const fn ensure_open(&self) -> Result<(), IfaceError> {
+        match self.status {
+            DriverStatus::Attached => Ok(()),
+            DriverStatus::Detached => Err(IfaceError::DriverDetached),
+            DriverStatus::Failed(reason) => Err(IfaceError::DriverFailed(reason)),
+        }
+    }
+
+    /// Encodes one payload using the configured interface framing.
+    fn encode_wire(&self, frame: &[u8]) -> Result<Vec<u8>, IfaceError> {
+        if frame.len() > self.mtu {
+            return Err(IfaceError::FrameTooLarge);
+        }
+        match self.kind {
+            InterfaceKind::RNode => {
+                let framer = RNodeFramer::new(self.mtu.saturating_add(1))?;
+                framer.encode(RNodeCommand::Data, frame)
+            }
+            InterfaceKind::Kiss => KissFramer::new(self.mtu)?.encode(frame),
+            InterfaceKind::Serial => SerialFramer::new(self.mtu)?.encode(frame),
+            InterfaceKind::Ble => BleFramer::new(self.mtu)?.encode(frame),
+            InterfaceKind::Ax25 => {
+                let local = self
+                    .ax25_local
+                    .as_ref()
+                    .ok_or(IfaceError::InvalidConfig("AX.25 local address missing"))?;
+                let peer = self
+                    .ax25_peer
+                    .as_ref()
+                    .ok_or(IfaceError::InvalidConfig("AX.25 peer address missing"))?;
+                let ax25 = Ax25Frame::ui(peer.clone(), local.clone(), frame)?.encode()?;
+                KissFramer::new(self.mtu.saturating_add(20))?.encode(&ax25)
+            }
+            InterfaceKind::Pipe => Err(IfaceError::Unsupported(
+                "Pipe framing does not use a hardware serial port",
+            )),
+        }
+    }
+
+    /// Decodes one complete wire frame using the configured interface framing.
+    fn decode_wire(&self, wire: &[u8]) -> Result<Vec<u8>, IfaceError> {
+        match self.kind {
+            InterfaceKind::RNode => {
+                let framer = RNodeFramer::new(self.mtu.saturating_add(1))?;
+                let (command, payload) = framer.decode(wire)?;
+                if command != RNodeCommand::Data {
+                    return Err(IfaceError::InvalidEncoding(
+                        "unexpected RNode command in data stream",
+                    ));
+                }
+                Ok(payload)
+            }
+            InterfaceKind::Kiss => KissFramer::new(self.mtu)?.decode(wire),
+            InterfaceKind::Serial => SerialFramer::new(self.mtu)?.decode(wire),
+            InterfaceKind::Ble => BleFramer::new(self.mtu)?.decode(wire),
+            InterfaceKind::Ax25 => {
+                let kiss = KissFramer::new(self.mtu.saturating_add(20))?;
+                let ax25_wire = kiss.decode(wire)?;
+                let frame = Ax25Frame::decode(&ax25_wire)?;
+                let local = self
+                    .ax25_local
+                    .as_ref()
+                    .ok_or(IfaceError::InvalidConfig("AX.25 local address missing"))?;
+                let peer = self
+                    .ax25_peer
+                    .as_ref()
+                    .ok_or(IfaceError::InvalidConfig("AX.25 peer address missing"))?;
+                if frame.source != *peer || frame.destination != *local {
+                    return Err(IfaceError::InvalidEncoding(
+                        "AX.25 address mismatch on hardware link",
+                    ));
+                }
+                Ok(frame.info)
+            }
+            InterfaceKind::Pipe => Err(IfaceError::Unsupported(
+                "Pipe framing does not use a hardware serial port",
+            )),
+        }
+    }
+
+    /// Extracts and decodes one complete frame from the receive buffer, if any.
+    fn extract_frame(&mut self) -> Result<Option<Vec<u8>>, IfaceError> {
+        if self.kind == InterfaceKind::Ble {
+            if self.rx_buffer.len() < 2 {
+                return Ok(None);
+            }
+            let len = usize::from(u16::from_le_bytes([self.rx_buffer[0], self.rx_buffer[1]]));
+            if len > MAX_BLE_FRAME {
+                return Err(IfaceError::FrameTooLarge);
+            }
+            let total = len.saturating_add(2);
+            if self.rx_buffer.len() < total {
+                return Ok(None);
+            }
+            let wire: Vec<u8> = self.rx_buffer.drain(..total).collect();
+            return self.decode_wire(&wire).map(Some);
+        }
+        let flag = if matches!(self.kind, InterfaceKind::RNode | InterfaceKind::Serial) {
+            HDLC_FLAG
+        } else {
+            KISS_FEND
+        };
+        let Some(start) = self.rx_buffer.iter().position(|byte| *byte == flag) else {
+            if self.rx_buffer.len() > self.max_rx_bytes() {
+                self.rx_buffer.clear();
+                return Err(IfaceError::FrameTooLarge);
+            }
+            return Ok(None);
+        };
+        if start > 0 {
+            self.rx_buffer.drain(..start);
+        }
+        if self.rx_buffer.len() < 2 {
+            return Ok(None);
+        }
+        let Some(offset) = self.rx_buffer[1..].iter().position(|byte| *byte == flag) else {
+            if self.rx_buffer.len() > self.max_rx_bytes() {
+                self.rx_buffer.clear();
+                return Err(IfaceError::FrameTooLarge);
+            }
+            return Ok(None);
+        };
+        let end = offset.saturating_add(1);
+        let wire: Vec<u8> = self.rx_buffer.drain(..=end).collect();
+        self.decode_wire(&wire).map(Some)
+    }
+
+    /// Returns the bounded inbound wire buffer limit.
+    const fn max_rx_bytes(&self) -> usize {
+        match self.kind {
+            InterfaceKind::Ble => MAX_BLE_FRAME.saturating_add(2),
+            _ => self.mtu.saturating_mul(4).saturating_add(128),
+        }
+    }
+
+    /// Reads available serial bytes and extracts one complete frame.
+    fn receive_available(&mut self) -> Result<Option<Vec<u8>>, IfaceError> {
+        if let Some(frame) = self.extract_frame()? {
+            return Ok(Some(frame));
+        }
+        #[cfg(feature = "hardware")]
+        {
+            for _ in 0..16 {
+                let mut temp = [0_u8; 512];
+                let read_result = match self.port.as_ref() {
+                    Some(port) => port.read(&mut temp),
+                    None => return Err(IfaceError::DriverDetached),
+                };
+                let count = match read_result {
+                    Ok(0) => break,
+                    Ok(count) => count,
+                    Err(error)
+                        if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+                    {
+                        break;
+                    }
+                    Err(error) => return Err(map_io(&error, "serial read failed")),
+                };
+                let chunk = temp
+                    .get(..count)
+                    .ok_or(IfaceError::InvalidEncoding("serial read length invalid"))?;
+                self.rx_buffer.extend_from_slice(chunk);
+                if self.rx_buffer.len() > self.max_rx_bytes() {
+                    self.rx_buffer.clear();
+                    return Err(IfaceError::FrameTooLarge);
+                }
+                if let Some(frame) = self.extract_frame()? {
+                    return Ok(Some(frame));
+                }
+            }
+            Ok(None)
+        }
+        #[cfg(not(feature = "hardware"))]
+        {
+            Err(IfaceError::Unsupported(
+                "air-interface hardware feature not enabled",
+            ))
+        }
+    }
+}
+
+#[cfg(all(feature = "hardware", unix))]
+impl HardwareSerialDriver {
+    /// Creates a connected pair of PTY-backed hardware drivers for tests.
+    ///
+    /// # Errors
+    ///
+    /// Returns config or OS PTY errors.
+    pub fn pair(kind: InterfaceKind, mtu: usize) -> Result<(Self, Self), IfaceError> {
+        let (first_port, second_port) =
+            SerialPort::pair().map_err(|error| map_io(&error, "serial PTY pair failed"))?;
+        let first_driver = Self::from_pair_port(first_port, kind, mtu)?;
+        let second_driver = Self::from_pair_port(second_port, kind, mtu)?;
+        Ok((first_driver, second_driver))
+    }
+
+    /// Creates a connected PTY pair preconfigured for AX.25 framing.
+    ///
+    /// # Errors
+    ///
+    /// Returns config or OS PTY errors.
+    pub fn pair_ax25(
+        mtu: usize,
+        local: Ax25Address,
+        peer: Ax25Address,
+    ) -> Result<(Self, Self), IfaceError> {
+        let (first_port, second_port) =
+            SerialPort::pair().map_err(|error| map_io(&error, "serial PTY pair failed"))?;
+        let first = Self::from_pair_port(first_port, InterfaceKind::Ax25, mtu)?
+            .with_ax25_addresses(local.clone(), peer.clone());
+        let second = Self::from_pair_port(second_port, InterfaceKind::Ax25, mtu)?
+            .with_ax25_addresses(peer, local);
+        Ok((first, second))
+    }
+
+    /// Wraps an already-connected PTY port in an attached driver.
+    fn from_pair_port(
+        mut port: SerialPort,
+        kind: InterfaceKind,
+        mtu: usize,
+    ) -> Result<Self, IfaceError> {
+        port.set_read_timeout(Duration::from_millis(200))
+            .map_err(|error| map_io(&error, "serial timeout setup failed"))?;
+        let mut driver = Self::new("pty-pair", 115_200, kind, mtu)?;
+        driver.port = Some(port);
+        driver.status = DriverStatus::Attached;
+        driver.events.push(DriverEvent::Attached);
+        Ok(driver)
+    }
+}
+
+#[cfg(not(all(feature = "hardware", unix)))]
+impl HardwareSerialDriver {
+    /// Reports that PTY hardware pairs require the `hardware` feature on Unix.
+    ///
+    /// # Errors
+    ///
+    /// Always returns [`IfaceError::Unsupported`].
+    pub const fn pair(_kind: InterfaceKind, _mtu: usize) -> Result<(Self, Self), IfaceError> {
+        Err(IfaceError::Unsupported(
+            "hardware serial pairs require the hardware feature on Unix",
+        ))
+    }
+
+    /// Reports that PTY hardware pairs require the `hardware` feature on Unix.
+    ///
+    /// # Errors
+    ///
+    /// Always returns [`IfaceError::Unsupported`].
+    pub fn pair_ax25(
+        _mtu: usize,
+        _local: Ax25Address,
+        _peer: Ax25Address,
+    ) -> Result<(Self, Self), IfaceError> {
+        Err(IfaceError::Unsupported(
+            "hardware serial pairs require the hardware feature on Unix",
+        ))
+    }
+}
+
+impl InterfaceDriver for HardwareSerialDriver {
+    fn kind(&self) -> InterfaceKind {
+        self.kind
+    }
+
+    fn mtu(&self) -> usize {
+        self.mtu
+    }
+
+    fn status(&self) -> DriverStatus {
+        self.status
+    }
+
+    fn open(&mut self) -> Result<(), IfaceError> {
+        if self.status == DriverStatus::Attached {
+            return Ok(());
+        }
+        #[cfg(feature = "hardware")]
+        {
+            let mut port = SerialPort::open(self.path.as_str(), self.baud)
+                .map_err(|error| map_io(&error, "serial device open failed"))?;
+            port.set_read_timeout(Duration::from_millis(50))
+                .map_err(|error| map_io(&error, "serial timeout setup failed"))?;
+            self.port = Some(port);
+            self.rx_buffer.clear();
+            self.status = DriverStatus::Attached;
+            self.events.push(DriverEvent::Attached);
+            Ok(())
+        }
+        #[cfg(not(feature = "hardware"))]
+        {
+            Err(IfaceError::Unsupported(
+                "air-interface hardware feature not enabled",
+            ))
+        }
+    }
+
+    fn close(&mut self) -> Result<(), IfaceError> {
+        #[cfg(feature = "hardware")]
+        if let Some(port) = self.port.take() {
+            port.close()
+                .map_err(|error| map_io(&error, "serial close failed"))?;
+        }
+        self.status = DriverStatus::Detached;
+        self.events.push(DriverEvent::Detached);
+        Ok(())
+    }
+
+    fn send_frame(&mut self, frame: &[u8]) -> Result<(), IfaceError> {
+        self.ensure_open()?;
+        let wire = self.encode_wire(frame)?;
+        #[cfg(feature = "hardware")]
+        {
+            let port = self.port.as_ref().ok_or(IfaceError::DriverDetached)?;
+            port.write_all(&wire)
+                .map_err(|error| map_io(&error, "serial write failed"))?;
+        }
+        self.last_wire = Some(wire);
+        Ok(())
+    }
+
+    fn recv_frame(&mut self) -> Result<Option<Vec<u8>>, IfaceError> {
+        self.ensure_open()?;
+        self.receive_available()
+    }
+
+    fn fail(&mut self, reason: &'static str) {
+        #[cfg(feature = "hardware")]
+        {
+            self.port = None;
+        }
+        self.status = DriverStatus::Failed(reason);
+        self.events.push(DriverEvent::Failed(reason));
+    }
+
+    fn poll_events(&mut self) -> Vec<DriverEvent> {
+        core::mem::take(&mut self.events)
+    }
+
+    fn last_wire_frame(&self) -> Option<&[u8]> {
+        self.last_wire.as_deref()
+    }
+}

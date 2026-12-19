@@ -18,7 +18,7 @@ use net_crypto::identity::ShortHandle;
 use net_crypto::{Signature, SignatureKeyPair, VerifyingKey, sign, verify};
 
 use crate::error::OverlayError;
-use crate::wire::{put_str, put_u8, put_u16, put_u32, put_u64};
+use crate::wire::{OverlayReader, put_bytes, put_str, put_u8, put_u16, put_u32, put_u64};
 
 /// Domain separator for signed mesh beacons.
 const BEACON_DOMAIN: &[u8] = b"quantlinks.overlay.mesh-beacon.v1";
@@ -182,6 +182,106 @@ impl SignedMeshBeacon {
             neighbors,
             signature: signature.as_bytes().to_vec(),
         })
+    }
+
+    /// Encodes a signed mesh beacon into canonical wire bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns encoding/size errors or invalid beacon payload errors.
+    pub fn encode(&self) -> Result<Vec<u8>, OverlayError> {
+        let payload = beacon_payload(self.origin, &self.identity, &self.edge, &self.neighbors)?;
+        let mut out = Vec::new();
+        put_bytes(&mut out, &payload)?;
+        put_bytes(&mut out, &self.signature)?;
+        if out.len() > MAX_MESH_BEACON_BYTES {
+            return Err(OverlayError::InvalidEncoding("mesh beacon too large"));
+        }
+        Ok(out)
+    }
+
+    /// Decodes and verifies a mesh beacon strictly from wire bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns encoding, bounds, or signature verification errors.
+    pub fn decode(bytes: &[u8]) -> Result<Self, OverlayError> {
+        if bytes.len() > MAX_MESH_BEACON_BYTES {
+            return Err(OverlayError::InvalidEncoding("mesh beacon too large"));
+        }
+        let mut reader = OverlayReader::new(bytes);
+        let payload = reader.bytes()?;
+        let signature = reader.bytes()?;
+        reader.finish()?;
+        if !payload.starts_with(BEACON_DOMAIN) {
+            return Err(OverlayError::InvalidEncoding("invalid mesh beacon domain"));
+        }
+        let body = payload
+            .get(BEACON_DOMAIN.len()..)
+            .ok_or(OverlayError::InvalidEncoding(
+                "truncated mesh beacon payload",
+            ))?;
+        let mut body_reader = OverlayReader::new(body);
+        let origin = read_node_id(&mut body_reader)?;
+        let identity_text = body_reader.string()?;
+        let identity = DidKey::parse(&identity_text)
+            .map_err(|_| OverlayError::InvalidEncoding("invalid mesh beacon identity"))?;
+        let node = read_node_id(&mut body_reader)?;
+        let parent = match body_reader.u8()? {
+            0 => None,
+            1 => Some(read_node_id(&mut body_reader)?),
+            _ => {
+                return Err(OverlayError::InvalidEncoding(
+                    "invalid mesh beacon parent tag",
+                ));
+            }
+        };
+        let root = read_node_id(&mut body_reader)?;
+        let hops = body_reader.u32()?;
+        let cost = body_reader.u64()?;
+        let generation = body_reader.u64()?;
+        let updated_ms = body_reader.u64()?;
+        let expires_ms = body_reader.u64()?;
+        let neighbor_count = usize::from(body_reader.u16()?);
+        if neighbor_count > 64 {
+            return Err(OverlayError::InvalidEncoding(
+                "mesh beacon neighbor count exceeds limit",
+            ));
+        }
+        let mut neighbors = Vec::with_capacity(neighbor_count);
+        for _ in 0..neighbor_count {
+            let peer = read_node_id(&mut body_reader)?;
+            let latency_ms = body_reader.u32()?;
+            let loss_ppm = body_reader.u32()?;
+            let bandwidth_kbps = body_reader.u32()?;
+            neighbors.push(NeighborLink {
+                peer,
+                metric: LinkMetric {
+                    latency_ms,
+                    loss_ppm,
+                    bandwidth_kbps,
+                },
+            });
+        }
+        body_reader.finish()?;
+        let beacon = Self {
+            origin,
+            identity,
+            edge: TreeEdge {
+                node,
+                parent,
+                root,
+                hops,
+                cost,
+                generation,
+                updated_ms,
+                expires_ms,
+            },
+            neighbors,
+            signature,
+        };
+        beacon.verify()?;
+        Ok(beacon)
     }
 
     /// Verifies signature, origin/handle binding, and neighbor bounds.
@@ -843,6 +943,18 @@ pub fn cgnat_relay_address(
     parent_address
         .map(Some)
         .ok_or(OverlayError::RouteUnavailable)
+}
+
+/// Maximum encoded signed mesh beacon bytes.
+pub const MAX_MESH_BEACON_BYTES: usize = 32 * 1024;
+
+/// Reads an 8-byte mesh node identifier from an overlay reader.
+fn read_node_id(reader: &mut OverlayReader<'_>) -> Result<MeshNodeId, OverlayError> {
+    let bytes: [u8; 8] = reader
+        .take(8)?
+        .try_into()
+        .map_err(|_| OverlayError::InvalidEncoding("truncated mesh node id"))?;
+    Ok(MeshNodeId::from_bytes(bytes))
 }
 
 /// Encodes the signed beacon payload.

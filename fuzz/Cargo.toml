@@ -9,6 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+net-air-iface = { path = "../crates/net-air-iface" }
 net-auth = { path = "../crates/net-auth" }
 net-blobs = { path = "../crates/net-blobs" }
 net-constrained = { path = "../crates/net-constrained" }
@@ -19,6 +20,7 @@ net-media = { path = "../crates/net-media" }
 net-overlay = { path = "../crates/net-overlay" }
 net-plugins = { path = "../crates/net-plugins" }
 net-policy = { path = "../crates/net-policy" }
+net-resolver = { path = "../crates/net-resolver" }
 net-transport-proto = { path = "../crates/net-transport-proto" }
 net-web = { path = "../crates/net-web" }
 prost = "0.14.1"
@@ -169,6 +171,13 @@ bench = false
 [[bin]]
 name = "mutate_udp_datagrams"
 path = "fuzz_targets/mutate_udp_datagrams.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_network_wire"
+path = "fuzz_targets/decode_network_wire.rs"
 test = false
 doc = false
 bench = false

@@ -6,10 +6,6 @@ use net_auth::codec::{Reader, put_bytes, put_u32};
 use crate::error::TransportError;
 
 /// Control-stream frame carried once per connection/control plane.
-#[allow(
-    clippy::large_enum_variant,
-    reason = "control frames are rare and not stored in hot buffers"
-)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ControlFrame {
     /// Advertises supported wire protocol version range.
@@ -26,8 +22,8 @@ pub enum ControlFrame {
     },
     /// Carries a signed capability invocation binding.
     CapabilityInvocation {
-        /// Invocation binding.
-        binding: InvocationBinding,
+        /// Invocation binding (boxed to keep every control frame variant small).
+        binding: Box<InvocationBinding>,
     },
 }
 
@@ -99,7 +95,9 @@ impl ControlFrame {
                     .map_err(|_| TransportError::InvalidEncoding("truncated invocation"))?;
                 let binding = InvocationBinding::decode(&binding_bytes)
                     .map_err(|_| TransportError::InvalidEncoding("invalid invocation binding"))?;
-                Self::CapabilityInvocation { binding }
+                Self::CapabilityInvocation {
+                    binding: Box::new(binding),
+                }
             }
             _ => return Err(TransportError::InvalidEncoding("unknown control frame tag")),
         };

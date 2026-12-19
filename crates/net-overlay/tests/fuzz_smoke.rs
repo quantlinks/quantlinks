@@ -7,7 +7,9 @@
     reason = "fuzz smoke test feeds pseudo-random bytes to untrusted overlay decoders"
 )]
 
-use net_overlay::{DhtRecord, GarlicBundle, PeerBinding, TunnelCell};
+use net_overlay::{
+    DhtRecord, GarlicBundle, OverlayPacket, PeerBinding, SignedMeshBeacon, TunnelCell,
+};
 
 #[test]
 fn overlay_decoders_never_panic_on_smoke_corpus() {
@@ -36,5 +38,9 @@ fn overlay_decoders_never_panic_on_smoke_corpus() {
         if let Ok(bundle) = GarlicBundle::decode(&bytes) {
             drop(bundle.encode());
         }
+        if let Ok(packet) = OverlayPacket::decode(&bytes) {
+            drop(packet.encode());
+        }
+        drop(SignedMeshBeacon::decode(&bytes));
     }
 }
