@@ -101,13 +101,15 @@
 --confirm | --yes        explicitly confirm destructive actions
 -h, --help               show help
 </code></pre></div>
-<p>Commands include status, config plan/apply/explain, policy/crypto status, workloads and workload actions, doctor inspect/repair, logs (including follow), events, peers, network, plan/operation output, emergency stop, and shell completion (<code>netctl completion bash|zsh|fish|powershell</code>). Use <code>netctl &lt;command&gt; --help</code> for command-specific options.</p>
-<p>Mutation safety: <code>config apply</code>, <code>workload-action</code>, <code>emergency-stop</code>, and <code>doctor --repair</code> require <code>--confirm</code> after reviewing the plan.</p>
+<p>Commands include status, config plan/apply/explain, update plan/apply, policy/crypto status, workloads and workload actions, doctor inspect/repair, logs (including follow), events, peers, network, plan/operation output, emergency stop, and shell completion (<code>netctl completion bash|zsh|fish|powershell</code>). Use <code>netctl &lt;command&gt; --help</code> for command-specific options.</p>
+<p>Mutation safety: <code>config apply</code>, <code>update apply</code>, <code>workload-action</code>, <code>emergency-stop</code>, and <code>doctor --repair</code> require <code>--confirm</code> after reviewing the plan.</p>
 <p>Examples:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="⟦Çöṕý⟧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">⟦Çöṕý⟧</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop status --json
 netctl --state-dir &quot;$STATE&quot; --role desktop config explain --json
 netctl --state-dir &quot;$STATE&quot; --role desktop config plan --patch change.toml --json
 netctl --state-dir &quot;$STATE&quot; --role desktop config apply --patch change.toml --confirm
+netctl --state-dir &quot;$STATE&quot; --role desktop update plan --manifest dist/signed-manifest.json --json
+netctl --state-dir &quot;$STATE&quot; --role desktop update apply --manifest dist/signed-manifest.json --artifact dist/quantlinks.tar.gz --confirm
 netctl --state-dir &quot;$STATE&quot; --role desktop workloads --json
 netctl --state-dir &quot;$STATE&quot; --role desktop logs --follow --max-lines 200
 netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
@@ -118,15 +120,17 @@ netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --confirm
 <div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="⟦Çöṕý⟧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">⟦Çöṕý⟧</span></button></div><pre><code class="language-text">netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
      [--socket NAME] [--session-file PATH] [--once] [--doctor --repair]
      [--time-unix SECS] [--otlp-endpoint URL]
+     [--update-trust-root PATH] [--update-channel stable|beta|nightly]
 </code></pre></div>
 <ul>
 <li><code>--role</code>: <code>desktop</code>, <code>headless-relay</code>, <code>field-relay</code>, <code>appliance</code>, or <code>ci</code>.</li>
 <li><code>--web --web-port N</code>: explicit loopback web admin opt-in.</li>
 <li><code>--doctor [--repair]</code>: inspect or repair journaled host-network state.</li>
 <li><code>--otlp-endpoint URL</code>: opt-in OTLP/HTTP export; disabled when omitted.</li>
+<li><code>--update-trust-root PATH --update-channel CHANNEL</code>: enable the live signed update plan/apply control plane with the pinned <code>net-release trust-root</code> JSON document (channel defaults to <code>stable</code>).</li>
 </ul>
 <h2 id="dedicated-role-entrypoints">Dedicated role entrypoints</h2>
-<p>All support <code>--state-dir DIR</code>, <code>--socket NAME</code>, <code>--session-file PATH</code>, <code>--web-port N</code>, <code>--gateway-port N</code>, <code>--policy-bundle PATH</code>, <code>--otlp-endpoint URL</code>, <code>--time-unix SECS</code>, <code>--smoke</code>, and <code>--help</code>:</p>
+<p>All support <code>--state-dir DIR</code>, <code>--socket NAME</code>, <code>--session-file PATH</code>, <code>--web-port N</code>, <code>--gateway-port N</code>, <code>--policy-bundle PATH</code>, <code>--otlp-endpoint URL</code>, <code>--time-unix SECS</code>, <code>--update-trust-root PATH</code>, <code>--update-channel CHANNEL</code>, <code>--smoke</code>, and <code>--help</code>:</p>
 <div class="table-wrap"><table><thead><tr><th>Binary</th><th>Role surface</th></tr></thead><tbody>
 <tr><td><code>quantlinks-transport</code></td><td>Transport peer role</td></tr>
 <tr><td><code>quantlinks-relay</code></td><td>Relay/forwarding role</td></tr>

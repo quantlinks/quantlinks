@@ -30,16 +30,18 @@ use std::sync::Mutex;
 
 use net_api::{
     AirtimeEvent, ApiError, ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyConfigResponse,
-    ConfigChange, ConfigPlanResponse, ContactWindowEvent, DutyCycleEvent, EmergencyStopEvent,
-    EmergencyStopRequest, EmergencyStopResponse, EventClass, EventStream, GetNodeStatusRequest,
-    GetOperationRequest, ListWorkloadsRequest, ListWorkloadsResponse, LogLine, LogTailEvent,
-    LogTailRequest, LogTailResponse, MediaStateEvent, NODE_API_SERVICE_NAME, NodeApi,
-    NodeApiServer, NodeStatus, OperationHandle, PathChurnEvent, PeerPathEvent, PlanConfigRequest,
-    PluginLifecycleEvent, PolicyProvenanceEvent, QueueDepthEvent, SCOPE_CONFIG, SCOPE_EMERGENCY,
-    SCOPE_READ, SCOPE_WORKLOAD, SessionAuthority, SubscribeRequest, SuiteStatusEvent,
-    TimeToCompleteEvent, TransferProgressEvent, WorkloadActionRequest, WorkloadStatus,
-    WorkloadTransitionEvent, check_proto_schema, encode_session_chain, event_from_json,
-    event_to_json, from_json, node_status_to_json, proto_text, reference_markdown, scope_covers,
+    ApplyUpdateRequest, ApplyUpdateResponse, ConfigChange, ConfigPlanResponse, ContactWindowEvent,
+    DutyCycleEvent, EmergencyStopEvent, EmergencyStopRequest, EmergencyStopResponse, EventClass,
+    EventStream, GetNodeStatusRequest, GetOperationRequest, ListWorkloadsRequest,
+    ListWorkloadsResponse, LogLine, LogTailEvent, LogTailRequest, LogTailResponse, MediaStateEvent,
+    NODE_API_SERVICE_NAME, NodeApi, NodeApiServer, NodeStatus, OperationHandle, PathChurnEvent,
+    PeerPathEvent, PlanConfigRequest, PlanUpdateRequest, PluginLifecycleEvent,
+    PolicyProvenanceEvent, QueueDepthEvent, SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ,
+    SCOPE_WORKLOAD, SessionAuthority, SubscribeRequest, SuiteStatusEvent, TimeToCompleteEvent,
+    TransferProgressEvent, UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse,
+    WorkloadActionRequest, WorkloadStatus, WorkloadTransitionEvent, check_proto_schema,
+    encode_session_chain, event_from_json, event_to_json, from_json, node_status_to_json,
+    proto_text, reference_markdown, scope_covers,
 };
 use net_auth::{
     AuthError, Lease, RevocationBundle, RevocationState, TimeConfidence, mint_session_admin_token,
@@ -234,6 +236,7 @@ fn sample_event(class: EventClass, sequence: u64) -> ApiEvent {
 struct MockInner {
     generation: u64,
     apply_calls: u32,
+    update_apply_calls: u32,
     workload_action_calls: u32,
     emergency_calls: u32,
     operations: BTreeMap<String, OperationHandle>,
@@ -470,6 +473,53 @@ impl ApiStateSource for MockState {
             dropped_lines: u32::try_from(dropped).unwrap_or(u32::MAX),
         })
     }
+
+    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, ApiError> {
+        if signed_manifest_json == "reject" {
+            return Err(ApiError::State(String::from("update rejected")));
+        }
+        Ok(UpdatePlanResponse {
+            release_id: String::from("v1.0.0"),
+            channel: String::from("stable"),
+            proposed_counter: 1,
+            stored_counter: 0,
+            action: String::from("full"),
+            current_release: None,
+            diff: vec![UpdateDiffEntry {
+                field: String::from("release_id"),
+                previous: String::from("<none>"),
+                next: String::from("v1.0.0"),
+            }],
+            health_check_required: true,
+        })
+    }
+
+    fn apply_update(
+        &self,
+        _signed_manifest_json: &str,
+        artifact: &[u8],
+        artifact_path: &str,
+    ) -> Result<ApplyUpdateResponse, ApiError> {
+        let mut inner = self
+            .inner
+            .lock()
+            .map_err(|_| ApiError::Internal(String::from("lock")))?;
+        inner.update_apply_calls = inner.update_apply_calls.saturating_add(1);
+        Ok(ApplyUpdateResponse {
+            activated: true,
+            slot: String::from("b"),
+            release: Some(UpdateInstalledRelease {
+                slot: String::from("b"),
+                release_id: String::from("v1.0.0"),
+                counter: 1,
+                full_release_hash_hex: String::from("aa"),
+                artifact_sha384_hex: String::from("aa"),
+            }),
+            previous: None,
+            cause: format!("{}:{}", artifact.len(), artifact_path),
+            stored_counter: 1,
+        })
+    }
 }
 
 #[test]
@@ -608,6 +658,117 @@ fn session_authority_admin_tokens_scope_attenuation_and_tamper() {
         revoked_authority.authorize(&revoked_chain, SCOPE_READ),
         Err(ApiError::Auth(AuthError::Revoked))
     ));
+}
+
+#[test]
+fn mock_update_plan_apply_validation_and_idempotency() {
+    let state = MockState::new(1);
+    let service = NodeApi::new(state, authority());
+    let (chain, _, _) = admin_chain(None);
+    let (read_chain, _, _) = admin_chain(Some(SCOPE_READ));
+
+    assert!(matches!(
+        service.plan_update(PlanUpdateRequest {
+            session_chain: read_chain.clone(),
+            signed_manifest_json: String::from("{}"),
+        }),
+        Err(ApiError::Unauthorized(_))
+    ));
+    assert!(matches!(
+        service.plan_update(PlanUpdateRequest {
+            session_chain: chain.clone(),
+            signed_manifest_json: String::new(),
+        }),
+        Err(ApiError::InvalidRequest(_))
+    ));
+    let plan = service
+        .plan_update(PlanUpdateRequest {
+            session_chain: chain.clone(),
+            signed_manifest_json: String::from("{}"),
+        })
+        .unwrap();
+    assert_eq!(plan.release_id, "v1.0.0");
+    assert_eq!(plan.proposed_counter, 1);
+    assert!(plan.health_check_required);
+    assert_eq!(plan.diff.len(), 1);
+    assert!(matches!(
+        service.plan_update(PlanUpdateRequest {
+            session_chain: chain.clone(),
+            signed_manifest_json: String::from("reject"),
+        }),
+        Err(ApiError::State(_))
+    ));
+
+    let apply_request = ApplyUpdateRequest {
+        session_chain: chain.clone(),
+        signed_manifest_json: String::from("{}"),
+        artifact: vec![1_u8, 2, 3],
+        artifact_path: String::new(),
+        idempotency_key: String::from("update-1"),
+    };
+    assert!(matches!(
+        service.apply_update(ApplyUpdateRequest {
+            session_chain: read_chain,
+            ..apply_request.clone()
+        }),
+        Err(ApiError::Unauthorized(_))
+    ));
+    assert!(matches!(
+        service.apply_update(ApplyUpdateRequest {
+            artifact_path: String::from("also-set"),
+            ..apply_request.clone()
+        }),
+        Err(ApiError::InvalidRequest(_))
+    ));
+    assert!(matches!(
+        service.apply_update(ApplyUpdateRequest {
+            artifact: Vec::new(),
+            ..apply_request.clone()
+        }),
+        Err(ApiError::InvalidRequest(_))
+    ));
+    assert!(matches!(
+        service.apply_update(ApplyUpdateRequest {
+            idempotency_key: String::new(),
+            ..apply_request.clone()
+        }),
+        Err(ApiError::InvalidRequest(_))
+    ));
+    assert!(matches!(
+        service.apply_update(ApplyUpdateRequest {
+            artifact: vec![0_u8; 10],
+            artifact_path: String::from("a\0b"),
+            ..apply_request.clone()
+        }),
+        Err(ApiError::InvalidRequest(_))
+    ));
+    let applied = service.apply_update(apply_request.clone()).unwrap();
+    assert!(applied.activated);
+    assert_eq!(applied.slot, "b");
+    assert_eq!(applied.stored_counter, 1);
+    assert_eq!(applied.cause, "3:");
+    let replay = service.apply_update(apply_request.clone()).unwrap();
+    assert_eq!(replay, applied);
+    assert_eq!(service.state().inner.lock().unwrap().update_apply_calls, 1);
+    assert_eq!(
+        service
+            .apply_update(ApplyUpdateRequest {
+                signed_manifest_json: String::from("{\"changed\":true}"),
+                ..apply_request.clone()
+            })
+            .unwrap_err(),
+        ApiError::IdempotencyConflict(String::from("update-1"))
+    );
+    let second = service
+        .apply_update(ApplyUpdateRequest {
+            idempotency_key: String::from("update-2"),
+            artifact: Vec::new(),
+            artifact_path: String::from("artifact.bin"),
+            ..apply_request
+        })
+        .unwrap();
+    assert_eq!(second.cause, "0:artifact.bin");
+    assert_eq!(service.state().inner.lock().unwrap().update_apply_calls, 2);
 }
 
 #[tokio::test]

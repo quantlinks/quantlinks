@@ -102,6 +102,8 @@
 <tr><td><code>LogTail</code></td><td><code>LogTailRequest</code></td><td><code>LogTailResponse</code></td></tr>
 <tr><td><code>ExplainConfig</code></td><td><code>ExplainConfigRequest</code></td><td><code>ExplainConfigResponse</code></td></tr>
 <tr><td><code>Doctor</code></td><td><code>DoctorRequest</code></td><td><code>DoctorResponse</code></td></tr>
+<tr><td><code>PlanUpdate</code></td><td><code>PlanUpdateRequest</code></td><td><code>UpdatePlanResponse</code></td></tr>
+<tr><td><code>ApplyUpdate</code></td><td><code>ApplyUpdateRequest</code></td><td><code>ApplyUpdateResponse</code></td></tr>
 </tbody></table></div>
 <h2 id="subscribe-event-classes">Subscribe event classes</h2>
 <p><code>Subscribe</code> is the single server-streaming push RPC. <code>ApiEvent.class</code> covers:</p>
@@ -127,6 +129,8 @@
 <li><code>AirtimeEvent</code></li>
 <li><code>ApiEvent</code></li>
 <li><code>ApplyConfigResponse</code></li>
+<li><code>ApplyUpdateRequest</code></li>
+<li><code>ApplyUpdateResponse</code></li>
 <li><code>ConfigChange</code></li>
 <li><code>ConfigExplainEntry</code></li>
 <li><code>ConfigPlanResponse</code></li>
@@ -143,6 +147,7 @@
 <li><code>OperationHandle</code></li>
 <li><code>PathChurnEvent</code></li>
 <li><code>PeerPathEvent</code></li>
+<li><code>PlanUpdateRequest</code></li>
 <li><code>PluginLifecycleEvent</code></li>
 <li><code>PolicyProvenanceEvent</code></li>
 <li><code>QueueDepthEvent</code></li>
@@ -150,6 +155,9 @@
 <li><code>SuiteStatusEvent</code></li>
 <li><code>TimeToCompleteEvent</code></li>
 <li><code>TransferProgressEvent</code></li>
+<li><code>UpdateDiffEntry</code></li>
+<li><code>UpdateInstalledRelease</code></li>
+<li><code>UpdatePlanResponse</code></li>
 <li><code>WorkloadStatus</code></li>
 <li><code>WorkloadTransitionEvent</code></li>
 </ul>

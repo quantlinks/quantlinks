@@ -10,10 +10,10 @@ use core::pin::Pin;
 use core::task::{Context, Poll};
 
 use net_api::{
-    ApiEvent, ApiStateSource, ApplyConfigRequest, DoctorRequest, EmergencyStopRequest, EventStream,
-    ExplainConfigRequest, GetNodeStatusRequest, GetOperationRequest, ListWorkloadsRequest,
-    LogTailRequest, NodeApi, OperationHandle, PlanConfigRequest, SubscribeRequest,
-    WorkloadActionRequest, to_json,
+    ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyUpdateRequest, DoctorRequest,
+    EmergencyStopRequest, EventStream, ExplainConfigRequest, GetNodeStatusRequest,
+    GetOperationRequest, ListWorkloadsRequest, LogTailRequest, NodeApi, OperationHandle,
+    PlanConfigRequest, PlanUpdateRequest, SubscribeRequest, WorkloadActionRequest, to_json,
 };
 use tokio_stream::Stream;
 
@@ -247,6 +247,32 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
             .log_tail(LogTailRequest {
                 session_chain,
                 max_lines,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::PlanUpdate {
+            session_chain,
+            signed_manifest_json,
+        } => api
+            .plan_update(PlanUpdateRequest {
+                session_chain,
+                signed_manifest_json,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::ApplyUpdate {
+            session_chain,
+            signed_manifest_json,
+            artifact,
+            artifact_path,
+            idempotency_key,
+        } => api
+            .apply_update(ApplyUpdateRequest {
+                session_chain,
+                signed_manifest_json,
+                artifact,
+                artifact_path,
+                idempotency_key,
             })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),

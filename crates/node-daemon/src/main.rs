@@ -4,7 +4,8 @@
 #![allow(
     clippy::arbitrary_source_item_ordering,
     clippy::struct_excessive_bools,
-    reason = "CLI option fields are grouped by feature; boolean flags mirror CLI switches"
+    clippy::too_many_lines,
+    reason = "CLI option fields are grouped by feature, boolean flags mirror CLI switches, and daemon startup wiring groups update-config validation"
 )]
 
 use std::io::Write;
@@ -15,7 +16,7 @@ use net_config::ConfigLayerPaths;
 use node_daemon::{
     Daemon, DaemonConfig, DaemonError, FileJournal, IdentityBackend, LocalCall, LocalClient,
     LocalEndpoint, LocalRequest, NodeRole, PlatformHostNetwork, TimeConfig, TimeSample,
-    TimeSourceKind,
+    TimeSourceKind, UpdateControlConfig, load_trust_root_json, parse_update_channel,
 };
 
 /// Parsed CLI options.
@@ -42,6 +43,10 @@ struct Options {
     otlp_endpoint: Option<String>,
     /// Optional injected Unix time seconds.
     time_unix: Option<u64>,
+    /// Optional update trust-root JSON document path.
+    update_trust_root: Option<PathBuf>,
+    /// Update policy-allowed release channel.
+    update_channel: String,
     /// Print usage.
     help: bool,
 }
@@ -60,6 +65,8 @@ impl Default for Options {
             repair: false,
             otlp_endpoint: None,
             time_unix: None,
+            update_trust_root: None,
+            update_channel: String::from("stable"),
             help: false,
         }
     }
@@ -109,6 +116,13 @@ fn parse_args() -> Result<Options, DaemonError> {
                         .map_err(|error| DaemonError::InvalidConfig(error.to_string()))?,
                 );
             }
+            "--update-trust-root" => {
+                let value = next_value(&mut args, "--update-trust-root")?;
+                options.update_trust_root = Some(PathBuf::from(value));
+            }
+            "--update-channel" => {
+                options.update_channel = next_value(&mut args, "--update-channel")?;
+            }
             other => {
                 return Err(DaemonError::InvalidConfig(format!(
                     "unknown argument {other}"
@@ -139,7 +153,7 @@ fn state_dir_hash(path: &std::path::Path) -> u64 {
 fn run(options: &Options) -> Result<String, DaemonError> {
     if options.help {
         return Ok(String::from(
-            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--time-unix SECS] [--otlp-endpoint URL]\n",
+            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--time-unix SECS] [--otlp-endpoint URL] [--update-trust-root PATH --update-channel stable|beta|nightly]\n",
         ));
     }
     std::fs::create_dir_all(&options.state_dir)
@@ -194,6 +208,19 @@ fn run(options: &Options) -> Result<String, DaemonError> {
             local_unix_ms: seconds.saturating_mul(1_000),
             samples: vec![TimeSample::new(TimeSourceKind::Nts, 0, 100)],
         });
+    }
+    let update_channel = parse_update_channel(&options.update_channel)?;
+    if let Some(trust_root_path) = &options.update_trust_root {
+        let trust_root = load_trust_root_json(trust_root_path)?;
+        config = config.with_update_control(UpdateControlConfig::under_state_dir(
+            &options.state_dir,
+            trust_root,
+            update_channel,
+        ));
+    } else if options.update_channel != "stable" {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "--update-channel requires --update-trust-root",
+        )));
     }
     let daemon = Daemon::start(config)?;
     let session_path = options

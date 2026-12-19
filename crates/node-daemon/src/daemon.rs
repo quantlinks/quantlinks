@@ -33,6 +33,7 @@ use crate::policy::PolicyEnforcer;
 use crate::role::NodeRole;
 use crate::service::DaemonState;
 use crate::time_source::{TimeConfig, TimeSample, TimeSourceKind};
+use crate::update::{UpdateControlConfig, build_update_engine};
 use crate::web::{WebPolicy, WebServer};
 
 /// Per-launch local credentials minted at daemon start.
@@ -89,6 +90,8 @@ pub struct DaemonConfig {
     signing_seed: Option<[u8; 32]>,
     /// Optional durable workload state directory.
     state_dir: Option<PathBuf>,
+    /// Optional live signed-update control plane configuration.
+    update_control: Option<UpdateControlConfig>,
 }
 
 impl fmt::Debug for DaemonConfig {
@@ -101,6 +104,7 @@ impl fmt::Debug for DaemonConfig {
             .field("web_port", &self.web_port)
             .field("instance_lock_path", &self.instance_lock_path)
             .field("state_dir", &self.state_dir)
+            .field("update_control", &self.update_control.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -136,6 +140,7 @@ impl DaemonConfig {
             observability: Box::new(NoopObservability),
             signing_seed: None,
             state_dir: None,
+            update_control: None,
         }
     }
 
@@ -223,6 +228,13 @@ impl DaemonConfig {
         self.state_dir = Some(state_dir.into());
         self
     }
+
+    /// Enables the live signed-update plan/apply control plane.
+    #[must_use]
+    pub fn with_update_control(mut self, update_control: UpdateControlConfig) -> Self {
+        self.update_control = Some(update_control);
+        self
+    }
 }
 
 /// Running daemon with assembled authority and API service.
@@ -266,6 +278,7 @@ impl Daemon {
     /// Returns lock, time, identity, policy, reconciliation, API authority, or
     /// web-policy errors.
     pub fn start(config: DaemonConfig) -> Result<Self, DaemonError> {
+        let pending_update_control = config.update_control;
         let lock = match config.instance_lock_path {
             Some(path) => Some(InstanceLock::acquire(path)?),
             None => None,
@@ -289,7 +302,7 @@ impl Daemon {
             config.initial_document
         };
         let policy = PolicyEnforcer::new(config.policy_bundles);
-        let state = DaemonState::bootstrap(
+        let mut state = DaemonState::bootstrap(
             config.role,
             initial_document,
             policy,
@@ -298,6 +311,10 @@ impl Daemon {
             config.observability,
             config.state_dir.as_deref(),
         )?;
+        if let Some(update_control) = pending_update_control {
+            let engine = build_update_engine(&update_control)?;
+            state = state.with_update_engine(engine);
+        }
 
         let daemon_key = match config.signing_seed {
             Some(seed) => net_crypto::identity_from_seed(&seed)

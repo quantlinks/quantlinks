@@ -864,3 +864,126 @@ pub struct DoctorResponse {
     #[prost(bool, tag = "6")]
     pub firewall_repaired: bool,
 }
+
+/// Plan update request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlanUpdateRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Signed release manifest JSON.
+    #[prost(string, tag = "2")]
+    pub signed_manifest_json: String,
+}
+
+/// Installed release metadata reported by update APIs.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateInstalledRelease {
+    /// Active or staged slot (`a` or `b`).
+    #[prost(string, tag = "1")]
+    pub slot: String,
+    /// Release identifier.
+    #[prost(string, tag = "2")]
+    pub release_id: String,
+    /// Signed monotonic counter.
+    #[prost(uint64, tag = "3")]
+    pub counter: u64,
+    /// Lowercase hex SHA-384 full-release hash.
+    #[prost(string, tag = "4")]
+    pub full_release_hash_hex: String,
+    /// Lowercase hex SHA-384 artifact hash.
+    #[prost(string, tag = "5")]
+    pub artifact_sha384_hex: String,
+}
+
+/// One update plan diff entry.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateDiffEntry {
+    /// Changed field name.
+    #[prost(string, tag = "1")]
+    pub field: String,
+    /// Previous value.
+    #[prost(string, tag = "2")]
+    pub previous: String,
+    /// Proposed value.
+    #[prost(string, tag = "3")]
+    pub next: String,
+}
+
+/// Verified update plan response.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdatePlanResponse {
+    /// Proposed release identifier.
+    #[prost(string, tag = "1")]
+    pub release_id: String,
+    /// Proposed release channel.
+    #[prost(string, tag = "2")]
+    pub channel: String,
+    /// Proposed monotonic counter.
+    #[prost(uint64, tag = "3")]
+    pub proposed_counter: u64,
+    /// Stored monotonic counter before the update.
+    #[prost(uint64, tag = "4")]
+    pub stored_counter: u64,
+    /// `full` or `delta`.
+    #[prost(string, tag = "5")]
+    pub action: String,
+    /// Currently active release when planning.
+    #[prost(message, optional, tag = "6")]
+    pub current_release: Option<UpdateInstalledRelease>,
+    /// Control-plane diff entries.
+    #[prost(message, repeated, tag = "7")]
+    pub diff: Vec<UpdateDiffEntry>,
+    /// Whether post-activation health checking is mandatory.
+    #[prost(bool, tag = "8")]
+    pub health_check_required: bool,
+}
+
+/// Apply update request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ApplyUpdateRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Signed release manifest JSON.
+    #[prost(string, tag = "2")]
+    pub signed_manifest_json: String,
+    /// Inline artifact bytes (loads bounded local/test artifacts).
+    #[prost(bytes = "vec", tag = "3")]
+    pub artifact: Vec<u8>,
+    /// Local daemon-side regular artifact file path (preferred for larger artifacts).
+    #[prost(string, tag = "4")]
+    pub artifact_path: String,
+    /// Idempotency key for mutation replay.
+    #[prost(string, tag = "5")]
+    pub idempotency_key: String,
+}
+
+/// Result of applying a verified update.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ApplyUpdateResponse {
+    /// Whether the new slot activated and passed health checks.
+    #[prost(bool, tag = "1")]
+    pub activated: bool,
+    /// Activated slot or failed slot on rollback.
+    #[prost(string, tag = "2")]
+    pub slot: String,
+    /// Activated release, or restored release after rollback.
+    #[prost(message, optional, tag = "3")]
+    pub release: Option<UpdateInstalledRelease>,
+    /// Previous active release on activation.
+    #[prost(message, optional, tag = "4")]
+    pub previous: Option<UpdateInstalledRelease>,
+    /// Rollback or failure cause.
+    #[prost(string, tag = "5")]
+    pub cause: String,
+    /// Monotonic counter persisted after the operation.
+    #[prost(uint64, tag = "6")]
+    pub stored_counter: u64,
+}

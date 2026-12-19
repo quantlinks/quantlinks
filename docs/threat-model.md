@@ -88,8 +88,12 @@ the verification evidence and residual risk for each:
   outside the installation, delta target/base binding, SBOM attachment checks,
   and A/B health rollback are covered by conformance v2 vectors, update tests,
   and 48-cycle restart/rollback soak tests. Malformed JSON/metadata is fuzzed.
-  Residual risk: stateful signing key custody and HSM procedures remain
-  operator responsibilities; update server deployment needs operator TLS.
+  The daemon exposes plan/apply only to admin-scoped local sessions with
+  idempotency and bounded local artifact handling; the persisted counter-signing
+  seed is a user-private local software key. Residual risk: stateful signing key
+  custody and HSM procedures remain operator responsibilities; update server
+  deployment needs operator TLS; state-directory backups protect anti-rollback
+  continuity.
 - **OTLP/support-bundle/log redaction (`net-obs`, `node-daemon`, collector):**
   telemetry remains disabled by default and opt-in via sentinel; the reference
   collector defensively redacts payloads and enforces size bounds; tests prove

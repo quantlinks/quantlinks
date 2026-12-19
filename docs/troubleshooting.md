@@ -86,6 +86,17 @@ quantlinks-verify conformance --vectors docs/vectors
 
 - `net-release verify` failures indicate signature, channel, counter, artifact
   hash, delta base/target, or SBOM mismatch; never bypass them.
+- `netctl update plan`/`update apply` use the same verifier: replay/rollback
+  counters are rejected, wrong channels or tampered manifests fail before any
+  slot write, and artifact digests must match the signed manifest. Configure
+  the daemon with `--update-trust-root PATH --update-channel CHANNEL`; without
+  it the update RPCs return `update control plane is not configured`.
+- Keep `<state-dir>/update/` persistent (`slots/`, `counter.json`, and
+  user-private `state-key.bin`). Deleting or replacing the counter/key breaks
+  anti-rollback continuity; restore from backup or re-enroll deliberately.
+- `update apply` requires `--confirm` and an admin session; artifacts are
+  bounded regular files (64 MiB maximum) readable by the daemon or small inline
+  API payloads. Review `update plan --json` before confirming.
 - Stateful LMS/XMSS indexes are one-time; crashes burn rather than reuse leaves.
   Keep offline key-index state durable and backed up per `update-signing.md`.
 - The reference `quantlinks-update-server` serves local HTTP/static files only;

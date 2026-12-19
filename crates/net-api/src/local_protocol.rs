@@ -117,6 +117,28 @@ pub enum LocalCall {
         /// Maximum lines.
         max_lines: u32,
     },
+    /// Plan a signed release update.
+    PlanUpdate {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Signed release manifest JSON.
+        signed_manifest_json: String,
+    },
+    /// Apply a signed release update.
+    ApplyUpdate {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Signed release manifest JSON.
+        signed_manifest_json: String,
+        /// Inline artifact bytes (empty when `artifact_path` is used).
+        #[serde(default)]
+        artifact: Vec<u8>,
+        /// Local daemon-side regular artifact file path (empty when `artifact` is used).
+        #[serde(default)]
+        artifact_path: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
 }
 
 /// Local IPC response envelope.

@@ -98,9 +98,14 @@ See `policy.md` for envelope cutoffs, wire budgets, and transcript pinning.
 ## Updates and release configuration
 
 Update channels (`stable`, `beta`, `nightly`) and trust roots are operator
-inputs. The monotonic update counter is stored outside replaceable install slots;
-A/B slots activate only after health checks. Release signing and SBOMs are
-documented in `update-signing.md`/`release-engineering.md`.
+inputs. The monotonic update counter is stored outside replaceable install
+slots; A/B slots activate only after health checks. The live daemon control
+plane is enabled with `netd --update-trust-root PATH --update-channel CHANNEL`
+and stores slots, the signed counter, and the local counter-signing seed under
+`<state-dir>/update/`; review updates with `netctl update plan --manifest PATH`
+and apply them with `netctl --confirm update apply --manifest PATH --artifact
+PATH`. Release signing and SBOMs are documented in
+`update-signing.md`/`release-engineering.md`.
 
 ## Verification keys and files
 

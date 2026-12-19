@@ -17,15 +17,22 @@ use tokio_stream::Stream;
 use crate::auth::{SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_WORKLOAD, SessionAuthority};
 use crate::error::ApiError;
 use crate::messages::{
-    ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ConfigPlanResponse, DoctorRequest,
-    DoctorResponse, EmergencyStopRequest, EmergencyStopResponse, ExplainConfigRequest,
-    ExplainConfigResponse, GetNodeStatusRequest, GetOperationRequest, GetOperationResponse,
-    ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus,
-    OperationHandle, PlanConfigRequest, SubscribeRequest, WorkloadActionRequest,
+    ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest, ApplyUpdateResponse,
+    ConfigPlanResponse, DoctorRequest, DoctorResponse, EmergencyStopRequest, EmergencyStopResponse,
+    ExplainConfigRequest, ExplainConfigResponse, GetNodeStatusRequest, GetOperationRequest,
+    GetOperationResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
+    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
+    SubscribeRequest, UpdatePlanResponse, WorkloadActionRequest,
 };
 
 /// Maximum bounded log tail lines returned by the API.
 pub const MAX_LOG_TAIL_LINES: u32 = 1_000;
+/// Maximum accepted signed release manifest JSON bytes.
+pub const MAX_UPDATE_MANIFEST_BYTES: usize = 1_048_576;
+/// Maximum accepted update artifact bytes (inline or local path).
+pub const MAX_UPDATE_ARTIFACT_BYTES: usize = 64 * 1024 * 1024;
+/// Maximum accepted local artifact path bytes.
+pub const MAX_UPDATE_ARTIFACT_PATH_BYTES: usize = 4_096;
 
 /// Boxed push event stream.
 pub struct EventStream {
@@ -144,6 +151,32 @@ pub trait ApiStateSource: Send + Sync {
             "doctor is not supported by this state source",
         )))
     }
+    /// Plans a signed release update without modifying slots or counters.
+    ///
+    /// # Errors
+    ///
+    /// Returns verification, channel, rollback, slot, or state errors.
+    fn plan_update(&self, _signed_manifest_json: &str) -> Result<UpdatePlanResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "update planning is not configured on this daemon",
+        )))
+    }
+    /// Applies a signed release update using either inline artifact bytes or a
+    /// bounded local artifact path.
+    ///
+    /// # Errors
+    ///
+    /// Returns verification, artifact, slot, health, counter, or state errors.
+    fn apply_update(
+        &self,
+        _signed_manifest_json: &str,
+        _artifact: &[u8],
+        _artifact_path: &str,
+    ) -> Result<ApplyUpdateResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "update apply is not configured on this daemon",
+        )))
+    }
 }
 
 /// Cached idempotent mutation response.
@@ -168,6 +201,13 @@ enum IdempotencyEntry {
         fingerprint: String,
         /// Cached response.
         response: EmergencyStopResponse,
+    },
+    /// `ApplyUpdate` response.
+    Update {
+        /// Request fingerprint.
+        fingerprint: String,
+        /// Cached response.
+        response: ApplyUpdateResponse,
     },
 }
 
@@ -512,6 +552,113 @@ impl<S: ApiStateSource> NodeApi<S> {
         }
         Ok(response)
     }
+
+    /// Plans a signed release update after verifying manifest signature,
+    /// channel, anti-rollback counter, delta base, and slot state.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, request, or state/update errors.
+    pub fn plan_update(&self, request: PlanUpdateRequest) -> Result<UpdatePlanResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        validate_signed_manifest(&request.signed_manifest_json)?;
+        self.state.plan_update(&request.signed_manifest_json)
+    }
+
+    /// Applies a signed release update with idempotency replay protection.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, request, idempotency conflict, or state/update errors.
+    pub fn apply_update(
+        &self,
+        request: ApplyUpdateRequest,
+    ) -> Result<ApplyUpdateResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        validate_signed_manifest(&request.signed_manifest_json)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        let has_inline = !request.artifact.is_empty();
+        let has_path = !request.artifact_path.is_empty();
+        if has_inline == has_path {
+            return Err(ApiError::InvalidRequest(String::from(
+                "exactly one of artifact or artifact_path is required",
+            )));
+        }
+        if request.artifact.len() > MAX_UPDATE_ARTIFACT_BYTES {
+            return Err(ApiError::InvalidRequest(alloc::format!(
+                "artifact exceeds {MAX_UPDATE_ARTIFACT_BYTES} byte limit"
+            )));
+        }
+        if request.artifact_path.len() > MAX_UPDATE_ARTIFACT_PATH_BYTES {
+            return Err(ApiError::InvalidRequest(String::from(
+                "artifact_path exceeds length limit",
+            )));
+        }
+        if request.artifact_path.chars().any(char::is_control) {
+            return Err(ApiError::InvalidRequest(String::from(
+                "artifact_path contains control characters",
+            )));
+        }
+        let fingerprint = request.signed_manifest_json.clone();
+        {
+            let cache = self
+                .idempotency
+                .lock()
+                .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
+            if let Some(entry) = cache.get(&request.idempotency_key) {
+                return match entry {
+                    IdempotencyEntry::Update {
+                        fingerprint: cached,
+                        response,
+                    } if cached == &fingerprint => Ok(response.clone()),
+                    _ => Err(ApiError::IdempotencyConflict(
+                        request.idempotency_key.clone(),
+                    )),
+                };
+            }
+        }
+        let response = self.state.apply_update(
+            &request.signed_manifest_json,
+            &request.artifact,
+            &request.artifact_path,
+        )?;
+        let mut cache = self
+            .idempotency
+            .lock()
+            .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
+        let _previous = cache.insert(
+            request.idempotency_key,
+            IdempotencyEntry::Update {
+                fingerprint,
+                response: response.clone(),
+            },
+        );
+        drop(cache);
+        Ok(response)
+    }
+}
+
+/// Validates signed manifest JSON presence and size before state dispatch.
+fn validate_signed_manifest(signed_manifest_json: &str) -> Result<(), ApiError> {
+    if signed_manifest_json.trim().is_empty() {
+        return Err(ApiError::InvalidRequest(String::from(
+            "signed_manifest_json is required",
+        )));
+    }
+    if signed_manifest_json.len() > MAX_UPDATE_MANIFEST_BYTES {
+        return Err(ApiError::InvalidRequest(alloc::format!(
+            "signed_manifest_json exceeds {MAX_UPDATE_MANIFEST_BYTES} byte limit"
+        )));
+    }
+    Ok(())
 }
 
 /// Re-export helper for tests: encodes an admin session chain.

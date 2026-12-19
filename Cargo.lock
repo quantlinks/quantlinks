@@ -3082,7 +3082,9 @@ version = "0.1.0"
 dependencies = [
  "insta",
  "net-api",
+ "net-crypto",
  "net-local-ipc",
+ "net-update",
  "node-daemon",
  "serde",
  "serde_json",
@@ -3124,6 +3126,7 @@ dependencies = [
  "net-supervisor",
  "net-sync",
  "net-ui",
+ "net-update",
  "net-web",
  "rcgen",
  "serde",

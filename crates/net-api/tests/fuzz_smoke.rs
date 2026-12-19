@@ -12,9 +12,9 @@
 
 use net_api::local_protocol::{LocalRequest, LocalResponse};
 use net_api::messages::{
-    AirtimeEvent, ApiEvent, ApplyConfigRequest, DoctorRequest, DutyCycleEvent,
+    AirtimeEvent, ApiEvent, ApplyConfigRequest, ApplyUpdateRequest, DoctorRequest, DutyCycleEvent,
     EmergencyStopRequest, EventClass, GetNodeStatusRequest, ListWorkloadsRequest, LogTailEvent,
-    LogTailRequest, PlanConfigRequest, PluginLifecycleEvent, SubscribeRequest,
+    LogTailRequest, PlanConfigRequest, PlanUpdateRequest, PluginLifecycleEvent, SubscribeRequest,
     WorkloadActionRequest,
 };
 use prost::Message;
@@ -38,6 +38,8 @@ fn api_proto_and_json_decoders_never_panic_on_smoke_corpus() {
         let _ = ApiEvent::decode(bytes.as_slice());
         let _ = PlanConfigRequest::decode(bytes.as_slice());
         let _ = ApplyConfigRequest::decode(bytes.as_slice());
+        let _ = PlanUpdateRequest::decode(bytes.as_slice());
+        let _ = ApplyUpdateRequest::decode(bytes.as_slice());
         let _ = ListWorkloadsRequest::decode(bytes.as_slice());
         let _ = WorkloadActionRequest::decode(bytes.as_slice());
         let _ = DoctorRequest::decode(bytes.as_slice());
