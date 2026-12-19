@@ -12,8 +12,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ConfigPlanResponse, DoctorResponse, EmergencyStopResponse,
-    ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse, NodeStatus, OperationHandle,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DoctorResponse,
+    EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse,
+    NodeStatus, OperationHandle, UpdatePlanResponse,
 };
 use net_local_ipc::LocalEndpoint;
 use net_ui::{WebApiBackend, dispatch_backend_call};
@@ -121,6 +122,23 @@ impl WebApiBackend for ShellBackend {
     ) -> Result<ApplyConfigResponse, String> {
         self.client()?
             .apply_config(expected_generation, desired_toml, idempotency_key)
+            .map_err(|error| error.to_string())
+    }
+
+    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, String> {
+        self.client()?
+            .plan_update(signed_manifest_json)
+            .map_err(|error| error.to_string())
+    }
+
+    fn apply_update(
+        &self,
+        signed_manifest_json: &str,
+        artifact_path: &str,
+        idempotency_key: &str,
+    ) -> Result<ApplyUpdateResponse, String> {
+        self.client()?
+            .apply_update(signed_manifest_json, artifact_path, idempotency_key)
             .map_err(|error| error.to_string())
     }
 

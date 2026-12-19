@@ -117,7 +117,9 @@ outside replaceable slots, and `state-key.bin` is the user-private counter
 signing seed for this daemon installation. Keep the state directory persistent
 and backed up; deleting the counter or key breaks anti-rollback continuity.
 Artifact input is bounded (regular file path up to 64 MiB read by the daemon,
-or a small inline API payload); release signing keys remain offline/HSM.
+or a small inline API payload); release signing keys remain offline/HSM. The
+same plan/apply flow is available from the Diagnostics surface of the shared
+web/Tauri control plane through its authenticated local API bridge.
 
 ## Telemetry and support bundles
 

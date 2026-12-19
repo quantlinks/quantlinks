@@ -38,3 +38,4 @@ recorded here as ADRs.
 - [0023 — Release cutting, grouped release notes, and draft-first publishing](0023-release-process-and-draft-publishing.md)
 - [0024 — macOS signing credential automation and release-evidence verification](0024-release-signing-and-evidence-verification.md)
 - [0025 — Live signed-update control plane in the daemon and CLI](0025-live-update-control-plane.md)
+- [0026 — Update control-plane web/Tauri parity and diagnostics UI](0026-update-control-ui-parity.md)

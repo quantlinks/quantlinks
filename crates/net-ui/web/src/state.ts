@@ -1,5 +1,6 @@
 import type {
   ApiEvent,
+  ApplyUpdateResponse,
   ConfigPlanResponse,
   DoctorResponse,
   ExplainConfigResponse,
@@ -8,6 +9,7 @@ import type {
   NetApiClient,
   NodeStatus,
   OperationHandle,
+  UpdatePlanResponse,
   WorkloadStatus,
 } from "./api";
 
@@ -35,6 +37,11 @@ export interface AppState {
   workloads: WorkloadStatus[];
   events: ApiEvent[];
   doctor: DoctorResponse | null;
+  updateManifest: string;
+  updateArtifactPath: string;
+  updatePlannedManifest: string;
+  updatePlan: UpdatePlanResponse | null;
+  updateResult: ApplyUpdateResponse | null;
   logs: LogLine[];
   plan: ConfigPlanResponse | null;
   lastOperation: OperationHandle | null;
@@ -78,6 +85,11 @@ export function createState(localeId: string): AppState {
     workloads: [],
     events: [],
     doctor: null,
+    updateManifest: "",
+    updateArtifactPath: "",
+    updatePlannedManifest: "",
+    updatePlan: null,
+    updateResult: null,
     logs: [],
     plan: null,
     lastOperation: null,

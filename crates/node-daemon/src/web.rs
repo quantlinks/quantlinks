@@ -12,9 +12,10 @@ use core::time::Duration;
 use std::net::TcpListener;
 
 use net_api::{
-    ApplyConfigRequest, DoctorRequest, EmergencyStopRequest, ExplainConfigRequest,
-    GetNodeStatusRequest, GetOperationRequest, ListWorkloadsRequest, LogTailRequest, NodeApi,
-    PlanConfigRequest, SubscribeRequest, WorkloadActionRequest,
+    ApplyConfigRequest, ApplyUpdateRequest, DoctorRequest, EmergencyStopRequest,
+    ExplainConfigRequest, GetNodeStatusRequest, GetOperationRequest, ListWorkloadsRequest,
+    LogTailRequest, NodeApi, PlanConfigRequest, PlanUpdateRequest, SubscribeRequest,
+    WorkloadActionRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
@@ -404,6 +405,35 @@ impl WebApiBackend for NodeWebBackend {
                 session_chain: self.admin_chain(),
                 expected_generation,
                 desired_toml: String::from(desired_toml),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn plan_update(
+        &self,
+        signed_manifest_json: &str,
+    ) -> Result<net_api::UpdatePlanResponse, String> {
+        self.api
+            .plan_update(PlanUpdateRequest {
+                session_chain: self.admin_chain(),
+                signed_manifest_json: String::from(signed_manifest_json),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn apply_update(
+        &self,
+        signed_manifest_json: &str,
+        artifact_path: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::ApplyUpdateResponse, String> {
+        self.api
+            .apply_update(ApplyUpdateRequest {
+                session_chain: self.admin_chain(),
+                signed_manifest_json: String::from(signed_manifest_json),
+                artifact: Vec::new(),
+                artifact_path: String::from(artifact_path),
                 idempotency_key: String::from(idempotency_key),
             })
             .map_err(|error| error.to_string())
