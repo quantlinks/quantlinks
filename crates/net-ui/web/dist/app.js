@@ -2865,7 +2865,7 @@ function render() {
   }
   const footer = el("footer", { class: "app-footer" }, [
     el("p", {}, [i18n.t("footer-renderer-boundary")]),
-    el("p", { class: "footer-meta" }, [i18n.t("footer-build", { version: "0.1.0" })])
+    el("p", { class: "footer-meta" }, [i18n.t("footer-build", { version: BUILD_VERSION })])
   ]);
   clear(rootNode);
   rootNode.append(skip, header, nav, notice, error, main, footer);

@@ -91,6 +91,44 @@ def main() -> int:
         if "playwright.docs.config.ts" not in package_json:
             errors.append("net-ui package.json must expose the docs-site Playwright script")
 
+    cut_release = workflow_dir / "cut-release.yml"
+    if not cut_release.is_file():
+        errors.append("missing Cut release workflow .github/workflows/cut-release.yml")
+    else:
+        text = cut_release.read_text(encoding="utf-8")
+        for needle in [
+            "workflow_dispatch:",
+            "if: github.ref == 'refs/heads/main'",
+            "environment: release-cut",
+            "RELEASE_CUT_TOKEN",
+            "scripts/release/cut-release.py",
+            "--dry-run",
+            "--prepare-only",
+            "--push-only",
+        ]:
+            if needle not in text:
+                errors.append(f"cut-release.yml missing required setting/step: {needle}")
+    release = workflow_dir / "release.yml"
+    if not release.is_file():
+        errors.append("missing release.yml")
+    else:
+        text = release.read_text(encoding="utf-8")
+        for needle in [
+            "authorize-release:",
+            "prepare-release:",
+            "attach-release-assets:",
+            "scripts/release/cut-release.py --print-version",
+            "scripts/release/generate-release-notes.py",
+            "gh release create",
+            "--draft",
+            "gh release upload",
+            "isDraft",
+        ]:
+            if needle not in text:
+                errors.append(f"release.yml missing draft-release safeguard: {needle}")
+        if 'gh release create "$GITHUB_REF_NAME"' in text:
+            errors.append("release.yml must not publish directly; create a draft release for review")
+
     pages = workflow_dir / "pages.yml"
     if not pages.is_file():
         errors.append("missing GitHub Pages workflow .github/workflows/pages.yml")

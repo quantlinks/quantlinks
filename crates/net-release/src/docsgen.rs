@@ -17,7 +17,7 @@ use crate::release::{parse_channel, parse_stateful_scheme};
 pub const DOCS_SITE_LOCALES: [&str; 6] = ["en", "fr", "zh-CN", "ar", "es", "pseudo"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 45] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 46] = [
     "site_title",
     "site_tagline",
     "skip_content",
@@ -34,6 +34,7 @@ pub const REQUIRED_SITE_STRINGS: [&str; 45] = [
     "page-roles",
     "page-update-signing",
     "page-release-engineering",
+    "page-release-process",
     "page-threat-model",
     "page-runbook-relay-operation",
     "page-runbook-identity-rotation",
@@ -116,7 +117,7 @@ pub struct DocPageSpec {
 }
 
 /// Pages emitted into every localized docs site.
-pub const DOC_PAGES: [DocPageSpec; 20] = [
+pub const DOC_PAGES: [DocPageSpec; 21] = [
     DocPageSpec {
         slug: "home",
         title_key: "page-home",
@@ -150,6 +151,11 @@ pub const DOC_PAGES: [DocPageSpec; 20] = [
     DocPageSpec {
         slug: "release-engineering",
         title_key: "page-release-engineering",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "release-process",
+        title_key: "page-release-process",
         runbook: false,
     },
     DocPageSpec {
@@ -613,6 +619,7 @@ pub fn validate_docs_assets(root: &Path) -> Result<(), ReleaseError> {
         ("roles", "docs/roles.md"),
         ("update-signing", "docs/update-signing.md"),
         ("release-engineering", "docs/release-engineering.md"),
+        ("release-process", "docs/release-process.md"),
         ("threat-model", "docs/threat-model.md"),
         ("quickstart", "docs/quickstart.md"),
         ("install", "docs/install.md"),
@@ -797,6 +804,10 @@ fn page_markdown(root: &Path) -> Result<BTreeMap<&'static str, String>, ReleaseE
         "release-engineering",
         read_doc(root, "docs/release-engineering.md")?,
     ));
+    drop(pages.insert(
+        "release-process",
+        read_doc(root, "docs/release-process.md")?,
+    ));
     drop(pages.insert("threat-model", read_doc(root, "docs/threat-model.md")?));
     drop(pages.insert(
         "runbooks/relay-operation",
@@ -868,6 +879,7 @@ const NAV_GROUPS: [(&str, &[&str]); 4] = [
             "policy",
             "update-signing",
             "release-engineering",
+            "release-process",
             "threat-model",
         ],
     ),

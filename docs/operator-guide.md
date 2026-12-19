@@ -109,6 +109,10 @@ soaks are covered in verification.
 
 ## Release and supply-chain operations
 
+Release maintainers cut releases from **Actions → Cut release** or with
+`scripts/release/cut-release.py`; artifacts land in a draft GitHub release for
+review before manual publication. See `docs/release-process.md`.
+
 - Build artifacts reproducibly (frontend bundle must be built first for desktop):
   `REPRO_PACKAGES=net-release ./scripts/release/verify-reproducible.sh`.
 - Run full local gates: `./scripts/lint.sh all`, `./scripts/verify/property-tests.sh`,

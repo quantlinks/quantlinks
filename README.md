@@ -31,6 +31,7 @@ capability, and transport substrate. The same system is designed to run from
 - **CLI reference:** [docs/cli-reference.md](docs/cli-reference.md)
 - **Configuration guide:** [docs/configuration-guide.md](docs/configuration-guide.md)
 - **Troubleshooting:** [docs/troubleshooting.md](docs/troubleshooting.md)
+- **Release process:** [docs/release-process.md](docs/release-process.md)
 
 ## Design goals
 
@@ -110,6 +111,7 @@ Typst source under `docs/whitepaper/`.
 - [docs/roles.md](docs/roles.md) — node roles and self-hostable network roles
 - [docs/api-reference.md](docs/api-reference.md) — generated proto3 management API reference
 - [crates/net-ui/README.md](crates/net-ui/README.md) — shared control-plane frontend, web bridge, and Tauri v2 shell
+- [docs/release-process.md](docs/release-process.md) — cutting releases, draft publication, release notes, and local fallback
 - [docs/release-engineering.md](docs/release-engineering.md) — reproducible builds, packaging, release signing, SBOM/SLSA supply chain, and docs pipeline
 - [docs/runbooks/](docs/runbooks/) — relay operation, identity rotation, orphaned-route recovery, and incident response
 - [packaging/](packaging/) — OS service-manager assets and Linux/macOS/Windows release build scripts for `netd`

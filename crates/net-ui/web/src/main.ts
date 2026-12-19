@@ -3,7 +3,7 @@ import { clear, el } from "./dom";
 import { I18n, isSupportedLocale } from "./i18n";
 import { createState, derivedConnectionKind, loadState } from "./state";
 import { SURFACES, ensureSurfaceHelpAnchor, renderSurface, type ViewContext } from "./views";
-import { SUPPORTED_LOCALES } from "../.generated/content";
+import { BUILD_VERSION, SUPPORTED_LOCALES } from "../.generated/content";
 
 const STORAGE_LOCALE_KEY = "quantlinks.ui.locale";
 const root = document.getElementById("app");
@@ -179,7 +179,7 @@ function render(): void {
 
   const footer = el("footer", { class: "app-footer" }, [
     el("p", {}, [i18n.t("footer-renderer-boundary")]),
-    el("p", { class: "footer-meta" }, [i18n.t("footer-build", { version: "0.1.0" })]),
+    el("p", { class: "footer-meta" }, [i18n.t("footer-build", { version: BUILD_VERSION })]),
   ]);
 
   clear(rootNode);

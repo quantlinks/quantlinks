@@ -150,8 +150,14 @@ accepts public keys only; private keys are never passed to `net-release`.
 
 ## Release channels and publishing workflow
 
-Channels are `stable`, `beta`, and `nightly`. `.github/workflows/release.yml`
-runs on `v*` tags and manual dispatch:
+Channels are `stable`, `beta`, and `nightly`. Releases are cut from
+`.github/workflows/cut-release.yml` (or the local
+`scripts/release/cut-release.py` fallback) and built by
+`.github/workflows/release.yml` on `v*` tag pushes and manual dispatch. See
+`docs/release-process.md` for the complete maintainer workflow. The Release
+workflow validates exact `vX.Y.Z` tags against the crate version, creates a
+draft GitHub release with grouped release notes, builds artifacts, and attaches
+all evidence to the draft for manual review and publication.
 
 - **guard**: runs the dependency/licence/deny gate (`scripts/lint.sh deny`)
   and verifies that release locale/policy assets are complete; a missing

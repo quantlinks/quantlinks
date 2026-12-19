@@ -24,8 +24,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  authorize-release:
+    name: authorize release tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Require exact semver tag matching crate version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Official releases require an exact vX.Y.Z tag."
+            exit 1
+          fi
+          VERSION="$(python3 scripts/release/cut-release.py --print-version)"
+          if [[ "${TAG}" != "v${VERSION}" ]]; then
+            echo "::error::Tag ${TAG} does not match crate version v${VERSION}."
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" FETCH_HEAD; then
+            echo "::error::Release tag must point to a commit reachable from main."
+            exit 1
+          fi
+
   guard:
     name: release guard (licences, locales, assets)
+    needs: [authorize-release]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,12 +72,70 @@ jobs:
         run: |
           ./scripts/lint.sh policy
           cargo run --quiet --locked -p net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors
-      - name: Signed manifest, reference update server, and telemetry tests
+      - name: Release process, signed manifest, update server, and telemetry tests
         run: |
+          python3 scripts/verify/check-release-process.py
           cargo test --locked -p net-release --test phase23_release
           cargo test --locked -p net-release --test phase28_update_server
+          cargo test --locked -p net-release --test phase34_release_process
           cargo test --locked -p net-obs --test phase28_collector
           cargo test --locked -p node-daemon --test phase28_roles
+
+  prepare-release:
+    name: prepare draft GitHub release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [authorize-release]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.ensure.outputs.release_id }}
+      release_tag: ${{ steps.ensure.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Generate grouped release notes
+        run: |
+          set -euo pipefail
+          python3 scripts/release/generate-release-notes.py \
+            --tag "${GITHUB_REF_NAME}" \
+            --output release-notes.md
+      - name: Ensure draft GitHub release exists
+        id: ensure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            draft="$(gh release view "${TAG}" --json isDraft --jq .isDraft)"
+            if [[ "${draft}" != "true" ]]; then
+              echo "::error::Release ${TAG} is already published; refusing to overwrite."
+              exit 1
+            fi
+            gh release edit "${TAG}" --notes-file release-notes.md
+          else
+            gh release create "${TAG}" \
+              --draft \
+              --verify-tag \
+              --title "quantlinks ${TAG}" \
+              --notes-file release-notes.md
+          fi
+          ACTUAL_TAG="$(gh release view "${TAG}" --json tagName --jq .tagName)"
+          if [[ "${ACTUAL_TAG}" != "${TAG}" ]]; then
+            echo "::error::Draft release tag is ${ACTUAL_TAG}, expected ${TAG}."
+            exit 1
+          fi
+          RELEASE_ID="$(gh release view "${TAG}" --json databaseId --jq .databaseId)"
+          echo "release_id=${RELEASE_ID}" >> "$GITHUB_OUTPUT"
+          echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Draft release \`${TAG}\` created"
+            echo ""
+            echo "Draft release ID: \`${RELEASE_ID}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   build-linux:
     name: build (Linux x86_64)
@@ -288,35 +376,78 @@ jobs:
           test -s dist/release-evidence/SHA384SUMS
           python3 -c 'import json,sys; d=json.load(open("dist/release-evidence/sbom.cdx.json")); assert d["bomFormat"] == "CycloneDX" and d["components"]'
           python3 -c 'import json; d=json.load(open("dist/release-evidence/provenance.json")); assert d["_type"] == "https://in-toto.io/Statement/v1" and d["subject"]'
-          find dist/release-evidence -name '*.unsigned-manifest.json' | grep -q .
+          [[ -n "$(find dist/release-evidence -name '*.unsigned-manifest.json' -print -quit)" ]]
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-evidence
           path: dist/release-evidence
 
-  publish:
-    name: publish release artifacts
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: supply-chain
+  attach-release-assets:
+    name: attach assets to draft release
+    if: >-
+      ${{ startsWith(github.ref, 'refs/tags/')
+      && needs.supply-chain.result == 'success'
+      && needs.prepare-release.result == 'success' }}
+    needs: [supply-chain, prepare-release]
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: release-*
-          path: release
-      - name: Publish GitHub release (signed manifest supplied by offline HSM)
+          name: release-evidence
+          path: release/release-evidence
+      - name: Verify downloaded release evidence and artifacts
+        run: |
+          set -euo pipefail
+          test -s release/release-evidence/sbom.cdx.json
+          test -s release/release-evidence/provenance.json
+          test -s release/release-evidence/SHA384SUMS
+          test -s release/release-evidence/cargo-deny.txt
+          [[ -n "$(find release/release-evidence -name '*.unsigned-manifest.json' -print -quit)" ]]
+          compgen -G "release/release-evidence/release-linux/*.tar.gz" >/dev/null
+          compgen -G "release/release-evidence/release-macos/*.zip" >/dev/null
+          compgen -G "release/release-evidence/release-windows/*" >/dev/null
+          python3 -c 'import json; d=json.load(open("release/release-evidence/sbom.cdx.json")); assert d["bomFormat"] == "CycloneDX" and d["components"]'
+          python3 -c 'import json; d=json.load(open("release/release-evidence/provenance.json")); assert d["_type"] == "https://in-toto.io/Statement/v1" and d["subject"]'
+      - name: Upload artifacts to draft release and verify coverage
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          prerelease_args=()
-          if [[ "${GITHUB_REF_NAME}" != v*.*.* || "${GITHUB_REF_NAME}" == *-* ]]; then
-            prerelease_args+=(--prerelease)
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          DRAFT="$(gh release view "${TAG}" --json isDraft --jq .isDraft)"
+          if [[ "${DRAFT}" != "true" ]]; then
+            echo "::error::Release ${TAG} is not a draft; refusing to attach unreviewed assets."
+            exit 1
           fi
           mapfile -t files < <(find release -type f | sort)
-          gh release create "$GITHUB_REF_NAME" "${files[@]}" \
-            --title "quantlinks $GITHUB_REF_NAME" \
-            --notes "Artifacts include SHA-384 checksums, CycloneDX SBOM, SLSA provenance, and unsigned manifest templates. Production release manifests must be signed offline with the pinned ML-DSA-87 + LMS/XMSS HSM keys and attached before updater rollout." \
-            "${prerelease_args[@]}"
+          if [[ "${#files[@]}" -eq 0 ]]; then
+            echo "::error::No release artifact files were downloaded."
+            exit 1
+          fi
+          gh release upload "${TAG}" "${files[@]}" --clobber
+          ACTUAL_TAG="$(gh release view "${TAG}" --json tagName --jq .tagName)"
+          if [[ "${ACTUAL_TAG}" != "${TAG}" ]]; then
+            echo "::error::Draft release tag is ${ACTUAL_TAG}, expected ${TAG}."
+            exit 1
+          fi
+          ASSETS="$(gh release view "${TAG}" --json assets --jq '.assets[].name')"
+          for required in SHA384SUMS sbom.cdx.json provenance.json cargo-deny.txt; do
+            if ! grep -qx "${required}" <<<"${ASSETS}"; then
+              echo "::error::Draft release missing asset ${required}."
+              exit 1
+            fi
+          done
+          if ! grep -q '\.unsigned-manifest\.json$' <<<"${ASSETS}"; then
+            echo "::error::Draft release is missing unsigned update manifest templates."
+            exit 1
+          fi
+          {
+            echo "## Draft release attached"
+            echo ""
+            echo "Artifacts are attached to the **draft** release for \`${TAG}\`."
+            echo "Download and smoke-test artifacts, complete offline ML-DSA-87 + LMS/XMSS manifest signing, then publish manually from GitHub Releases."
+          } >> "$GITHUB_STEP_SUMMARY"
