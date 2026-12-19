@@ -5,8 +5,8 @@
   "identifier": "org.quantlinks.control",
   "build": {
     "frontendDist": "../web/dist",
-    "beforeBuildCommand": "cd .. && cd web && npm run build",
-    "beforeDevCommand": "cd .. && cd web && npm run build"
+    "beforeBuildCommand": "cd web && npm run build",
+    "beforeDevCommand": "cd web && npm run build"
   },
   "app": {
     "windows": [
@@ -35,10 +35,15 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/icon.png"],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
     "fileAssociations": [
       {
-        "ext": ["p2p"],
+        "ext": [
+          "p2p"
+        ],
         "name": "quantlinks p2p link",
         "description": "quantlinks p2p:// URL",
         "role": "Viewer",
@@ -46,18 +51,41 @@
       }
     ],
     "macOS": {
-      "minimumSystemVersion": "11.0"
+      "minimumSystemVersion": "11.0",
+      "hardenedRuntime": true,
+      "entitlements": "entitlements.plist"
     },
     "windows": {
       "webviewInstallMode": {
         "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "perMachine",
+        "languages": [
+          "English"
+        ]
+      },
+      "wix": {
+        "language": "en-US"
       }
-    }
+    },
+    "linux": {
+      "deb": {
+        "depends": []
+      },
+      "rpm": {
+        "depends": []
+      }
+    },
+    "shortDescription": "Post-quantum peer-to-peer control plane",
+    "longDescription": "quantlinks desktop control plane for managing local post-quantum node roles, workloads, updates, and diagnostics."
   },
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": ["p2p"]
+        "schemes": [
+          "p2p"
+        ]
       }
     }
   }

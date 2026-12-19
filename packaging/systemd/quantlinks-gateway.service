@@ -1,0 +1,26 @@
+[Unit]
+Description=quantlinks self-hostable local HTTP/3 gateway node
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=quantlinks
+Group=quantlinks
+ExecStart=/usr/bin/quantlinks-gateway --state-dir /var/lib/quantlinks-gateway --gateway-port 9443
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+StateDirectory=quantlinks-gateway
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+MemoryDenyWriteExecute=false
+
+[Install]
+WantedBy=multi-user.target

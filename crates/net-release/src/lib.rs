@@ -43,6 +43,7 @@ pub mod docsgen;
 pub mod error;
 pub mod offline;
 pub mod release;
+pub mod update_server;
 
 pub use docsgen::{
     DOC_PAGES, DOCS_SITE_LOCALES, DocPageSpec, REQUIRED_RUNBOOKS, REQUIRED_SITE_STRINGS,
@@ -58,3 +59,4 @@ pub use release::{
     parse_stateful_scheme, sbom_from_cargo_metadata, sha384_bytes, sha384_hex,
     sign_manifest_with_hsm, signed_manifest_json, verify_release,
 };
+pub use update_server::{MAX_UPDATE_SERVER_BODY_BYTES, UpdateServer, UpdateServerStats};

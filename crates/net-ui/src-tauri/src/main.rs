@@ -277,6 +277,16 @@ fn show_main_window(app: &tauri::AppHandle) {
 }
 
 fn main() {
+    if std::env::args().any(|arg| arg == "--help" || arg == "-h") {
+        println!(
+            "Usage: quantlinks-desktop [--state-dir DIR] [--role ROLE] [--session-file PATH]\nRuns the quantlinks desktop control-plane shell over the local netctl socket/Named Pipe."
+        );
+        return;
+    }
+    if std::env::args().any(|arg| arg == "--version") {
+        println!("quantlinks-desktop {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let config = ShellConfig::from_process_args();
     let backend = Arc::new(ShellBackend { config });
 

@@ -12,6 +12,31 @@ publish = false
 name = "netd"
 path = "src/main.rs"
 
+
+[[bin]]
+name = "quantlinks-transport"
+path = "src/bin/quantlinks-transport.rs"
+
+[[bin]]
+name = "quantlinks-relay"
+path = "src/bin/quantlinks-relay.rs"
+
+[[bin]]
+name = "quantlinks-gateway"
+path = "src/bin/quantlinks-gateway.rs"
+
+[[bin]]
+name = "quantlinks-bootstrap"
+path = "src/bin/quantlinks-bootstrap.rs"
+
+[[bin]]
+name = "quantlinks-propagation"
+path = "src/bin/quantlinks-propagation.rs"
+
+[[bin]]
+name = "quantlinks-identity"
+path = "src/bin/quantlinks-identity.rs"
+
 [dependencies]
 net-air = { path = "../net-air", version = "0.1.0" }
 net-api = { path = "../net-api", version = "0.1.0" }

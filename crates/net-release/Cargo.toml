@@ -13,6 +13,10 @@ name = "net-release"
 path = "src/bin/net-release.rs"
 
 [[bin]]
+name = "quantlinks-update-server"
+path = "src/bin/quantlinks-update-server.rs"
+
+[[bin]]
 name = "quantlinks-docs"
 path = "src/bin/quantlinks-docs.rs"
 

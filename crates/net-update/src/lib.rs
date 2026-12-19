@@ -25,6 +25,7 @@ pub mod engine;
 pub mod error;
 pub mod manifest;
 pub mod offline;
+pub mod remote;
 pub mod sbom;
 pub mod signature;
 pub mod slots;
@@ -41,6 +42,7 @@ pub use manifest::{
     verify_signed_manifest,
 };
 pub use offline::{OfflineManifestSigner, sign_manifest_offline};
+pub use remote::{MAX_REMOTE_HEADER_BYTES, fetch_http_url, fetch_release_files};
 pub use sbom::{
     CYCLONEDX_SPEC_VERSION, SbomComponent, SbomDocument, SbomHook, SbomLicense, SbomMetadata,
     Sha384SbomHook, verify_sbom_attachment,

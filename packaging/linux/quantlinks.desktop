@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=quantlinks
+Comment=Post-quantum peer-to-peer control plane
+Exec=quantlinks-desktop %u
+Icon=quantlinks
+Terminal=false
+Categories=Network;Utility;
+MimeType=x-scheme-handler/p2p;
+StartupWMClass=quantlinks

@@ -1,0 +1,26 @@
+[Unit]
+Description=quantlinks reference signed update artifact server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=quantlinks
+Group=quantlinks
+ExecStart=/usr/bin/quantlinks-update-server --root /srv/quantlinks/update --listen 127.0.0.1:8080
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/srv/quantlinks/update
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_INET AF_INET6
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target

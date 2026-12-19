@@ -2,12 +2,13 @@
 <#
 .SYNOPSIS
 Builds reproducible Windows MSVC release artifacts and stages the installer
-payload with an architecture-matched wintun.dll.
+payload with an architecture-matched wintun.dll, role binaries, and desktop app.
 #>
 param(
     [string]$Target = "x86_64-pc-windows-msvc",
     [string]$WintunDllPath = $env:WINTUN_DLL_PATH,
-    [string]$DistDir = "dist\windows"
+    [string]$DistDir = "dist\windows",
+    [switch]$RequireInstaller
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,6 +30,7 @@ $SourceDateEpoch = if ($env:SOURCE_DATE_EPOCH) { $env:SOURCE_DATE_EPOCH } else {
 }
 $env:SOURCE_DATE_EPOCH = $SourceDateEpoch
 $env:CARGO_INCREMENTAL = "0"
+$env:CARGO_TARGET_DIR = (Join-Path $Root "target")
 $env:RUSTFLAGS = (($env:RUSTFLAGS, "-C debuginfo=0", "--remap-path-prefix=$Root=/workspace") -join " ").Trim()
 
 $cargoArgs = @()
@@ -40,9 +42,13 @@ if ($env:USE_CARGO_AUDITABLE -eq "1") {
 } else {
     $cargoArgs += @("build")
 }
-$cargoArgs += @("--locked", "--release", "--target", $Target, "-p", "node-daemon", "-p", "netctl", "-p", "net-release", "-p", "net-vpn", "--features", "net-vpn/wintun-embed")
-& cargo @cargoArgs
+$workspaceArgs = $cargoArgs + @("--locked", "--release", "--target", $Target, "-p", "node-daemon", "-p", "netctl", "-p", "net-release", "-p", "net-obs", "-p", "net-vpn", "--features", "net-vpn/wintun-embed")
+& cargo @workspaceArgs
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+# The Tauri shell lives in its own locked workspace and consumes the built frontend bundle.
+$desktopArgs = $cargoArgs + @("--locked", "--release", "--target", $Target, "--manifest-path", "crates\net-ui\src-tauri\Cargo.toml")
+& cargo @desktopArgs
+if ($LASTEXITCODE -ne 0) { throw "desktop cargo build failed" }
 
 function Get-PeMachine([string]$Path) {
     $bytes = [System.IO.File]::ReadAllBytes($Path)
@@ -54,12 +60,17 @@ function Get-PeMachine([string]$Path) {
 }
 
 $binDir = Join-Path $Root "target\$Target\release"
-$netd = Join-Path $binDir "netd.exe"
-$netctl = Join-Path $binDir "netctl.exe"
-$releaseTool = Join-Path $binDir "net-release.exe"
-foreach ($required in @($netd, $netctl, $releaseTool)) {
-    if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "missing built binary $required" }
+$requiredBins = @(
+    "netd.exe", "netctl.exe", "net-release.exe", "quantlinks-desktop.exe",
+    "quantlinks-transport.exe", "quantlinks-relay.exe", "quantlinks-gateway.exe",
+    "quantlinks-bootstrap.exe", "quantlinks-propagation.exe", "quantlinks-identity.exe",
+    "quantlinks-update-server.exe", "quantlinks-telemetry-collector.exe"
+)
+foreach ($name in $requiredBins) {
+    $path = Join-Path $binDir $name
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "missing built binary $path" }
 }
+$netd = Join-Path $binDir "netd.exe"
 $netdMachine = Get-PeMachine $netd
 $wintunMachine = Get-PeMachine $WintunDllPath
 if ($netdMachine -ne $wintunMachine) {
@@ -70,10 +81,10 @@ $dist = Join-Path $Root $DistDir
 if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse -Force }
 $binOut = Join-Path $dist "bin"
 $share = Join-Path $dist "share\quantlinks"
-New-Item -ItemType Directory -Force -Path $binOut, (Join-Path $share "windows"), (Join-Path $share "licenses") | Out-Null
-Copy-Item -LiteralPath $netd -Destination (Join-Path $binOut "netd.exe")
-Copy-Item -LiteralPath $netctl -Destination (Join-Path $binOut "netctl.exe")
-Copy-Item -LiteralPath $releaseTool -Destination (Join-Path $binOut "net-release.exe")
+New-Item -ItemType Directory -Force -Path $binOut, (Join-Path $share "windows"), (Join-Path $share "licenses"), (Join-Path $share "docs") | Out-Null
+foreach ($name in $requiredBins) {
+    Copy-Item -LiteralPath (Join-Path $binDir $name) -Destination (Join-Path $binOut $name)
+}
 Copy-Item -LiteralPath $WintunDllPath -Destination (Join-Path $binOut "wintun.dll")
 $wintunLicense = Join-Path (Split-Path -Parent $WintunDllPath) "LICENSE.txt"
 if (-not (Test-Path -LiteralPath $wintunLicense)) {
@@ -83,9 +94,21 @@ if (Test-Path -LiteralPath $wintunLicense) {
     Copy-Item -LiteralPath $wintunLicense -Destination (Join-Path $share "licenses\WINTUN-LICENSE.txt")
 }
 Copy-Item -LiteralPath "packaging\windows\Install-NetdService.ps1" -Destination (Join-Path $share "windows\Install-NetdService.ps1")
+Copy-Item -LiteralPath "packaging\windows\quantlinks.nsi" -Destination (Join-Path $share "windows\quantlinks.nsi")
 Copy-Item -LiteralPath "LICENSE" -Destination (Join-Path $share "licenses\LICENSE")
 Copy-Item -LiteralPath "LICENSE-DOCS" -Destination (Join-Path $share "licenses\LICENSE-DOCS")
 Copy-Item -LiteralPath "docs\site" -Destination (Join-Path $share "docs\site") -Recurse
+
+$installer = Join-Path $dist "quantlinks-windows-$Target-installer.exe"
+$makensis = Get-Command makensis -ErrorAction SilentlyContinue
+if ($null -ne $makensis) {
+    & $makensis.Source "/DSourceDir=$dist" "/DOutFile=$installer" "packaging\windows\quantlinks.nsi"
+    if ($LASTEXITCODE -ne 0) { throw "NSIS installer build failed" }
+} elseif ($RequireInstaller -or $env:REQUIRE_INSTALLER -eq "1") {
+    throw "makensis is required to build the Windows installer"
+} else {
+    Write-Warning "makensis not found; staged payload only (installer skipped)"
+}
 
 $archive = Join-Path $dist "quantlinks-windows-$Target.zip"
 $python = Get-Command python -ErrorAction SilentlyContinue
@@ -97,4 +120,6 @@ if ($null -ne $python) {
 if ($LASTEXITCODE -ne 0) { throw "deterministic archive creation failed" }
 & (Join-Path $binOut "netd.exe") --help | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "netd.exe smoke check failed" }
+& (Join-Path $binOut "quantlinks-desktop.exe") --help | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "quantlinks-desktop.exe smoke check failed" }
 Write-Output "built $archive (PE machine 0x$($netdMachine.ToString('X4')))"

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build reproducible macOS universal binaries (x86_64 + aarch64).
+# Build reproducible macOS universal binaries, signed .app bundle, and
+# notarytool-accepted container (.dmg or .zip).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -21,37 +22,84 @@ if [[ "${USE_CARGO_AUDITABLE:-0}" == "1" ]]; then
   cargo_args=(auditable build --locked --release)
 fi
 for target in x86_64-apple-darwin aarch64-apple-darwin; do
-  cargo "${cargo_args[@]}" --target "$target" -p node-daemon -p netctl -p net-release
+  cargo "${cargo_args[@]}" --target "$target" -p node-daemon -p netctl -p net-release -p net-obs
+  scripts/release/build-desktop.sh "$target" "target/desktop-${target}" >/dev/null
 done
 
-# fast-apple-datapath is intentionally not enabled: release builds use the
-# stable sendmsg/recvmsg path and rustls + aws-lc-rs on both architectures.
+# fast-apple-datapath is intentionally not enabled on release builds.
 rm -rf "$dist"
-mkdir -p "$dist/bin" "$dist/share/quantlinks/launchd" "$dist/share/quantlinks/licenses"
-for binary in netd netctl net-release; do
-  lipo -create \
-    "target/x86_64-apple-darwin/release/${binary}" \
-    "target/aarch64-apple-darwin/release/${binary}" \
-    -output "$dist/bin/${binary}"
+app="$dist/Quantlinks.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" \
+  "$app/Contents/Library/LaunchDaemons" "$app/Contents/Helpers" \
+  "$dist/bin" "$dist/share/quantlinks/launchd" "$dist/share/quantlinks/licenses" \
+  "$dist/share/quantlinks/docs"
+binaries=(
+  netd netctl net-release quantlinks-transport quantlinks-relay quantlinks-gateway
+  quantlinks-bootstrap quantlinks-propagation quantlinks-identity
+  quantlinks-update-server quantlinks-telemetry-collector quantlinks-desktop
+)
+for binary in "${binaries[@]}"; do
+  left="target/x86_64-apple-darwin/release/${binary}"
+  right="target/aarch64-apple-darwin/release/${binary}"
+  desktop_left="target/desktop-x86_64-apple-darwin/x86_64-apple-darwin/release/quantlinks-desktop"
+  desktop_right="target/desktop-aarch64-apple-darwin/aarch64-apple-darwin/release/quantlinks-desktop"
+  if [[ "$binary" == "quantlinks-desktop" ]]; then
+    left="$desktop_left"
+    right="$desktop_right"
+  fi
+  if [[ ! -x "$left" || ! -x "$right" ]]; then
+    echo "error: missing universal input for $binary ($left / $right)" >&2
+    exit 1
+  fi
+  lipo -create "$left" "$right" -output "$dist/bin/${binary}"
   chmod 0755 "$dist/bin/${binary}"
   lipo_info="$(lipo -info "$dist/bin/${binary}")"
   if [[ "$lipo_info" != *"x86_64"* || "$lipo_info" != *"arm64"* ]]; then
     echo "error: universal binary verification failed for ${binary}: $lipo_info" >&2
     exit 1
   fi
-  if [[ -n "${MACOS_SIGN_IDENTITY:-}" ]]; then
-    codesign --force --options runtime --timestamp \
-      --sign "$MACOS_SIGN_IDENTITY" "$dist/bin/${binary}"
+  if [[ "$binary" == "quantlinks-desktop" ]]; then
+    cp "$dist/bin/${binary}" "$app/Contents/MacOS/quantlinks-desktop"
+  else
+    cp "$dist/bin/${binary}" "$app/Contents/MacOS/${binary}"
   fi
 done
+install -m 0644 packaging/macos/Info.plist "$app/Contents/Info.plist"
+install -m 0644 crates/net-ui/src-tauri/icons/icon.png "$app/Contents/Resources/icon.png"
+install -m 0644 packaging/launchd/org.quantlinks.netd.plist \
+  "$app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist"
+install -m 0644 packaging/macos/quantlinks.entitlements "$app/Contents/Resources/quantlinks.entitlements"
+install -m 0644 packaging/macos/SMAppServiceRegistrar.swift \
+  "$app/Contents/Resources/SMAppServiceRegistrar.swift"
+if xcrun --find swiftc >/dev/null 2>&1; then
+  xcrun swiftc packaging/macos/SMAppServiceRegistrar.swift \
+    -o "$app/Contents/Helpers/quantlinks-daemon-registrar"
+  chmod 0755 "$app/Contents/Helpers/quantlinks-daemon-registrar"
+fi
 install -m 0644 packaging/launchd/org.quantlinks.netd.plist \
   "$dist/share/quantlinks/launchd/org.quantlinks.netd.plist"
 install -m 0644 LICENSE "$dist/share/quantlinks/licenses/LICENSE"
 install -m 0644 LICENSE-DOCS "$dist/share/quantlinks/licenses/LICENSE-DOCS"
 cp -R docs/site "$dist/share/quantlinks/docs/site"
+cp crates/net-ui/web/dist/index.html "$dist/share/quantlinks/docs/ui-index.html"
 
-archive="${dist}/quantlinks-macos-universal.tar.gz"
-python3 scripts/release/reproducible_archive.py tar "$dist" "$archive" >/dev/null
-sha384="$(shasum -a 384 "$archive" | awk '{print $1}')"
-printf '%s  %s\n' "$sha384" "$(basename "$archive")" > "${archive}.sha384"
-echo "built $archive sha384=$sha384"
+if [[ -n "${MACOS_SIGN_IDENTITY:-}" ]]; then
+  codesign --force --options runtime --timestamp \
+    --entitlements packaging/macos/quantlinks.entitlements \
+    --sign "$MACOS_SIGN_IDENTITY" "$app"
+else
+  codesign --force --deep --sign - "$app"
+fi
+codesign --verify --deep --strict "$app"
+
+macos_archive="$dist/quantlinks-macos-universal.zip"
+ditto -c -k --keepParent "$app" "$macos_archive"
+dmg_path="$dist/quantlinks-macos-universal.dmg"
+if command -v hdiutil >/dev/null 2>&1; then
+  hdiutil create -volname quantlinks -srcfolder "$app" -ov -format UDZO "$dmg_path" >/dev/null
+fi
+if [[ -f "$dmg_path" ]]; then
+  printf '%s  %s\n' "$(shasum -a 384 "$dmg_path" | awk '{print $1}')" "$(basename "$dmg_path")" > "${dmg_path}.sha384"
+fi
+printf '%s  %s\n' "$(shasum -a 384 "$macos_archive" | awk '{print $1}')" "$(basename "$macos_archive")" > "${macos_archive}.sha384"
+echo "built $app, $macos_archive, and optional $dmg_path"

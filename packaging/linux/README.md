@@ -1,11 +1,18 @@
 # Linux packaging notes
 
-- `../systemd/quantlinks-netd.service`: installs under `/usr/bin/netd` or a
-  distro package path; requests only `CAP_NET_ADMIN`.
-- `build-release.sh`: reproducible release staging. `WITH_COMPIO=1` additionally
-  builds the Linux-only `net-transport-io/compio` `io_uring` completion worker;
-  runtime capability probing falls back to synchronous workers when `io_uring`
-  is unavailable or blocked by seccomp.
-- GSO/GRO and batched `sendmmsg`/`recvmmsg` are runtime-probed by
-  `net-transport-io`; rejection falls back to per-packet sends/receives without
-  lowering cryptographic policy.
+`build-release.sh` builds reproducible Linux release binaries and stages
+installable packages under `dist/linux/`:
+
+- `quantlinks-linux-<target>.tar.gz` with `bin/` (netd, netctl, net-release,
+  role entrypoints, update server, telemetry collector, desktop binary),
+  systemd units, desktop entry/MIME registration, icons, licenses, and docs.
+- `quantlinks_<version>_<arch>.deb` when `dpkg-deb` is available (required when
+  `REQUIRE_NATIVE_PACKAGES=1`), installing binaries under `/usr/bin`, systemd
+  units under `/lib/systemd/system`, desktop files under `/usr/share`, and
+  optional compio build support via `WITH_COMPIO=1`.
+- `quantlinks-<version>-1.<arch>.rpm` when `rpmbuild` is available (required
+  when `REQUIRE_NATIVE_PACKAGES=1`).
+- `SHA384SUMS` and per-file `.sha384` checksums.
+
+Install/uninstall smoke checks are run by `scripts/release/smoke-package.sh`
+and the release workflow. Native packages must not embed private signing keys.

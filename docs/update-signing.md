@@ -36,3 +36,24 @@ one-time LMS/XMSS index ledger (`FileKeyIndex` / `IndexedOfflineSigner`) persist
 an advanced index atomically before signing, burning an index on failure rather
 than reusing it. See `docs/release-engineering.md` for commands, packaging, and
 supply-chain workflow; no private keys are accepted by CI or stored in the repo.
+
+
+## Reference update server and client fetch path
+
+Phase 28 adds a minimal self-hostable reference publisher:
+`quantlinks-update-server --root <artifact-dir> --listen 127.0.0.1:8080`. It
+serves only regular files beneath the artifact root over local HTTP/static
+files (path traversal and non-GET/HEAD methods fail closed) and can sit behind
+an operator-managed TLS reverse proxy for HTTPS publication. It holds no
+private keys and publishes the offline-signed manifest alongside checksums,
+SBOM, provenance, and installers.
+
+The updater library exposes bounded HTTP fetch helpers
+(`net_update::fetch_http_url`, `net_update::fetch_release_files`). An operator
+or `netd` update workflow fetches the signed manifest and artifact, parses the
+signed manifest, runs `UpdateEngine::plan`, and applies it through the
+persistent A/B `FileSlotManager` and external signed counter store; signatures,
+channel, anti-rollback counter, artifact digest, and health/rollback semantics
+remain enforced exactly as above. `crates/net-release/tests/phase28_update_server.rs`
+proves the reference server, client fetch, and Phase 20 updater consumption end
+to end.

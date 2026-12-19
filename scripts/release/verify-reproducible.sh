@@ -5,12 +5,13 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 
-packages="${REPRO_PACKAGES:-netctl net-release node-daemon}"
+packages="${REPRO_PACKAGES:-netctl net-release node-daemon net-obs}"
+include_desktop="${REPRO_INCLUDE_DESKTOP:-1}"
 source_date_epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
 repo_a="${CARGO_TARGET_DIR:-target}/repro/a"
 repo_b="${CARGO_TARGET_DIR:-target}/repro/b"
-
 export LC_ALL=C TZ=UTC CARGO_INCREMENTAL=0 SOURCE_DATE_EPOCH="$source_date_epoch"
+
 base_rustflags="-C debuginfo=0 --remap-path-prefix=${root}=/workspace"
 
 build_once() {
@@ -28,12 +29,18 @@ build_once() {
 echo "reproducibility: building $packages twice (SOURCE_DATE_EPOCH=$source_date_epoch)"
 build_once "$repo_a" /tmp/quantlinks-repro-a.log
 build_once "$repo_b" /tmp/quantlinks-repro-b.log
+if [[ "$include_desktop" == "1" ]]; then
+  CARGO_TARGET_DIR="$root/${repo_a}/desktop-cargo" RUSTFLAGS="${RUSTFLAGS:-} ${base_rustflags}" \
+    scripts/release/build-desktop.sh "" "$repo_a/desktop" > /tmp/quantlinks-repro-desktop-a.log 2>&1
+  CARGO_TARGET_DIR="$root/${repo_b}/desktop-cargo" RUSTFLAGS="${RUSTFLAGS:-} ${base_rustflags}" \
+    scripts/release/build-desktop.sh "" "$repo_b/desktop" > /tmp/quantlinks-repro-desktop-b.log 2>&1
+fi
 
 status=0
 compare_file() {
   local relative="$1"
-  local left="$root/$repo_a/release/$relative"
-  local right="$root/$repo_b/release/$relative"
+  local left="$root/$2/$relative"
+  local right="$root/$3/$relative"
   if [[ ! -f "$left" || ! -f "$right" ]]; then
     echo "reproducibility: missing $relative in one build" >&2
     status=1
@@ -55,11 +62,16 @@ compare_file() {
   fi
 }
 
-for binary in netd netctl net-release; do
+for binary in netd netctl net-release quantlinks-transport quantlinks-relay \
+  quantlinks-gateway quantlinks-bootstrap quantlinks-propagation quantlinks-identity \
+  quantlinks-update-server quantlinks-telemetry-collector; do
   if [[ -f "$root/$repo_a/release/$binary" || -f "$root/$repo_b/release/$binary" ]]; then
-    compare_file "$binary"
+    compare_file "release/$binary" "$repo_a" "$repo_b"
   fi
 done
+if [[ "$include_desktop" == "1" ]]; then
+  compare_file "desktop/release/quantlinks-desktop" "$repo_a" "$repo_b"
+fi
 
 # The frontend bundle is embedded into net-ui; verify its files are unchanged.
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then

@@ -29,3 +29,12 @@ Run `./scripts/lint.sh assets` (also part of `./scripts/lint.sh`) to validate
 the unit directives, plist structure, installer invariants, and release policy
 assets locally and in CI. See `docs/release-engineering.md` for the full
 release, signing, supply-chain, and docs pipeline.
+
+
+## Phase 28 role and desktop distribution assets
+
+- `systemd/quantlinks-{transport,relay,gateway,bootstrap,propagation,update-server,telemetry-collector}.service` hardened role units; the telemetry collector is opt-in via `/etc/quantlinks/telemetry-enabled`.
+- `identity/quantlinks-identity.sh` wrapper for the identity/recovery tool.
+- `linux/quantlinks.desktop` and `linux/quantlinks-p2p.xml` register the app and `x-scheme-handler/p2p`; `linux/build-release.sh` produces deterministic tarball plus `.deb`/`.rpm` when tools exist.
+- `macos/Info.plist`, `macos/quantlinks.entitlements`, `macos/SMAppServiceRegistrar.swift`, and `build-universal.sh` produce a universal signed app bundle and notarytool-accepted `.zip`/`.dmg` (never raw `.tar.gz`).
+- `windows/quantlinks.nsi` with `build-release.ps1` produces a real NSIS installer including desktop, daemons, role binaries, `wintun.dll`, `p2p://` protocol registration, and SCM service installation.

@@ -148,3 +148,11 @@ Install the pre-commit hook once per clone:
 - Documentation, architecture whitepaper, specification, and conformance
   vectors: **CC BY 4.0** (see [LICENSE-DOCS](LICENSE-DOCS)).
 - Contributions require a DCO sign-off; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+
+## Self-hostable roles and packaging
+
+See [`docs/roles.md`](docs/roles.md) for runnable role entrypoints and service
+assets, and [`packaging/README.md`](packaging/README.md) /
+[`docs/release-engineering.md`](docs/release-engineering.md) for Linux, macOS,
+and Windows desktop/installer/distribution details.
