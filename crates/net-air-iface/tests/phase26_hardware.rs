@@ -20,11 +20,15 @@ extern crate alloc;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use net_air_iface::BleGattFramer;
+#[cfg(all(feature = "hardware", unix))]
 use net_air_iface::{
-    Ax25Address, BleGattFramer, DriverStatus, HardwareSerialDriver, IfaceError, InterfaceDriver,
-    InterfaceKind,
+    Ax25Address, DriverStatus, HardwareSerialDriver, IfaceError, InterfaceDriver, InterfaceKind,
 };
+#[cfg(not(feature = "hardware"))]
+use net_air_iface::{HardwareSerialDriver, IfaceError, InterfaceKind};
 
+#[cfg(all(feature = "hardware", unix))]
 fn roundtrip(kind: InterfaceKind, mtu: usize) {
     let (mut sender, mut receiver) = HardwareSerialDriver::pair(kind, mtu).unwrap();
     assert_eq!(sender.kind(), kind);

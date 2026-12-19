@@ -144,3 +144,16 @@ rules:
         - "**/*.rs"
     pattern-regex: |-
       (?is)\b[A-Za-z0-9_]*nonce[A-Za-z0-9_]*\s*\(.{0,600}?\[\s*(?:0x[0-9a-fA-F]+|[0-9][0-9_]*)[A-Za-z0-9_]*\s*;\s*[A-Za-z0-9_]+\s*\]
+
+  - id: rust-hardcoded-ping-nonce-literal
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      Do not pass a hard-coded numeric literal to a ping/nonce helper; CodeQL
+      reports hard-coded values flowing into nonce parameters. Derive the value
+      from runtime/test data or a non-secret sequence value.
+    paths:
+      include:
+        - "**/*.rs"
+    pattern-regex: |-
+      (?im)\b(?:[A-Za-z0-9_]*nonce[A-Za-z0-9_]*|queue_ping)\s*\(\s*(?:0x[0-9a-fA-F]+|[0-9][0-9_]*)\s*\)

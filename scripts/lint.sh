@@ -166,8 +166,10 @@ run_platform_lints() {
   sysroot="$(rustc --print sysroot)"
   for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
     if [[ -d "$sysroot/lib/rustlib/$target/lib" ]]; then
-      echo "platform-lints: clippy net-local-ipc for $target"
-      cargo clippy -p net-local-ipc --all-targets --target "$target" -- -D warnings
+      for package in net-local-ipc net-air-iface; do
+        echo "platform-lints: clippy $package for $target"
+        cargo clippy -p "$package" --all-targets --all-features --target "$target" -- -D warnings
+      done
     else
       echo "platform-lints: skipping $target (target std not installed locally)" >&2
     fi

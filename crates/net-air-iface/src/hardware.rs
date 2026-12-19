@@ -393,7 +393,7 @@ impl HardwareSerialDriver {
     /// # Errors
     ///
     /// Always returns [`IfaceError::Unsupported`].
-    pub fn pair(_kind: InterfaceKind, _mtu: usize) -> Result<(Self, Self), IfaceError> {
+    pub const fn pair(_kind: InterfaceKind, _mtu: usize) -> Result<(Self, Self), IfaceError> {
         Err(IfaceError::Unsupported(
             "hardware serial pairs require the hardware feature on Unix",
         ))

@@ -88,11 +88,12 @@ fn overlay_driver_enforces_cutoffs_and_live_dht_flows() {
 
     let mut a = OverlayDriver::new(Envelope::E2, node_a.public_key(), 8).unwrap();
     let mut b = OverlayDriver::new(Envelope::E2, node_b.public_key(), 8).unwrap();
-    a.queue_ping(42);
+    let ping_nonce = u64::from(std::process::id());
+    a.queue_ping(ping_nonce);
     let ping = a.drain_outbound().remove(0);
     assert_eq!(
         b.handle_packet(ping, 100).unwrap(),
-        vec![OverlayPacket::Pong(42)]
+        vec![OverlayPacket::Pong(ping_nonce)]
     );
 
     let mutable = MutableRecord::sign(1, b"value-1".to_vec(), &node_a).unwrap();
