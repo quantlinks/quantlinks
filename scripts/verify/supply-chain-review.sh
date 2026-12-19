@@ -8,6 +8,7 @@ out="${SUPPLY_CHAIN_OUT_DIR:-target/supply-chain}"
 mkdir -p "$out"
 python3 scripts/verify/check-upstream-pins.py --output "$out/upstream-pins.json"
 python3 scripts/verify/cargo-policy.py > "$out/cargo-policy.txt"
+python3 scripts/verify/check-lockfiles.py > "$out/lockfiles.txt"
 python3 scripts/verify/upstream-upgrade-plan.py --pins docs/supply-chain-pins.json --output "$out/upgrade-plan.md"
 
 if command -v cargo-deny >/dev/null 2>&1; then
@@ -25,4 +26,4 @@ python3 scripts/verify/supply-chain-diff.py \
   --current "$out/cargo-deny.txt" \
   ${baseline:+--baseline "$baseline"} \
   --output "$out/advisory-license-ban.diff"
-echo "supply-chain-review: artifacts written to $out (advisories, licences, bans, sources, pins)"
+echo "supply-chain-review: artifacts written to $out (advisories, licences, bans, sources, pins, lockfiles)"

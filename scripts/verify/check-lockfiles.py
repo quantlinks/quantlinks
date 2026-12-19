@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Validate all lockfiles: Dependabot coverage, banned crates, and Tauri pins."""
+
+import json
+import pathlib
+import re
+import sys
+import tomllib
+
+
+def version_tuple(text: str) -> tuple[int, int, int]:
+    parts = [int(part) for part in re.findall(r"\d+", text)[:3]]
+    while len(parts) < 3:
+        parts.append(0)
+    return (parts[0], parts[1], parts[2])
+
+
+def discover(root: pathlib.Path, pattern: str) -> list[str]:
+    found = []
+    for path in sorted(root.rglob(pattern)):
+        relative = path.relative_to(root)
+        if any(part in {"target", ".git", "node_modules"} for part in relative.parts):
+            continue
+        found.append(relative.as_posix())
+    return found
+
+
+def dependabot_entries(root: pathlib.Path) -> set[tuple[str, str]]:
+    path = root / ".github/dependabot.yml"
+    text = path.read_text(encoding="utf-8")
+    entries: list[tuple[str, str]] = []
+    ecosystem = ""
+    directory = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("- package-ecosystem:"):
+            if ecosystem and directory:
+                entries.append((ecosystem, directory))
+            ecosystem = line.split(":", 1)[1].strip()
+            directory = ""
+        elif ecosystem and line.startswith("directory:"):
+            directory = line.split(":", 1)[1].strip().strip("'\"")
+    if ecosystem and directory:
+        entries.append((ecosystem, directory))
+    return set(entries)
+
+
+def collect_dependencies(manifest: dict) -> dict[str, str]:
+    deps: dict[str, str] = {}
+    for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+        table = manifest.get(section, {})
+        if isinstance(table, dict):
+            for name, spec in table.items():
+                if isinstance(spec, str):
+                    deps[name] = spec
+                elif isinstance(spec, dict) and isinstance(spec.get("version"), str):
+                    deps[name] = spec["version"]
+    for target in manifest.get("target", {}).values():
+        if isinstance(target, dict):
+            deps.update(collect_dependencies(target))
+    return deps
+
+
+def main() -> int:
+    root = pathlib.Path(__file__).resolve().parents[2]
+    errors: list[str] = []
+    cargo_locks = discover(root, "Cargo.lock")
+    npm_locks = discover(root, "package-lock.json")
+    covered = dependabot_entries(root)
+    if ("github-actions", "/") not in covered:
+        errors.append(".github/dependabot.yml must cover github-actions in /")
+    for relative in cargo_locks:
+        parent = pathlib.PurePosixPath(relative).parent.as_posix()
+        directory = "/" if parent == "." else f"/{parent}"
+        if ("cargo", directory) not in covered:
+            errors.append(f".github/dependabot.yml missing cargo entry for {directory} ({relative})")
+    for relative in npm_locks:
+        parent = pathlib.PurePosixPath(relative).parent.as_posix()
+        directory = "/" if parent == "." else f"/{parent}"
+        if ("npm", directory) not in covered:
+            errors.append(f".github/dependabot.yml missing npm entry for {directory} ({relative})")
+
+    pins = json.loads((root / "docs/supply-chain-pins.json").read_text(encoding="utf-8"))
+    desktop = pins.get("desktop", {})
+    exact_pins = {str(k): str(v) for k, v in desktop.get("exact_pins", {}).items()}
+    advisory_floors = {str(k): str(v) for k, v in desktop.get("advisory_floors", {}).items()}
+    desktop_lock = desktop.get("lockfile", "")
+    desktop_manifest_rel = desktop.get("manifest", "")
+    seen_exact: set[str] = set()
+    seen_floors: set[str] = set()
+
+    for relative in cargo_locks:
+        data = tomllib.loads((root / relative).read_text(encoding="utf-8"))
+        packages = data.get("package", [])
+        versions: dict[str, list[str]] = {}
+        for package in packages:
+            name = package.get("name", "")
+            version = str(package.get("version", ""))
+            versions.setdefault(name, []).append(version)
+        if relative == desktop_lock:
+            for name, expected in exact_pins.items():
+                if expected in versions.get(name, []):
+                    seen_exact.add(name)
+                else:
+                    errors.append(f"{relative}: expected pinned {name} {expected}, found {versions.get(name, [])}")
+            for name, floor in advisory_floors.items():
+                found = versions.get(name, [])
+                if not found:
+                    errors.append(f"{relative}: advisory-floor crate {name} missing")
+                    continue
+                seen_floors.add(name)
+                minimum = version_tuple(floor)
+                for version in found:
+                    if version_tuple(version) < minimum:
+                        errors.append(f"{relative}: {name} {version} is below advisory floor {floor}")
+
+    if desktop_manifest_rel:
+        manifest = tomllib.loads((root / desktop_manifest_rel).read_text(encoding="utf-8"))
+        declared = collect_dependencies(manifest)
+        for name, expected in exact_pins.items():
+            if declared.get(name) != f"={expected}":
+                errors.append(f"{desktop_manifest_rel}: {name} must be pinned as ={expected}, found {declared.get(name)!r}")
+    for name in exact_pins:
+        if name not in seen_exact:
+            errors.append(f"pinned desktop crate {name} was not verified in {desktop_lock}")
+    for name in advisory_floors:
+        if name not in seen_floors:
+            errors.append(f"advisory-floor crate {name} was not verified in {desktop_lock}")
+
+    if errors:
+        print("lockfiles: failed", file=sys.stderr)
+        for error in errors:
+            print(f"  - {error}", file=sys.stderr)
+        return 1
+    print(
+        "lockfiles: validated "
+        f"{len(cargo_locks)} Cargo.lock and {len(npm_locks)} npm lockfiles; "
+        "Dependabot coverage, Tauri exact pins, and advisory floors pass"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

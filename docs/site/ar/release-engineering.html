@@ -183,12 +183,14 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
 <li><strong>libcrux-ml-kem / libcrux-ml-dsa (PQ provider):</strong> read upstream notes, keep exact pins, rerun ACVP/KAT vectors, provider parity tests, ML-DSA-87 timing harness, ceremony/fuzz targets, and update conformance vectors.</li>
 <li><strong>wire/codec stack (`h3`, `prost`, `tonic`, media/reference codecs):</strong> keep exact pins where required, rerun conformance v1/v2 vectors, malformed frame fuzz targets, media bundle tests, and cross-role service smoke tests; do not add unreviewed codec or token/key handling.</li>
 <li><strong>Typst / Kani / CI tool versions:</strong> update <code>docs/supply-chain-pins.json</code>, <code>docs/whitepaper/build.sh</code>, <code>scripts/verify/kani.sh</code>, and pinned workflow installs together; rebuild the whitepaper PDF, rerun <code>check-kani-compat.py</code>, and run the Kani proof suite plus <code>./scripts/lint.sh all</code>.</li>
+<li><strong>Tauri desktop stack (`tauri`, `tauri-build`, `wry`, `tao`, GTK/GLib):</strong> update the exact pins in <code>crates/net-ui/src-tauri/Cargo.toml</code> and regenerate its standalone <code>Cargo.lock</code>; keep <code>glib &gt;= 0.20.0</code> (GHSA-wrw7-89jp-8q8g / RUSTSEC-2024-0429) enforced by <code>docs/supply-chain-pins.json</code> and <code>scripts/verify/check-lockfiles.py</code>; run Tauri clippy/builds plus the docs-site Playwright smoke. Dependabot must cover the nested Tauri, fuzz, property-test, and frontend lockfiles.</li>
 </ol>
 <p>Any upgrade PR must regenerate the docs site and the CycloneDX SBOM/SLSA provenance path, record residual upstream risks in <code>docs/threat-model.md</code>, and never claim universal throughput, latency, or energy thresholds from a single host run.</p>
 <h3 id="supply-chain-review-and-cargo-vet-equivalent">Supply-chain review and cargo-vet equivalent</h3>
 <p><code>scripts/verify/supply-chain-review.sh</code> runs:</p>
 <ul>
 <li><code>scripts/verify/check-upstream-pins.py</code> against <code>Cargo.lock</code>, Kani, Typst, and this checklist;</li>
+<li><code>scripts/verify/check-lockfiles.py</code> against every Cargo/npm lockfile, verifying Dependabot directory coverage, pinned Tauri versions, and desktop advisory floors;</li>
 <li><code>scripts/verify/cargo-policy.py</code> (banned crates/policies);</li>
 <li><code>cargo deny check advisories bans licenses sources</code> and records the output;</li>
 <li>an optional unified diff against a retained baseline artifact (<code>SUPPLY_CHAIN_BASELINE</code> / scheduled workflow baseline).</li>

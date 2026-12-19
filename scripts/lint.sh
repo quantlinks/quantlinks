@@ -222,6 +222,7 @@ run_deny() {
   fi
   require cargo-deny
   cargo deny check advisories bans licenses sources
+  python3 scripts/verify/check-lockfiles.py
 }
 
 run_typos() {
@@ -346,6 +347,7 @@ release_assets = [
     "scripts/verify/supply-chain-review.sh",
     "scripts/verify/supply-chain-diff.py",
     "scripts/verify/check-upstream-pins.py",
+    "scripts/verify/check-lockfiles.py",
     "docs/supply-chain-pins.json",
     "docs/measurements/README.md",
     "docs/measurements/hardware-template.json",
@@ -409,6 +411,7 @@ for python_asset in [
     "scripts/verify/seed-fuzz-corpus.py",
     "scripts/verify/hardware_report.py",
     "scripts/verify/check-upstream-pins.py",
+    "scripts/verify/check-lockfiles.py",
     "scripts/verify/supply-chain-diff.py",
     "scripts/verify/check-workflows.py",
     "scripts/verify/upstream-upgrade-plan.py",
@@ -623,6 +626,7 @@ run_ui() {
     npm run build
     npm run typecheck
     npm test
+    npm run test:docs
   )
 }
 

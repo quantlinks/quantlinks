@@ -62,6 +62,9 @@ jobs:
       - name: Playwright surfaces, accessibility, CSP, and locale screenshots
         working-directory: crates/net-ui/web
         run: npm test
+      - name: Docs site Playwright smoke (search, theme, copy, mobile, RTL)
+        working-directory: crates/net-ui/web
+        run: npm run test:docs
       - name: Upload UI test artifacts
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

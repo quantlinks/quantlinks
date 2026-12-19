@@ -19,6 +19,15 @@ LANES = {
     "aws-lc-rs": ["cargo test --locked -p net-crypto --test kat", "./scripts/verify/supply-chain-review.sh"],
     "kani": ["./scripts/verify/check-kani-compat.py", "./scripts/verify/kani.sh"],
     "typst": ["./docs/whitepaper/build.sh", "./scripts/lint.sh whitepaper"],
+    "tauri": [
+        "cargo clippy --locked --manifest-path crates/net-ui/src-tauri/Cargo.toml --all-targets -- -D warnings",
+        "python3 scripts/verify/check-lockfiles.py",
+    ],
+    "tauri-build": [
+        "cargo clippy --locked --manifest-path crates/net-ui/src-tauri/Cargo.toml --all-targets -- -D warnings",
+        "python3 scripts/verify/check-lockfiles.py",
+    ],
+    "glib": ["python3 scripts/verify/check-lockfiles.py"],
 }
 
 
@@ -32,8 +41,15 @@ def main() -> int:
     if not pins_path.is_absolute():
         pins_path = root / pins_path
     data = json.loads(pins_path.read_text(encoding="utf-8"))
+    desktop = data.get("desktop", {})
+    desktop_pins = dict(desktop.get("exact_pins", {}))
+    desktop_pins.update(desktop.get("advisory_floors", {}))
     entries = []
-    for name, version in sorted(data["cargo"].items()) + sorted(data["tools"].items()):
+    for name, version in (
+        sorted(data["cargo"].items())
+        + sorted(data["tools"].items())
+        + sorted(desktop_pins.items())
+    ):
         lanes = LANES.get(name)
         if not lanes:
             print(f"upgrade-plan: no verification lane defined for pinned {name}")
