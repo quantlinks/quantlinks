@@ -240,6 +240,7 @@ fn live_update_plan_apply_persists_slots_counter_and_state_key_across_restart() 
 
     let plan = Command::UpdatePlan {
         signed_manifest_json: manifest_one.clone(),
+        manifest_url: String::new(),
     };
     let handle = serve_n(&server, 1);
     let planned = execute(&plan, &client, &globals).unwrap();
@@ -258,7 +259,9 @@ fn live_update_plan_apply_persists_slots_counter_and_state_key_across_restart() 
 
     let apply = Command::UpdateApply {
         signed_manifest_json: manifest_one.clone(),
-        artifact_path: artifact_one_path.clone(),
+        artifact_path: Some(artifact_one_path.clone()),
+        artifact_url: String::new(),
+        manifest_url: String::new(),
         idempotency_key: String::from("apply-one"),
     };
     assert!(matches!(
@@ -300,7 +303,9 @@ fn live_update_plan_apply_persists_slots_counter_and_state_key_across_restart() 
     // Replay with a fresh idempotency key is rejected by the anti-rollback counter.
     let replay = Command::UpdateApply {
         signed_manifest_json: manifest_one,
-        artifact_path: artifact_one_path,
+        artifact_path: Some(artifact_one_path),
+        artifact_url: String::new(),
+        manifest_url: String::new(),
         idempotency_key: String::from("apply-one-replay"),
     };
     let handle = serve_n(&server, 1);
@@ -317,6 +322,7 @@ fn live_update_plan_apply_persists_slots_counter_and_state_key_across_restart() 
     std::fs::write(&artifact_two_path, &artifact_two).unwrap();
     let plan_two = Command::UpdatePlan {
         signed_manifest_json: manifest_two.clone(),
+        manifest_url: String::new(),
     };
     let handle = serve_n(&server, 1);
     let planned_two = execute(&plan_two, &client, &globals).unwrap();
@@ -328,7 +334,9 @@ fn live_update_plan_apply_persists_slots_counter_and_state_key_across_restart() 
     );
     let apply_two = Command::UpdateApply {
         signed_manifest_json: manifest_two.clone(),
-        artifact_path: artifact_two_path,
+        artifact_path: Some(artifact_two_path),
+        artifact_url: String::new(),
+        manifest_url: String::new(),
         idempotency_key: String::from("apply-two"),
     };
     let handle = serve_n(&server, 1);
@@ -350,7 +358,9 @@ fn live_update_plan_apply_persists_slots_counter_and_state_key_across_restart() 
     let client = session_client(&daemon, &dir, &endpoint);
     let replay_two = Command::UpdateApply {
         signed_manifest_json: manifest_two,
-        artifact_path: dir.join("artifact-two.bin"),
+        artifact_path: Some(dir.join("artifact-two.bin")),
+        artifact_url: String::new(),
+        manifest_url: String::new(),
         idempotency_key: String::from("apply-two-replay"),
     };
     let handle = serve_n(&server, 1);
@@ -367,6 +377,7 @@ fn live_update_plan_apply_persists_slots_counter_and_state_key_across_restart() 
     std::fs::write(&artifact_three_path, &artifact_three).unwrap();
     let plan_three = Command::UpdatePlan {
         signed_manifest_json: manifest_three.clone(),
+        manifest_url: String::new(),
     };
     let handle = serve_n(&server, 1);
     let planned_three = execute(&plan_three, &client, &globals).unwrap();
@@ -378,7 +389,9 @@ fn live_update_plan_apply_persists_slots_counter_and_state_key_across_restart() 
     );
     let apply_three = Command::UpdateApply {
         signed_manifest_json: manifest_three,
-        artifact_path: artifact_three_path,
+        artifact_path: Some(artifact_three_path),
+        artifact_url: String::new(),
+        manifest_url: String::new(),
         idempotency_key: String::from("apply-three"),
     };
     let handle = serve_n(&server, 1);
@@ -427,6 +440,7 @@ fn update_rejects_channel_signature_artifact_and_readonly_session() {
 
     let beta_plan = Command::UpdatePlan {
         signed_manifest_json: beta_manifest,
+        manifest_url: String::new(),
     };
     let handle = serve_n(&server, 1);
     let beta_error = execute(&beta_plan, &client, &globals).unwrap_err();
@@ -442,6 +456,7 @@ fn update_rejects_channel_signature_artifact_and_readonly_session() {
     let tampered_json = serde_json::to_string(&tampered_value).unwrap();
     let tampered_plan = Command::UpdatePlan {
         signed_manifest_json: tampered_json,
+        manifest_url: String::new(),
     };
     let handle = serve_n(&server, 1);
     let signature_error = execute(&tampered_plan, &client, &globals).unwrap_err();
@@ -455,6 +470,7 @@ fn update_rejects_channel_signature_artifact_and_readonly_session() {
 
     let bad_json = Command::UpdatePlan {
         signed_manifest_json: String::from("{\"manifest\":{}}"),
+        manifest_url: String::new(),
     };
     let handle = serve_n(&server, 1);
     let json_error = execute(&bad_json, &client, &globals).unwrap_err();
@@ -470,7 +486,9 @@ fn update_rejects_channel_signature_artifact_and_readonly_session() {
     globals.confirm = true;
     let apply = Command::UpdateApply {
         signed_manifest_json: stable_manifest.clone(),
-        artifact_path: wrong_artifact_path,
+        artifact_path: Some(wrong_artifact_path),
+        artifact_url: String::new(),
+        manifest_url: String::new(),
         idempotency_key: String::from("apply-wrong"),
     };
     let handle = serve_n(&server, 1);
@@ -493,6 +511,7 @@ fn update_rejects_channel_signature_artifact_and_readonly_session() {
     let readonly_client = LocalApiClient::new(endpoint, readonly_credentials);
     let plan = Command::UpdatePlan {
         signed_manifest_json: stable_manifest,
+        manifest_url: String::new(),
     };
     let handle = serve_n(&server, 1);
     let denied = execute(&plan, &readonly_client, &globals).unwrap_err();

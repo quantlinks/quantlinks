@@ -118,6 +118,107 @@ export interface ApplyUpdateResponse {
   stored_counter: number;
 }
 
+export interface DiagnosticsMetricLabel {
+  key: string;
+  value: string;
+}
+
+export interface DiagnosticsMetric {
+  name: string;
+  labels: DiagnosticsMetricLabel[];
+  kind: string;
+  value: string;
+}
+
+export interface DiagnosticsSubsystem {
+  name: string;
+  status: string;
+  detail: string;
+}
+
+export interface DiagnosticsService {
+  name: string;
+  version: string;
+  role: string;
+  pid: number;
+  target: string;
+  state_dir: string;
+  telemetry_enabled: boolean;
+  telemetry_mode: string;
+  update_configured: boolean;
+}
+
+export interface DiagnosticsUpdateSummary {
+  configured: boolean;
+  source_configured: boolean;
+  allowed_channel: string;
+  active_slot: string;
+  active_release_id: string;
+  stored_counter: number;
+}
+
+export interface DiagnosticsSnapshot {
+  service: DiagnosticsService | null;
+  config_generation: number;
+  virtual_time_ms: number;
+  subsystems: DiagnosticsSubsystem[];
+  metrics: DiagnosticsMetric[];
+  logs: LogLine[];
+  qlog_retained_records: number;
+  qlog_retained_bytes: number;
+  qlog_anomaly_records: number;
+  qlog_dropped: number;
+  update: DiagnosticsUpdateSummary | null;
+  workload_count: number;
+  subscriber_count: number;
+}
+
+export interface SupportRedactionCount {
+  class: string;
+  count: number;
+}
+
+export interface SupportRedactionSummary {
+  fields_redacted: number;
+  total_occurrences: number;
+  by_class: SupportRedactionCount[];
+}
+
+export interface SupportBundlePreviewResponse {
+  artifact_names: string[];
+  digest_hex: string;
+  ready_for_approval: boolean;
+  redactions: SupportRedactionSummary | null;
+}
+
+export interface WriteSupportBundleResponse {
+  output_dir: string;
+  manifest_path: string;
+  artifact_names: string[];
+  digest_hex: string;
+  reviewer: string;
+  redactions: SupportRedactionSummary | null;
+}
+
+export interface DiagnosticProbe {
+  name: string;
+  url: string;
+  ok: boolean;
+  status: number;
+  payload: string;
+  error: string;
+}
+
+export interface ShellDiagnostics {
+  name: string;
+  version: string;
+  target: string;
+  state_dir: string;
+  role: string;
+  session_file: string;
+  diagnostic_probe_count: number;
+}
+
 export interface LogLine {
   sequence: number;
   timestamp_ms: number;
@@ -211,12 +312,23 @@ export interface NetApiClient {
   logTail(maxLines: number): Promise<LogTailResponse>;
   subscribe(afterSequence: number): Promise<ApiEvent[]>;
   doctor(repair: boolean): Promise<DoctorResponse>;
-  planUpdate(signedManifestJson: string): Promise<UpdatePlanResponse>;
+  planUpdate(signedManifestJson: string, manifestUrl?: string): Promise<UpdatePlanResponse>;
   applyUpdate(
     signedManifestJson: string,
     artifactPath: string,
     idempotencyKey: string,
+    manifestUrl?: string,
+    artifactUrl?: string,
   ): Promise<ApplyUpdateResponse>;
+  diagnostics(): Promise<DiagnosticsSnapshot>;
+  prepareSupportBundle(): Promise<SupportBundlePreviewResponse>;
+  writeSupportBundle(
+    reviewer: string,
+    expectedDigestHex: string,
+    idempotencyKey: string,
+  ): Promise<WriteSupportBundleResponse>;
+  diagnosticProbes(): Promise<DiagnosticProbe[]>;
+  shellDiagnostics(): Promise<ShellDiagnostics | null>;
 }
 
 interface BridgeEnvelope {
@@ -351,20 +463,55 @@ class HttpClient implements NetApiClient {
     return this.call("doctor", { repair });
   }
 
-  planUpdate(signedManifestJson: string): Promise<UpdatePlanResponse> {
-    return this.call("plan_update", { signed_manifest_json: signedManifestJson });
+  planUpdate(signedManifestJson: string, manifestUrl = ""): Promise<UpdatePlanResponse> {
+    return this.call("plan_update", {
+      signed_manifest_json: signedManifestJson,
+      manifest_url: manifestUrl,
+    });
   }
 
   applyUpdate(
     signedManifestJson: string,
     artifactPath: string,
     idempotencyKey: string,
+    manifestUrl = "",
+    artifactUrl = "",
   ): Promise<ApplyUpdateResponse> {
     return this.call("apply_update", {
       signed_manifest_json: signedManifestJson,
+      manifest_url: manifestUrl,
       artifact_path: artifactPath,
+      artifact_url: artifactUrl,
       idempotency_key: idempotencyKey,
     });
+  }
+
+  diagnostics(): Promise<DiagnosticsSnapshot> {
+    return this.call("diagnostics");
+  }
+
+  prepareSupportBundle(): Promise<SupportBundlePreviewResponse> {
+    return this.call("support_bundle_prepare");
+  }
+
+  writeSupportBundle(
+    reviewer: string,
+    expectedDigestHex: string,
+    idempotencyKey: string,
+  ): Promise<WriteSupportBundleResponse> {
+    return this.call("support_bundle_write", {
+      reviewer,
+      expected_digest_hex: expectedDigestHex,
+      idempotency_key: idempotencyKey,
+    });
+  }
+
+  diagnosticProbes(): Promise<DiagnosticProbe[]> {
+    return this.call("diagnostic_probes");
+  }
+
+  shellDiagnostics(): Promise<ShellDiagnostics | null> {
+    return Promise.resolve(null);
   }
 }
 
@@ -449,19 +596,58 @@ class TauriClient implements NetApiClient {
     return this.call("doctor", { repair });
   }
 
-  planUpdate(signedManifestJson: string): Promise<UpdatePlanResponse> {
-    return this.call("plan_update", { signed_manifest_json: signedManifestJson });
+  planUpdate(signedManifestJson: string, manifestUrl = ""): Promise<UpdatePlanResponse> {
+    return this.call("plan_update", {
+      signed_manifest_json: signedManifestJson,
+      manifest_url: manifestUrl,
+    });
   }
 
   applyUpdate(
     signedManifestJson: string,
     artifactPath: string,
     idempotencyKey: string,
+    manifestUrl = "",
+    artifactUrl = "",
   ): Promise<ApplyUpdateResponse> {
     return this.call("apply_update", {
       signed_manifest_json: signedManifestJson,
+      manifest_url: manifestUrl,
       artifact_path: artifactPath,
+      artifact_url: artifactUrl,
       idempotency_key: idempotencyKey,
     });
+  }
+
+  diagnostics(): Promise<DiagnosticsSnapshot> {
+    return this.call("diagnostics");
+  }
+
+  prepareSupportBundle(): Promise<SupportBundlePreviewResponse> {
+    return this.call("support_bundle_prepare");
+  }
+
+  writeSupportBundle(
+    reviewer: string,
+    expectedDigestHex: string,
+    idempotencyKey: string,
+  ): Promise<WriteSupportBundleResponse> {
+    return this.call("support_bundle_write", {
+      reviewer,
+      expected_digest_hex: expectedDigestHex,
+      idempotency_key: idempotencyKey,
+    });
+  }
+
+  diagnosticProbes(): Promise<DiagnosticProbe[]> {
+    return this.call("diagnostic_probes");
+  }
+
+  async shellDiagnostics(): Promise<ShellDiagnostics | null> {
+    const result = await this.internals.invoke("shell_diagnostics");
+    if (typeof result === "string") {
+      return JSON.parse(result) as ShellDiagnostics;
+    }
+    return result as ShellDiagnostics;
   }
 }

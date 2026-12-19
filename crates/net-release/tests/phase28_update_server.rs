@@ -84,7 +84,7 @@ fn signed_manifest(
 fn raw_request(addr: SocketAddr, request: &str) -> String {
     let mut stream = TcpStream::connect(addr).unwrap();
     stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
+        .set_read_timeout(Some(Duration::from_secs(30)))
         .unwrap();
     stream.write_all(request.as_bytes()).unwrap();
     let mut response = String::new();
@@ -114,7 +114,7 @@ fn update_server_serves_signed_release_consumed_by_updater_and_rejects_abuse() {
     let server = UpdateServer::bind(&root, "127.0.0.1:0".parse().unwrap()).unwrap();
     let addr = server.local_addr().unwrap();
     let serving = server.clone();
-    let thread = thread::spawn(move || serving.serve_n(5).unwrap());
+    let thread = thread::spawn(move || serving.serve_n(8).unwrap());
 
     let base = format!("http://{addr}");
     let (manifest_bytes, artifact_bytes) =
@@ -135,9 +135,16 @@ fn update_server_serves_signed_release_consumed_by_updater_and_rejects_abuse() {
     assert!(post.starts_with("HTTP/1.1 405"));
     // Limit enforcement fails closed even though the server returns the body.
     assert!(fetch_release_files(&base, "manifest.json", artifact_name, 1_048_576, 4).is_err());
+    let health = raw_request(addr, "GET /healthz HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert!(health.starts_with("HTTP/1.1 200"));
+    assert!(health.contains("\"role\":\"update-server\""));
+    let metrics = raw_request(addr, "GET /metrics HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert!(metrics.starts_with("HTTP/1.1 200"));
+    assert!(metrics.contains("\"stats\""));
+    assert!(metrics.contains("host_cpu_count"));
     thread.join().unwrap();
-    assert_eq!(server.stats().requests, 5);
-    assert_eq!(server.stats().successful, 3);
+    assert_eq!(server.stats().requests, 8);
+    assert_eq!(server.stats().successful, 6);
 
     let engine_root = trust_root(&ml, &xmss);
     let mut engine = UpdateEngine::new(

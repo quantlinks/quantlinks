@@ -196,3 +196,20 @@ The repository gates cover the shipped surfaces end to end:
 - `net-blobs` quota/GC soak verifies repeated eviction/removal cycles keep total
   accounting within configured limits. All suites run deterministically in the
   workspace Rust gate/pre-commit.
+
+## Isolated full-suite system integration
+
+`scripts/verify/system-integration.sh` builds all runtime binaries from a clean
+target directory and runs them together with isolated temporary state:
+`netd` (desktop role), `netctl` CLI workflows, role daemons and smoke
+entrypoints, `quantlinks-update-server`, `quantlinks-telemetry-collector`,
+signed update manifest/artifact fetch via an allowlisted source URL, config
+plan/apply, support-bundle prepare/review/write, metrics/diagnostics snapshots,
+restart persistence with replay rejection, and optional Tauri shell
+`--diagnostics-smoke` probing plus live `netd --web` Playwright coverage.
+
+`.github/workflows/ci.yml` runs the isolated harness on every Linux PR/push
+with frontend/Playwright prerequisites and uploaded failure artifacts.
+`.github/workflows/continuous-verification.yml` runs the same harness in a
+scheduled Ubuntu/macOS/Windows matrix. `scripts/verify/check-workflows.py`
+fails if the PR job, scheduled OS matrix, or artifact upload is removed.

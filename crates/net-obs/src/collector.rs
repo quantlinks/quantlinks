@@ -175,8 +175,29 @@ impl TelemetryCollector {
         };
         if request.method == "GET" && request.path == "/healthz" {
             let received = self.received.lock().map_or(0, |items| items.len());
-            let body = format!("{{\"status\":\"ok\",\"received\":{received}}}");
+            let body = serde_json::json!({
+                "status": "ok",
+                "role": "telemetry-collector",
+                "version": env!("CARGO_PKG_VERSION"),
+                "received": received,
+                "requests": self.request_count(),
+            })
+            .to_string();
             let _ignored = write_json_response(&mut stream, 200, body.as_bytes());
+            return;
+        }
+        if request.method == "GET" && request.path == "/metrics" {
+            let received = self.received.lock().map_or(0, |items| items.len());
+            let body = serde_json::json!({
+                "role": "telemetry-collector",
+                "version": env!("CARGO_PKG_VERSION"),
+                "received": received,
+                "requests": self.request_count(),
+                "max_body_bytes": self.config.max_body_bytes,
+                "metrics": crate::host::collect_host_metrics("quantlinks-telemetry-collector"),
+            });
+            let encoded = serde_json::to_string(&body).unwrap_or_else(|_| String::from("{}"));
+            let _ignored = write_json_response(&mut stream, 200, encoded.as_bytes());
             return;
         }
         if request.method != "POST" {

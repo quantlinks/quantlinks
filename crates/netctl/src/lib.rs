@@ -44,9 +44,10 @@ pub use error::{CliError, CliErrorKind};
 pub use execute::{execute, render_local_command};
 pub use format::{
     CommandOutput, filter_workloads, merge_log_tails, render_apply, render_config_explain,
-    render_crypto, render_doctor, render_emergency_stop, render_events, render_filtered_explain,
-    render_logs, render_network, render_operation, render_peers, render_plan, render_policy,
-    render_status, render_update_apply, render_update_plan, render_workloads,
+    render_crypto, render_diagnostics, render_doctor, render_emergency_stop, render_events,
+    render_filtered_explain, render_logs, render_network, render_operation, render_peers,
+    render_plan, render_policy, render_status, render_support_preview, render_support_write,
+    render_update_apply, render_update_plan, render_workloads,
 };
 
 use alloc::collections::BTreeSet;

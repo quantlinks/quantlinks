@@ -84,12 +84,31 @@ def main() -> int:
     if not ci.is_file():
         errors.append("missing ci.yml")
     else:
-        ui = job_blocks(ci.read_text(encoding="utf-8")).get("ui", "")
+        jobs = job_blocks(ci.read_text(encoding="utf-8"))
+        ui = jobs.get("ui", "")
         if "npm run test:docs" not in ui:
             errors.append("ci.yml ui job must run the docs-site Playwright smoke (npm run test:docs)")
+        integration = jobs.get("system-integration", "")
+        if "scripts/verify/system-integration.sh" not in integration:
+            errors.append("ci.yml system-integration job must run scripts/verify/system-integration.sh")
+        if "target/system-integration-artifacts" not in integration:
+            errors.append("ci.yml system-integration job must upload system integration artifacts")
         package_json = (root / "crates/net-ui/web/package.json").read_text(encoding="utf-8")
         if "playwright.docs.config.ts" not in package_json:
             errors.append("net-ui package.json must expose the docs-site Playwright script")
+        scheduled_jobs = job_blocks(
+            continuous.read_text(encoding="utf-8")
+        ) if continuous.is_file() else {}
+        scheduled_integration = scheduled_jobs.get("system-integration", "")
+        for os_name in ("ubuntu-latest", "macos-latest", "windows-latest"):
+            if os_name not in scheduled_integration:
+                errors.append(
+                    f"continuous-verification system-integration matrix missing {os_name}"
+                )
+        if "system-integration.sh" not in scheduled_integration:
+            errors.append(
+                "continuous-verification system-integration job must run system-integration.sh"
+            )
 
     cut_release = workflow_dir / "cut-release.yml"
     if not cut_release.is_file():

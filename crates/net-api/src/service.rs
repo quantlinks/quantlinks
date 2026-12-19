@@ -18,11 +18,13 @@ use crate::auth::{SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_WORKLOAD, Ses
 use crate::error::ApiError;
 use crate::messages::{
     ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest, ApplyUpdateResponse,
-    ConfigPlanResponse, DoctorRequest, DoctorResponse, EmergencyStopRequest, EmergencyStopResponse,
-    ExplainConfigRequest, ExplainConfigResponse, GetNodeStatusRequest, GetOperationRequest,
-    GetOperationResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
-    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
-    SubscribeRequest, UpdatePlanResponse, WorkloadActionRequest,
+    ConfigPlanResponse, DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
+    EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
+    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, ListWorkloadsRequest,
+    ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, SubscribeRequest,
+    SupportBundlePreviewResponse, UpdatePlanResponse, WorkloadActionRequest,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -33,6 +35,8 @@ pub const MAX_UPDATE_MANIFEST_BYTES: usize = 1_048_576;
 pub const MAX_UPDATE_ARTIFACT_BYTES: usize = 64 * 1024 * 1024;
 /// Maximum accepted local artifact path bytes.
 pub const MAX_UPDATE_ARTIFACT_PATH_BYTES: usize = 4_096;
+/// Maximum accepted update source URL bytes.
+pub const MAX_UPDATE_SOURCE_URL_BYTES: usize = 2_048;
 
 /// Boxed push event stream.
 pub struct EventStream {
@@ -155,14 +159,18 @@ pub trait ApiStateSource: Send + Sync {
     ///
     /// # Errors
     ///
-    /// Returns verification, channel, rollback, slot, or state errors.
-    fn plan_update(&self, _signed_manifest_json: &str) -> Result<UpdatePlanResponse, ApiError> {
+    /// Returns verification, channel, rollback, source, slot, or state errors.
+    fn plan_update(
+        &self,
+        _signed_manifest_json: &str,
+        _manifest_url: &str,
+    ) -> Result<UpdatePlanResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "update planning is not configured on this daemon",
         )))
     }
-    /// Applies a signed release update using either inline artifact bytes or a
-    /// bounded local artifact path.
+    /// Applies a signed release update using inline bytes, a bounded local
+    /// artifact path, or an allowlisted artifact URL.
     ///
     /// # Errors
     ///
@@ -170,11 +178,47 @@ pub trait ApiStateSource: Send + Sync {
     fn apply_update(
         &self,
         _signed_manifest_json: &str,
+        _manifest_url: &str,
         _artifact: &[u8],
         _artifact_path: &str,
+        _artifact_url: &str,
     ) -> Result<ApplyUpdateResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "update apply is not configured on this daemon",
+        )))
+    }
+    /// Returns comprehensive service diagnostics.
+    ///
+    /// # Errors
+    ///
+    /// Returns state/diagnostics errors.
+    fn get_diagnostics(&self) -> Result<DiagnosticsSnapshot, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "diagnostics are not supported by this state source",
+        )))
+    }
+    /// Prepares a redacted support-bundle preview.
+    ///
+    /// # Errors
+    ///
+    /// Returns bundle/redaction/state errors.
+    fn prepare_support_bundle(&self) -> Result<SupportBundlePreviewResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "support bundles are not supported by this state source",
+        )))
+    }
+    /// Writes an approved support bundle after digest/reviewer checks.
+    ///
+    /// # Errors
+    ///
+    /// Returns bundle/review/digest/state errors.
+    fn write_support_bundle(
+        &self,
+        _reviewer: &str,
+        _expected_digest_hex: &str,
+    ) -> Result<WriteSupportBundleResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "support bundles are not supported by this state source",
         )))
     }
 }
@@ -208,6 +252,13 @@ enum IdempotencyEntry {
         fingerprint: String,
         /// Cached response.
         response: ApplyUpdateResponse,
+    },
+    /// `WriteSupportBundle` response.
+    SupportBundle {
+        /// Request fingerprint.
+        fingerprint: String,
+        /// Cached response.
+        response: WriteSupportBundleResponse,
     },
 }
 
@@ -563,8 +614,9 @@ impl<S: ApiStateSource> NodeApi<S> {
         let _verified = self
             .authority
             .authorize(&request.session_chain, SCOPE_CONFIG)?;
-        validate_signed_manifest(&request.signed_manifest_json)?;
-        self.state.plan_update(&request.signed_manifest_json)
+        validate_manifest_source(&request.signed_manifest_json, &request.manifest_url)?;
+        self.state
+            .plan_update(&request.signed_manifest_json, &request.manifest_url)
     }
 
     /// Applies a signed release update with idempotency replay protection.
@@ -579,35 +631,25 @@ impl<S: ApiStateSource> NodeApi<S> {
         let _verified = self
             .authority
             .authorize(&request.session_chain, SCOPE_CONFIG)?;
-        validate_signed_manifest(&request.signed_manifest_json)?;
+        validate_manifest_source(&request.signed_manifest_json, &request.manifest_url)?;
         if request.idempotency_key.is_empty() {
             return Err(ApiError::InvalidRequest(String::from(
                 "idempotency_key is required",
             )));
         }
-        let has_inline = !request.artifact.is_empty();
-        let has_path = !request.artifact_path.is_empty();
-        if has_inline == has_path {
-            return Err(ApiError::InvalidRequest(String::from(
-                "exactly one of artifact or artifact_path is required",
-            )));
-        }
-        if request.artifact.len() > MAX_UPDATE_ARTIFACT_BYTES {
-            return Err(ApiError::InvalidRequest(alloc::format!(
-                "artifact exceeds {MAX_UPDATE_ARTIFACT_BYTES} byte limit"
-            )));
-        }
-        if request.artifact_path.len() > MAX_UPDATE_ARTIFACT_PATH_BYTES {
-            return Err(ApiError::InvalidRequest(String::from(
-                "artifact_path exceeds length limit",
-            )));
-        }
-        if request.artifact_path.chars().any(char::is_control) {
-            return Err(ApiError::InvalidRequest(String::from(
-                "artifact_path contains control characters",
-            )));
-        }
-        let fingerprint = request.signed_manifest_json.clone();
+        validate_artifact_source(
+            &request.artifact,
+            &request.artifact_path,
+            &request.artifact_url,
+        )?;
+        let fingerprint = alloc::format!(
+            "{}|{}|{}|{}|{}",
+            request.signed_manifest_json,
+            request.manifest_url,
+            request.artifact_path,
+            request.artifact_url,
+            request.artifact.len()
+        );
         {
             let cache = self
                 .idempotency
@@ -627,8 +669,10 @@ impl<S: ApiStateSource> NodeApi<S> {
         }
         let response = self.state.apply_update(
             &request.signed_manifest_json,
+            &request.manifest_url,
             &request.artifact,
             &request.artifact_path,
+            &request.artifact_url,
         )?;
         let mut cache = self
             .idempotency
@@ -644,18 +688,175 @@ impl<S: ApiStateSource> NodeApi<S> {
         drop(cache);
         Ok(response)
     }
+
+    /// Returns comprehensive diagnostics for this service.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth or state/diagnostics errors.
+    pub fn get_diagnostics(
+        &self,
+        request: GetDiagnosticsRequest,
+    ) -> Result<DiagnosticsSnapshot, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        self.state.get_diagnostics()
+    }
+
+    /// Prepares a redacted support bundle for operator review.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth or state/bundle errors.
+    pub fn prepare_support_bundle(
+        &self,
+        request: PrepareSupportBundleRequest,
+    ) -> Result<SupportBundlePreviewResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        self.state.prepare_support_bundle()
+    }
+
+    /// Writes an approved support bundle with reviewer/digest validation.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, request, idempotency, or state/bundle errors.
+    pub fn write_support_bundle(
+        &self,
+        request: WriteSupportBundleRequest,
+    ) -> Result<WriteSupportBundleResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.reviewer.trim().is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "support bundle reviewer is required",
+            )));
+        }
+        if request.expected_digest_hex.trim().is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "expected_digest_hex is required",
+            )));
+        }
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        let fingerprint = alloc::format!("{}|{}", request.reviewer, request.expected_digest_hex);
+        {
+            let cache = self
+                .idempotency
+                .lock()
+                .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
+            if let Some(entry) = cache.get(&request.idempotency_key) {
+                return match entry {
+                    IdempotencyEntry::SupportBundle {
+                        fingerprint: cached,
+                        response,
+                    } if cached == &fingerprint => Ok(response.clone()),
+                    _ => Err(ApiError::IdempotencyConflict(
+                        request.idempotency_key.clone(),
+                    )),
+                };
+            }
+        }
+        let response = self
+            .state
+            .write_support_bundle(&request.reviewer, &request.expected_digest_hex)?;
+        let mut cache = self
+            .idempotency
+            .lock()
+            .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
+        let _previous = cache.insert(
+            request.idempotency_key,
+            IdempotencyEntry::SupportBundle {
+                fingerprint,
+                response: response.clone(),
+            },
+        );
+        drop(cache);
+        Ok(response)
+    }
 }
 
-/// Validates signed manifest JSON presence and size before state dispatch.
-fn validate_signed_manifest(signed_manifest_json: &str) -> Result<(), ApiError> {
-    if signed_manifest_json.trim().is_empty() {
+/// Validates manifest JSON/URL source selection and bounds.
+fn validate_manifest_source(
+    signed_manifest_json: &str,
+    manifest_url: &str,
+) -> Result<(), ApiError> {
+    let has_json = !signed_manifest_json.trim().is_empty();
+    let has_url = !manifest_url.trim().is_empty();
+    if has_json == has_url {
         return Err(ApiError::InvalidRequest(String::from(
-            "signed_manifest_json is required",
+            "exactly one of signed_manifest_json or manifest_url is required",
         )));
     }
-    if signed_manifest_json.len() > MAX_UPDATE_MANIFEST_BYTES {
+    if has_json {
+        if signed_manifest_json.len() > MAX_UPDATE_MANIFEST_BYTES {
+            return Err(ApiError::InvalidRequest(alloc::format!(
+                "signed_manifest_json exceeds {MAX_UPDATE_MANIFEST_BYTES} byte limit"
+            )));
+        }
+    } else {
+        validate_source_url(manifest_url, "manifest_url")?;
+    }
+    Ok(())
+}
+
+/// Validates artifact source selection and bounds.
+fn validate_artifact_source(
+    artifact: &[u8],
+    artifact_path: &str,
+    artifact_url: &str,
+) -> Result<(), ApiError> {
+    let has_inline = !artifact.is_empty();
+    let has_path = !artifact_path.is_empty();
+    let has_url = !artifact_url.is_empty();
+    let selected = usize::from(has_inline)
+        .saturating_add(usize::from(has_path))
+        .saturating_add(usize::from(has_url));
+    if selected != 1 {
+        return Err(ApiError::InvalidRequest(String::from(
+            "exactly one of artifact, artifact_path, or artifact_url is required",
+        )));
+    }
+    if has_inline && artifact.len() > MAX_UPDATE_ARTIFACT_BYTES {
         return Err(ApiError::InvalidRequest(alloc::format!(
-            "signed_manifest_json exceeds {MAX_UPDATE_MANIFEST_BYTES} byte limit"
+            "artifact exceeds {MAX_UPDATE_ARTIFACT_BYTES} byte limit"
+        )));
+    }
+    if has_path {
+        if artifact_path.len() > MAX_UPDATE_ARTIFACT_PATH_BYTES {
+            return Err(ApiError::InvalidRequest(String::from(
+                "artifact_path exceeds length limit",
+            )));
+        }
+        if artifact_path.chars().any(char::is_control) {
+            return Err(ApiError::InvalidRequest(String::from(
+                "artifact_path contains control characters",
+            )));
+        }
+    }
+    if has_url {
+        validate_source_url(artifact_url, "artifact_url")?;
+    }
+    Ok(())
+}
+
+/// Validates an update-source URL length and control characters.
+fn validate_source_url(url: &str, field: &str) -> Result<(), ApiError> {
+    if url.len() > MAX_UPDATE_SOURCE_URL_BYTES {
+        return Err(ApiError::InvalidRequest(alloc::format!(
+            "{field} exceeds length limit"
+        )));
+    }
+    if url.chars().any(|ch| ch.is_control() || ch.is_whitespace()) {
+        return Err(ApiError::InvalidRequest(alloc::format!(
+            "{field} contains invalid characters"
         )));
     }
     Ok(())

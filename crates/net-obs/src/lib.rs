@@ -21,6 +21,7 @@ extern crate alloc;
 
 pub mod collector;
 pub mod error;
+pub mod host;
 pub mod metrics;
 pub mod pipeline;
 pub mod qlog;
@@ -32,6 +33,7 @@ pub use collector::{
     TelemetryCollector,
 };
 pub use error::ObsError;
+pub use host::collect_host_metrics;
 pub use metrics::{
     MetricKind, MetricSample, MetricValue, MetricsRegistry, PQ_HANDSHAKE_BUCKETS_MS,
 };

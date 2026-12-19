@@ -301,6 +301,93 @@ function handleApi(req, res) {
           changed_keys: ["routing.default_profile", "network.kill_switch"],
         };
         break;
+      case "diagnostics":
+        result = {
+          service: {
+            name: "netd",
+            version: "0.1.0",
+            role: "headless-relay",
+            pid: 4242,
+            target: "linux-x86_64",
+            state_dir: "/var/lib/quantlinks",
+            telemetry_enabled: false,
+            telemetry_mode: "disabled",
+            update_configured: true,
+          },
+          config_generation: 7,
+          virtual_time_ms: 12,
+          subsystems: [
+            { name: "daemon", status: "ok", detail: "role=headless-relay generation=7" },
+            { name: "update", status: "ok", detail: "channel=stable counter=1 source_configured=true" },
+          ],
+          metrics: [
+            { name: "host_cpu_usage_permille", labels: [], kind: "gauge", value: "125" },
+            { name: "host_memory_used_bytes", labels: [], kind: "gauge", value: "1073741824" },
+            { name: "host_disk_available_bytes", labels: [{ key: "mount", value: "/" }], kind: "gauge", value: "53687091200" },
+          ],
+          logs,
+          qlog_retained_records: 3,
+          qlog_retained_bytes: 512,
+          qlog_anomaly_records: 0,
+          qlog_dropped: 0,
+          update: {
+            configured: true,
+            source_configured: true,
+            allowed_channel: "stable",
+            active_slot: "a",
+            active_release_id: "v1.0.0",
+            stored_counter: 1,
+          },
+          workload_count: 5,
+          subscriber_count: 1,
+        };
+        break;
+      case "diagnostic_probes":
+        result = [
+          {
+            name: "update-server",
+            url: "http://127.0.0.1:8080/metrics",
+            ok: true,
+            status: 200,
+            payload: '{"role":"update-server","status":"ok"}',
+            error: "",
+          },
+          {
+            name: "telemetry-collector",
+            url: "http://127.0.0.1:4318/metrics",
+            ok: true,
+            status: 200,
+            payload: '{"role":"telemetry-collector","received":2}',
+            error: "",
+          },
+        ];
+        break;
+      case "support_bundle_prepare":
+        result = {
+          artifact_names: ["service.json", "config.json", "logs.json"],
+          digest_hex: "abcd1234ef567890",
+          ready_for_approval: true,
+          redactions: {
+            fields_redacted: 2,
+            total_occurrences: 4,
+            by_class: [{ class: "session_token", count: 4 }],
+          },
+        };
+        break;
+      case "support_bundle_write":
+        result = {
+          output_dir: "/var/lib/quantlinks/support-bundles/bundle-abcd1234ef56",
+          manifest_path: "/var/lib/quantlinks/support-bundles/bundle-abcd1234ef56/bundle-manifest.json",
+          artifact_names: ["service.json", "config.json", "logs.json"],
+          digest_hex: String(params.expected_digest_hex ?? ""),
+          reviewer: String(params.reviewer ?? ""),
+          redactions: {
+            fields_redacted: 2,
+            total_occurrences: 4,
+            by_class: [{ class: "session_token", count: 4 }],
+          },
+        };
+        break;
       case "plan_update":
         result = {
           release_id: "v2.0.0",

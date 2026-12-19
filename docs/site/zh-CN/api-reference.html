@@ -104,6 +104,9 @@
 <tr><td><code>Doctor</code></td><td><code>DoctorRequest</code></td><td><code>DoctorResponse</code></td></tr>
 <tr><td><code>PlanUpdate</code></td><td><code>PlanUpdateRequest</code></td><td><code>UpdatePlanResponse</code></td></tr>
 <tr><td><code>ApplyUpdate</code></td><td><code>ApplyUpdateRequest</code></td><td><code>ApplyUpdateResponse</code></td></tr>
+<tr><td><code>GetDiagnostics</code></td><td><code>GetDiagnosticsRequest</code></td><td><code>DiagnosticsSnapshot</code></td></tr>
+<tr><td><code>PrepareSupportBundle</code></td><td><code>PrepareSupportBundleRequest</code></td><td><code>SupportBundlePreviewResponse</code></td></tr>
+<tr><td><code>WriteSupportBundle</code></td><td><code>WriteSupportBundleRequest</code></td><td><code>WriteSupportBundleResponse</code></td></tr>
 </tbody></table></div>
 <h2 id="subscribe-event-classes">Subscribe event classes</h2>
 <p><code>Subscribe</code> is the single server-streaming push RPC. <code>ApiEvent.class</code> covers:</p>
@@ -135,10 +138,17 @@
 <li><code>ConfigExplainEntry</code></li>
 <li><code>ConfigPlanResponse</code></li>
 <li><code>ContactWindowEvent</code></li>
+<li><code>DiagnosticsMetric</code></li>
+<li><code>DiagnosticsMetricLabel</code></li>
+<li><code>DiagnosticsService</code></li>
+<li><code>DiagnosticsSnapshot</code></li>
+<li><code>DiagnosticsSubsystem</code></li>
+<li><code>DiagnosticsUpdateSummary</code></li>
 <li><code>DoctorResponse</code></li>
 <li><code>DutyCycleEvent</code></li>
 <li><code>EmergencyStopEvent</code></li>
 <li><code>EmergencyStopResponse</code></li>
+<li><code>GetDiagnosticsRequest</code></li>
 <li><code>GetNodeStatusRequest</code></li>
 <li><code>LogLine</code></li>
 <li><code>LogTailEvent</code></li>
@@ -150,9 +160,13 @@
 <li><code>PlanUpdateRequest</code></li>
 <li><code>PluginLifecycleEvent</code></li>
 <li><code>PolicyProvenanceEvent</code></li>
+<li><code>PrepareSupportBundleRequest</code></li>
 <li><code>QueueDepthEvent</code></li>
 <li><code>SubscribeRequest</code></li>
 <li><code>SuiteStatusEvent</code></li>
+<li><code>SupportBundlePreviewResponse</code></li>
+<li><code>SupportRedactionCount</code></li>
+<li><code>SupportRedactionSummary</code></li>
 <li><code>TimeToCompleteEvent</code></li>
 <li><code>TransferProgressEvent</code></li>
 <li><code>UpdateDiffEntry</code></li>
@@ -160,6 +174,8 @@
 <li><code>UpdatePlanResponse</code></li>
 <li><code>WorkloadStatus</code></li>
 <li><code>WorkloadTransitionEvent</code></li>
+<li><code>WriteSupportBundleRequest</code></li>
+<li><code>WriteSupportBundleResponse</code></li>
 </ul>
 <h2 id="json-transcoding">JSON transcoding</h2>
 <p>Webview clients use the same proto3 messages with serde JSON field names; <code>session_chain</code> bytes are represented as byte arrays.</p>

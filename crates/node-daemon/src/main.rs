@@ -47,6 +47,8 @@ struct Options {
     update_trust_root: Option<PathBuf>,
     /// Update policy-allowed release channel.
     update_channel: String,
+    /// Optional allowlisted HTTP update-source base URL.
+    update_source: Option<String>,
     /// Print usage.
     help: bool,
 }
@@ -67,6 +69,7 @@ impl Default for Options {
             time_unix: None,
             update_trust_root: None,
             update_channel: String::from("stable"),
+            update_source: None,
             help: false,
         }
     }
@@ -123,6 +126,9 @@ fn parse_args() -> Result<Options, DaemonError> {
             "--update-channel" => {
                 options.update_channel = next_value(&mut args, "--update-channel")?;
             }
+            "--update-source" => {
+                options.update_source = Some(next_value(&mut args, "--update-source")?);
+            }
             other => {
                 return Err(DaemonError::InvalidConfig(format!(
                     "unknown argument {other}"
@@ -153,7 +159,7 @@ fn state_dir_hash(path: &std::path::Path) -> u64 {
 fn run(options: &Options) -> Result<String, DaemonError> {
     if options.help {
         return Ok(String::from(
-            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--time-unix SECS] [--otlp-endpoint URL] [--update-trust-root PATH --update-channel stable|beta|nightly]\n",
+            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--time-unix SECS] [--otlp-endpoint URL] [--update-trust-root PATH --update-channel stable|beta|nightly] [--update-source URL]\n",
         ));
     }
     std::fs::create_dir_all(&options.state_dir)
@@ -212,14 +218,15 @@ fn run(options: &Options) -> Result<String, DaemonError> {
     let update_channel = parse_update_channel(&options.update_channel)?;
     if let Some(trust_root_path) = &options.update_trust_root {
         let trust_root = load_trust_root_json(trust_root_path)?;
-        config = config.with_update_control(UpdateControlConfig::under_state_dir(
-            &options.state_dir,
-            trust_root,
-            update_channel,
-        ));
-    } else if options.update_channel != "stable" {
+        let mut update_control =
+            UpdateControlConfig::under_state_dir(&options.state_dir, trust_root, update_channel);
+        if let Some(source) = &options.update_source {
+            update_control = update_control.with_source_base_url(source);
+        }
+        config = config.with_update_control(update_control);
+    } else if options.update_channel != "stable" || options.update_source.is_some() {
         return Err(DaemonError::InvalidConfig(String::from(
-            "--update-channel requires --update-trust-root",
+            "--update-channel/--update-source require --update-trust-root",
         )));
     }
     let daemon = Daemon::start(config)?;

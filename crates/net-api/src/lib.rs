@@ -38,19 +38,22 @@ pub use local_protocol::{LocalCall, LocalRequest, LocalResponse};
 pub use messages::{
     AirtimeEvent, ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest,
     ApplyUpdateResponse, ConfigChange, ConfigExplainEntry, ConfigPlanResponse, ContactWindowEvent,
-    DoctorRequest, DoctorResponse, DutyCycleEvent, EmergencyStopEvent, EmergencyStopRequest,
-    EmergencyStopResponse, EventClass, ExplainConfigRequest, ExplainConfigResponse,
-    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, ListWorkloadsRequest,
-    ListWorkloadsResponse, LogLine, LogTailEvent, LogTailRequest, LogTailResponse, MediaStateEvent,
-    NodeStatus, OperationHandle, PathChurnEvent, PeerPathEvent, PlanConfigRequest,
-    PlanUpdateRequest, PluginLifecycleEvent, PolicyProvenanceEvent, QueueDepthEvent,
-    SubscribeRequest, SuiteStatusEvent, TimeToCompleteEvent, TransferProgressEvent,
-    UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse, WorkloadActionRequest,
-    WorkloadStatus, WorkloadTransitionEvent,
+    DiagnosticsMetric, DiagnosticsMetricLabel, DiagnosticsService, DiagnosticsSnapshot,
+    DiagnosticsSubsystem, DiagnosticsUpdateSummary, DoctorRequest, DoctorResponse, DutyCycleEvent,
+    EmergencyStopEvent, EmergencyStopRequest, EmergencyStopResponse, EventClass,
+    ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest, GetNodeStatusRequest,
+    GetOperationRequest, GetOperationResponse, ListWorkloadsRequest, ListWorkloadsResponse,
+    LogLine, LogTailEvent, LogTailRequest, LogTailResponse, MediaStateEvent, NodeStatus,
+    OperationHandle, PathChurnEvent, PeerPathEvent, PlanConfigRequest, PlanUpdateRequest,
+    PluginLifecycleEvent, PolicyProvenanceEvent, PrepareSupportBundleRequest, QueueDepthEvent,
+    SubscribeRequest, SuiteStatusEvent, SupportBundlePreviewResponse, SupportRedactionCount,
+    SupportRedactionSummary, TimeToCompleteEvent, TransferProgressEvent, UpdateDiffEntry,
+    UpdateInstalledRelease, UpdatePlanResponse, WorkloadActionRequest, WorkloadStatus,
+    WorkloadTransitionEvent, WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 pub use service::{
     ApiStateSource, EventStream, MAX_LOG_TAIL_LINES, MAX_UPDATE_ARTIFACT_BYTES,
-    MAX_UPDATE_ARTIFACT_PATH_BYTES, MAX_UPDATE_MANIFEST_BYTES, NodeApi, encode_session_chain,
-    idempotency_conflict_message,
+    MAX_UPDATE_ARTIFACT_PATH_BYTES, MAX_UPDATE_MANIFEST_BYTES, MAX_UPDATE_SOURCE_URL_BYTES,
+    NodeApi, encode_session_chain, idempotency_conflict_message,
 };
 pub use tonic_service::{NODE_API_SERVICE_NAME, NodeApiServer};

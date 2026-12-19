@@ -7,9 +7,10 @@ use alloc::vec::Vec;
 
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigExplainEntry, ConfigPlanResponse,
-    DoctorResponse, EmergencyStopResponse, EventClass, ExplainConfigResponse,
+    DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, EventClass, ExplainConfigResponse,
     ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus, OperationHandle,
-    UpdatePlanResponse, WorkloadStatus,
+    SupportBundlePreviewResponse, SupportRedactionSummary, UpdatePlanResponse, WorkloadStatus,
+    WriteSupportBundleResponse,
 };
 use serde::Serialize;
 
@@ -193,6 +194,117 @@ pub fn render_update_plan(plan: &UpdatePlanResponse) -> String {
         }
     }
     out
+}
+
+/// Renders a comprehensive diagnostics snapshot.
+#[must_use]
+pub fn render_diagnostics(snapshot: &DiagnosticsSnapshot) -> String {
+    let mut out = String::from("diagnostics:\n");
+    if let Some(service) = &snapshot.service {
+        out.push_str(&format!(
+            "service: name={} version={} role={} pid={} target={} telemetry={} update_configured={}\n",
+            service.name,
+            service.version,
+            service.role,
+            service.pid,
+            service.target,
+            service.telemetry_mode,
+            service.update_configured
+        ));
+        if !service.state_dir.is_empty() {
+            out.push_str(&format!("state_dir: {}\n", service.state_dir));
+        }
+    }
+    out.push_str(&format!(
+        "generation: {}\nvirtual_time_ms: {}\nworkloads: {}\nsubscribers: {}\nqlog: records={} bytes={} anomalies={} dropped={}\n",
+        snapshot.config_generation,
+        snapshot.virtual_time_ms,
+        snapshot.workload_count,
+        snapshot.subscriber_count,
+        snapshot.qlog_retained_records,
+        snapshot.qlog_retained_bytes,
+        snapshot.qlog_anomaly_records,
+        snapshot.qlog_dropped
+    ));
+    if let Some(update) = &snapshot.update {
+        out.push_str(&format!(
+            "update: configured={} source_configured={} channel={} slot={} release={} counter={}\n",
+            update.configured,
+            update.source_configured,
+            update.allowed_channel,
+            update.active_slot,
+            update.active_release_id,
+            update.stored_counter
+        ));
+    }
+    out.push_str("subsystems:\n");
+    for subsystem in &snapshot.subsystems {
+        out.push_str(&format!(
+            "  {} [{}] {}\n",
+            subsystem.name, subsystem.status, subsystem.detail
+        ));
+    }
+    out.push_str(&format!("metrics: {}\n", snapshot.metrics.len()));
+    for metric in &snapshot.metrics {
+        let labels = if metric.labels.is_empty() {
+            String::new()
+        } else {
+            let joined = metric
+                .labels
+                .iter()
+                .map(|label| format!("{}={}", label.key, label.value))
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("{{{joined}}}")
+        };
+        out.push_str(&format!(
+            "  {}{} {}={}\n",
+            metric.name, labels, metric.kind, metric.value
+        ));
+    }
+    out.push_str(&format!("logs: {}\n", snapshot.logs.len()));
+    out
+}
+
+/// Renders a support-bundle preview.
+#[must_use]
+pub fn render_support_preview(preview: &SupportBundlePreviewResponse) -> String {
+    let mut out = format!(
+        "support bundle preview:\ndigest_sha384: {}\nready_for_approval: {}\nartifacts:\n",
+        preview.digest_hex, preview.ready_for_approval
+    );
+    for name in &preview.artifact_names {
+        out.push_str(&format!("  {name}\n"));
+    }
+    append_redaction_summary(&mut out, preview.redactions.as_ref());
+    out
+}
+
+/// Renders an approved support-bundle write result.
+#[must_use]
+pub fn render_support_write(response: &WriteSupportBundleResponse) -> String {
+    let mut out = format!(
+        "support bundle written:\noutput_dir: {}\nmanifest_path: {}\ndigest_sha384: {}\nreviewer: {}\nartifacts:\n",
+        response.output_dir, response.manifest_path, response.digest_hex, response.reviewer
+    );
+    for name in &response.artifact_names {
+        out.push_str(&format!("  {name}\n"));
+    }
+    append_redaction_summary(&mut out, response.redactions.as_ref());
+    out
+}
+
+/// Appends redaction counts to human support-bundle output.
+fn append_redaction_summary(out: &mut String, summary: Option<&SupportRedactionSummary>) {
+    if let Some(summary) = summary {
+        out.push_str(&format!(
+            "redactions: fields={} total={}\n",
+            summary.fields_redacted, summary.total_occurrences
+        ));
+        for item in &summary.by_class {
+            out.push_str(&format!("  {}: {}\n", item.class, item.count));
+        }
+    }
 }
 
 /// Renders an update apply outcome.

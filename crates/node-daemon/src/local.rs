@@ -11,9 +11,10 @@ use core::task::{Context, Poll};
 
 use net_api::{
     ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyUpdateRequest, DoctorRequest,
-    EmergencyStopRequest, EventStream, ExplainConfigRequest, GetNodeStatusRequest,
-    GetOperationRequest, ListWorkloadsRequest, LogTailRequest, NodeApi, OperationHandle,
-    PlanConfigRequest, PlanUpdateRequest, SubscribeRequest, WorkloadActionRequest, to_json,
+    EmergencyStopRequest, EventStream, ExplainConfigRequest, GetDiagnosticsRequest,
+    GetNodeStatusRequest, GetOperationRequest, ListWorkloadsRequest, LogTailRequest, NodeApi,
+    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    SubscribeRequest, WorkloadActionRequest, WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
 
@@ -253,10 +254,12 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
         LocalCall::PlanUpdate {
             session_chain,
             signed_manifest_json,
+            manifest_url,
         } => api
             .plan_update(PlanUpdateRequest {
                 session_chain,
                 signed_manifest_json,
+                manifest_url,
             })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
@@ -265,6 +268,8 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
             signed_manifest_json,
             artifact,
             artifact_path,
+            artifact_url,
+            manifest_url,
             idempotency_key,
         } => api
             .apply_update(ApplyUpdateRequest {
@@ -272,6 +277,30 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
                 signed_manifest_json,
                 artifact,
                 artifact_path,
+                idempotency_key,
+                manifest_url,
+                artifact_url,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::GetDiagnostics { session_chain } => api
+            .get_diagnostics(GetDiagnosticsRequest { session_chain })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::PrepareSupportBundle { session_chain } => api
+            .prepare_support_bundle(PrepareSupportBundleRequest { session_chain })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::WriteSupportBundle {
+            session_chain,
+            reviewer,
+            expected_digest_hex,
+            idempotency_key,
+        } => api
+            .write_support_bundle(WriteSupportBundleRequest {
+                session_chain,
+                reviewer,
+                expected_digest_hex,
                 idempotency_key,
             })
             .map_err(|error| error.to_string())

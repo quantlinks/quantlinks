@@ -123,6 +123,9 @@ pub enum LocalCall {
         session_chain: Vec<u8>,
         /// Signed release manifest JSON.
         signed_manifest_json: String,
+        /// Optional allowlisted manifest URL.
+        #[serde(default)]
+        manifest_url: String,
     },
     /// Apply a signed release update.
     ApplyUpdate {
@@ -130,12 +133,39 @@ pub enum LocalCall {
         session_chain: Vec<u8>,
         /// Signed release manifest JSON.
         signed_manifest_json: String,
-        /// Inline artifact bytes (empty when `artifact_path` is used).
+        /// Inline artifact bytes (empty when `artifact_path` or `artifact_url` is used).
         #[serde(default)]
         artifact: Vec<u8>,
-        /// Local daemon-side regular artifact file path (empty when `artifact` is used).
+        /// Local daemon-side regular artifact file path.
         #[serde(default)]
         artifact_path: String,
+        /// Optional allowlisted artifact URL.
+        #[serde(default)]
+        artifact_url: String,
+        /// Optional allowlisted manifest URL.
+        #[serde(default)]
+        manifest_url: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Fetch comprehensive service diagnostics.
+    GetDiagnostics {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+    },
+    /// Prepare a redacted support-bundle preview.
+    PrepareSupportBundle {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+    },
+    /// Write an approved support bundle.
+    WriteSupportBundle {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Reviewer identifier.
+        reviewer: String,
+        /// Digest expected from prepare review.
+        expected_digest_hex: String,
         /// Idempotency key.
         idempotency_key: String,
     },

@@ -20,15 +20,16 @@ netctl [GLOBAL OPTIONS] <COMMAND> [OPTIONS]
 -h, --help               show help
 ```
 
-Commands include status, config plan/apply/explain, update plan/apply, policy/crypto status,
-workloads and workload actions, doctor inspect/repair, logs (including follow),
-events, peers, network, plan/operation output, emergency stop, and shell
-completion (`netctl completion bash|zsh|fish|powershell`). Use
-`netctl <command> --help` for command-specific options.
+Commands include status, config plan/apply/explain, update plan/apply,
+diagnostics, support-bundle prepare/write, policy/crypto status, workloads and
+workload actions, doctor inspect/repair, logs (including follow), events, peers,
+network, plan/operation output, emergency stop, and shell completion
+(`netctl completion bash|zsh|fish|powershell`). Use `netctl <command> --help`
+for command-specific options.
 
-Mutation safety: `config apply`, `update apply`, `workload-action`,
-`emergency-stop`, and `doctor --repair` require `--confirm` after reviewing the
-plan.
+Mutation safety: `config apply`, `update apply`, `support-bundle write`,
+`workload-action`, `emergency-stop`, and `doctor --repair` require `--confirm`
+after reviewing the plan or preview.
 
 Examples:
 
@@ -38,7 +39,11 @@ netctl --state-dir "$STATE" --role desktop config explain --json
 netctl --state-dir "$STATE" --role desktop config plan --patch change.toml --json
 netctl --state-dir "$STATE" --role desktop config apply --patch change.toml --confirm
 netctl --state-dir "$STATE" --role desktop update plan --manifest dist/signed-manifest.json --json
+netctl --state-dir "$STATE" --role desktop update plan --manifest-url http://127.0.0.1:8080/signed-manifest.json --json
 netctl --state-dir "$STATE" --role desktop update apply --manifest dist/signed-manifest.json --artifact dist/quantlinks.tar.gz --confirm
+netctl --state-dir "$STATE" --role desktop diagnostics --json
+netctl --state-dir "$STATE" --role desktop support-bundle prepare --json
+netctl --state-dir "$STATE" --role desktop support-bundle write --reviewer alice --expected-digest DIGEST --confirm
 netctl --state-dir "$STATE" --role desktop workloads --json
 netctl --state-dir "$STATE" --role desktop logs --follow --max-lines 200
 netctl --state-dir "$STATE" --role desktop doctor --json
@@ -62,13 +67,18 @@ netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
 - `--update-trust-root PATH --update-channel CHANNEL`: enable the live signed
   update plan/apply control plane with the pinned `net-release trust-root` JSON
   document (channel defaults to `stable`).
+- `--update-source URL`: allowlisted `http://` base URL for remote manifest and
+  artifact fetch through the daemon update control plane.
+- `diagnostics`: unified service, runtime, update, host/OS, and qlog snapshot
+  (`netctl diagnostics --json`); `support-bundle prepare`/`write` expose the
+  redacted review-before-write workflow.
 
 ## Dedicated role entrypoints
 
 All support `--state-dir DIR`, `--socket NAME`, `--session-file PATH`,
 `--web-port N`, `--gateway-port N`, `--policy-bundle PATH`,
 `--otlp-endpoint URL`, `--time-unix SECS`, `--update-trust-root PATH`,
-`--update-channel CHANNEL`, `--smoke`, and `--help`:
+`--update-channel CHANNEL`, `--update-source URL`, `--smoke`, and `--help`:
 
 | Binary | Role surface |
 | --- | --- |
