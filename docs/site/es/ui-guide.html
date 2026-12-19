@@ -89,46 +89,46 @@
       <article class="article">
 <h1>quantlinks control plane guide</h1>
 <p>This guide is pinned to the running UI build. Every control links to the section that describes its effect and authority.</p>
-<h2 id="overview-overview">Overview {#overview}</h2>
+<h2 id="overview">Overview</h2>
 <p>The Overview shows the advertised node role, active preset, configuration generation, envelope, queue depth, airtime utilization, suite state, and the active contact window. Per-path throughput and RTT are derived from the push event stream. The daemon role controls which surfaces are valid: <code>HeadlessRelay</code> and <code>Appliance</code> nodes expose relay administration without a user identity, and <code>FieldRelay</code> nodes are restricted to the E0 parcel plane.</p>
-<h2 id="connect-connect">Connect {#connect}</h2>
+<h2 id="connect">Connect</h2>
 <p>Presets are intent-level profiles. Each preset explains what it protects and what it exposes before a configuration plan is generated. Fast transfer favors throughput, Private browse isolates overlay traffic, Anonymous routes through overlay guards, LAN mesh keeps traffic local, Field selects the E0 parcel plane, and Deep space selects asynchronous contact-window delivery. The UI never applies a plan silently; the Network surface produces a typed diff first.</p>
-<h2 id="capability-delegation-delegation">Capability delegation {#delegation}</h2>
+<h2 id="delegation">Capability delegation</h2>
 <p>Every capability delegation is presented as an effect preview, not as a token. The preview states what the grantee may do, which resource is in scope, and when the authority expires. The provenance chain names each delegation step from the root session to the requesting plugin or device. Revoking a delegation is scoped to that request and takes effect immediately for future use.</p>
 <p>Raw encodings, CIDs, byte ranges, and capability encodings stay behind the Developer disclosure. Raw bearer tokens and key material are never displayed in any surface, log view, or support bundle preview.</p>
-<h2 id="workloads-workloads">Workloads {#workloads}</h2>
+<h2 id="workloads">Workloads</h2>
 <p>Transfers, sites, media sessions, and plugins are supervised workloads. The tables report lifecycle state, terminal cause, restart count, token scope, and plugin fuel, memory, and disk accounting. A failed workload keeps its cause so that an operator can distinguish a crash loop from a policy refusal.</p>
-<h2 id="network-and-plan-apply-network">Network and plan/apply {#network}</h2>
+<h2 id="network">Network and plan/apply</h2>
 <p>The Network surface shows effective network, routing, resolver, and VPN keys with their complete provenance chain. The kill switch is bound to tunnel liveness rather than to a daemon-local refusal to forward. Editing the desired TOML and selecting Plan produces a typed diff, the predicted airtime cost per day, affected envelopes, torn-down sessions and tunnels, and suite or contact plan implications. Apply requires an explicit confirmation checkbox and sends the expected generation and an idempotency key so that a stale plan fails instead of overwriting newer state.</p>
-<h2 id="policy-and-suite-status-policy">Policy and suite status {#policy}</h2>
+<h2 id="policy">Policy and suite status</h2>
 <p>Policy provenance reports the effective signed policy bundle and the layer chain that produced each value. Suite status distinguishes active, deprecated, and disabled suites. A policy layer may restrict a lower layer but never loosen it; the Plan view surfaces any suite or policy implication before apply.</p>
-<h2 id="resilience-resilience">Resilience {#resilience}</h2>
+<h2 id="resilience">Resilience</h2>
 <p>Resilience shows the selected mode, contact plan, contact-window state, airtime utilization, and delivery estimates derived from transfer events. Deep-space mode offers asynchronous media and parcels instead of full-duplex sessions. Delivery estimates are shown before a bulk fetch begins so a slow link does not begin work that exceeds the airtime budget.</p>
-<h2 id="diagnostics-diagnostics">Diagnostics {#diagnostics}</h2>
+<h2 id="diagnostics">Diagnostics</h2>
 <p>Diagnostics contains the bounded qlog viewer, link-budget view, resolver leak test, support-bundle review, doctor inspection or repair, and the signed release update workflow. A support bundle must be reviewed before export; the redaction pipeline excludes key material, tokens, plaintext payloads, and peer addresses by default. Doctor repair is a destructive mutation and requires explicit confirmation. The update workflow accepts a signed manifest JSON and a daemon-local artifact path, shows the verified release/channel/action, counters, current release, and diff, and only enables apply after the operator confirms slot activation or rollback. The renderer never holds release keys or counter-signing state; the daemon verifies signatures, channel, anti-rollback counter, and artifact digests before touching A/B slots.</p>
-<h2 id="settings-and-provenance-settings">Settings and provenance {#settings}</h2>
+<h2 id="settings">Settings and provenance</h2>
 <p>Settings forms are generated from the schema and populated from the effective configuration explanation. Each field shows the value and the ordered layer chain that produced it. Changing a field only prepares a proposal; applying it still goes through plan-then-apply on the Network surface.</p>
-<h2 id="localization-and-accessibility-localization">Localization and accessibility {#localization}</h2>
+<h2 id="localization">Localization and accessibility</h2>
 <p>Launch locales are English, French, Simplified Chinese, Arabic, Spanish, and a pseudo-locale for layout testing. Text is externalized as Fluent messages with named placeholders and CLDR plural and gender selectors. Dates, numbers, bytes, RTT, and throughput use locale-aware formatting, while canonicalization and locale-aware collation use ICU4X. Arabic switches the document to right-to-left with bidirectional isolation, Simplified Chinese applies strict CJK line breaking, and the launch fonts are bundled with the application.</p>
 <p>Every control is reachable by keyboard and has an accessible name. The skip link moves focus directly to the main surface, navigation marks the current page, and contextual help links jump to the pinned documentation anchor for the control.</p>
-<h2 id="security-boundary-security">Security boundary {#security}</h2>
+<h2 id="security">Security boundary</h2>
 <p>The renderer is an unprivileged client. It holds no identity keys and speaks only the <code>net-api</code> management interface through the desktop shell bridge or the loopback web bridge. The web bridge is disabled by default, checks Host and Origin on every request to block DNS rebinding and CSRF, never uses cookie sessions, and requires the per-launch bearer token on every API call. The strict Content Security Policy forbids remote code, inline script, and external network connections. System webviews differ in rendering and accessibility and are not treated as a memory-safety boundary.</p>
-<h2 id="in-app-documentation-docs">In-app documentation {#docs}</h2>
+<h2 id="docs">In-app documentation</h2>
 <p>Documentation ships inside the application from versioned markdown pinned to this build. Every control carries a contextual help link with a deep link to its anchor, so a released interface cannot point at documentation for a different version.</p>
 
       </article>
-      <aside class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#overview-overview">Overview {#overview}</a></li>
-<li><a class="toc-link" href="#connect-connect">Connect {#connect}</a></li>
-<li><a class="toc-link" href="#capability-delegation-delegation">Capability delegation {#delegation}</a></li>
-<li><a class="toc-link" href="#workloads-workloads">Workloads {#workloads}</a></li>
-<li><a class="toc-link" href="#network-and-plan-apply-network">Network and plan/apply {#network}</a></li>
-<li><a class="toc-link" href="#policy-and-suite-status-policy">Policy and suite status {#policy}</a></li>
-<li><a class="toc-link" href="#resilience-resilience">Resilience {#resilience}</a></li>
-<li><a class="toc-link" href="#diagnostics-diagnostics">Diagnostics {#diagnostics}</a></li>
-<li><a class="toc-link" href="#settings-and-provenance-settings">Settings and provenance {#settings}</a></li>
-<li><a class="toc-link" href="#localization-and-accessibility-localization">Localization and accessibility {#localization}</a></li>
-<li><a class="toc-link" href="#security-boundary-security">Security boundary {#security}</a></li>
-<li><a class="toc-link" href="#in-app-documentation-docs">In-app documentation {#docs}</a></li>
+      <aside class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#overview">Overview</a></li>
+<li><a class="toc-link" href="#connect">Connect</a></li>
+<li><a class="toc-link" href="#delegation">Capability delegation</a></li>
+<li><a class="toc-link" href="#workloads">Workloads</a></li>
+<li><a class="toc-link" href="#network">Network and plan/apply</a></li>
+<li><a class="toc-link" href="#policy">Policy and suite status</a></li>
+<li><a class="toc-link" href="#resilience">Resilience</a></li>
+<li><a class="toc-link" href="#diagnostics">Diagnostics</a></li>
+<li><a class="toc-link" href="#settings">Settings and provenance</a></li>
+<li><a class="toc-link" href="#localization">Localization and accessibility</a></li>
+<li><a class="toc-link" href="#security">Security boundary</a></li>
+<li><a class="toc-link" href="#docs">In-app documentation</a></li>
 </ul></aside>
     </div>
   </main>
