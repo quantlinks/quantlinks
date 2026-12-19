@@ -322,6 +322,16 @@ fn peer_binding_rendezvous_profile_a_and_flooding_guards() {
         Err(OverlayError::RecordKeyMismatch)
     ));
     assert!(PeerBinding::decode_value(b"bad").is_err());
+    let empty_binding = PeerBinding {
+        identity: did(&identity),
+        handle: *binding.handle(),
+        addresses: vec![],
+        relay_addresses: vec![],
+    };
+    assert!(matches!(
+        PeerBinding::decode_value(&empty_binding.encode_value().unwrap()),
+        Err(OverlayError::InvalidEncoding(_))
+    ));
 
     // Envelope/profile planning and flat-flood rejection.
     assert!(matches!(

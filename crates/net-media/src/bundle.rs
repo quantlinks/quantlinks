@@ -343,8 +343,12 @@ impl MediaBundle {
         Err(MediaError::TamperDetected)
     }
 
-    /// Computes the integrity digest over bundle metadata and symbols.
-    fn compute_integrity(&self) -> Result<[u8; 48], MediaError> {
+    /// Serializes bundle metadata and symbols without the integrity digest.
+    ///
+    /// # Errors
+    ///
+    /// Returns encoding errors.
+    fn encode_body(&self) -> Result<Vec<u8>, MediaError> {
         let mut out = Vec::new();
         out.extend_from_slice(BUNDLE_DOMAIN);
         put_u8(&mut out, BUNDLE_VERSION);
@@ -370,7 +374,13 @@ impl MediaBundle {
                 .map_err(|_| MediaError::InvalidEncoding("invalid media symbol"))?;
             put_media_bytes(&mut out, &encoded)?;
         }
-        sha384(&out).map_err(|_| MediaError::InvalidEncoding("media integrity hash failed"))
+        Ok(out)
+    }
+
+    /// Computes the integrity digest over bundle metadata and symbols.
+    fn compute_integrity(&self) -> Result<[u8; 48], MediaError> {
+        sha384(&self.encode_body()?)
+            .map_err(|_| MediaError::InvalidEncoding("media integrity hash failed"))
     }
 
     /// Encodes the bundle canonically including integrity digest.
@@ -380,31 +390,7 @@ impl MediaBundle {
     /// Returns encoding/validation errors.
     pub fn encode(&self) -> Result<Vec<u8>, MediaError> {
         self.validate()?;
-        let mut out = Vec::new();
-        out.extend_from_slice(BUNDLE_DOMAIN);
-        put_u8(&mut out, BUNDLE_VERSION);
-        out.extend_from_slice(self.id.as_bytes());
-        put_u8(&mut out, self.kind.to_u8());
-        put_media_bytes(&mut out, self.codec.as_bytes())?;
-        put_u32(&mut out, self.duration_ms);
-        put_u8(&mut out, self.priority.to_u8());
-        put_u64(&mut out, self.expiry_ms);
-        put_u8(&mut out, u8::from(self.custody));
-        let transcript = self.transcript.encode()?;
-        put_media_bytes(&mut out, &transcript)?;
-        put_media_bytes(&mut out, &self.thumbnail)?;
-        put_u16(&mut out, self.symbol_size);
-        put_u32(&mut out, self.total_payload_len);
-        out.extend_from_slice(&self.object_hash);
-        let count = u16::try_from(self.symbols.len())
-            .map_err(|_| MediaError::InvalidEncoding("too many media symbols"))?;
-        put_u16(&mut out, count);
-        for symbol in &self.symbols {
-            let encoded = symbol
-                .encode()
-                .map_err(|_| MediaError::InvalidEncoding("invalid media symbol"))?;
-            put_media_bytes(&mut out, &encoded)?;
-        }
+        let mut out = self.encode_body()?;
         out.extend_from_slice(&self.integrity);
         if out.len() > MAX_MEDIA_BUNDLE_BYTES {
             return Err(MediaError::FrameTooLarge);

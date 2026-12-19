@@ -139,7 +139,7 @@ The repository gates cover the shipped surfaces end to end:
   `docs/threat-model.md`; `scripts/verify/supply-chain-review.sh`
   records advisory/license/ban/source checks and pinned upstream diffs;
   `docs/supply-chain-pins.json` and the upgrade checklist cover noq, wasmtime,
-  libcrux, codecs, Typst, and Kani, with a documented cargo-vet equivalent.
+  libcrux, Typst, and Kani, with a documented cargo-vet equivalent.
 - **Soak and abuse coverage:** bounded tests cover daemon journal
   restart/recovery, A/B file-slot upgrade/rollback/restart, handle rotation/
   recovery, replay windows, and plugin resource quota abuse.

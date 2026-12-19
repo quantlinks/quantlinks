@@ -184,5 +184,5 @@ review before manual publication. See `docs/release-process.md`.
   sanitizers/Miri/TSan, privileged Linux netns/TUN/resolver lanes, hardware
   measurement metadata, and supply-chain advisory/license/ban diffs.
 - Pinned upstream upgrades follow the checklist in `release-engineering.md`;
-  `docs/supply-chain-pins.json` records noq, wasmtime, libcrux, codecs, Typst,
-  and Kani pins.
+  `docs/supply-chain-pins.json` records noq, wasmtime, libcrux, Typst, and Kani
+  pins.

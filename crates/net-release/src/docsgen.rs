@@ -11,7 +11,6 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::error::ReleaseError;
-use crate::release::{parse_channel, parse_stateful_scheme};
 
 /// Docs-site launch locales plus pseudo-locale.
 pub const DOCS_SITE_LOCALES: [&str; 6] = ["en", "fr", "zh-CN", "ar", "es", "pseudo"];
@@ -1546,7 +1545,8 @@ fn render_markdown(markdown: &str, copy_label: &str) -> RenderedMarkdown {
                 .count()
                 .clamp(1, 6);
             let text = trimmed.trim_start_matches('#').trim();
-            let inline = inline_markdown(text);
+            let (visible, _explicit_anchor) = split_heading_anchor(text);
+            let inline = inline_markdown(visible);
             if level == 1 {
                 out.push_str("<h1>");
                 out.push_str(&inline);
@@ -1763,9 +1763,32 @@ fn render_list(lines: &[&str], index: &mut usize, kind: ListKind, base_indent: u
     html
 }
 
+fn split_heading_anchor(text: &str) -> (&str, Option<&str>) {
+    let trimmed = text.trim();
+    let Some((before, after_hash)) = trimmed.rsplit_once("{#") else {
+        return (trimmed, None);
+    };
+    let Some(anchor) = after_hash.strip_suffix('}') else {
+        return (trimmed, None);
+    };
+    if anchor.is_empty()
+        || !anchor
+            .chars()
+            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
+    {
+        return (trimmed, None);
+    }
+    let title = before.trim_end();
+    if title.is_empty() {
+        return (trimmed, None);
+    }
+    (title, Some(anchor))
+}
+
 fn heading_plain_text(text: &str) -> String {
+    let (visible, _anchor) = split_heading_anchor(text);
     let mut out = String::new();
-    for ch in text.chars() {
+    for ch in visible.chars() {
         if !matches!(ch, '`' | '*') {
             out.push(ch);
         }
@@ -1798,7 +1821,11 @@ fn heading_slug(text: &str) -> String {
 }
 
 fn unique_heading_id(text: &str, seen: &mut BTreeMap<String, usize>) -> String {
-    let base = heading_slug(text);
+    let (_visible, explicit) = split_heading_anchor(text);
+    let base = match explicit {
+        Some(anchor) => String::from(anchor),
+        None => heading_slug(text),
+    };
     let count = seen.get(&base).copied().unwrap_or(0);
     let _previous = seen.insert(base.clone(), count.saturating_add(1));
     if count == 0 {
@@ -1916,26 +1943,34 @@ pub fn escape_html(text: &str) -> String {
     out
 }
 
-/// Parses a trust root JSON file into a
-/// [`TrustRootDocument`](crate::release::TrustRootDocument).
-///
-/// # Errors
-///
-/// Returns serialization errors.
-pub fn parse_trust_root_document(
-    text: &str,
-) -> Result<crate::release::TrustRootDocument, ReleaseError> {
-    serde_json::from_str(text).map_err(|error| ReleaseError::Serialization(error.to_string()))
-}
+#[cfg(test)]
+mod tests {
+    use super::{heading_plain_text, markdown_to_html, render_markdown, search_fields};
 
-/// Parses CLI channel/scheme helper values for docs or release commands.
-///
-/// # Errors
-///
-/// Returns usage errors for unsupported values.
-pub fn parse_release_options(
-    channel: &str,
-    scheme: &str,
-) -> Result<(net_update::UpdateChannel, net_update::StatefulScheme), ReleaseError> {
-    Ok((parse_channel(channel)?, parse_stateful_scheme(scheme)?))
+    #[test]
+    fn heading_anchor_suffixes_are_stripped_from_titles_but_keep_ids() {
+        let html = markdown_to_html("## Overview {#overview}\n\nBody.\n");
+        assert!(html.contains("<h2 id=\"overview\">Overview</h2>"));
+        assert!(!html.contains("{#overview}"));
+
+        let rendered = render_markdown("## Network and plan/apply {#network}\n", "Copy");
+        let entry = rendered
+            .toc
+            .first()
+            .expect("anchored heading is in the TOC");
+        assert_eq!(entry.id, "network");
+        assert_eq!(entry.label, "Network and plan/apply");
+        assert!(
+            rendered
+                .html
+                .contains("<h2 id=\"network\">Network and plan/apply</h2>")
+        );
+
+        assert_eq!(
+            heading_plain_text("In-app documentation {#docs}"),
+            "In-app documentation"
+        );
+        let (headings, _text) = search_fields("## Overview {#overview}\n");
+        assert_eq!(headings, ["Overview"]);
+    }
 }
