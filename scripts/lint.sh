@@ -495,14 +495,26 @@ permissions = caps.get("permissions", [])
 require(set(permissions) <= {"core:default", "notification:default", "deep-link:default"},
         "Tauri capabilities grant unreviewed permissions")
 
-# Prevent cwd-relative Tauri build hooks that fail on Windows runners and ensure
-# the live Playwright lane is isolated from the default mock-server suite.
+# Tauri runs build/dev hooks from the app directory (crates/net-ui, the parent
+# of src-tauri), not the repository root or src-tauri. Resolve hook paths from
+# that directory so Windows/macOS/Linux runners fail fast here instead of in CI.
+tauri_dir = pathlib.Path("crates/net-ui/src-tauri")
+app_dir = pathlib.Path("crates/net-ui")
+frontend_dist = pathlib.Path(tauri_conf.get("build", {}).get("frontendDist", ""))
+require(frontend_dist and (tauri_dir / frontend_dist).resolve() == (app_dir / "web" / "dist").resolve(),
+        f"Tauri frontendDist must resolve to crates/net-ui/web/dist: {frontend_dist}")
 for hook in ["beforeBuildCommand", "beforeDevCommand"]:
     command = tauri_conf.get("build", {}).get(hook, "")
+    require(command.strip() != "", f"Tauri {hook} is empty")
     require("cd .." not in command,
             f"Tauri {hook} must not depend on src-tauri working directory: {command}")
-    require("crates/net-ui/web" in command and pathlib.Path("crates/net-ui/web/package.json").is_file(),
-            f"Tauri {hook} must use repo-root-relative frontend path: {command}")
+    require("crates/net-ui/web" not in command,
+            f"Tauri {hook} must not use a repo-root path from the crates/net-ui cwd: {command}")
+    require("cd web" in command,
+            f"Tauri {hook} must cd into web relative to the crates/net-ui app directory: {command}")
+    require((app_dir / "web" / "package.json").is_file(),
+            f"Tauri {hook} frontend package.json is missing under {app_dir / 'web'}")
+# Ensure the live Playwright lane is isolated from the default mock-server suite.
 playwright_default = pathlib.Path("crates/net-ui/web/playwright.config.ts").read_text(encoding="utf-8")
 require("testIgnore" in playwright_default and "live-e2e.spec.ts" in playwright_default,
         "default Playwright config must ignore live-e2e.spec.ts")
