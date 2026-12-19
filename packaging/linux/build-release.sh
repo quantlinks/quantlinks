@@ -98,6 +98,14 @@ CONTROL
 cat > "$pkgroot/DEBIAN/postinst" <<'POSTINST'
 #!/bin/sh
 set -e
+if ! getent group quantlinks >/dev/null 2>&1; then
+  addgroup --system quantlinks
+fi
+if ! getent passwd quantlinks >/dev/null 2>&1; then
+  adduser --system --ingroup quantlinks --home /var/lib/quantlinks \
+    --no-create-home --shell /usr/sbin/nologin --disabled-password \
+    --gecos "" quantlinks
+fi
 systemctl daemon-reload >/dev/null 2>&1 || true
 exit 0
 POSTINST
@@ -137,20 +145,31 @@ AutoReqProv: no
 %description
 quantlinks self-hostable node roles, gateway, update server, telemetry collector, and desktop control plane.
 
+%pre
+getent group quantlinks >/dev/null 2>&1 || groupadd -r quantlinks
+getent passwd quantlinks >/dev/null 2>&1 || useradd -r -g quantlinks -d /var/lib/quantlinks -s /sbin/nologin -M quantlinks
+
 %install
-mkdir -p %{buildroot}/usr/bin %{buildroot}/usr/share %{buildroot}/lib/systemd/system
+mkdir -p %{buildroot}/usr/bin %{buildroot}/usr/share %{buildroot}/lib/systemd/system \
+  %{buildroot}/etc/systemd/system/multi-user.target.wants
 cp -a ${pkgroot}/usr/bin/. %{buildroot}/usr/bin/
 cp -a ${pkgroot}/usr/share/. %{buildroot}/usr/share/
 cp -a ${pkgroot}/lib/systemd/system/. %{buildroot}/lib/systemd/system/
+ln -sf /lib/systemd/system/quantlinks-netd.service \
+  %{buildroot}/etc/systemd/system/multi-user.target.wants/quantlinks-netd.service
+
+%post
+systemctl daemon-reload >/dev/null 2>&1 || :
 
 %files
 /usr/bin/*
 /usr/share/*
 /lib/systemd/system/*
+/etc/systemd/system/multi-user.target.wants/quantlinks-netd.service
 
 %changelog
 * Fri Dec 18 2026 quantlinks maintainers <maintainers@quantlinks.invalid> - ${version}-1
-- Phase 28 self-hostable role and desktop packaging
+- Create the quantlinks system user and enable the netd systemd unit
 SPEC
 rpm_pkg="$dist/quantlinks-${version}-1.$(case "$target" in aarch64-*) echo aarch64;; *) echo x86_64;; esac).rpm"
 if command -v rpmbuild >/dev/null 2>&1; then

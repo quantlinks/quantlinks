@@ -19,6 +19,12 @@ def files(root: pathlib.Path, exclude: pathlib.Path) -> list[pathlib.Path]:
     )
 
 
+def file_mode(path: pathlib.Path, relative: str) -> int:
+    if relative.startswith("bin/") or relative.endswith(".sh") or (path.stat().st_mode & 0o111):
+        return 0o755
+    return 0o644
+
+
 def tar_gz(source: pathlib.Path, output: pathlib.Path) -> None:
     entries = files(source, output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -33,10 +39,7 @@ def tar_gz(source: pathlib.Path, output: pathlib.Path) -> None:
                     info.uname = ""
                     info.gname = ""
                     info.mtime = FIXED_EPOCH
-                    if relative.startswith("bin/"):
-                        info.mode = 0o755
-                    else:
-                        info.mode = 0o644
+                    info.mode = file_mode(path, relative)
                     with path.open("rb") as handle:
                         archive.addfile(info, handle)
 
@@ -49,7 +52,7 @@ def zip_archive(source: pathlib.Path, output: pathlib.Path) -> None:
             relative = path.relative_to(source).as_posix()
             info = zipfile.ZipInfo(relative, date_time=ZIP_DATE)
             info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = ((0o755 if relative.startswith("bin/") else 0o644) << 16)
+            info.external_attr = file_mode(path, relative) << 16
             info.create_system = 3
             archive.writestr(info, path.read_bytes())
 
