@@ -22,7 +22,7 @@ use netctl::client::DaemonClient;
 use netctl::{LocalApiClient, SessionCredentials};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Emitter, Listener, Manager};
+use tauri::{Listener, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 /// Session/endpoint configuration resolved at shell launch.
@@ -265,21 +265,8 @@ fn net_api_call(
     Ok(result)
 }
 
-/// System notification bridge for connection drops, failed workloads, and
-/// completed destructive operations.
-#[tauri::command]
-fn notify_user(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
-    app.notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .show()
-        .map_err(|error| error.to_string())
-}
-
 fn tray_image(state: &str) -> Option<tauri::image::Image<'static>> {
     let bytes: &'static [u8] = match state {
-        "direct" => include_bytes!("../icons/tray-direct.png"),
         "degraded" => include_bytes!("../icons/tray-degraded.png"),
         "blocked" => include_bytes!("../icons/tray-blocked.png"),
         _ => include_bytes!("../icons/tray-relay.png"),
@@ -316,7 +303,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![net_api_call, notify_user])
+        .invoke_handler(tauri::generate_handler![net_api_call])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show quantlinks", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
@@ -343,12 +330,9 @@ fn main() {
                 })
                 .build(app)?;
 
-            // Registered p2p:// links are forwarded to the renderer as data;
-            // the frontend never receives ambient OS capabilities.
             let handle = app.handle().clone();
-            app.listen("deep-link://new-url", move |event| {
+            app.listen("deep-link://new-url", move |_event| {
                 if let Some(window) = handle.get_webview_window("main") {
-                    let _emitted = window.emit("p2p-url", event.payload());
                     let _shown = window.show();
                     let _focused = window.set_focus();
                 }

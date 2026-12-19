@@ -108,7 +108,6 @@ export function lookupLocale(id: string): LocaleMetadata {
     labelKey: "locale-en",
     dir: "ltr",
     intlLocale: "en",
-    machineGenerated: false,
   };
 }
 

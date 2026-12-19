@@ -117,14 +117,12 @@ request-encoding = Encoding
 request-cid = CID
 request-byte-range = Byte range
 delegation-revoke = Revoke this delegation
-delegation-revoke-aria = Revoke delegation for { $requester }
 delegation-revoked-status = Delegation revoked; future use is blocked immediately.
 delegation-revoked-count = { $count ->
     [one] { $count } delegation revoked in this session.
    *[other] { $count } delegations revoked in this session.
 }
 transfers-title = Transfers
-workloads-title = Workloads
 workloads-caption = Supervised workloads
 workloads-empty = No workloads of this kind.
 workload-id = Identifier

@@ -532,6 +532,8 @@ fn web_bridge_serves_static_bundle_with_csp_and_blocks_bad_requests() {
     ));
     assert_eq!(head.status, 200);
     assert!(head.body.is_empty());
+    let expected_len = app_js().len().to_string();
+    assert_eq!(head.header("Content-Length"), Some(expected_len.as_str()));
     assert!(
         head.header("Content-Type")
             .unwrap()
@@ -856,6 +858,13 @@ fn http_parser_and_serializer_roundtrip_and_reject_malformed_requests() {
     let parsed_raw = read_http_request(&mut cursor).unwrap();
     assert_eq!(parsed_raw.method, "GET");
     assert_eq!(parsed_raw.path, "/app.js");
+
+    let mut invalid_utf8 = Cursor::new(b"GET / HTTP/1.1\r\nHost: \xff\r\n\r\n".to_vec());
+    let utf8_error = read_http_request(&mut invalid_utf8).unwrap_err();
+    assert!(
+        matches!(utf8_error, net_ui::HttpError::Malformed(_)),
+        "{utf8_error}"
+    );
 
     let mut out = Vec::new();
     let response = HttpResponse::json(200, &json!({"ok": true}));
