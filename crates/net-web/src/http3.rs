@@ -106,7 +106,10 @@ impl Http3Gateway {
             .map(CertificateDer::from)
             .collect();
         let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(private_key_pkcs8_der));
-        let provider = Arc::new(noq::rustls::crypto::aws_lc_rs::default_provider());
+        let provider =
+            Arc::new(net_crypto::tls::crypto_provider().map_err(|_| {
+                WebError::Transport(String::from("TLS Suite v1 provider unavailable"))
+            })?);
         let mut tls = noq::rustls::ServerConfig::builder_with_provider(provider)
             .with_protocol_versions(&[&noq::rustls::version::TLS13])
             .map_err(|_| WebError::Transport(String::from("TLS 1.3 server setup failed")))?
@@ -284,7 +287,10 @@ impl Http3GatewayClient {
         roots
             .add(CertificateDer::from(trusted_cert_der))
             .map_err(|_| WebError::Transport(String::from("pinned certificate rejected")))?;
-        let provider = Arc::new(noq::rustls::crypto::aws_lc_rs::default_provider());
+        let provider =
+            Arc::new(net_crypto::tls::crypto_provider().map_err(|_| {
+                WebError::Transport(String::from("TLS Suite v1 provider unavailable"))
+            })?);
         let mut tls = noq::rustls::ClientConfig::builder_with_provider(provider)
             .with_protocol_versions(&[&noq::rustls::version::TLS13])
             .map_err(|_| WebError::Transport(String::from("TLS 1.3 client setup failed")))?

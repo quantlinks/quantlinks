@@ -8,7 +8,7 @@
     reason = "custody accounting and bundle framing are bounded by validated quotas and field lengths"
 )]
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 use net_crypto::suite::AES_256_GCM_NONCE_LEN;
@@ -265,17 +265,7 @@ impl CustodyQueue {
             .entries
             .iter()
             .min_by(|(_, left), (_, right)| {
-                let left_key = (
-                    left.parcel.envelope.priority,
-                    core::cmp::Reverse(left.parcel.envelope.expiry_ms),
-                    left.parcel.envelope.sequence,
-                );
-                let right_key = (
-                    right.parcel.envelope.priority,
-                    core::cmp::Reverse(right.parcel.envelope.expiry_ms),
-                    right.parcel.envelope.sequence,
-                );
-                right_key.cmp(&left_key)
+                custody_schedule_key(right).cmp(&custody_schedule_key(left))
             })
             .map(|(id, _)| *id)?;
         let entry = self.entries.remove(&best_id)?;
@@ -300,17 +290,7 @@ impl CustodyQueue {
                         && entry.parcel.envelope.expiry_ms > now_ms
                 })
                 .min_by(|(_, left), (_, right)| {
-                    let left_key = (
-                        left.parcel.envelope.priority,
-                        core::cmp::Reverse(left.parcel.envelope.expiry_ms),
-                        left.parcel.envelope.sequence,
-                    );
-                    let right_key = (
-                        right.parcel.envelope.priority,
-                        core::cmp::Reverse(right.parcel.envelope.expiry_ms),
-                        right.parcel.envelope.sequence,
-                    );
-                    right_key.cmp(&left_key)
+                    custody_schedule_key(right).cmp(&custody_schedule_key(left))
                 })
                 .map(|(id, _)| *id);
             let Some(id) = candidate_id else {
@@ -524,18 +504,13 @@ impl SneakernetBundle {
     }
 }
 
-/// Priority scheduling helper used by storage backends.
-#[must_use]
-pub const fn priority_order_key(priority: ParcelPriority) -> u8 {
-    priority.to_u8()
-}
-
-/// Collects unique destinations in deterministic order.
-#[must_use]
-pub fn unique_destinations(entries: &[CustodyEntry]) -> BTreeSet<Handle> {
-    let mut destinations = BTreeSet::new();
-    for entry in entries {
-        let _inserted = destinations.insert(entry.parcel.envelope.destination);
-    }
-    destinations
+/// Priority/expiry/sequence ordering key for custody scheduling.
+const fn custody_schedule_key(
+    entry: &CustodyEntry,
+) -> (ParcelPriority, core::cmp::Reverse<u64>, u64) {
+    (
+        entry.parcel.envelope.priority,
+        core::cmp::Reverse(entry.parcel.envelope.expiry_ms),
+        entry.parcel.envelope.sequence,
+    )
 }

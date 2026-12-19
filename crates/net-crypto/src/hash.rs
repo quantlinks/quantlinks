@@ -28,6 +28,40 @@ pub fn sha512(data: &[u8]) -> Result<[u8; SHA_512_LEN], Error> {
     digest.try_into().map_err(|_| Error::CryptographicFailure)
 }
 
+/// SHA-384 HMAC block size in bytes.
+const SHA384_BLOCK_LEN: usize = 128;
+
+/// Computes HMAC-SHA384.
+///
+/// Key and pad buffers are zeroized on drop.
+///
+/// # Errors
+///
+/// Returns [`Error::CryptographicFailure`] if the hash backend fails.
+pub fn hmac_sha384(key: &[u8], data: &[u8]) -> Result<[u8; SHA_384_LEN], Error> {
+    let mut block_key = Zeroizing::new([0_u8; SHA384_BLOCK_LEN]);
+    if key.len() > SHA384_BLOCK_LEN {
+        let hashed = Zeroizing::new(sha384(key)?);
+        if let Some(slot) = block_key.get_mut(..hashed.len()) {
+            slot.copy_from_slice(hashed.as_slice());
+        }
+    } else if let Some(slot) = block_key.get_mut(..key.len()) {
+        slot.copy_from_slice(key);
+    }
+    let mut inner = Zeroizing::new(Vec::with_capacity(
+        SHA384_BLOCK_LEN.saturating_add(data.len()),
+    ));
+    inner.extend(block_key.iter().map(|byte| byte ^ 0x36));
+    inner.extend_from_slice(data);
+    let inner_hash = Zeroizing::new(sha384(&inner)?);
+    let mut outer = Zeroizing::new(Vec::with_capacity(
+        SHA384_BLOCK_LEN.saturating_add(inner_hash.len()),
+    ));
+    outer.extend(block_key.iter().map(|byte| byte ^ 0x5c));
+    outer.extend_from_slice(inner_hash.as_slice());
+    sha384(&outer)
+}
+
 /// Derives key material with HKDF-SHA384.
 ///
 /// # Errors

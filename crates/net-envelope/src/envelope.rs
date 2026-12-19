@@ -90,12 +90,6 @@ impl Envelope {
             },
         }
     }
-
-    /// Returns whether this envelope is E2 or above.
-    #[must_use]
-    pub const fn is_broadband_or_better(self) -> bool {
-        matches!(self, Self::E2 | Self::E3)
-    }
 }
 
 impl fmt::Display for Envelope {

@@ -2975,6 +2975,7 @@ dependencies = [
  "bytes",
  "compio",
  "libc",
+ "net-crypto",
  "net-resolver",
  "net-transport-proto",
  "noq",
