@@ -17,6 +17,13 @@
 <li><a href="../zh-CN/release-engineering.html" aria-current="page">发布工程</a></li>
 <li><a href="../zh-CN/threat-model.html">威胁模型</a></li>
 <li><a href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li><a href="../zh-CN/quickstart.html">快速开始</a></li>
+<li><a href="../zh-CN/install.html">安装</a></li>
+<li><a href="../zh-CN/user-guide.html">用户指南</a></li>
+<li><a href="../zh-CN/operator-guide.html">运维指南</a></li>
+<li><a href="../zh-CN/cli-reference.html">CLI 参考</a></li>
+<li><a href="../zh-CN/configuration-guide.html">配置指南</a></li>
+<li><a href="../zh-CN/troubleshooting.html">故障排查</a></li>
 <li class="group">运维手册<ul><li><a href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
 <li><a href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
 <li><a href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
@@ -187,6 +194,31 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
 <p>The scheduled continuous-verification workflow caches/uploads <code>target/supply-chain</code> artifacts. <code>cargo-vet</code> is not enabled because the project does not yet maintain an external audit set; the documented equivalent is the pinned-upstream checklist above plus <code>cargo-deny</code> advisory/license/ban/source checks, <code>cargo-policy.py</code>, reproducible builds, <code>cargo-auditable</code> metadata, CycloneDX SBOMs, and SLSA provenance. Adopt <code>cargo-vet</code> when an audit set with reviewed third-party certifications exists, and keep the same policy gates.</p>
 <h3>Author-run hardware measurements</h3>
 <p><code>scripts/verify/hardware-measurements.sh</code> records host/board/commit metadata and can run the feature-gated serial/BLE attachment test, ML-DSA-87 timing variance harness (<code>crates/net-crypto/examples/ml_dsa_timing.rs</code>), and energy-per-delivered-byte model harness (<code>crates/net-release/examples/energy_harness.rs</code>) when <code>QUANTLINKS_HARDWARE=1</code> and optional <code>QUANTLINKS_SERIAL_DEVICE</code> / <code>QUANTLINKS_BLE_DEVICE</code> values are supplied. Reports are explicitly labeled <code>author_run: true</code> and <code>threshold_enforced: false</code>; default CI runs the metadata-only form and never enforces flaky wall-clock thresholds. See <code>docs/measurements/README.md</code>.</p>
+<h2>Phase 30 CI, host-command, and Pages delivery</h2>
+<ul>
+<li><code>scripts/verify/check-workflows.py</code> preflights all workflows for existing local</li>
+</ul>
+<p>  script references, pinned action SHAs, scheduled reproducible frontend build ordering, fuzz corpus/artifact retention, and GitHub Pages deployment config.</p>
+<ul>
+<li>The scheduled reproducible job builds <code>crates/net-ui/web</code> (`npm ci &amp;&amp; npm run</li>
+</ul>
+<p>  build &amp;&amp; npm run typecheck<code>) before </code>verify-reproducible.sh<code>; the script fails fast with a clear message if </code>crates/net-ui/web/dist/index.html` is missing and prints captured logs when a build fails.</p>
+<ul>
+<li><code>fuzz-smoke.sh</code> additionally checks release-profile compilation of all fuzz</li>
+</ul>
+<p>  binaries so fuzz-only dependency/lint differences fail PR CI.</p>
+<ul>
+<li>Windows host route programming is implemented through validated PowerShell</li>
+</ul>
+<p>  <code>New-NetRoute</code>/<code>Remove-NetRoute</code> command plans; Linux/macOS/BSD plans are validated and unit-tested, and injection-like route strings fail before spawn.</p>
+<ul>
+<li><code>scripts/verify/upstream-upgrade-plan.py</code> emits an executable upgrade plan for</li>
+</ul>
+<p>  every pinned crate/tool into <code>target/supply-chain/upgrade-plan.md</code> during supply-chain review.</p>
+<ul>
+<li>GitHub Pages workflow <code>.github/workflows/pages.yml</code> validates the localized</li>
+</ul>
+<p>  docs site and deploys <code>docs/site</code> with pinned actions to https://quantlinks.github.io/quantlinks/. The repository Pages source must be set to GitHub Actions.</p>
 
 </main>
 <footer><p>quantlinks 文档版本 0.1.0</p><p>机器生成翻译；待人工审核。</p></footer>

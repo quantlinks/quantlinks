@@ -8,6 +8,7 @@ out="${SUPPLY_CHAIN_OUT_DIR:-target/supply-chain}"
 mkdir -p "$out"
 python3 scripts/verify/check-upstream-pins.py --output "$out/upstream-pins.json"
 python3 scripts/verify/cargo-policy.py > "$out/cargo-policy.txt"
+python3 scripts/verify/upstream-upgrade-plan.py --pins docs/supply-chain-pins.json --output "$out/upgrade-plan.md"
 
 if command -v cargo-deny >/dev/null 2>&1; then
   cargo deny check advisories bans licenses sources > "$out/cargo-deny.txt" 2>&1

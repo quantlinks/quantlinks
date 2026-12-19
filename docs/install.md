@@ -1,0 +1,131 @@
+# Install and upgrade
+
+quantlinks ships reproducible source code and platform artifacts for Linux,
+macOS, and Windows. Check the release evidence (`SBOM`, provenance, and
+signature verification instructions in `release-engineering.md` and
+`update-signing.md`) before deploying an artifact to an untrusted machine.
+
+> Prototype notice: builds are not production-hardened or independently
+> security-audited. Verify release signatures and review `docs/threat-model.md`.
+
+## Supported platforms
+
+| Platform | Release artifacts | Service / desktop integration |
+| --- | --- | --- |
+| Linux x86_64 | `.deb`, `.rpm` (when `rpmbuild` is available), `.tar.gz` | systemd units + `quantlinks.desktop` + `p2p://` MIME handler |
+| macOS (`x86_64` + `arm64`) | `Quantlinks.app`, `.dmg`, notary-ready `.zip` | LaunchDaemon plist + `SMAppService` registrar helper |
+| Windows x86_64/arm64 MSVC | NSIS installer (`.exe`) + zip payload | SCM `quantlinks-netd` service, Wintun DLL, shortcuts, `p2p://` protocol |
+
+## Linux packages
+
+```sh
+sudo dpkg -i quantlinks_*.deb
+# or
+sudo rpm -i quantlinks-*.rpm
+# or unpack the portable tarball
+tar -xzf quantlinks-linux-x86_64-unknown-linux-gnu.tar.gz -C /opt/quantlinks
+```
+
+The package installs binaries under `/usr/bin`, systemd units under
+`/lib/systemd/system`, desktop/MIME assets under `/usr/share`, docs/licenses
+under `/usr/share/quantlinks`, and enables the hardened
+`quantlinks-netd.service` for `headless-relay` with `CAP_NET_ADMIN` only.
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now quantlinks-netd
+systemctl status quantlinks-netd
+netctl --role headless-relay status --json
+```
+
+Role units (`quantlinks-transport`, `-relay`, `-gateway`, `-bootstrap`,
+`-propagation`, `-update-server`, `-telemetry-collector`) are installed for
+operators who want to run them individually. The telemetry collector unit only
+starts when `/etc/quantlinks/telemetry-enabled` exists.
+
+Upgrades replace binary/package files and preserve state under
+`/var/lib/quantlinks` and the update counter outside the install slots. To
+remove:
+
+```sh
+sudo dpkg -r quantlinks   # or: sudo rpm -e quantlinks
+```
+
+## macOS app bundle
+
+The universal app is built with `packaging/macos/build-universal.sh` and staged
+as `Quantlinks.app` with a `.dmg` and `.zip`. Open the `.dmg`, copy the app to
+`/Applications`, and launch it. The app includes the shared frontend bundle,
+the desktop shell, role binaries, daemon components, licenses, and docs.
+
+For local/CI smoke builds, the app is ad-hoc signed. For distribution signing
+and notarization, provide operator credentials through
+`scripts/release/notarize-macos.sh`; credentials are never read from the repo.
+The daemon LaunchDaemon is intended to be registered through the bundled
+`SMAppService` helper at install/run time.
+
+## Windows NSIS installer
+
+Run the installer from an elevated prompt. It:
+
+- copies `netd.exe`, `netctl.exe`, the desktop app, role binaries, and
+  architecture-matched `wintun.dll` to `Program Files\quantlinks`;
+- registers `p2p://` links and Start Menu/Desktop shortcuts;
+- creates the `quantlinks-netd` SCM service with crash recovery and Wintun
+  provisioning at install time.
+
+Silent install/uninstall smoke commands in CI use `/S`. The installer checks
+PE machine type for `netd.exe` and `wintun.dll` before installing.
+
+## Build from source
+
+Prerequisites:
+
+- Rust toolchain pinned by `rust-toolchain.toml` (`rustup show` installs it).
+- Node.js 24 + npm for the shared frontend/Tauri desktop bundle.
+- Linux Tauri deps: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
+  `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`; optional
+  `rpm`, `dpkg-dev`, `npm`.
+- Windows: MSVC build tools, NASM (`aws-lc-sys`), NSIS for the installer, and a
+  provisioned `wintun.dll` for release packaging.
+- Optional verification tools: `cargo-deny`, `gitleaks`, `semgrep`, `ast-grep`,
+  `shellcheck`, `typst`, Kani 0.68.0, nightly Rust for fuzz/sanitizers/Miri.
+
+Build and test:
+
+```sh
+cargo build --workspace
+cargo test --workspace --all-targets --all-features
+cd crates/net-ui/web && npm ci && npm run build && npm run typecheck && cd ../../..
+./scripts/lint.sh all
+```
+
+Build platform artifacts:
+
+```sh
+./packaging/linux/build-release.sh       # Linux tarball + .deb/.rpm when tools exist
+./packaging/macos/build-universal.sh     # macOS universal app + .dmg/.zip
+pwsh ./packaging/windows/build-release.ps1 -WintunDllPath C:\path\to\wintun.dll -RequireInstaller
+```
+
+Reproducibility check:
+
+```sh
+REPRO_PACKAGES="netctl net-release node-daemon net-obs" ./scripts/release/verify-reproducible.sh
+```
+
+The script requires `crates/net-ui/web/dist/index.html` because the desktop
+binary embeds the frontend bundle. Build the frontend first.
+
+## Verify release artifacts
+
+`net-release` emits CycloneDX SBOMs, manifest templates, and verification
+helpers. Offline/HSM signing and `net-release verify` usage are documented in
+`docs/update-signing.md` and `docs/release-engineering.md`:
+
+```sh
+net-release verify --signed dist/signed-manifest.json   --trust-root dist/trust-root.json --artifact dist/linux/quantlinks-linux-x86_64.tar.gz   --sbom dist/sbom.cdx.json --channel stable
+```
+
+Never accept private keys or tokens in CI, shell history, issue attachments, or
+support bundles. Telemetry is opt-in and disabled by default.

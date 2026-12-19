@@ -17,7 +17,7 @@ use crate::release::{parse_channel, parse_stateful_scheme};
 pub const DOCS_SITE_LOCALES: [&str; 6] = ["en", "fr", "zh-CN", "ar", "es", "pseudo"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 22] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 29] = [
     "site_title",
     "site_tagline",
     "skip_content",
@@ -37,6 +37,13 @@ pub const REQUIRED_SITE_STRINGS: [&str; 22] = [
     "page-runbook-orphaned-route-recovery",
     "page-runbook-incident-response",
     "page-ui-guide",
+    "page-quickstart",
+    "page-install",
+    "page-user-guide",
+    "page-operator-guide",
+    "page-cli-reference",
+    "page-configuration-guide",
+    "page-troubleshooting",
     "footer_version",
     "footer_human_translation",
     "footer_machine_translation",
@@ -93,7 +100,7 @@ pub struct DocPageSpec {
 }
 
 /// Pages emitted into every localized docs site.
-pub const DOC_PAGES: [DocPageSpec; 13] = [
+pub const DOC_PAGES: [DocPageSpec; 20] = [
     DocPageSpec {
         slug: "home",
         title_key: "page-home",
@@ -157,6 +164,41 @@ pub const DOC_PAGES: [DocPageSpec; 13] = [
     DocPageSpec {
         slug: "ui-guide",
         title_key: "page-ui-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "quickstart",
+        title_key: "page-quickstart",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "install",
+        title_key: "page-install",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "user-guide",
+        title_key: "page-user-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "operator-guide",
+        title_key: "page-operator-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "cli-reference",
+        title_key: "page-cli-reference",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "configuration-guide",
+        title_key: "page-configuration-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "troubleshooting",
+        title_key: "page-troubleshooting",
         runbook: false,
     },
 ];
@@ -501,6 +543,13 @@ pub fn validate_docs_assets(root: &Path) -> Result<(), ReleaseError> {
         ("update-signing", "docs/update-signing.md"),
         ("release-engineering", "docs/release-engineering.md"),
         ("threat-model", "docs/threat-model.md"),
+        ("quickstart", "docs/quickstart.md"),
+        ("install", "docs/install.md"),
+        ("user-guide", "docs/user-guide.md"),
+        ("operator-guide", "docs/operator-guide.md"),
+        ("cli-reference", "docs/cli-reference.md"),
+        ("configuration-guide", "docs/configuration-guide.md"),
+        ("troubleshooting", "docs/troubleshooting.md"),
     ] {
         let path = root.join(relative);
         if !path.is_file() {
@@ -573,6 +622,7 @@ pub fn build_docs_site(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, Release
     let mut files = BTreeMap::new();
 
     let _css = files.insert(String::from("site.css"), site_css().as_bytes().to_vec());
+    let _nojekyll = files.insert(String::from(".nojekyll"), Vec::new());
 
     let mut locale_links = String::new();
     for locale_id in DOCS_SITE_LOCALES {
@@ -655,6 +705,19 @@ fn page_markdown(root: &Path) -> Result<BTreeMap<&'static str, String>, ReleaseE
         read_doc(root, "docs/runbooks/incident-response.md")?,
     ));
     drop(pages.insert("ui-guide", String::from(net_ui::UI_GUIDE_MARKDOWN)));
+    drop(pages.insert("quickstart", read_doc(root, "docs/quickstart.md")?));
+    drop(pages.insert("install", read_doc(root, "docs/install.md")?));
+    drop(pages.insert("user-guide", read_doc(root, "docs/user-guide.md")?));
+    drop(pages.insert("operator-guide", read_doc(root, "docs/operator-guide.md")?));
+    drop(pages.insert("cli-reference", read_doc(root, "docs/cli-reference.md")?));
+    drop(pages.insert(
+        "configuration-guide",
+        read_doc(root, "docs/configuration-guide.md")?,
+    ));
+    drop(pages.insert(
+        "troubleshooting",
+        read_doc(root, "docs/troubleshooting.md")?,
+    ));
     Ok(pages)
 }
 

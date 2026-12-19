@@ -9,6 +9,13 @@ and supporting documentation for quantlinks.
   (the primary specification). Built from `whitepaper/quantlinks-whitepaper.typ`.
 - `whitepaper/` — editable Typst source and build script for the whitepaper.
 - `decisions/` — Architecture Decision Records (ADRs).
+- `quickstart.md` — first-run quick start for desktop, CLI, and headless nodes.
+- `install.md` — platform installation, service setup, upgrades, and source builds.
+- `user-guide.md` — UI surfaces, CLI workflows, privacy defaults, and daily use.
+- `operator-guide.md` — roles, services, updates, telemetry, recovery, and release ops.
+- `cli-reference.md` — `netctl`, `netd`, role binaries, and tooling flags.
+- `configuration-guide.md` — layered config, policy bundles, provenance, and plan/apply.
+- `troubleshooting.md` — diagnostics, host-state repair, packaging, and Pages checks.
 - `policy.md` — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.
 - `vectors/` — conformance vector notes (CC BY 4.0).
 - `roles.md` — node roles and self-hostable network roles.
@@ -21,7 +28,7 @@ and supporting documentation for quantlinks.
 - `threat-model.md` — residual risks and non-claims (including Profile C garlic routing).
 - `measurements/` — author-run hardware measurement harness notes and metadata template.
 - `i18n/` — localized documentation site strings for launch locales and pseudo-locale.
-- `site/` — generated localized static documentation site (checked by `./scripts/lint.sh docs`).
+- `site/` — generated localized static documentation site (checked by `./scripts/lint.sh docs`) and deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by `.github/workflows/pages.yml`.
 
 The architecture text is licensed under CC BY 4.0 (see `../LICENSE-DOCS`).
 Repository code is licensed under AGPL-3.0-only (see `../LICENSE`).

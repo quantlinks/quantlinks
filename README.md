@@ -20,6 +20,17 @@ capability, and transport substrate. The same system is designed to run from
 > undergone an independent external security review, and it must not be treated
 > as production-hardened or security-audited software.
 
+## Documentation and quick start
+
+- **Documentation site (GitHub Pages):** https://quantlinks.github.io/quantlinks/
+- **Quick start:** [docs/quickstart.md](docs/quickstart.md)
+- **Install and upgrade guide:** [docs/install.md](docs/install.md)
+- **User guide:** [docs/user-guide.md](docs/user-guide.md)
+- **Operator guide:** [docs/operator-guide.md](docs/operator-guide.md)
+- **CLI reference:** [docs/cli-reference.md](docs/cli-reference.md)
+- **Configuration guide:** [docs/configuration-guide.md](docs/configuration-guide.md)
+- **Troubleshooting:** [docs/troubleshooting.md](docs/troubleshooting.md)
+
 ## Design goals
 
 - **One identity, one authorization model, one content model** across every
@@ -87,6 +98,13 @@ typeset whitepaper at
 Typst source under `docs/whitepaper/`.
 
 - [docs/README.md](docs/README.md) — documentation layout and whitepaper build
+- [docs/quickstart.md](docs/quickstart.md) — first-run quick start
+- [docs/install.md](docs/install.md) — platform installation, services, and source builds
+- [docs/user-guide.md](docs/user-guide.md) — desktop/web UI and CLI workflows
+- [docs/operator-guide.md](docs/operator-guide.md) — roles, services, updates, and recovery
+- [docs/cli-reference.md](docs/cli-reference.md) — command-line entrypoints
+- [docs/configuration-guide.md](docs/configuration-guide.md) — config/policy/provenance
+- [docs/troubleshooting.md](docs/troubleshooting.md) — diagnostics and common failures
 - [docs/decisions/](docs/decisions/) — architecture decision records
 - [docs/roles.md](docs/roles.md) — node roles and self-hostable network roles
 - [docs/api-reference.md](docs/api-reference.md) — generated proto3 management API reference
@@ -109,8 +127,16 @@ pinned in `rust-toolchain.toml`.
 ```sh
 cargo build --workspace
 cargo test --workspace --all-targets --all-features
+cd crates/net-ui/web && npm ci && npm run build && npm run typecheck && cd ../../..
 ./scripts/lint.sh
 ```
+
+The GitHub Pages documentation site is built from `docs/` by
+`quantlinks-docs` and deployed by `.github/workflows/pages.yml` to
+https://quantlinks.github.io/quantlinks/. Reproducible desktop builds require
+the frontend bundle (`crates/net-ui/web/dist/index.html`) first; build it with
+`cd crates/net-ui/web && npm ci && npm run build` before running
+`scripts/release/verify-reproducible.sh`.
 
 ## Development checks
 
@@ -156,3 +182,20 @@ See [`docs/roles.md`](docs/roles.md) for runnable role entrypoints and service
 assets, and [`packaging/README.md`](packaging/README.md) /
 [`docs/release-engineering.md`](docs/release-engineering.md) for Linux, macOS,
 and Windows desktop/installer/distribution details.
+
+
+## Documentation site
+
+The localized, versioned static documentation site is checked into `docs/site/`
+and deployed to GitHub Pages at
+https://quantlinks.github.io/quantlinks/ whenever `main` updates. It contains
+the quick start, install guide, user guide, operator guide, CLI reference,
+configuration guide, troubleshooting guide, API/config references, roles,
+policy, update signing, release engineering, threat model, runbooks, and the
+in-app UI guide in English, French, Simplified Chinese, Arabic, Spanish, and a
+pseudo-locale. The site is generated locally with:
+
+```sh
+cargo run --locked -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write
+./scripts/lint.sh docs
+```

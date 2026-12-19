@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دليل الإعداد — وثائق quantlinks</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#content">انتقل إلى المحتوى</a>
+<header><p class="tagline">وثائق لوحة التحكم المحلية والمؤرخة</p><nav aria-label="تنقل الوثائق"><ul><li><a href="../ar/index.html">الرئيسية</a></li>
+<li><a href="../ar/api-reference.html">مرجع API</a></li>
+<li><a href="../ar/config-reference.html">مرجع الإعدادات</a></li>
+<li><a href="../ar/policy.html">السياسة والنطاقات</a></li>
+<li><a href="../ar/roles.html">أدوار العقد</a></li>
+<li><a href="../ar/update-signing.html">توقيع التحديثات</a></li>
+<li><a href="../ar/release-engineering.html">هندسة الإصدارات</a></li>
+<li><a href="../ar/threat-model.html">نموذج التهديد</a></li>
+<li><a href="../ar/ui-guide.html">دليل لوحة التحكم المدمج</a></li>
+<li><a href="../ar/quickstart.html">البدء السريع</a></li>
+<li><a href="../ar/install.html">التثبيت</a></li>
+<li><a href="../ar/user-guide.html">دليل المستخدم</a></li>
+<li><a href="../ar/operator-guide.html">دليل المشغّل</a></li>
+<li><a href="../ar/cli-reference.html">مرجع سطر الأوامر</a></li>
+<li><a href="../ar/configuration-guide.html" aria-current="page">دليل الإعداد</a></li>
+<li><a href="../ar/troubleshooting.html">استكشاف الأخطاء وإصلاحها</a></li>
+<li class="group">أدلة التشغيل<ul><li><a href="../ar/runbooks/relay-operation.html">تشغيل المرحّل</a></li>
+<li><a href="../ar/runbooks/identity-rotation.html">تدوير الهوية</a></li>
+<li><a href="../ar/runbooks/orphaned-route-recovery.html">استعادة المسارات اليتيمة</a></li>
+<li><a href="../ar/runbooks/incident-response.html">الاستجابة للحوادث</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="اللغة"><ul><li><a href="../en/configuration-guide.html" lang="en">English</a></li><li><a href="../fr/configuration-guide.html" lang="fr">Français</a></li><li><a href="../zh-CN/configuration-guide.html" lang="zh-CN">简体中文</a></li><li><a href="../ar/configuration-guide.html" lang="ar" aria-current="true">العربية</a></li><li><a href="../es/configuration-guide.html" lang="es">Español</a></li><li><a href="../pseudo/configuration-guide.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Configuration guide</h1>
+<p>quantlinks uses layered declarative TOML configuration, signed restrict-only policy bundles, plan/apply diffs, and clear provenance. The machine-generated <a href="config-reference.md">schema and reference</a> are authoritative for every field.</p>
+<h2>Layers and provenance</h2>
+<p>Resolution order:</p>
+<p>1. compiled defaults (<code>ConfigDocument::defaults</code>) 2. system policy (optionally signed restrict-only policy) 3. user configuration (for example <code>config.toml</code> under the state directory) 4. session patch (temporary overrides, audited as a layer)</p>
+<p>Each effective key carries provenance (<code>compiled-default</code>, <code>system-policy</code>, <code>user-config</code>, <code>session-patch</code>). <code>netctl config explain --json</code> prints the complete provenance chain; <code>netctl config plan</code> shows typed diffs, airtime impact, torn-down sessions/tunnels, and envelope/suite/contact-plan effects.</p>
+<h2>Minimal config file</h2>
+<pre><code class="language-toml">[network]
+listen_port = 9443
+max_peers = 64
+enable_dht = true
+
+[vpn]
+enabled = false
+routes = [&quot;10.42.0.0/16&quot;, &quot;fd42::/64&quot;]
+dns_mode = &quot;local-split&quot;
+kill_switch = false
+
+[media]
+video_enabled = false
+ptt_enabled = false
+
+[plugins]
+enabled = false
+</code></pre>
+<p><code>routes</code> entries must be valid IPv4/IPv6 CIDR prefixes. Host route programming validates them again before invoking platform commands (Linux <code>ip</code>, macOS/BSD <code>route</code>, Windows PowerShell <code>New-NetRoute</code>/<code>Remove-NetRoute</code>). Invalid or whitespace/control-character routes fail closed without running a command.</p>
+<p>See <code>config-schema.json</code> for enum values, ranges, and required fields.</p>
+<h2>Planning and applying changes</h2>
+<p>Never edit live daemon state blindly. Stage a patch, review the plan, then apply with explicit confirmation:</p>
+<pre><code class="language-sh">netctl config plan --patch desired.toml --json
+netctl config apply --patch desired.toml --confirm
+</code></pre>
+<p>Apply requires the expected generation, enforces idempotency keys, and rejects policy-violating or stale plans. The daemon journals intended host-network state before applying routes/resolver/firewall changes and repairs orphans on restart.</p>
+<h2>Policy bundles</h2>
+<p>Policy bundles (<code>PolicyBundle</code>, JSON Schema derived) can only restrict:</p>
+<ul>
+<li>allowed bands/regions/features/routing profiles/update channels/mirrors/</li>
+</ul>
+<p>  languages must be subsets of the parent;</p>
+<ul>
+<li>deny-lists retain parent denials;</li>
+<li>duty cycle, dwell time, channel width, Tx power and feature bounds can only</li>
+</ul>
+<p>  tighten; LBT cannot be disabled; suite floor can only rise;</p>
+<ul>
+<li>locale defaults/time zone/units cannot override a parent-set value.</li>
+</ul>
+<p>Reference bundles live in <code>crates/net-policy/bundles/</code> and are named by constraint class (<code>restricted-egress</code>, <code>high-duty-cycle</code>, <code>deep-space</code>) — never by country. <code>netctl policy explain</code> shows effective value and provenance.</p>
+<p>For E0 <code>field-relay</code>, a signed spectrum bundle is required for transmitting; missing or invalid policy fails closed. Sign and verify policy offline/HSM with <code>netctl</code>/<code>net-policy</code> tooling; private keys never enter config or logs.</p>
+<h2>Intent presets and profiles</h2>
+<p>Presets select an envelope, routing profile, media policy, and rejection rules:</p>
+<table><thead><tr><th>Preset</th><th>Envelope</th><th>Routing</th><th>Media</th></tr></thead><tbody>
+<tr><td>Fast transfer</td><td>E3</td><td>Direct multipath</td><td>None</td></tr>
+<tr><td>Private browse</td><td>E2</td><td>Direct multipath</td><td>None</td></tr>
+<tr><td>Anonymous</td><td>E2</td><td>Garlic mixnet</td><td>None</td></tr>
+<tr><td>LAN mesh</td><td>E2</td><td>Compact spanning mesh</td><td>None</td></tr>
+<tr><td>Field</td><td>E0</td><td>Constrained parcel</td><td>None</td></tr>
+<tr><td>Deep space</td><td>E0</td><td>Constrained parcel</td><td>Async notes</td></tr>
+</tbody></table>
+<p>See <code>policy.md</code> for envelope cutoffs, wire budgets, and transcript pinning.</p>
+<h2>Updates and release configuration</h2>
+<p>Update channels (<code>stable</code>, <code>beta</code>, <code>nightly</code>) and trust roots are operator inputs. The monotonic update counter is stored outside replaceable install slots; A/B slots activate only after health checks. Release signing and SBOMs are documented in <code>update-signing.md</code>/<code>release-engineering.md</code>.</p>
+<h2>Verification keys and files</h2>
+<ul>
+<li><code>netctl config explain</code> — effective values + provenance</li>
+<li><code>docs/config-reference.md</code> — generated field reference</li>
+<li><code>docs/config-schema.json</code> — JSON Schema</li>
+<li><code>docs/policy.md</code> — policy/envelope rules</li>
+<li><code>crates/net-config/src/schema.rs</code> — typed source definition</li>
+</ul>
+
+</main>
+<footer><p>إصدار وثائق quantlinks 0.1.0</p><p>ترجمة آلية؛ بانتظار المراجعة البشرية.</p></footer>
+</body>
+</html>

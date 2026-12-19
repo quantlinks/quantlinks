@@ -375,3 +375,25 @@ when `QUANTLINKS_HARDWARE=1` and optional `QUANTLINKS_SERIAL_DEVICE` /
 `author_run: true` and `threshold_enforced: false`; default CI runs the
 metadata-only form and never enforces flaky wall-clock thresholds. See
 `docs/measurements/README.md`.
+
+## Phase 30 CI, host-command, and Pages delivery
+
+- `scripts/verify/check-workflows.py` preflights all workflows for existing local
+  script references, pinned action SHAs, scheduled reproducible frontend build
+  ordering, fuzz corpus/artifact retention, and GitHub Pages deployment config.
+- The scheduled reproducible job builds `crates/net-ui/web` (`npm ci && npm run
+  build && npm run typecheck`) before `verify-reproducible.sh`; the script fails
+  fast with a clear message if `crates/net-ui/web/dist/index.html` is missing
+  and prints captured logs when a build fails.
+- `fuzz-smoke.sh` additionally checks release-profile compilation of all fuzz
+  binaries so fuzz-only dependency/lint differences fail PR CI.
+- Windows host route programming is implemented through validated PowerShell
+  `New-NetRoute`/`Remove-NetRoute` command plans; Linux/macOS/BSD plans are
+  validated and unit-tested, and injection-like route strings fail before spawn.
+- `scripts/verify/upstream-upgrade-plan.py` emits an executable upgrade plan for
+  every pinned crate/tool into `target/supply-chain/upgrade-plan.md` during
+  supply-chain review.
+- GitHub Pages workflow `.github/workflows/pages.yml` validates the localized
+  docs site and deploys `docs/site` with pinned actions to
+  https://quantlinks.github.io/quantlinks/. The repository Pages source must be
+  set to GitHub Actions.

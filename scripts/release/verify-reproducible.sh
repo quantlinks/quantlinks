@@ -22,18 +22,32 @@ build_once() {
   for package in $packages; do
     args+=(-p "$package")
   done
-  CARGO_TARGET_DIR="$root/$target_dir" RUSTFLAGS="${RUSTFLAGS:-} ${base_rustflags}" \
-    cargo "${args[@]}" > "$log" 2>&1
+  if ! CARGO_TARGET_DIR="$root/$target_dir" RUSTFLAGS="${RUSTFLAGS:-} ${base_rustflags}" \
+    cargo "${args[@]}" > "$log" 2>&1; then
+    cat "$log" >&2
+    return 1
+  fi
 }
+
+if [[ "$include_desktop" == "1" && ! -f crates/net-ui/web/dist/index.html ]]; then
+  echo "error: desktop reproducibility requires crates/net-ui/web/dist/index.html; build the frontend first (cd crates/net-ui/web && npm ci && npm run build)" >&2
+  exit 1
+fi
 
 echo "reproducibility: building $packages twice (SOURCE_DATE_EPOCH=$source_date_epoch)"
 build_once "$repo_a" /tmp/quantlinks-repro-a.log
 build_once "$repo_b" /tmp/quantlinks-repro-b.log
 if [[ "$include_desktop" == "1" ]]; then
-  CARGO_TARGET_DIR="$root/${repo_a}/desktop-cargo" RUSTFLAGS="${RUSTFLAGS:-} ${base_rustflags}" \
-    scripts/release/build-desktop.sh "" "$repo_a/desktop" > /tmp/quantlinks-repro-desktop-a.log 2>&1
-  CARGO_TARGET_DIR="$root/${repo_b}/desktop-cargo" RUSTFLAGS="${RUSTFLAGS:-} ${base_rustflags}" \
-    scripts/release/build-desktop.sh "" "$repo_b/desktop" > /tmp/quantlinks-repro-desktop-b.log 2>&1
+  if ! CARGO_TARGET_DIR="$root/${repo_a}/desktop-cargo" RUSTFLAGS="${RUSTFLAGS:-} ${base_rustflags}" \
+    scripts/release/build-desktop.sh "" "$repo_a/desktop" > /tmp/quantlinks-repro-desktop-a.log 2>&1; then
+    cat /tmp/quantlinks-repro-desktop-a.log >&2
+    exit 1
+  fi
+  if ! CARGO_TARGET_DIR="$root/${repo_b}/desktop-cargo" RUSTFLAGS="${RUSTFLAGS:-} ${base_rustflags}" \
+    scripts/release/build-desktop.sh "" "$repo_b/desktop" > /tmp/quantlinks-repro-desktop-b.log 2>&1; then
+    cat /tmp/quantlinks-repro-desktop-b.log >&2
+    exit 1
+  fi
 fi
 
 status=0

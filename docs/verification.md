@@ -133,3 +133,30 @@ are covered by expanded Bolero properties and soak tests.
 - **Soak and abuse coverage:** bounded tests cover daemon journal
   restart/recovery, A/B file-slot upgrade/rollback/restart, handle rotation/
   recovery, replay windows, and plugin resource quota abuse.
+
+## Phase 30 closure: workflow preflight, host-command hardening, and docs delivery
+
+- **Scheduled CI reliability:** `scripts/verify/check-workflows.py` validates
+  local script references, pinned action SHAs, fuzz corpus/artifact retention,
+  Pages workflow deployment settings, and that the reproducible-build job
+  installs Node and builds `crates/net-ui/web` before running
+  `verify-reproducible.sh`. `crates/node-daemon/tests/phase30_ci_workflow.rs`
+  runs the preflight in the Rust gate. `fuzz-smoke.sh` checks release-profile
+  fuzz-bin compilation, and `verify-reproducible.sh` fails fast with an
+  actionable message when the embedded frontend bundle is absent and prints
+  captured build logs on failure.
+- **Host command safety:** route prefixes are parsed as strict IPv4/IPv6 CIDRs;
+  Linux `ip`, macOS/BSD `route`, and Windows PowerShell
+  `New-NetRoute`/`Remove-NetRoute` plans are generated from validated input and
+  tested for all target dialects. Invalid/whitespace/control/injection input
+  fails before any CommandRunner invocation.
+- **Keystore subprocess hygiene:** tests assert invalid service/key identifiers
+  fail before spawning and platform keystore source never passes secret material
+  through process arguments.
+- **Upstream maintenance:** `scripts/verify/upstream-upgrade-plan.py` maps every
+  pinned crate/tool in `docs/supply-chain-pins.json` to executable verification
+  lanes, emitted by the scheduled supply-chain review.
+- **Docs and Pages:** quick start, install, user, operator, CLI, configuration,
+  and troubleshooting pages are generated/localized in docsgen and deployed to
+  https://quantlinks.github.io/quantlinks/ by `.github/workflows/pages.yml`
+  using pinned-SHA Pages actions.

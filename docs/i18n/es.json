@@ -23,6 +23,13 @@
     "page-runbook-orphaned-route-recovery": "Recuperación de rutas huérfanas",
     "page-runbook-incident-response": "Respuesta a incidentes",
     "page-ui-guide": "Guía integrada del plano de control",
+    "page-quickstart": "Inicio rápido",
+    "page-install": "Instalación",
+    "page-user-guide": "Guía de usuario",
+    "page-operator-guide": "Guía del operador",
+    "page-cli-reference": "Referencia de CLI",
+    "page-configuration-guide": "Guía de configuración",
+    "page-troubleshooting": "Solución de problemas",
     "footer_version": "Documentación de quantlinks versión {version}",
     "footer_human_translation": "Traducción revisada.",
     "footer_machine_translation": "Traducción generada automáticamente; pendiente de revisión humana."

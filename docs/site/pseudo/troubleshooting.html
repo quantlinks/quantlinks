@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="pseudo" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>⟦Ţŕöüƀļëşħööţïñĝ⟧ — ⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ⟧</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#content">⟦Şķïṕ ţö çöñţëñţ⟧</a>
+<header><p class="tagline">⟦Ļöçåļïžëđ, ṽëŕşïöñëđ çöñţŕöļ-ṕļåñë đöçüɱëñţåţïöñ⟧</p><nav aria-label="⟦Đöçüɱëñţåţïöñ ñåṽïĝåţïöñ⟧"><ul><li><a href="../pseudo/index.html">⟦Ħöɱë⟧</a></li>
+<li><a href="../pseudo/api-reference.html">⟦ÅṔÏ ŕëƒëŕëñçë⟧</a></li>
+<li><a href="../pseudo/config-reference.html">⟦Çöñƒïĝüŕåţïöñ ŕëƒëŕëñçë⟧</a></li>
+<li><a href="../pseudo/policy.html">⟦Ṕöļïçý åñđ ëñṽëļöṕëş⟧</a></li>
+<li><a href="../pseudo/roles.html">⟦Ñöđë ŕöļëş⟧</a></li>
+<li><a href="../pseudo/update-signing.html">⟦Üṕđåţë şïĝñïñĝ⟧</a></li>
+<li><a href="../pseudo/release-engineering.html">⟦Ŕëļëåşë ëñĝïñëëŕïñĝ⟧</a></li>
+<li><a href="../pseudo/threat-model.html">⟦Ţħŕëåţ ɱöđëļ⟧</a></li>
+<li><a href="../pseudo/ui-guide.html">⟦Ïñ-åṕṕ çöñţŕöļ-ṕļåñë ĝüïđë⟧</a></li>
+<li><a href="../pseudo/quickstart.html">⟦Ɋüïçķ şţåŕţ⟧</a></li>
+<li><a href="../pseudo/install.html">⟦Ïñşţåļļ⟧</a></li>
+<li><a href="../pseudo/user-guide.html">⟦Üşëŕ ĝüïđë⟧</a></li>
+<li><a href="../pseudo/operator-guide.html">⟦Öṕëŕåţöŕ ĝüïđë⟧</a></li>
+<li><a href="../pseudo/cli-reference.html">⟦ÇĻÏ ŕëƒëŕëñçë⟧</a></li>
+<li><a href="../pseudo/configuration-guide.html">⟦Çöñƒïĝüŕåţïöñ ĝüïđë⟧</a></li>
+<li><a href="../pseudo/troubleshooting.html" aria-current="page">⟦Ţŕöüƀļëşħööţïñĝ⟧</a></li>
+<li class="group">⟦Ŕüñƀööķş⟧<ul><li><a href="../pseudo/runbooks/relay-operation.html">⟦Ŕëļåý öṕëŕåţïöñ⟧</a></li>
+<li><a href="../pseudo/runbooks/identity-rotation.html">⟦Ïđëñţïţý ŕöţåţïöñ⟧</a></li>
+<li><a href="../pseudo/runbooks/orphaned-route-recovery.html">⟦Öŕṕħåñëđ-ŕöüţë ŕëçöṽëŕý⟧</a></li>
+<li><a href="../pseudo/runbooks/incident-response.html">⟦Ïñçïđëñţ ŕëşṕöñşë⟧</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="⟦Ļåñĝüåĝë⟧"><ul><li><a href="../en/troubleshooting.html" lang="en">English</a></li><li><a href="../fr/troubleshooting.html" lang="fr">Français</a></li><li><a href="../zh-CN/troubleshooting.html" lang="zh-CN">简体中文</a></li><li><a href="../ar/troubleshooting.html" lang="ar">العربية</a></li><li><a href="../es/troubleshooting.html" lang="es">Español</a></li><li><a href="../pseudo/troubleshooting.html" lang="pseudo" aria-current="true">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Troubleshooting</h1>
+<p>Start with read-only diagnostics before changing host state.</p>
+<h2>First-line diagnostics</h2>
+<pre><code class="language-sh">netd --help
+netctl help
+netctl --state-dir &quot;$STATE&quot; --role desktop status --json
+netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
+netctl --state-dir &quot;$STATE&quot; --role desktop logs --max-lines 200
+netctl --state-dir &quot;$STATE&quot; --role desktop config explain --json
+netctl --state-dir &quot;$STATE&quot; --role desktop policy explain
+netctl --state-dir &quot;$STATE&quot; --role desktop crypto status
+</code></pre>
+<p>Support bundles are redacted by default and must be reviewed before export. Never paste session files, raw tokens, private keys, or plaintext payloads into issues/tickets. The session file is user-private (<code>0600</code>) and authenticates local clients; the UI never displays raw tokens.</p>
+<h2>Daemon does not start or clients get auth errors</h2>
+<ul>
+<li>Confirm <code>netd</code> is running and using the expected <code>--state-dir</code>, <code>--role</code>,</li>
+</ul>
+<p>  <code>--socket</code>, and <code>--session-file</code>.</p>
+<ul>
+<li><code>netctl</code> loads the user-private session file; mismatched state directories or</li>
+</ul>
+<p>  stale session files cause authorization failures. Restart <code>netd</code> to issue a fresh per-launch token.</p>
+<ul>
+<li><code>--web</code> is disabled by default; when enabled it binds loopback only and</li>
+</ul>
+<p>  rejects missing/forged Host/Origin/token values.</p>
+<ul>
+<li>Check instance lock conflicts (<code>netd.lock</code>) or another process using the same</li>
+</ul>
+<p>  state directory.</p>
+<h2>Host route, resolver, or firewall problems</h2>
+<p><code>netd</code> journals intended host state before applying it and reconciles on start. Inspect first:</p>
+<pre><code class="language-sh">netd --doctor
+netctl doctor --json
+</code></pre>
+<p>Then repair only after review:</p>
+<pre><code class="language-sh">netd --doctor --repair
+netctl doctor --repair --confirm
+</code></pre>
+<p>Follow <code>runbooks/orphaned-route-recovery.md</code>. On Linux the service needs <code>CAP_NET_ADMIN</code> (not full root); on Windows verify the architecture-matched <code>wintun.dll</code> and <code>quantlinks-netd</code> SCM service; on macOS use the LaunchDaemon through <code>SMAppService</code>. Route prefixes must be valid IPv4/IPv6 CIDRs; malformed or injection-like strings fail before any OS command runs.</p>
+<h2>Policy or config apply fails</h2>
+<ul>
+<li><code>config apply</code> requires <code>--confirm</code>, matching <code>expected_generation</code>, and a</li>
+</ul>
+<p>  fresh plan; re-run <code>config plan --json</code>.</p>
+<ul>
+<li>Child policy/config layers cannot loosen parent restrictions; check the</li>
+</ul>
+<p>  error for the loosened key and <code>config explain --json</code> provenance.</p>
+<ul>
+<li><code>field-relay</code> refuses to transmit without a signed spectrum policy bundle.</li>
+<li><code>emergency-stop</code> is idempotent; use it to abort transfers/tunnels/plugins and</li>
+</ul>
+<p>  restore host network state while preserving identity and ledgers.</p>
+<h2>Conformance or release verification fails</h2>
+<pre><code class="language-sh">quantlinks-verify conformance --vectors docs/vectors
+./scripts/verify/supply-chain-review.sh
+./scripts/lint.sh all
+</code></pre>
+<ul>
+<li>Vector failures print the role/id expectation mismatch; ensure schema/spec</li>
+</ul>
+<p>  <code>quantlinks-conformance-v2</code> includes <code>schema-v2.json</code> and CC-BY-4.0 license.</p>
+<ul>
+<li><code>verify-reproducible.sh</code> requires <code>crates/net-ui/web/dist/index.html</code> when</li>
+</ul>
+<p>  desktop is included; run <code>cd crates/net-ui/web &amp;&amp; npm ci &amp;&amp; npm run build</code> first. Failed builds now print their captured log.</p>
+<ul>
+<li>Long-fuzz builds use workspace lints plus fuzz debug flags; run</li>
+</ul>
+<p>  <code>./scripts/verify/fuzz-smoke.sh</code>, which checks both debug and release-profile fuzz bins.</p>
+<h2>Release signing and update issues</h2>
+<ul>
+<li><code>net-release verify</code> failures indicate signature, channel, counter, artifact</li>
+</ul>
+<p>  hash, delta base/target, or SBOM mismatch; never bypass them.</p>
+<ul>
+<li>Stateful LMS/XMSS indexes are one-time; crashes burn rather than reuse leaves.</li>
+</ul>
+<p>  Keep offline key-index state durable and backed up per <code>update-signing.md</code>.</p>
+<ul>
+<li>The reference <code>quantlinks-update-server</code> serves local HTTP/static files only;</li>
+</ul>
+<p>  use an operator TLS reverse proxy for HTTPS and never place signing keys on it.</p>
+<h2>Telemetry and privacy</h2>
+<ul>
+<li>Telemetry is disabled by default. If enabled, check the configured OTLP</li>
+</ul>
+<p>  endpoint and collector; the reference collector unit only starts when <code>/etc/quantlinks/telemetry-enabled</code> exists and defensively redacts payloads.</p>
+<ul>
+<li>If a support bundle or log contains unexpected secret material, stop export,</li>
+</ul>
+<p>  rotate affected credentials per <code>runbooks/identity-rotation.md</code>, and follow <code>runbooks/incident-response.md</code>.</p>
+<h2>Platform packaging issues</h2>
+<ul>
+<li>Linux <code>.deb</code>/<code>.rpm</code> builds require <code>dpkg-deb</code>/<code>rpmbuild</code>; release builds set</li>
+</ul>
+<p>  <code>REQUIRE_NATIVE_PACKAGES=1</code> so missing tools fail closed.</p>
+<ul>
+<li>macOS notarization requires <code>.app</code>/<code>.zip</code>/<code>.dmg</code>/<code>.pkg</code> containers (raw</li>
+</ul>
+<p>  <code>.tar.gz</code> is rejected) and operator signing credentials; unsigned smoke builds are ad-hoc signed only.</p>
+<ul>
+<li>Windows builds need MSVC, NASM (aws-lc-rs), NSIS, and a Wintun DLL whose PE</li>
+</ul>
+<p>  machine matches <code>netd.exe</code>; the release builder validates both.</p>
+<ul>
+<li>GitHub Pages/docs: regenerate with</li>
+</ul>
+<p>  <code>cargo run --locked -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write</code> and validate with <code>./scripts/lint.sh docs</code>. Workflow preflight (<code>python3 scripts/verify/check-workflows.py</code>) checks local workflow scripts, frontend prerequisites, and Pages deployment configuration.</p>
+
+</main>
+<footer><p>⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ ṽëŕşïöñ⟧ 0.1.0</p><p>⟦Ṁåçħïñë-ĝëñëŕåţëđ ţŕåñşļåţïöñ; ṕëñđïñĝ ħüɱåñ ŕëṽïëŵ.⟧</p></footer>
+</body>
+</html>

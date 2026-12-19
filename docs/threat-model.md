@@ -108,7 +108,27 @@ measurements on named hosts/boards with no universal SLA; ML-DSA-87 timing
 variance under bursty field load and real radio energy-per-delivered-byte still
 require target-hardware measurement before any field claim.
 
-## Consolidated open risks and non-claims (Phase 24 sync)
+## Phase 30 operational hardening
+
+- **CI/reproducibility drift:** scheduled-only failures are now guarded by
+  workflow preflight (local script references, pinned action SHAs, frontend
+  prerequisite ordering, fuzz artifact retention, Pages configuration), release
+  fuzz-bin compilation checks, and explicit missing-bundle errors/log capture in
+  the reproducibility script.
+- **Host command injection and Windows routes:** route prefixes are validated as
+  strict IPv4/IPv6 CIDRs before any OS command plan is built; whitespace,
+  control characters, shell/PowerShell metacharacters, missing/oversized prefix
+  lengths fail closed before spawning. Windows route add/remove uses documented
+  PowerShell `New-NetRoute`/`Remove-NetRoute` plans; native Windows runner smoke
+  remains required for SCM/driver/host behavior (not claimed verified on the
+  macOS development host).
+- **Keystore subprocess boundary:** tests guard invalid identifier rejection and
+  prohibit secret material in argv; OS keychain/DPAPI/NRPT runtime behavior still
+  depends on native platform sessions and operator smoke validation.
+- **Documentation delivery:** README, full user/operator/install/CLI/config/
+  troubleshooting set, and GitHub Pages deployment are generated from the same
+  checked docs sources; no docs claim is treated as an external audit or SLA.
+
 
 The following tracked risks are consolidated with the architecture whitepaper
 and remain explicit engineering items rather than footnotes:

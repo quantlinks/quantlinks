@@ -17,6 +17,13 @@
 <li><a href="../es/release-engineering.html">Ingeniería de versiones</a></li>
 <li><a href="../es/threat-model.html" aria-current="page">Modelo de amenazas</a></li>
 <li><a href="../es/ui-guide.html">Guía integrada del plano de control</a></li>
+<li><a href="../es/quickstart.html">Inicio rápido</a></li>
+<li><a href="../es/install.html">Instalación</a></li>
+<li><a href="../es/user-guide.html">Guía de usuario</a></li>
+<li><a href="../es/operator-guide.html">Guía del operador</a></li>
+<li><a href="../es/cli-reference.html">Referencia de CLI</a></li>
+<li><a href="../es/configuration-guide.html">Guía de configuración</a></li>
+<li><a href="../es/troubleshooting.html">Solución de problemas</a></li>
 <li class="group">Manuales operativos<ul><li><a href="../es/runbooks/relay-operation.html">Operación de retransmisión</a></li>
 <li><a href="../es/runbooks/identity-rotation.html">Rotación de identidad</a></li>
 <li><a href="../es/runbooks/orphaned-route-recovery.html">Recuperación de rutas huérfanas</a></li>
@@ -98,7 +105,23 @@
 </ul>
 <p>  tests, packaging secret checks, and fork-rename/asset validation confirm no token/key material is emitted into UI surfaces, logs, bundle outputs, or update artifacts in the tested paths.</p>
 <p>Supply-chain residual risks remain explicit: <code>cargo-vet</code> external audit sets are not claimed; the documented equivalent is pinned-upstream checks, <code>cargo-deny</code>, policy gates, reproducible builds, SBOM/SLSA provenance, and reviewed upgrade checklists. Hardware energy/timing claims remain author-run measurements on named hosts/boards with no universal SLA; ML-DSA-87 timing variance under bursty field load and real radio energy-per-delivered-byte still require target-hardware measurement before any field claim.</p>
-<h2>Consolidated open risks and non-claims (Phase 24 sync)</h2>
+<h2>Phase 30 operational hardening</h2>
+<ul>
+<li><strong>CI/reproducibility drift:</strong> scheduled-only failures are now guarded by</li>
+</ul>
+<p>  workflow preflight (local script references, pinned action SHAs, frontend prerequisite ordering, fuzz artifact retention, Pages configuration), release fuzz-bin compilation checks, and explicit missing-bundle errors/log capture in the reproducibility script.</p>
+<ul>
+<li><strong>Host command injection and Windows routes:</strong> route prefixes are validated as</li>
+</ul>
+<p>  strict IPv4/IPv6 CIDRs before any OS command plan is built; whitespace, control characters, shell/PowerShell metacharacters, missing/oversized prefix lengths fail closed before spawning. Windows route add/remove uses documented PowerShell <code>New-NetRoute</code>/<code>Remove-NetRoute</code> plans; native Windows runner smoke remains required for SCM/driver/host behavior (not claimed verified on the macOS development host).</p>
+<ul>
+<li><strong>Keystore subprocess boundary:</strong> tests guard invalid identifier rejection and</li>
+</ul>
+<p>  prohibit secret material in argv; OS keychain/DPAPI/NRPT runtime behavior still depends on native platform sessions and operator smoke validation.</p>
+<ul>
+<li><strong>Documentation delivery:</strong> README, full user/operator/install/CLI/config/</li>
+</ul>
+<p>  troubleshooting set, and GitHub Pages deployment are generated from the same checked docs sources; no docs claim is treated as an external audit or SLA.</p>
 <p>The following tracked risks are consolidated with the architecture whitepaper and remain explicit engineering items rather than footnotes:</p>
 <ul>
 <li><strong>noq maturity:</strong> tracking a fork of upstream Quinn through future QUIC</li>

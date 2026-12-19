@@ -17,6 +17,13 @@
 <li><a href="../es/release-engineering.html">Ingeniería de versiones</a></li>
 <li><a href="../es/threat-model.html">Modelo de amenazas</a></li>
 <li><a href="../es/ui-guide.html">Guía integrada del plano de control</a></li>
+<li><a href="../es/quickstart.html">Inicio rápido</a></li>
+<li><a href="../es/install.html">Instalación</a></li>
+<li><a href="../es/user-guide.html">Guía de usuario</a></li>
+<li><a href="../es/operator-guide.html">Guía del operador</a></li>
+<li><a href="../es/cli-reference.html">Referencia de CLI</a></li>
+<li><a href="../es/configuration-guide.html">Guía de configuración</a></li>
+<li><a href="../es/troubleshooting.html">Solución de problemas</a></li>
 <li class="group">Manuales operativos<ul><li><a href="../es/runbooks/relay-operation.html">Operación de retransmisión</a></li>
 <li><a href="../es/runbooks/identity-rotation.html">Rotación de identidad</a></li>
 <li><a href="../es/runbooks/orphaned-route-recovery.html">Recuperación de rutas huérfanas</a></li>
@@ -33,6 +40,13 @@
 <ul>
 <li><code>whitepaper/</code> — editable Typst source and build script for the whitepaper.</li>
 <li><code>decisions/</code> — Architecture Decision Records (ADRs).</li>
+<li><code>quickstart.md</code> — first-run quick start for desktop, CLI, and headless nodes.</li>
+<li><code>install.md</code> — platform installation, service setup, upgrades, and source builds.</li>
+<li><code>user-guide.md</code> — UI surfaces, CLI workflows, privacy defaults, and daily use.</li>
+<li><code>operator-guide.md</code> — roles, services, updates, telemetry, recovery, and release ops.</li>
+<li><code>cli-reference.md</code> — <code>netctl</code>, <code>netd</code>, role binaries, and tooling flags.</li>
+<li><code>configuration-guide.md</code> — layered config, policy bundles, provenance, and plan/apply.</li>
+<li><code>troubleshooting.md</code> — diagnostics, host-state repair, packaging, and Pages checks.</li>
 <li><code>policy.md</code> — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.</li>
 <li><code>vectors/</code> — conformance vector notes (CC BY 4.0).</li>
 <li><code>roles.md</code> — node roles and self-hostable network roles.</li>
@@ -45,7 +59,7 @@
 <li><code>threat-model.md</code> — residual risks and non-claims (including Profile C garlic routing).</li>
 <li><code>measurements/</code> — author-run hardware measurement harness notes and metadata template.</li>
 <li><code>i18n/</code> — localized documentation site strings for launch locales and pseudo-locale.</li>
-<li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>).</li>
+<li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>) and deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by <code>.github/workflows/pages.yml</code>.</li>
 </ul>
 <p>The architecture text is licensed under CC BY 4.0 (see <code>../LICENSE-DOCS</code>). Repository code is licensed under AGPL-3.0-only (see <code>../LICENSE</code>).</p>
 <h2>Building the whitepaper</h2>

@@ -23,6 +23,13 @@
     "page-runbook-orphaned-route-recovery": "استعادة المسارات اليتيمة",
     "page-runbook-incident-response": "الاستجابة للحوادث",
     "page-ui-guide": "دليل لوحة التحكم المدمج",
+    "page-quickstart": "البدء السريع",
+    "page-install": "التثبيت",
+    "page-user-guide": "دليل المستخدم",
+    "page-operator-guide": "دليل المشغّل",
+    "page-cli-reference": "مرجع سطر الأوامر",
+    "page-configuration-guide": "دليل الإعداد",
+    "page-troubleshooting": "استكشاف الأخطاء وإصلاحها",
     "footer_version": "إصدار وثائق quantlinks {version}",
     "footer_human_translation": "ترجمة مراجَعة.",
     "footer_machine_translation": "ترجمة آلية؛ بانتظار المراجعة البشرية."
