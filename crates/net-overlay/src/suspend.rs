@@ -3,9 +3,6 @@
 use crate::dht::DhtKey;
 use crate::error::OverlayError;
 
-/// Default unannounce timeout budget in milliseconds.
-pub const DEFAULT_UNANNOUNCE_TIMEOUT_MS: u64 = 250;
-
 /// Single unannounce attempt request emitted when entering standby.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnannounceRequest {

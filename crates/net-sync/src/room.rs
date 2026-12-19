@@ -691,12 +691,14 @@ impl SyncRoom {
         op: SyncDocumentOp,
         author_key: &SignatureKeyPair,
     ) -> Result<SignedEvent, SyncError> {
-        let doc = self
-            .documents
-            .get_mut(document_id)
-            .ok_or(SyncError::InvalidConfig("document not found"))?;
-        doc.apply(&op)?;
+        if !self.documents.contains_key(document_id) {
+            return Err(SyncError::InvalidConfig("document not found"));
+        }
         let signed = self.log.append(document_id, op, author_key)?;
+        self.documents
+            .get_mut(document_id)
+            .ok_or(SyncError::InvalidConfig("document not found"))?
+            .apply(&signed.event.op)?;
         self.projection.apply_event(&signed)?;
         Ok(signed)
     }
@@ -712,12 +714,14 @@ impl SyncRoom {
     )]
     pub fn apply_remote_event(&mut self, signed: SignedEvent) -> Result<(), SyncError> {
         signed.verify_signature()?;
-        let doc = self
-            .documents
-            .get_mut(&signed.event.document_id)
-            .ok_or(SyncError::InvalidConfig("document not found"))?;
-        doc.apply(&signed.event.op)?;
+        if !self.documents.contains_key(&signed.event.document_id) {
+            return Err(SyncError::InvalidConfig("document not found"));
+        }
         self.log.append_signed(signed.clone())?;
+        self.documents
+            .get_mut(&signed.event.document_id)
+            .ok_or(SyncError::InvalidConfig("document not found"))?
+            .apply(&signed.event.op)?;
         self.projection.apply_event(&signed)?;
         Ok(())
     }

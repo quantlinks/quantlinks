@@ -28,6 +28,10 @@ use crate::wire::{OverlayReader, put_bytes, put_key, put_u8, put_u64};
 
 /// Maximum encoded overlay RPC packet bytes.
 pub const MAX_OVERLAY_PACKET_BYTES: usize = 256 * 1024;
+/// Maximum inbound tunnel cells retained until the caller reads them.
+pub const MAX_INBOUND_TUNNEL_CELLS: usize = 256;
+/// Maximum inbound revocation bundles retained until the caller reads them.
+pub const MAX_INBOUND_REVOCATIONS: usize = 256;
 
 /// One overlay control/data-plane RPC packet.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,7 +179,7 @@ pub struct OverlayDriver {
     mesh: MeshTreeCrdt,
     /// Verified peer bindings learned from announcements.
     bindings: BTreeMap<DhtKey, SignedPeerBinding>,
-    /// Received verified garlic cells.
+    /// Received tunnel cells.
     received_cells: Vec<TunnelCell>,
     /// Received verified revocation bundles (encoded bytes).
     revocations: Vec<Vec<u8>>,
@@ -234,7 +238,7 @@ impl OverlayDriver {
         self.bindings.get(key)
     }
 
-    /// Returns received verified tunnel cells.
+    /// Returns received tunnel cells.
     #[must_use]
     pub fn received_cells(&self) -> &[TunnelCell] {
         &self.received_cells
@@ -442,6 +446,11 @@ impl OverlayDriver {
                     ));
                 }
                 let cell = TunnelCell::decode(&bytes)?;
+                if self.received_cells.len() >= MAX_INBOUND_TUNNEL_CELLS {
+                    return Err(OverlayError::PolicyRejected(
+                        "inbound tunnel cell queue is full",
+                    ));
+                }
                 self.received_cells.push(cell);
                 Ok(Vec::new())
             }
@@ -451,6 +460,11 @@ impl OverlayDriver {
                 bundle
                     .verify()
                     .map_err(|_| OverlayError::SignatureInvalid)?;
+                if self.revocations.len() >= MAX_INBOUND_REVOCATIONS {
+                    return Err(OverlayError::PolicyRejected(
+                        "inbound revocation queue is full",
+                    ));
+                }
                 self.revocations.push(bytes);
                 Ok(Vec::new())
             }

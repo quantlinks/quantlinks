@@ -142,6 +142,11 @@ impl PeerBinding {
             relay_addresses.push(decode_socket_addr(&mut reader)?);
         }
         reader.finish()?;
+        if addresses.is_empty() && relay_addresses.is_empty() {
+            return Err(OverlayError::InvalidEncoding(
+                "peer binding requires at least one address",
+            ));
+        }
         let binding = Self {
             identity,
             handle,

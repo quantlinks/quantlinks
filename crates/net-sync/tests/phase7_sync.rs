@@ -171,11 +171,13 @@ fn signed_log_chain_projection_and_attachment_offload() {
         room_a.document_text("doc").unwrap()
     );
 
-    // Duplicate/out-of-order remote event fails closed.
+    // Duplicate/out-of-order remote event fails closed without mutating CRDT text.
+    let text_before_replay = room_b.document_text("doc").unwrap();
     assert!(matches!(
         room_b.apply_remote_event(event2.clone()),
         Err(SyncError::InvalidChain(_))
     ));
+    assert_eq!(room_b.document_text("doc").unwrap(), text_before_replay);
     let mut bad_signature = event1.clone();
     bad_signature.signature[0] ^= 0x01;
     assert_eq!(

@@ -182,9 +182,9 @@ fn decode_name(bytes: &[u8], start: usize) -> Result<(String, usize), ResolverEr
     Ok((canonical, end))
 }
 
-/// Parses one resource record at `offset` and returns its RDATA slice plus next offset.
-fn parse_record(bytes: &[u8], offset: usize) -> Result<(u16, &[u8], usize), ResolverError> {
-    let (_name, mut cursor) = decode_name(bytes, offset)?;
+/// Parses one resource record at `offset` and returns owner, type, RDATA, and next offset.
+fn parse_record(bytes: &[u8], offset: usize) -> Result<(String, u16, &[u8], usize), ResolverError> {
+    let (name, mut cursor) = decode_name(bytes, offset)?;
     let (record_type, after_type) = read_u16(bytes, cursor)?;
     let (class, after_class) = read_u16(bytes, after_type)?;
     let (_ttl, after_ttl) = read_u32(bytes, after_class)?;
@@ -197,9 +197,9 @@ fn parse_record(bytes: &[u8], offset: usize) -> Result<(u16, &[u8], usize), Reso
         .ok_or(ResolverError::InvalidEncoding("truncated DNS RDATA"))?;
     cursor = rdata_end;
     if class != CLASS_IN {
-        return Ok((u16::MAX, &[], cursor));
+        return Ok((name, u16::MAX, &[], cursor));
     }
-    Ok((record_type, rdata, cursor))
+    Ok((name, record_type, rdata, cursor))
 }
 
 /// Parses RDATA for a supported record type.
@@ -321,14 +321,20 @@ pub fn decode_response(
         .saturating_add(u32::from(additional_count));
     let mut record_index = 0_u32;
     while record_index < total_records {
-        let (record_type, rdata, next) = parse_record(bytes, cursor)?;
+        let (owner, record_type, rdata, next) = parse_record(bytes, cursor)?;
         cursor = next;
-        if record_index < u32::from(answer_count)
-            && record_type == wire_type(expected_type)
-            && let Some(record) = parse_rdata(record_type, rdata)?
-            && matching.is_none()
-        {
-            matching = Some(record);
+        if record_index < u32::from(answer_count) {
+            if owner != expected_canonical {
+                return Err(ResolverError::InvalidEncoding(
+                    "DNS answer owner name mismatch",
+                ));
+            }
+            if record_type == wire_type(expected_type)
+                && let Some(record) = parse_rdata(record_type, rdata)?
+                && matching.is_none()
+            {
+                matching = Some(record);
+            }
         }
         record_index = record_index.saturating_add(1);
     }
