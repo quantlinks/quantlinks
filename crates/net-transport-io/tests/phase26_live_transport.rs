@@ -178,18 +178,29 @@ fn udp_reactor_batches_loopback_datagrams_and_tracks_stats() {
     let mut handler = EchoHandler {
         outbound: Vec::new(),
     };
-    let mut saw_work = false;
-    for _ in 0..32 {
+    let mut poll_attempts = 0_usize;
+    while reactor.stats().datagrams_received < 2 || reactor.stats().datagrams_sent < 2 {
+        poll_attempts = poll_attempts.saturating_add(1);
+        assert!(
+            poll_attempts <= 2_000,
+            "reactor did not receive/echo both loopback datagrams within bounded attempts"
+        );
         let tick = reactor.poll_once(&mut handler).unwrap();
-        if !tick.idle {
-            saw_work = true;
-            break;
+        if tick.idle {
+            std::thread::sleep(Duration::from_millis(1));
         }
-        std::thread::sleep(Duration::from_millis(5));
     }
-    assert!(saw_work);
-    let echoed = sender.recv_batch(8).unwrap();
-    let mut payloads: Vec<Vec<u8>> = echoed.into_iter().map(|d| d.payload).collect();
+    let mut payloads: Vec<Vec<u8>> = Vec::new();
+    let mut recv_attempts = 0_usize;
+    while payloads.len() < 2 {
+        recv_attempts = recv_attempts.saturating_add(1);
+        assert!(
+            recv_attempts <= 8,
+            "sender did not receive both echoed loopback datagrams within bounded attempts"
+        );
+        let echoed = sender.recv_batch(2).unwrap();
+        payloads.extend(echoed.into_iter().map(|d| d.payload));
+    }
     payloads.sort();
     assert_eq!(payloads, vec![b"ping-one".to_vec(), b"ping-two".to_vec()]);
     let stats = reactor.stats();
