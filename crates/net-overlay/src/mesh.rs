@@ -426,16 +426,7 @@ impl MeshTreeCrdt {
     /// Merges another CRDT state deterministically and prunes expired entries.
     pub fn merge(&mut self, other: &Self, now_ms: u64) {
         for edge in other.edges.values() {
-            // Merge ignores expiry based on stale generation, then prunes.
-            if let Some(existing) = self.edges.get(&edge.node) {
-                if edge.generation > existing.generation
-                    || (edge.generation == existing.generation && better_edge(existing, edge))
-                {
-                    let _changed: bool = self.insert_edge(*edge);
-                }
-            } else {
-                let _changed: bool = self.insert_edge(*edge);
-            }
+            let _changed: bool = self.insert_edge(*edge);
         }
         for (node, generation) in &other.highwater {
             let entry = self.highwater.entry(*node).or_insert(0);
@@ -529,36 +520,6 @@ impl MeshTreeCrdt {
             }
         }
         roots == 1
-    }
-
-    /// Computes a deterministic hash root over sorted edge/link state for tests.
-    ///
-    /// # Errors
-    ///
-    /// Returns backend encoding errors.
-    pub fn state_root(&self) -> Result<[u8; 48], OverlayError> {
-        let mut payload = Vec::new();
-        payload.extend_from_slice(b"quantlinks.overlay.mesh-state.v1");
-        put_u32(
-            &mut payload,
-            u32::try_from(self.edges.len()).unwrap_or(u32::MAX),
-        );
-        for edge in self.edges.values() {
-            payload.extend_from_slice(edge.node.as_bytes());
-            match edge.parent {
-                Some(parent) => {
-                    put_u8(&mut payload, 1);
-                    payload.extend_from_slice(parent.as_bytes());
-                }
-                None => put_u8(&mut payload, 0),
-            }
-            payload.extend_from_slice(edge.root.as_bytes());
-            put_u32(&mut payload, edge.hops);
-            put_u64(&mut payload, edge.cost);
-            put_u64(&mut payload, edge.generation);
-        }
-        net_crypto::hash::sha384(&payload)
-            .map_err(|_| OverlayError::InvalidEncoding("mesh state hash failed"))
     }
 }
 

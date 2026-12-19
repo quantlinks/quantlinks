@@ -28,14 +28,17 @@ pub mod rendezvous;
 pub mod simulation;
 pub mod suspend;
 pub mod tunnel;
-pub mod wire;
+pub(crate) mod wire;
 
 pub use dht::{
     DEFAULT_K, DHT_KEY_LEN, DhtKey, DhtNode, DhtRecord, ImmutableRecord, MAX_DHT_RECORD_BYTES,
     MAX_DHT_VALUE_BYTES, MutableRecord, PeerContact, PutOutcome, RoutingTable, ensure_dht_envelope,
     immutable_key_for, mutable_key_for, xor_distance,
 };
-pub use driver::{MAX_OVERLAY_PACKET_BYTES, OverlayDriver, OverlayPacket};
+pub use driver::{
+    MAX_INBOUND_REVOCATIONS, MAX_INBOUND_TUNNEL_CELLS, MAX_OVERLAY_PACKET_BYTES, OverlayDriver,
+    OverlayPacket,
+};
 pub use error::OverlayError;
 pub use mesh::{
     CgnatFallback, DEFAULT_SOFT_TTL_MS, HOP_PENALTY, LanMode, LanMulticast, LinkMetric,
@@ -56,10 +59,7 @@ pub use rendezvous::{
     select_profile_a_with_relay,
 };
 pub use simulation::MeshSimulation;
-pub use suspend::{
-    DEFAULT_UNANNOUNCE_TIMEOUT_MS, SuspendController, SuspendOutcome, SuspendPhase,
-    UnannounceRequest,
-};
+pub use suspend::{SuspendController, SuspendOutcome, SuspendPhase, UnannounceRequest};
 pub use tunnel::{
     DeliveryOutcome, GarlicBundle, GarlicClove, LatencyPolicy, MAX_CLOVE_PAYLOAD,
     MAX_GARLIC_BUNDLE_BYTES, MAX_GARLIC_CLOVES, MAX_SESSION_STREAMS, MAX_TUNNEL_CELL_BYTES,

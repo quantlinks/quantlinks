@@ -303,7 +303,6 @@ fn merge_allow_list(
     clippy::ref_option,
     reason = "call sites pass schema struct fields directly"
 )]
-/// Merges a deny-list where the child must retain all parent denials.
 fn merge_deny_list(
     parent: &Option<Vec<String>>,
     child: &Option<Vec<String>>,
@@ -328,7 +327,6 @@ fn merge_deny_list(
     clippy::ref_option,
     reason = "call sites pass schema struct fields directly"
 )]
-/// Merges a scalar option where the child may not change a parent-set value.
 fn merge_fixed_string(
     parent: &Option<String>,
     child: &Option<String>,

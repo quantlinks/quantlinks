@@ -9,7 +9,7 @@
 use alloc::vec::Vec;
 
 use net_auth::DidKey;
-use net_envelope::{Envelope, HardCutoff, enforce_cutoff};
+use net_envelope::{HardCutoff, enforce_cutoff};
 use net_overlay::{CgnatFallback, NatType, cgnat_policy};
 use net_transport_proto::{Plane, SessionAuthMode, SessionConfig};
 
@@ -330,11 +330,6 @@ impl VpnTransport {
     ) -> Result<Self, VpnError> {
         enforce_cutoff(session.envelope, HardCutoff::TunWorkload)
             .map_err(|_| VpnError::PolicyRejected("TUN/VPN workload requires E1 or above"))?;
-        if session.envelope == Envelope::E0 {
-            return Err(VpnError::PolicyRejected(
-                "TUN/VPN workload is forbidden at E0",
-            ));
-        }
         if !session.allowed_planes.contains(&Plane::VpnDatagrams) {
             return Err(VpnError::PolicyRejected(
                 "session policy does not allow VPN datagram plane",

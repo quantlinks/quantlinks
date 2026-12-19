@@ -149,3 +149,23 @@ fn response_decoding_handles_nxdomain_and_rejects_malformed_messages() {
     assert!(decode_response(0x5555, "other.example", RecordType::A, &response).is_err());
     assert!(decode_response(0x5555, "missing.example", RecordType::Txt, &response).is_err());
 }
+
+#[test]
+fn response_decoding_rejects_answer_owner_name_mismatch() {
+    let query = encode_query(0x6666, "host.example", RecordType::A).unwrap();
+    let mut response = Vec::new();
+    response.extend_from_slice(&query[0..2]);
+    response.extend_from_slice(&0x8180_u16.to_be_bytes());
+    response.extend_from_slice(&1_u16.to_be_bytes());
+    response.extend_from_slice(&1_u16.to_be_bytes());
+    response.extend_from_slice(&0_u16.to_be_bytes());
+    response.extend_from_slice(&0_u16.to_be_bytes());
+    response.extend_from_slice(&question_bytes(&query));
+    response.extend_from_slice(b"\x05other\x07example\x00");
+    response.extend_from_slice(&1_u16.to_be_bytes());
+    response.extend_from_slice(&1_u16.to_be_bytes());
+    response.extend_from_slice(&60_u32.to_be_bytes());
+    response.extend_from_slice(&4_u16.to_be_bytes());
+    response.extend_from_slice(&[192, 0, 2, 9]);
+    assert!(decode_response(0x6666, "host.example", RecordType::A, &response).is_err());
+}

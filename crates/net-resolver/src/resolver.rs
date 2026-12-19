@@ -130,8 +130,34 @@ impl ResolverConfig {
         for search in &self.search_domains {
             drop(canonical_name(&search.domain)?);
         }
+        for upstream in &self.clearnet_upstreams {
+            if upstream.server_name().is_empty() {
+                return Err(ResolverError::InvalidConfig(
+                    "clearnet resolver upstream name empty",
+                ));
+            }
+        }
         Ok(())
     }
+}
+
+/// Scoped or clearnet upstream selected after local-zone lookup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum UpstreamPlan {
+    /// Resolve via per-tunnel scoped `DoQ` resolver.
+    Scoped {
+        /// Matching tunnel id.
+        tunnel_id: u16,
+        /// Matched suffix.
+        suffix: String,
+        /// Explicit upstream.
+        upstream: DoqUpstream,
+    },
+    /// Resolve via explicit clearnet `DoQ` upstream (never host DNS).
+    Clearnet {
+        /// Explicit upstream.
+        upstream: DoqUpstream,
+    },
 }
 
 /// Local cache population source.
@@ -195,6 +221,7 @@ impl ResolverCache {
         let expires_at_secs = now_secs
             .checked_add(ttl_secs)
             .ok_or(ResolverError::InvalidConfig("cache expiry overflow"))?;
+        self.prune_expired(now_secs);
         let _previous = self.entries.insert(
             (canonical, record.record_type()),
             CacheEntry {
@@ -224,7 +251,7 @@ impl ResolverCache {
             .map(|entry| entry.record.clone()))
     }
 
-    /// Returns the number of cache entries (including expired entries).
+    /// Returns the number of cache entries (including expired entries not yet pruned).
     #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
@@ -234,6 +261,12 @@ impl ResolverCache {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// Drops entries whose TTL has elapsed at `now_secs`.
+    fn prune_expired(&mut self, now_secs: u64) {
+        self.entries
+            .retain(|_, entry| entry.expires_at_secs > now_secs);
     }
 }
 
@@ -453,6 +486,30 @@ impl SplitDnsResolver {
                 });
             }
         }
+        match self.plan_upstream(&canonical, tunnel_id)? {
+            UpstreamPlan::Scoped {
+                tunnel_id: scoped_tunnel_id,
+                suffix,
+                upstream,
+            } => Ok(QueryPlan::ScopedDoq {
+                tunnel_id: scoped_tunnel_id,
+                suffix,
+                upstream,
+            }),
+            UpstreamPlan::Clearnet { upstream } => Ok(QueryPlan::ClearnetDoq { upstream }),
+        }
+    }
+
+    /// Plans scoped or clearnet `DoQ` after local zones have already been considered.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ResolverError::NoUpstream`] when no explicit upstream is configured.
+    fn plan_upstream(
+        &self,
+        canonical: &str,
+        tunnel_id: Option<u16>,
+    ) -> Result<UpstreamPlan, ResolverError> {
         if let Some(id) = tunnel_id {
             let mut best: Option<&ScopedResolver> = None;
             for resolver in &self.config.scoped_resolvers {
@@ -468,7 +525,7 @@ impl SplitDnsResolver {
                 }
             }
             if let Some(resolver) = best {
-                return Ok(QueryPlan::ScopedDoq {
+                return Ok(UpstreamPlan::Scoped {
                     tunnel_id: id,
                     suffix: resolver.suffix.clone(),
                     upstream: resolver.upstream.clone(),
@@ -481,7 +538,7 @@ impl SplitDnsResolver {
             .first()
             .cloned()
             .ok_or(ResolverError::NoUpstream)?;
-        Ok(QueryPlan::ClearnetDoq { upstream })
+        Ok(UpstreamPlan::Clearnet { upstream })
     }
 
     /// Resolves a name using local zones, cache, scoped `DoQ`, or explicit clearnet `DoQ`.
@@ -521,7 +578,7 @@ impl SplitDnsResolver {
                 route: ResolveRoute::CacheHit,
             });
         }
-        let plan = match self.plan_query(&canonical, record_type, tunnel_id, envelope, now_secs) {
+        let plan = match self.plan_upstream(&canonical, tunnel_id) {
             Ok(plan) => plan,
             Err(error) => {
                 self.stats.refused = self.stats.refused.saturating_add(1);
@@ -529,14 +586,7 @@ impl SplitDnsResolver {
             }
         };
         match plan {
-            QueryPlan::LocalZone { peer, record } => {
-                self.stats.local_hits = self.stats.local_hits.saturating_add(1);
-                Ok(ResolvedRecord {
-                    record,
-                    route: ResolveRoute::LocalZone { peer },
-                })
-            }
-            QueryPlan::ScopedDoq {
+            UpstreamPlan::Scoped {
                 tunnel_id: plan_tunnel_id,
                 upstream,
                 ..
@@ -560,7 +610,7 @@ impl SplitDnsResolver {
                     },
                 })
             }
-            QueryPlan::ClearnetDoq { upstream } => {
+            UpstreamPlan::Clearnet { upstream } => {
                 self.stats.clearnet_queries = self.stats.clearnet_queries.saturating_add(1);
                 let record = backend
                     .query(&upstream, &canonical, record_type)?

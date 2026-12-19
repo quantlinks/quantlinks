@@ -24,12 +24,8 @@ pub enum VpnError {
     RevocationRejected(&'static str),
     /// Route isolation/kill switch/leak policy failure.
     RoutePolicy(&'static str),
-    /// State journal failure.
-    Journal(&'static str),
     /// Pacing or congestion hook rejected the datagram.
     TransportRefused(&'static str),
-    /// Platform route configuration unsupported.
-    RouteConfigUnsupported(&'static str),
 }
 
 impl fmt::Display for VpnError {
@@ -44,11 +40,7 @@ impl fmt::Display for VpnError {
             Self::PrefixUnauthorized(reason) => write!(f, "prefix UCAN unauthorized: {reason}"),
             Self::RevocationRejected(reason) => write!(f, "revocation rejected: {reason}"),
             Self::RoutePolicy(reason) => write!(f, "VPN route policy rejected: {reason}"),
-            Self::Journal(reason) => write!(f, "VPN state journal error: {reason}"),
             Self::TransportRefused(reason) => write!(f, "VPN transport refused: {reason}"),
-            Self::RouteConfigUnsupported(reason) => {
-                write!(f, "platform route config unsupported: {reason}")
-            }
         }
     }
 }
