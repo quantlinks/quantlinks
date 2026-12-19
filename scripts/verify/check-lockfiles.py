@@ -25,24 +25,32 @@ def discover(root: pathlib.Path, pattern: str) -> list[str]:
     return found
 
 
-def dependabot_entries(root: pathlib.Path) -> set[tuple[str, str]]:
+def dependabot_entries(root: pathlib.Path) -> list[tuple[str, str, int | None]]:
     path = root / ".github/dependabot.yml"
     text = path.read_text(encoding="utf-8")
-    entries: list[tuple[str, str]] = []
+    entries: list[tuple[str, str, int | None]] = []
     ecosystem = ""
     directory = ""
+    limit: int | None = None
     for raw in text.splitlines():
         line = raw.strip()
         if line.startswith("- package-ecosystem:"):
             if ecosystem and directory:
-                entries.append((ecosystem, directory))
+                entries.append((ecosystem, directory, limit))
             ecosystem = line.split(":", 1)[1].strip()
             directory = ""
+            limit = None
         elif ecosystem and line.startswith("directory:"):
             directory = line.split(":", 1)[1].strip().strip("'\"")
+        elif ecosystem and line.startswith("open-pull-requests-limit:"):
+            value = line.split(":", 1)[1].strip()
+            try:
+                limit = int(value)
+            except ValueError:
+                limit = -1
     if ecosystem and directory:
-        entries.append((ecosystem, directory))
-    return set(entries)
+        entries.append((ecosystem, directory, limit))
+    return entries
 
 
 def collect_dependencies(manifest: dict) -> dict[str, str]:
@@ -66,7 +74,14 @@ def main() -> int:
     errors: list[str] = []
     cargo_locks = discover(root, "Cargo.lock")
     npm_locks = discover(root, "package-lock.json")
-    covered = dependabot_entries(root)
+    entries = dependabot_entries(root)
+    covered = {(ecosystem, directory) for ecosystem, directory, _limit in entries}
+    for ecosystem, directory, limit in entries:
+        if limit != 0:
+            errors.append(
+                f".github/dependabot.yml {ecosystem} {directory} must set "
+                "open-pull-requests-limit: 0 so Dependabot does not open PRs"
+            )
     if ("github-actions", "/") not in covered:
         errors.append(".github/dependabot.yml must cover github-actions in /")
     for relative in cargo_locks:
@@ -135,7 +150,7 @@ def main() -> int:
     print(
         "lockfiles: validated "
         f"{len(cargo_locks)} Cargo.lock and {len(npm_locks)} npm lockfiles; "
-        "Dependabot coverage, Tauri exact pins, and advisory floors pass"
+        "Dependabot coverage and PR limits, Tauri exact pins, and advisory floors pass"
     )
     return 0
 
