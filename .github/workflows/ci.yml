@@ -153,6 +153,35 @@ jobs:
             crates/net-ui/web/playwright-report
           if-no-files-found: ignore
 
+  system-integration:
+    name: isolated full-suite system integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/net-ui/web/package-lock.json
+      - name: Build frontend bundle and install Playwright Chromium
+        working-directory: crates/net-ui/web
+        run: |
+          npm ci
+          npm run build
+          npm run typecheck
+          npx playwright install --with-deps chromium
+      - name: Run isolated full-suite system integration
+        run: ./scripts/verify/system-integration.sh
+      - name: Upload system integration artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: system-integration-${{ github.run_id }}
+          path: target/system-integration-artifacts
+          if-no-files-found: ignore
+
   docs:
     name: docs site and release assets
     runs-on: ubuntu-latest

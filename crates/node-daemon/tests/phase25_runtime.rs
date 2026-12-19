@@ -395,3 +395,49 @@ async fn subscribe_streams_events_pushed_after_subscription() {
     assert_eq!(event.class, EventClass::PolicyProvenance.code());
     assert!(event.sequence >= 1);
 }
+
+#[test]
+fn observability_bridge_uses_injected_clock() {
+    let pipeline = default_observability_pipeline(ObservabilityConfig::disabled()).unwrap();
+    let mut bridge = ObservabilityBridge::new(pipeline);
+    bridge.set_clock_ms(1_700_000_000_123);
+    bridge.on_event(&ObservabilityEvent::Started {
+        role: String::from("headless-relay"),
+        restored_from_journal: false,
+    });
+    let locked = bridge.pipeline_handle();
+    let logs = locked.lock().unwrap();
+    assert_eq!(logs.logs()[0].timestamp_ms, 1_700_000_000_123);
+}
+
+#[test]
+fn system_host_ops_reports_unsupported_transmit_queue_clear() {
+    let mut ops = node_daemon::SystemHostOps::new(node_daemon::SystemCommandRunner);
+    let error = ops.clear_transmit_queue().unwrap_err();
+    assert!(matches!(error, DaemonError::Unsupported(_)));
+}
+
+#[test]
+fn daemon_start_succeeds_when_memory_protection_is_restricted() {
+    let host = MockHostNetwork::new();
+    let daemon = Daemon::start(DaemonConfig::new(
+        NodeRole::HeadlessRelay,
+        Box::new(host),
+        Box::new(MemoryJournal::new()),
+    ))
+    .unwrap();
+    let listed = daemon
+        .api()
+        .list_delegations(net_api::ListDelegationsRequest {
+            session_chain: daemon.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    assert!(listed.delegations.is_empty());
+    let leak = daemon
+        .api()
+        .leak_test(net_api::LeakTestRequest {
+            session_chain: daemon.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    assert!(!leak.checks.is_empty());
+}

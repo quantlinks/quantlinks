@@ -418,3 +418,39 @@ fn delta_sync_snapshots_compaction_e0_batch_and_receipts() {
     );
     assert!(DeliveryReceipt::decode(&encoded_receipt[..encoded_receipt.len() - 1]).is_err());
 }
+
+#[test]
+fn e0_batch_snapshot_root_tracks_document_state() {
+    let author = key(51);
+    let mut room_a = SyncRoom::new("batch-root-room").unwrap();
+    room_a
+        .add_document("doc", DocumentType::Structured, 21)
+        .unwrap();
+    room_a
+        .apply_local_op("doc", insert(0, "alpha"), &author)
+        .unwrap();
+    let mut room_b = SyncRoom::new("batch-root-room").unwrap();
+    room_b
+        .add_document("doc", DocumentType::Structured, 22)
+        .unwrap();
+    room_b
+        .apply_local_op("doc", insert(0, "omega"), &author)
+        .unwrap();
+
+    let batch_a = room_a.e0_batch(&author).unwrap();
+    let batch_b = room_b.e0_batch(&author).unwrap();
+    let root_a = batch_a
+        .checkpoint
+        .as_ref()
+        .unwrap()
+        .checkpoint
+        .snapshot_root;
+    let root_b = batch_b
+        .checkpoint
+        .as_ref()
+        .unwrap()
+        .checkpoint
+        .snapshot_root;
+    assert_ne!(root_a, root_b);
+    assert_ne!(root_a, [0_u8; 48]);
+}

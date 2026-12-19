@@ -15,15 +15,20 @@ use tokio_stream::wrappers::ReceiverStream;
 
 use net_api::{
     ApiError, ApiEvent, ApiStateSource, ApplyConfigResponse, ApplyUpdateResponse, ConfigChange,
-    ConfigExplainEntry, ConfigPlanResponse, DoctorResponse, EmergencyStopEvent,
-    EmergencyStopResponse, EventClass, EventStream, ExplainConfigResponse, ListWorkloadsResponse,
-    LogLine, LogTailResponse, NodeStatus, OperationHandle, PolicyProvenanceEvent,
-    UpdatePlanResponse, WorkloadStatus, WorkloadTransitionEvent,
+    ConfigExplainEntry, ConfigPlanResponse, DiagnosticsMetric, DiagnosticsMetricLabel,
+    DiagnosticsService, DiagnosticsSnapshot, DiagnosticsSubsystem, DiagnosticsUpdateSummary,
+    DoctorResponse, EmergencyStopEvent, EmergencyStopResponse, EventClass, EventStream,
+    ExplainConfigResponse, LeakCheckResult, LeakTestResponse, ListDelegationsResponse,
+    ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus, OperationHandle,
+    PolicyProvenanceEvent, RevokeDelegationResponse, SupportBundlePreviewResponse,
+    SupportRedactionCount, SupportRedactionSummary, UpdatePlanResponse, WorkloadStatus,
+    WorkloadTransitionEvent, WriteSupportBundleResponse,
 };
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
     ConfigPlan, ConfigPlanner, ConfigResolver,
 };
+use net_obs::{SupportArtifact, SupportBundleDraft, collect_host_metrics};
 use net_supervisor::{
     BudgetGovernor, EmergencyStopHooks, HealthConfig, ResourceGovernor, RestartPolicy,
     WorkloadKind, WorkloadState, WorkloadSupervisor,
@@ -38,7 +43,7 @@ use crate::obs::{ObservabilityEvent, ObservabilityHook};
 use crate::policy::{PolicyEnforcer, PolicyEvaluation};
 use crate::role::{NodeRole, RoleProfile, Surface};
 use crate::update::{
-    apply_outcome_to_api, parse_signed_manifest_json, plan_to_api, resolve_update_artifact,
+    apply_outcome_to_api, plan_to_api, resolve_signed_manifest, resolve_update_artifact,
 };
 use crate::workloads::{
     WorkloadServiceSnapshot, WorkloadServices, ensure_workload_allowed, workload_ids_for_role,
@@ -56,6 +61,12 @@ pub struct DaemonState {
     services: Arc<Mutex<WorkloadServices>>,
     /// Optional live signed-update engine.
     update: Option<Arc<Mutex<net_update::UpdateEngine>>>,
+    /// Optional allowlisted update-source base URL.
+    update_source_base: Option<String>,
+    /// Durable state directory, when configured.
+    state_dir: Option<std::path::PathBuf>,
+    /// Last prepared support-bundle draft awaiting review/write.
+    support_bundle_draft: Arc<Mutex<Option<SupportBundleDraft>>>,
 }
 
 /// Mutable daemon state protected by one mutex.
@@ -88,6 +99,10 @@ struct DaemonInner {
     next_log_sequence: u64,
     /// Virtual time in milliseconds for deterministic records.
     virtual_ms: u64,
+    /// Injected daemon clock in milliseconds.
+    clock_ms: u64,
+    /// Pending capability delegations exposed to the control plane.
+    delegations: Vec<net_api::DelegationRecord>,
     /// Workload supervisor.
     supervisor: WorkloadSupervisor,
     /// Host network interface.
@@ -141,6 +156,10 @@ impl DaemonState {
     /// # Errors
     ///
     /// Returns role, policy, reconciliation, journal, or supervisor errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "bootstrap wires role, config, policy, host, journal, observability, state dir, and injected clock"
+    )]
     pub fn bootstrap(
         role: NodeRole,
         initial_document: ConfigDocument,
@@ -149,6 +168,7 @@ impl DaemonState {
         journal: Box<dyn JournalStore>,
         observability: Box<dyn ObservabilityHook>,
         state_dir: Option<&std::path::Path>,
+        clock_ms: u64,
     ) -> Result<Self, DaemonError> {
         let persisted = journal.read()?;
         let document = persisted
@@ -172,6 +192,16 @@ impl DaemonState {
             supervisor.start(workload_id)?;
             supervisor.mark_ready(workload_id)?;
             supervisor.mark_running(workload_id)?;
+            supervisor.record_health(workload_id, net_supervisor::HealthStatus::Healthy)?;
+            let _verdict = supervisor.record_resources(
+                workload_id,
+                net_supervisor::ResourceSample {
+                    cpu_permille: 0,
+                    memory_bytes: 0,
+                    fuel_used: 0,
+                },
+                0,
+            )?;
         }
 
         let inner = DaemonInner {
@@ -189,6 +219,8 @@ impl DaemonState {
             logs: Vec::new(),
             next_log_sequence: 0,
             virtual_ms: 0,
+            clock_ms,
+            delegations: Vec::new(),
             supervisor,
             host,
             journal,
@@ -199,6 +231,9 @@ impl DaemonState {
             inner: Arc::new(Mutex::new(inner)),
             services,
             update: None,
+            update_source_base: None,
+            state_dir: state_dir.map(std::path::PathBuf::from),
+            support_bundle_draft: Arc::new(Mutex::new(None)),
         };
         {
             let mut guard = state.lock()?;
@@ -219,10 +254,29 @@ impl DaemonState {
         Ok(state)
     }
 
+    /// Sets the injected daemon clock used by observability timestamps.
+    ///
+    /// # Errors
+    ///
+    /// Returns lock errors.
+    pub fn set_clock_ms(&self, clock_ms: u64) -> Result<(), DaemonError> {
+        let mut inner = self.lock()?;
+        inner.clock_ms = clock_ms;
+        inner.observability.set_clock_ms(clock_ms);
+        Ok(())
+    }
+
     /// Attaches a configured live signed-update engine.
     #[must_use]
     pub fn with_update_engine(mut self, engine: net_update::UpdateEngine) -> Self {
         self.update = Some(Arc::new(Mutex::new(engine)));
+        self
+    }
+
+    /// Attaches the allowlisted update-source base URL.
+    #[must_use]
+    pub fn with_update_source_base(mut self, source_base: Option<String>) -> Self {
+        self.update_source_base = source_base;
         self
     }
 
@@ -235,8 +289,13 @@ impl DaemonState {
     pub fn plan_signed_update(
         &self,
         signed_manifest_json: &str,
+        manifest_url: &str,
     ) -> Result<UpdatePlanResponse, DaemonError> {
-        let signed = parse_signed_manifest_json(signed_manifest_json)?;
+        let signed = resolve_signed_manifest(
+            signed_manifest_json,
+            manifest_url,
+            self.update_source_base.as_deref(),
+        )?;
         let engine = self.update.as_ref().ok_or_else(|| {
             DaemonError::Update(String::from("update control plane is not configured"))
         })?;
@@ -271,11 +330,22 @@ impl DaemonState {
     pub fn apply_signed_update(
         &self,
         signed_manifest_json: &str,
+        manifest_url: &str,
         artifact: &[u8],
         artifact_path: &str,
+        artifact_url: &str,
     ) -> Result<ApplyUpdateResponse, DaemonError> {
-        let signed = parse_signed_manifest_json(signed_manifest_json)?;
-        let artifact_bytes = resolve_update_artifact(artifact, artifact_path)?;
+        let signed = resolve_signed_manifest(
+            signed_manifest_json,
+            manifest_url,
+            self.update_source_base.as_deref(),
+        )?;
+        let artifact_bytes = resolve_update_artifact(
+            artifact,
+            artifact_path,
+            artifact_url,
+            self.update_source_base.as_deref(),
+        )?;
         let engine = self.update.as_ref().ok_or_else(|| {
             DaemonError::Update(String::from("update control plane is not configured"))
         })?;
@@ -319,6 +389,357 @@ impl DaemonState {
             push_log(&mut inner, level, &message);
         }
         Ok(response)
+    }
+
+    /// Returns comprehensive service diagnostics/metrics.
+    ///
+    /// # Errors
+    ///
+    /// Returns lock, update, host, or serialization errors.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "diagnostics snapshot assembles service metadata, subsystem health, runtime/update metrics, and logs in one deterministic response"
+    )]
+    pub fn diagnostics_snapshot(&self) -> Result<DiagnosticsSnapshot, DaemonError> {
+        let (
+            role,
+            generation,
+            virtual_ms,
+            logs,
+            subscriber_count,
+            workload_count,
+            obs,
+            host_available,
+        ) = {
+            let inner = self.lock()?;
+            let obs = inner.observability.diagnostics();
+            let host_available = inner.host.snapshot().is_ok();
+            let log_total = inner.logs.len();
+            let log_start = log_total.saturating_sub(200);
+            let logs: Vec<LogLine> = inner.logs.iter().skip(log_start).cloned().collect();
+            (
+                inner.role.key().to_string(),
+                inner.generation,
+                inner.virtual_ms,
+                logs,
+                u64::try_from(inner.subscribers.len()).unwrap_or(u64::MAX),
+                u64::try_from(inner.supervisor.workloads().len()).unwrap_or(u64::MAX),
+                obs,
+                host_available,
+            )
+        };
+        let service_snapshot = self.service_snapshot().ok();
+        let update_summary = self.update_diagnostics()?;
+        let mut metrics: Vec<DiagnosticsMetric> = obs
+            .metrics
+            .iter()
+            .map(diagnostics_metric_from_sample)
+            .collect();
+        for sample in collect_host_metrics("netd") {
+            metrics.push(diagnostics_metric_from_sample(&sample));
+        }
+        push_runtime_metric(&mut metrics, "daemon_config_generation", generation);
+        push_runtime_metric(
+            &mut metrics,
+            "daemon_log_lines",
+            u64::try_from(logs.len()).unwrap_or(u64::MAX),
+        );
+        push_runtime_metric(&mut metrics, "daemon_subscribers", subscriber_count);
+        push_runtime_metric(&mut metrics, "daemon_workloads", workload_count);
+        push_runtime_metric(
+            &mut metrics,
+            "daemon_observability_logs",
+            u64::try_from(obs.log_count).unwrap_or(u64::MAX),
+        );
+        if let Some(snapshot) = &service_snapshot {
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_blob_count",
+                u64::try_from(snapshot.blob_count).unwrap_or(u64::MAX),
+            );
+            push_runtime_metric(&mut metrics, "daemon_blob_bytes", snapshot.blob_bytes);
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_sync_documents",
+                u64::try_from(snapshot.sync_documents).unwrap_or(u64::MAX),
+            );
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_sync_events",
+                u64::try_from(snapshot.sync_events).unwrap_or(u64::MAX),
+            );
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_dtn_entries",
+                u64::try_from(snapshot.dtn_entries).unwrap_or(u64::MAX),
+            );
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_plugins",
+                u64::try_from(snapshot.plugins).unwrap_or(u64::MAX),
+            );
+        }
+        metrics.sort_by(|left, right| {
+            (&left.name, &left.kind, &left.value).cmp(&(&right.name, &right.kind, &right.value))
+        });
+        let state_dir = self
+            .state_dir
+            .as_ref()
+            .map_or_default(|path| path.display().to_string());
+        let service = DiagnosticsService {
+            name: String::from("netd"),
+            version: String::from(env!("CARGO_PKG_VERSION")),
+            role: role.clone(),
+            pid: std::process::id(),
+            target: format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+            state_dir,
+            telemetry_enabled: obs.telemetry_enabled,
+            telemetry_mode: obs.telemetry_mode.clone(),
+            update_configured: self.update.is_some(),
+        };
+        let mut subsystems = vec![
+            DiagnosticsSubsystem {
+                name: String::from("daemon"),
+                status: String::from("ok"),
+                detail: format!("role={role} generation={generation}"),
+            },
+            DiagnosticsSubsystem {
+                name: String::from("workloads"),
+                status: String::from("ok"),
+                detail: format!("count={workload_count}"),
+            },
+            DiagnosticsSubsystem {
+                name: String::from("observability"),
+                status: if obs.telemetry_enabled {
+                    String::from("ok")
+                } else {
+                    String::from("disabled")
+                },
+                detail: format!(
+                    "telemetry={} logs={} qlog_records={}",
+                    obs.telemetry_mode, obs.log_count, obs.qlog_retained_records
+                ),
+            },
+        ];
+        if self.update.is_some() {
+            subsystems.push(DiagnosticsSubsystem {
+                name: String::from("update"),
+                status: String::from("ok"),
+                detail: format!(
+                    "channel={} counter={} source_configured={}",
+                    update_summary.allowed_channel,
+                    update_summary.stored_counter,
+                    update_summary.source_configured
+                ),
+            });
+        } else {
+            subsystems.push(DiagnosticsSubsystem {
+                name: String::from("update"),
+                status: String::from("disabled"),
+                detail: String::from("update control plane not configured"),
+            });
+        }
+        subsystems.push(DiagnosticsSubsystem {
+            name: String::from("host"),
+            status: if host_available {
+                String::from("ok")
+            } else {
+                String::from("degraded")
+            },
+            detail: String::from("host network interface snapshot"),
+        });
+        Ok(DiagnosticsSnapshot {
+            service: Some(service),
+            config_generation: generation,
+            virtual_time_ms: virtual_ms,
+            subsystems,
+            metrics,
+            logs,
+            qlog_retained_records: obs.qlog_retained_records,
+            qlog_retained_bytes: obs.qlog_retained_bytes,
+            qlog_anomaly_records: obs.qlog_anomaly_records,
+            qlog_dropped: obs.qlog_dropped,
+            update: Some(update_summary),
+            workload_count,
+            subscriber_count,
+        })
+    }
+
+    /// Builds the update diagnostics summary.
+    fn update_diagnostics(&self) -> Result<DiagnosticsUpdateSummary, DaemonError> {
+        let Some(engine) = self.update.as_ref() else {
+            return Ok(DiagnosticsUpdateSummary {
+                configured: false,
+                source_configured: self.update_source_base.is_some(),
+                allowed_channel: String::new(),
+                active_slot: String::new(),
+                active_release_id: String::new(),
+                stored_counter: 0,
+            });
+        };
+        let guard = engine
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("update engine lock poisoned")))?;
+        let active = guard.active_release()?;
+        Ok(DiagnosticsUpdateSummary {
+            configured: true,
+            source_configured: self.update_source_base.is_some(),
+            allowed_channel: guard.allowed_channel().as_str().to_string(),
+            active_slot: active
+                .as_ref()
+                .map_or_else(String::new, |release| release.slot.as_str().to_string()),
+            active_release_id: active
+                .as_ref()
+                .map_or_else(String::new, |release| release.release_id.clone()),
+            stored_counter: guard.stored_counter()?,
+        })
+    }
+
+    /// Builds redacted artifacts for a support bundle.
+    fn support_bundle_artifacts(&self) -> Result<Vec<SupportArtifact>, DaemonError> {
+        let diagnostics = self.diagnostics_snapshot()?;
+        let diagnostics_json = serde_json::to_string_pretty(&diagnostics)
+            .map_err(|error| DaemonError::Observability(error.to_string()))?;
+        let config_json = {
+            let inner = self.lock()?;
+            serde_json::to_string_pretty(&inner.config)
+                .map_err(|error| DaemonError::Observability(error.to_string()))?
+        };
+        let logs_json = {
+            let inner = self.lock()?;
+            let start = inner.logs.len().saturating_sub(500);
+            let logs: Vec<LogLine> = inner.logs.iter().skip(start).cloned().collect();
+            serde_json::to_string_pretty(&logs)
+                .map_err(|error| DaemonError::Observability(error.to_string()))?
+        };
+        let host_json = {
+            let inner = self.lock()?;
+            let snapshot = inner.host.snapshot()?;
+            serde_json::to_string_pretty(&snapshot)
+                .map_err(|error| DaemonError::Observability(error.to_string()))?
+        };
+        let workloads_json = {
+            let inner = self.lock()?;
+            let workloads: Vec<serde_json::Value> = inner
+                .supervisor
+                .workloads()
+                .into_iter()
+                .map(|workload| {
+                    serde_json::json!({
+                        "id": workload.id,
+                        "kind": workload.kind.name(),
+                        "state": workload.state.name(),
+                        "restart_count": workload.restart_count,
+                        "cause": workload.last_cause,
+                    })
+                })
+                .collect();
+            serde_json::to_string_pretty(&workloads)
+                .map_err(|error| DaemonError::Observability(error.to_string()))?
+        };
+        let service_json = self
+            .service_snapshot()
+            .ok()
+            .and_then(|snapshot| {
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "state_dir": snapshot.state_dir.map(|path| path.display().to_string()),
+                    "site_manifests": snapshot.site_manifests,
+                    "site_aliases": snapshot.site_aliases,
+                    "blob_count": snapshot.blob_count,
+                    "blob_bytes": snapshot.blob_bytes,
+                    "sync_documents": snapshot.sync_documents,
+                    "sync_events": snapshot.sync_events,
+                    "dtn_entries": snapshot.dtn_entries,
+                    "dtn_sneakernet_bundles": snapshot.dtn_sneakernet_bundles,
+                    "dtn_ledger_sequence": snapshot.dtn_ledger_sequence,
+                    "gateway_addr": snapshot.gateway_addr.map(|addr| addr.to_string()),
+                    "plugins": snapshot.plugins,
+                }))
+                .ok()
+            })
+            .unwrap_or_else(|| String::from("{}"));
+        Ok(vec![
+            SupportArtifact::new("service.json", "application/json", &diagnostics_json),
+            SupportArtifact::new("config.json", "application/json", &config_json),
+            SupportArtifact::new("logs.json", "application/json", &logs_json),
+            SupportArtifact::new("host.json", "application/json", &host_json),
+            SupportArtifact::new("workloads.json", "application/json", &service_json),
+            SupportArtifact::new("supervisor.json", "application/json", &workloads_json),
+        ])
+    }
+
+    /// Prepares a redacted support-bundle preview.
+    ///
+    /// # Errors
+    ///
+    /// Returns bundle/redaction/state errors.
+    pub fn prepare_support_bundle_native(
+        &self,
+    ) -> Result<SupportBundlePreviewResponse, DaemonError> {
+        let artifacts = self.support_bundle_artifacts()?;
+        let draft = SupportBundleDraft::assemble(&artifacts)?;
+        let preview = draft.review()?;
+        {
+            let mut stored = self.support_bundle_draft.lock().map_err(|_| {
+                DaemonError::Operation(String::from("support bundle lock poisoned"))
+            })?;
+            *stored = Some(draft);
+        }
+        Ok(SupportBundlePreviewResponse {
+            artifact_names: preview.artifact_names,
+            digest_hex: preview.digest_hex,
+            ready_for_approval: preview.ready_for_approval,
+            redactions: Some(redaction_summary_to_api(&preview.redactions)),
+        })
+    }
+
+    /// Writes an approved support bundle after digest/reviewer validation.
+    ///
+    /// # Errors
+    ///
+    /// Returns bundle/redaction/digest/state errors.
+    pub fn write_support_bundle_native(
+        &self,
+        reviewer: &str,
+        expected_digest_hex: &str,
+    ) -> Result<WriteSupportBundleResponse, DaemonError> {
+        let state_dir = self.state_dir.as_ref().ok_or_else(|| {
+            DaemonError::Observability(String::from(
+                "support bundle export requires a persistent --state-dir",
+            ))
+        })?;
+        let draft = {
+            let stored = self.support_bundle_draft.lock().map_err(|_| {
+                DaemonError::Operation(String::from("support bundle lock poisoned"))
+            })?;
+            stored.clone().ok_or_else(|| {
+                DaemonError::Observability(String::from(
+                    "prepare a support bundle preview before writing it",
+                ))
+            })?
+        };
+        let preview = draft.review()?;
+        if preview.digest_hex != expected_digest_hex.trim() {
+            return Err(DaemonError::Observability(String::from(
+                "support bundle digest does not match the reviewed preview",
+            )));
+        }
+        let virtual_ms = self.lock()?.virtual_ms;
+        let approved = draft.approve(reviewer, virtual_ms)?;
+        let digest_prefix: String = approved.digest_hex().chars().take(12).collect();
+        let output_dir = state_dir
+            .join("support-bundles")
+            .join(format!("bundle-{digest_prefix}"));
+        let written_dir = approved.write_to_dir(&output_dir)?;
+        let manifest_path = written_dir.join("bundle-manifest.json");
+        Ok(WriteSupportBundleResponse {
+            output_dir: written_dir.display().to_string(),
+            manifest_path: manifest_path.display().to_string(),
+            artifact_names: preview.artifact_names,
+            digest_hex: approved.digest_hex(),
+            reviewer: approved.reviewer().to_string(),
+            redactions: Some(redaction_summary_to_api(approved.redactions())),
+        })
     }
 
     /// Returns the daemon role.
@@ -745,9 +1166,34 @@ impl ApiStateSource for DaemonState {
     ) -> Result<OperationHandle, ApiError> {
         let mut inner = self.lock().map_err(ApiError::from)?;
         ensure_workload_allowed(inner.role, workload_id).map_err(ApiError::from)?;
-        let now_ms = inner.virtual_ms;
-        let state = Self::apply_workload_action(&mut inner.supervisor, workload_id, action, now_ms)
-            .map_err(ApiError::from)?;
+        let now_ms = inner.clock_ms.max(inner.virtual_ms);
+        let state =
+            match Self::apply_workload_action(&mut inner.supervisor, workload_id, action, now_ms) {
+                Ok(state) => {
+                    let health = if matches!(state, WorkloadState::Running) {
+                        net_supervisor::HealthStatus::Healthy
+                    } else {
+                        net_supervisor::HealthStatus::Unhealthy(format!("workload {action}"))
+                    };
+                    let _health = inner.supervisor.record_health(workload_id, health);
+                    let _resources = inner.supervisor.record_resources(
+                        workload_id,
+                        net_supervisor::ResourceSample {
+                            cpu_permille: 0,
+                            memory_bytes: 0,
+                            fuel_used: 0,
+                        },
+                        now_ms,
+                    );
+                    state
+                }
+                Err(error) => {
+                    let _failed = inner
+                        .supervisor
+                        .fail(workload_id, &error.to_string(), now_ms);
+                    return Err(ApiError::from(error));
+                }
+            };
         inner.next_operation = inner.next_operation.saturating_add(1);
         let operation_id = format!("workload-{}", inner.next_operation);
         let operation = OperationHandle {
@@ -801,6 +1247,7 @@ impl ApiStateSource for DaemonState {
             events,
             next_event_sequence,
             virtual_ms,
+            clock_ms,
             logs,
             next_log_sequence,
             operations,
@@ -842,6 +1289,7 @@ impl ApiStateSource for DaemonState {
             ),
         });
         logs.truncate(MAX_RETAINED_LOG_LINES);
+        observability.set_clock_ms(*clock_ms);
         observability.on_event(&ObservabilityEvent::EmergencyStop {
             reason: reason.to_string(),
             all_ok: response.completed,
@@ -934,19 +1382,123 @@ impl ApiStateSource for DaemonState {
         })
     }
 
-    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, ApiError> {
-        self.plan_signed_update(signed_manifest_json)
+    fn plan_update(
+        &self,
+        signed_manifest_json: &str,
+        manifest_url: &str,
+    ) -> Result<UpdatePlanResponse, ApiError> {
+        self.plan_signed_update(signed_manifest_json, manifest_url)
             .map_err(ApiError::from)
     }
 
     fn apply_update(
         &self,
         signed_manifest_json: &str,
+        manifest_url: &str,
         artifact: &[u8],
         artifact_path: &str,
+        artifact_url: &str,
     ) -> Result<ApplyUpdateResponse, ApiError> {
-        self.apply_signed_update(signed_manifest_json, artifact, artifact_path)
+        self.apply_signed_update(
+            signed_manifest_json,
+            manifest_url,
+            artifact,
+            artifact_path,
+            artifact_url,
+        )
+        .map_err(ApiError::from)
+    }
+
+    fn get_diagnostics(&self) -> Result<DiagnosticsSnapshot, ApiError> {
+        self.diagnostics_snapshot().map_err(ApiError::from)
+    }
+
+    fn prepare_support_bundle(&self) -> Result<SupportBundlePreviewResponse, ApiError> {
+        self.prepare_support_bundle_native().map_err(ApiError::from)
+    }
+
+    fn write_support_bundle(
+        &self,
+        reviewer: &str,
+        expected_digest_hex: &str,
+    ) -> Result<WriteSupportBundleResponse, ApiError> {
+        self.write_support_bundle_native(reviewer, expected_digest_hex)
             .map_err(ApiError::from)
+    }
+
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, ApiError> {
+        let inner = self.lock().map_err(ApiError::from)?;
+        Ok(ListDelegationsResponse {
+            delegations: inner.delegations.clone(),
+        })
+    }
+
+    fn revoke_delegation(&self, delegation_id: &str) -> Result<RevokeDelegationResponse, ApiError> {
+        let mut inner = self.lock().map_err(ApiError::from)?;
+        let before = inner.delegations.len();
+        inner
+            .delegations
+            .retain(|delegation| delegation.id != delegation_id);
+        let revoked = inner.delegations.len() < before;
+        if revoked {
+            push_log(
+                &mut inner,
+                "info",
+                &format!("delegation revoked id={delegation_id}"),
+            );
+        }
+        Ok(RevokeDelegationResponse {
+            revoked,
+            delegation_id: delegation_id.to_string(),
+        })
+    }
+
+    fn leak_test(&self) -> Result<LeakTestResponse, ApiError> {
+        let inner = self.lock().map_err(ApiError::from)?;
+        let snapshot = inner.host.snapshot().map_err(ApiError::from)?;
+        let kill_switch = inner.config.vpn.kill_switch;
+        let firewall_passed = snapshot.firewall_enabled == kill_switch;
+        let resolver_passed = if inner.config.vpn.enabled {
+            snapshot.resolver != net_config::DnsMode::Disabled
+        } else {
+            true
+        };
+        let route_passed = !snapshot.routes.iter().any(|route| {
+            route.starts_with("0.0.0.0/") || route.starts_with("::/") || route == "0.0.0.0/0"
+        });
+        let checks = vec![
+            LeakCheckResult {
+                name: String::from("kill_switch_firewall"),
+                passed: firewall_passed,
+                detail: if firewall_passed {
+                    String::from("firewall state matches kill-switch policy")
+                } else {
+                    String::from("firewall state does not match kill-switch policy")
+                },
+            },
+            LeakCheckResult {
+                name: String::from("route_isolation"),
+                passed: route_passed,
+                detail: if route_passed {
+                    String::from("host default route is preserved")
+                } else {
+                    String::from("default route override detected")
+                },
+            },
+            LeakCheckResult {
+                name: String::from("resolver_scoping"),
+                passed: resolver_passed,
+                detail: if resolver_passed {
+                    String::from("tunnel DNS queries are scoped")
+                } else {
+                    String::from("tunnel traffic may resolve via host DNS")
+                },
+            },
+        ];
+        Ok(LeakTestResponse {
+            passed: checks.iter().all(|check| check.passed),
+            checks,
+        })
     }
 
     fn log_tail(&self, max_lines: u32) -> Result<LogTailResponse, ApiError> {
@@ -999,6 +1551,90 @@ impl EmergencyStopHooks for HostEmergencyHooks<'_> {
     }
 }
 
+/// Maps one native metric sample to the API representation.
+fn diagnostics_metric_from_sample(sample: &net_obs::MetricSample) -> DiagnosticsMetric {
+    diagnostics_metric(
+        &sample.name,
+        sample
+            .labels
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect(),
+        metric_kind_name(sample.kind),
+        metric_value_string(sample.value),
+    )
+}
+
+/// Builds an API diagnostics metric from borrowed labels.
+fn diagnostics_metric(
+    name: &str,
+    label_pairs: Vec<(&str, &str)>,
+    kind: &str,
+    rendered: String,
+) -> DiagnosticsMetric {
+    let labels = label_pairs
+        .into_iter()
+        .map(|(key, label_value)| DiagnosticsMetricLabel {
+            key: key.to_string(),
+            value: label_value.to_string(),
+        })
+        .collect();
+    DiagnosticsMetric {
+        name: name.to_string(),
+        labels,
+        kind: kind.to_string(),
+        value: rendered,
+    }
+}
+
+/// Appends one runtime gauge metric.
+fn push_runtime_metric(metrics: &mut Vec<DiagnosticsMetric>, name: &str, value: u64) {
+    metrics.push(diagnostics_metric(
+        name,
+        Vec::new(),
+        "gauge",
+        value.to_string(),
+    ));
+}
+
+/// Returns the stable metric-kind name.
+const fn metric_kind_name(kind: net_obs::MetricKind) -> &'static str {
+    match kind {
+        net_obs::MetricKind::Counter => "counter",
+        net_obs::MetricKind::Gauge => "gauge",
+        net_obs::MetricKind::Histogram => "histogram",
+        _ => "unknown",
+    }
+}
+
+/// Renders a metric value as a string.
+fn metric_value_string(metric: net_obs::MetricValue) -> String {
+    match metric {
+        net_obs::MetricValue::Unsigned(unsigned) => unsigned.to_string(),
+        _ => String::from("unknown"),
+    }
+}
+
+/// Maps a redaction summary to the API representation.
+fn redaction_summary_to_api(
+    summary: &net_obs::redaction::RedactionSummary,
+) -> SupportRedactionSummary {
+    let mut by_class: Vec<SupportRedactionCount> = summary
+        .occurrences
+        .iter()
+        .map(|(class, count)| SupportRedactionCount {
+            class: class.as_str().to_string(),
+            count: *count,
+        })
+        .collect();
+    by_class.sort_by(|left, right| left.class.cmp(&right.class));
+    SupportRedactionSummary {
+        fields_redacted: summary.fields_redacted,
+        total_occurrences: summary.total_occurrences(),
+        by_class,
+    }
+}
+
 /// Pushes a bounded log line into daemon state.
 fn push_log(inner: &mut DaemonInner, level: &str, message: &str) {
     inner.next_log_sequence = inner.next_log_sequence.saturating_add(1);
@@ -1017,6 +1653,7 @@ fn push_log(inner: &mut DaemonInner, level: &str, message: &str) {
 
 /// Notifies the observability hook.
 fn notify(inner: &mut DaemonInner, event: &ObservabilityEvent) {
+    inner.observability.set_clock_ms(inner.clock_ms);
     inner.observability.on_event(event);
 }
 

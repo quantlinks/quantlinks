@@ -16,11 +16,14 @@ use tower_service::Service;
 use crate::error::ApiError;
 use crate::messages::{
     ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest, ApplyUpdateResponse,
-    ConfigPlanResponse, DoctorRequest, DoctorResponse, EmergencyStopRequest, EmergencyStopResponse,
-    ExplainConfigRequest, ExplainConfigResponse, GetNodeStatusRequest, GetOperationRequest,
-    GetOperationResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
-    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
-    SubscribeRequest, UpdatePlanResponse, WorkloadActionRequest,
+    ConfigPlanResponse, DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
+    EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
+    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, LeakTestRequest,
+    LeakTestResponse, ListDelegationsRequest, ListDelegationsResponse, ListWorkloadsRequest,
+    ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest,
+    RevokeDelegationResponse, SubscribeRequest, SupportBundlePreviewResponse, UpdatePlanResponse,
+    WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
 
@@ -253,6 +256,67 @@ where
                     let mut grpc =
                         Grpc::new(ProstCodec::<ApplyUpdateResponse, ApplyUpdateRequest>::default());
                     grpc.unary(UnaryAdapter::new(move |req| api.apply_update(req)), request)
+                        .await
+                }
+                "/quantlinks.api.v1.NodeApi/GetDiagnostics" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        DiagnosticsSnapshot,
+                        GetDiagnosticsRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.get_diagnostics(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/PrepareSupportBundle" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        SupportBundlePreviewResponse,
+                        PrepareSupportBundleRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.prepare_support_bundle(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/WriteSupportBundle" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        WriteSupportBundleResponse,
+                        WriteSupportBundleRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.write_support_bundle(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/ListDelegations" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        ListDelegationsResponse,
+                        ListDelegationsRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.list_delegations(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/RevokeDelegation" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        RevokeDelegationResponse,
+                        RevokeDelegationRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.revoke_delegation(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/LeakTest" => {
+                    let mut grpc =
+                        Grpc::new(ProstCodec::<LeakTestResponse, LeakTestRequest>::default());
+                    grpc.unary(UnaryAdapter::new(move |req| api.leak_test(req)), request)
                         .await
                 }
                 _ => Status::unimplemented(format!("unknown NodeApi method {path}")).into_http(),

@@ -49,9 +49,11 @@ local `net-api` bridge.
   state, config plan/apply diff, and explicit confirmation.
 - **Policy:** effective policy provenance and suite status.
 - **Resilience:** contact-plan state and delivery estimates on constrained links.
-- **Diagnostics:** qlog viewer, link budget, resolver leak test, redacted support
-  bundle review, doctor inspect/repair, and signed release update plan/apply
-  with verified diff, explicit confirmation, and activation/rollback results.
+- **Diagnostics:** qlog viewer, link budget, resolver leak test, unified
+  service/host metrics dashboard, applications/source probes, redacted support
+  bundle prepare/review/write, doctor inspect/repair, and signed release update
+  plan/apply from local files or allowlisted URLs with verified diff, explicit
+  confirmation, and activation/rollback results.
 - **Settings:** schema-driven forms with complete provenance; changes are staged
   as previews and applied only through Network plan/apply.
 - **Docs:** versioned in-app documentation anchored to this build.

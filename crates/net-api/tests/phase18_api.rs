@@ -473,7 +473,11 @@ impl ApiStateSource for MockState {
         })
     }
 
-    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, ApiError> {
+    fn plan_update(
+        &self,
+        signed_manifest_json: &str,
+        _manifest_url: &str,
+    ) -> Result<UpdatePlanResponse, ApiError> {
         if signed_manifest_json == "reject" {
             return Err(ApiError::State(String::from("update rejected")));
         }
@@ -496,8 +500,10 @@ impl ApiStateSource for MockState {
     fn apply_update(
         &self,
         _signed_manifest_json: &str,
+        _manifest_url: &str,
         artifact: &[u8],
         artifact_path: &str,
+        _artifact_url: &str,
     ) -> Result<ApplyUpdateResponse, ApiError> {
         let mut inner = self
             .inner
@@ -670,6 +676,7 @@ fn mock_update_plan_apply_validation_and_idempotency() {
         service.plan_update(PlanUpdateRequest {
             session_chain: read_chain.clone(),
             signed_manifest_json: String::from("{}"),
+            manifest_url: String::new(),
         }),
         Err(ApiError::Unauthorized(_))
     ));
@@ -677,6 +684,7 @@ fn mock_update_plan_apply_validation_and_idempotency() {
         service.plan_update(PlanUpdateRequest {
             session_chain: chain.clone(),
             signed_manifest_json: String::new(),
+            manifest_url: String::new(),
         }),
         Err(ApiError::InvalidRequest(_))
     ));
@@ -684,6 +692,7 @@ fn mock_update_plan_apply_validation_and_idempotency() {
         .plan_update(PlanUpdateRequest {
             session_chain: chain.clone(),
             signed_manifest_json: String::from("{}"),
+            manifest_url: String::new(),
         })
         .unwrap();
     assert_eq!(plan.release_id, "v1.0.0");
@@ -694,6 +703,7 @@ fn mock_update_plan_apply_validation_and_idempotency() {
         service.plan_update(PlanUpdateRequest {
             session_chain: chain.clone(),
             signed_manifest_json: String::from("reject"),
+            manifest_url: String::new(),
         }),
         Err(ApiError::State(_))
     ));
@@ -704,6 +714,8 @@ fn mock_update_plan_apply_validation_and_idempotency() {
         artifact: vec![1_u8, 2, 3],
         artifact_path: String::new(),
         idempotency_key: String::from("update-1"),
+        manifest_url: String::new(),
+        artifact_url: String::new(),
     };
     assert!(matches!(
         service.apply_update(ApplyUpdateRequest {
@@ -738,6 +750,30 @@ fn mock_update_plan_apply_validation_and_idempotency() {
             artifact: vec![0_u8; 10],
             artifact_path: String::from("a\0b"),
             ..apply_request.clone()
+        }),
+        Err(ApiError::InvalidRequest(_))
+    ));
+    assert!(matches!(
+        service.apply_update(ApplyUpdateRequest {
+            artifact: Vec::new(),
+            artifact_path: String::new(),
+            ..apply_request.clone()
+        }),
+        Err(ApiError::InvalidRequest(_))
+    ));
+    assert!(matches!(
+        service.apply_update(ApplyUpdateRequest {
+            artifact: vec![1_u8],
+            artifact_url: String::from("http://127.0.0.1:1/artifact.bin"),
+            ..apply_request.clone()
+        }),
+        Err(ApiError::InvalidRequest(_))
+    ));
+    assert!(matches!(
+        service.plan_update(PlanUpdateRequest {
+            session_chain: chain.clone(),
+            signed_manifest_json: String::from("{}"),
+            manifest_url: String::from("http://127.0.0.1:1/manifest.json"),
         }),
         Err(ApiError::InvalidRequest(_))
     ));

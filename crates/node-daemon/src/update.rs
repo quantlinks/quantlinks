@@ -25,6 +25,7 @@ use net_crypto::{SignatureKeyPair, identity_from_seed, random_array};
 use net_update::{
     ApplyOutcome, FileArtifactHealthProbe, FileCounterStore, FileSlotManager, InstalledRelease,
     ReleaseTrustRoot, SignedReleaseManifest, UpdateAction, UpdateChannel, UpdateEngine, UpdatePlan,
+    fetch_http_url,
 };
 use serde::Deserialize;
 
@@ -48,6 +49,8 @@ pub struct UpdateControlConfig {
     counter_path: PathBuf,
     /// Persistent seed file for the local counter-signing state key.
     state_key_path: PathBuf,
+    /// Optional allowlisted HTTP update-source base URL.
+    source_base_url: Option<String>,
     /// Optional deterministic state seed (tests only).
     state_seed: Option<[u8; 32]>,
 }
@@ -60,6 +63,7 @@ impl fmt::Debug for UpdateControlConfig {
             .field("slot_root", &self.slot_root)
             .field("counter_path", &self.counter_path)
             .field("state_key_path", &self.state_key_path)
+            .field("source_base_url", &self.source_base_url)
             .field("state_seed_present", &self.state_seed.is_some())
             .finish()
     }
@@ -80,8 +84,16 @@ impl UpdateControlConfig {
             slot_root: root.join("slots"),
             counter_path: root.join("counter.json"),
             state_key_path: root.join("state-key.bin"),
+            source_base_url: None,
             state_seed: None,
         }
+    }
+
+    /// Supplies an allowlisted HTTP update-source base URL.
+    #[must_use]
+    pub fn with_source_base_url(mut self, base: impl Into<String>) -> Self {
+        self.source_base_url = Some(base.into());
+        self
     }
 
     /// Supplies a deterministic counter-signing seed instead of loading or
@@ -120,6 +132,12 @@ impl UpdateControlConfig {
     #[must_use]
     pub fn state_key_path(&self) -> &Path {
         &self.state_key_path
+    }
+
+    /// Returns the allowlisted update-source base URL, if configured.
+    #[must_use]
+    pub fn source_base_url(&self) -> Option<&str> {
+        self.source_base_url.as_deref()
     }
 }
 
@@ -198,6 +216,9 @@ pub fn load_trust_root_json(path: &Path) -> Result<ReleaseTrustRoot, DaemonError
 ///
 /// Returns slot, counter-signing key, crypto, or configuration errors.
 pub fn build_update_engine(config: &UpdateControlConfig) -> Result<UpdateEngine, DaemonError> {
+    if let Some(base) = &config.source_base_url {
+        validate_source_base(base)?;
+    }
     let state_key = load_or_create_state_key(config)?;
     let slots = FileSlotManager::new(&config.slot_root)?;
     let health = FileArtifactHealthProbe::new(&config.slot_root);
@@ -285,20 +306,117 @@ pub fn parse_signed_manifest_json(
         .map_err(|error| DaemonError::Update(format!("invalid signed manifest JSON: {error}")))
 }
 
+/// Resolves a signed manifest from inline JSON or an allowlisted source URL.
+///
+/// # Errors
+///
+/// Returns source-policy, HTTP fetch, encoding, or manifest parse errors.
+pub fn resolve_signed_manifest(
+    signed_manifest_json: &str,
+    manifest_url: &str,
+    source_base_url: Option<&str>,
+) -> Result<SignedReleaseManifest, DaemonError> {
+    let has_json = !signed_manifest_json.trim().is_empty();
+    let has_url = !manifest_url.is_empty();
+    if has_json == has_url {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "exactly one of signed_manifest_json or manifest_url is required",
+        )));
+    }
+    if has_json {
+        return parse_signed_manifest_json(signed_manifest_json);
+    }
+    validate_source_url(source_base_url, manifest_url)?;
+    let bytes = fetch_http_url(manifest_url, net_api::MAX_UPDATE_MANIFEST_BYTES)?;
+    let text = core::str::from_utf8(&bytes)
+        .map_err(|error| DaemonError::Update(format!("remote manifest is not UTF-8: {error}")))?;
+    parse_signed_manifest_json(text)
+}
+
+/// Validates an update-source base URL.
+fn validate_source_base(base: &str) -> Result<(), DaemonError> {
+    let trimmed = base.trim_end_matches('/');
+    if !trimmed.starts_with("http://")
+        || trimmed.len() <= "http://".len()
+        || trimmed
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace())
+        || trimmed.contains('?')
+        || trimmed.contains('#')
+        || trimmed
+            .split('/')
+            .any(|segment| segment == ".." || segment == ".")
+    {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "update source must be a bounded http:// base URL without query/fragment or traversal",
+        )));
+    }
+    Ok(())
+}
+
+/// Validates that a URL is inside the configured allowlisted source base.
+///
+/// # Errors
+///
+/// Returns configuration or update-policy errors.
+pub fn validate_source_url(source_base_url: Option<&str>, url: &str) -> Result<(), DaemonError> {
+    let Some(base) = source_base_url else {
+        return Err(DaemonError::Update(String::from(
+            "update source fetch is disabled; configure --update-source",
+        )));
+    };
+    validate_source_base(base)?;
+    if url.len() > net_api::MAX_UPDATE_SOURCE_URL_BYTES
+        || url.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+        || url.contains('?')
+        || url.contains('#')
+    {
+        return Err(DaemonError::Update(String::from(
+            "update source URL is invalid or exceeds bounds",
+        )));
+    }
+    let normalized = base.trim_end_matches('/');
+    let Some(suffix) = url.strip_prefix(normalized) else {
+        return Err(DaemonError::Update(String::from(
+            "update source URL is outside the configured update source",
+        )));
+    };
+    if !(suffix.is_empty() || suffix.starts_with('/')) {
+        return Err(DaemonError::Update(String::from(
+            "update source URL is outside the configured update source",
+        )));
+    }
+    if suffix
+        .split('/')
+        .any(|segment| segment == ".." || segment == ".")
+    {
+        return Err(DaemonError::Update(String::from(
+            "update source URL contains traversal segments",
+        )));
+    }
+    Ok(())
+}
+
 /// Resolves exactly one update artifact source into bounded bytes.
 ///
 /// # Errors
 ///
-/// Returns validation, filesystem, size, or emptiness errors.
+/// Returns validation, filesystem, HTTP fetch, size, or emptiness errors.
 pub fn resolve_update_artifact(
     artifact: &[u8],
     artifact_path: &str,
+    artifact_url: &str,
+    source_base_url: Option<&str>,
 ) -> Result<Vec<u8>, DaemonError> {
     let has_inline = !artifact.is_empty();
     let has_path = !artifact_path.is_empty();
-    if has_inline == has_path {
+    let has_url = !artifact_url.is_empty();
+    let selected = usize::from(has_inline)
+        .saturating_add(usize::from(has_path))
+        .saturating_add(usize::from(has_url));
+    if selected != 1 {
         return Err(DaemonError::InvalidConfig(String::from(
-            "exactly one of artifact or artifact_path is required",
+            "exactly one of artifact, artifact_path, or artifact_url is required",
         )));
     }
     if has_inline {
@@ -308,6 +426,16 @@ pub fn resolve_update_artifact(
             )));
         }
         return Ok(artifact.to_vec());
+    }
+    if has_url {
+        validate_source_url(source_base_url, artifact_url)?;
+        let bytes = fetch_http_url(artifact_url, MAX_UPDATE_ARTIFACT_BYTES)?;
+        if bytes.is_empty() {
+            return Err(DaemonError::Update(String::from(
+                "remote update artifact is empty",
+            )));
+        }
+        return Ok(bytes);
     }
     if artifact_path.len() > MAX_UPDATE_ARTIFACT_PATH_BYTES {
         return Err(DaemonError::InvalidConfig(String::from(

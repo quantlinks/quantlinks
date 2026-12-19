@@ -13,7 +13,7 @@ signature verification instructions in `release-engineering.md` and
 | Platform | Release artifacts | Service / desktop integration |
 | --- | --- | --- |
 | Linux x86_64 | `.deb`, `.rpm` (when `rpmbuild` is available), `.tar.gz` | systemd units + `quantlinks.desktop` + `p2p://` MIME handler |
-| macOS (`x86_64` + `arm64`) | `Quantlinks.app`, `.dmg`, notary-ready `.zip` | LaunchDaemon plist + `SMAppService` registrar helper |
+| macOS 13+ (`x86_64` + `arm64`) | `Quantlinks.app`, `.dmg`, notary-ready `.zip` | LaunchDaemon plist + `SMAppService` registrar helper |
 | Windows x86_64/arm64 MSVC | NSIS installer (`.exe`) + zip payload | SCM `quantlinks-netd` service, Wintun DLL, shortcuts, `p2p://` protocol |
 
 ## Linux packages
@@ -61,8 +61,9 @@ the desktop shell, role binaries, daemon components, licenses, and docs.
 For local/CI smoke builds, the app is ad-hoc signed. For distribution signing
 and notarization, provide operator credentials through
 `scripts/release/notarize-macos.sh`; credentials are never read from the repo.
-The daemon LaunchDaemon is intended to be registered through the bundled
-`SMAppService` helper at install/run time.
+macOS 13.0 is the minimum supported release. The daemon LaunchDaemon is
+registered through the bundled `SMAppService` helper
+(`Contents/Helpers/register-daemon.sh`) at install/run time.
 
 ## Windows NSIS installer
 

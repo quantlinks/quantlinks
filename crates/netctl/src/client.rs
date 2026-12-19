@@ -5,9 +5,11 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DoctorResponse,
-    EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LocalCall, LocalRequest,
-    LocalResponse, LogTailResponse, NodeStatus, OperationHandle, UpdatePlanResponse,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
+    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, LeakTestResponse,
+    ListDelegationsResponse, ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse,
+    LogTailResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
+    SupportBundlePreviewResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -54,8 +56,12 @@ pub trait DaemonClient {
     /// # Errors
     ///
     /// Returns transport or API errors.
-    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, CliError>;
-    /// Applies a signed release update from a local artifact path.
+    fn plan_update(
+        &self,
+        signed_manifest_json: &str,
+        manifest_url: &str,
+    ) -> Result<UpdatePlanResponse, CliError>;
+    /// Applies a signed release update from a local artifact path or URL.
     ///
     /// # Errors
     ///
@@ -63,9 +69,34 @@ pub trait DaemonClient {
     fn apply_update(
         &self,
         signed_manifest_json: &str,
-        artifact_path: &str,
+        manifest_url: &str,
+        artifact_path: Option<&str>,
+        artifact_url: &str,
         idempotency_key: &str,
     ) -> Result<ApplyUpdateResponse, CliError>;
+    /// Fetches comprehensive diagnostics/metrics.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn diagnostics(&self) -> Result<DiagnosticsSnapshot, CliError>;
+    /// Prepares a redacted support-bundle preview.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn prepare_support_bundle(&self) -> Result<SupportBundlePreviewResponse, CliError>;
+    /// Writes an approved support bundle.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn write_support_bundle(
+        &self,
+        reviewer: &str,
+        expected_digest_hex: &str,
+        idempotency_key: &str,
+    ) -> Result<WriteSupportBundleResponse, CliError>;
     /// Lists workloads.
     ///
     /// # Errors
@@ -117,6 +148,28 @@ pub trait DaemonClient {
     ///
     /// Returns transport or API errors.
     fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, CliError>;
+    /// Lists pending capability delegations.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, CliError>;
+    /// Revokes one pending capability delegation.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        idempotency_key: &str,
+    ) -> Result<RevokeDelegationResponse, CliError>;
+    /// Runs the leak test.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn leak_test(&self) -> Result<LeakTestResponse, CliError>;
 }
 
 /// Local socket / Named Pipe implementation of [`DaemonClient`].
@@ -247,24 +300,59 @@ impl DaemonClient for LocalApiClient {
         })
     }
 
-    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, CliError> {
+    fn plan_update(
+        &self,
+        signed_manifest_json: &str,
+        manifest_url: &str,
+    ) -> Result<UpdatePlanResponse, CliError> {
         self.call(LocalCall::PlanUpdate {
             session_chain: self.admin_chain(),
             signed_manifest_json: String::from(signed_manifest_json),
+            manifest_url: String::from(manifest_url),
         })
     }
 
     fn apply_update(
         &self,
         signed_manifest_json: &str,
-        artifact_path: &str,
+        manifest_url: &str,
+        artifact_path: Option<&str>,
+        artifact_url: &str,
         idempotency_key: &str,
     ) -> Result<ApplyUpdateResponse, CliError> {
         self.call(LocalCall::ApplyUpdate {
             session_chain: self.admin_chain(),
             signed_manifest_json: String::from(signed_manifest_json),
             artifact: Vec::new(),
-            artifact_path: String::from(artifact_path),
+            artifact_path: String::from(artifact_path.unwrap_or("")),
+            artifact_url: String::from(artifact_url),
+            manifest_url: String::from(manifest_url),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn diagnostics(&self) -> Result<DiagnosticsSnapshot, CliError> {
+        self.call(LocalCall::GetDiagnostics {
+            session_chain: self.read_chain(),
+        })
+    }
+
+    fn prepare_support_bundle(&self) -> Result<SupportBundlePreviewResponse, CliError> {
+        self.call(LocalCall::PrepareSupportBundle {
+            session_chain: self.admin_chain(),
+        })
+    }
+
+    fn write_support_bundle(
+        &self,
+        reviewer: &str,
+        expected_digest_hex: &str,
+        idempotency_key: &str,
+    ) -> Result<WriteSupportBundleResponse, CliError> {
+        self.call(LocalCall::WriteSupportBundle {
+            session_chain: self.admin_chain(),
+            reviewer: String::from(reviewer),
+            expected_digest_hex: String::from(expected_digest_hex),
             idempotency_key: String::from(idempotency_key),
         })
     }
@@ -337,6 +425,30 @@ impl DaemonClient for LocalApiClient {
         self.call(LocalCall::Subscribe {
             session_chain: self.read_chain(),
             after_sequence,
+        })
+    }
+
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, CliError> {
+        self.call(LocalCall::ListDelegations {
+            session_chain: self.read_chain(),
+        })
+    }
+
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        idempotency_key: &str,
+    ) -> Result<RevokeDelegationResponse, CliError> {
+        self.call(LocalCall::RevokeDelegation {
+            session_chain: self.admin_chain(),
+            delegation_id: String::from(delegation_id),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn leak_test(&self) -> Result<LeakTestResponse, CliError> {
+        self.call(LocalCall::LeakTest {
+            session_chain: self.read_chain(),
         })
     }
 }

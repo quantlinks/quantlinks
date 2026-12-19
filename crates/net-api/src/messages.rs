@@ -875,6 +875,9 @@ pub struct PlanUpdateRequest {
     /// Signed release manifest JSON.
     #[prost(string, tag = "2")]
     pub signed_manifest_json: String,
+    /// Allowlisted update-source URL for the signed manifest.
+    #[prost(string, tag = "3")]
+    pub manifest_url: String,
 }
 
 /// Installed release metadata reported by update APIs.
@@ -962,6 +965,12 @@ pub struct ApplyUpdateRequest {
     /// Idempotency key for mutation replay.
     #[prost(string, tag = "5")]
     pub idempotency_key: String,
+    /// Allowlisted update-source URL for the signed manifest.
+    #[prost(string, tag = "6")]
+    pub manifest_url: String,
+    /// Allowlisted update-source URL for the artifact.
+    #[prost(string, tag = "7")]
+    pub artifact_url: String,
 }
 
 /// Result of applying a verified update.
@@ -986,4 +995,406 @@ pub struct ApplyUpdateResponse {
     /// Monotonic counter persisted after the operation.
     #[prost(uint64, tag = "6")]
     pub stored_counter: u64,
+}
+
+/// Get diagnostics request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetDiagnosticsRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// One diagnostics metric label.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiagnosticsMetricLabel {
+    /// Label key.
+    #[prost(string, tag = "1")]
+    pub key: String,
+    /// Label value.
+    #[prost(string, tag = "2")]
+    pub value: String,
+}
+
+/// One diagnostics metric sample.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiagnosticsMetric {
+    /// Metric name.
+    #[prost(string, tag = "1")]
+    pub name: String,
+    /// Metric labels.
+    #[prost(message, repeated, tag = "2")]
+    pub labels: Vec<DiagnosticsMetricLabel>,
+    /// `counter`, `gauge`, or `histogram`.
+    #[prost(string, tag = "3")]
+    pub kind: String,
+    /// Rendered metric value.
+    #[prost(string, tag = "4")]
+    pub value: String,
+}
+
+/// Diagnostics subsystem health entry.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiagnosticsSubsystem {
+    /// Subsystem name.
+    #[prost(string, tag = "1")]
+    pub name: String,
+    /// Status (`ok`, `degraded`, or `unavailable`).
+    #[prost(string, tag = "2")]
+    pub status: String,
+    /// Human-readable detail.
+    #[prost(string, tag = "3")]
+    pub detail: String,
+}
+
+/// Diagnostics service metadata.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiagnosticsService {
+    /// Service/binary name.
+    #[prost(string, tag = "1")]
+    pub name: String,
+    /// Crate version.
+    #[prost(string, tag = "2")]
+    pub version: String,
+    /// Advertised role.
+    #[prost(string, tag = "3")]
+    pub role: String,
+    /// Process id.
+    #[prost(uint32, tag = "4")]
+    pub pid: u32,
+    /// OS/architecture target.
+    #[prost(string, tag = "5")]
+    pub target: String,
+    /// Persistent state directory, if configured.
+    #[prost(string, tag = "6")]
+    pub state_dir: String,
+    /// Whether opt-in OTLP telemetry is enabled.
+    #[prost(bool, tag = "7")]
+    pub telemetry_enabled: bool,
+    /// Telemetry mode description.
+    #[prost(string, tag = "8")]
+    pub telemetry_mode: String,
+    /// Whether the signed-update control plane is configured.
+    #[prost(bool, tag = "9")]
+    pub update_configured: bool,
+}
+
+/// Diagnostics update summary.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiagnosticsUpdateSummary {
+    /// Whether update control is configured.
+    #[prost(bool, tag = "1")]
+    pub configured: bool,
+    /// Whether an allowlisted source URL is configured.
+    #[prost(bool, tag = "2")]
+    pub source_configured: bool,
+    /// Policy-allowed channel.
+    #[prost(string, tag = "3")]
+    pub allowed_channel: String,
+    /// Active A/B slot.
+    #[prost(string, tag = "4")]
+    pub active_slot: String,
+    /// Active release identifier.
+    #[prost(string, tag = "5")]
+    pub active_release_id: String,
+    /// Stored anti-rollback counter.
+    #[prost(uint64, tag = "6")]
+    pub stored_counter: u64,
+}
+
+/// Comprehensive service diagnostics snapshot.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiagnosticsSnapshot {
+    /// Service metadata.
+    #[prost(message, optional, tag = "1")]
+    pub service: Option<DiagnosticsService>,
+    /// Active config generation.
+    #[prost(uint64, tag = "2")]
+    pub config_generation: u64,
+    /// Virtual millisecond clock.
+    #[prost(uint64, tag = "3")]
+    pub virtual_time_ms: u64,
+    /// Subsystem health summaries.
+    #[prost(message, repeated, tag = "4")]
+    pub subsystems: Vec<DiagnosticsSubsystem>,
+    /// Metric samples from observability, runtime, update, and OS host.
+    #[prost(message, repeated, tag = "5")]
+    pub metrics: Vec<DiagnosticsMetric>,
+    /// Bounded recent log lines.
+    #[prost(message, repeated, tag = "6")]
+    pub logs: Vec<LogLine>,
+    /// Retained qlog record count.
+    #[prost(uint64, tag = "7")]
+    pub qlog_retained_records: u64,
+    /// Retained qlog bytes.
+    #[prost(uint64, tag = "8")]
+    pub qlog_retained_bytes: u64,
+    /// qlog anomaly records observed.
+    #[prost(uint64, tag = "9")]
+    pub qlog_anomaly_records: u64,
+    /// qlog sampled/dropped records.
+    #[prost(uint64, tag = "10")]
+    pub qlog_dropped: u64,
+    /// Update summary.
+    #[prost(message, optional, tag = "11")]
+    pub update: Option<DiagnosticsUpdateSummary>,
+    /// Registered workload count.
+    #[prost(uint64, tag = "12")]
+    pub workload_count: u64,
+    /// Active push-event subscriber count.
+    #[prost(uint64, tag = "13")]
+    pub subscriber_count: u64,
+}
+
+/// Prepare support bundle request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PrepareSupportBundleRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// One redaction class count.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SupportRedactionCount {
+    /// Redaction class.
+    #[prost(string, tag = "1")]
+    pub class: String,
+    /// Occurrence count.
+    #[prost(uint64, tag = "2")]
+    pub count: u64,
+}
+
+/// Aggregate support-bundle redaction summary.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SupportRedactionSummary {
+    /// Structured fields redacted.
+    #[prost(uint64, tag = "1")]
+    pub fields_redacted: u64,
+    /// Total textual/structure redactions.
+    #[prost(uint64, tag = "2")]
+    pub total_occurrences: u64,
+    /// Redaction counts by class.
+    #[prost(message, repeated, tag = "3")]
+    pub by_class: Vec<SupportRedactionCount>,
+}
+
+/// Redacted support-bundle preview.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SupportBundlePreviewResponse {
+    /// Artifact names included.
+    #[prost(string, repeated, tag = "1")]
+    pub artifact_names: Vec<String>,
+    /// Canonical digest hex.
+    #[prost(string, tag = "2")]
+    pub digest_hex: String,
+    /// Whether residual-secret checks passed.
+    #[prost(bool, tag = "3")]
+    pub ready_for_approval: bool,
+    /// Redaction summary.
+    #[prost(message, optional, tag = "4")]
+    pub redactions: Option<SupportRedactionSummary>,
+}
+
+/// Write approved support bundle request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WriteSupportBundleRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Reviewer identifier.
+    #[prost(string, tag = "2")]
+    pub reviewer: String,
+    /// Digest expected from prepare review.
+    #[prost(string, tag = "3")]
+    pub expected_digest_hex: String,
+    /// Idempotency key.
+    #[prost(string, tag = "4")]
+    pub idempotency_key: String,
+}
+
+/// Approved support-bundle write response.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WriteSupportBundleResponse {
+    /// Output directory path.
+    #[prost(string, tag = "1")]
+    pub output_dir: String,
+    /// Bundle manifest path.
+    #[prost(string, tag = "2")]
+    pub manifest_path: String,
+    /// Artifact names written.
+    #[prost(string, repeated, tag = "3")]
+    pub artifact_names: Vec<String>,
+    /// Canonical digest hex.
+    #[prost(string, tag = "4")]
+    pub digest_hex: String,
+    /// Reviewer identifier.
+    #[prost(string, tag = "5")]
+    pub reviewer: String,
+    /// Redaction summary.
+    #[prost(message, optional, tag = "6")]
+    pub redactions: Option<SupportRedactionSummary>,
+}
+
+/// List pending capability delegations.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListDelegationsRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// One provenance hop for a pending delegation.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DelegationProvenance {
+    /// Role label (`root`, `device`, `plugin`).
+    #[prost(string, tag = "1")]
+    pub role: String,
+    /// Signer display name.
+    #[prost(string, tag = "2")]
+    pub signer: String,
+}
+
+/// Effect preview for a pending delegation.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DelegationEffect {
+    /// Effect action.
+    #[prost(string, tag = "1")]
+    pub action: String,
+    /// Effect resource description.
+    #[prost(string, tag = "2")]
+    pub resource: String,
+    /// Expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "3")]
+    pub expires_at_ms: u64,
+}
+
+/// Developer disclosure for a pending delegation (never includes raw tokens).
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DelegationDisclosure {
+    /// Encoding label.
+    #[prost(string, tag = "1")]
+    pub encoding: String,
+    /// Content identifier.
+    #[prost(string, tag = "2")]
+    pub cid: String,
+    /// Byte range label.
+    #[prost(string, tag = "3")]
+    pub byte_range: String,
+}
+
+/// One pending capability delegation.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DelegationRecord {
+    /// Delegation identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Requester display name.
+    #[prost(string, tag = "2")]
+    pub requester: String,
+    /// Grammatical gender for localized copy.
+    #[prost(string, tag = "3")]
+    pub gender: String,
+    /// Effect preview.
+    #[prost(message, optional, tag = "4")]
+    pub effect: Option<DelegationEffect>,
+    /// Provenance chain.
+    #[prost(message, repeated, tag = "5")]
+    pub provenance: Vec<DelegationProvenance>,
+    /// Granted scopes.
+    #[prost(string, repeated, tag = "6")]
+    pub scopes: Vec<String>,
+    /// Developer disclosure.
+    #[prost(message, optional, tag = "7")]
+    pub disclosure: Option<DelegationDisclosure>,
+}
+
+/// Pending delegation list.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListDelegationsResponse {
+    /// Pending delegations.
+    #[prost(message, repeated, tag = "1")]
+    pub delegations: Vec<DelegationRecord>,
+}
+
+/// Revoke one pending delegation.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RevokeDelegationRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Delegation identifier.
+    #[prost(string, tag = "2")]
+    pub delegation_id: String,
+    /// Idempotency key.
+    #[prost(string, tag = "3")]
+    pub idempotency_key: String,
+}
+
+/// Result of revoking a delegation.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RevokeDelegationResponse {
+    /// Whether the delegation was revoked.
+    #[prost(bool, tag = "1")]
+    pub revoked: bool,
+    /// Delegation identifier.
+    #[prost(string, tag = "2")]
+    pub delegation_id: String,
+}
+
+/// Run the resolver/route leak test.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LeakTestRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// One leak-test check.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LeakCheckResult {
+    /// Check name.
+    #[prost(string, tag = "1")]
+    pub name: String,
+    /// Whether the check passed.
+    #[prost(bool, tag = "2")]
+    pub passed: bool,
+    /// Diagnostic detail.
+    #[prost(string, tag = "3")]
+    pub detail: String,
+}
+
+/// Leak-test report.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LeakTestResponse {
+    /// Overall pass state.
+    #[prost(bool, tag = "1")]
+    pub passed: bool,
+    /// Individual checks.
+    #[prost(message, repeated, tag = "2")]
+    pub checks: Vec<LeakCheckResult>,
 }

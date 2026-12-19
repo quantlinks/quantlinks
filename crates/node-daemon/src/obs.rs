@@ -6,7 +6,33 @@ use alloc::sync::Arc;
 use core::fmt;
 use std::sync::Mutex;
 
-use net_obs::{LogLevel, ObservabilityPipeline, OtlpTransport, QlogRecord, QlogStore};
+use net_obs::{
+    LogLevel, MetricSample, ObservabilityPipeline, OtlpTransport, QlogRecord, QlogStore,
+};
+
+/// Diagnostics summary extracted from an observability sink.
+#[non_exhaustive]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ObservabilityDiagnostics {
+    /// Metric samples from the registry.
+    pub metrics: Vec<MetricSample>,
+    /// Number of redacted structured log records retained.
+    pub log_count: usize,
+    /// qlog retained record count.
+    pub qlog_retained_records: u64,
+    /// qlog retained bytes.
+    pub qlog_retained_bytes: u64,
+    /// qlog anomaly records observed.
+    pub qlog_anomaly_records: u64,
+    /// qlog sampled-out/dropped records.
+    pub qlog_dropped: u64,
+    /// Whether OTLP telemetry is enabled.
+    pub telemetry_enabled: bool,
+    /// Telemetry mode string (`disabled` or `otlp`).
+    pub telemetry_mode: String,
+    /// Configured OTLP endpoint when enabled.
+    pub otlp_endpoint: Option<String>,
+}
 
 /// Structured daemon observability event.
 #[non_exhaustive]
@@ -55,6 +81,14 @@ pub enum ObservabilityEvent {
 pub trait ObservabilityHook: Send {
     /// Records one observability event.
     fn on_event(&mut self, event: &ObservabilityEvent);
+
+    /// Updates the injected daemon clock used by timestamped sinks.
+    fn set_clock_ms(&mut self, _clock_ms: u64) {}
+
+    /// Returns a diagnostics summary when supported by this sink.
+    fn diagnostics(&self) -> ObservabilityDiagnostics {
+        ObservabilityDiagnostics::default()
+    }
 }
 
 /// No-op observability sink.
@@ -111,12 +145,15 @@ pub struct ObservabilityBridge {
     pipeline: Arc<Mutex<ObservabilityPipeline>>,
     /// Optional opt-in OTLP transport.
     transport: Option<Box<dyn OtlpTransport + Send>>,
+    /// Injected daemon clock used for log/qlog timestamps.
+    clock_ms: u64,
 }
 
 impl fmt::Debug for ObservabilityBridge {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ObservabilityBridge")
             .field("otlp_enabled", &self.transport.is_some())
+            .field("clock_ms", &self.clock_ms)
             .finish_non_exhaustive()
     }
 }
@@ -129,7 +166,13 @@ impl ObservabilityBridge {
         Self {
             pipeline: Arc::new(Mutex::new(pipeline)),
             transport: None,
+            clock_ms: 0,
         }
+    }
+
+    /// Updates the injected daemon clock used for subsequent records.
+    pub const fn set_clock_ms(&mut self, clock_ms: u64) {
+        self.clock_ms = clock_ms;
     }
 
     /// Builds a bridge with an optional OTLP transport; each tracked event is
@@ -142,6 +185,7 @@ impl ObservabilityBridge {
         Self {
             pipeline: Arc::new(Mutex::new(pipeline)),
             transport: Some(transport),
+            clock_ms: 0,
         }
     }
 
@@ -156,13 +200,7 @@ impl ObservabilityBridge {
         let Ok(mut pipeline) = self.pipeline.lock() else {
             return;
         };
-        let timestamp_ms = match event {
-            ObservabilityEvent::Started { .. } => 0,
-            ObservabilityEvent::ConfigApplied { generation, .. } => *generation,
-            ObservabilityEvent::WorkloadAction { .. } => 1,
-            ObservabilityEvent::EmergencyStop { .. } => 2,
-            ObservabilityEvent::DoctorRepair { .. } => 3,
-        };
+        let timestamp_ms = self.clock_ms;
         let (level, message, fields): (LogLevel, String, BTreeMap<String, String>) = match event {
             ObservabilityEvent::Started {
                 role,
@@ -238,6 +276,32 @@ impl ObservabilityBridge {
 impl ObservabilityHook for ObservabilityBridge {
     fn on_event(&mut self, event: &ObservabilityEvent) {
         self.record(event);
+    }
+
+    fn set_clock_ms(&mut self, clock_ms: u64) {
+        self.clock_ms = clock_ms;
+    }
+
+    fn diagnostics(&self) -> ObservabilityDiagnostics {
+        let Ok(pipeline) = self.pipeline.lock() else {
+            return ObservabilityDiagnostics::default();
+        };
+        let retention = pipeline.qlog().retention();
+        ObservabilityDiagnostics {
+            metrics: pipeline.metrics(),
+            log_count: pipeline.logs().len(),
+            qlog_retained_records: u64::try_from(retention.retained_records).unwrap_or(u64::MAX),
+            qlog_retained_bytes: u64::try_from(retention.retained_bytes).unwrap_or(u64::MAX),
+            qlog_anomaly_records: retention.anomaly_records,
+            qlog_dropped: retention.dropped.saturating_add(retention.sampled_out),
+            telemetry_enabled: pipeline.telemetry_enabled(),
+            telemetry_mode: if pipeline.telemetry_enabled() {
+                String::from("otlp")
+            } else {
+                String::from("disabled")
+            },
+            otlp_endpoint: pipeline.otlp_endpoint().map(String::from),
+        }
     }
 }
 

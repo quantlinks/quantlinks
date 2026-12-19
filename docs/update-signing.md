@@ -52,17 +52,26 @@ The updater library exposes bounded HTTP fetch helpers
 (`net_update::fetch_http_url`, `net_update::fetch_release_files`). The live
 daemon control plane wires the updater through `netd` and `netctl`: start the
 daemon with `--update-trust-root dist/trust-root.json --update-channel stable`
-(or configure `DaemonConfig` through `UpdateControlConfig`), then call
-`netctl update plan --manifest dist/signed-manifest.json` and, after review,
-`netctl --confirm update apply --manifest dist/signed-manifest.json --artifact
-dist/quantlinks-linux-x86_64.tar.gz`. The daemon parses the signed manifest,
-runs `UpdateEngine::plan`/`apply` over the persistent A/B `FileSlotManager` and
+and optionally `--update-source http://127.0.0.1:8080` (or configure
+`DaemonConfig` through `UpdateControlConfig`), then call
+`netctl update plan --manifest dist/signed-manifest.json` or `--manifest-url
+http://127.0.0.1:8080/signed-manifest.json` and, after review,
+`netctl --confirm update apply --manifest ... --artifact ...` or
+`--manifest-url ... --artifact-url ...`. The daemon parses the signed manifest,
+fetches allowlisted URLs with bounded HTTP limits, runs
+`UpdateEngine::plan`/`apply` over the persistent A/B `FileSlotManager` and
 external signed counter store, and returns the verified diff/outcome through
 the `PlanUpdate`/`ApplyUpdate` local API RPCs. Signatures, channel,
 anti-rollback counter, artifact digest, health check/rollback, and idempotency
 semantics remain enforced exactly as above. The `net-release` update-server
 integration tests prove the reference server, client fetch, and updater
 consumption end to end.
+
+The same daemon exposes `GetDiagnostics`/`netctl diagnostics --json` with
+service metadata, subsystem health, runtime/update metrics, qlog retention,
+bounded logs, and OS CPU/memory/disk/network/process metrics. Support bundles
+are prepared as redacted previews and written only after digest/reviewer
+approval under `<state-dir>/support-bundles/`.
 
 Counter-signing state is local to the daemon state directory (`update/slots/`,
 `update/counter.json`, and user-private `update/state-key.bin`). The

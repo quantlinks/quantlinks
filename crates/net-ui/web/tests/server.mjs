@@ -49,9 +49,14 @@ const status = {
 const explain = {
   entries: [
     {
-      key: "network.kill_switch",
+      key: "vpn.kill_switch",
       value: "true",
       layers: ["compiled defaults", "signed policy bundle", "user profile"],
+    },
+    {
+      key: "node.preset",
+      value: "fast-transfer",
+      layers: ["compiled defaults", "user profile"],
     },
     {
       key: "network.default_profile",
@@ -60,7 +65,7 @@ const explain = {
     },
     {
       key: "routing.default_profile",
-      value: "fast-transfer",
+      value: "direct-multipath",
       layers: ["compiled defaults", "user profile"],
     },
     {
@@ -136,13 +141,13 @@ const events = [
     sequence: 1,
     timestamp_ms: 1790000000000,
     class: 1,
-    peer_path: { peer_id: "peer-north", path_id: "path-direct", kind: "direct", rtt_ms: 42 },
+    peer_path: { peer_id: "peer-north", path_id: "path-direct", kind: "added", rtt_ms: 42 },
   },
   {
     sequence: 2,
     timestamp_ms: 1790000001000,
     class: 1,
-    peer_path: { peer_id: "peer-south", path_id: "path-relay", kind: "relay", rtt_ms: 180 },
+    peer_path: { peer_id: "peer-south", path_id: "path-relay", kind: "migrated", rtt_ms: 180 },
   },
   {
     sequence: 3,
@@ -183,10 +188,56 @@ const events = [
   },
 ];
 
+const delegations = {
+  delegations: [
+    {
+      id: "delegation-001",
+      requester: "Mira Chen",
+      gender: "feminine",
+      effect: {
+        action: "read-files",
+        resource: "files under sha384:4c7a…e91d",
+        expires_at_ms: 1790086400000,
+      },
+      provenance: [
+        { role: "root", signer: "root session" },
+        { role: "device", signer: "workstation-7" },
+        { role: "plugin", signer: "org.quantlinks.notes" },
+      ],
+      scopes: ["blob/read", "blob/list"],
+      disclosure: {
+        encoding: "base64url (ucan/1.0.0)",
+        cid: "bafyreiq4c7ae91d7f2b4c8f0a1",
+        byte_range: "0-65535 (16 KiB chunks)",
+      },
+    },
+    {
+      id: "delegation-002",
+      requester: "Tomas Rivera",
+      gender: "masculine",
+      effect: {
+        action: "send-media",
+        resource: "async voice notes for room:field-team",
+        expires_at_ms: 1790021600000,
+      },
+      provenance: [
+        { role: "root", signer: "root session" },
+        { role: "device", signer: "field-handset" },
+      ],
+      scopes: ["media/send", "media/receive"],
+      disclosure: {
+        encoding: "base64url (ucan/1.0.0)",
+        cid: "bafkreib3f8a9d0d1e2f3a4b5c6d7",
+        byte_range: "0-262143 (media burst)",
+      },
+    },
+  ],
+};
+
 const logs = {
   lines: [
     { sequence: 101, timestamp_ms: 1790000000000, level: "info", message: "daemon started" },
-    { sequence: 102, timestamp_ms: 1790000001000, level: "info", message: "peer path established: direct" },
+    { sequence: 102, timestamp_ms: 1790000001000, level: "info", message: "peer path established: added" },
     { sequence: 103, timestamp_ms: 1790000002000, level: "warning", message: "queue depth reached 2" },
   ],
   dropped_lines: 0,
@@ -301,6 +352,93 @@ function handleApi(req, res) {
           changed_keys: ["routing.default_profile", "network.kill_switch"],
         };
         break;
+      case "diagnostics":
+        result = {
+          service: {
+            name: "netd",
+            version: "0.1.0",
+            role: "headless-relay",
+            pid: 4242,
+            target: "linux-x86_64",
+            state_dir: "/var/lib/quantlinks",
+            telemetry_enabled: false,
+            telemetry_mode: "disabled",
+            update_configured: true,
+          },
+          config_generation: 7,
+          virtual_time_ms: 12,
+          subsystems: [
+            { name: "daemon", status: "ok", detail: "role=headless-relay generation=7" },
+            { name: "update", status: "ok", detail: "channel=stable counter=1 source_configured=true" },
+          ],
+          metrics: [
+            { name: "host_cpu_usage_permille", labels: [], kind: "gauge", value: "125" },
+            { name: "host_memory_used_bytes", labels: [], kind: "gauge", value: "1073741824" },
+            { name: "host_disk_available_bytes", labels: [{ key: "mount", value: "/" }], kind: "gauge", value: "53687091200" },
+          ],
+          logs,
+          qlog_retained_records: 3,
+          qlog_retained_bytes: 512,
+          qlog_anomaly_records: 0,
+          qlog_dropped: 0,
+          update: {
+            configured: true,
+            source_configured: true,
+            allowed_channel: "stable",
+            active_slot: "a",
+            active_release_id: "v1.0.0",
+            stored_counter: 1,
+          },
+          workload_count: 5,
+          subscriber_count: 1,
+        };
+        break;
+      case "diagnostic_probes":
+        result = [
+          {
+            name: "update-server",
+            url: "http://127.0.0.1:8080/metrics",
+            ok: true,
+            status: 200,
+            payload: '{"role":"update-server","status":"ok"}',
+            error: "",
+          },
+          {
+            name: "telemetry-collector",
+            url: "http://127.0.0.1:4318/metrics",
+            ok: true,
+            status: 200,
+            payload: '{"role":"telemetry-collector","received":2}',
+            error: "",
+          },
+        ];
+        break;
+      case "support_bundle_prepare":
+        result = {
+          artifact_names: ["service.json", "config.json", "logs.json"],
+          digest_hex: "abcd1234ef567890",
+          ready_for_approval: true,
+          redactions: {
+            fields_redacted: 2,
+            total_occurrences: 4,
+            by_class: [{ class: "session_token", count: 4 }],
+          },
+        };
+        break;
+      case "support_bundle_write":
+        result = {
+          output_dir: "/var/lib/quantlinks/support-bundles/bundle-abcd1234ef56",
+          manifest_path: "/var/lib/quantlinks/support-bundles/bundle-abcd1234ef56/bundle-manifest.json",
+          artifact_names: ["service.json", "config.json", "logs.json"],
+          digest_hex: String(params.expected_digest_hex ?? ""),
+          reviewer: String(params.reviewer ?? ""),
+          redactions: {
+            fields_redacted: 2,
+            total_occurrences: 4,
+            by_class: [{ class: "session_token", count: 4 }],
+          },
+        };
+        break;
       case "plan_update":
         result = {
           release_id: "v2.0.0",
@@ -385,6 +523,27 @@ function handleApi(req, res) {
           steps: ["abort transfers", "tear down tunnels", "restore routes"],
           identity_preserved: true,
           ledger_preserved: true,
+        };
+        break;
+      case "list_delegations":
+        result = delegations;
+        break;
+      case "revoke_delegation": {
+        const id = String(params.delegation_id ?? "");
+        result = {
+          revoked: delegations.delegations.some((item) => item.id === id),
+          delegation_id: id,
+        };
+        break;
+      }
+      case "leak_test":
+        result = {
+          passed: true,
+          checks: [
+            { name: "kill_switch_firewall", passed: true, detail: "firewall state matches kill-switch policy" },
+            { name: "route_isolation", passed: true, detail: "host default route is preserved" },
+            { name: "resolver_scoping", passed: true, detail: "tunnel DNS queries are scoped" },
+          ],
         };
         break;
       default:

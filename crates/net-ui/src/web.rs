@@ -13,9 +13,11 @@ use std::net::TcpStream;
 
 use alloc::sync::Arc;
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DoctorResponse,
-    EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse,
-    NodeStatus, OperationHandle, UpdatePlanResponse,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
+    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, LeakTestResponse,
+    ListDelegationsResponse, ListWorkloadsResponse, LogTailResponse, NodeStatus, OperationHandle,
+    RevokeDelegationResponse, SupportBundlePreviewResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
 
@@ -133,6 +135,39 @@ impl HttpResponse {
     }
 }
 
+/// External service diagnostics probe result.
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct DiagnosticProbe {
+    /// Operator label for the probed service.
+    pub name: String,
+    /// Probed URL.
+    pub url: String,
+    /// Whether the probe returned a 2xx response.
+    pub ok: bool,
+    /// HTTP status code, when a response was received.
+    pub status: u16,
+    /// Parsed JSON body or bounded text payload.
+    pub payload: String,
+    /// Connection or parsing error.
+    pub error: String,
+}
+
+impl DiagnosticProbe {
+    /// Creates a probe result.
+    #[must_use]
+    pub fn new(name: &str, url: &str, ok: bool, status: u16, payload: &str, error: &str) -> Self {
+        Self {
+            name: String::from(name),
+            url: String::from(url),
+            ok,
+            status,
+            payload: String::from(payload),
+            error: String::from(error),
+        }
+    }
+}
+
 /// Request metadata checked by the local web policy.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -209,8 +244,12 @@ pub trait WebApiBackend: Send + Sync {
     /// # Errors
     ///
     /// Returns an API error description.
-    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, String>;
-    /// Applies a signed release update from a daemon-local artifact path.
+    fn plan_update(
+        &self,
+        signed_manifest_json: &str,
+        manifest_url: &str,
+    ) -> Result<UpdatePlanResponse, String>;
+    /// Applies a signed release update from a daemon-local path or URL.
     ///
     /// # Errors
     ///
@@ -218,9 +257,42 @@ pub trait WebApiBackend: Send + Sync {
     fn apply_update(
         &self,
         signed_manifest_json: &str,
+        manifest_url: &str,
         artifact_path: &str,
+        artifact_url: &str,
         idempotency_key: &str,
     ) -> Result<ApplyUpdateResponse, String>;
+    /// Returns comprehensive service diagnostics.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn diagnostics(&self) -> Result<DiagnosticsSnapshot, String>;
+    /// Prepares a redacted support-bundle preview.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn prepare_support_bundle(&self) -> Result<SupportBundlePreviewResponse, String>;
+    /// Writes an approved support bundle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn write_support_bundle(
+        &self,
+        reviewer: &str,
+        expected_digest_hex: &str,
+        idempotency_key: &str,
+    ) -> Result<WriteSupportBundleResponse, String>;
+    /// Returns optional external diagnostics probe results.
+    ///
+    /// # Errors
+    ///
+    /// Returns a probe error description.
+    fn diagnostic_probes(&self) -> Result<Vec<DiagnosticProbe>, String> {
+        Ok(Vec::new())
+    }
     /// Lists workloads.
     ///
     /// # Errors
@@ -272,6 +344,28 @@ pub trait WebApiBackend: Send + Sync {
     ///
     /// Returns an API error description.
     fn doctor(&self, repair: bool) -> Result<DoctorResponse, String>;
+    /// Lists pending capability delegations.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, String>;
+    /// Revokes one pending capability delegation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        idempotency_key: &str,
+    ) -> Result<RevokeDelegationResponse, String>;
+    /// Runs the leak test.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn leak_test(&self) -> Result<LeakTestResponse, String>;
 }
 
 /// HTTP bridge pairing an authorizer with a management backend.
@@ -413,15 +507,33 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             to_value(&backend.apply_config(expected, &desired, &key)?)?
         }
         "plan_update" => {
-            let manifest = required_str(params, "signed_manifest_json")?;
-            to_value(&backend.plan_update(&manifest)?)?
+            let manifest = optional_str(params, "signed_manifest_json")?;
+            let manifest_url = optional_str(params, "manifest_url")?;
+            to_value(&backend.plan_update(&manifest, &manifest_url)?)?
         }
         "apply_update" => {
-            let manifest = required_str(params, "signed_manifest_json")?;
-            let artifact_path = required_str(params, "artifact_path")?;
+            let manifest = optional_str(params, "signed_manifest_json")?;
+            let manifest_url = optional_str(params, "manifest_url")?;
+            let artifact_path = optional_str(params, "artifact_path")?;
+            let artifact_url = optional_str(params, "artifact_url")?;
             let key = required_str(params, "idempotency_key")?;
-            to_value(&backend.apply_update(&manifest, &artifact_path, &key)?)?
+            to_value(&backend.apply_update(
+                &manifest,
+                &manifest_url,
+                &artifact_path,
+                &artifact_url,
+                &key,
+            )?)?
         }
+        "diagnostics" => to_value(&backend.diagnostics()?)?,
+        "support_bundle_prepare" => to_value(&backend.prepare_support_bundle()?)?,
+        "support_bundle_write" => {
+            let reviewer = required_str(params, "reviewer")?;
+            let digest = required_str(params, "expected_digest_hex")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.write_support_bundle(&reviewer, &digest, &key)?)?
+        }
+        "diagnostic_probes" => to_value(&backend.diagnostic_probes()?)?,
         "list_workloads" => to_value(&backend.list_workloads()?)?,
         "workload_action" => {
             let workload = required_str(params, "workload_id")?;
@@ -450,6 +562,13 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             let repair = required_bool(params, "repair")?;
             to_value(&backend.doctor(repair)?)?
         }
+        "list_delegations" => to_value(&backend.list_delegations()?)?,
+        "revoke_delegation" => {
+            let delegation_id = required_str(params, "delegation_id")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.revoke_delegation(&delegation_id, &key)?)?
+        }
+        "leak_test" => to_value(&backend.leak_test()?)?,
         other => return Err(format!("unknown local API method {other}")),
     };
     Ok(value)
@@ -475,6 +594,14 @@ fn required_str(params: &Value, key: &str) -> Result<String, String> {
         .and_then(Value::as_str)
         .map(String::from)
         .ok_or_else(|| format!("missing or invalid string parameter {key}"))
+}
+
+fn optional_str(params: &Value, key: &str) -> Result<String, String> {
+    match params.get(key) {
+        None | Some(Value::Null) => Ok(String::new()),
+        Some(Value::String(value)) => Ok(value.clone()),
+        Some(_) => Err(format!("invalid string parameter {key}")),
+    }
 }
 
 fn required_u64(params: &Value, key: &str) -> Result<u64, String> {

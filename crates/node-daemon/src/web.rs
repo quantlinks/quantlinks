@@ -13,9 +13,10 @@ use std::net::TcpListener;
 
 use net_api::{
     ApplyConfigRequest, ApplyUpdateRequest, DoctorRequest, EmergencyStopRequest,
-    ExplainConfigRequest, GetNodeStatusRequest, GetOperationRequest, ListWorkloadsRequest,
-    LogTailRequest, NodeApi, PlanConfigRequest, PlanUpdateRequest, SubscribeRequest,
-    WorkloadActionRequest,
+    ExplainConfigRequest, GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest,
+    LeakTestRequest, ListDelegationsRequest, ListWorkloadsRequest, LogTailRequest, NodeApi,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest,
+    SubscribeRequest, WorkloadActionRequest, WriteSupportBundleRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
@@ -413,11 +414,13 @@ impl WebApiBackend for NodeWebBackend {
     fn plan_update(
         &self,
         signed_manifest_json: &str,
+        manifest_url: &str,
     ) -> Result<net_api::UpdatePlanResponse, String> {
         self.api
             .plan_update(PlanUpdateRequest {
                 session_chain: self.admin_chain(),
                 signed_manifest_json: String::from(signed_manifest_json),
+                manifest_url: String::from(manifest_url),
             })
             .map_err(|error| error.to_string())
     }
@@ -425,7 +428,9 @@ impl WebApiBackend for NodeWebBackend {
     fn apply_update(
         &self,
         signed_manifest_json: &str,
+        manifest_url: &str,
         artifact_path: &str,
+        artifact_url: &str,
         idempotency_key: &str,
     ) -> Result<net_api::ApplyUpdateResponse, String> {
         self.api
@@ -434,6 +439,40 @@ impl WebApiBackend for NodeWebBackend {
                 signed_manifest_json: String::from(signed_manifest_json),
                 artifact: Vec::new(),
                 artifact_path: String::from(artifact_path),
+                artifact_url: String::from(artifact_url),
+                idempotency_key: String::from(idempotency_key),
+                manifest_url: String::from(manifest_url),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn diagnostics(&self) -> Result<net_api::DiagnosticsSnapshot, String> {
+        self.api
+            .get_diagnostics(GetDiagnosticsRequest {
+                session_chain: self.read_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn prepare_support_bundle(&self) -> Result<net_api::SupportBundlePreviewResponse, String> {
+        self.api
+            .prepare_support_bundle(PrepareSupportBundleRequest {
+                session_chain: self.admin_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn write_support_bundle(
+        &self,
+        reviewer: &str,
+        expected_digest_hex: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::WriteSupportBundleResponse, String> {
+        self.api
+            .write_support_bundle(WriteSupportBundleRequest {
+                session_chain: self.admin_chain(),
+                reviewer: String::from(reviewer),
+                expected_digest_hex: String::from(expected_digest_hex),
                 idempotency_key: String::from(idempotency_key),
             })
             .map_err(|error| error.to_string())
@@ -520,6 +559,36 @@ impl WebApiBackend for NodeWebBackend {
             .doctor(DoctorRequest {
                 session_chain: chain,
                 repair,
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn list_delegations(&self) -> Result<net_api::ListDelegationsResponse, String> {
+        self.api
+            .list_delegations(ListDelegationsRequest {
+                session_chain: self.read_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::RevokeDelegationResponse, String> {
+        self.api
+            .revoke_delegation(RevokeDelegationRequest {
+                session_chain: self.admin_chain(),
+                delegation_id: String::from(delegation_id),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn leak_test(&self) -> Result<net_api::LeakTestResponse, String> {
+        self.api
+            .leak_test(LeakTestRequest {
+                session_chain: self.read_chain(),
             })
             .map_err(|error| error.to_string())
     }
