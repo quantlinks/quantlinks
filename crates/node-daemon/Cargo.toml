@@ -68,7 +68,7 @@ tokio-stream = { version = "0.1.18", features = ["sync"] }
 tonic = { version = "=0.14.11", default-features = false }
 
 [dev-dependencies]
-tokio = { version = "1.48.0", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "sync", "time"] }
 
 [lints]
 workspace = true

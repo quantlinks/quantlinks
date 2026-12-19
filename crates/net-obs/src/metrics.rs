@@ -30,17 +30,14 @@ pub enum MetricKind {
 pub enum MetricValue {
     /// Unsigned counter/gauge value.
     Unsigned(u64),
-    /// Signed gauge value.
-    Signed(i64),
 }
 
 impl MetricValue {
-    /// Returns the unsigned value if this is an unsigned metric.
+    /// Returns the unsigned value.
     #[must_use]
-    pub const fn as_unsigned(self) -> Option<u64> {
+    pub const fn as_unsigned(self) -> u64 {
         match self {
-            Self::Unsigned(value) => Some(value),
-            Self::Signed(_) => None,
+            Self::Unsigned(value) => value,
         }
     }
 }
@@ -227,8 +224,7 @@ impl MetricsRegistry {
         let current = self
             .samples
             .get(&key)
-            .and_then(|sample| sample.value.as_unsigned())
-            .unwrap_or(0);
+            .map_or(0, |sample| sample.value.as_unsigned());
         let kind = if name.contains("latency") {
             MetricKind::Histogram
         } else {

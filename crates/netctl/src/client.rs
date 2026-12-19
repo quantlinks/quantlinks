@@ -6,14 +6,13 @@ use alloc::vec::Vec;
 
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DoctorResponse,
-    EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse,
-    NodeStatus, OperationHandle, UpdatePlanResponse,
+    EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LocalCall, LocalRequest,
+    LocalResponse, LogTailResponse, NodeStatus, OperationHandle, UpdatePlanResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
 use crate::credentials::SessionCredentials;
 use crate::error::{CliError, CliErrorKind};
-use crate::protocol::{LocalCall, LocalRequest, LocalResponse};
 
 /// Abstract client interface used by command execution and tests.
 pub trait DaemonClient {

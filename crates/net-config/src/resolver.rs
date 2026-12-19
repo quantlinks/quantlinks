@@ -110,7 +110,7 @@ impl ConfigResolver {
             source: String::from("compiled-defaults"),
             detail: None,
         };
-        for key in flatten_document(&document).keys() {
+        for key in flatten_document(&document)?.keys() {
             provenance
                 .entry(key.clone())
                 .or_default()
@@ -137,29 +137,43 @@ impl ConfigResolver {
 
         if let Some(user) = &self.user {
             let touched = user.apply_to(&mut document)?;
-            let _touched = effective_policy.enforce_on(&mut document)?;
-            document.validate()?;
             let entry = ConfigProvenanceEntry {
                 layer: ConfigLayer::UserConfiguration,
                 source: String::from("user-config"),
                 detail: None,
             };
-            for key in touched {
-                provenance.entry(key).or_default().push(entry.clone());
-            }
+            append_provenance(
+                &mut provenance,
+                touched.clone(),
+                core::slice::from_ref(&entry),
+            );
+            let policy_touched = effective_policy.enforce_on(&mut document)?;
+            append_provenance(
+                &mut provenance,
+                overlapping_keys(policy_touched, &touched),
+                &policy_provenance,
+            );
+            document.validate()?;
         }
         if let Some(session) = &self.session {
             let touched = session.apply_to(&mut document)?;
-            let _touched = effective_policy.enforce_on(&mut document)?;
-            document.validate()?;
             let entry = ConfigProvenanceEntry {
                 layer: ConfigLayer::SessionOverride,
                 source: String::from("session-override"),
                 detail: None,
             };
-            for key in touched {
-                provenance.entry(key).or_default().push(entry.clone());
-            }
+            append_provenance(
+                &mut provenance,
+                touched.clone(),
+                core::slice::from_ref(&entry),
+            );
+            let policy_touched = effective_policy.enforce_on(&mut document)?;
+            append_provenance(
+                &mut provenance,
+                overlapping_keys(policy_touched, &touched),
+                &policy_provenance,
+            );
+            document.validate()?;
         }
         document.validate()?;
         Ok(EffectiveConfig {
@@ -204,21 +218,29 @@ impl EffectiveConfig {
     }
 
     /// Returns flattened effective key/value pairs.
-    #[must_use]
-    pub fn flattened(&self) -> BTreeMap<String, String> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::Serialization`] when the document cannot be encoded.
+    pub fn flattened(&self) -> Result<BTreeMap<String, String>, ConfigError> {
         flatten_document(&self.document)
     }
 
     /// Explains one key with effective value and provenance chain.
-    #[must_use]
-    pub fn explain(&self, key: &str) -> Option<ExplainValue> {
-        let value = self.flattened().remove(key)?;
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::Serialization`] when the document cannot be encoded.
+    pub fn explain(&self, key: &str) -> Result<Option<ExplainValue>, ConfigError> {
+        let Some(value) = self.flattened()?.remove(key) else {
+            return Ok(None);
+        };
         let chain = self.provenance.get(key).cloned().unwrap_or_default();
-        Some(ExplainValue {
+        Ok(Some(ExplainValue {
             key: String::from(key),
             value,
             provenance: chain,
-        })
+        }))
     }
 
     /// Returns a separate policy explain view.
@@ -261,21 +283,52 @@ impl EffectiveConfig {
 
     /// Explains a key that is always present in the document.
     fn explain_or_default(&self, key: &str) -> ExplainValue {
-        self.explain(key).unwrap_or_else(|| ExplainValue {
-            key: String::from(key),
-            value: String::from("null"),
-            provenance: Vec::new(),
-        })
+        self.explain(key)
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| ExplainValue {
+                key: String::from(key),
+                value: String::from("null"),
+                provenance: Vec::new(),
+            })
     }
 }
 
+/// Appends provenance entries for each touched key.
+fn append_provenance(
+    provenance: &mut BTreeMap<String, Vec<ConfigProvenanceEntry>>,
+    keys: Vec<String>,
+    entries: &[ConfigProvenanceEntry],
+) {
+    for key in keys {
+        provenance
+            .entry(key)
+            .or_default()
+            .extend(entries.iter().cloned());
+    }
+}
+
+/// Returns policy-touched keys that the preceding patch also wrote.
+fn overlapping_keys(policy_touched: Vec<String>, patch_touched: &[String]) -> Vec<String> {
+    policy_touched
+        .into_iter()
+        .filter(|key| patch_touched.iter().any(|patched| patched == key))
+        .collect()
+}
+
 /// Flattens a document to dotted key paths with JSON-rendered values.
-#[must_use]
-pub fn flatten_document(document: &ConfigDocument) -> BTreeMap<String, String> {
+///
+/// # Errors
+///
+/// Returns [`ConfigError::Serialization`] when the document cannot be encoded.
+pub fn flatten_document(
+    document: &ConfigDocument,
+) -> Result<BTreeMap<String, String>, ConfigError> {
     let mut out = BTreeMap::new();
-    let value = serde_json::to_value(document).unwrap_or(Value::Null);
+    let value = serde_json::to_value(document)
+        .map_err(|error| ConfigError::Serialization(error.to_string()))?;
     flatten_value("", &value, &mut out);
-    out
+    Ok(out)
 }
 
 /// Recursively flattens JSON objects into dotted keys.
