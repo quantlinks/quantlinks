@@ -6,7 +6,7 @@
 
 ## Context
 
-Phase 10 adds the E0 constrained plane (`net-constrained`) and durable custody
+The constrained layer provides the E0 constrained plane (`net-constrained`) and durable custody
 storage (`net-parcel`): 24-byte parcel overhead with SCHC compression, off-air
 post-quantum trust ceremony import/export, symmetric per-parcel ratchet, DODAG
 discovery with Trickle and PoW-gated path requests, RaptorQ-compatible fountain
@@ -48,5 +48,5 @@ symbols, virtual-time simulation, and crash-safe custody storage.
   are tested offline, including duty-cycle hooks.
 - No asymmetric operation is permitted on the E0 air path; changing that
   requires a new ADR and protocol review.
-- Radio/airtime ledger drivers (Phase 11) and contact plans/delay-tolerant lease
-  semantics (Phase 12) remain out of scope.
+- Radio/airtime ledger drivers and contact plans/delay-tolerant lease semantics
+  are provided by the airtime and delay-tolerant layers.

@@ -6,7 +6,7 @@
 
 ## Context
 
-Phase 12 adds `net-dtn` (signed contact plans, BPv7/LTP-informed bundles and
+The delay-tolerant layer provides `net-dtn` (signed contact plans, BPv7/LTP-informed bundles and
 custody, earliest-delivery routing, deep-space invariants, partition authority,
 and virtual-time contact simulation) and `net-resilience` (SNR/BER link
 adaptation, FEC/erasure preferences, NACK-only ARQ, make-before-break path
@@ -50,5 +50,5 @@ queueing, and best-effort/contact-aware/deep-space mode policies).
   run in CI.
 - No keepalive or timer-based failure is permitted inside contact windows for
   contact-aware/deep-space modes.
-- Radio hardware drivers remain in Phase 11; media behavior under latency
-  remains Phase 14.
+- Radio hardware drivers live in `net-air-iface`; media behavior under latency
+  lives in `net-media`.

@@ -6,7 +6,7 @@
 
 ## Context
 
-Phase 8 adds discovery and mesh routing foundations without introducing native
+The overlay layer provides discovery and mesh routing foundations without introducing native
 sockets: Kademlia-style DHT records modeled on HyperDHT for E2+, signed
 peer address/identity bindings, single-attempt unannounce on suspend, Profile A
 direct multipath selection with relay fallback, and Profile B compact
@@ -38,6 +38,6 @@ spanning-tree mesh over LAN multicast/IBSS and CGNAT links.
 
 - DHT record parser/signature and seq monotonicity are fuzzed and property
   tested; churn, partition, and heal converge deterministically in simulation.
-- Profile C garlic routing and Profile D constrained DODAG remain in later
-  phases; `plan_rendezvous` rejects them explicitly.
+- Profile C garlic routing and Profile D constrained DODAG live in their own
+  layers; `plan_rendezvous` rejects them explicitly.
 - No new external dependencies are introduced.

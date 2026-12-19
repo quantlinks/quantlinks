@@ -3,87 +3,125 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="Documentation du plan de contrôle localisée et versionnée">
 <title>Guide utilisateur — documentation quantlinks</title>
 <link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../fr/search-index.js"></script>
+<script defer src="../site.js"></script>
 </head>
-<body>
+<body class="ql-docs" data-page="user-guide" data-locale-base="../fr/" data-copy="Copier" data-copied="Copié !" data-search-empty="Aucune page correspondante.">
 <a class="skip" href="#content">Aller au contenu</a>
-<header><p class="tagline">Documentation du plan de contrôle localisée et versionnée</p><nav aria-label="Navigation de la documentation"><ul><li><a href="../fr/index.html">Accueil</a></li>
-<li><a href="../fr/api-reference.html">Référence API</a></li>
-<li><a href="../fr/config-reference.html">Référence de configuration</a></li>
-<li><a href="../fr/policy.html">Politique et enveloppes</a></li>
-<li><a href="../fr/roles.html">Rôles des nœuds</a></li>
-<li><a href="../fr/update-signing.html">Signature des mises à jour</a></li>
-<li><a href="../fr/release-engineering.html">Ingénierie des versions</a></li>
-<li><a href="../fr/threat-model.html">Modèle de menace</a></li>
-<li><a href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
-<li><a href="../fr/quickstart.html">Démarrage rapide</a></li>
-<li><a href="../fr/install.html">Installation</a></li>
-<li><a href="../fr/user-guide.html" aria-current="page">Guide utilisateur</a></li>
-<li><a href="../fr/operator-guide.html">Guide de l’opérateur</a></li>
-<li><a href="../fr/cli-reference.html">Référence CLI</a></li>
-<li><a href="../fr/configuration-guide.html">Guide de configuration</a></li>
-<li><a href="../fr/troubleshooting.html">Dépannage</a></li>
-<li class="group">Guides opérationnels<ul><li><a href="../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
-<li><a href="../fr/runbooks/identity-rotation.html">Rotation d’identité</a></li>
-<li><a href="../fr/runbooks/orphaned-route-recovery.html">Récupération des routes orphelines</a></li>
-<li><a href="../fr/runbooks/incident-response.html">Réponse aux incidents</a></li>
-</ul></li></ul></nav><nav class="languages" aria-label="Langue"><ul><li><a href="../en/user-guide.html" lang="en">English</a></li><li><a href="../fr/user-guide.html" lang="fr" aria-current="true">Français</a></li><li><a href="../zh-CN/user-guide.html" lang="zh-CN">简体中文</a></li><li><a href="../ar/user-guide.html" lang="ar">العربية</a></li><li><a href="../es/user-guide.html" lang="es">Español</a></li><li><a href="../pseudo/user-guide.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
-<main id="content">
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../fr/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Documentation du plan de contrôle localisée et versionnée</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">Rechercher dans la documentation</label>
+        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="Changer le thème" title="Changer le thème" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="Dépôt GitHub" title="Dépôt GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="Navigation de la documentation">
+<section class="nav-section"><p class="section-label">Commencer</p><ul class="nav-list"><li><a class="nav-link" href="../fr/index.html">Accueil</a></li>
+<li><a class="nav-link" href="../fr/quickstart.html">Démarrage rapide</a></li>
+<li><a class="nav-link" href="../fr/install.html">Installation</a></li>
+<li><a class="nav-link" href="../fr/user-guide.html" aria-current="page">Guide utilisateur</a></li>
+<li><a class="nav-link" href="../fr/operator-guide.html">Guide de l’opérateur</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
+<li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
+<li><a class="nav-link" href="../fr/configuration-guide.html">Guide de configuration</a></li>
+<li><a class="nav-link" href="../fr/troubleshooting.html">Dépannage</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Référence</p><ul class="nav-list"><li><a class="nav-link" href="../fr/api-reference.html">Référence API</a></li>
+<li><a class="nav-link" href="../fr/config-reference.html">Référence de configuration</a></li>
+<li><a class="nav-link" href="../fr/roles.html">Rôles des nœuds</a></li>
+<li><a class="nav-link" href="../fr/policy.html">Politique et enveloppes</a></li>
+<li><a class="nav-link" href="../fr/update-signing.html">Signature des mises à jour</a></li>
+<li><a class="nav-link" href="../fr/release-engineering.html">Ingénierie des versions</a></li>
+<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guides opérationnels</p><ul class="nav-list"><li><a class="nav-link" href="../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
+<li><a class="nav-link" href="../fr/runbooks/identity-rotation.html">Rotation d’identité</a></li>
+<li><a class="nav-link" href="../fr/runbooks/orphaned-route-recovery.html">Récupération des routes orphelines</a></li>
+<li><a class="nav-link" href="../fr/runbooks/incident-response.html">Réponse aux incidents</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="Langue">
+        <p class="section-label">Langue</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/user-guide.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/user-guide.html" lang="fr" aria-current="true">Français</a></li>
+<li><a class="language-link" href="../zh-CN/user-guide.html" lang="zh-CN">简体中文</a></li>
+<li><a class="language-link" href="../ar/user-guide.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/user-guide.html" lang="es">Español</a></li>
+<li><a class="language-link" href="../pseudo/user-guide.html" lang="pseudo">Pseudo-locale</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article">
 <h1>User guide</h1>
 <p>This guide covers day-to-day use of a quantlinks node through the desktop/web control plane and <code>netctl</code>. For installation see <a href="install.html">install.md</a>; for service and recovery operations see <a href="operator-guide.html">operator-guide.md</a>.</p>
-<h2>Identity and roles</h2>
+<h2 id="identity-and-roles">Identity and roles</h2>
 <p>A node has one post-quantum identity (<code>did:key</code>, ML-DSA-87) with suite- v1 ML-KEM-1024 session establishment. Node roles select the exposed surface:</p>
-<table><thead><tr><th>Role</th><th>Use</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>Role</th><th>Use</th></tr></thead><tbody>
 <tr><td><code>desktop</code></td><td>Workstation control plane with UI and full local workloads</td></tr>
 <tr><td><code>headless-relay</code></td><td>Server/relay appliance without desktop UI</td></tr>
 <tr><td><code>field-relay</code></td><td>E0 constrained parcel/radio surface; requires signed spectrum policy to transmit</td></tr>
 <tr><td><code>appliance</code></td><td>Fixed-function managed node</td></tr>
 <tr><td><code>ci</code></td><td>Ephemeral test node with no persisted identity</td></tr>
-</tbody></table>
+</tbody></table></div>
 <p>Dedicated role entrypoints (<code>quantlinks-transport</code>, <code>-relay</code>, <code>-gateway</code>, <code>-bootstrap</code>, <code>-propagation</code>, <code>-identity</code>, <code>-update-server</code>, <code>-telemetry-collector</code>) are described in <code>roles.md</code>.</p>
-<h2>Connecting the UI</h2>
+<h2 id="connecting-the-ui">Connecting the UI</h2>
 <p>Launch the desktop app or start the local loopback web admin:</p>
-<pre><code class="language-sh">netd --role desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; --web --web-port 9443
-</code></pre>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">netd --role desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; --web --web-port 9443
+</code></pre></div>
 <p>The web admin binds loopback only and requires the per-launch token from the user-private session file. The renderer never holds keys and talks only to the local <code>net-api</code> bridge.</p>
-<h3>UI surfaces</h3>
+<h3 id="ui-surfaces">UI surfaces</h3>
 <ul>
-<li><strong>Overview:</strong> role, active preset, generation, peer paths, airtime/duty-cycle,</li>
-</ul>
-<p>  suite status, and qlog-backed telemetry.</p>
-<ul>
-<li><strong>Connect:</strong> choose an intent preset (Fast transfer, Private browse, Anonymous,</li>
-</ul>
-<p>  LAN mesh, Field, Deep space) and review protection/exposure before planning.</p>
-<ul>
-<li><strong>Peers &amp; Requests:</strong> delegation requests appear as effect previews with</li>
-</ul>
-<p>  provenance and scoped revocation; raw tokens are never displayed by default.</p>
-<ul>
+<li><strong>Overview:</strong> role, active preset, generation, peer paths, airtime/duty-cycle, suite status, and qlog-backed telemetry.</li>
+<li><strong>Connect:</strong> choose an intent preset (Fast transfer, Private browse, Anonymous, LAN mesh, Field, Deep space) and review protection/exposure before planning.</li>
+<li><strong>Peers &amp; Requests:</strong> delegation requests appear as effect previews with provenance and scoped revocation; raw tokens are never displayed by default.</li>
 <li><strong>Transfers:</strong> active and recent work, workload state, progress, and queue.</li>
 <li><strong>Sites:</strong> <code>p2p://</code> gateway/site configuration and asset provenance.</li>
 <li><strong>Media:</strong> push-to-talk, one-way video, and async media session status.</li>
 <li><strong>Plugins:</strong> scoped plugin tokens plus memory, disk, and fuel accounting.</li>
-<li><strong>Network:</strong> effective network/VPN keys with provenance, route/kill-switch</li>
-</ul>
-<p>  state, config plan/apply diff, and explicit confirmation.</p>
-<ul>
+<li><strong>Network:</strong> effective network/VPN keys with provenance, route/kill-switch state, config plan/apply diff, and explicit confirmation.</li>
 <li><strong>Policy:</strong> effective policy provenance and suite status.</li>
 <li><strong>Resilience:</strong> contact-plan state and delivery estimates on constrained links.</li>
-<li><strong>Diagnostics:</strong> qlog viewer, link budget, resolver leak test, redacted support</li>
-</ul>
-<p>  bundle review, and doctor inspect/repair.</p>
-<ul>
-<li><strong>Settings:</strong> schema-driven forms with complete provenance; changes are staged</li>
-</ul>
-<p>  as previews and applied only through Network plan/apply.</p>
-<ul>
+<li><strong>Diagnostics:</strong> qlog viewer, link budget, resolver leak test, redacted support bundle review, and doctor inspect/repair.</li>
+<li><strong>Settings:</strong> schema-driven forms with complete provenance; changes are staged as previews and applied only through Network plan/apply.</li>
 <li><strong>Docs:</strong> versioned in-app documentation anchored to this build.</li>
 </ul>
-<h2>Common CLI workflows</h2>
+<h2 id="common-cli-workflows">Common CLI workflows</h2>
 <p><code>netctl</code> reads defaults from <code>--state-dir</code>, <code>--role</code>, <code>--socket</code>, and <code>--session-file</code>; <code>--json</code> gives machine-readable output. Destructive actions require <code>--confirm</code>/<code>--yes</code>.</p>
-<pre><code class="language-sh"># Status and diagnostics
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"># Status and diagnostics
 netctl --state-dir &quot;$STATE&quot; --role desktop status --json
 netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
 netctl --state-dir &quot;$STATE&quot; --role desktop logs --max-lines 200
@@ -99,38 +137,43 @@ netctl --state-dir &quot;$STATE&quot; --role desktop config apply --patch patch.
 netctl --state-dir &quot;$STATE&quot; --role desktop workloads --json
 netctl --state-dir &quot;$STATE&quot; --role desktop workload-action --id control-plane --action restart --confirm
 netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --confirm
-</code></pre>
+</code></pre></div>
 <p>Use <code>netctl help</code> or <code>netctl &lt;command&gt; --help</code> for exact flags; see <a href="cli-reference.html">cli-reference.md</a>.</p>
-<h2>Privacy and safety defaults</h2>
+<h2 id="privacy-and-safety-defaults">Privacy and safety defaults</h2>
 <ul>
-<li>Telemetry is disabled by default and only exports to an operator-selected</li>
-</ul>
-<p>  OTLP endpoint when explicitly configured; the reference collector is opt-in.</p>
-<ul>
+<li>Telemetry is disabled by default and only exports to an operator-selected OTLP endpoint when explicitly configured; the reference collector is opt-in.</li>
 <li>The desktop/Tauri renderer is unprivileged and never sees raw keys/tokens.</li>
 <li>Support bundles are redacted locally and require review before export.</li>
-<li>Relay/gateway/DHT/bootstrap are optional self-hosted roles; zero-gateway</li>
+<li>Relay/gateway/DHT/bootstrap are optional self-hosted roles; zero-gateway direct operation is supported and tested.</li>
+<li>Emergency stop aborts workloads, tears down tunnels, restores host network state, and preserves identity and airtime/regulatory ledgers.</li>
 </ul>
-<p>  direct operation is supported and tested.</p>
+<h2 id="where-to-go-next">Where to go next</h2>
 <ul>
-<li>Emergency stop aborts workloads, tears down tunnels, restores host network</li>
-</ul>
-<p>  state, and preserves identity and airtime/regulatory ledgers.</p>
-<h2>Where to go next</h2>
-<ul>
-<li><a href="configuration-guide.html">configuration-guide.md</a> — config files, policy, and</li>
-</ul>
-<p>  generated references.</p>
-<ul>
-<li><a href="operator-guide.html">operator-guide.md</a> — headless roles, services, updates,</li>
-</ul>
-<p>  and recovery.</p>
-<ul>
+<li><a href="configuration-guide.html">configuration-guide.md</a> — config files, policy, and generated references.</li>
+<li><a href="operator-guide.html">operator-guide.md</a> — headless roles, services, updates, and recovery.</li>
 <li><a href="troubleshooting.html">troubleshooting.md</a> — diagnostics and common fixes.</li>
 <li><code>vectors/README.md</code> — conformance vector instructions.</li>
 </ul>
 
-</main>
-<footer><p>Documentation quantlinks version 0.1.0</p><p>Traduction générée automatiquement ; en attente de relecture humaine.</p></footer>
+      </article>
+      <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#identity-and-roles">Identity and roles</a></li>
+<li><a class="toc-link" href="#connecting-the-ui">Connecting the UI</a></li>
+<li><a class="toc-link toc-link-sub" href="#ui-surfaces">UI surfaces</a></li>
+<li><a class="toc-link" href="#common-cli-workflows">Common CLI workflows</a></li>
+<li><a class="toc-link" href="#privacy-and-safety-defaults">Privacy and safety defaults</a></li>
+<li><a class="toc-link" href="#where-to-go-next">Where to go next</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../fr/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>documentation quantlinks</span></a>
+      <p>Documentation quantlinks version 0.1.0</p>
+    </div>
+    <p class="translation-note">Traduction générée automatiquement ; en attente de relecture humaine.</p>
+  </div>
+</footer>
 </body>
 </html>

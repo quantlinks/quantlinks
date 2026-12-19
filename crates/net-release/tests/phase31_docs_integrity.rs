@@ -48,4 +48,17 @@ fn docs_links_and_locale_review_ledger_are_valid() {
         "docs site should rewrite .md cross-links"
     );
     assert!(!page.contains("href=\"install.md\""));
+    assert!(page.contains("class=\"site-header\""));
+    assert!(page.contains("class=\"sidebar\""));
+    assert!(page.contains("class=\"toc\""));
+    assert!(page.contains("data-copy-button"));
+    assert!(page.contains("../en/search-index.js"));
+    assert!(page.contains("../site.js"));
+    let home = std::fs::read_to_string(root.join("docs/site/en/index.html")).unwrap();
+    assert!(home.contains("class=\"hero\""));
+    assert!(home.contains("class=\"alpha-pill\""));
+    let root_index = std::fs::read_to_string(root.join("docs/site/index.html")).unwrap();
+    assert!(root_index.contains("class=\"locale-grid\""));
+    let readme = std::fs::read_to_string(root.join("README.md")).unwrap();
+    assert!(readme.contains("alpha testing"));
 }

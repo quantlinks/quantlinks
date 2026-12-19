@@ -26,8 +26,8 @@ reproducible builds.
 
 - Contributors edit Typst source and commit the rebuilt PDF in the same PR.
 - Rendered pages are visually inspected before merge for table fit and layout.
-- No separate HTML edition is produced in Phase 0; it can be added later from
-  the same source if needed.
+- No separate HTML edition is produced by the whitepaper build; it can be added
+  later from the same source if needed.
 
 ## Alternatives considered
 

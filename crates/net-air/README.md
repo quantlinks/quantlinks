@@ -27,8 +27,8 @@ clock reads.
 - `LbtController` implements deterministic listen-before-talk evaluation,
   exponential backoff, retry exhaustion, and success reset.
 - `fragment_payload`/`FragmentReassembler` fragment to an envelope MTU with
-  strict fragment framing and a `FecHook` interface owned by Phase 12
-  resilience (`PassthroughFec` is the no-op default).
+  strict fragment framing and a `FecHook` interface owned by the resilience
+  layer (`PassthroughFec` is the no-op default).
 - `AirController` combines a bounded `TransmitQueue`, `AirtimeLedger`, and
   `AuditEvent` log; `emergency_stop` clears the transmit queue and records the
   dropped count while preserving the regulatory ledger for audit.
@@ -39,7 +39,7 @@ clock reads.
 constants against `budgets/baseline.json`, simulates policy-driven
 transmissions with duty-cycle and per-message byte-budget assertions, and
 asserts 5 bps feasibility for a 100 KiB object. `AirDutyCycleHook` implements
-the Phase 10 `net-constrained` duty-cycle hook over the ledger. The binary is
+the `net-constrained` duty-cycle hook over the ledger. The binary is
 run by `./scripts/lint.sh rust` as an active CI gate.
 
 ## Tests

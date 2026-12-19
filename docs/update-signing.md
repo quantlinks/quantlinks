@@ -28,7 +28,7 @@ without operator involvement.
 
 ## Release tooling
 
-`net-release` wraps the Phase 20 verifier for release pipelines: it generates a
+`net-release` wraps the updater verifier for release pipelines: it generates a
 CycloneDX 1.5 SBOM from `cargo metadata`, builds unsigned manifests with attached
 SBOM digests, emits canonical signing bytes for an offline signer/HSM, assembles
 externally produced signatures, and verifies artifacts/channels/SBOMs. The
@@ -40,7 +40,7 @@ supply-chain workflow; no private keys are accepted by CI or stored in the repo.
 
 ## Reference update server and client fetch path
 
-Phase 28 adds a minimal self-hostable reference publisher:
+A minimal self-hostable reference publisher is provided:
 `quantlinks-update-server --root <artifact-dir> --listen 127.0.0.1:8080`. It
 serves only regular files beneath the artifact root over local HTTP/static
 files (path traversal and non-GET/HEAD methods fail closed) and can sit behind
@@ -54,11 +54,11 @@ or `netd` update workflow fetches the signed manifest and artifact, parses the
 signed manifest, runs `UpdateEngine::plan`, and applies it through the
 persistent A/B `FileSlotManager` and external signed counter store; signatures,
 channel, anti-rollback counter, artifact digest, and health/rollback semantics
-remain enforced exactly as above. `crates/net-release/tests/phase28_update_server.rs`
-proves the reference server, client fetch, and Phase 20 updater consumption end
-to end.
+remain enforced exactly as above. The `net-release` update-server integration
+tests prove the reference server, client fetch, and updater consumption end to
+end.
 
-## Phase 29 conformance v2 update vectors
+## Conformance v2 update vectors
 
 `docs/vectors/services-v2.json` includes CC BY 4.0 update manifest/delta/counter
 vectors (valid full/delta manifests, tampered delta target, truncated digest,

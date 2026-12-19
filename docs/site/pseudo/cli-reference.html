@@ -3,38 +3,94 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="⟦Ļöçåļïžëđ, ṽëŕşïöñëđ çöñţŕöļ-ṕļåñë đöçüɱëñţåţïöñ⟧">
 <title>⟦ÇĻÏ ŕëƒëŕëñçë⟧ — ⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ⟧</title>
 <link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../pseudo/search-index.js"></script>
+<script defer src="../site.js"></script>
 </head>
-<body>
+<body class="ql-docs" data-page="cli-reference" data-locale-base="../pseudo/" data-copy="⟦Çöṕý⟧" data-copied="⟦Çöṕïëđ!⟧" data-search-empty="⟦Ñö ɱåţçħïñĝ ṕåĝëş.⟧">
 <a class="skip" href="#content">⟦Şķïṕ ţö çöñţëñţ⟧</a>
-<header><p class="tagline">⟦Ļöçåļïžëđ, ṽëŕşïöñëđ çöñţŕöļ-ṕļåñë đöçüɱëñţåţïöñ⟧</p><nav aria-label="⟦Đöçüɱëñţåţïöñ ñåṽïĝåţïöñ⟧"><ul><li><a href="../pseudo/index.html">⟦Ħöɱë⟧</a></li>
-<li><a href="../pseudo/api-reference.html">⟦ÅṔÏ ŕëƒëŕëñçë⟧</a></li>
-<li><a href="../pseudo/config-reference.html">⟦Çöñƒïĝüŕåţïöñ ŕëƒëŕëñçë⟧</a></li>
-<li><a href="../pseudo/policy.html">⟦Ṕöļïçý åñđ ëñṽëļöṕëş⟧</a></li>
-<li><a href="../pseudo/roles.html">⟦Ñöđë ŕöļëş⟧</a></li>
-<li><a href="../pseudo/update-signing.html">⟦Üṕđåţë şïĝñïñĝ⟧</a></li>
-<li><a href="../pseudo/release-engineering.html">⟦Ŕëļëåşë ëñĝïñëëŕïñĝ⟧</a></li>
-<li><a href="../pseudo/threat-model.html">⟦Ţħŕëåţ ɱöđëļ⟧</a></li>
-<li><a href="../pseudo/ui-guide.html">⟦Ïñ-åṕṕ çöñţŕöļ-ṕļåñë ĝüïđë⟧</a></li>
-<li><a href="../pseudo/quickstart.html">⟦Ɋüïçķ şţåŕţ⟧</a></li>
-<li><a href="../pseudo/install.html">⟦Ïñşţåļļ⟧</a></li>
-<li><a href="../pseudo/user-guide.html">⟦Üşëŕ ĝüïđë⟧</a></li>
-<li><a href="../pseudo/operator-guide.html">⟦Öṕëŕåţöŕ ĝüïđë⟧</a></li>
-<li><a href="../pseudo/cli-reference.html" aria-current="page">⟦ÇĻÏ ŕëƒëŕëñçë⟧</a></li>
-<li><a href="../pseudo/configuration-guide.html">⟦Çöñƒïĝüŕåţïöñ ĝüïđë⟧</a></li>
-<li><a href="../pseudo/troubleshooting.html">⟦Ţŕöüƀļëşħööţïñĝ⟧</a></li>
-<li class="group">⟦Ŕüñƀööķş⟧<ul><li><a href="../pseudo/runbooks/relay-operation.html">⟦Ŕëļåý öṕëŕåţïöñ⟧</a></li>
-<li><a href="../pseudo/runbooks/identity-rotation.html">⟦Ïđëñţïţý ŕöţåţïöñ⟧</a></li>
-<li><a href="../pseudo/runbooks/orphaned-route-recovery.html">⟦Öŕṕħåñëđ-ŕöüţë ŕëçöṽëŕý⟧</a></li>
-<li><a href="../pseudo/runbooks/incident-response.html">⟦Ïñçïđëñţ ŕëşṕöñşë⟧</a></li>
-</ul></li></ul></nav><nav class="languages" aria-label="⟦Ļåñĝüåĝë⟧"><ul><li><a href="../en/cli-reference.html" lang="en">English</a></li><li><a href="../fr/cli-reference.html" lang="fr">Français</a></li><li><a href="../zh-CN/cli-reference.html" lang="zh-CN">简体中文</a></li><li><a href="../ar/cli-reference.html" lang="ar">العربية</a></li><li><a href="../es/cli-reference.html" lang="es">Español</a></li><li><a href="../pseudo/cli-reference.html" lang="pseudo" aria-current="true">Pseudo-locale</a></li></ul></nav></header>
-<main id="content">
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="⟦Ṁëñü⟧" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../pseudo/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ⟧</span><span class="brand-tagline">⟦Ļöçåļïžëđ, ṽëŕşïöñëđ çöñţŕöļ-ṕļåñë đöçüɱëñţåţïöñ⟧</span></span>
+    </a>
+    <span class="alpha-pill">⟦Åļṕħå⟧</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">⟦Şëåŕçħ đöçüɱëñţåţïöñ⟧</label>
+        <input id="site-search" class="search-input" type="search" placeholder="⟦Şëåŕçħ đöçüɱëñţåţïöñ⟧" aria-label="⟦Şëåŕçħ đöçüɱëñţåţïöñ⟧" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="⟦Ţöĝĝļë çöļöŕ ţħëɱë⟧" title="⟦Ţöĝĝļë çöļöŕ ţħëɱë⟧" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="⟦ĜïţĦüƀ ŕëṕöşïţöŕý⟧" title="⟦ĜïţĦüƀ ŕëṕöşïţöŕý⟧">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="⟦Đöçüɱëñţåţïöñ ñåṽïĝåţïöñ⟧">
+<section class="nav-section"><p class="section-label">⟦Ĝëţ şţåŕţëđ⟧</p><ul class="nav-list"><li><a class="nav-link" href="../pseudo/index.html">⟦Ħöɱë⟧</a></li>
+<li><a class="nav-link" href="../pseudo/quickstart.html">⟦Ɋüïçķ şţåŕţ⟧</a></li>
+<li><a class="nav-link" href="../pseudo/install.html">⟦Ïñşţåļļ⟧</a></li>
+<li><a class="nav-link" href="../pseudo/user-guide.html">⟦Üşëŕ ĝüïđë⟧</a></li>
+<li><a class="nav-link" href="../pseudo/operator-guide.html">⟦Öṕëŕåţöŕ ĝüïđë⟧</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">⟦Ĝüïđëş⟧</p><ul class="nav-list"><li><a class="nav-link" href="../pseudo/ui-guide.html">⟦Ïñ-åṕṕ çöñţŕöļ-ṕļåñë ĝüïđë⟧</a></li>
+<li><a class="nav-link" href="../pseudo/cli-reference.html" aria-current="page">⟦ÇĻÏ ŕëƒëŕëñçë⟧</a></li>
+<li><a class="nav-link" href="../pseudo/configuration-guide.html">⟦Çöñƒïĝüŕåţïöñ ĝüïđë⟧</a></li>
+<li><a class="nav-link" href="../pseudo/troubleshooting.html">⟦Ţŕöüƀļëşħööţïñĝ⟧</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">⟦Ŕëƒëŕëñçë⟧</p><ul class="nav-list"><li><a class="nav-link" href="../pseudo/api-reference.html">⟦ÅṔÏ ŕëƒëŕëñçë⟧</a></li>
+<li><a class="nav-link" href="../pseudo/config-reference.html">⟦Çöñƒïĝüŕåţïöñ ŕëƒëŕëñçë⟧</a></li>
+<li><a class="nav-link" href="../pseudo/roles.html">⟦Ñöđë ŕöļëş⟧</a></li>
+<li><a class="nav-link" href="../pseudo/policy.html">⟦Ṕöļïçý åñđ ëñṽëļöṕëş⟧</a></li>
+<li><a class="nav-link" href="../pseudo/update-signing.html">⟦Üṕđåţë şïĝñïñĝ⟧</a></li>
+<li><a class="nav-link" href="../pseudo/release-engineering.html">⟦Ŕëļëåşë ëñĝïñëëŕïñĝ⟧</a></li>
+<li><a class="nav-link" href="../pseudo/threat-model.html">⟦Ţħŕëåţ ɱöđëļ⟧</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">⟦Ŕüñƀööķş⟧</p><ul class="nav-list"><li><a class="nav-link" href="../pseudo/runbooks/relay-operation.html">⟦Ŕëļåý öṕëŕåţïöñ⟧</a></li>
+<li><a class="nav-link" href="../pseudo/runbooks/identity-rotation.html">⟦Ïđëñţïţý ŕöţåţïöñ⟧</a></li>
+<li><a class="nav-link" href="../pseudo/runbooks/orphaned-route-recovery.html">⟦Öŕṕħåñëđ-ŕöüţë ŕëçöṽëŕý⟧</a></li>
+<li><a class="nav-link" href="../pseudo/runbooks/incident-response.html">⟦Ïñçïđëñţ ŕëşṕöñşë⟧</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="⟦Ļåñĝüåĝë⟧">
+        <p class="section-label">⟦Ļåñĝüåĝë⟧</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/cli-reference.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/cli-reference.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../zh-CN/cli-reference.html" lang="zh-CN">简体中文</a></li>
+<li><a class="language-link" href="../ar/cli-reference.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/cli-reference.html" lang="es">Español</a></li>
+<li><a class="language-link" href="../pseudo/cli-reference.html" lang="pseudo" aria-current="true">Pseudo-locale</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article">
 <h1>CLI reference</h1>
 <p>This page summarizes the installed command-line entrypoints. <code>netctl</code> and <code>netd --help</code>/<code>netctl help</code> are the authoritative source for exact flags in a given build.</p>
-<h2><code>netctl</code></h2>
+<h2 id="netctl"><code>netctl</code></h2>
 <p>Thin unprivileged client over the local <code>net-api</code>. Global options:</p>
-<pre><code class="language-text">netctl [GLOBAL OPTIONS] &lt;COMMAND&gt; [OPTIONS]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="⟦Çöṕý⟧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">⟦Çöṕý⟧</span></button></div><pre><code class="language-text">netctl [GLOBAL OPTIONS] &lt;COMMAND&gt; [OPTIONS]
 
 --socket NAME            local socket/Named Pipe endpoint
 --session-file PATH      user-only netd session credential file
@@ -43,11 +99,11 @@
 --json                   emit JSON output
 --confirm | --yes        explicitly confirm destructive actions
 -h, --help               show help
-</code></pre>
+</code></pre></div>
 <p>Commands include status, config plan/apply/explain, policy/crypto status, workloads and workload actions, doctor inspect/repair, logs (including follow), events, peers, network, plan/operation output, emergency stop, and shell completion (<code>netctl completion bash|zsh|fish|powershell</code>). Use <code>netctl &lt;command&gt; --help</code> for command-specific options.</p>
 <p>Mutation safety: <code>config apply</code>, <code>workload-action</code>, <code>emergency-stop</code>, and <code>doctor --repair</code> require <code>--confirm</code> after reviewing the plan.</p>
 <p>Examples:</p>
-<pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop status --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="⟦Çöṕý⟧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">⟦Çöṕý⟧</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop status --json
 netctl --state-dir &quot;$STATE&quot; --role desktop config explain --json
 netctl --state-dir &quot;$STATE&quot; --role desktop config plan --patch change.toml --json
 netctl --state-dir &quot;$STATE&quot; --role desktop config apply --patch change.toml --confirm
@@ -56,21 +112,21 @@ netctl --state-dir &quot;$STATE&quot; --role desktop logs --follow --max-lines 2
 netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
 netctl --state-dir &quot;$STATE&quot; --role desktop doctor --repair --confirm
 netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --confirm
-</code></pre>
-<h2><code>netd</code></h2>
-<pre><code class="language-text">netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
+</code></pre></div>
+<h2 id="netd"><code>netd</code></h2>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="⟦Çöṕý⟧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">⟦Çöṕý⟧</span></button></div><pre><code class="language-text">netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
      [--socket NAME] [--session-file PATH] [--once] [--doctor --repair]
      [--time-unix SECS] [--otlp-endpoint URL]
-</code></pre>
+</code></pre></div>
 <ul>
 <li><code>--role</code>: <code>desktop</code>, <code>headless-relay</code>, <code>field-relay</code>, <code>appliance</code>, or <code>ci</code>.</li>
 <li><code>--web --web-port N</code>: explicit loopback web admin opt-in.</li>
 <li><code>--doctor [--repair]</code>: inspect or repair journaled host-network state.</li>
 <li><code>--otlp-endpoint URL</code>: opt-in OTLP/HTTP export; disabled when omitted.</li>
 </ul>
-<h2>Dedicated role entrypoints</h2>
+<h2 id="dedicated-role-entrypoints">Dedicated role entrypoints</h2>
 <p>All support <code>--state-dir DIR</code>, <code>--socket NAME</code>, <code>--session-file PATH</code>, <code>--web-port N</code>, <code>--gateway-port N</code>, <code>--policy-bundle PATH</code>, <code>--otlp-endpoint URL</code>, <code>--time-unix SECS</code>, <code>--smoke</code>, and <code>--help</code>:</p>
-<table><thead><tr><th>Binary</th><th>Role surface</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>Binary</th><th>Role surface</th></tr></thead><tbody>
 <tr><td><code>quantlinks-transport</code></td><td>Transport peer role</td></tr>
 <tr><td><code>quantlinks-relay</code></td><td>Relay/forwarding role</td></tr>
 <tr><td><code>quantlinks-gateway</code></td><td>Gateway/web admin role</td></tr>
@@ -79,44 +135,53 @@ netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --confirm
 <tr><td><code>quantlinks-identity</code></td><td>Identity status/recovery helper (wrapper <code>packaging/identity/quantlinks-identity.sh</code>)</td></tr>
 <tr><td><code>quantlinks-update-server</code></td><td>Local HTTP/static signed-manifest server (<code>--root DIR --listen ADDR:PORT --once --smoke --help</code>)</td></tr>
 <tr><td><code>quantlinks-telemetry-collector</code></td><td>Opt-in redacted OTLP/HTTP JSON collector (<code>--listen ADDR:PORT --max-body-bytes N --once --smoke --help</code>)</td></tr>
-</tbody></table>
+</tbody></table></div>
 <p>Use <code>--smoke</code> for zero-account readiness validation.</p>
-<h2><code>net-release</code></h2>
-<pre><code class="language-text">net-release sbom --output PATH [--metadata PATH] [--cargo-metadata]
+<h2 id="net-release"><code>net-release</code></h2>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="⟦Çöṕý⟧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">⟦Çöṕý⟧</span></button></div><pre><code class="language-text">net-release sbom --output PATH [--metadata PATH] [--cargo-metadata]
 net-release manifest --artifact PATH --sbom PATH --release-id ID   --counter N --channel CHANNEL --output PATH
 net-release signing-bytes --manifest PATH --output PATH
 net-release assemble-signed --manifest PATH --ml-dsa-signature PATH   --stateful-scheme lms_sha256|xmss_sha256_h10   --stateful-signature PATH --trust-root PATH --output PATH
 net-release verify --signed PATH --trust-root PATH --artifact PATH   [--sbom PATH] [--channel CHANNEL]
 net-release trust-root --ml-dsa-key-hex-file PATH [--lms-key-hex-file PATH]   [--xmss-key-hex-file PATH] --output PATH
-</code></pre>
-<h2><code>quantlinks-docs</code></h2>
-<pre><code class="language-text">quantlinks-docs build --root PATH --output PATH [--write|--check]
+</code></pre></div>
+<h2 id="quantlinks-docs"><code>quantlinks-docs</code></h2>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="⟦Çöṕý⟧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">⟦Çöṕý⟧</span></button></div><pre><code class="language-text">quantlinks-docs build --root PATH --output PATH [--write|--check]
 quantlinks-docs references --root PATH [--write|--check]
-</code></pre>
+</code></pre></div>
 <p>Builds/validates the localized static docs site and generated API/config references.</p>
-<h2><code>quantlinks-verify</code></h2>
-<pre><code class="language-text">quantlinks-verify conformance [--vectors DIR]
-</code></pre>
+<h2 id="quantlinks-verify"><code>quantlinks-verify</code></h2>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="⟦Çöṕý⟧"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">⟦Çöṕý⟧</span></button></div><pre><code class="language-text">quantlinks-verify conformance [--vectors DIR]
+</code></pre></div>
 <p>Validates all published v1 role vectors and v2 service-boundary vectors and prints a JSON report. Exits non-zero on mismatches.</p>
-<h2>Desktop and packaging helpers</h2>
+<h2 id="desktop-and-packaging-helpers">Desktop and packaging helpers</h2>
 <ul>
-<li><code>quantlinks-desktop</code> — Tauri desktop shell; <code>--help</code> and <code>--version</code> work</li>
+<li><code>quantlinks-desktop</code> — Tauri desktop shell; <code>--help</code> and <code>--version</code> work without opening a window.</li>
+<li><code>scripts/release/build-desktop.sh</code> — locked Tauri build against the shipped frontend bundle.</li>
+<li><code>scripts/release/live-e2e.sh</code> — Playwright Chromium E2E against real loopback <code>netd --web</code>.</li>
+<li><code>scripts/release/notarize-macos.sh</code> — notarytool submit/wait/staple for <code>.app</code>/<code>.zip</code>/<code>.dmg</code>/<code>.pkg</code>.</li>
 </ul>
-<p>  without opening a window.</p>
-<ul>
-<li><code>scripts/release/build-desktop.sh</code> — locked Tauri build against the shipped</li>
-</ul>
-<p>  frontend bundle.</p>
-<ul>
-<li><code>scripts/release/live-e2e.sh</code> — Playwright Chromium E2E against real loopback</li>
-</ul>
-<p>  <code>netd --web</code>.</p>
-<ul>
-<li><code>scripts/release/notarize-macos.sh</code> — notarytool submit/wait/staple for</li>
-</ul>
-<p>  <code>.app</code>/<code>.zip</code>/<code>.dmg</code>/<code>.pkg</code>.</p>
 
-</main>
-<footer><p>⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ ṽëŕşïöñ⟧ 0.1.0</p><p>⟦Ṁåçħïñë-ĝëñëŕåţëđ ţŕåñşļåţïöñ; ṕëñđïñĝ ħüɱåñ ŕëṽïëŵ.⟧</p></footer>
+      </article>
+      <aside class="toc" aria-label="⟦Öñ ţħïş ṕåĝë⟧"><p class="toc-title">⟦Öñ ţħïş ṕåĝë⟧</p><ul class="toc-list"><li><a class="toc-link" href="#netctl">netctl</a></li>
+<li><a class="toc-link" href="#netd">netd</a></li>
+<li><a class="toc-link" href="#dedicated-role-entrypoints">Dedicated role entrypoints</a></li>
+<li><a class="toc-link" href="#net-release">net-release</a></li>
+<li><a class="toc-link" href="#quantlinks-docs">quantlinks-docs</a></li>
+<li><a class="toc-link" href="#quantlinks-verify">quantlinks-verify</a></li>
+<li><a class="toc-link" href="#desktop-and-packaging-helpers">Desktop and packaging helpers</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../pseudo/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ⟧</span></a>
+      <p>⟦ɋüåñţļïñķş đöçüɱëñţåţïöñ ṽëŕşïöñ⟧ 0.1.0</p>
+    </div>
+    <p class="translation-note">⟦Ṁåçħïñë-ĝëñëŕåţëđ ţŕåñşļåţïöñ; ṕëñđïñĝ ħüɱåñ ŕëṽïëŵ.⟧</p>
+  </div>
+</footer>
 </body>
 </html>

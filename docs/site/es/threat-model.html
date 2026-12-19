@@ -3,196 +3,167 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="Documentación localizada y versionada del plano de control">
 <title>Modelo de amenazas — documentación de quantlinks</title>
 <link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../es/search-index.js"></script>
+<script defer src="../site.js"></script>
 </head>
-<body>
+<body class="ql-docs" data-page="threat-model" data-locale-base="../es/" data-copy="Copiar" data-copied="¡Copiado!" data-search-empty="No hay páginas coincidentes.">
 <a class="skip" href="#content">Saltar al contenido</a>
-<header><p class="tagline">Documentación localizada y versionada del plano de control</p><nav aria-label="Navegación de documentación"><ul><li><a href="../es/index.html">Inicio</a></li>
-<li><a href="../es/api-reference.html">Referencia de API</a></li>
-<li><a href="../es/config-reference.html">Referencia de configuración</a></li>
-<li><a href="../es/policy.html">Política y entornos</a></li>
-<li><a href="../es/roles.html">Roles de nodo</a></li>
-<li><a href="../es/update-signing.html">Firma de actualizaciones</a></li>
-<li><a href="../es/release-engineering.html">Ingeniería de versiones</a></li>
-<li><a href="../es/threat-model.html" aria-current="page">Modelo de amenazas</a></li>
-<li><a href="../es/ui-guide.html">Guía integrada del plano de control</a></li>
-<li><a href="../es/quickstart.html">Inicio rápido</a></li>
-<li><a href="../es/install.html">Instalación</a></li>
-<li><a href="../es/user-guide.html">Guía de usuario</a></li>
-<li><a href="../es/operator-guide.html">Guía del operador</a></li>
-<li><a href="../es/cli-reference.html">Referencia de CLI</a></li>
-<li><a href="../es/configuration-guide.html">Guía de configuración</a></li>
-<li><a href="../es/troubleshooting.html">Solución de problemas</a></li>
-<li class="group">Manuales operativos<ul><li><a href="../es/runbooks/relay-operation.html">Operación de retransmisión</a></li>
-<li><a href="../es/runbooks/identity-rotation.html">Rotación de identidad</a></li>
-<li><a href="../es/runbooks/orphaned-route-recovery.html">Recuperación de rutas huérfanas</a></li>
-<li><a href="../es/runbooks/incident-response.html">Respuesta a incidentes</a></li>
-</ul></li></ul></nav><nav class="languages" aria-label="Idioma"><ul><li><a href="../en/threat-model.html" lang="en">English</a></li><li><a href="../fr/threat-model.html" lang="fr">Français</a></li><li><a href="../zh-CN/threat-model.html" lang="zh-CN">简体中文</a></li><li><a href="../ar/threat-model.html" lang="ar">العربية</a></li><li><a href="../es/threat-model.html" lang="es" aria-current="true">Español</a></li><li><a href="../pseudo/threat-model.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
-<main id="content">
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="Menú" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../es/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">documentación de quantlinks</span><span class="brand-tagline">Documentación localizada y versionada del plano de control</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">Buscar en la documentación</label>
+        <input id="site-search" class="search-input" type="search" placeholder="Buscar en la documentación" aria-label="Buscar en la documentación" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="Cambiar tema de color" title="Cambiar tema de color" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="Repositorio de GitHub" title="Repositorio de GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="Navegación de documentación">
+<section class="nav-section"><p class="section-label">Empezar</p><ul class="nav-list"><li><a class="nav-link" href="../es/index.html">Inicio</a></li>
+<li><a class="nav-link" href="../es/quickstart.html">Inicio rápido</a></li>
+<li><a class="nav-link" href="../es/install.html">Instalación</a></li>
+<li><a class="nav-link" href="../es/user-guide.html">Guía de usuario</a></li>
+<li><a class="nav-link" href="../es/operator-guide.html">Guía del operador</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guías</p><ul class="nav-list"><li><a class="nav-link" href="../es/ui-guide.html">Guía integrada del plano de control</a></li>
+<li><a class="nav-link" href="../es/cli-reference.html">Referencia de CLI</a></li>
+<li><a class="nav-link" href="../es/configuration-guide.html">Guía de configuración</a></li>
+<li><a class="nav-link" href="../es/troubleshooting.html">Solución de problemas</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Referencia</p><ul class="nav-list"><li><a class="nav-link" href="../es/api-reference.html">Referencia de API</a></li>
+<li><a class="nav-link" href="../es/config-reference.html">Referencia de configuración</a></li>
+<li><a class="nav-link" href="../es/roles.html">Roles de nodo</a></li>
+<li><a class="nav-link" href="../es/policy.html">Política y entornos</a></li>
+<li><a class="nav-link" href="../es/update-signing.html">Firma de actualizaciones</a></li>
+<li><a class="nav-link" href="../es/release-engineering.html">Ingeniería de versiones</a></li>
+<li><a class="nav-link" href="../es/threat-model.html" aria-current="page">Modelo de amenazas</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Manuales operativos</p><ul class="nav-list"><li><a class="nav-link" href="../es/runbooks/relay-operation.html">Operación de retransmisión</a></li>
+<li><a class="nav-link" href="../es/runbooks/identity-rotation.html">Rotación de identidad</a></li>
+<li><a class="nav-link" href="../es/runbooks/orphaned-route-recovery.html">Recuperación de rutas huérfanas</a></li>
+<li><a class="nav-link" href="../es/runbooks/incident-response.html">Respuesta a incidentes</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="Idioma">
+        <p class="section-label">Idioma</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/threat-model.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/threat-model.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../zh-CN/threat-model.html" lang="zh-CN">简体中文</a></li>
+<li><a class="language-link" href="../ar/threat-model.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/threat-model.html" lang="es" aria-current="true">Español</a></li>
+<li><a class="language-link" href="../pseudo/threat-model.html" lang="pseudo">Pseudo-locale</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article">
 <h1>quantlinks threat model notes</h1>
 <p>This document records explicit residual risks and non-claims for the implemented routing/privacy foundations. It is updated alongside privacy features; see the architecture whitepaper for the full system model.</p>
-<h2>Profile C garlic/onion routing (Phase 9)</h2>
+<h2 id="profile-c-garlic-onion-routing">Profile C garlic/onion routing</h2>
 <ul>
-<li><strong>Model:</strong> Profile C uses unidirectional 3-hop tunnels (separate outbound and</li>
+<li><strong>Model:</strong> Profile C uses unidirectional 3-hop tunnels (separate outbound and inbound paths), garlic bundling for multiplexed stream cloves, and session multiplexing over tunnels. Tunnel build/teardown is a sans-io state machine with ordered per-hop acknowledgements.</li>
+<li><strong>Latency is policy/telemetry, not an SLA:</strong> <code>LatencyPolicy</code> exposes expected per-hop latency ranges with <code>sla_guaranteed = false</code>. Tunnel simulation telemetry counts sent/delivered/dropped cells. No latency or throughput guarantee is made and latency must be surfaced to callers as policy/telemetry.</li>
+<li><strong>Global passive adversary residual correlation:</strong> a global passive adversary that observes traffic on all links can still perform timing, volume, and packet-count correlation attacks against tunnel paths. Profile C reduces first-hop knowledge and isolates guards but does not defeat a global passive observer.</li>
+<li><strong>No cover-traffic claim:</strong> Profile C does not implement cover traffic, mix batching, or padding schedules in this profile; no traffic-analysis-resistance guarantee beyond what is stated is claimed. <code>ProfileCPolicy</code> explicitly records <code>cover_traffic_claimed = false</code>.</li>
+<li><strong>Guard isolation:</strong> long-lived guards are separated from public floodfills; guard assignment for isolated anonymous sessions never reuses a guard across sessions by construction, and subnet-diversity hooks provide a Sybil/eclipse mitigation checkpoint. Residual risks remain: an adversary that controls guard candidates before selection, compromises a chosen guard, or observes endpoint timing can still degrade anonymity; guard rotation selection policy and deployment diversity are operational responsibilities.</li>
+<li><strong>No metadata-leaking fallback:</strong> anonymous Profile C sessions require E2 broadband and disable 0-RTT, DHT persistence, LAN announce, targeted DHT announcement, and flat global flooding. Dropped hops in a tunnel cause cell loss rather than falling back to direct/metadata-leaking paths.</li>
+<li><strong>Friend-to-friend darknets (F2F):</strong> F2F mode only authorizes peers on the explicit trusted-DID allowlist; non-allowlisted signed peers are rejected. Trust in allowlisted peers is explicit and out of scope for anonymity guarantees between friends.</li>
 </ul>
-<p>  inbound paths), garlic bundling for multiplexed stream cloves, and session multiplexing over tunnels. Tunnel build/teardown is a sans-io state machine with ordered per-hop acknowledgements.</p>
+<h2 id="explicit-non-goals-for-profile-c">Explicit non-goals for Profile C</h2>
 <ul>
-<li><strong>Latency is policy/telemetry, not an SLA:</strong> <code>LatencyPolicy</code> exposes expected</li>
+<li>Cover traffic/mix batching research, mobile UI, and relay deployment tooling are out of scope for this profile.</li>
+<li>Residual timing/volume correlation under a global passive adversary and guard compromise/Sybil selection risks are documented rather than claimed solved.</li>
 </ul>
-<p>  per-hop latency ranges with <code>sla_guaranteed = false</code>. Tunnel simulation telemetry counts sent/delivered/dropped cells. No latency or throughput guarantee is made and latency must be surfaced to callers as policy/telemetry.</p>
+<h2 id="live-attack-surface-audit">Live attack-surface audit</h2>
+<p>The live attack-surface audit reviewed the live transport, workload, role, packaging, and update/telemetry surfaces and records the verification evidence and residual risk for each:</p>
 <ul>
-<li><strong>Global passive adversary residual correlation:</strong> a global passive adversary</li>
+<li><strong>Local IPC and peer credentials (`net-local-ipc`, `net-api`, `net-supervisor`):</strong> user-scoped endpoints, per-launch bearer/session tokens, peer credential checks, and bounded request schemas are exercised by API/IPC tests and TSan; malformed protobuf/JSON/local envelopes are fuzzed. Residual risk: same-user processes remain in the local trust boundary, and OS credential APIs differ across platforms.</li>
+<li><strong>Loopback web/Tauri renderer boundary (`net-ui`, `net-web`):</strong> strict CSP (<code>default-src &#39;self&#39;</code>, no inline/eval/remote http), no raw token display or storage, Host/Origin/token enforcement, and file/asset path traversal rejection are checked by live Playwright E2E, UI/security tests, v2 gateway vectors, and fuzz targets. Residual risk: WebView engine divergence and accessibility quality are not eliminated by tests.</li>
+<li><strong>Plugin WIT/resources (`net-plugins`):</strong> manifests are signed and validated against schema limits; resource patterns and runtime limits are deny-by- default; malformed manifests/IPC and resource-boundary inputs are fuzzed; quota abuse soak tests prove fail-closed accounting. Residual risk: Wasmtime/ WASI 0.3 maturity and upstream JIT/component-model defects remain upstream dependencies.</li>
+<li><strong>Wintun/keystore/subprocess boundaries (`net-vpn`, `net-keystore`, `net-transport-io`):</strong> approved unsafe crates are isolated behind documented <code>SAFETY</code> blocks; ASan/LSan, Miri boundary models, Wintun architecture/match checks, and resolver/TUN integration tests cover adapters. Residual risk: kernel driver/keystore behavior and Windows MSVC tooling are deployment- dependent; no kernel memory-safety claim is made.</li>
+<li><strong>DNS/TUN/firewall state (`net-resolver`, `net-vpn`, `node-daemon`):</strong> restorable resolver/firewall/route state, kill-switch behavior, and crash recovery are exercised by daemon journal restart soaks and resolver/TUN lanes. Residual risk: mutable host network configuration can be changed by other privileged software outside the daemon.</li>
+<li><strong>Updater/signed manifests (`net-update`, `net-release`):</strong> ML-DSA-87 + LMS/XMSS signature verification, anti-rollback counters stored outside the installation, delta target/base binding, SBOM attachment checks, and A/B health rollback are covered by conformance v2 vectors, update tests, and 48-cycle restart/rollback soak tests. Malformed JSON/metadata is fuzzed. Residual risk: stateful signing key custody and HSM procedures remain operator responsibilities; update server deployment needs operator TLS.</li>
+<li><strong>OTLP/support-bundle/log redaction (`net-obs`, `node-daemon`, collector):</strong> telemetry remains disabled by default and opt-in via sentinel; the reference collector defensively redacts payloads and enforces size bounds; tests prove secret redaction and no default account/telemetry path. Residual risk: redaction is best-effort for arbitrary operator-supplied data; review support bundles before export.</li>
+<li><strong>Token/key non-disclosure:</strong> UI storage/display tests, collector redaction tests, packaging secret checks, and fork-rename/asset validation confirm no token/key material is emitted into UI surfaces, logs, bundle outputs, or update artifacts in the tested paths.</li>
 </ul>
-<p>  that observes traffic on all links can still perform timing, volume, and packet-count correlation attacks against tunnel paths. Profile C reduces first-hop knowledge and isolates guards but does not defeat a global passive observer.</p>
-<ul>
-<li><strong>No cover-traffic claim:</strong> Profile C does not implement cover traffic, mix</li>
-</ul>
-<p>  batching, or padding schedules in this phase; no traffic-analysis-resistance guarantee beyond what is stated is claimed. <code>ProfileCPolicy</code> explicitly records <code>cover_traffic_claimed = false</code>.</p>
-<ul>
-<li><strong>Guard isolation:</strong> long-lived guards are separated from public floodfills;</li>
-</ul>
-<p>  guard assignment for isolated anonymous sessions never reuses a guard across sessions by construction, and subnet-diversity hooks provide a Sybil/eclipse mitigation checkpoint. Residual risks remain: an adversary that controls guard candidates before selection, compromises a chosen guard, or observes endpoint timing can still degrade anonymity; guard rotation selection policy and deployment diversity are operational responsibilities.</p>
-<ul>
-<li><strong>No metadata-leaking fallback:</strong> anonymous Profile C sessions require E2</li>
-</ul>
-<p>  broadband and disable 0-RTT, DHT persistence, LAN announce, targeted DHT announcement, and flat global flooding. Dropped hops in a tunnel cause cell loss rather than falling back to direct/metadata-leaking paths.</p>
-<ul>
-<li><strong>Friend-to-friend darknets (F2F):</strong> F2F mode only authorizes peers on the</li>
-</ul>
-<p>  explicit trusted-DID allowlist; non-allowlisted signed peers are rejected. Trust in allowlisted peers is explicit and out of scope for anonymity guarantees between friends.</p>
-<h2>Explicit non-goals in Phase 9</h2>
-<ul>
-<li>Cover traffic/mix batching research, mobile UI, and relay deployment tooling</li>
-</ul>
-<p>  are out of scope for this phase.</p>
-<ul>
-<li>Residual timing/volume correlation under a global passive adversary and</li>
-</ul>
-<p>  guard compromise/Sybil selection risks are documented rather than claimed solved.</p>
-<h2>Phase 29 live attack-surface audit (Phases 25–28)</h2>
-<p>The Phase 29 review audited the live surfaces added in Phases 25–28 and records the verification evidence and residual risk for each:</p>
-<ul>
-<li><strong>Local IPC and peer credentials (`net-local-ipc`, `net-api`, `net-supervisor`):</strong></li>
-</ul>
-<p>  user-scoped endpoints, per-launch bearer/session tokens, peer credential checks, and bounded request schemas are exercised by API/IPC tests and TSan; malformed protobuf/JSON/local envelopes are fuzzed. Residual risk: same-user processes remain in the local trust boundary, and OS credential APIs differ across platforms.</p>
-<ul>
-<li><strong>Loopback web/Tauri renderer boundary (`net-ui`, `net-web`):</strong> strict CSP</li>
-</ul>
-<p>  (<code>default-src &#39;self&#39;</code>, no inline/eval/remote http), no raw token display or storage, Host/Origin/token enforcement, and file/asset path traversal rejection are checked by live Playwright E2E, UI/security tests, v2 gateway vectors, and fuzz targets. Residual risk: WebView engine divergence and accessibility quality are not eliminated by tests.</p>
-<ul>
-<li><strong>Plugin WIT/resources (`net-plugins`):</strong> manifests are signed and validated</li>
-</ul>
-<p>  against schema limits; resource patterns and runtime limits are deny-by- default; malformed manifests/IPC and resource-boundary inputs are fuzzed; quota abuse soak tests prove fail-closed accounting. Residual risk: Wasmtime/ WASI 0.3 maturity and upstream JIT/component-model defects remain upstream dependencies.</p>
-<ul>
-<li>**Wintun/keystore/subprocess boundaries (<code>net-vpn</code>, <code>net-keystore</code>,</li>
-</ul>
-<p>  <code>net-transport-io</code>):** approved unsafe crates are isolated behind documented <code>SAFETY</code> blocks; ASan/LSan, Miri boundary models, Wintun architecture/match checks, and resolver/TUN integration tests cover adapters. Residual risk: kernel driver/keystore behavior and Windows MSVC tooling are deployment- dependent; no kernel memory-safety claim is made.</p>
-<ul>
-<li><strong>DNS/TUN/firewall state (`net-resolver`, `net-vpn`, `node-daemon`):</strong></li>
-</ul>
-<p>  restorable resolver/firewall/route state, kill-switch behavior, and crash recovery are exercised by daemon journal restart soaks and resolver/TUN lanes. Residual risk: mutable host network configuration can be changed by other privileged software outside the daemon.</p>
-<ul>
-<li><strong>Updater/signed manifests (`net-update`, `net-release`):</strong></li>
-</ul>
-<p>  ML-DSA-87 + LMS/XMSS signature verification, anti-rollback counters stored outside the installation, delta target/base binding, SBOM attachment checks, and A/B health rollback are covered by conformance v2 vectors, update tests, and 48-cycle restart/rollback soak tests. Malformed JSON/metadata is fuzzed. Residual risk: stateful signing key custody and HSM procedures remain operator responsibilities; update server deployment needs operator TLS.</p>
-<ul>
-<li><strong>OTLP/support-bundle/log redaction (`net-obs`, `node-daemon`, collector):</strong></li>
-</ul>
-<p>  telemetry remains disabled by default and opt-in via sentinel; the reference collector defensively redacts payloads and enforces size bounds; tests prove secret redaction and no default account/telemetry path. Residual risk: redaction is best-effort for arbitrary operator-supplied data; review support bundles before export.</p>
-<ul>
-<li><strong>Token/key non-disclosure:</strong> UI storage/display tests, collector redaction</li>
-</ul>
-<p>  tests, packaging secret checks, and fork-rename/asset validation confirm no token/key material is emitted into UI surfaces, logs, bundle outputs, or update artifacts in the tested paths.</p>
 <p>Supply-chain residual risks remain explicit: <code>cargo-vet</code> external audit sets are not claimed; the documented equivalent is pinned-upstream checks, <code>cargo-deny</code>, policy gates, reproducible builds, SBOM/SLSA provenance, and reviewed upgrade checklists. Hardware energy/timing claims remain author-run measurements on named hosts/boards with no universal SLA; ML-DSA-87 timing variance under bursty field load and real radio energy-per-delivered-byte still require target-hardware measurement before any field claim.</p>
-<h2>Phase 30 operational hardening</h2>
+<h2 id="operational-hardening">Operational hardening</h2>
 <ul>
-<li><strong>CI/reproducibility drift:</strong> scheduled-only failures are now guarded by</li>
+<li><strong>CI/reproducibility drift:</strong> scheduled-only failures are now guarded by workflow preflight (local script references, pinned action SHAs, frontend prerequisite ordering, fuzz artifact retention, Pages configuration), release fuzz-bin compilation checks, and explicit missing-bundle errors/log capture in the reproducibility script.</li>
+<li><strong>Host command injection and Windows routes:</strong> route prefixes are validated as strict IPv4/IPv6 CIDRs before any OS command plan is built; whitespace, control characters, shell/PowerShell metacharacters, missing/oversized prefix lengths fail closed before spawning. Windows route add/remove uses documented PowerShell <code>New-NetRoute</code>/<code>Remove-NetRoute</code> plans; native Windows runner smoke remains required for SCM/driver/host behavior (not claimed verified on the macOS development host).</li>
+<li><strong>Keystore subprocess boundary:</strong> tests guard invalid identifier rejection and prohibit secret material in argv; OS keychain/DPAPI/NRPT runtime behavior still depends on native platform sessions and operator smoke validation.</li>
+<li><strong>Documentation delivery:</strong> README (alpha status), full user/operator/install/ CLI/config/troubleshooting set, and a polished searchable GitHub Pages site with theme switching, responsive navigation, section tables of contents, and code-copy controls are generated from the same checked docs sources; internal build-stage labels are excluded from product docs, and no docs claim is treated as an external audit or SLA.</li>
 </ul>
-<p>  workflow preflight (local script references, pinned action SHAs, frontend prerequisite ordering, fuzz artifact retention, Pages configuration), release fuzz-bin compilation checks, and explicit missing-bundle errors/log capture in the reproducibility script.</p>
-<ul>
-<li><strong>Host command injection and Windows routes:</strong> route prefixes are validated as</li>
-</ul>
-<p>  strict IPv4/IPv6 CIDRs before any OS command plan is built; whitespace, control characters, shell/PowerShell metacharacters, missing/oversized prefix lengths fail closed before spawning. Windows route add/remove uses documented PowerShell <code>New-NetRoute</code>/<code>Remove-NetRoute</code> plans; native Windows runner smoke remains required for SCM/driver/host behavior (not claimed verified on the macOS development host).</p>
-<ul>
-<li><strong>Keystore subprocess boundary:</strong> tests guard invalid identifier rejection and</li>
-</ul>
-<p>  prohibit secret material in argv; OS keychain/DPAPI/NRPT runtime behavior still depends on native platform sessions and operator smoke validation.</p>
-<ul>
-<li><strong>Documentation delivery:</strong> README, full user/operator/install/CLI/config/</li>
-</ul>
-<p>  troubleshooting set, and GitHub Pages deployment are generated from the same checked docs sources; no docs claim is treated as an external audit or SLA.</p>
+<h2 id="retention-and-quota-soak-coverage">Retention and quota soak coverage</h2>
+<p>Bounded deterministic soak suites assert qlog byte-budget rotation and secret redaction under burst load, resolver cache expiry/replacement with E0-air rejection, and blob-store quota/GC cycles never exceed configured accounting. These close fail-open retention gaps in tested paths; large production-state memory/throughput and hardware-dependent behavior remain operational monitoring items rather than universal SLAs.</p>
 <p>The following tracked risks are consolidated with the architecture whitepaper and remain explicit engineering items rather than footnotes:</p>
 <ul>
-<li><strong>noq maturity:</strong> tracking a fork of upstream Quinn through future QUIC</li>
+<li><strong>noq maturity:</strong> tracking a fork of upstream Quinn through future QUIC extension drafts carries protocol and release risk; conformance/fuzz gates cover our controlled surfaces, not upstream implementation maturity.</li>
+<li><strong>PQ provider maturity:</strong> libcrux is pre-1.0 without audited zeroization guarantees and RustCrypto PQ crates lack third-party audit; provider selection stays behind <code>net-crypto</code> and is exercised by KAT/property gates.</li>
+<li><strong>Content backend churn:</strong> Loro/Automerge/iroh-adjacent storage traits isolate upstream API churn; Merkle verified-streaming wire format is not delegated to upstream defaults.</li>
+<li><strong>WASI/Component Model timing:</strong> Wasmtime/WASI 0.3 stabilization can require plugin-host migration; plugin runtime remains capability-deny-by-default.</li>
+<li><strong>aws-lc-rs build burden:</strong> Windows MSVC N-ASM/C tooling and constrained CI runners are a release operational risk; reproducible package scripts pin tooling checks.</li>
+<li><strong>Webview divergence and accessibility:</strong> WebView2/WKWebView/WebKitGTK are non-security-boundary renderers; Playwright cross-engine, axe, keyboard, and screenshot gates reduce but do not eliminate engine-specific differences.</li>
+<li><strong>Capability-delegation UX:</strong> the effect-preview/provenance/scoped-revoke model is a design position, not a validated usability result; raw tokens remain outside renderer/display paths.</li>
+<li><strong>Post-quantum E0 ceremony usability:</strong> a skipped ceremony downgrades trust to TOFU; the UI surfaces this state but does not solve field usability.</li>
+<li><strong>Suite migration/emergency disable:</strong> a successor suite can be deprecated or disabled mid-deployment; overlap windows and floor enforcement bound damage, while long-lived offline peers can be stranded.</li>
+<li><strong>Governance drift:</strong> CLA/open-core/role-removal pressure is countered by AGPL-3.0-only, DCO, trademark, dependency-licence, and offline commons gates.</li>
+<li><strong>AGPL mobile distribution:</strong> direct desktop distribution avoids store constraints; mobile stores require an AGPL-compatible channel.</li>
+<li><strong>Policy/contact-plan/regulatory accuracy:</strong> signed bundles and contact plans can still be wrong or unlawful if misconfigured; provenance and validation fail closed but do not validate external legal/spectrum facts.</li>
+<li><strong>Media expectations at 2.56 s:</strong> PTT half-duplex is usable while full-duplex conversation is not offered; the UI sets expectations rather than pretending otherwise.</li>
+<li><strong>Locale quality:</strong> launch translations are machine-generated and marked for human review; <code>docs/i18n/review-status.json</code> and docsgen validation make the pending-review status explicit (no locale may claim a reviewer while still marked machine-generated), RTL/CJK/pseudo screenshot gates catch layout defects, and docs link integrity checks prevent broken published links. These gates do not replace human translation review or validate translation quality.</li>
+<li><strong>Fast/constrained wire divergence:</strong> shared sans-io core, byte-budget gates, and separate deterministic simulations bound drift without allowing E0 concerns onto the fast path.</li>
+<li><strong>5 bps testability and energy claims:</strong> virtual-time gates replace wall-clock multi-hour tests; energy-per-byte hooks and an author-run metadata/model harness exist (<code>scripts/verify/hardware-measurements.sh</code>) but real target-radio energy measurements remain tracked, unmeasured claims rather than SLAs.</li>
+<li><strong>Regulatory and timing variance:</strong> local transmit-ledger configuration errors and ML-DSA-87 timing variance under bursty load require deployment measurement and review; the optional timing harness records author-run metadata only, and no universal hardware timing SLA is claimed.</li>
 </ul>
-<p>  extension drafts carries protocol and release risk; conformance/fuzz gates cover our controlled surfaces, not upstream implementation maturity.</p>
-<ul>
-<li><strong>PQ provider maturity:</strong> libcrux is pre-1.0 without audited zeroization</li>
-</ul>
-<p>  guarantees and RustCrypto PQ crates lack third-party audit; provider selection stays behind <code>net-crypto</code> and is exercised by KAT/property gates.</p>
-<ul>
-<li><strong>Content backend churn:</strong> Loro/Automerge/iroh-adjacent storage traits isolate</li>
-</ul>
-<p>  upstream API churn; Merkle verified-streaming wire format is not delegated to upstream defaults.</p>
-<ul>
-<li><strong>WASI/Component Model timing:</strong> Wasmtime/WASI 0.3 stabilization can require</li>
-</ul>
-<p>  plugin-host migration; plugin runtime remains capability-deny-by-default.</p>
-<ul>
-<li><strong>aws-lc-rs build burden:</strong> Windows MSVC N-ASM/C tooling and constrained CI</li>
-</ul>
-<p>  runners are a release operational risk; reproducible package scripts pin tooling checks.</p>
-<ul>
-<li><strong>Webview divergence and accessibility:</strong> WebView2/WKWebView/WebKitGTK are</li>
-</ul>
-<p>  non-security-boundary renderers; Playwright cross-engine, axe, keyboard, and screenshot gates reduce but do not eliminate engine-specific differences.</p>
-<ul>
-<li><strong>Capability-delegation UX:</strong> the effect-preview/provenance/scoped-revoke</li>
-</ul>
-<p>  model is a design position, not a validated usability result; raw tokens remain outside renderer/display paths.</p>
-<ul>
-<li><strong>Post-quantum E0 ceremony usability:</strong> a skipped ceremony downgrades trust to</li>
-</ul>
-<p>  TOFU; the UI surfaces this state but does not solve field usability.</p>
-<ul>
-<li><strong>Suite migration/emergency disable:</strong> a successor suite can be deprecated or</li>
-</ul>
-<p>  disabled mid-deployment; overlap windows and floor enforcement bound damage, while long-lived offline peers can be stranded.</p>
-<ul>
-<li><strong>Governance drift:</strong> CLA/open-core/role-removal pressure is countered by</li>
-</ul>
-<p>  AGPL-3.0-only, DCO, trademark, dependency-licence, and offline commons gates.</p>
-<ul>
-<li><strong>AGPL mobile distribution:</strong> direct desktop distribution avoids store</li>
-</ul>
-<p>  constraints; mobile stores require an AGPL-compatible channel.</p>
-<ul>
-<li><strong>Policy/contact-plan/regulatory accuracy:</strong> signed bundles and contact plans</li>
-</ul>
-<p>  can still be wrong or unlawful if misconfigured; provenance and validation fail closed but do not validate external legal/spectrum facts.</p>
-<ul>
-<li><strong>Media expectations at 2.56 s:</strong> PTT half-duplex is usable while full-duplex</li>
-</ul>
-<p>  conversation is not offered; the UI sets expectations rather than pretending otherwise.</p>
-<ul>
-<li><strong>Locale quality:</strong> launch translations are machine-generated and marked for</li>
-</ul>
-<p>  human review; <code>docs/i18n/review-status.json</code> and docsgen validation make the pending-review status explicit (no locale may claim a reviewer while still marked machine-generated), RTL/CJK/pseudo screenshot gates catch layout defects, and docs link integrity checks prevent broken published links. These gates do not replace human translation review or validate translation quality.</p>
-<ul>
-<li><strong>Fast/constrained wire divergence:</strong> shared sans-io core, byte-budget gates,</li>
-</ul>
-<p>  and separate deterministic simulations bound drift without allowing E0 concerns onto the fast path.</p>
-<ul>
-<li><strong>5 bps testability and energy claims:</strong> virtual-time gates replace wall-clock</li>
-</ul>
-<p>  multi-hour tests; energy-per-byte hooks and an author-run metadata/model harness exist (<code>scripts/verify/hardware-measurements.sh</code>) but real target-radio energy measurements remain tracked, unmeasured claims rather than SLAs.</p>
-<ul>
-<li><strong>Regulatory and timing variance:</strong> local transmit-ledger configuration errors</li>
-</ul>
-<p>  and ML-DSA-87 timing variance under bursty load require deployment measurement and review; the optional timing harness records author-run metadata only, and no universal hardware timing SLA is claimed.</p>
 
-</main>
-<footer><p>Documentación de quantlinks versión 0.1.0</p><p>Traducción generada automáticamente; pendiente de revisión humana.</p></footer>
+      </article>
+      <aside class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#profile-c-garlic-onion-routing">Profile C garlic/onion routing</a></li>
+<li><a class="toc-link" href="#explicit-non-goals-for-profile-c">Explicit non-goals for Profile C</a></li>
+<li><a class="toc-link" href="#live-attack-surface-audit">Live attack-surface audit</a></li>
+<li><a class="toc-link" href="#operational-hardening">Operational hardening</a></li>
+<li><a class="toc-link" href="#retention-and-quota-soak-coverage">Retention and quota soak coverage</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../es/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>documentación de quantlinks</span></a>
+      <p>Documentación de quantlinks versión 0.1.0</p>
+    </div>
+    <p class="translation-note">Traducción generada automáticamente; pendiente de revisión humana.</p>
+  </div>
+</footer>
 </body>
 </html>

@@ -6,7 +6,7 @@
 
 ## Context
 
-Phase 7 adds content-addressed verified streaming and CRDT synchronization.
+The content and sync layers provide content-addressed verified streaming and CRDT synchronization.
 Blob formats need bounded proof overhead, resumable 16 KiB chunk downloads,
 and tamper-evident storage sidecars. Compression needs signed manifests with
 strict decoder limits, and sync needs a primary CRDT backend plus adapters for

@@ -6,11 +6,11 @@
 
 ## Context
 
-Phase 14 established `CodecProvider` metadata, PTT half-duplex policy, frame
+The media foundation established `CodecProvider` metadata, PTT half-duplex policy, frame
 AEAD, playout scheduling, async media bundles, and quality harness hooks, but
-the Opus/AV1/VP9 providers were descriptors only. Phase 27 requires encode/decode
-paths, capture/playback adapters, E0 live-media refusal, half-duplex/PTT
-behavior end-to-end, and computed quality estimates without introducing an
+the Opus/AV1/VP9 providers were descriptors only. Live media workloads require
+encode/decode paths, capture/playback adapters, E0 live-media refusal,
+half-duplex/PTT behavior end-to-end, and computed quality estimates without introducing an
 unreviewed codec dependency or breaking `cargo deny` supply-chain policy.
 
 ## Decision
@@ -52,7 +52,7 @@ unreviewed codec dependency or breaking `cargo deny` supply-chain policy.
 
 ## Alternatives considered
 
-- **Link C codec libraries now:** rejected for this phase because it adds
+- **Link C codec libraries now:** rejected for now because it adds
   platform build/toolchain and licence review scope not yet approved.
 - **Keep metadata-only providers:** rejected because encode/decode boundaries
   and quality/capture tests are required to exercise live media policy.

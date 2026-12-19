@@ -6,12 +6,12 @@
 
 ## Context
 
-Phase 10/12 introduced the E0 constrained fountain/erasure codec and labels
+The E0 constrained profile introduced the fountain/erasure codec and labels
 around it used terms such as "RaptorQ-compatible". The implementation is a
 GF(256) Cauchy MDS/symbol profile framed in `net-constrained` and carried by
 `net-blobs` root-hash wrappers; it does not implement RFC 6330 RaptorQ object
 FEC encoding, symbol IDs, or decoding interoperable with an RFC 6330 peer.
-Phase 27 requires an explicit decision and aligned conformance claims.
+Live service conformance requires an explicit decision and aligned claims.
 
 ## Decision
 
@@ -41,7 +41,7 @@ Phase 27 requires an explicit decision and aligned conformance claims.
 
 ## Alternatives considered
 
-- **Adopt an RFC 6330 library now:** rejected for this phase because it adds a
+- **Adopt an RFC 6330 library now:** rejected for now because it adds a
   new dependency, wire version, capability negotiation, and vector/conformance
   scope; the current E0 profile already satisfies constrained transfer tests.
 - **Keep the existing compatibility wording:** rejected because it overstates

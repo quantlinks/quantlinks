@@ -8,6 +8,7 @@ import sys
 
 LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 HREF_RE = re.compile(r'(?:href|src)="([^"]+)"')
+PHASE_RE = re.compile(r"(?i)\bphases?\b")
 
 
 def local_target(raw: str) -> str | None:
@@ -31,6 +32,9 @@ def main() -> int:
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
+        for match in PHASE_RE.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            errors.append(f"{path.relative_to(root)}:{line}: remove build-phase reference {match.group(0)!r}")
         for match in LINK_RE.finditer(text):
             target = local_target(match.group(1))
             if target is None:
@@ -50,8 +54,12 @@ def main() -> int:
                          "troubleshooting.html", "roles.html", "policy.html", "threat-model.html"]:
                 if not (site / locale / slug).is_file():
                     errors.append(f"docs/site/{locale}/{slug} missing")
-        if not (site / ".nojekyll").is_file():
-            errors.append("docs/site/.nojekyll missing")
+        for required in ["site.css", "site.js", ".nojekyll", "assets/logo.svg"]:
+            if not (site / required).is_file():
+                errors.append(f"docs/site/{required} missing")
+        for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"]:
+            if not (site / locale / "search-index.js").is_file():
+                errors.append(f"docs/site/{locale}/search-index.js missing")
         for path in sorted(site.rglob("*.html")):
             text = path.read_text(encoding="utf-8")
             for match in HREF_RE.finditer(text):

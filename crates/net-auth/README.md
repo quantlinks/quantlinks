@@ -36,10 +36,10 @@ pq-ucan capability delegation, attenuation, leases, revocation epochs, and
   and replay tests, invocation bindings, E0/E1 carriage, admin tokens.
 - `fuzz/fuzz_targets/decode_auth_objects.rs`: cargo-fuzz decoder target.
 - `kani/attenuation.rs`: Kani harnesses for attenuation/lease monotonicity
-  (wired into CI in Phase 24).
+  (wired into CI).
 - Published conformance notes: `docs/vectors/net-auth.md` (CC BY 4.0).
 
-Absorbed from the Phase 3 plan: `pq-ucan` crate itself is not linked because
+The `pq-ucan` crate itself is not linked because
 its classical algorithm surface and separate aws-lc-rs pin conflict with the
 strict Suite v1 provider boundary; this crate mirrors the UCAN 1.0 delegation
 model (`ucan/dlg@1.0.0`) locally on top of `net-crypto` ML-DSA-87.

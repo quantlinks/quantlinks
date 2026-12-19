@@ -3,38 +3,94 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="Localized, versioned control-plane documentation">
 <title>Operator guide — quantlinks documentation</title>
 <link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../en/search-index.js"></script>
+<script defer src="../site.js"></script>
 </head>
-<body>
+<body class="ql-docs" data-page="operator-guide" data-locale-base="../en/" data-copy="Copy" data-copied="Copied!" data-search-empty="No matching pages.">
 <a class="skip" href="#content">Skip to content</a>
-<header><p class="tagline">Localized, versioned control-plane documentation</p><nav aria-label="Documentation navigation"><ul><li><a href="../en/index.html">Home</a></li>
-<li><a href="../en/api-reference.html">API reference</a></li>
-<li><a href="../en/config-reference.html">Configuration reference</a></li>
-<li><a href="../en/policy.html">Policy and envelopes</a></li>
-<li><a href="../en/roles.html">Node roles</a></li>
-<li><a href="../en/update-signing.html">Update signing</a></li>
-<li><a href="../en/release-engineering.html">Release engineering</a></li>
-<li><a href="../en/threat-model.html">Threat model</a></li>
-<li><a href="../en/ui-guide.html">In-app control-plane guide</a></li>
-<li><a href="../en/quickstart.html">Quick start</a></li>
-<li><a href="../en/install.html">Install</a></li>
-<li><a href="../en/user-guide.html">User guide</a></li>
-<li><a href="../en/operator-guide.html" aria-current="page">Operator guide</a></li>
-<li><a href="../en/cli-reference.html">CLI reference</a></li>
-<li><a href="../en/configuration-guide.html">Configuration guide</a></li>
-<li><a href="../en/troubleshooting.html">Troubleshooting</a></li>
-<li class="group">Runbooks<ul><li><a href="../en/runbooks/relay-operation.html">Relay operation</a></li>
-<li><a href="../en/runbooks/identity-rotation.html">Identity rotation</a></li>
-<li><a href="../en/runbooks/orphaned-route-recovery.html">Orphaned-route recovery</a></li>
-<li><a href="../en/runbooks/incident-response.html">Incident response</a></li>
-</ul></li></ul></nav><nav class="languages" aria-label="Language"><ul><li><a href="../en/operator-guide.html" lang="en" aria-current="true">English</a></li><li><a href="../fr/operator-guide.html" lang="fr">Français</a></li><li><a href="../zh-CN/operator-guide.html" lang="zh-CN">简体中文</a></li><li><a href="../ar/operator-guide.html" lang="ar">العربية</a></li><li><a href="../es/operator-guide.html" lang="es">Español</a></li><li><a href="../pseudo/operator-guide.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
-<main id="content">
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../en/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">quantlinks documentation</span><span class="brand-tagline">Localized, versioned control-plane documentation</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">Search documentation</label>
+        <input id="site-search" class="search-input" type="search" placeholder="Search documentation" aria-label="Search documentation" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="GitHub repository" title="GitHub repository">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="Documentation navigation">
+<section class="nav-section"><p class="section-label">Get started</p><ul class="nav-list"><li><a class="nav-link" href="../en/index.html">Home</a></li>
+<li><a class="nav-link" href="../en/quickstart.html">Quick start</a></li>
+<li><a class="nav-link" href="../en/install.html">Install</a></li>
+<li><a class="nav-link" href="../en/user-guide.html">User guide</a></li>
+<li><a class="nav-link" href="../en/operator-guide.html" aria-current="page">Operator guide</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../en/ui-guide.html">In-app control-plane guide</a></li>
+<li><a class="nav-link" href="../en/cli-reference.html">CLI reference</a></li>
+<li><a class="nav-link" href="../en/configuration-guide.html">Configuration guide</a></li>
+<li><a class="nav-link" href="../en/troubleshooting.html">Troubleshooting</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Reference</p><ul class="nav-list"><li><a class="nav-link" href="../en/api-reference.html">API reference</a></li>
+<li><a class="nav-link" href="../en/config-reference.html">Configuration reference</a></li>
+<li><a class="nav-link" href="../en/roles.html">Node roles</a></li>
+<li><a class="nav-link" href="../en/policy.html">Policy and envelopes</a></li>
+<li><a class="nav-link" href="../en/update-signing.html">Update signing</a></li>
+<li><a class="nav-link" href="../en/release-engineering.html">Release engineering</a></li>
+<li><a class="nav-link" href="../en/threat-model.html">Threat model</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Runbooks</p><ul class="nav-list"><li><a class="nav-link" href="../en/runbooks/relay-operation.html">Relay operation</a></li>
+<li><a class="nav-link" href="../en/runbooks/identity-rotation.html">Identity rotation</a></li>
+<li><a class="nav-link" href="../en/runbooks/orphaned-route-recovery.html">Orphaned-route recovery</a></li>
+<li><a class="nav-link" href="../en/runbooks/incident-response.html">Incident response</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="Language">
+        <p class="section-label">Language</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/operator-guide.html" lang="en" aria-current="true">English</a></li>
+<li><a class="language-link" href="../fr/operator-guide.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../zh-CN/operator-guide.html" lang="zh-CN">简体中文</a></li>
+<li><a class="language-link" href="../ar/operator-guide.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/operator-guide.html" lang="es">Español</a></li>
+<li><a class="language-link" href="../pseudo/operator-guide.html" lang="pseudo">Pseudo-locale</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article">
 <h1>Operator guide</h1>
 <p>This guide is for operators running <code>netd</code>, dedicated role entrypoints, update signing/distribution, and observability services. It links to the runbooks and release docs for full procedures.</p>
-<h2>Services and roles</h2>
+<h2 id="services-and-roles">Services and roles</h2>
 <p>The privileged daemon is the single owner of identity keys, TUN devices, sockets, and host routing policy:</p>
-<pre><code class="language-sh"># Linux (systemd unit installed by package)
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"># Linux (systemd unit installed by package)
 sudo systemctl enable --now quantlinks-netd
 sudo systemctl status quantlinks-netd
 
@@ -43,11 +99,11 @@ netd --headless --role headless-relay --state-dir /var/lib/quantlinks
 
 # Field E0 node (requires signed spectrum PolicyBundle)
 netd --role field-relay --state-dir /var/lib/quantlinks-field   --policy-bundle /etc/quantlinks/spectrum-policy.json
-</code></pre>
+</code></pre></div>
 <p>Windows uses the <code>quantlinks-netd</code> SCM service installed by <code>Install-NetdService.ps1</code>/NSIS; macOS uses the LaunchDaemon registered through <code>SMAppService</code>. Service privilege is confined to installation and the minimal capability set (<code>CAP_NET_ADMIN</code> on Linux); <code>netd</code> does not self-elevate.</p>
-<h3>Dedicated role entrypoints</h3>
+<h3 id="dedicated-role-entrypoints">Dedicated role entrypoints</h3>
 <p>Every self-hostable role has a runnable entrypoint and smoke check:</p>
-<pre><code class="language-sh">quantlinks-transport --help
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">quantlinks-transport --help
 quantlinks-relay --smoke
 quantlinks-gateway --smoke
 quantlinks-bootstrap --smoke
@@ -55,32 +111,32 @@ quantlinks-propagation --smoke
 quantlinks-identity --smoke
 quantlinks-update-server --smoke
 quantlinks-telemetry-collector --smoke
-</code></pre>
+</code></pre></div>
 <p>Role service units live under <code>packaging/systemd/</code> and are installed by Linux packages. See <code>roles.md</code> for the surface/asset matrix.</p>
-<h2>Configuration and policy</h2>
+<h2 id="configuration-and-policy">Configuration and policy</h2>
 <p>Configuration layers resolve in order: compiled defaults, system policy, user config, session overrides. Apply changes through plan/apply after reviewing the typed diff, provenance, airtime impact, and torn-down sessions/tunnels:</p>
-<pre><code class="language-sh">netctl config explain --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netctl config explain --json
 netctl config plan --patch desired.toml --json
 netctl config apply --patch desired.toml --confirm
-</code></pre>
+</code></pre></div>
 <p>Policy bundles are signed, restrict-only, and named by constraint class (never by country). See <code>policy.md</code>, <code>configuration-guide.md</code>, and <code>config-reference.md</code>.</p>
-<h2>Update server and client workflow</h2>
+<h2 id="update-server-and-client-workflow">Update server and client workflow</h2>
 <p><code>net-release</code> produces CycloneDX SBOMs, unsigned manifests, canonical signing bytes, and verifies signed manifests with ML-DSA-87 + LMS/XMSS. Private release signing keys stay offline/HSM; CI never receives them.</p>
-<pre><code class="language-sh">net-release sbom --output dist/sbom.cdx.json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">net-release sbom --output dist/sbom.cdx.json
 net-release manifest --artifact dist/linux/quantlinks-linux-x86_64.tar.gz   --sbom dist/sbom.cdx.json --release-id v0.1.0 --counter 1   --channel stable --output dist/manifest.json
 net-release signing-bytes --manifest dist/manifest.json --output dist/manifest.signing-bytes
 # sign offline/HSM, then:
 net-release assemble-signed --manifest dist/manifest.json   --ml-dsa-signature dist/ml-dsa.sig --stateful-scheme xmss_sha256_h10   --stateful-signature dist/xmss.sig --trust-root dist/trust-root.json   --output dist/signed-manifest.json
 net-release verify --signed dist/signed-manifest.json --trust-root dist/trust-root.json   --artifact dist/linux/quantlinks-linux-x86_64.tar.gz --sbom dist/sbom.cdx.json --channel stable
-</code></pre>
+</code></pre></div>
 <p><code>quantlinks-update-server</code> serves a local directory of signed manifests and artifacts over bounded HTTP/static files (<code>--root</code>, <code>--listen</code>, <code>--once</code>, <code>--smoke</code>). Place it behind an operator TLS reverse proxy for HTTPS publication; the reference server stores no signing keys. See <code>update-signing.md</code>.</p>
-<h2>Telemetry and support bundles</h2>
+<h2 id="telemetry-and-support-bundles">Telemetry and support bundles</h2>
 <p>Telemetry is disabled by default. To collect opt-in OTLP/HTTP JSON, configure an endpoint on <code>netd</code> (<code>--otlp-endpoint</code>) and run a compatible collector, for example the reference <code>quantlinks-telemetry-collector</code>:</p>
-<pre><code class="language-sh">quantlinks-telemetry-collector --listen 127.0.0.1:4318 --smoke
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">quantlinks-telemetry-collector --listen 127.0.0.1:4318 --smoke
 sudo touch /etc/quantlinks/telemetry-enabled   # systemd unit stays off without this sentinel
-</code></pre>
+</code></pre></div>
 <p>The collector defensively redacts payloads, enforces body bounds, and never enables telemetry by itself. Support bundles are redacted by default and must be reviewed before export; never include raw keys/tokens.</p>
-<h2>Operations, recovery, and incident response</h2>
+<h2 id="operations-recovery-and-incident-response">Operations, recovery, and incident response</h2>
 <ul>
 <li><strong>Relay operation:</strong> <code>runbooks/relay-operation.md</code></li>
 <li><strong>Identity rotation:</strong> <code>runbooks/identity-rotation.md</code></li>
@@ -88,25 +144,34 @@ sudo touch /etc/quantlinks/telemetry-enabled   # systemd unit stays off without 
 <li><strong>Incident response:</strong> <code>runbooks/incident-response.md</code></li>
 </ul>
 <p><code>netd</code> journals intended host-network state before applying it and reconciles on startup. Inspect with <code>netd --doctor</code>/<code>netctl doctor --json</code>; repair only after review with <code>--repair</code>/<code>doctor --repair --confirm</code>. Emergency stop and crash soaks are covered in verification.</p>
-<h2>Release and supply-chain operations</h2>
+<h2 id="release-and-supply-chain-operations">Release and supply-chain operations</h2>
 <ul>
-<li>Build artifacts reproducibly (frontend bundle must be built first for desktop):</li>
+<li>Build artifacts reproducibly (frontend bundle must be built first for desktop): <code>REPRO_PACKAGES=net-release ./scripts/release/verify-reproducible.sh</code>.</li>
+<li>Run full local gates: <code>./scripts/lint.sh all</code>, <code>./scripts/verify/property-tests.sh</code>, <code>./scripts/verify/fuzz-smoke.sh</code>, and <code>./scripts/verify/commons-acceptance.sh</code>.</li>
+<li>Scheduled verification covers long fuzzing with retained corpus artifacts, sanitizers/Miri/TSan, privileged Linux netns/TUN/resolver lanes, hardware measurement metadata, and supply-chain advisory/license/ban diffs.</li>
+<li>Pinned upstream upgrades follow the checklist in <code>release-engineering.md</code>; <code>docs/supply-chain-pins.json</code> records noq, wasmtime, libcrux, codecs, Typst, and Kani pins.</li>
 </ul>
-<p>  <code>REPRO_PACKAGES=net-release ./scripts/release/verify-reproducible.sh</code>.</p>
-<ul>
-<li>Run full local gates: <code>./scripts/lint.sh all</code>, <code>./scripts/verify/property-tests.sh</code>,</li>
-</ul>
-<p>  <code>./scripts/verify/fuzz-smoke.sh</code>, and <code>./scripts/verify/commons-acceptance.sh</code>.</p>
-<ul>
-<li>Scheduled verification covers long fuzzing with retained corpus artifacts,</li>
-</ul>
-<p>  sanitizers/Miri/TSan, privileged Linux netns/TUN/resolver lanes, hardware measurement metadata, and supply-chain advisory/license/ban diffs.</p>
-<ul>
-<li>Pinned upstream upgrades follow the checklist in <code>release-engineering.md</code>;</li>
-</ul>
-<p>  <code>docs/supply-chain-pins.json</code> records noq, wasmtime, libcrux, codecs, Typst, and Kani pins.</p>
 
-</main>
-<footer><p>quantlinks documentation version 0.1.0</p><p>Reviewed translation.</p></footer>
+      </article>
+      <aside class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul class="toc-list"><li><a class="toc-link" href="#services-and-roles">Services and roles</a></li>
+<li><a class="toc-link toc-link-sub" href="#dedicated-role-entrypoints">Dedicated role entrypoints</a></li>
+<li><a class="toc-link" href="#configuration-and-policy">Configuration and policy</a></li>
+<li><a class="toc-link" href="#update-server-and-client-workflow">Update server and client workflow</a></li>
+<li><a class="toc-link" href="#telemetry-and-support-bundles">Telemetry and support bundles</a></li>
+<li><a class="toc-link" href="#operations-recovery-and-incident-response">Operations, recovery, and incident response</a></li>
+<li><a class="toc-link" href="#release-and-supply-chain-operations">Release and supply-chain operations</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../en/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>quantlinks documentation</span></a>
+      <p>quantlinks documentation version 0.1.0</p>
+    </div>
+    <p class="translation-note">Reviewed translation.</p>
+  </div>
+</footer>
 </body>
 </html>

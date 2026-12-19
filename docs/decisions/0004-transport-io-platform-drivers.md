@@ -6,7 +6,7 @@
 
 ## Context
 
-Phase 6 needs a cross-platform UDP datapath for QUIC Multipath bulk flows and
+The datapath needs a cross-platform UDP implementation for QUIC Multipath bulk flows and
 future VPN datagrams. Linux offers GSO/GRO and batched `sendmmsg`/`recvmmsg`
 with an optional `io_uring` path, Windows offers overlapped `WSASendMsg`/
 `WSARecvMsg` with IOCP but defaults to coalescing offloads, and macOS exposes

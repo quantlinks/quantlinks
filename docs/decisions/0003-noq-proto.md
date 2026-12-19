@@ -6,7 +6,7 @@
 
 ## Context
 
-Phase 5 needs the QUIC Multipath, QAD, and QNT state machines. `noq-proto`
+The transport stack needs the QUIC Multipath, QAD, and QNT state machines. `noq-proto`
 provides a sans-io implementation and published crates; its default features
 enable `ring`, which is banned by the CNSA 2.0 suite policy. The workspace also
 has a strict cargo-deny duplicate-version/ban gate.

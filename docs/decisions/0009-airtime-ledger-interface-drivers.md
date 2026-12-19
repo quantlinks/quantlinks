@@ -6,7 +6,7 @@
 
 ## Context
 
-Phase 11 adds `net-air` (airtime ledger, regulatory profiles, CSMA/LBT,
+The airtime layer provides `net-air` (airtime ledger, regulatory profiles, CSMA/LBT,
 fragmentation, energy metrics, audit semantics, and virtual-time simulation)
 and `net-air-iface` (deterministic RNode, KISS, AX.25, serial, BLE, and Pipe
 drivers with framing/escaping and hot-plug/failure reporting). Regulatory
@@ -25,7 +25,7 @@ and CI must gate duty-cycle, byte-budget, and 5 bps feasibility assertions.
   `LedgerSnapshot` persistence hooks plus energy/airtime-per-delivered-byte
   metrics.
 - CSMA/LBT is a deterministic backoff/retry state machine; fragmentation uses
-  strict fragment framing with a `FecHook` trait owned by Phase 12 resilience;
+  strict fragment framing with a `FecHook` trait owned by the resilience layer;
   emergency stop clears only the transmit queue and preserves ledger audit
   history.
 - `net-air-iface` keeps `#![forbid(unsafe_code)]`, provides sans-io framing
@@ -45,4 +45,4 @@ and CI must gate duty-cycle, byte-budget, and 5 bps feasibility assertions.
 - Loopback/mock driver tests cover every interface framing path in CI without
   hardware; hardware-in-the-loop testing remains an explicit ignored follow-up.
 - No actual hardware energy measurements or radio drivers beyond deterministic
-  framing/driver paths are claimed in this phase; hardware follow-ups remain.
+  framing/driver paths are claimed here; hardware follow-ups remain.

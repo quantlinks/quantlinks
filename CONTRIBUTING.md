@@ -19,15 +19,13 @@ Thanks for helping build quantlinks. Please read this before opening a PR.
 
 See [docs/decisions/0001-license.md](docs/decisions/0001-license.md).
 
-## Workflow: one phase, one PR
+## Workflow: focused change sets
 
-Implementation follows the phased plan. Work on **one phase at a time** in a
-branch named `phase-NN-slug` and open **one PR per phase**. Do not stack a new
-phase on an unmerged phase PR.
+Work on **one cohesive change set at a time** and open **one PR per change
+set**. Do not stack a new change set on an unmerged PR.
 
-Before starting a phase, read the architecture whitepaper in `docs/` and the
-corresponding phase plan. Keep PRs focused; unrelated refactors belong in
-their own PR.
+Before starting, read the architecture whitepaper in `docs/` and relevant
+design documents. Keep PRs focused; unrelated refactors belong in their own PR.
 
 ## Git hooks (pre-commit)
 

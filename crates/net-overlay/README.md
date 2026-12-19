@@ -1,6 +1,6 @@
 # net-overlay
 
-Phase 8 discovery and mesh routing foundations: E2+ Kademlia DHT records and
+Discovery and mesh routing foundations: E2+ Kademlia DHT records and
 routing, single-attempt non-blocking unannounce, rendezvous/routing-profile
 plumbing, Profile A direct multipath orchestration with relay fallback, and
 Profile B compact spanning-tree mesh. The crate is sans-io: time, delivery,
@@ -59,7 +59,7 @@ flight.
 - `tests/fuzz_smoke.rs` and `fuzz/fuzz_targets/decode_dht_record.rs`.
 
 
-## Profile C privacy routing (Phase 9)
+## Profile C privacy routing
 
 - `privacy` provides `ProfileCPolicy`/`profile_c_policy` and
   `enforce_profile_c_session`: Profile C anonymous sessions require E2, disable

@@ -23,8 +23,8 @@ aws-lc-rs. No `ring` or native TLS provider is used.
 
 All primitives are accessed through the object-safe `Provider` trait (or the
 convenience functions wrapping `AwsLcProvider`). Only `src/provider.rs` imports
-`aws_lc_rs`. Later phases add libcrux/RustCrypto providers and suite lifecycle
-states behind the same trait; other crates must not import provider crates
+`aws_lc_rs`. Additional feature-gated libcrux/RustCrypto providers and suite
+lifecycle states live behind the same trait; other crates must not import provider crates
 directly (enforced by the `ast-grep` rules in `rules/`).
 
 Secret key types (`KemSecretKey`, `SharedSecret`, `SigningKey`, `AeadKey`) wrap
@@ -70,8 +70,8 @@ These vectors are documentation/conformance data published under CC BY 4.0.
 
 `fuzz/` at the repository root contains cargo-fuzz targets for `decode_tagged`
 and `open_record` (`cargo +nightly fuzz run decode_objects` /
-`open_record`). Phase 24 wires continuous fuzzing; the targets are checked in
-now so new parser code cannot land without a harness.
+`open_record`). Continuous fuzzing runs these targets so new parser code cannot
+land without a harness.
 
 ## Local checks
 
@@ -81,7 +81,7 @@ now so new parser code cannot land without a harness.
 ./scripts/lint.sh ast-grep
 ```
 
-## Phase 2 additions
+## Additional primitives
 
 ### Secondary providers
 

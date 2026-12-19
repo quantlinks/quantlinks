@@ -17,7 +17,7 @@ and explicit non-claim labels). With `QUANTLINKS_HARDWARE=1` it additionally run
 Reports are labeled `author_run: true` and never used as universal CI
 thresholds. Real target-radio energy measurements and bursty-load timing
 validation remain tracked risks until measured on named target hardware; see
-`docs/threat-model.md` and the template in `phase29-hardware-template.json`.
-The committed host-only author run `phase29-author-run-host.json` records
+`docs/threat-model.md` and the template in `hardware-template.json`.
+The committed host-only author run `author-run-host.json` records
 ML-DSA-87 host timing and model energy samples with explicit unmeasured
 hardware/radio claims; it is evidence, never a CI threshold.

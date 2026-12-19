@@ -83,7 +83,7 @@
   },
   "note": "Author-run host evidence only; results are host-dependent and no universal CI threshold is enforced. See docs/measurements/README.md.",
   "reproduce": "QUANTLINKS_HARDWARE=1 ./scripts/verify/hardware-measurements.sh",
-  "schema": "quantlinks-phase29-author-run-measurement-v1",
+  "schema": "quantlinks-author-run-measurement-v1",
   "status": "author-run-host-only-no-radio-attached",
   "threshold_enforced": false,
   "tooling": {

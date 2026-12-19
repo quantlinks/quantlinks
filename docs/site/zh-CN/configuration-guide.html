@@ -3,41 +3,102 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="本地化、版本化的控制平面文档">
 <title>配置指南 — quantlinks 文档</title>
 <link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../zh-CN/search-index.js"></script>
+<script defer src="../site.js"></script>
 </head>
-<body>
+<body class="ql-docs" data-page="configuration-guide" data-locale-base="../zh-CN/" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。">
 <a class="skip" href="#content">跳到内容</a>
-<header><p class="tagline">本地化、版本化的控制平面文档</p><nav aria-label="文档导航"><ul><li><a href="../zh-CN/index.html">首页</a></li>
-<li><a href="../zh-CN/api-reference.html">API 参考</a></li>
-<li><a href="../zh-CN/config-reference.html">配置参考</a></li>
-<li><a href="../zh-CN/policy.html">策略与网络范围</a></li>
-<li><a href="../zh-CN/roles.html">节点角色</a></li>
-<li><a href="../zh-CN/update-signing.html">更新签名</a></li>
-<li><a href="../zh-CN/release-engineering.html">发布工程</a></li>
-<li><a href="../zh-CN/threat-model.html">威胁模型</a></li>
-<li><a href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
-<li><a href="../zh-CN/quickstart.html">快速开始</a></li>
-<li><a href="../zh-CN/install.html">安装</a></li>
-<li><a href="../zh-CN/user-guide.html">用户指南</a></li>
-<li><a href="../zh-CN/operator-guide.html">运维指南</a></li>
-<li><a href="../zh-CN/cli-reference.html">CLI 参考</a></li>
-<li><a href="../zh-CN/configuration-guide.html" aria-current="page">配置指南</a></li>
-<li><a href="../zh-CN/troubleshooting.html">故障排查</a></li>
-<li class="group">运维手册<ul><li><a href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
-<li><a href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
-<li><a href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
-<li><a href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
-</ul></li></ul></nav><nav class="languages" aria-label="语言"><ul><li><a href="../en/configuration-guide.html" lang="en">English</a></li><li><a href="../fr/configuration-guide.html" lang="fr">Français</a></li><li><a href="../zh-CN/configuration-guide.html" lang="zh-CN" aria-current="true">简体中文</a></li><li><a href="../ar/configuration-guide.html" lang="ar">العربية</a></li><li><a href="../es/configuration-guide.html" lang="es">Español</a></li><li><a href="../pseudo/configuration-guide.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
-<main id="content">
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="菜单" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../zh-CN/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">本地化、版本化的控制平面文档</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">搜索文档</label>
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="切换颜色主题" title="切换颜色主题" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="GitHub 仓库" title="GitHub 仓库">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="文档导航">
+<section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html">首页</a></li>
+<li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
+<li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
+<li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
+<li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/configuration-guide.html" aria-current="page">配置指南</a></li>
+<li><a class="nav-link" href="../zh-CN/troubleshooting.html">故障排查</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">参考</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/api-reference.html">API 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/config-reference.html">配置参考</a></li>
+<li><a class="nav-link" href="../zh-CN/roles.html">节点角色</a></li>
+<li><a class="nav-link" href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a class="nav-link" href="../zh-CN/update-signing.html">更新签名</a></li>
+<li><a class="nav-link" href="../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">运维手册</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="语言">
+        <p class="section-label">语言</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/configuration-guide.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/configuration-guide.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../zh-CN/configuration-guide.html" lang="zh-CN" aria-current="true">简体中文</a></li>
+<li><a class="language-link" href="../ar/configuration-guide.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/configuration-guide.html" lang="es">Español</a></li>
+<li><a class="language-link" href="../pseudo/configuration-guide.html" lang="pseudo">Pseudo-locale</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article">
 <h1>Configuration guide</h1>
 <p>quantlinks uses layered declarative TOML configuration, signed restrict-only policy bundles, plan/apply diffs, and clear provenance. The machine-generated <a href="config-reference.html">schema and reference</a> are authoritative for every field.</p>
-<h2>Layers and provenance</h2>
+<h2 id="layers-and-provenance">Layers and provenance</h2>
 <p>Resolution order:</p>
-<p>1. compiled defaults (<code>ConfigDocument::defaults</code>) 2. system policy (optionally signed restrict-only policy) 3. user configuration (for example <code>config.toml</code> under the state directory) 4. session patch (temporary overrides, audited as a layer)</p>
+<ol>
+<li>compiled defaults (<code>ConfigDocument::defaults</code>)</li>
+<li>system policy (optionally signed restrict-only policy)</li>
+<li>user configuration (for example <code>config.toml</code> under the state directory)</li>
+<li>session patch (temporary overrides, audited as a layer)</li>
+</ol>
 <p>Each effective key carries provenance (<code>compiled-default</code>, <code>system-policy</code>, <code>user-config</code>, <code>session-patch</code>). <code>netctl config explain --json</code> prints the complete provenance chain; <code>netctl config plan</code> shows typed diffs, airtime impact, torn-down sessions/tunnels, and envelope/suite/contact-plan effects.</p>
-<h2>Minimal config file</h2>
-<pre><code class="language-toml">[network]
+<h2 id="minimal-config-file">Minimal config file</h2>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-toml">[network]
 listen_port = 9443
 max_peers = 64
 enable_dht = true
@@ -54,45 +115,39 @@ ptt_enabled = false
 
 [plugins]
 enabled = false
-</code></pre>
+</code></pre></div>
 <p><code>routes</code> entries must be valid IPv4/IPv6 CIDR prefixes. Host route programming validates them again before invoking platform commands (Linux <code>ip</code>, macOS/BSD <code>route</code>, Windows PowerShell <code>New-NetRoute</code>/<code>Remove-NetRoute</code>). Invalid or whitespace/control-character routes fail closed without running a command.</p>
 <p>See <code>config-schema.json</code> for enum values, ranges, and required fields.</p>
-<h2>Planning and applying changes</h2>
+<h2 id="planning-and-applying-changes">Planning and applying changes</h2>
 <p>Never edit live daemon state blindly. Stage a patch, review the plan, then apply with explicit confirmation:</p>
-<pre><code class="language-sh">netctl config plan --patch desired.toml --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">netctl config plan --patch desired.toml --json
 netctl config apply --patch desired.toml --confirm
-</code></pre>
+</code></pre></div>
 <p>Apply requires the expected generation, enforces idempotency keys, and rejects policy-violating or stale plans. The daemon journals intended host-network state before applying routes/resolver/firewall changes and repairs orphans on restart.</p>
-<h2>Policy bundles</h2>
+<h2 id="policy-bundles">Policy bundles</h2>
 <p>Policy bundles (<code>PolicyBundle</code>, JSON Schema derived) can only restrict:</p>
 <ul>
-<li>allowed bands/regions/features/routing profiles/update channels/mirrors/</li>
-</ul>
-<p>  languages must be subsets of the parent;</p>
-<ul>
+<li>allowed bands/regions/features/routing profiles/update channels/mirrors/ languages must be subsets of the parent;</li>
 <li>deny-lists retain parent denials;</li>
-<li>duty cycle, dwell time, channel width, Tx power and feature bounds can only</li>
-</ul>
-<p>  tighten; LBT cannot be disabled; suite floor can only rise;</p>
-<ul>
+<li>duty cycle, dwell time, channel width, Tx power and feature bounds can only tighten; LBT cannot be disabled; suite floor can only rise;</li>
 <li>locale defaults/time zone/units cannot override a parent-set value.</li>
 </ul>
 <p>Reference bundles live in <code>crates/net-policy/bundles/</code> and are named by constraint class (<code>restricted-egress</code>, <code>high-duty-cycle</code>, <code>deep-space</code>) — never by country. <code>netctl policy explain</code> shows effective value and provenance.</p>
 <p>For E0 <code>field-relay</code>, a signed spectrum bundle is required for transmitting; missing or invalid policy fails closed. Sign and verify policy offline/HSM with <code>netctl</code>/<code>net-policy</code> tooling; private keys never enter config or logs.</p>
-<h2>Intent presets and profiles</h2>
+<h2 id="intent-presets-and-profiles">Intent presets and profiles</h2>
 <p>Presets select an envelope, routing profile, media policy, and rejection rules:</p>
-<table><thead><tr><th>Preset</th><th>Envelope</th><th>Routing</th><th>Media</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>Preset</th><th>Envelope</th><th>Routing</th><th>Media</th></tr></thead><tbody>
 <tr><td>Fast transfer</td><td>E3</td><td>Direct multipath</td><td>None</td></tr>
 <tr><td>Private browse</td><td>E2</td><td>Direct multipath</td><td>None</td></tr>
 <tr><td>Anonymous</td><td>E2</td><td>Garlic mixnet</td><td>None</td></tr>
 <tr><td>LAN mesh</td><td>E2</td><td>Compact spanning mesh</td><td>None</td></tr>
 <tr><td>Field</td><td>E0</td><td>Constrained parcel</td><td>None</td></tr>
 <tr><td>Deep space</td><td>E0</td><td>Constrained parcel</td><td>Async notes</td></tr>
-</tbody></table>
+</tbody></table></div>
 <p>See <code>policy.md</code> for envelope cutoffs, wire budgets, and transcript pinning.</p>
-<h2>Updates and release configuration</h2>
+<h2 id="updates-and-release-configuration">Updates and release configuration</h2>
 <p>Update channels (<code>stable</code>, <code>beta</code>, <code>nightly</code>) and trust roots are operator inputs. The monotonic update counter is stored outside replaceable install slots; A/B slots activate only after health checks. Release signing and SBOMs are documented in <code>update-signing.md</code>/<code>release-engineering.md</code>.</p>
-<h2>Verification keys and files</h2>
+<h2 id="verification-keys-and-files">Verification keys and files</h2>
 <ul>
 <li><code>netctl config explain</code> — effective values + provenance</li>
 <li><code>docs/config-reference.md</code> — generated field reference</li>
@@ -101,7 +156,26 @@ netctl config apply --patch desired.toml --confirm
 <li><code>crates/net-config/src/schema.rs</code> — typed source definition</li>
 </ul>
 
-</main>
-<footer><p>quantlinks 文档版本 0.1.0</p><p>机器生成翻译；待人工审核。</p></footer>
+      </article>
+      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#layers-and-provenance">Layers and provenance</a></li>
+<li><a class="toc-link" href="#minimal-config-file">Minimal config file</a></li>
+<li><a class="toc-link" href="#planning-and-applying-changes">Planning and applying changes</a></li>
+<li><a class="toc-link" href="#policy-bundles">Policy bundles</a></li>
+<li><a class="toc-link" href="#intent-presets-and-profiles">Intent presets and profiles</a></li>
+<li><a class="toc-link" href="#updates-and-release-configuration">Updates and release configuration</a></li>
+<li><a class="toc-link" href="#verification-keys-and-files">Verification keys and files</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../zh-CN/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>quantlinks 文档</span></a>
+      <p>quantlinks 文档版本 0.1.0</p>
+    </div>
+    <p class="translation-note">机器生成翻译；待人工审核。</p>
+  </div>
+</footer>
 </body>
 </html>
