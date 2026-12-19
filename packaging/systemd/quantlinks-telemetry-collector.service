@@ -1,0 +1,26 @@
+[Unit]
+Description=quantlinks opt-in OTLP telemetry collector
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/quantlinks/telemetry-enabled
+
+[Service]
+Type=simple
+User=quantlinks
+Group=quantlinks
+ExecStart=/usr/bin/quantlinks-telemetry-collector --listen 127.0.0.1:4318
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_INET AF_INET6
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target

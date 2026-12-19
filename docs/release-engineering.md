@@ -231,3 +231,82 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
   `./scripts/lint.sh docs` / CI; it includes per-locale HTML with localized
   navigation, RTL support, and machine-translation notices, plus all generated
   references and operational runbooks.
+
+
+## Phase 28 desktop, installers, and role distribution
+
+Phase 28 turns the release pipeline into installable artifacts and runnable
+reference roles:
+
+### Desktop app and live E2E
+
+`scripts/release/build-desktop.sh` builds the Tauri v2 `quantlinks-desktop`
+shell in its locked standalone workspace against the shipped frontend bundle.
+CI runs a Linux/macOS/Windows desktop matrix (frontend build/typecheck, Tauri
+config/capability validation, `cargo check`/`clippy`, and a Tauri build), and a
+separate live Playwright lane launches `netd --web` on loopback, reads the
+per-launch session token from the session file, and drives the shipped frontend
+(`scripts/release/live-e2e.sh`, `crates/net-ui/web/tests/live-e2e.spec.ts`) with
+strict CSP, token redaction, locales/RTL/CJK, accessibility basics, and live
+workload/API calls. The mock server remains only for fast isolated tests.
+
+### macOS app, signing, and notarization
+
+`packaging/macos/build-universal.sh` builds universal `x86_64`/`arm64` binaries
+for all daemons/roles, desktop app, update server, and collector; stages
+`Quantlinks.app` with `Info.plist`, icon, hardened-runtime entitlements,
+`Contents/Library/LaunchDaemons/org.quantlinks.netd.plist`, and the
+`SMAppService` registrar helper; signs with `MACOS_SIGN_IDENTITY` when supplied;
+and emits `quantlinks-macos-universal.zip` plus `.dmg` when `hdiutil` is
+available. `scripts/release/notarize-macos.sh` accepts `.app`, `.zip`, `.dmg`,
+or `.pkg` containers, rejects raw `.tar.gz`, submits with
+`xcrun notarytool submit --wait`, staples, and validates with `xcrun stapler`.
+The release workflow notarizes the `.dmg` (or zip fallback) and smoke-mounts the
+disk image to verify the app bundle, LaunchDaemon plist, and checksums.
+
+### Windows installer
+
+`packaging/windows/build-release.ps1` builds the workspace binaries with
+`net-vpn/wintun-embed`, the Tauri desktop binary, validates PE machine
+architecture against the provisioned `wintun.dll`, stages all role binaries and
+docs, and invokes `makensis` (`packaging/windows/quantlinks.nsi`) to produce
+`quantlinks-windows-<target>-installer.exe`. `Install-NetdService.ps1` copies
+`netd`, `netctl`, desktop, and Wintun at install time, creates shortcuts, and
+installs the `quantlinks-netd` SCM service with recovery actions. The NSIS
+installer registers the `p2p://` protocol handler. Release CI smoke-tests silent
+install, reinstall/upgrade, service/registry/file presence, and silent
+uninstall.
+
+### Linux packages
+
+`packaging/linux/build-release.sh` builds all binaries and the desktop shell
+and stages `quantlinks-linux-<target>.tar.gz`, a Debian `.deb` (with
+`/usr/bin`, systemd units, `/usr/share/applications/quantlinks.desktop`,
+`x-scheme-handler/p2p` MIME XML, icons, licenses, docs, and maintainer
+scripts), and an RPM when `rpmbuild` exists. `REQUIRE_NATIVE_PACKAGES=1` makes
+missing native packaging tools fail closed. Release CI verifies install,
+reinstall/upgrade, and uninstall in a clean Ubuntu container. `WITH_COMPIO=1`
+still validates the optional Linux `io_uring` build path.
+
+### Self-hostable role binaries, update server, and collector
+
+Every role in `docs/roles.md` has a dedicated entrypoint (`quantlinks-transport`,
+`-relay`, `-gateway`, `-bootstrap`, `-propagation`, `-identity`) plus hardened
+systemd units; identity tooling is a one-shot helper. `quantlinks-update-server`
+serves signed manifests/artifacts from a local directory over bounded HTTP/static
+files, and `net-update` provides `fetch_http_url`/`fetch_release_files` for the
+operator update path. `quantlinks-telemetry-collector` (or any compatible OTLP
+endpoint) receives opt-in OTLP/HTTP JSON; daemon export uses
+`HttpOtlpTransport` and the collector defensively redacts payloads. Tests in
+`net-release` and `node-daemon` prove the server -> updater flow and the
+daemon -> collector redacted OTLP flow; the collector unit is gated by
+`/etc/quantlinks/telemetry-enabled` and telemetry remains disabled by default.
+
+### Supply-chain and fork rename coverage
+
+`scripts/release/generate-supply-chain.sh` generates manifest templates and
+provenance for archives and installers (`.deb`, `.rpm`, `.dmg`, `.exe`, `.pkg`,
+`.msi`). `scripts/release/verify-reproducible.sh` covers all daemon/role/server
+binaries and the Tauri desktop binary (`REPRO_INCLUDE_DESKTOP=1` default).
+`scripts/release/fork-rename.sh` rewrites and renames the new packaging,
+service, role, and installer assets alongside existing product identifiers.

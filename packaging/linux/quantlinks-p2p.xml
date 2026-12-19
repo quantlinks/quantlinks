@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="x-scheme-handler/p2p">
+    <comment>quantlinks p2p:// link</comment>
+    <glob pattern="p2p://*"/>
+  </mime-type>
+</mime-info>

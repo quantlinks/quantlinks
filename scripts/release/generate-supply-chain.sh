@@ -40,7 +40,7 @@ while IFS= read -r archive; do
     --channel "$channel" \
     --output "$manifest" >/dev/null
   echo "generated unsigned manifest template for $relative"
-done < <(find "$output_dir" -type f \( -name '*.tar.gz' -o -name '*.zip' \) | sort)
+done < <(find "$output_dir" -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.deb' -o -name '*.rpm' -o -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.pkg' \) | sort)
 
 python3 scripts/release/generate-provenance.py \
   --artifact-dir "$output_dir" \

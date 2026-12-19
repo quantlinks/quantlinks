@@ -39,3 +39,33 @@ defect.
 - Telemetry is opt-in, endpoint-neutral, and disabling it leaves the product
   fully functional.
 - Support bundles are assembled locally, redacted, and reviewed before export.
+
+## Runnable role entrypoints and service assets
+
+Every self-hostable role ships a dedicated entrypoint and a service or helper
+asset. `./scripts/lint.sh assets` validates the units/Tauri/installer assets,
+and `./scripts/lint.sh rust` runs the zero-account role smoke tests.
+
+| Role | Entrypoint | Service / helper asset | Smoke command |
+| --- | --- | --- | --- |
+| Transport node | `quantlinks-transport` | `packaging/systemd/quantlinks-transport.service` | `quantlinks-transport --smoke` |
+| Relay / forwarding | `quantlinks-relay` | `packaging/systemd/quantlinks-relay.service` | `quantlinks-relay --smoke` |
+| Gateway / web admin | `quantlinks-gateway` | `packaging/systemd/quantlinks-gateway.service` | `quantlinks-gateway --smoke` |
+| Bootstrap / DHT | `quantlinks-bootstrap` | `packaging/systemd/quantlinks-bootstrap.service` | `quantlinks-bootstrap --smoke` |
+| Propagation / custody | `quantlinks-propagation` | `packaging/systemd/quantlinks-propagation.service` | `quantlinks-propagation --smoke` |
+| Identity / recovery | `quantlinks-identity` | `packaging/identity/quantlinks-identity.sh` | `quantlinks-identity --smoke` |
+| Update server | `quantlinks-update-server` | `packaging/systemd/quantlinks-update-server.service` | `quantlinks-update-server --smoke` |
+| Telemetry collector | `quantlinks-telemetry-collector` | `packaging/systemd/quantlinks-telemetry-collector.service` (gated by `/etc/quantlinks/telemetry-enabled`) | `quantlinks-telemetry-collector --smoke` |
+
+Role binaries are built from the clean checkout with no account or vendor
+service. Daemon-backed roles expose only their role profile surfaces; the
+propagation role opens the E0 custody/DTN service and requires an operator
+signed spectrum policy for transmitting on air. `quantlinks-update-server`
+serves signed manifests/artifacts from a local directory over HTTP/static files
+(run behind an operator TLS reverse proxy for HTTPS publication), and
+`quantlinks-telemetry-collector` receives opt-in OTLP/HTTP JSON posts and
+defensively redacts stored payloads. Telemetry remains disabled by default.
+
+The desktop shell is packaged as a signed Tauri app/bundle on macOS, an NSIS
+installer on Windows, and `.deb`/`.rpm`/tarball packages on Linux. See
+`packaging/README.md` and `docs/release-engineering.md`.

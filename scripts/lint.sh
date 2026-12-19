@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
   cat <<'EOF'
-Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|docs|policy|kani|ui|shell]
+Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|docs|policy|kani|ui|shell|live-e2e]
 
 Runs the quantlinks lint and security gates locally.
   all         Run every available gate (default).
@@ -22,6 +22,7 @@ Runs the quantlinks lint and security gates locally.
   kani        Check Kani/MSRV compatibility and run Kani proofs if installed.
   ui          Build, typecheck, and run Playwright UI/accessibility/security tests.
   shell       ShellCheck the lint and build scripts.
+  live-e2e    Run Playwright against a live loopback netd --web server.
 EOF
 }
 
@@ -250,6 +251,7 @@ run_whitepaper() {
 run_assets() {
   require python3
   python3 - <<'PY'
+import json
 import pathlib
 import plistlib
 import sys
@@ -406,7 +408,112 @@ for needle in [
     "ProtectSystem=strict",
 ]:
     require(needle in readme_text, f"{readme} missing {needle}")
-print("service-assets: systemd, launchd, and Windows SCM assets validated", file=sys.stderr)
+# Phase 28 self-hostable role units, desktop assets, installer, and Tauri config.
+role_units = [
+    "quantlinks-transport.service",
+    "quantlinks-relay.service",
+    "quantlinks-gateway.service",
+    "quantlinks-bootstrap.service",
+    "quantlinks-propagation.service",
+    "quantlinks-update-server.service",
+    "quantlinks-telemetry-collector.service",
+]
+for unit_name in role_units:
+    unit_path = pathlib.Path("packaging/systemd") / unit_name
+    require(unit_path.exists(), f"missing role unit {unit_path}")
+    unit_text = unit_path.read_text(encoding="utf-8")
+    for directive in [
+        "NoNewPrivileges=true",
+        "ProtectSystem=strict",
+        "Restart=on-failure",
+        "SystemCallFilter=@system-service",
+        "User=quantlinks",
+    ]:
+        require(directive in unit_text.splitlines(), f"{unit_path} missing {directive}")
+    require("CAP_SYS_ADMIN" not in unit_text, f"{unit_path} grants CAP_SYS_ADMIN")
+    require("ExecStart=/usr/bin/quantlinks-" in unit_text, f"{unit_path} missing role ExecStart")
+collector_unit = pathlib.Path("packaging/systemd/quantlinks-telemetry-collector.service").read_text(encoding="utf-8")
+require("ConditionPathExists=/etc/quantlinks/telemetry-enabled" in collector_unit,
+        "telemetry collector unit must remain opt-in gated by a sentinel file")
+
+desktop_entry = pathlib.Path("packaging/linux/quantlinks.desktop")
+require(desktop_entry.exists(), "missing Linux desktop entry")
+desktop_text = desktop_entry.read_text(encoding="utf-8")
+for needle in ["Exec=quantlinks-desktop %u", "MimeType=x-scheme-handler/p2p;", "Icon=quantlinks"]:
+    require(needle in desktop_text, f"desktop entry missing {needle}")
+mime_xml = pathlib.Path("packaging/linux/quantlinks-p2p.xml")
+require(mime_xml.exists() and "x-scheme-handler/p2p" in mime_xml.read_text(encoding="utf-8"),
+        "missing Linux p2p MIME registration")
+
+for mac_asset in [
+    "packaging/macos/Info.plist",
+    "packaging/macos/quantlinks.entitlements",
+    "packaging/macos/SMAppServiceRegistrar.swift",
+    "crates/net-ui/src-tauri/Info.plist",
+    "crates/net-ui/src-tauri/entitlements.plist",
+]:
+    require(pathlib.Path(mac_asset).is_file(), f"missing macOS packaging asset {mac_asset}")
+mac_info = pathlib.Path("packaging/macos/Info.plist").read_text(encoding="utf-8")
+require("org.quantlinks.control" in mac_info and "CFBundleURLSchemes" in mac_info,
+        "macOS Info.plist missing bundle id or p2p URL scheme")
+registrar = pathlib.Path("packaging/macos/SMAppServiceRegistrar.swift").read_text(encoding="utf-8")
+require("SMAppService.daemon" in registrar and "org.quantlinks.netd.plist" in registrar,
+        "macOS SMAppService registrar missing daemon registration")
+notarize_text = pathlib.Path("scripts/release/notarize-macos.sh").read_text(encoding="utf-8")
+require("notarytool submit" in notarize_text and "stapler staple" in notarize_text and "*.tar.gz" in notarize_text,
+        "notarize script must reject raw tar.gz and support notarytool/stapler")
+require(".tar.gz)" not in pathlib.Path("packaging/macos/build-universal.sh").read_text(encoding="utf-8"),
+        "macOS build must not emit raw tar.gz notarization artifact")
+
+nsi = pathlib.Path("packaging/windows/quantlinks.nsi")
+require(nsi.exists(), "missing Windows NSIS installer script")
+nsi_text = nsi.read_text(encoding="utf-8")
+for needle in ["RequestExecutionLevel admin", "WriteUninstaller", "p2p", "Install-NetdService.ps1", "wintun.dll"]:
+    require(needle in nsi_text, f"Windows NSIS script missing {needle}")
+ps_installer = installer.read_text(encoding="utf-8")
+for needle in ["NetctlExePath", "DesktopExePath", "WScript.Shell", "quantlinks.lnk"]:
+    require(needle in ps_installer, f"Windows installer helper missing {needle}")
+windows_builder_text = pathlib.Path("packaging/windows/build-release.ps1").read_text(encoding="utf-8")
+for needle in ["quantlinks-desktop", "quantlinks-relay", "quantlinks-update-server", "makensis", "quantlinks.nsi"]:
+    require(needle in windows_builder_text, f"Windows release builder missing {needle}")
+
+tauri_conf = json.loads(pathlib.Path("crates/net-ui/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+csp = tauri_conf.get("app", {}).get("security", {}).get("csp", "")
+for needle in ["default-src 'self'", "script-src 'self'", "object-src 'none'"]:
+    require(needle in csp, f"Tauri CSP missing {needle}")
+for forbidden in ["unsafe-inline", "unsafe-eval", "https://"]:
+    require(forbidden not in csp, f"Tauri CSP contains forbidden {forbidden}")
+require("http://" not in csp.replace("http://ipc.localhost", ""),
+        "Tauri CSP contains remote http:// origin")
+bundle = tauri_conf.get("bundle", {})
+require(bundle.get("active") is True and bundle.get("fileAssociations"), "Tauri bundle/file association config incomplete")
+require(bundle.get("macOS", {}).get("hardenedRuntime") is True, "Tauri macOS hardenedRuntime must be enabled")
+require(bundle.get("macOS", {}).get("entitlements"), "Tauri macOS entitlements missing")
+require(bundle.get("windows", {}).get("nsis"), "Tauri Windows NSIS config missing")
+caps = json.loads(pathlib.Path("crates/net-ui/src-tauri/capabilities/default.json").read_text(encoding="utf-8"))
+permissions = caps.get("permissions", [])
+require(set(permissions) <= {"core:default", "notification:default", "deep-link:default"},
+        "Tauri capabilities grant unreviewed permissions")
+
+for script_asset in [
+    "scripts/release/build-desktop.sh",
+    "scripts/release/live-e2e.sh",
+]:
+    require(pathlib.Path(script_asset).is_file(), f"missing release script {script_asset}")
+
+role_asset_files = {
+    "quantlinks-transport": "crates/node-daemon/src/bin/quantlinks-transport.rs",
+    "quantlinks-relay": "crates/node-daemon/src/bin/quantlinks-relay.rs",
+    "quantlinks-gateway": "crates/node-daemon/src/bin/quantlinks-gateway.rs",
+    "quantlinks-bootstrap": "crates/node-daemon/src/bin/quantlinks-bootstrap.rs",
+    "quantlinks-propagation": "crates/node-daemon/src/bin/quantlinks-propagation.rs",
+    "quantlinks-identity": "crates/node-daemon/src/bin/quantlinks-identity.rs",
+    "quantlinks-update-server": "crates/net-release/src/bin/quantlinks-update-server.rs",
+    "quantlinks-telemetry-collector": "crates/net-obs/src/bin/quantlinks-telemetry-collector.rs",
+}
+for label, source in role_asset_files.items():
+    require(pathlib.Path(source).is_file(), f"missing role entrypoint source {label}: {source}")
+print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, and role assets validated", file=sys.stderr)
 PY
 }
 
@@ -452,7 +559,14 @@ run_kani() {
 
 run_shell() {
   require shellcheck
-  shellcheck .githooks/pre-commit scripts/*.sh scripts/release/*.sh scripts/verify/*.sh packaging/linux/*.sh packaging/macos/*.sh docs/whitepaper/*.sh
+  shellcheck .githooks/pre-commit scripts/*.sh scripts/release/*.sh scripts/verify/*.sh packaging/linux/*.sh packaging/macos/*.sh packaging/identity/*.sh docs/whitepaper/*.sh
+}
+
+run_live_e2e() {
+  require node
+  require npm
+  require python3
+  ./scripts/release/live-e2e.sh
 }
 
 mode="${1:-all}"
@@ -484,6 +598,7 @@ case "$mode" in
   kani) run_kani ;;
   ui) run_ui ;;
   shell) run_shell ;;
+  live-e2e) run_live_e2e ;;
   -h | --help) usage ;;
   *)
     usage >&2

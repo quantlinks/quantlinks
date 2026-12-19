@@ -86,3 +86,11 @@ The repository gates above cover each phase's verification expectations:
   tests are covered by `phase27_*` suites and run in the workspace Rust gate.
   External Opus/AV1/VP9 codecs and RFC 6330 interoperability are explicitly not
   claimed (ADRs 0013 and 0014).
+
+- Phase 28: desktop/Tauri and packaging asset validation, live Playwright E2E
+  against loopback `netd --web`, macOS app/plist/entitlements/notarization
+  container checks, Windows NSIS installer install/upgrade/uninstall smoke,
+  Linux `.deb`/`.rpm`/tarball install smoke, zero-account role entrypoint smoke
+  tests, reference update server -> updater flow, and daemon -> redacted OTLP
+  collector flow are covered by CI jobs, `phase28_*` suites, and
+  `./scripts/lint.sh assets`.

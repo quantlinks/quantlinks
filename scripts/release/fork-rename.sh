@@ -40,12 +40,27 @@ rewrites = {
 candidate_paths = [
     target / "packaging",
     target / "crates/net-ui/src-tauri/tauri.conf.json",
+    target / "crates/net-ui/src-tauri/Info.plist",
+    target / "crates/net-ui/src-tauri/entitlements.plist",
+    target / "crates/node-daemon/src/bin",
+    target / "crates/node-daemon/src/role_entry.rs",
+    target / "crates/net-release/src/bin",
+    target / "crates/net-obs/src/bin",
+    target / "scripts/release",
     target / "docs/release-engineering.md",
 ]
+# Rename product-named files first so new role/service/installer assets are renamed too.
+for root in [target / "packaging", target / "scripts/release"]:
+    if not root.is_dir():
+        continue
+    for path in sorted(root.rglob("*"), reverse=True):
+        if path.is_file() and "quantlinks" in path.name:
+            renamed = path.with_name(path.name.replace("quantlinks", new_name))
+            path.rename(renamed)
 for root in candidate_paths:
     paths = [root] if root.is_file() else sorted(root.rglob("*")) if root.is_dir() else []
     for path in paths:
-        if not path.is_file() or path.suffix.lower() in {".png", ".woff", ".woff2", ".ico"}:
+        if not path.is_file() or path.suffix.lower() in {".png", ".woff", ".woff2", ".ico", ".pdf"}:
             continue
         text = path.read_text(encoding="utf-8")
         updated = text

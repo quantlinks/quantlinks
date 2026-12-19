@@ -13,7 +13,10 @@ param(
     [string]$InstallDir = "$env:ProgramFiles\quantlinks",
     [string]$WintunDllPath = "$PSScriptRoot\wintun.dll",
     [string]$NetdExePath = "$PSScriptRoot\netd.exe",
-    [string]$ServiceName = "quantlinks-netd"
+    [string]$NetctlExePath = "$PSScriptRoot\netctl.exe",
+    [string]$DesktopExePath = "$PSScriptRoot\quantlinks-desktop.exe",
+    [string]$ServiceName = "quantlinks-netd",
+    [switch]$NoShortcuts
 )
 
 $ErrorActionPreference = "Stop"
@@ -45,9 +48,21 @@ $StateDir = Join-Path $InstallDir "state"
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
 
-# Provision the daemon binary and Wintun driver DLL once at install time.
+# Provision the daemon binary, CLI, desktop shell, and Wintun driver at install time.
 Copy-Item -LiteralPath $NetdExePath -Destination (Join-Path $InstallDir "netd.exe") -Force
+if (Test-Path -LiteralPath $NetctlExePath -PathType Leaf) {
+    Copy-Item -LiteralPath $NetctlExePath -Destination (Join-Path $InstallDir "netctl.exe") -Force
+}
+if (Test-Path -LiteralPath $DesktopExePath -PathType Leaf) {
+    Copy-Item -LiteralPath $DesktopExePath -Destination (Join-Path $InstallDir "quantlinks-desktop.exe") -Force
+}
 Copy-Item -LiteralPath $WintunDllPath -Destination (Join-Path $InstallDir "wintun.dll") -Force
+if (-not $NoShortcuts) {
+    $shell = New-Object -ComObject WScript.Shell
+    $desktopShortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath("CommonDesktopDirectory")) "quantlinks.lnk"))
+    $desktopShortcut.TargetPath = Join-Path $InstallDir "quantlinks-desktop.exe"
+    $desktopShortcut.Save()
+}
 
 $BinaryPath = "`"$InstallDir\netd.exe`" --headless --role headless-relay --state-dir `"$StateDir`""
 $Existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue

@@ -42,6 +42,8 @@ pub enum UpdateError {
     Serialization(String),
     /// Pinned panic-free check helper failure.
     Crypto(String),
+    /// Remote update endpoint fetch failed.
+    Remote(String),
 }
 
 impl fmt::Display for UpdateError {
@@ -67,6 +69,7 @@ impl fmt::Display for UpdateError {
             Self::Sbom(reason) => write!(f, "SBOM hook error: {reason}"),
             Self::Serialization(reason) => write!(f, "update serialization error: {reason}"),
             Self::Crypto(reason) => write!(f, "update cryptography error: {reason}"),
+            Self::Remote(reason) => write!(f, "remote update fetch error: {reason}"),
         }
     }
 }

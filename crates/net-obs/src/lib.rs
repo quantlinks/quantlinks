@@ -19,6 +19,7 @@
 
 extern crate alloc;
 
+pub mod collector;
 pub mod error;
 pub mod metrics;
 pub mod pipeline;
@@ -26,6 +27,10 @@ pub mod qlog;
 pub mod redaction;
 pub mod support;
 
+pub use collector::{
+    CollectorConfig, DEFAULT_MAX_COLLECTOR_BODY_BYTES, MAX_COLLECTOR_HEADER_BYTES, ReceivedOtlp,
+    TelemetryCollector,
+};
 pub use error::ObsError;
 pub use metrics::{
     MetricKind, MetricSample, MetricValue, MetricsRegistry, PQ_HANDSHAKE_BUCKETS_MS,

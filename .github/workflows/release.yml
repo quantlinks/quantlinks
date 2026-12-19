@@ -42,8 +42,12 @@ jobs:
         run: |
           ./scripts/lint.sh policy
           cargo run --quiet --locked -p net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors
-      - name: Signed manifest and anti-rollback tests
-        run: cargo test --locked -p net-release --test phase23_release
+      - name: Signed manifest, reference update server, and telemetry tests
+        run: |
+          cargo test --locked -p net-release --test phase23_release
+          cargo test --locked -p net-release --test phase28_update_server
+          cargo test --locked -p net-obs --test phase28_collector
+          cargo test --locked -p node-daemon --test phase28_roles
 
   build-linux:
     name: build (Linux x86_64)
@@ -53,17 +57,46 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         run: rustup show
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/net-ui/web/package-lock.json
+      - name: Install Linux desktop and native package dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm dpkg-dev
+      - name: Build frontend bundle
+        working-directory: crates/net-ui/web
+        run: |
+          npm ci
+          npm run build
+          npm run typecheck
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-auditable@0.7.8
-      - name: Reproducible Linux build (cargo-auditable)
+      - name: Reproducible Linux build including desktop app and native packages
         env:
           USE_CARGO_AUDITABLE: "1"
+          REQUIRE_NATIVE_PACKAGES: "1"
         run: ./packaging/linux/build-release.sh
-      - name: Smoke package in clean Ubuntu container
+      - name: Smoke package in clean Ubuntu container (install, upgrade, uninstall)
         run: |
-          docker run --rm -v "$PWD/dist/linux:/dist:ro" ubuntu:24.04 \
-            /bin/sh -c '/dist/bin/netd --help >/dev/null && /dist/bin/netctl help >/dev/null'
+          docker run --rm -v "$PWD/dist/linux:/dist:ro" ubuntu:24.04 bash -euxo pipefail -c '
+            dpkg -i /dist/quantlinks_*.deb
+            /usr/bin/netd --help >/dev/null
+            /usr/bin/netctl help >/dev/null
+            /usr/bin/quantlinks-relay --smoke >/dev/null
+            /usr/bin/quantlinks-update-server --help >/dev/null
+            /usr/bin/quantlinks-telemetry-collector --help >/dev/null
+            test -x /usr/bin/quantlinks-desktop
+            test -f /usr/share/applications/quantlinks.desktop
+            test -f /usr/share/mime/packages/quantlinks-p2p.xml
+            test -f /lib/systemd/system/quantlinks-netd.service
+            dpkg -i /dist/quantlinks_*.deb
+            dpkg -r quantlinks
+            test ! -e /usr/bin/netd
+          '
       - name: Package smoke and embedded audit metadata check
         run: ./scripts/release/smoke-package.sh dist/linux
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -79,15 +112,37 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         run: rustup show
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/net-ui/web/package-lock.json
+      - name: Build frontend bundle
+        working-directory: crates/net-ui/web
+        run: |
+          npm ci
+          npm run build
+          npm run typecheck
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-auditable@0.7.8
-      - name: Reproducible universal build
+      - name: Reproducible universal build including signed app bundle
         env:
           USE_CARGO_AUDITABLE: "1"
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
         run: ./packaging/macos/build-universal.sh
-      - name: Smoke package
-        run: ./scripts/release/smoke-package.sh dist/macos
+      - name: Smoke package and validate app bundle plist/entitlements
+        run: |
+          ./scripts/release/smoke-package.sh dist/macos
+          plutil -lint dist/macos/Quantlinks.app/Contents/Info.plist
+          plutil -lint packaging/macos/quantlinks.entitlements
+          codesign --verify --deep --strict dist/macos/Quantlinks.app
+          if [[ -f dist/macos/quantlinks-macos-universal.dmg ]]; then
+            hdiutil attach dist/macos/quantlinks-macos-universal.dmg -nobrowse -readonly -mountpoint dist/macos/mount
+            test -x dist/macos/mount/Quantlinks.app/Contents/MacOS/quantlinks-desktop
+            test -f dist/macos/mount/Quantlinks.app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist
+            hdiutil detach dist/macos/mount
+          fi
       - name: Sign and notarize when operator credentials are configured
         env:
           MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
@@ -96,7 +151,11 @@ jobs:
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
           if [[ -n "${MACOS_SIGN_IDENTITY:-}" && -n "${APPLE_ID:-}" ]]; then
-            ./scripts/release/notarize-macos.sh dist/macos/quantlinks-macos-universal.tar.gz
+            if [[ -f dist/macos/quantlinks-macos-universal.dmg ]]; then
+              ./scripts/release/notarize-macos.sh dist/macos/quantlinks-macos-universal.dmg
+            else
+              ./scripts/release/notarize-macos.sh dist/macos/quantlinks-macos-universal.zip
+            fi
           else
             echo "notarization skipped: no operator signing credentials configured; artifacts remain unsigned smoke builds"
           fi
@@ -114,14 +173,29 @@ jobs:
       - name: Install pinned Rust toolchain
         shell: bash
         run: rustup show
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/net-ui/web/package-lock.json
+      - name: Build frontend bundle
+        shell: bash
+        working-directory: crates/net-ui/web
+        run: |
+          npm ci
+          npm run build
+          npm run typecheck
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-auditable@0.7.8
-      - name: Ensure NASM for aws-lc-rs
+      - name: Ensure NASM and NSIS for installer build
         shell: pwsh
         run: |
           if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
             choco install nasm --no-progress -y
+          }
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis --no-progress -y
           }
       - name: Provision architecture-matched Wintun driver (pinned archive)
         shell: pwsh
@@ -138,12 +212,13 @@ jobs:
           Copy-Item -LiteralPath (Join-Path $extract "wintun\bin\$arch\wintun.dll") -Destination (Join-Path $env:RUNNER_TEMP "wintun.dll")
           Copy-Item -LiteralPath (Join-Path $extract "wintun\LICENSE.txt") -Destination (Join-Path $env:RUNNER_TEMP "WINTUN-LICENSE.txt")
           Write-Output "WINTUN_DLL=$env:RUNNER_TEMP\wintun.dll" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      - name: Reproducible Windows build (cargo-auditable)
+      - name: Reproducible Windows build with NSIS installer
         shell: pwsh
         env:
           USE_CARGO_AUDITABLE: "1"
-        run: ./packaging/windows/build-release.ps1 -WintunDllPath "$env:WINTUN_DLL"
-      - name: Smoke package
+          REQUIRE_INSTALLER: "1"
+        run: ./packaging/windows/build-release.ps1 -WintunDllPath "$env:WINTUN_DLL" -RequireInstaller
+      - name: Smoke package and installer install/upgrade/uninstall
         shell: pwsh
         run: |
           & "dist\windows\bin\netd.exe" --help | Out-Null
@@ -152,6 +227,27 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "netctl smoke failed" }
           & "dist\windows\bin\net-release.exe" --help | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "net-release smoke failed" }
+          & "dist\windows\bin\quantlinks-desktop.exe" --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "quantlinks-desktop smoke failed" }
+          & "dist\windows\bin\quantlinks-relay.exe" --smoke | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "quantlinks-relay smoke failed" }
+          $installer = (Get-ChildItem "dist\windows\*installer.exe" | Select-Object -First 1).FullName
+          if (-not $installer) { throw "missing NSIS installer" }
+          $installed = Join-Path $env:ProgramFiles "quantlinks"
+          Start-Process -FilePath $installer -ArgumentList "/S" -Wait
+          foreach ($name in @("netd.exe", "netctl.exe", "quantlinks-desktop.exe", "wintun.dll", "quantlinks-relay.exe", "quantlinks-update-server.exe", "quantlinks-telemetry-collector.exe")) {
+            if (-not (Test-Path (Join-Path $installed $name))) { throw "installer missing $name" }
+          }
+          $svc = Get-Service -Name "quantlinks-netd" -ErrorAction Stop
+          if ($svc.Name -ne "quantlinks-netd") { throw "SCM service missing" }
+          $p2p = Get-Item "Registry::HKEY_CLASSES_ROOT\p2p"
+          if (-not $p2p) { throw "p2p protocol registration missing" }
+          Start-Process -FilePath $installer -ArgumentList "/S" -Wait
+          $uninstaller = Join-Path $installed "uninstall.exe"
+          if (-not (Test-Path $uninstaller)) { throw "uninstaller missing" }
+          Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait
+          Start-Sleep -Seconds 2
+          if (Get-Service -Name "quantlinks-netd" -ErrorAction SilentlyContinue) { throw "service remained after uninstall" }
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-windows
