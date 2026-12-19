@@ -418,7 +418,9 @@ impl<R: CommandRunner> PlatformHostOps for SystemHostOps<R> {
     }
 
     fn clear_transmit_queue(&mut self) -> Result<(), DaemonError> {
-        Ok(())
+        Err(DaemonError::Unsupported(String::from(
+            "host transmit-queue clearing is not supported by the platform backend",
+        )))
     }
 }
 

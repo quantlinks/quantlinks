@@ -564,6 +564,10 @@ impl SessionEngine {
         invocation
             .verify(exporter_binding, time)
             .map_err(|_| TransportError::CapabilityRejected("invocation verification failed"))?;
+        let encoded = invocation
+            .encode()
+            .map_err(|_| TransportError::CapabilityRejected("invocation encoding failed"))?;
+        self.enforce_max_chain_bytes(encoded.len())?;
         let ability = invocation.capability().ability_name();
         self.capability = Some(BoundCapability::new(path_id, invocation, *exporter_binding));
         self.events.push(QlogEvent::CapabilityBound {
@@ -580,6 +584,21 @@ impl SessionEngine {
             .as_ref()
             .filter(|bound| bound.path_id() == path_id)
             .map(BoundCapability::invocation)
+    }
+
+    /// Rejects an encoded capability chain that exceeds `AuthPolicy.max_chain_bytes`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TransportError::ChainCapExceeded`] when a configured cap is exceeded.
+    pub fn enforce_max_chain_bytes(&self, chain_bytes: usize) -> Result<(), TransportError> {
+        if let Some(max_chain_bytes) = self.config.auth_policy.max_chain_bytes {
+            let max = usize::try_from(max_chain_bytes).unwrap_or(usize::MAX);
+            if chain_bytes > max {
+                return Err(TransportError::ChainCapExceeded);
+            }
+        }
+        Ok(())
     }
 
     /// Clears any bound capability explicitly.

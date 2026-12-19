@@ -56,7 +56,7 @@ test.describe("control-plane surfaces", () => {
     await openApp(page, { route: "connect" });
     await expect(page.locator("#preset-explainer")).toContainText(/Maximizes throughput/i);
     await page.locator('button[data-preset="anonymous"]').click();
-    await expect(page.locator("#preset-explainer")).toContainText(/overlay guards/i);
+    await expect(page.locator("#notice-region")).toContainText(/Preset applied:/i);
     await expect(page.locator("#notice-region")).toContainText(/Anonymous/);
   });
 
@@ -89,6 +89,8 @@ test.describe("control-plane surfaces", () => {
     await expect(review).not.toBeChecked();
     await review.check();
     await expect(review).toBeChecked();
+    await page.locator("#support-bundle-export").click();
+    await expect(page.locator("#notice-region")).toContainText(/Support bundle exported/i);
 
     await page.locator("#doctor-inspect").click();
     await expect(page.locator("#notice-region")).toContainText(/Doctor result updated/i);
@@ -145,11 +147,11 @@ test.describe("control-plane surfaces", () => {
 
   test("settings are schema-driven and show provenance", async ({ page }) => {
     await openApp(page, { route: "settings" });
-    await expect(page.locator("#setting-network-kill_switch")).toBeChecked();
-    await expect(page.locator("#setting-routing-default_profile")).toHaveValue("fast-transfer");
+    await expect(page.locator("#setting-vpn-kill_switch")).toBeChecked();
+    await expect(page.locator("#setting-routing-default_profile")).toHaveValue("direct-multipath");
     await expect(page.locator("#main-content")).toContainText(/compiled defaults → signed policy bundle/);
-    await page.getByRole("button", { name: /Stage settings preview/i }).click();
-    await expect(page.locator("#notice-region")).toContainText(/Settings preview staged/i);
+    await page.getByRole("button", { name: /Save settings/i }).click();
+    await expect(page.locator("#notice-region")).toContainText(/Settings saved/i);
   });
 
   test("overview refreshes status", async ({ page }) => {

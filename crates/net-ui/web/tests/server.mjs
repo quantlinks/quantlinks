@@ -49,9 +49,14 @@ const status = {
 const explain = {
   entries: [
     {
-      key: "network.kill_switch",
+      key: "vpn.kill_switch",
       value: "true",
       layers: ["compiled defaults", "signed policy bundle", "user profile"],
+    },
+    {
+      key: "node.preset",
+      value: "fast-transfer",
+      layers: ["compiled defaults", "user profile"],
     },
     {
       key: "network.default_profile",
@@ -60,7 +65,7 @@ const explain = {
     },
     {
       key: "routing.default_profile",
-      value: "fast-transfer",
+      value: "direct-multipath",
       layers: ["compiled defaults", "user profile"],
     },
     {
@@ -136,13 +141,13 @@ const events = [
     sequence: 1,
     timestamp_ms: 1790000000000,
     class: 1,
-    peer_path: { peer_id: "peer-north", path_id: "path-direct", kind: "direct", rtt_ms: 42 },
+    peer_path: { peer_id: "peer-north", path_id: "path-direct", kind: "added", rtt_ms: 42 },
   },
   {
     sequence: 2,
     timestamp_ms: 1790000001000,
     class: 1,
-    peer_path: { peer_id: "peer-south", path_id: "path-relay", kind: "relay", rtt_ms: 180 },
+    peer_path: { peer_id: "peer-south", path_id: "path-relay", kind: "migrated", rtt_ms: 180 },
   },
   {
     sequence: 3,
@@ -183,10 +188,56 @@ const events = [
   },
 ];
 
+const delegations = {
+  delegations: [
+    {
+      id: "delegation-001",
+      requester: "Mira Chen",
+      gender: "feminine",
+      effect: {
+        action: "read-files",
+        resource: "files under sha384:4c7a…e91d",
+        expires_at_ms: 1790086400000,
+      },
+      provenance: [
+        { role: "root", signer: "root session" },
+        { role: "device", signer: "workstation-7" },
+        { role: "plugin", signer: "org.quantlinks.notes" },
+      ],
+      scopes: ["blob/read", "blob/list"],
+      disclosure: {
+        encoding: "base64url (ucan/1.0.0)",
+        cid: "bafyreiq4c7ae91d7f2b4c8f0a1",
+        byte_range: "0-65535 (16 KiB chunks)",
+      },
+    },
+    {
+      id: "delegation-002",
+      requester: "Tomas Rivera",
+      gender: "masculine",
+      effect: {
+        action: "send-media",
+        resource: "async voice notes for room:field-team",
+        expires_at_ms: 1790021600000,
+      },
+      provenance: [
+        { role: "root", signer: "root session" },
+        { role: "device", signer: "field-handset" },
+      ],
+      scopes: ["media/send", "media/receive"],
+      disclosure: {
+        encoding: "base64url (ucan/1.0.0)",
+        cid: "bafkreib3f8a9d0d1e2f3a4b5c6d7",
+        byte_range: "0-262143 (media burst)",
+      },
+    },
+  ],
+};
+
 const logs = {
   lines: [
     { sequence: 101, timestamp_ms: 1790000000000, level: "info", message: "daemon started" },
-    { sequence: 102, timestamp_ms: 1790000001000, level: "info", message: "peer path established: direct" },
+    { sequence: 102, timestamp_ms: 1790000001000, level: "info", message: "peer path established: added" },
     { sequence: 103, timestamp_ms: 1790000002000, level: "warning", message: "queue depth reached 2" },
   ],
   dropped_lines: 0,
@@ -385,6 +436,39 @@ function handleApi(req, res) {
           steps: ["abort transfers", "tear down tunnels", "restore routes"],
           identity_preserved: true,
           ledger_preserved: true,
+        };
+        break;
+      case "list_delegations":
+        result = delegations;
+        break;
+      case "revoke_delegation": {
+        const id = String(params.delegation_id ?? "");
+        result = {
+          revoked: delegations.delegations.some((item) => item.id === id),
+          delegation_id: id,
+        };
+        break;
+      }
+      case "leak_test":
+        result = {
+          passed: true,
+          checks: [
+            { name: "kill_switch_firewall", passed: true, detail: "firewall state matches kill-switch policy" },
+            { name: "route_isolation", passed: true, detail: "host default route is preserved" },
+            { name: "resolver_scoping", passed: true, detail: "tunnel DNS queries are scoped" },
+          ],
+        };
+        break;
+      case "export_support_bundle":
+        if (!params.reviewed) {
+          jsonBody(res, 200, { ok: false, error: "support bundle export requires operator review" });
+          return;
+        }
+        result = {
+          exported: true,
+          path: "/tmp/quantlinks-support-bundle",
+          digest_hex: "aa".repeat(48),
+          artifact_names: ["logs.txt", "status.txt"],
         };
         break;
       default:

@@ -14,8 +14,9 @@ use std::net::TcpStream;
 use alloc::sync::Arc;
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DoctorResponse,
-    EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse,
-    NodeStatus, OperationHandle, UpdatePlanResponse,
+    EmergencyStopResponse, ExplainConfigResponse, ExportSupportBundleResponse, LeakTestResponse,
+    ListDelegationsResponse, ListWorkloadsResponse, LogTailResponse, NodeStatus, OperationHandle,
+    RevokeDelegationResponse, UpdatePlanResponse,
 };
 use serde_json::{Value, json};
 
@@ -272,6 +273,34 @@ pub trait WebApiBackend: Send + Sync {
     ///
     /// Returns an API error description.
     fn doctor(&self, repair: bool) -> Result<DoctorResponse, String>;
+    /// Lists pending capability delegations.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, String>;
+    /// Revokes one pending capability delegation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        idempotency_key: &str,
+    ) -> Result<RevokeDelegationResponse, String>;
+    /// Runs the leak test.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn leak_test(&self) -> Result<LeakTestResponse, String>;
+    /// Exports a reviewed support bundle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn export_support_bundle(&self, reviewed: bool) -> Result<ExportSupportBundleResponse, String>;
 }
 
 /// HTTP bridge pairing an authorizer with a management backend.
@@ -445,6 +474,17 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
         "doctor" => {
             let repair = required_bool(params, "repair")?;
             to_value(&backend.doctor(repair)?)?
+        }
+        "list_delegations" => to_value(&backend.list_delegations()?)?,
+        "revoke_delegation" => {
+            let delegation_id = required_str(params, "delegation_id")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.revoke_delegation(&delegation_id, &key)?)?
+        }
+        "leak_test" => to_value(&backend.leak_test()?)?,
+        "export_support_bundle" => {
+            let reviewed = required_bool(params, "reviewed")?;
+            to_value(&backend.export_support_bundle(reviewed)?)?
         }
         other => return Err(format!("unknown local API method {other}")),
     };

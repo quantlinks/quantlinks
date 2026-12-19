@@ -987,3 +987,183 @@ pub struct ApplyUpdateResponse {
     #[prost(uint64, tag = "6")]
     pub stored_counter: u64,
 }
+
+/// List pending capability delegations.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListDelegationsRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// One provenance hop for a pending delegation.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DelegationProvenance {
+    /// Role label (`root`, `device`, `plugin`).
+    #[prost(string, tag = "1")]
+    pub role: String,
+    /// Signer display name.
+    #[prost(string, tag = "2")]
+    pub signer: String,
+}
+
+/// Effect preview for a pending delegation.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DelegationEffect {
+    /// Effect action.
+    #[prost(string, tag = "1")]
+    pub action: String,
+    /// Effect resource description.
+    #[prost(string, tag = "2")]
+    pub resource: String,
+    /// Expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "3")]
+    pub expires_at_ms: u64,
+}
+
+/// Developer disclosure for a pending delegation (never includes raw tokens).
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DelegationDisclosure {
+    /// Encoding label.
+    #[prost(string, tag = "1")]
+    pub encoding: String,
+    /// Content identifier.
+    #[prost(string, tag = "2")]
+    pub cid: String,
+    /// Byte range label.
+    #[prost(string, tag = "3")]
+    pub byte_range: String,
+}
+
+/// One pending capability delegation.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DelegationRecord {
+    /// Delegation identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Requester display name.
+    #[prost(string, tag = "2")]
+    pub requester: String,
+    /// Grammatical gender for localized copy.
+    #[prost(string, tag = "3")]
+    pub gender: String,
+    /// Effect preview.
+    #[prost(message, optional, tag = "4")]
+    pub effect: Option<DelegationEffect>,
+    /// Provenance chain.
+    #[prost(message, repeated, tag = "5")]
+    pub provenance: Vec<DelegationProvenance>,
+    /// Granted scopes.
+    #[prost(string, repeated, tag = "6")]
+    pub scopes: Vec<String>,
+    /// Developer disclosure.
+    #[prost(message, optional, tag = "7")]
+    pub disclosure: Option<DelegationDisclosure>,
+}
+
+/// Pending delegation list.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListDelegationsResponse {
+    /// Pending delegations.
+    #[prost(message, repeated, tag = "1")]
+    pub delegations: Vec<DelegationRecord>,
+}
+
+/// Revoke one pending delegation.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RevokeDelegationRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Delegation identifier.
+    #[prost(string, tag = "2")]
+    pub delegation_id: String,
+    /// Idempotency key.
+    #[prost(string, tag = "3")]
+    pub idempotency_key: String,
+}
+
+/// Result of revoking a delegation.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RevokeDelegationResponse {
+    /// Whether the delegation was revoked.
+    #[prost(bool, tag = "1")]
+    pub revoked: bool,
+    /// Delegation identifier.
+    #[prost(string, tag = "2")]
+    pub delegation_id: String,
+}
+
+/// Run the resolver/route leak test.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LeakTestRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// One leak-test check.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LeakCheckResult {
+    /// Check name.
+    #[prost(string, tag = "1")]
+    pub name: String,
+    /// Whether the check passed.
+    #[prost(bool, tag = "2")]
+    pub passed: bool,
+    /// Diagnostic detail.
+    #[prost(string, tag = "3")]
+    pub detail: String,
+}
+
+/// Leak-test report.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LeakTestResponse {
+    /// Overall pass state.
+    #[prost(bool, tag = "1")]
+    pub passed: bool,
+    /// Individual checks.
+    #[prost(message, repeated, tag = "2")]
+    pub checks: Vec<LeakCheckResult>,
+}
+
+/// Export a reviewed, redacted support bundle.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExportSupportBundleRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Operator confirmed review of the redacted bundle.
+    #[prost(bool, tag = "2")]
+    pub reviewed: bool,
+}
+
+/// Support-bundle export result.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExportSupportBundleResponse {
+    /// Whether the bundle was written.
+    #[prost(bool, tag = "1")]
+    pub exported: bool,
+    /// Destination path.
+    #[prost(string, tag = "2")]
+    pub path: String,
+    /// Bundle digest.
+    #[prost(string, tag = "3")]
+    pub digest_hex: String,
+    /// Included artifact names.
+    #[prost(string, repeated, tag = "4")]
+    pub artifact_names: Vec<String>,
+}

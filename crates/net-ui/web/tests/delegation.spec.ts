@@ -55,6 +55,19 @@ test.describe("capability delegation UX", () => {
     expect(stripIsolation(await page.locator(".revoked-summary").innerText())).toContain("1 delegation revoked in this session");
   });
 
+  test("shows a clean empty state when the API returns no delegations", async ({ page }) => {
+    await page.route("**/api/list_delegations", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, result: { delegations: [] } }),
+      });
+    });
+    await openApp(page, { route: "peers-requests" });
+    await expect(page.locator(".delegation-card")).toHaveCount(0);
+    await expect(page.locator("#main-content")).toContainText(/No pending delegation requests/i);
+  });
+
   test("gender and plural selectors render localized variants", async ({ page }) => {
     await openApp(page, { locale: "fr", route: "peers-requests" });
     const miraFr = page.locator('article.delegation-card[data-delegation-id="delegation-001"]');

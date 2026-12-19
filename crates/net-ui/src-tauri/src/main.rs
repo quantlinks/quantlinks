@@ -14,7 +14,8 @@ use std::sync::{Arc, Mutex};
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DoctorResponse,
     EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse,
-    NodeStatus, OperationHandle, UpdatePlanResponse,
+    ExportSupportBundleResponse, LeakTestResponse, ListDelegationsResponse, NodeStatus,
+    OperationHandle, RevokeDelegationResponse, UpdatePlanResponse,
 };
 use net_local_ipc::LocalEndpoint;
 use net_ui::{WebApiBackend, dispatch_backend_call};
@@ -192,6 +193,34 @@ impl WebApiBackend for ShellBackend {
             .doctor(repair)
             .map_err(|error| error.to_string())
     }
+
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, String> {
+        self.client()?
+            .list_delegations()
+            .map_err(|error| error.to_string())
+    }
+
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        idempotency_key: &str,
+    ) -> Result<RevokeDelegationResponse, String> {
+        self.client()?
+            .revoke_delegation(delegation_id, idempotency_key)
+            .map_err(|error| error.to_string())
+    }
+
+    fn leak_test(&self) -> Result<LeakTestResponse, String> {
+        self.client()?
+            .leak_test()
+            .map_err(|error| error.to_string())
+    }
+
+    fn export_support_bundle(&self, reviewed: bool) -> Result<ExportSupportBundleResponse, String> {
+        self.client()?
+            .export_support_bundle(reviewed)
+            .map_err(|error| error.to_string())
+    }
 }
 
 /// Derives connection state for the tray/menu-bar icon from node status.
@@ -294,6 +323,20 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn register_launch_daemon() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let Some(macos_dir) = exe.parent() else {
+        return;
+    };
+    let helper = macos_dir.join("../Helpers/quantlinks-daemon-registrar");
+    if helper.is_file() {
+        let _status = std::process::Command::new(helper).arg("register").status();
+    }
+}
+
 fn main() {
     if std::env::args().any(|arg| arg == "--help" || arg == "-h") {
         println!(
@@ -307,6 +350,8 @@ fn main() {
     }
     let config = ShellConfig::from_process_args();
     let backend = Arc::new(ShellBackend { config });
+    #[cfg(target_os = "macos")]
+    register_launch_daemon();
 
     tauri::Builder::default()
         .manage(Arc::clone(&backend))

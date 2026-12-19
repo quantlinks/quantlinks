@@ -104,6 +104,10 @@
 <tr><td><code>Doctor</code></td><td><code>DoctorRequest</code></td><td><code>DoctorResponse</code></td></tr>
 <tr><td><code>PlanUpdate</code></td><td><code>PlanUpdateRequest</code></td><td><code>UpdatePlanResponse</code></td></tr>
 <tr><td><code>ApplyUpdate</code></td><td><code>ApplyUpdateRequest</code></td><td><code>ApplyUpdateResponse</code></td></tr>
+<tr><td><code>ListDelegations</code></td><td><code>ListDelegationsRequest</code></td><td><code>ListDelegationsResponse</code></td></tr>
+<tr><td><code>RevokeDelegation</code></td><td><code>RevokeDelegationRequest</code></td><td><code>RevokeDelegationResponse</code></td></tr>
+<tr><td><code>LeakTest</code></td><td><code>LeakTestRequest</code></td><td><code>LeakTestResponse</code></td></tr>
+<tr><td><code>ExportSupportBundle</code></td><td><code>ExportSupportBundleRequest</code></td><td><code>ExportSupportBundleResponse</code></td></tr>
 </tbody></table></div>
 <h2 id="subscribe-event-classes">Subscribe event classes</h2>
 <p><code>Subscribe</code> is the single server-streaming push RPC. <code>ApiEvent.class</code> covers:</p>
@@ -135,11 +139,22 @@
 <li><code>ConfigExplainEntry</code></li>
 <li><code>ConfigPlanResponse</code></li>
 <li><code>ContactWindowEvent</code></li>
+<li><code>DelegationDisclosure</code></li>
+<li><code>DelegationEffect</code></li>
+<li><code>DelegationProvenance</code></li>
+<li><code>DelegationRecord</code></li>
 <li><code>DoctorResponse</code></li>
 <li><code>DutyCycleEvent</code></li>
 <li><code>EmergencyStopEvent</code></li>
 <li><code>EmergencyStopResponse</code></li>
+<li><code>ExportSupportBundleRequest</code></li>
+<li><code>ExportSupportBundleResponse</code></li>
 <li><code>GetNodeStatusRequest</code></li>
+<li><code>LeakCheckResult</code></li>
+<li><code>LeakTestRequest</code></li>
+<li><code>LeakTestResponse</code></li>
+<li><code>ListDelegationsRequest</code></li>
+<li><code>ListDelegationsResponse</code></li>
 <li><code>LogLine</code></li>
 <li><code>LogTailEvent</code></li>
 <li><code>MediaStateEvent</code></li>
@@ -151,6 +166,8 @@
 <li><code>PluginLifecycleEvent</code></li>
 <li><code>PolicyProvenanceEvent</code></li>
 <li><code>QueueDepthEvent</code></li>
+<li><code>RevokeDelegationRequest</code></li>
+<li><code>RevokeDelegationResponse</code></li>
 <li><code>SubscribeRequest</code></li>
 <li><code>SuiteStatusEvent</code></li>
 <li><code>TimeToCompleteEvent</code></li>

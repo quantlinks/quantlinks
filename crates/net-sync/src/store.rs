@@ -278,7 +278,7 @@ impl PersistentSyncRoom {
     /// # Errors
     ///
     /// Returns chain, checkpoint, or signing errors.
-    pub fn e0_batch(&self, key: &SignatureKeyPair) -> Result<E0LogBatch, SyncError> {
+    pub fn e0_batch(&mut self, key: &SignatureKeyPair) -> Result<E0LogBatch, SyncError> {
         self.room.e0_batch(key)
     }
 

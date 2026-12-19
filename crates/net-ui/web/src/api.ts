@@ -137,6 +137,45 @@ export interface EmergencyStopResponse {
   ledger_preserved: boolean;
 }
 
+export interface DelegationRecord {
+  id: string;
+  requester: string;
+  gender: string;
+  effect?: {
+    action: string;
+    resource: string;
+    expires_at_ms: number;
+  } | null;
+  provenance: Array<{ role: string; signer: string }>;
+  scopes: string[];
+  disclosure?: {
+    encoding: string;
+    cid: string;
+    byte_range: string;
+  } | null;
+}
+
+export interface ListDelegationsResponse {
+  delegations: DelegationRecord[];
+}
+
+export interface RevokeDelegationResponse {
+  revoked: boolean;
+  delegation_id: string;
+}
+
+export interface LeakTestResponse {
+  passed: boolean;
+  checks: Array<{ name: string; passed: boolean; detail: string }>;
+}
+
+export interface ExportSupportBundleResponse {
+  exported: boolean;
+  path: string;
+  digest_hex: string;
+  artifact_names: string[];
+}
+
 export interface ApiEvent {
   sequence: number;
   timestamp_ms: number;
@@ -217,6 +256,10 @@ export interface NetApiClient {
     artifactPath: string,
     idempotencyKey: string,
   ): Promise<ApplyUpdateResponse>;
+  listDelegations(): Promise<ListDelegationsResponse>;
+  revokeDelegation(delegationId: string, idempotencyKey: string): Promise<RevokeDelegationResponse>;
+  leakTest(): Promise<LeakTestResponse>;
+  exportSupportBundle(reviewed: boolean): Promise<ExportSupportBundleResponse>;
 }
 
 interface BridgeEnvelope {
@@ -366,6 +409,28 @@ class HttpClient implements NetApiClient {
       idempotency_key: idempotencyKey,
     });
   }
+
+  listDelegations(): Promise<ListDelegationsResponse> {
+    return this.call("list_delegations");
+  }
+
+  revokeDelegation(
+    delegationId: string,
+    idempotencyKey: string,
+  ): Promise<RevokeDelegationResponse> {
+    return this.call("revoke_delegation", {
+      delegation_id: delegationId,
+      idempotency_key: idempotencyKey,
+    });
+  }
+
+  leakTest(): Promise<LeakTestResponse> {
+    return this.call("leak_test");
+  }
+
+  exportSupportBundle(reviewed: boolean): Promise<ExportSupportBundleResponse> {
+    return this.call("export_support_bundle", { reviewed });
+  }
 }
 
 class TauriClient implements NetApiClient {
@@ -463,5 +528,27 @@ class TauriClient implements NetApiClient {
       artifact_path: artifactPath,
       idempotency_key: idempotencyKey,
     });
+  }
+
+  listDelegations(): Promise<ListDelegationsResponse> {
+    return this.call("list_delegations");
+  }
+
+  revokeDelegation(
+    delegationId: string,
+    idempotencyKey: string,
+  ): Promise<RevokeDelegationResponse> {
+    return this.call("revoke_delegation", {
+      delegation_id: delegationId,
+      idempotency_key: idempotencyKey,
+    });
+  }
+
+  leakTest(): Promise<LeakTestResponse> {
+    return this.call("leak_test");
+  }
+
+  exportSupportBundle(reviewed: boolean): Promise<ExportSupportBundleResponse> {
+    return this.call("export_support_bundle", { reviewed });
   }
 }

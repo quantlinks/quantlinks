@@ -66,7 +66,7 @@ test.describe("localization", () => {
     await page.locator("#language-select").selectOption("es");
     const spanish = await surfaceText(page);
     expect(spanish).toContain("3 pares activos");
-    expect(spanish).toMatch(/ms|Mbps/);
+    expect(spanish).toMatch(/ms/);
 
     await page.locator("#language-select").selectOption("ar");
     const arabic = await surfaceText(page);

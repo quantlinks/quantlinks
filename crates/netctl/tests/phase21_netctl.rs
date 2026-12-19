@@ -155,6 +155,13 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 String::from("em-1"),
             ]);
         }
+        "revoke-delegation" => {
+            parts.extend([
+                String::from("delegation-001"),
+                String::from("--idempotency-key"),
+                String::from("revoke-1"),
+            ]);
+        }
         "completion" => parts.push(String::from("bash")),
         _ => {}
     }
@@ -447,6 +454,46 @@ impl DaemonClient for MockClient {
         self.record("Subscribe");
         Ok(vec![sample_event()])
     }
+
+    fn list_delegations(&self) -> Result<net_api::ListDelegationsResponse, CliError> {
+        self.record("ListDelegations");
+        Ok(net_api::ListDelegationsResponse {
+            delegations: Vec::new(),
+        })
+    }
+
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        _idempotency_key: &str,
+    ) -> Result<net_api::RevokeDelegationResponse, CliError> {
+        self.record("RevokeDelegation");
+        Ok(net_api::RevokeDelegationResponse {
+            revoked: true,
+            delegation_id: String::from(delegation_id),
+        })
+    }
+
+    fn leak_test(&self) -> Result<net_api::LeakTestResponse, CliError> {
+        self.record("LeakTest");
+        Ok(net_api::LeakTestResponse {
+            passed: true,
+            checks: Vec::new(),
+        })
+    }
+
+    fn export_support_bundle(
+        &self,
+        _reviewed: bool,
+    ) -> Result<net_api::ExportSupportBundleResponse, CliError> {
+        self.record("ExportSupportBundle");
+        Ok(net_api::ExportSupportBundleResponse {
+            exported: true,
+            path: String::from("support-bundle"),
+            digest_hex: String::from("00"),
+            artifact_names: Vec::new(),
+        })
+    }
 }
 
 #[test]
@@ -540,7 +587,7 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
         (Command::Sites, "ListWorkloads", "sites"),
         (Command::Media, "ListWorkloads", "media"),
         (Command::Plugins, "ListWorkloads", "plugins"),
-        (Command::Requests, "ListWorkloads", "pending requests"),
+        (Command::Requests, "ListDelegations", "pending delegations"),
         (
             Command::Operation {
                 operation_id: String::from("op-1"),

@@ -235,3 +235,18 @@ async fn live_http3_gateway_rejects_manifest_tamper_and_path_attacks() {
     client.abort();
     server_task.abort();
 }
+
+#[tokio::test]
+async fn live_http3_gateway_counts_connection_errors() {
+    let certified = rcgen::generate_simple_self_signed(vec![String::from("localhost")]).unwrap();
+    let cert_der = certified.cert.der().to_vec();
+    let key_der = certified.signing_key.serialize_der();
+    let gateway = net_web::Http3Gateway::bind(
+        GatewayConfig::local_loopback(0).unwrap(),
+        vec![cert_der],
+        key_der,
+    )
+    .unwrap();
+    assert_eq!(gateway.connection_error_count(), 0);
+    assert!(gateway.last_connection_error().is_none());
+}

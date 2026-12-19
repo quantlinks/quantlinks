@@ -18,6 +18,10 @@ service NodeApi {
   rpc Doctor(DoctorRequest) returns (DoctorResponse);
   rpc PlanUpdate(PlanUpdateRequest) returns (UpdatePlanResponse);
   rpc ApplyUpdate(ApplyUpdateRequest) returns (ApplyUpdateResponse);
+  rpc ListDelegations(ListDelegationsRequest) returns (ListDelegationsResponse);
+  rpc RevokeDelegation(RevokeDelegationRequest) returns (RevokeDelegationResponse);
+  rpc LeakTest(LeakTestRequest) returns (LeakTestResponse);
+  rpc ExportSupportBundle(ExportSupportBundleRequest) returns (ExportSupportBundleResponse);
 }
 
 enum EventClass {
@@ -369,4 +373,77 @@ message ApplyUpdateResponse {
   UpdateInstalledRelease previous = 4;
   string cause = 5;
   uint64 stored_counter = 6;
+}
+
+message ListDelegationsRequest {
+  bytes session_chain = 1;
+}
+
+message DelegationProvenance {
+  string role = 1;
+  string signer = 2;
+}
+
+message DelegationEffect {
+  string action = 1;
+  string resource = 2;
+  uint64 expires_at_ms = 3;
+}
+
+message DelegationDisclosure {
+  string encoding = 1;
+  string cid = 2;
+  string byte_range = 3;
+}
+
+message DelegationRecord {
+  string id = 1;
+  string requester = 2;
+  string gender = 3;
+  DelegationEffect effect = 4;
+  repeated DelegationProvenance provenance = 5;
+  repeated string scopes = 6;
+  DelegationDisclosure disclosure = 7;
+}
+
+message ListDelegationsResponse {
+  repeated DelegationRecord delegations = 1;
+}
+
+message RevokeDelegationRequest {
+  bytes session_chain = 1;
+  string delegation_id = 2;
+  string idempotency_key = 3;
+}
+
+message RevokeDelegationResponse {
+  bool revoked = 1;
+  string delegation_id = 2;
+}
+
+message LeakTestRequest {
+  bytes session_chain = 1;
+}
+
+message LeakCheckResult {
+  string name = 1;
+  bool passed = 2;
+  string detail = 3;
+}
+
+message LeakTestResponse {
+  bool passed = 1;
+  repeated LeakCheckResult checks = 2;
+}
+
+message ExportSupportBundleRequest {
+  bytes session_chain = 1;
+  bool reviewed = 2;
+}
+
+message ExportSupportBundleResponse {
+  bool exported = 1;
+  string path = 2;
+  string digest_hex = 3;
+  repeated string artifact_names = 4;
 }

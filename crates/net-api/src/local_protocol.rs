@@ -139,6 +139,32 @@ pub enum LocalCall {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// List pending capability delegations.
+    ListDelegations {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+    },
+    /// Revoke one pending capability delegation.
+    RevokeDelegation {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Delegation identifier.
+        delegation_id: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Run the leak test.
+    LeakTest {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+    },
+    /// Export a reviewed support bundle.
+    ExportSupportBundle {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Whether the operator reviewed the redacted bundle.
+        reviewed: bool,
+    },
 }
 
 /// Local IPC response envelope.

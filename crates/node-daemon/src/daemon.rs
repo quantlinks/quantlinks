@@ -283,6 +283,7 @@ impl Daemon {
             Some(path) => Some(InstanceLock::acquire(path)?),
             None => None,
         };
+        apply_startup_memory_protection();
         let time = config.time.resolve()?;
         let lease = admin_lease(&time)?;
         let now_ms = time.earliest().saturating_mul(1_000);
@@ -310,7 +311,9 @@ impl Daemon {
             config.journal,
             config.observability,
             config.state_dir.as_deref(),
+            now_ms,
         )?;
+        state.set_clock_ms(now_ms)?;
         if let Some(update_control) = pending_update_control {
             let engine = build_update_engine(&update_control)?;
             state = state.with_update_engine(engine);
@@ -524,6 +527,22 @@ impl Daemon {
     /// Returns journal/host errors.
     pub fn doctor_repair(&self) -> Result<ReconcileReport, DaemonError> {
         self.state.doctor_repair()
+    }
+}
+
+/// Applies Unix memory locking and dump exclusion without failing startup.
+fn apply_startup_memory_protection() {
+    #[cfg(unix)]
+    {
+        let plan = net_keystore::MemoryProtectionPlan::default();
+        if net_keystore::apply_memory_protection(plan).is_err() {
+            drop(net_keystore::apply_memory_protection(
+                net_keystore::MemoryProtectionPlan {
+                    lock_memory: false,
+                    exclude_dumps: true,
+                },
+            ));
+        }
     }
 }
 

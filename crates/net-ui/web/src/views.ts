@@ -130,6 +130,18 @@ function emptyMessage(i18n: I18n, key = "no-data"): HTMLElement {
   return el("p", { class: "empty" }, [i18n.t(key)]);
 }
 
+async function clientPlanApply(ctx: ViewContext, desiredToml: string): Promise<void> {
+  if (!ctx.state.status) throw new Error(ctx.i18n.t("loading"));
+  await ctx.client.planConfig(ctx.state.status.generation, desiredToml);
+  const response = await ctx.client.applyConfig(
+    ctx.state.status.generation,
+    desiredToml,
+    `ui-${ctx.state.status.generation}-${Date.now()}`,
+  );
+  ctx.state.lastOperation = response.operation;
+  await loadState(ctx.client, ctx.state);
+}
+
 async function runAction(
   ctx: ViewContext,
   action: () => Promise<void>,
@@ -252,14 +264,12 @@ function renderOverview(ctx: ViewContext): HTMLElement {
             i18n.t("overview-path"),
             i18n.t("overview-kind"),
             i18n.t("overview-rtt"),
-            i18n.t("overview-throughput"),
           ],
           paths.map((path) => [
             path.peerId,
             path.pathId,
             path.kind,
             i18n.rtt(path.rttMs),
-            i18n.throughput(path.throughputMbps),
           ]),
         ),
   ]);
@@ -339,12 +349,13 @@ function renderConnect(ctx: ViewContext): HTMLElement {
       [i18n.t(`connect-preset-${preset}`)],
     );
     button.addEventListener("click", () => {
-      state.selectedPreset = preset;
-      const currentSelect = document.getElementById(selectId) as HTMLSelectElement | null;
-      if (currentSelect) currentSelect.value = preset;
-      replace(explainer, [i18n.t(`connect-protection-${preset}`)]);
-      ctx.setNotice(i18n.t("connect-preset-changed", { preset: i18n.t(`connect-preset-${preset}`) }));
-      ctx.rerender();
+      void runAction(ctx, async () => {
+        if (!state.status) throw new Error(i18n.t("loading"));
+        state.selectedPreset = preset;
+        const desired = `[node]\npreset = "${preset}"\n`;
+        await clientPlanApply(ctx, desired);
+        ctx.setNotice(i18n.t("connect-preset-applied", { preset: i18n.t(`connect-preset-${preset}`) }));
+      });
     });
     list.append(
       el("li", {}, [
@@ -426,11 +437,15 @@ function renderDelegation(i18n: I18n, request: DelegationRequest, ctx: ViewConte
     [i18n.t("delegation-revoke")],
   );
   revokeButton.addEventListener("click", () => {
-    const removed = revokeDelegation(ctx.state, request.id);
-    if (removed) {
+    void runAction(ctx, async () => {
+      const response = await ctx.client.revokeDelegation(
+        request.id,
+        `ui-revoke-${request.id}-${Date.now()}`,
+      );
+      if (!response.revoked) throw new Error(i18n.t("delegation-revoke-failed"));
+      revokeDelegation(ctx.state, request.id);
       ctx.setNotice(i18n.t("delegation-revoked-status"));
-    }
-    ctx.rerender();
+    });
   });
   cardEl.append(
     el("div", { class: "action-row" }, [
@@ -562,28 +577,22 @@ function renderPlugins(ctx: ViewContext): HTMLElement {
   const rows: Array<Array<string | Node>> = pluginEvents.map((event) => [
     event.plugin?.plugin_id ?? "",
     event.plugin?.status ?? "",
-    i18n.t("plugin-fuel", {
-      fuel: i18n.richNumber(event.plugin?.fuel_used ?? 0),
-    }),
-    i18n.bytes(event.plugin?.memory_bytes ?? 0),
-    i18n.bytes(event.plugin?.disk_bytes ?? 0),
+    event.plugin?.fuel_used === undefined
+      ? i18n.t("plugin-accounting-unavailable")
+      : i18n.t("plugin-fuel", {
+          fuel: i18n.richNumber(event.plugin.fuel_used),
+        }),
+    event.plugin?.memory_bytes === undefined
+      ? i18n.t("plugin-accounting-unavailable")
+      : i18n.bytes(event.plugin.memory_bytes),
+    event.plugin?.disk_bytes === undefined
+      ? i18n.t("plugin-accounting-unavailable")
+      : i18n.bytes(event.plugin.disk_bytes),
   ]);
-  if (rows.length === 0) {
-    const pluginWorkloads = workloadsOfKind(state.workloads, "plugin");
-    for (const workload of pluginWorkloads) {
-      rows.push([
-        workload.id,
-        workload.state,
-        i18n.t("plugin-scope-read"),
-        i18n.bytes(0),
-        i18n.bytes(0),
-      ]);
-    }
-  }
   const pluginCard = card(i18n.t("plugins-accounting-card"), [
     el("p", { class: "intro" }, [i18n.t("plugins-accounting-intro")]),
     rows.length === 0
-      ? emptyMessage(i18n)
+      ? emptyMessage(i18n, "plugin-accounting-unavailable")
       : table(
           i18n.t("plugins-accounting-caption"),
           [
@@ -655,10 +664,14 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
   });
   kill.checked = state.killSwitch;
   kill.addEventListener("change", () => {
-    state.killSwitch = kill.checked;
-    ctx.setNotice(
-      kill.checked ? i18n.t("network-kill-switch-on") : i18n.t("network-kill-switch-off"),
-    );
+    void runAction(ctx, async () => {
+      if (!state.status) throw new Error(i18n.t("loading"));
+      state.killSwitch = kill.checked;
+      await clientPlanApply(ctx, `[vpn]\nkill_switch = ${kill.checked}\n`);
+      ctx.setNotice(
+        kill.checked ? i18n.t("network-kill-switch-on") : i18n.t("network-kill-switch-off"),
+      );
+    });
   });
   section.append(
     card(i18n.t("network-kill-switch-card"), [
@@ -668,6 +681,53 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
         helpLink(i18n, "network-kill-switch", "network"),
       ]),
       el("p", { class: "explainer" }, [i18n.t("network-kill-switch-explainer")]),
+    ]),
+  );
+
+  const emergencyConfirmId = "network-emergency-confirm";
+  const emergencyConfirm = el("input", {
+    id: emergencyConfirmId,
+    type: "checkbox",
+    name: "confirm_emergency_stop",
+    ariaLabel: i18n.t("network-emergency-confirm"),
+  });
+  const emergencyButton = el(
+    "button",
+    {
+      type: "button",
+      id: "network-emergency-stop",
+      class: "danger-button",
+      ariaLabel: i18n.t("network-emergency-stop"),
+      disabled: true,
+    },
+    [i18n.t("network-emergency-stop")],
+  );
+  emergencyConfirm.addEventListener("change", () => {
+    emergencyButton.disabled = !emergencyConfirm.checked;
+  });
+  emergencyButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (!emergencyConfirm.checked) throw new Error(i18n.t("confirm-required"));
+      const response = await ctx.client.emergencyStop(
+        "operator emergency stop",
+        `ui-emergency-${Date.now()}`,
+      );
+      ctx.setNotice(
+        response.completed
+          ? i18n.t("network-emergency-complete")
+          : i18n.t("network-emergency-incomplete"),
+      );
+    });
+  });
+  section.append(
+    card(i18n.t("network-emergency-card"), [
+      el("div", { class: "form-row" }, [
+        emergencyConfirm,
+        el("label", { class: "field-label", for: emergencyConfirmId }, [
+          i18n.t("network-emergency-confirm"),
+        ]),
+      ]),
+      el("div", { class: "action-row" }, [emergencyButton]),
     ]),
   );
 
@@ -999,16 +1059,25 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
     [i18n.t("diagnostics-run-leak-test")],
   );
   leakButton.addEventListener("click", () => {
-    state.leakTest = "clean";
-    ctx.setNotice(i18n.t("diagnostics-leak-clean"));
-    ctx.rerender();
+    void runAction(ctx, async () => {
+      const report = await ctx.client.leakTest();
+      state.leakTest = report.passed ? "clean" : "leaking";
+      state.leakDetail = report.checks
+        .map((check) => `${check.name}: ${check.detail}`)
+        .join("; ");
+      ctx.setNotice(
+        report.passed ? i18n.t("diagnostics-leak-clean") : i18n.t("diagnostics-leak-leaking"),
+      );
+    });
   });
   section.append(
     card(i18n.t("diagnostics-leak-test"), [
       el("p", {}, [
         state.leakTest === "clean"
           ? i18n.t("diagnostics-leak-clean")
-          : i18n.t("diagnostics-leak-not-run"),
+          : state.leakTest === "leaking"
+            ? i18n.t("diagnostics-leak-leaking")
+            : i18n.t("diagnostics-leak-not-run"),
       ]),
       el("div", { class: "action-row" }, [
         leakButton,
@@ -1026,8 +1095,27 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
     ariaLabel: i18n.t("diagnostics-review-bundle"),
   });
   review.checked = state.supportBundleReviewed;
+  const exportBundle = el(
+    "button",
+    {
+      type: "button",
+      id: "support-bundle-export",
+      ariaLabel: i18n.t("diagnostics-export-bundle"),
+      disabled: !state.supportBundleReviewed,
+    },
+    [i18n.t("diagnostics-export-bundle")],
+  );
   review.addEventListener("change", () => {
     state.supportBundleReviewed = review.checked;
+    exportBundle.disabled = !review.checked;
+  });
+  exportBundle.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (!state.supportBundleReviewed) throw new Error(i18n.t("diagnostics-bundle-export-blocked"));
+      const exported = await ctx.client.exportSupportBundle(true);
+      state.supportBundlePath = exported.path;
+      ctx.setNotice(i18n.t("diagnostics-bundle-exported", { path: exported.path }));
+    });
   });
   section.append(
     card(i18n.t("diagnostics-support-bundle"), [
@@ -1037,6 +1125,13 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
         el("label", { class: "field-label", for: reviewId }, [i18n.t("diagnostics-review-bundle")]),
         helpLink(i18n, "diagnostics-review-bundle", "diagnostics"),
       ]),
+      el("div", { class: "action-row" }, [
+        exportBundle,
+        helpLink(i18n, "diagnostics-export-bundle", "diagnostics"),
+      ]),
+      state.supportBundlePath
+        ? el("p", { class: "explainer" }, [state.supportBundlePath])
+        : null,
     ]),
   );
 
@@ -1367,15 +1462,26 @@ function renderSettings(ctx: ViewContext): HTMLElement {
   section.append(el("p", { class: "intro" }, [i18n.t("settings-intro")]));
 
   const schema: Array<{ key: string; kind: "boolean" | "select"; options?: string[] }> = [
-    { key: "network.kill_switch", kind: "boolean" },
-    { key: "routing.default_profile", kind: "select", options: [...PRESETS] },
-    { key: "resilience.mode", kind: "select", options: ["standard", "deep-space", "contact-window"] },
+    { key: "vpn.kill_switch", kind: "boolean" },
+    {
+      key: "routing.default_profile",
+      kind: "select",
+      options: ["direct-multipath", "compact-spanning-mesh", "garlic-mixnet", "constrained-parcel"],
+    },
+    { key: "node.preset", kind: "select", options: [...PRESETS] },
   ];
   const form = el("form", { class: "settings-form", id: "settings-form" });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    ctx.setNotice(i18n.t("settings-saved-preview"));
-    ctx.rerender();
+    void runAction(ctx, async () => {
+      if (!state.status) throw new Error(i18n.t("loading"));
+      const kill = form.querySelector("#setting-vpn-kill_switch") as HTMLInputElement | null;
+      const profile = form.querySelector("#setting-routing-default_profile") as HTMLSelectElement | null;
+      const preset = form.querySelector("#setting-node-preset") as HTMLSelectElement | null;
+      const desired = `[vpn]\nkill_switch = ${Boolean(kill?.checked)}\n\n[routing]\ndefault_profile = "${profile?.value ?? "direct-multipath"}"\n\n[node]\npreset = "${preset?.value ?? "fast-transfer"}"\n`;
+      await clientPlanApply(ctx, desired);
+      ctx.setNotice(i18n.t("settings-saved"));
+    });
   });
 
   for (const field of schema) {
@@ -1427,10 +1533,10 @@ function renderSettings(ctx: ViewContext): HTMLElement {
   }
   form.append(
     el("div", { class: "action-row" }, [
-      el("button", { type: "submit", ariaLabel: i18n.t("settings-save-preview") }, [
-        i18n.t("settings-save-preview"),
+      el("button", { type: "submit", ariaLabel: i18n.t("settings-save") }, [
+        i18n.t("settings-save"),
       ]),
-      helpLink(i18n, "settings-save-preview", "settings"),
+      helpLink(i18n, "settings-save", "settings"),
     ]),
   );
   section.append(card(i18n.t("settings-schema-form"), [form]));

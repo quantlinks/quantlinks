@@ -19,10 +19,12 @@ use crate::error::ApiError;
 use crate::messages::{
     ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest, ApplyUpdateResponse,
     ConfigPlanResponse, DoctorRequest, DoctorResponse, EmergencyStopRequest, EmergencyStopResponse,
-    ExplainConfigRequest, ExplainConfigResponse, GetNodeStatusRequest, GetOperationRequest,
-    GetOperationResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
-    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
-    SubscribeRequest, UpdatePlanResponse, WorkloadActionRequest,
+    ExplainConfigRequest, ExplainConfigResponse, ExportSupportBundleRequest,
+    ExportSupportBundleResponse, GetNodeStatusRequest, GetOperationRequest, GetOperationResponse,
+    LeakTestRequest, LeakTestResponse, ListDelegationsRequest, ListDelegationsResponse,
+    ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus,
+    OperationHandle, PlanConfigRequest, PlanUpdateRequest, RevokeDelegationRequest,
+    RevokeDelegationResponse, SubscribeRequest, UpdatePlanResponse, WorkloadActionRequest,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -175,6 +177,50 @@ pub trait ApiStateSource: Send + Sync {
     ) -> Result<ApplyUpdateResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "update apply is not configured on this daemon",
+        )))
+    }
+    /// Lists pending capability delegations.
+    ///
+    /// # Errors
+    ///
+    /// Returns state errors.
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, ApiError> {
+        Ok(ListDelegationsResponse {
+            delegations: Vec::new(),
+        })
+    }
+    /// Revokes one pending capability delegation.
+    ///
+    /// # Errors
+    ///
+    /// Returns state errors.
+    fn revoke_delegation(&self, delegation_id: &str) -> Result<RevokeDelegationResponse, ApiError> {
+        Ok(RevokeDelegationResponse {
+            revoked: false,
+            delegation_id: String::from(delegation_id),
+        })
+    }
+    /// Runs the leak test against current host/config state.
+    ///
+    /// # Errors
+    ///
+    /// Returns state errors.
+    fn leak_test(&self) -> Result<LeakTestResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "leak test is not supported by this state source",
+        )))
+    }
+    /// Exports a reviewed support bundle.
+    ///
+    /// # Errors
+    ///
+    /// Returns state errors.
+    fn export_support_bundle(
+        &self,
+        _reviewed: bool,
+    ) -> Result<ExportSupportBundleResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "support bundle export is not supported by this state source",
         )))
     }
 }
@@ -643,6 +689,78 @@ impl<S: ApiStateSource> NodeApi<S> {
         );
         drop(cache);
         Ok(response)
+    }
+
+    /// Lists pending capability delegations.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth or state errors.
+    pub fn list_delegations(
+        &self,
+        request: ListDelegationsRequest,
+    ) -> Result<ListDelegationsResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        self.state.list_delegations()
+    }
+
+    /// Revokes one pending capability delegation.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, request, or state errors.
+    pub fn revoke_delegation(
+        &self,
+        request: RevokeDelegationRequest,
+    ) -> Result<RevokeDelegationResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.delegation_id.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "delegation_id is required",
+            )));
+        }
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state.revoke_delegation(&request.delegation_id)
+    }
+
+    /// Runs the leak test.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth or state errors.
+    pub fn leak_test(&self, request: LeakTestRequest) -> Result<LeakTestResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        self.state.leak_test()
+    }
+
+    /// Exports a reviewed support bundle.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, request, or state errors.
+    pub fn export_support_bundle(
+        &self,
+        request: ExportSupportBundleRequest,
+    ) -> Result<ExportSupportBundleResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if !request.reviewed {
+            return Err(ApiError::InvalidRequest(String::from(
+                "support bundle export requires operator review",
+            )));
+        }
+        self.state.export_support_bundle(request.reviewed)
     }
 }
 

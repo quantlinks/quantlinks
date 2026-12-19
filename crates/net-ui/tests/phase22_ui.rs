@@ -26,9 +26,10 @@ use std::sync::{Arc, Mutex};
 
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DoctorResponse,
-    EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
-    NodeStatus, OperationHandle, PolicyProvenanceEvent, UpdateDiffEntry, UpdateInstalledRelease,
-    UpdatePlanResponse,
+    EmergencyStopResponse, ExplainConfigResponse, ExportSupportBundleResponse, LeakTestResponse,
+    ListDelegationsResponse, ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus,
+    OperationHandle, PolicyProvenanceEvent, RevokeDelegationResponse, UpdateDiffEntry,
+    UpdateInstalledRelease, UpdatePlanResponse,
 };
 use net_ui::{
     ALL_CATALOG_LOCALES, HttpRequest, HttpResponse, LOCALE_DESCRIPTORS, LineBreakMode,
@@ -490,6 +491,42 @@ impl WebApiBackend for MockBackend {
             orphan_routes_removed: vec![],
             resolver_repaired: repair,
             firewall_repaired: repair,
+        })
+    }
+
+    fn list_delegations(&self) -> Result<ListDelegationsResponse, String> {
+        Ok(ListDelegationsResponse {
+            delegations: vec![],
+        })
+    }
+
+    fn revoke_delegation(
+        &self,
+        delegation_id: &str,
+        _idempotency_key: &str,
+    ) -> Result<RevokeDelegationResponse, String> {
+        Ok(RevokeDelegationResponse {
+            revoked: true,
+            delegation_id: String::from(delegation_id),
+        })
+    }
+
+    fn leak_test(&self) -> Result<LeakTestResponse, String> {
+        Ok(LeakTestResponse {
+            passed: true,
+            checks: vec![],
+        })
+    }
+
+    fn export_support_bundle(&self, reviewed: bool) -> Result<ExportSupportBundleResponse, String> {
+        if !reviewed {
+            return Err(String::from("review required"));
+        }
+        Ok(ExportSupportBundleResponse {
+            exported: true,
+            path: String::from("support-bundle"),
+            digest_hex: String::from("00"),
+            artifact_names: vec![],
         })
     }
 }

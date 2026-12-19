@@ -19,6 +19,10 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 | `Doctor` | `DoctorRequest` | `DoctorResponse` |
 | `PlanUpdate` | `PlanUpdateRequest` | `UpdatePlanResponse` |
 | `ApplyUpdate` | `ApplyUpdateRequest` | `ApplyUpdateResponse` |
+| `ListDelegations` | `ListDelegationsRequest` | `ListDelegationsResponse` |
+| `RevokeDelegation` | `RevokeDelegationRequest` | `RevokeDelegationResponse` |
+| `LeakTest` | `LeakTestRequest` | `LeakTestResponse` |
+| `ExportSupportBundle` | `ExportSupportBundleRequest` | `ExportSupportBundleResponse` |
 
 ## Subscribe event classes
 
@@ -51,11 +55,22 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `ConfigExplainEntry`
 - `ConfigPlanResponse`
 - `ContactWindowEvent`
+- `DelegationDisclosure`
+- `DelegationEffect`
+- `DelegationProvenance`
+- `DelegationRecord`
 - `DoctorResponse`
 - `DutyCycleEvent`
 - `EmergencyStopEvent`
 - `EmergencyStopResponse`
+- `ExportSupportBundleRequest`
+- `ExportSupportBundleResponse`
 - `GetNodeStatusRequest`
+- `LeakCheckResult`
+- `LeakTestRequest`
+- `LeakTestResponse`
+- `ListDelegationsRequest`
+- `ListDelegationsResponse`
 - `LogLine`
 - `LogTailEvent`
 - `MediaStateEvent`
@@ -67,6 +82,8 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `PluginLifecycleEvent`
 - `PolicyProvenanceEvent`
 - `QueueDepthEvent`
+- `RevokeDelegationRequest`
+- `RevokeDelegationResponse`
 - `SubscribeRequest`
 - `SuiteStatusEvent`
 - `TimeToCompleteEvent`
