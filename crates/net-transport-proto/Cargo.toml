@@ -14,10 +14,10 @@ net-crypto = { path = "../net-crypto", version = "0.1.0" }
 net-envelope = { path = "../net-envelope", version = "0.1.0" }
 noq-proto = { version = "=1.7.0", default-features = false, features = ["rustls-aws-lc-rs"] }
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
 
 [dev-dependencies]
 insta = "1.49.0"
+serde_json = "1.0.157"
 
 [lints]
 workspace = true

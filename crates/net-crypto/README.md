@@ -17,7 +17,8 @@ Strict CNSA 2.0, with no classical-only fallback:
 
 TLS integration (`tls::crypto_provider`) restricts rustls to
 `TLS13_AES_256_GCM_SHA384` and the `SecP384r1MLKEM1024` hybrid group using
-aws-lc-rs. No `ring` or native TLS provider is used.
+aws-lc-rs. `TLS13_AES_128_GCM_SHA256` remains available only because QUIC
+Initial packets require it (RFC 9001). No `ring` or native TLS provider is used.
 
 ## Provider boundary
 

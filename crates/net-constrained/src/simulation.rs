@@ -11,7 +11,7 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use crate::address::{DagNodeId, Handle, ServiceId};
+use crate::address::{DagNodeId, Handle};
 use crate::dodag::{DEFAULT_PATH_CACHE_TTL_MS, Dodag, LinkMetric, PathRequest, TrickleConfig};
 use crate::error::ConstrainedError;
 use crate::frame::{
@@ -84,12 +84,6 @@ impl DutyCycleBudget {
     #[must_use]
     pub const fn rejections(&self) -> u64 {
         self.rejections
-    }
-
-    /// Returns bytes transmitted by a node in its current window.
-    #[must_use]
-    pub fn bytes_used(&self, node: &DagNodeId) -> usize {
-        self.usage.get(node).map_or(0, |entry| entry.1)
     }
 }
 
@@ -533,16 +527,4 @@ fn handle_for_node(index: usize) -> Handle {
     let mut bytes = [0_u8; 8];
     bytes[..8].copy_from_slice(&value.to_be_bytes());
     Handle::from_bytes(bytes)
-}
-
-/// Default service id used by simulator fixtures.
-#[must_use]
-pub const fn simulation_service() -> ServiceId {
-    ServiceId::new(1)
-}
-
-/// Returns the parcel frame overhead constant for scenario assertions.
-#[must_use]
-pub const fn simulation_overhead() -> usize {
-    E0_PARCEL_OVERHEAD
 }

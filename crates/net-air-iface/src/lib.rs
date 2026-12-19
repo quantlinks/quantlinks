@@ -40,7 +40,7 @@ pub use ble::{
 pub use crc::{crc16_ax25, crc16_ccitt};
 pub use driver::{
     Ax25Driver, BleDriver, DriverEvent, DriverStatus, InterfaceDriver, InterfaceKind, KissDriver,
-    PipeDriver, RNodeDriver, SerialDriver, ax25_address_len, ax25_info_limit,
+    PipeDriver, RNodeDriver, SerialDriver,
 };
 pub use error::IfaceError;
 pub use hardware::HardwareSerialDriver;

@@ -1,10 +1,10 @@
 //! Envelope-specific capability carriage: E0 grants, E1 chains, E2+ bindings.
 
-use net_crypto::hash::sha384;
+use net_crypto::hash::hmac_sha384;
 
 use crate::codec::{Reader, put_bytes};
 use crate::error::AuthError;
-use crate::token::{Delegation, MAX_CHAIN_LEN, TokenId};
+use crate::token::{Delegation, MAX_CHAIN_LEN};
 
 /// Length of an E0 grant handle.
 pub const E0_GRANT_HANDLE_LEN: usize = 8;
@@ -12,8 +12,6 @@ pub const E0_GRANT_HANDLE_LEN: usize = 8;
 pub const E0_GRANT_MAC_LEN: usize = 8;
 /// Minimum MAC key length for E0 grants.
 pub const E0_MAC_KEY_MIN_LEN: usize = 32;
-/// SHA-384 HMAC block size in bytes.
-const SHA384_BLOCK_LEN: usize = 128;
 
 /// Operating envelope class for capability carriage decisions.
 #[non_exhaustive]
@@ -97,7 +95,7 @@ impl E0Grant {
             .ok_or(AuthError::InvalidEncoding("token id too short"))?
             .try_into()
             .map_err(|_| AuthError::InvalidEncoding("token id too short"))?;
-        let tag = hmac_sha384(mac_key, &handle)?;
+        let tag = hmac_sha384(mac_key, &handle).map_err(|_| AuthError::CryptographicFailure)?;
         let mac: [u8; E0_GRANT_MAC_LEN] = tag
             .get(..E0_GRANT_MAC_LEN)
             .ok_or(AuthError::InvalidEncoding("HMAC output too short"))?
@@ -171,32 +169,6 @@ impl E0Grant {
     }
 }
 
-/// Computes HMAC-SHA384.
-fn hmac_sha384(key: &[u8], data: &[u8]) -> Result<[u8; 48], AuthError> {
-    let block_key: [u8; SHA384_BLOCK_LEN] = if key.len() > SHA384_BLOCK_LEN {
-        let hashed = sha384(key).map_err(|_| AuthError::CryptographicFailure)?;
-        let mut block = [0_u8; SHA384_BLOCK_LEN];
-        if let Some(slot) = block.get_mut(..hashed.len()) {
-            slot.copy_from_slice(&hashed);
-        }
-        block
-    } else {
-        let mut block = [0_u8; SHA384_BLOCK_LEN];
-        if let Some(slot) = block.get_mut(..key.len()) {
-            slot.copy_from_slice(key);
-        }
-        block
-    };
-    let mut inner = Vec::with_capacity(SHA384_BLOCK_LEN.saturating_add(data.len()));
-    inner.extend(block_key.iter().map(|b| b ^ 0x36));
-    inner.extend_from_slice(data);
-    let inner_hash = sha384(&inner).map_err(|_| AuthError::CryptographicFailure)?;
-    let mut outer = Vec::with_capacity(SHA384_BLOCK_LEN.saturating_add(inner_hash.len()));
-    outer.extend(block_key.iter().map(|b| b ^ 0x5c));
-    outer.extend_from_slice(&inner_hash);
-    sha384(&outer).map_err(|_| AuthError::CryptographicFailure)
-}
-
 /// Constant-time comparison of equal-length byte slices.
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() {
@@ -252,13 +224,4 @@ pub fn decode_e1_session_chain(bytes: &[u8]) -> Result<Vec<Delegation>, AuthErro
     }
     reader.finish()?;
     Ok(chain)
-}
-
-/// Returns a token ID re-export helper for grant tests.
-///
-/// # Errors
-///
-/// Returns an error if the token cannot be encoded.
-pub fn token_id(token: &Delegation) -> Result<TokenId, AuthError> {
-    token.id()
 }

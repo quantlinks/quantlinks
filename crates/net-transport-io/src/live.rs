@@ -100,7 +100,10 @@ pub fn build_client_config_with_alpn(
     tuning: &TransportTuning,
 ) -> Result<noq::ClientConfig, IoError> {
     let alpn = validate_alpn_protocols(alpn_protocols)?;
-    let provider = Arc::new(noq::rustls::crypto::aws_lc_rs::default_provider());
+    let provider = Arc::new(
+        net_crypto::tls::crypto_provider()
+            .map_err(|_| IoError::InvalidConfig("TLS Suite v1 provider unavailable"))?,
+    );
     let mut tls = noq::rustls::ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&version::TLS13])
         .map_err(|error| transport_failure("TLS 1.3 client configuration", error))?
@@ -146,7 +149,10 @@ pub fn build_server_config_with_alpn(
     tuning: &TransportTuning,
 ) -> Result<noq::ServerConfig, IoError> {
     let alpn = validate_alpn_protocols(alpn_protocols)?;
-    let provider = Arc::new(noq::rustls::crypto::aws_lc_rs::default_provider());
+    let provider = Arc::new(
+        net_crypto::tls::crypto_provider()
+            .map_err(|_| IoError::InvalidConfig("TLS Suite v1 provider unavailable"))?,
+    );
     let mut tls = noq::rustls::ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&version::TLS13])
         .map_err(|error| transport_failure("TLS 1.3 server configuration", error))?
@@ -501,14 +507,4 @@ impl LiveBiStream {
             .await
             .map_err(|error| transport_failure("stream read to end", error))
     }
-}
-
-/// Formats a plane list for diagnostics.
-#[must_use]
-pub fn allowed_plane_names(planes: &[Plane]) -> String {
-    let mut names = Vec::with_capacity(planes.len());
-    for plane in planes {
-        names.push(Plane::alpn(*plane).escape_ascii().to_string());
-    }
-    names.join(",")
 }

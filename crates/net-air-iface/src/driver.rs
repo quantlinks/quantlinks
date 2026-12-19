@@ -6,7 +6,7 @@ use alloc::rc::Rc;
 use alloc::vec::Vec;
 use core::cell::RefCell;
 
-use crate::ax25::{AX25_ADDRESS_LEN, Ax25Address, Ax25Frame, MAX_AX25_INFO};
+use crate::ax25::{Ax25Address, Ax25Frame, MAX_AX25_INFO};
 use crate::ble::{BleFramer, MAX_BLE_FRAME};
 use crate::error::IfaceError;
 use crate::hdlc::MAX_HDLC_FRAME;
@@ -725,16 +725,4 @@ impl InterfaceDriver for PipeDriver {
     fn last_wire_frame(&self) -> Option<&[u8]> {
         self.core.last_wire.as_deref()
     }
-}
-
-/// Helper returning the maximum AX.25 frame info length for tests.
-#[must_use]
-pub const fn ax25_info_limit() -> usize {
-    MAX_AX25_INFO
-}
-
-/// Helper returning the encoded AX.25 address length.
-#[must_use]
-pub const fn ax25_address_len() -> usize {
-    AX25_ADDRESS_LEN
 }

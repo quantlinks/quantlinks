@@ -52,9 +52,8 @@ pub use driver::{
 };
 pub use error::IoError;
 pub use live::{
-    LiveBiStream, LiveConnection, LiveEndpoint, allowed_plane_names, build_client_config,
-    build_client_config_with_alpn, build_server_config, build_server_config_with_alpn,
-    root_store_from_certificates,
+    LiveBiStream, LiveConnection, LiveEndpoint, build_client_config, build_client_config_with_alpn,
+    build_server_config, build_server_config_with_alpn, root_store_from_certificates,
 };
 pub use offload::{
     MAX_GSO_SEGMENTS, OffloadCapabilities, OffloadPlan, OffloadRequest, parse_kernel_major_minor,

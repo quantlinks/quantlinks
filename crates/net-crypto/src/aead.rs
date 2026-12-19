@@ -5,7 +5,7 @@ use zeroize::Zeroizing;
 use crate::encoding::{ObjectKind, decode_tagged, encode_tagged};
 use crate::error::Error;
 use crate::provider::{AeadKey, CiphertextWithTag, Nonce, Provider};
-use crate::suite::{AES_256_GCM_NONCE_LEN, Suite, SuiteId};
+use crate::suite::{AES_256_GCM_NONCE_LEN, Suite};
 
 /// Minimum sealed record payload length: nonce plus authentication tag.
 const MIN_SEALED_PAYLOAD_LEN: usize = AES_256_GCM_NONCE_LEN + crate::suite::AES_256_GCM_TAG_LEN;
@@ -70,9 +70,6 @@ pub fn open_record(
     let object = decode_tagged(encoded)?;
     if object.suite() != suite.id() {
         return Err(Error::UnsupportedSuite(object.suite().get()));
-    }
-    if object.suite() == SuiteId::from_u16(0) {
-        return Err(Error::InvalidEncoding("sealed record has no suite"));
     }
     if object.kind() != ObjectKind::SealedRecord {
         return Err(Error::InvalidEncoding("object is not a sealed record"));

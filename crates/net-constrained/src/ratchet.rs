@@ -180,18 +180,6 @@ impl Ratchet {
         })
     }
 
-    /// Creates a ratchet with the default rekey interval.
-    ///
-    /// # Errors
-    ///
-    /// Returns config or crypto errors.
-    pub fn with_default_interval(
-        session_key: &[u8],
-        crypto: &impl E0SymmetricCrypto,
-    ) -> Result<Self, ConstrainedError> {
-        Self::new(session_key, DEFAULT_REKEY_INTERVAL, crypto)
-    }
-
     /// Returns the next wire counter value.
     #[must_use]
     pub const fn counter(&self) -> u16 {
