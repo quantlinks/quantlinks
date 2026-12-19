@@ -191,6 +191,10 @@ run_rust() {
   bash scripts/verify/unsafe-boundaries.sh
   cargo fmt --all -- --check
   cargo clippy --workspace --all-targets --all-features -- -D warnings
+  # Feature-gated crates must also compile and test with default features so
+  # cfg(not(feature = ...)) test paths are covered before CI sanitizer jobs.
+  cargo clippy -p net-air-iface --all-targets -- -D warnings
+  cargo test -p net-air-iface --all-targets
   run_platform_lints
   RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
   cargo test --workspace --all-targets --all-features

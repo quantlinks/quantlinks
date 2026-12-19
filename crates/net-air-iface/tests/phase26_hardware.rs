@@ -26,7 +26,7 @@ use net_air_iface::{
     Ax25Address, DriverStatus, HardwareSerialDriver, IfaceError, InterfaceDriver, InterfaceKind,
 };
 #[cfg(not(feature = "hardware"))]
-use net_air_iface::{HardwareSerialDriver, IfaceError, InterfaceKind};
+use net_air_iface::{HardwareSerialDriver, IfaceError, InterfaceDriver, InterfaceKind};
 
 #[cfg(all(feature = "hardware", unix))]
 fn roundtrip(kind: InterfaceKind, mtu: usize) {
