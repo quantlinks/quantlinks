@@ -69,8 +69,6 @@ install -m 0644 crates/net-ui/src-tauri/icons/icon.png "$app/Contents/Resources/
 install -m 0644 packaging/launchd/org.quantlinks.netd.plist \
   "$app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist"
 install -m 0644 packaging/macos/quantlinks.entitlements "$app/Contents/Resources/quantlinks.entitlements"
-install -m 0644 packaging/macos/SMAppServiceRegistrar.swift \
-  "$app/Contents/Resources/SMAppServiceRegistrar.swift"
 if xcrun --find swiftc >/dev/null 2>&1; then
   xcrun swiftc packaging/macos/SMAppServiceRegistrar.swift \
     -o "$app/Contents/Helpers/quantlinks-daemon-registrar"

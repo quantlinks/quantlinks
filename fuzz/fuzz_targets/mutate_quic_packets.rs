@@ -27,8 +27,6 @@ fuzz_target!(|data: &[u8]| {
             let tail = BytesMut::from(mutated.as_slice());
             inspect(tail);
         }
-        let split = usize::from(data[0]) % (mutated.len() + 1);
-        let _ = split;
         inspect(BytesMut::from(mutated.as_slice()));
     }
 });

@@ -33,7 +33,7 @@ confidence-threshold = 0.9
 
 [bans]
 multiple-versions = "deny"
-# noq-proto and schema derive crates require both syn 2 and syn 3 proc-macro crates.
+# proc-macro crates in the graph require syn 1, syn 2, and syn 3 simultaneously.
 skip = [
   { crate = "syn", reason = "proc-macro crates in the graph require syn 1/2/3 simultaneously" },
   { crate = "block-buffer", reason = "wasmtime tooling uses digest 0.12 while the existing TLS/rustls stack uses digest 0.10" },

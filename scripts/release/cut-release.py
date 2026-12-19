@@ -474,8 +474,7 @@ def main() -> int:
             "commit_count": str(commit_count),
         },
     )
-    if not args.prepare_only:
-        run_preflight(root)
+    run_preflight(root)
     prepare_release(root, next_version, current, previous_tag, bump, args.yes)
     if not args.prepare_only and confirm("Push main and the release tag now?", args.yes):
         push_release(root)
