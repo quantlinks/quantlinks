@@ -5,7 +5,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -118,7 +118,7 @@ pub trait HealthProbe: Send {
     ///
     /// # Errors
     ///
-    /// Returns [`UpdateError::HealthCheckFailed`] on probe error.
+    /// Returns [`UpdateError::Slot`] on probe error.
     fn check(&mut self, slot: SlotId, manifest: &ReleaseManifest) -> Result<bool, UpdateError>;
 }
 
@@ -300,12 +300,6 @@ impl FileSlotManager {
             }
         };
         Ok(Self { root, state })
-    }
-
-    /// Returns the root directory.
-    #[must_use]
-    pub fn root(&self) -> &Path {
-        &self.root
     }
 
     /// Returns the directory for a slot.

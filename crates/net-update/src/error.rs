@@ -30,10 +30,6 @@ pub enum UpdateError {
     DeltaMismatch(String),
     /// Update slot operation failed.
     Slot(String),
-    /// Post-update health probe failed.
-    HealthCheckFailed(String),
-    /// Pending update plan is invalid.
-    InvalidPlan(String),
     /// Offline signing interface failed.
     OfflineSigner(String),
     /// SBOM hook failed.
@@ -61,10 +57,6 @@ impl fmt::Display for UpdateError {
             Self::ArtifactMismatch(reason) => write!(f, "artifact mismatch: {reason}"),
             Self::DeltaMismatch(reason) => write!(f, "delta verification failed: {reason}"),
             Self::Slot(reason) => write!(f, "update slot error: {reason}"),
-            Self::HealthCheckFailed(reason) => {
-                write!(f, "post-update health check failed: {reason}")
-            }
-            Self::InvalidPlan(reason) => write!(f, "invalid update plan: {reason}"),
             Self::OfflineSigner(reason) => write!(f, "offline signer error: {reason}"),
             Self::Sbom(reason) => write!(f, "SBOM hook error: {reason}"),
             Self::Serialization(reason) => write!(f, "update serialization error: {reason}"),

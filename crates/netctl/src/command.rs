@@ -434,12 +434,6 @@ impl Command {
                 | Self::SupportBundle
         )
     }
-
-    /// Returns whether this command mutates daemon/install state.
-    #[must_use]
-    pub const fn is_mutation(&self) -> bool {
-        self.requires_confirmation()
-    }
 }
 
 struct ArgCursor {

@@ -31,9 +31,6 @@
     clippy::missing_const_for_fn,
     clippy::shadow_unrelated,
     clippy::shadow_reuse,
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
     reason = "release/docs tooling groups commands by artifact role; path/schema iteration is bounds-checked; dependency duplicates are governed by cargo-deny"
 )]
 
@@ -59,4 +56,4 @@ pub use release::{
     parse_stateful_scheme, sbom_from_cargo_metadata, sha384_bytes, sha384_hex,
     sign_manifest_with_hsm, signed_manifest_json, verify_release,
 };
-pub use update_server::{MAX_UPDATE_SERVER_BODY_BYTES, UpdateServer, UpdateServerStats};
+pub use update_server::{UpdateServer, UpdateServerStats};

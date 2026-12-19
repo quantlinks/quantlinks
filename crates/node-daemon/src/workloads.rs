@@ -35,13 +35,13 @@ use net_dtn::{
 use net_envelope::Envelope;
 use net_media::{CodecEngine, PortableCodec, VoiceQualityEstimate, VoiceQualitySample};
 use net_parcel::{DurableCustodyStore, ParcelStoreConfig};
-use net_plugins::{NoopHooks, PluginHealth, PluginSupervisor, PluginWorld, SignedPluginManifest};
+use net_plugins::{NoopHooks, PluginHealth, PluginSupervisor, PluginWorld};
 use net_sync::{
     CompactionResult, DocumentSnapshot, DocumentType, E0LogBatch, PersistentSyncRoom, SignedEvent,
     SyncDocumentOp,
 };
 use net_web::{
-    DiskSiteStore, Gateway, GatewayRequest, GatewayResponse, P2pUrl, SignedSiteManifest, SiteId,
+    DiskSiteStore, Gateway, GatewayRequest, GatewayResponse, SignedSiteManifest, SiteId,
     SiteStoreConfig,
 };
 
@@ -1329,16 +1329,6 @@ impl WorkloadServices {
         Ok(sample.estimate_mos())
     }
 
-    /// Parses a `p2p://` URL for gateway integration tests/controls.
-    ///
-    /// # Errors
-    ///
-    /// Returns role or URL syntax errors.
-    pub fn parse_site_url(&self, url: &str) -> Result<P2pUrl, DaemonError> {
-        self.require_surface(Surface::SiteBackend)?;
-        Ok(P2pUrl::parse(url)?)
-    }
-
     /// Binds a loopback HTTP/3 gateway endpoint with a freshly generated
     /// self-signed TLS certificate, storing DER material under `state_dir`.
     ///
@@ -1512,16 +1502,4 @@ impl net_web::HttpGatewayHandler for ServiceGatewayHandler {
             })
         })
     }
-}
-
-/// Unused manifest world helper kept for management introspection.
-#[must_use]
-pub const fn plugin_world_name(world: PluginWorld) -> &'static str {
-    world.wit_name()
-}
-
-/// Looks up a manifest object without exposing raw key material.
-#[must_use]
-pub fn manifest_plugin_id(manifest: &SignedPluginManifest) -> &str {
-    &manifest.manifest.plugin_id
 }

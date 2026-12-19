@@ -139,7 +139,8 @@ impl ConfigPlanner {
     ///
     /// # Errors
     ///
-    /// Returns [`ConfigError::GenerationMismatch`] when expected != current.
+    /// Returns [`ConfigError::GenerationMismatch`] when expected != current, or
+    /// [`ConfigError::Serialization`] when a document cannot be encoded.
     pub fn plan(
         current: &EffectiveConfig,
         desired: &EffectiveConfig,
@@ -152,8 +153,8 @@ impl ConfigPlanner {
                 actual: current_generation,
             });
         }
-        let current_values = current.flattened();
-        let desired_values = desired.flattened();
+        let current_values = current.flattened()?;
+        let desired_values = desired.flattened()?;
         let keys: BTreeSet<&String> = current_values.keys().chain(desired_values.keys()).collect();
         let mut changes = Vec::new();
         for key in keys {

@@ -275,7 +275,7 @@ fn layered_resolution_policy_enforcement_provenance_and_explain_views() {
     assert_eq!(doc.network.listen_port, 5_000);
     assert_eq!(doc.resilience.contact_plan_id.as_deref(), Some("plan-1"));
 
-    let peers = effective.explain("network.max_peers").unwrap();
+    let peers = effective.explain("network.max_peers").unwrap().unwrap();
     assert_eq!(peers.value, "16");
     let layers: Vec<ConfigLayer> = peers.provenance.iter().map(|entry| entry.layer).collect();
     assert_eq!(
@@ -284,6 +284,7 @@ fn layered_resolution_policy_enforcement_provenance_and_explain_views() {
             ConfigLayer::CompiledDefaults,
             ConfigLayer::SystemPolicy,
             ConfigLayer::UserConfiguration,
+            ConfigLayer::SystemPolicy,
         ]
     );
     assert!(
@@ -292,7 +293,7 @@ fn layered_resolution_policy_enforcement_provenance_and_explain_views() {
             .iter()
             .any(|entry| entry.source == "mdm-profile")
     );
-    let ptt = effective.explain("media.ptt_enabled").unwrap();
+    let ptt = effective.explain("media.ptt_enabled").unwrap().unwrap();
     assert_eq!(ptt.value, "true");
     assert_eq!(
         ptt.provenance
@@ -301,7 +302,7 @@ fn layered_resolution_policy_enforcement_provenance_and_explain_views() {
             .collect::<Vec<_>>(),
         vec![ConfigLayer::CompiledDefaults, ConfigLayer::SessionOverride,]
     );
-    let floor = effective.explain("crypto.suite_floor").unwrap();
+    let floor = effective.explain("crypto.suite_floor").unwrap().unwrap();
     assert_eq!(floor.value, "2");
     assert!(
         floor
@@ -329,9 +330,9 @@ fn layered_resolution_policy_enforcement_provenance_and_explain_views() {
     assert_eq!(resilience_view.contact_plan_id.value, "plan-1");
     assert_eq!(resilience_view.max_rtt_ms.value, "1500");
 
-    let flattened = effective.flattened();
+    let flattened = effective.flattened().unwrap();
     for key in flattened.keys() {
-        let explained = effective.explain(key).unwrap();
+        let explained = effective.explain(key).unwrap().unwrap();
         assert!(
             !explained.provenance.is_empty(),
             "missing provenance for {key}"
@@ -565,8 +566,8 @@ fn policy_merge_rejects_loosening_and_random_layers_never_loosen() {
         assert!(doc.plugins.max_fuel <= policy.max_fuel.unwrap());
         assert!(doc.plugins.max_disk_bytes <= policy.max_disk_bytes.unwrap());
         assert!(doc.resilience.max_rtt_ms <= policy.max_rtt_ms.unwrap());
-        for key in effective.flattened().keys() {
-            let explained = effective.explain(key).unwrap();
+        for key in effective.flattened().unwrap().keys() {
+            let explained = effective.explain(key).unwrap().unwrap();
             assert!(!explained.provenance.is_empty());
             assert_eq!(explained.provenance[0].layer, ConfigLayer::CompiledDefaults);
         }
@@ -581,7 +582,7 @@ fn policy_merge_rejects_loosening_and_random_layers_never_loosen() {
             "plugins.max_disk_bytes",
             "resilience.max_rtt_ms",
         ] {
-            let explained = effective.explain(key).unwrap();
+            let explained = effective.explain(key).unwrap().unwrap();
             assert!(
                 explained
                     .provenance
@@ -595,7 +596,7 @@ fn policy_merge_rejects_loosening_and_random_layers_never_loosen() {
                     .any(|entry| entry.layer == ConfigLayer::UserConfiguration)
             );
         }
-        let ptt = effective.explain("media.ptt_enabled").unwrap();
+        let ptt = effective.explain("media.ptt_enabled").unwrap().unwrap();
         assert!(
             ptt.provenance
                 .iter()

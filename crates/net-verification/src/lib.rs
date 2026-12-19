@@ -13,9 +13,6 @@
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
     clippy::too_many_lines,
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
     reason = "verification harness parses deterministic JSON vectors with typed errors and asserts test fixtures"
 )]
 
@@ -24,7 +21,6 @@ extern crate alloc;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::fmt::Write as _;
 use std::path::Path;
 
 use net_constrained::{E0_MAX_MTU, E0_MAX_PAYLOAD, E0_PARCEL_OVERHEAD, FrameType, ParcelHeader};
@@ -245,9 +241,15 @@ fn hex_decode(text: &str) -> Result<Vec<u8>, String> {
 }
 
 fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len().saturating_mul(2));
     for byte in bytes {
-        write!(out, "{byte:02x}").expect("writing to a String cannot fail");
+        let high = usize::from(byte >> 4);
+        let low = usize::from(byte & 0x0f);
+        if let (Some(high_digit), Some(low_digit)) = (HEX.get(high), HEX.get(low)) {
+            out.push(char::from(*high_digit));
+            out.push(char::from(*low_digit));
+        }
     }
     out
 }

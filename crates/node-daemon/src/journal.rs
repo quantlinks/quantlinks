@@ -6,7 +6,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use net_config::ConfigDocument;
@@ -65,14 +65,6 @@ impl MemoryJournal {
     pub fn new() -> Self {
         Self::default()
     }
-
-    /// Returns the journaled entry directly.
-    #[must_use]
-    pub fn current(&self) -> Option<JournaledNetworkState> {
-        self.state
-            .lock()
-            .map_or_else(|_| None, |guard| guard.clone())
-    }
 }
 
 impl JournalStore for MemoryJournal {
@@ -114,12 +106,6 @@ impl FileJournal {
     #[must_use]
     pub fn new(path: impl Into<PathBuf>) -> Self {
         Self { path: path.into() }
-    }
-
-    /// Returns the journal path.
-    #[must_use]
-    pub fn path(&self) -> &Path {
-        &self.path
     }
 }
 
@@ -293,12 +279,6 @@ impl InstanceLock {
             path: lock_path,
             _file: file,
         })
-    }
-
-    /// Returns the lock path.
-    #[must_use]
-    pub fn path(&self) -> &Path {
-        &self.path
     }
 }
 
