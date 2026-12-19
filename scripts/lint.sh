@@ -349,6 +349,9 @@ release_assets = [
     "scripts/verify/check-upstream-pins.py",
     "scripts/verify/check-lockfiles.py",
     "scripts/verify/check-release-process.py",
+    "scripts/release/verify-release-evidence.py",
+    "scripts/release/macos-signing.py",
+    "scripts/verify/check-release-signing.py",
     "docs/supply-chain-pins.json",
     "docs/measurements/README.md",
     "docs/measurements/hardware-template.json",
@@ -420,6 +423,9 @@ for python_asset in [
     "scripts/verify/check-docs-links.py",
     "scripts/release/cut-release.py",
     "scripts/release/generate-release-notes.py",
+    "scripts/release/macos-signing.py",
+    "scripts/release/verify-release-evidence.py",
+    "scripts/verify/check-release-signing.py",
 ]:
     script = pathlib.Path(python_asset)
     require(script.is_file(), f"missing release Python helper {python_asset}")
@@ -617,6 +623,7 @@ print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, verification, 
 PY
   python3 scripts/verify/check-workflows.py
   python3 scripts/verify/check-release-process.py
+  python3 scripts/verify/check-release-signing.py
 }
 
 run_ui() {

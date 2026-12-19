@@ -104,12 +104,13 @@
 <li>GitHub Actions environment <strong>`release-cut`</strong> with secret <strong>`RELEASE_CUT_TOKEN`</strong>: a fine-grained token or GitHub App token owned by a repository admin with <strong>Contents: write</strong> and <strong>Workflows: write</strong>. The default <code>GITHUB_TOKEN</code> cannot trigger <code>release.yml</code> on the tag push.</li>
 <li>GitHub Actions environment <strong>`release`</strong> for draft release preparation, attachment, and optional signing/notarization credentials:
 <ul>
-<li>macOS: <code>MACOS_SIGN_IDENTITY</code>, <code>APPLE_ID</code>, <code>APPLE_TEAM_ID</code>, <code>APPLE_APP_PASSWORD</code></li>
-<li>Windows optional signing: follow the platform signing decision before enabling; unsigned smoke installers remain the current behavior</li>
+<li>macOS signing/notarization (all six or none): <code>MACOS_CERTIFICATE_P12_BASE64</code> (base64 of your Developer ID Application <code>.p12</code>), <code>MACOS_CERTIFICATE_PASSWORD</code>, <code>MACOS_SIGN_IDENTITY</code>, <code>APPLE_ID</code>, <code>APPLE_TEAM_ID</code>, and <code>APPLE_APP_PASSWORD</code>.</li>
+<li>The macOS release job imports the certificate into an <strong>ephemeral keychain</strong> for the job only and removes the keychain in an <code>always()</code> cleanup step. Secret values are never printed or persisted. Partial macOS credential sets fail closed before building; when no credentials are configured, tag builds continue with ad-hoc signatures as unsigned smoke artifacts.</li>
+<li>Windows optional signing: follow the platform signing decision before enabling; unsigned smoke installers remain the current behavior.</li>
 <li>The release workflow uses the job-scoped <code>GITHUB_TOKEN</code> for draft release creation and attachment; no long-lived GitHub token is exposed to build jobs.</li>
 </ul>
 </li>
-<li>Repository rulesets: protect <code>v*</code> tags against deletion/update so published tags and drafts cannot be retagged. The <code>release-cut</code> environment allows only <code>main</code>, and the <code>release</code> environment allows only <code>v*</code> tags.</li>
+<li>Repository rulesets: protect <code>v*</code> tags against deletion/update so published tags and drafts cannot be retagged. The <code>release-cut</code> environment allows only <code>main</code>; the <code>release</code> environment allows <code>main</code> (manual test builds) and <code>v*</code> tags (official releases).</li>
 <li>Local fallback prerequisites: Git, Rust (pinned toolchain), Node.js/npm, Python 3, <code>cargo-deny</code>, and <code>node_modules</code> in <code>crates/net-ui/web</code>.</li>
 </ul>
 <h2 id="recommended-cut-from-github-actions">Recommended: cut from GitHub Actions</h2>
@@ -182,16 +183,18 @@ python3 scripts/release/cut-release.py --push-only
 <li>[ ] The draft tag is exact <code>vX.Y.Z</code> (not <code>untagged-*</code>) and matches the crate version.</li>
 <li>[ ] The <code>authorize-release</code>, <code>guard</code>, <code>build-*</code>, <code>supply-chain</code>, <code>prepare-release</code>, and <code>attach-release-assets</code> jobs are green.</li>
 <li>[ ] Linux, macOS, and Windows artifacts are attached and smoke checks passed in the workflow.</li>
-<li>[ ] <code>SHA384SUMS</code>, <code>sbom.cdx.json</code>, <code>provenance.json</code>, <code>cargo-deny.txt</code>, and at least one <code>*.unsigned-manifest.json</code> are attached.</li>
+<li>[ ] <code>SHA384SUMS</code>, <code>sbom.cdx.json</code>, <code>provenance.json</code>, <code>cargo-deny.txt</code>, and at least one <code>*.unsigned-manifest.json</code> are attached; the Release workflow runs <code>scripts/release/verify-release-evidence.py</code> and fails closed on checksum, provenance, SBOM, channel/release-id, or manifest mismatches.</li>
+<li>[ ] If macOS signing credentials are configured, the signed/notarized container is attached and the keychain cleanup step succeeded.</li>
 <li>[ ] Offline-signed production manifests replace/attach beside the unsigned templates before updater rollout; private signing keys never enter CI.</li>
 <li>[ ] The release is still a draft until the review is complete.</li>
 </ul>
 <p>The <code>attach-release-assets</code> job fails closed if the release is not a draft, the tag is wrong, expected evidence is missing, or unsigned manifest templates were not attached.</p>
 <h2 id="signing-and-platform-notes">Signing and platform notes</h2>
 <ul>
-<li><strong>macOS:</strong> local/CI smoke builds are ad-hoc signed unless operator credentials are configured. Notarized distribution requires the Apple secrets in the protected <code>release</code> environment and the notarization script.</li>
+<li><strong>macOS:</strong> official tags with all six Apple/signing secrets in the protected <code>release</code> environment import the Developer ID <code>.p12</code> into an ephemeral keychain (<code>scripts/release/macos-signing.py</code>), sign the universal app, submit the <code>.dmg</code> (or <code>.zip</code>) to <code>notarytool</code>, and staple the result. Partial secrets fail closed; no secrets configured keeps ad-hoc signed smoke builds. <code>scripts/release/notarize-macos.sh</code> performs the notarization itself and the keychain is removed after the job.</li>
 <li><strong>Windows:</strong> NSIS installers are packaged and smoke-installed in CI. Windows signing remains an explicit owner-managed follow-up until a signing provider and certificate are configured; do not claim Authenticode signatures for unsigned builds.</li>
 <li><strong>Offline update manifests:</strong> production manifests are signed offline with ML-DSA-87 plus stateful LMS/XMSS as described in <code>docs/update-signing.md</code>. CI generates unsigned templates only.</li>
+<li><strong>Release evidence verification:</strong> <code>scripts/release/verify-release-evidence.py</code> verifies <code>SHA384SUMS</code>, SLSA provenance subjects/digests, CycloneDX 1.5 SBOM structure, release-id/channel metadata, and unsigned manifest templates against every archive. It runs in the supply-chain and draft-attach jobs and can be run locally with <code>--evidence-dir</code>, <code>--release-id</code>, and <code>--channel</code>.</li>
 <li><strong>Reproducibility:</strong> <code>scripts/release/verify-reproducible.sh</code> is the release reproducibility gate; the scheduled verification workflow runs it with the frontend bundle built before packaging.</li>
 </ul>
 <h2 id="monitoring">Monitoring</h2>

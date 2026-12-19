@@ -138,6 +138,13 @@ require target-hardware measurement before any field claim.
   advisory floors; the docs-site Playwright smoke verifies search navigation
   from nested pages, theme persistence, code copy, mobile navigation, and
   RTL/localized layouts in CI.
+- **Release signing and evidence:** macOS Developer ID credentials are imported
+  into an ephemeral per-job keychain and removed in an `always()` step; partial
+  credential configuration fails closed. `scripts/release/verify-release-evidence.py`
+  checks checksums, SLSA provenance, CycloneDX SBOM structure, release metadata,
+  and unsigned manifest digests before draft publication. Offline ML-DSA-87 +
+  LMS/XMSS upgrade manifests remain operator-held; CI never gains private key
+  custody.
 
 
 ## Retention and quota soak coverage
