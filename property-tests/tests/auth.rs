@@ -62,3 +62,27 @@ fn capability_attenuation_is_reflexive_but_never_switches_ability_or_resource() 
             assert!(left.check_attenuates(&cross).is_err());
         });
 }
+
+#[test]
+fn lease_containment_is_reflexive_and_rejects_expansion() {
+    check!()
+        .with_type::<(u64, u64, u64, u64)>()
+        .for_each(|(p_start, p_end, c_start, c_end)| {
+            if *p_end == 0 || *c_end == 0 {
+                return;
+            }
+            let parent = net_auth::Lease::new(Some(*p_start), *p_end);
+            let child = net_auth::Lease::new(Some(*c_start), *c_end);
+            let (Ok(parent), Ok(child)) = (parent, child) else {
+                return;
+            };
+            assert!(parent.contains(&parent));
+            let expected = c_start >= p_start && c_end <= p_end;
+            assert_eq!(parent.contains(&child), expected);
+            if let Ok(time) =
+                net_auth::TimeConfidence::new(*p_start, p_end.saturating_sub(*p_start))
+            {
+                let _ = parent.check_time(&time);
+            }
+        });
+}

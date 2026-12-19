@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quantlinks.invalid/docs/vectors/schema-v2.json",
+  "title": "quantlinks conformance vector file v2",
+  "type": "object",
+  "required": [
+    "role",
+    "spec",
+    "schema",
+    "version",
+    "license",
+    "vectors"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "role": {
+      "type": "string",
+      "minLength": 1
+    },
+    "spec": {
+      "const": "quantlinks-conformance-v2"
+    },
+    "schema": {
+      "const": "schema-v2.json"
+    },
+    "version": {
+      "const": 2
+    },
+    "license": {
+      "const": "CC-BY-4.0"
+    },
+    "vectors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "input",
+          "expected"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "input": {
+            "type": "object"
+          },
+          "expected": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

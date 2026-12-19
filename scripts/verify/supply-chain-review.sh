@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Scheduled advisory/licence/ban review with pinned-upstream check, policy
+# gate, and optional artifact diff against a previous baseline.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+out="${SUPPLY_CHAIN_OUT_DIR:-target/supply-chain}"
+mkdir -p "$out"
+python3 scripts/verify/check-upstream-pins.py --output "$out/upstream-pins.json"
+python3 scripts/verify/cargo-policy.py > "$out/cargo-policy.txt"
+
+if command -v cargo-deny >/dev/null 2>&1; then
+  cargo deny check advisories bans licenses sources > "$out/cargo-deny.txt" 2>&1
+else
+  echo "error: cargo-deny is required for supply-chain review" >&2
+  exit 1
+fi
+baseline="${SUPPLY_CHAIN_BASELINE:-}"
+if [[ -n "$baseline" && ! -f "$baseline" ]]; then
+  echo "supply-chain-review: baseline artifact not found ($baseline); recording undiffed output"
+  baseline=""
+fi
+python3 scripts/verify/supply-chain-diff.py \
+  --current "$out/cargo-deny.txt" \
+  ${baseline:+--baseline "$baseline"} \
+  --output "$out/advisory-license-ban.diff"
+echo "supply-chain-review: artifacts written to $out (advisories, licences, bans, sources, pins)"

@@ -1,8 +1,10 @@
 # quantlinks conformance vectors
 
 All files in this directory are licensed under **CC BY 4.0** (`../../LICENSE-DOCS`).
-The machine-readable vectors target the published quantlinks protocol profile
-`quantlinks-conformance-v1` and are consumed by `net-verification` in CI.
+The machine-readable vectors target the published quantlinks conformance
+profiles `quantlinks-conformance-v1` (role boundaries) and
+`quantlinks-conformance-v2` (live service boundaries) and are consumed by
+`net-verification` in CI and release guards.
 
 ## Published role vectors
 
@@ -13,6 +15,18 @@ The machine-readable vectors target the published quantlinks protocol profile
 | Bootstrap (`net-overlay`) | `bootstrap.json` | immutable DHT content key derivation, record key verification |
 | Propagation (`net-constrained`/`net-dtn`) | `propagation.json` | E0 parcel header encoding, bundle-id derivation, E0 MTU/overhead budgets |
 | Media (`net-media`) | `media.json` | media frame canonical encoding, size bounds, wire overhead, full-duplex rejection |
+
+## Published v2 live-service boundary vectors
+
+| Role | File | Covered rules |
+| --- | --- | --- |
+| Services | `services-v2.json` | HTTP/3 `p2p://` gateway request/headers/error mapping, QUIC transcript/control-auth anti-amplification and 0-RTT rejection/replay, E0 SCHC header and ceremony verification, DTN bundle/custody and replay-window monotonicity, media bundle reconstruction, update manifest/delta/counter anti-rollback, plugin WIT manifest/resource bounds |
+
+v2 vector files carry `"spec": "quantlinks-conformance-v2"`, `"version": 2`,
+`"schema": "schema-v2.json"`, and `"license": "CC-BY-4.0"`. The JSON Schema
+(`schema-v2.json`) pins the metadata contract. Negative, tamper, and replay
+vectors use `"accepted": false` (or explicit rejection results) and must fail
+closed without panic or downgrade.
 
 The `docs/vectors/net-auth.md` file documents pq-ucan capability encodings,
 attenuation, lease/time-confidence, revocation, and chain invariants exercised by
@@ -60,5 +74,6 @@ Each JSON file is a UTF-8 object:
    maintainers; the vectors and specification are CC BY 4.0 but the project name
    and marks remain governed by `TRADEMARK.md`.
 
-The release workflow's guard job also verifies these vectors, so a missing or
-modified vector without a matching implementation fails CI.
+The release workflow's guard job also verifies both v1 and v2 vectors, so a
+missing or modified vector or schema mismatch without a matching implementation
+fails CI.

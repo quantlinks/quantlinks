@@ -47,6 +47,67 @@ features; see the architecture whitepaper for the full system model.
   guard compromise/Sybil selection risks are documented rather than claimed
   solved.
 
+
+## Phase 29 live attack-surface audit (Phases 25–28)
+
+The Phase 29 review audited the live surfaces added in Phases 25–28 and records
+the verification evidence and residual risk for each:
+
+- **Local IPC and peer credentials (`net-local-ipc`, `net-api`, `net-supervisor`):**
+  user-scoped endpoints, per-launch bearer/session tokens, peer credential
+  checks, and bounded request schemas are exercised by API/IPC tests and TSan;
+  malformed protobuf/JSON/local envelopes are fuzzed. Residual risk: same-user
+  processes remain in the local trust boundary, and OS credential APIs differ
+  across platforms.
+- **Loopback web/Tauri renderer boundary (`net-ui`, `net-web`):** strict CSP
+  (`default-src 'self'`, no inline/eval/remote http), no raw token display or
+  storage, Host/Origin/token enforcement, and file/asset path traversal
+  rejection are checked by live Playwright E2E, UI/security tests, v2 gateway
+  vectors, and fuzz targets. Residual risk: WebView engine divergence and
+  accessibility quality are not eliminated by tests.
+- **Plugin WIT/resources (`net-plugins`):** manifests are signed and validated
+  against schema limits; resource patterns and runtime limits are deny-by-
+  default; malformed manifests/IPC and resource-boundary inputs are fuzzed;
+  quota abuse soak tests prove fail-closed accounting. Residual risk: Wasmtime/
+  WASI 0.3 maturity and upstream JIT/component-model defects remain upstream
+  dependencies.
+- **Wintun/keystore/subprocess boundaries (`net-vpn`, `net-keystore`,
+  `net-transport-io`):** approved unsafe crates are isolated behind documented
+  `SAFETY` blocks; ASan/LSan, Miri boundary models, Wintun architecture/match
+  checks, and resolver/TUN integration tests cover adapters. Residual risk:
+  kernel driver/keystore behavior and Windows MSVC tooling are deployment-
+  dependent; no kernel memory-safety claim is made.
+- **DNS/TUN/firewall state (`net-resolver`, `net-vpn`, `node-daemon`):**
+  restorable resolver/firewall/route state, kill-switch behavior, and crash
+  recovery are exercised by daemon journal restart soaks and resolver/TUN
+  lanes. Residual risk: mutable host network configuration can be changed by
+  other privileged software outside the daemon.
+- **Updater/signed manifests (`net-update`, `net-release`):**
+  ML-DSA-87 + LMS/XMSS signature verification, anti-rollback counters stored
+  outside the installation, delta target/base binding, SBOM attachment checks,
+  and A/B health rollback are covered by conformance v2 vectors, update tests,
+  and 48-cycle restart/rollback soak tests. Malformed JSON/metadata is fuzzed.
+  Residual risk: stateful signing key custody and HSM procedures remain
+  operator responsibilities; update server deployment needs operator TLS.
+- **OTLP/support-bundle/log redaction (`net-obs`, `node-daemon`, collector):**
+  telemetry remains disabled by default and opt-in via sentinel; the reference
+  collector defensively redacts payloads and enforces size bounds; tests prove
+  secret redaction and no default account/telemetry path. Residual risk:
+  redaction is best-effort for arbitrary operator-supplied data; review
+  support bundles before export.
+- **Token/key non-disclosure:** UI storage/display tests, collector redaction
+  tests, packaging secret checks, and fork-rename/asset validation confirm no
+  token/key material is emitted into UI surfaces, logs, bundle outputs, or
+  update artifacts in the tested paths.
+
+Supply-chain residual risks remain explicit: `cargo-vet` external audit sets
+are not claimed; the documented equivalent is pinned-upstream checks,
+`cargo-deny`, policy gates, reproducible builds, SBOM/SLSA provenance, and
+reviewed upgrade checklists. Hardware energy/timing claims remain author-run
+measurements on named hosts/boards with no universal SLA; ML-DSA-87 timing
+variance under bursty field load and real radio energy-per-delivered-byte still
+require target-hardware measurement before any field claim.
+
 ## Consolidated open risks and non-claims (Phase 24 sync)
 
 The following tracked risks are consolidated with the architecture whitepaper
@@ -94,8 +155,10 @@ and remain explicit engineering items rather than footnotes:
   and separate deterministic simulations bound drift without allowing E0
   concerns onto the fast path.
 - **5 bps testability and energy claims:** virtual-time gates replace wall-clock
-  multi-hour tests; energy-per-byte hooks exist but hardware measurements on
-  target radios remain tracked, unmeasured claims.
+  multi-hour tests; energy-per-byte hooks and an author-run metadata/model
+  harness exist (`scripts/verify/hardware-measurements.sh`) but real target-radio
+  energy measurements remain tracked, unmeasured claims rather than SLAs.
 - **Regulatory and timing variance:** local transmit-ledger configuration errors
   and ML-DSA-87 timing variance under bursty load require deployment measurement
-  and review; no universal hardware timing SLA is claimed.
+  and review; the optional timing harness records author-run metadata only, and
+  no universal hardware timing SLA is claimed.

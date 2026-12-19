@@ -1,0 +1,95 @@
+{
+  "author_run": true,
+  "board": {
+    "ble_device": "",
+    "label": "host-cpu-only-no-target-radio",
+    "serial_device": ""
+  },
+  "claims": {
+    "measured": [
+      "ML-DSA-87 sign+verify timing distribution on named host",
+      "deterministic model-derived energy-per-byte samples"
+    ],
+    "not_measured": [
+      "RNode/KISS/serial/BLE hardware attachment",
+      "real radio energy-per-delivered-byte",
+      "bursty-load field timing SLA",
+      "universal throughput or latency threshold"
+    ]
+  },
+  "energy_per_delivered_byte_model": {
+    "author_run": true,
+    "energy_model": {
+      "link_rate_bps": 5,
+      "rx_mw": 50,
+      "tx_mw": 100
+    },
+    "note": "MODEL-DERIVED AUTHOR RUN; PAIR WITH TARGET-HARDWARE RADIO MEASUREMENTS BEFORE CLAIMING FIELD ENERGY",
+    "samples": [
+      {
+        "airtime_ms": 51200,
+        "bytes": 32,
+        "energy_nuj_per_byte": 160000000,
+        "energy_uj": 5120000
+      },
+      {
+        "airtime_ms": 102400,
+        "bytes": 64,
+        "energy_nuj_per_byte": 160000000,
+        "energy_uj": 10240000
+      },
+      {
+        "airtime_ms": 204800,
+        "bytes": 128,
+        "energy_nuj_per_byte": 160000000,
+        "energy_uj": 20480000
+      },
+      {
+        "airtime_ms": 408000,
+        "bytes": 255,
+        "energy_nuj_per_byte": 160000000,
+        "energy_uj": 40800000
+      }
+    ],
+    "schema": "quantlinks-energy-per-delivered-byte-v1",
+    "threshold_enforced": false
+  },
+  "hardware_in_loop": {
+    "command": "QUANTLINKS_SERIAL_DEVICE=... QUANTLINKS_BLE_DEVICE=... ./scripts/verify/hardware-measurements.sh",
+    "status": "not-run-no-serial-or-ble-device-provided"
+  },
+  "host": {
+    "lscpu_model": "",
+    "machine": "arm64",
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "processor": "arm",
+    "python": "3.15.3",
+    "sysctl_model": "Mac15,6"
+  },
+  "ml_dsa_87_timing": {
+    "algorithm": "ML-DSA-87",
+    "author_run": true,
+    "iterations": 4,
+    "note": "HOST-DEPENDENT AUTHOR RUN; NOT A UNIVERSAL THROUGHPUT OR LATENCY SLA",
+    "schema": "quantlinks-ml-dsa-87-timing-v1",
+    "sign_plus_verify_ns": {
+      "max": 23396375,
+      "mean": 6096958,
+      "min": 251875,
+      "sum": 24387834,
+      "variance_proxy": 148691611802889
+    },
+    "threshold_enforced": false
+  },
+  "note": "Author-run host evidence only; results are host-dependent and no universal CI threshold is enforced. See docs/measurements/README.md.",
+  "reproduce": "QUANTLINKS_HARDWARE=1 ./scripts/verify/hardware-measurements.sh",
+  "schema": "quantlinks-phase29-author-run-measurement-v1",
+  "status": "author-run-host-only-no-radio-attached",
+  "threshold_enforced": false,
+  "tooling": {
+    "cargo": "/Users/joey/.cargo/bin/cargo",
+    "git_commit": "ffc270cf532d760eb5208f8df5f585021e02c9477c4f7ed1304367249805d839",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "source_date_epoch": "1797656694"
+  }
+}

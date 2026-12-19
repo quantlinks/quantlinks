@@ -10,9 +10,9 @@ run in `.github/workflows/release.yml`.
 
 | Stage | Gate / script | PR coverage | Scheduled / release coverage |
 | --- | --- | --- | --- |
-| 1. NIST KAT, sanitizers, Miri, FFI boundaries | `net-crypto` ACVP KAT tests; `scripts/verify/unsafe-boundaries.sh`; `scripts/verify/sanitizers.sh`; `scripts/verify/miri.sh` | `rust` and pre-commit run `unsafe-boundaries.sh` plus KATs/tests; `verification` job reruns unsafe boundaries, ASan over `net-transport-io`/`net-vpn`/`net-air-iface`, and Miri over pure boundary models | Scheduled sanitizer/Miri reruns and release evidence |
-| 2. Bolero property tests and Kani | `scripts/verify/property-tests.sh`; `scripts/verify/kani.sh`; `property-tests/` Bolero workspace; `crates/*/kani/*.rs` harnesses | `verification` job runs Bolero property tests and `kani` job proves `net-transport-proto`, `net-auth`, and `net-blobs` harnesses | PR gate on every change |
-| 3. Continuous fuzzing and packet-mutation harnesses | `scripts/verify/fuzz-smoke.sh`; `scripts/verify/fuzz-long.sh`; `fuzz/fuzz_targets/*`; `net-transport-proto/tests/attack_harness.rs` | `fuzz-smoke` builds all libFuzzer targets and runs deterministic corpus/attack harnesses; `mutate_quic_packets`/`mutate_udp_datagrams` mutate control and UDP-like datagrams | Scheduled long fuzz runs retain corpus artifacts under `fuzz/corpus` |
+| 1. NIST KAT, sanitizers, Miri, TSan, FFI boundaries | `net-crypto` ACVP KAT tests; `scripts/verify/unsafe-boundaries.sh`; `scripts/verify/sanitizers.sh`; `scripts/verify/thread-sanitizer.sh`; `scripts/verify/miri.sh`; `scripts/verify/linux-integration.sh` | `rust` and pre-commit run `unsafe-boundaries.sh` plus KATs/tests; `verification`/`memory-safety` jobs run ASan over `net-transport-io`/`net-vpn`/`net-air-iface`, TSan over IPC/API/observability/supervisor, Miri over pure transport/auth/blobs/VPN/constrained models, and privileged Linux netns/TUN/resolver lane | Scheduled sanitizer/Miri/TSan and privileged integration reruns, hardware metadata job, and release evidence |
+| 2. Bolero property tests and Kani | `scripts/verify/property-tests.sh`; `scripts/verify/kani.sh`; `property-tests/` Bolero workspace (policy/update/sync/constrained/DTN/air/auth/blobs/transport); `crates/*/kani/*.rs` harnesses | `verification` job runs Bolero property tests and `kani` job proves `net-transport-proto`, `net-auth`, `net-blobs`, and `net-constrained` harnesses | PR gate on every change |
+| 3. Continuous fuzzing and packet-mutation harnesses | `scripts/verify/fuzz-smoke.sh`; `scripts/verify/fuzz-long.sh`; `scripts/verify/seed-fuzz-corpus.py`; `fuzz/fuzz_targets/*`; crate `tests/fuzz_smoke.rs` suites; `net-transport-proto/tests/attack_harness.rs` | `fuzz-smoke` builds all libFuzzer targets and runs deterministic corpus/attack harnesses across air framing, VPN/TUN headers, sync objects, update metadata, API frames, plugins/resources, resolver/overlay, and **real `noq-proto` QUIC/coalesced-UDP mutation** (`mutate_quic_packets`/`mutate_udp_datagrams`) | Scheduled long fuzz seeds deterministic corpus inputs and retains `fuzz/corpus` + `fuzz/artifacts` under continuous verification |
 | 4. Deterministic qlog snapshots | `insta` snapshots in `net-obs` and `net-transport-proto` tests | Rust gate and `simulators` job assert qlog anomaly and Multipath migration snapshots | Snapshots stay committed in source and are rerun by the PR gates |
 | 5. Dual-envelope network benchmarks | `scripts/verify/bench-netns.sh`; `scripts/netns-smoke.sh`; `net-transport-io` offload/sharding tests | `rust` runs transport-io/offload tests; `simulators` runs deterministic E0/E3 wire budgets and sharding tests | Scheduled netns benchmark runs direct and lossy 100 Mbps/200 ms profiles with iperf3, probes GSO/GRO, and publishes `target/benchmarks/summary.md` + `.json` artifacts |
 | 6. Virtual-time airtime/E0 verification | `net-air` `check-airtime-gate`; `net-envelope` `check-wire-budgets`; `net-constrained` virtual-time 120-node DODAG simulator | Rust gate runs airtime/byte-budget gates and E0 simulation tests; any E0 per-message or E3 per-flow byte increase fails `check-wire-budgets` | PR gate on every change and all platforms; hardware energy hook is tracked, no wall-clock multi-hour transfer test exists |
@@ -50,12 +50,17 @@ run in `.github/workflows/release.yml`.
 
 ## Conformance vectors
 
-`docs/vectors/` publishes JSON vectors for gateway, relay, bootstrap,
-propagation, and media roles under CC BY 4.0, plus `net-auth.md` for pq-ucan.
-`net-verification` verifies all vectors against the reference implementation and
-is exercised in CI and release guard. Third-party implementation instructions
-and the vector format are in `docs/vectors/README.md`. Vectors never contain
-private keys or platform-specific secrets.
+`docs/vectors/` publishes CC BY 4.0 JSON vectors for gateway, relay, bootstrap,
+propagation, and media roles (`quantlinks-conformance-v1`) plus a v2
+`services-v2.json` file and `schema-v2.json` covering HTTP/3 gateway
+request/headers/errors, QUIC control-auth/anti-amplification/0-RTT
+rejection/replay, E0 SCHC/ceremony, DTN bundle/custody/replay, media bundles,
+update manifest/delta/counter anti-rollback, and plugin WIT/resource
+boundaries (`quantlinks-conformance-v2`). Negative, tamper, and replay vectors
+are included. `net-verification` verifies all vectors against the reference
+implementation in CI and release guards; `docs/vectors/README.md` documents
+third-party instructions and schema metadata. Vectors never contain private
+keys or platform-specific secrets.
 
 ## Threat model and open risks
 
@@ -94,3 +99,37 @@ The repository gates above cover each phase's verification expectations:
   tests, reference update server -> updater flow, and daemon -> redacted OTLP
   collector flow are covered by CI jobs, `phase28_*` suites, and
   `./scripts/lint.sh assets`.
+
+## Phase 29 closure: adversarial coverage, hardware evidence, and security review
+
+- **Fuzzing every untrusted boundary:** new targets cover VPN/TUN headers,
+  CRDT sync logs/deltas/snapshots/checkpoints, update manifest/counter/delta/
+  SBOM JSON, management API protobuf/JSON frames, air-interface framing
+  (RNode/KISS/HDLC/AX.25/BLE/serial/Pipe), plugin WIT/resource boundaries, and
+  real `noq-proto` packet/coalesced-UDP mutation. `seed-fuzz-corpus.py` seeds
+  deterministic boundary inputs before scheduled long runs; artifacts/corpus
+  retention is wired in continuous verification.
+- **Property and formal expansion:** Bolero tests cover restrict-only policy
+  merge, update manifests/counters/SBOM, sync binary codecs and bounded
+  decode behavior, E0 parcel/SCHC headers, DTN replay windows, air
+  fragmentation/reassembly, config policy monotonicity, and lease containment;
+  Kani proofs cover E0 parcel/SCHC headers and lease containment, plus existing
+transport/auth/blobs harnesses; air fragmentation and DTN replay state machines
+are covered by expanded Bolero properties and soak tests.
+- **Sanitizers/Miri/integration:** ASan/LSan remain on unsafe platform crates;
+  TSan covers IPC/API/observability/supervisor worker pools; Miri covers new
+  pure VPN/constrained boundary models; the privileged Linux lane runs netns
+  loss/latency, live loopback QUIC/TLS, resolver/DoQ, and TUN checks when the
+  runner exposes `/dev/net/tun`.
+- **Hardware measurement honesty:** serial/BLE hardware-loop tests are
+  feature-gated and environment-gated; ML-DSA-87 timing and energy-per-byte
+  harnesses write author-run metadata with `threshold_enforced: false` and no
+  default CI wall-clock threshold. See `docs/measurements/README.md`.
+- **Security/supply-chain closure:** Phases 25–28 live attack surfaces are
+  audited in `docs/threat-model.md`; `scripts/verify/supply-chain-review.sh`
+  records advisory/license/ban/source checks and pinned upstream diffs;
+  `docs/supply-chain-pins.json` and the upgrade checklist cover noq, wasmtime,
+  libcrux, codecs, Typst, and Kani, with a documented cargo-vet equivalent.
+- **Soak and abuse coverage:** bounded tests cover daemon journal
+  restart/recovery, A/B file-slot upgrade/rollback/restart, handle rotation/
+  recovery, replay windows, and plugin resource quota abuse.

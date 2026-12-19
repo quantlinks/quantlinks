@@ -338,6 +338,20 @@ release_assets = [
     "scripts/verify/cargo-policy.py",
     "scripts/verify/check-kani-compat.py",
     "scripts/verify/policy-lint.sh",
+    "scripts/verify/thread-sanitizer.sh",
+    "scripts/verify/linux-integration.sh",
+    "scripts/verify/hardware-measurements.sh",
+    "scripts/verify/hardware_report.py",
+    "scripts/verify/seed-fuzz-corpus.py",
+    "scripts/verify/supply-chain-review.sh",
+    "scripts/verify/supply-chain-diff.py",
+    "scripts/verify/check-upstream-pins.py",
+    "docs/supply-chain-pins.json",
+    "docs/measurements/README.md",
+    "docs/measurements/phase29-hardware-template.json",
+    "docs/vectors/schema-v2.json",
+    "docs/vectors/services-v2.json",
+    "docs/decisions/0017-verification-assurance-hardware-measurement.md",
     "property-tests/Cargo.toml",
     "property-tests/Cargo.lock",
     "docs/verification.md",
@@ -392,6 +406,10 @@ for python_asset in [
     "scripts/verify/check-country-branches.py",
     "scripts/verify/cargo-policy.py",
     "scripts/verify/check-kani-compat.py",
+    "scripts/verify/seed-fuzz-corpus.py",
+    "scripts/verify/hardware_report.py",
+    "scripts/verify/check-upstream-pins.py",
+    "scripts/verify/supply-chain-diff.py",
 ]:
     script = pathlib.Path(python_asset)
     require(script.is_file(), f"missing release Python helper {python_asset}")
@@ -556,7 +574,36 @@ role_asset_files = {
 }
 for label, source in role_asset_files.items():
     require(pathlib.Path(source).is_file(), f"missing role entrypoint source {label}: {source}")
-print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, and role assets validated", file=sys.stderr)
+
+# Phase 29 verification closure: schema/vector metadata, fuzz targets, and
+# hardware/supply-chain assets must stay wired into the repository gates.
+schema_v2 = json.loads(pathlib.Path("docs/vectors/schema-v2.json").read_text(encoding="utf-8"))
+require(schema_v2.get("properties", {}).get("spec", {}).get("const") == "quantlinks-conformance-v2",
+        "schema-v2.json must pin quantlinks-conformance-v2")
+services_v2 = json.loads(pathlib.Path("docs/vectors/services-v2.json").read_text(encoding="utf-8"))
+require(services_v2.get("spec") == "quantlinks-conformance-v2" and services_v2.get("version") == 2
+        and services_v2.get("schema") == "schema-v2.json"
+        and services_v2.get("license") == "CC-BY-4.0",
+        "services-v2.json metadata must match schema-v2.json/CC-BY-4.0")
+fuzz_manifest = pathlib.Path("fuzz/Cargo.toml").read_text(encoding="utf-8")
+for target in ["decode_vpn_packets", "decode_sync_objects", "decode_update_objects",
+               "decode_api_frames", "decode_air_framing", "mutate_quic_packets",
+               "mutate_udp_datagrams"]:
+    require(f'name = "{target}"' in fuzz_manifest, f"fuzz/Cargo.toml missing target {target}")
+fuzz_smoke_script = pathlib.Path("scripts/verify/fuzz-smoke.sh").read_text(encoding="utf-8")
+for crate in ["net-vpn", "net-sync", "net-update", "net-api"]:
+    require(f"-p {crate} --test fuzz_smoke" in fuzz_smoke_script,
+            f"fuzz-smoke.sh missing smoke suite for {crate}")
+pins = json.loads(pathlib.Path("docs/supply-chain-pins.json").read_text(encoding="utf-8"))
+for key in ["noq", "noq-proto", "wasmtime", "wasmtime-wasi", "libcrux-ml-kem", "h3"]:
+    require(key in pins.get("cargo", {}), f"docs/supply-chain-pins.json missing Cargo pin {key}")
+require("kani" in pins.get("tools", {}) and "typst" in pins.get("tools", {}),
+        "docs/supply-chain-pins.json missing tool pins")
+require("Phase 29" in pathlib.Path("docs/verification.md").read_text(encoding="utf-8"),
+        "docs/verification.md missing Phase 29 closure section")
+require("live attack-surface audit" in pathlib.Path("docs/threat-model.md").read_text(encoding="utf-8"),
+        "docs/threat-model.md missing Phase 29 live attack-surface audit")
+print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, Phase 29 verification, and role assets validated", file=sys.stderr)
 PY
 }
 

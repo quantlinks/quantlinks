@@ -68,3 +68,8 @@ pub use simulation::{
     VirtualTimeSimulator, simulation_overhead, simulation_service,
 };
 pub use wire::{MAX_WIRE_FIELD_LEN, WireReader, put_bytes, put_u8, put_u16, put_u32, put_u64};
+
+#[cfg(kani)]
+mod kani_proofs {
+    include!("../kani/frame.rs");
+}

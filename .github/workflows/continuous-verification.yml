@@ -99,6 +99,37 @@ jobs:
         run: ./scripts/verify/miri.sh
       - name: AddressSanitizer across unsafe FFI platform crates
         run: ./scripts/verify/sanitizers.sh
+      - name: ThreadSanitizer over IPC, API, observability, and supervisor worker pools
+        run: ./scripts/verify/thread-sanitizer.sh
+
+  privileged-network:
+    name: scheduled privileged Linux netns/TUN/resolver lane
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain and network tools
+        run: |
+          rustup show
+          sudo apt-get update
+          sudo apt-get install -y iproute2 iperf3 python3
+      - name: Run privileged netns/TUN/resolver lane
+        run: |
+          sudo -E env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}"             ./scripts/verify/linux-integration.sh
+
+  hardware-measurements:
+    name: optional hardware measurement harness (metadata/author run)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Collect host/board metadata and optional author-run measurements
+        run: ./scripts/verify/hardware-measurements.sh
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: hardware-measurements-${{ github.run_id }}
+          path: target/hardware
+          if-no-files-found: error
 
   reproducible:
     name: reproducible build verification
@@ -111,3 +142,28 @@ jobs:
         env:
           REPRO_PACKAGES: net-release
         run: ./scripts/release/verify-reproducible.sh
+
+  supply-chain-review:
+    name: scheduled advisory/license/ban diff and upstream pins
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-deny@0.22.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: supply-chain-baseline
+          path: target/supply-chain-baseline
+      - name: Run supply-chain review and advisory/license/ban diff
+        env:
+          SUPPLY_CHAIN_BASELINE: target/supply-chain-baseline/cargo-deny.txt
+        run: ./scripts/verify/supply-chain-review.sh
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: supply-chain-review-${{ github.run_id }}
+          path: target/supply-chain
+          if-no-files-found: error

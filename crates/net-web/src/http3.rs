@@ -390,40 +390,77 @@ impl Drop for Http3GatewayClient {
     }
 }
 
-/// Maps an HTTP/3 request to a `p2p://` gateway request, rejecting queries,
-/// unsupported methods, DNS-like authorities, and malformed range headers.
-fn gateway_request_from_http(request: &Request<()>) -> Result<GatewayRequest, WebError> {
-    let method = match *request.method() {
-        Method::GET => GatewayMethod::Get,
-        Method::HEAD => GatewayMethod::Head,
+/// Parses HTTP method, path, query indicator, `p2p://` URL header, and byte
+/// range header into a gateway request.
+///
+/// This is the strict request-boundary rule used by the live HTTP/3 gateway
+/// and published conformance vectors: only GET/HEAD, no query strings,
+/// `/p2p/<site>/<path>` or `x-quantlinks-p2p-url`, and one exact byte range.
+///
+/// # Errors
+///
+/// Returns [`WebError::InvalidUrl`] for method/path/URL/query violations and
+/// [`WebError::RangeRejected`] for malformed byte ranges.
+pub fn gateway_request_from_parts(
+    method: &str,
+    path: &str,
+    query: Option<&str>,
+    p2p_url_header: Option<&str>,
+    range_header: Option<&str>,
+) -> Result<GatewayRequest, WebError> {
+    let parsed_method = match method {
+        "GET" => GatewayMethod::Get,
+        "HEAD" => GatewayMethod::Head,
         _ => return Err(WebError::InvalidUrl("gateway only supports GET and HEAD")),
     };
-    if request.uri().query().is_some() {
+    if query.is_some() {
         return Err(WebError::InvalidUrl("query strings are rejected"));
     }
-    let url_text = if let Some(value) = request.headers().get(P2P_URL_HEADER) {
-        value
-            .to_str()
-            .map_err(|_| WebError::InvalidUrl("p2p URL header is not ASCII"))?
-            .to_string()
+    let url_text = if let Some(value) = p2p_url_header {
+        value.to_string()
     } else {
-        let path = request.uri().path();
         let rest = path
             .strip_prefix(P2P_PATH_PREFIX)
             .ok_or(WebError::InvalidUrl("request path must begin with /p2p/"))?;
         format!("p2p://{rest}")
     };
     let url = P2pUrl::parse(&url_text)?;
-    let range = match request.headers().get(http::header::RANGE) {
-        Some(value) => {
-            let text = value
-                .to_str()
-                .map_err(|_| WebError::RangeRejected("range header is not ASCII"))?;
-            Some(parse_http_range(text)?)
-        }
+    let range = match range_header {
+        Some(text) => Some(parse_http_range(text)?),
         None => None,
     };
-    Ok(GatewayRequest { method, url, range })
+    Ok(GatewayRequest {
+        method: parsed_method,
+        url,
+        range,
+    })
+}
+
+/// Maps an HTTP/3 request to a `p2p://` gateway request, rejecting queries,
+/// unsupported methods, DNS-like authorities, and malformed range headers.
+fn gateway_request_from_http(request: &Request<()>) -> Result<GatewayRequest, WebError> {
+    let header_text = |name: http::HeaderName| -> Result<Option<&str>, WebError> {
+        let is_url_header = name.as_str() == P2P_URL_HEADER;
+        let Some(value) = request.headers().get(&name) else {
+            return Ok(None);
+        };
+        value.to_str().map(Some).map_err(|_| {
+            if is_url_header {
+                WebError::InvalidUrl("p2p URL header is not ASCII")
+            } else {
+                WebError::RangeRejected("range header is not ASCII")
+            }
+        })
+    };
+    let url_header = header_text(http::HeaderName::from_static(P2P_URL_HEADER))?;
+    let range_header = header_text(http::header::RANGE)?;
+    gateway_request_from_parts(
+        request.method().as_str(),
+        request.uri().path(),
+        request.uri().query(),
+        url_header,
+        range_header,
+    )
 }
 
 /// Parses an exact inclusive `bytes=start-end` range header.
@@ -487,6 +524,16 @@ fn http_error_response(error: &WebError) -> (StatusCode, GatewayResponse) {
             body,
         },
     )
+}
+
+/// Maps a gateway error to a fail-closed HTTP status and bounded headers/body.
+///
+/// Used by the live HTTP/3 error path and conformance vectors; error bodies
+/// never leak asset bytes.
+#[must_use]
+pub fn gateway_http_error(error: &WebError) -> (u16, GatewayResponse) {
+    let (status, response) = http_error_response(error);
+    (status.as_u16(), response)
 }
 
 /// Writes a gateway response onto an HTTP/3 request stream.

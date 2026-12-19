@@ -310,3 +310,68 @@ provenance for archives and installers (`.deb`, `.rpm`, `.dmg`, `.exe`, `.pkg`,
 binaries and the Tauri desktop binary (`REPRO_INCLUDE_DESKTOP=1` default).
 `scripts/release/fork-rename.sh` rewrites and renames the new packaging,
 service, role, and installer assets alongside existing product identifiers.
+
+## Phase 29 assurance, hardware evidence, and supply-chain review
+
+### Pinned-upstream upgrade checklist
+
+Pinned upstream and tool versions are recorded in `docs/supply-chain-pins.json`
+and checked by `scripts/verify/check-upstream-pins.py` (and by the scheduled
+supply-chain review). Before changing any pinned upstream or tool:
+
+1. **noq / noq-proto (QUIC):** read the upstream release notes/advisories, keep
+   the exact Cargo pin, rerun the dedicated fuzz decoder and real packet/UDP
+   mutation targets (`decode_network_wire`, `mutate_quic_packets`,
+   `mutate_udp_datagrams`), the transport property tests, Kani
+   control-frame/version proofs, and live loopback QUIC/HTTP/3/resolver tests.
+2. **wasmtime / wasmtime-wasi (plugin runtime):** read advisories and
+   compatibility notes, keep the exact pin, rerun plugin WIT/manifest/resource
+   fuzz smoke and quota soak tests, plugin lifecycle/negative fixtures, and
+   confirm the plugin host remains deny-by-default with no ambient WASI access.
+3. **libcrux-ml-kem / libcrux-ml-dsa (PQ provider):** read upstream notes,
+   keep exact pins, rerun ACVP/KAT vectors, provider parity tests, ML-DSA-87
+   timing harness, ceremony/fuzz targets, and update conformance vectors.
+4. **wire/codec stack (`h3`, `prost`, `tonic`, media/reference codecs):** keep
+   exact pins where required, rerun conformance v1/v2 vectors, malformed frame
+   fuzz targets, media bundle tests, and cross-role service smoke tests; do not
+   add unreviewed codec or token/key handling.
+5. **Typst / Kani / CI tool versions:** update `docs/supply-chain-pins.json`,
+   `docs/whitepaper/build.sh`, `scripts/verify/kani.sh`, and pinned workflow
+   installs together; rebuild the whitepaper PDF, rerun `check-kani-compat.py`,
+   and run the Kani proof suite plus `./scripts/lint.sh all`.
+
+Any upgrade PR must regenerate the docs site and the CycloneDX SBOM/SLSA
+provenance path, record residual upstream risks in `docs/threat-model.md`, and
+never claim universal throughput, latency, or energy thresholds from a single
+host run.
+
+### Supply-chain review and cargo-vet equivalent
+
+`scripts/verify/supply-chain-review.sh` runs:
+
+- `scripts/verify/check-upstream-pins.py` against `Cargo.lock`, Kani, Typst,
+  and this checklist;
+- `scripts/verify/cargo-policy.py` (banned crates/policies);
+- `cargo deny check advisories bans licenses sources` and records the output;
+- an optional unified diff against a retained baseline artifact
+  (`SUPPLY_CHAIN_BASELINE` / scheduled workflow baseline).
+
+The scheduled continuous-verification workflow caches/uploads
+`target/supply-chain` artifacts. `cargo-vet` is not enabled because the project
+does not yet maintain an external audit set; the documented equivalent is the
+pinned-upstream checklist above plus `cargo-deny` advisory/license/ban/source
+checks, `cargo-policy.py`, reproducible builds, `cargo-auditable` metadata,
+CycloneDX SBOMs, and SLSA provenance. Adopt `cargo-vet` when an audit set with
+reviewed third-party certifications exists, and keep the same policy gates.
+
+### Author-run hardware measurements
+
+`scripts/verify/hardware-measurements.sh` records host/board/commit metadata
+and can run the feature-gated serial/BLE attachment test, ML-DSA-87 timing
+variance harness (`crates/net-crypto/examples/ml_dsa_timing.rs`), and
+energy-per-delivered-byte model harness (`crates/net-release/examples/energy_harness.rs`)
+when `QUANTLINKS_HARDWARE=1` and optional `QUANTLINKS_SERIAL_DEVICE` /
+`QUANTLINKS_BLE_DEVICE` values are supplied. Reports are explicitly labeled
+`author_run: true` and `threshold_enforced: false`; default CI runs the
+metadata-only form and never enforces flaky wall-clock thresholds. See
+`docs/measurements/README.md`.

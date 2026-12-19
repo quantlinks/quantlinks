@@ -1,0 +1,21 @@
+{
+  "cargo": {
+    "aws-lc-rs": "1.20.0",
+    "h3": "0.0.9",
+    "libcrux-ml-dsa": "0.0.13",
+    "libcrux-ml-kem": "0.0.13",
+    "noq": "1.7.0",
+    "noq-proto": "1.7.0",
+    "prost": "0.14.6",
+    "tonic": "0.14.11",
+    "wasmtime": "51.0.2",
+    "wasmtime-wasi": "51.0.2"
+  },
+  "cargo_vet_equivalent": "docs/release-engineering.md#supply-chain-review-and-cargo-vet-equivalent",
+  "checklist": "docs/release-engineering.md#pinned-upstream-upgrade-checklist",
+  "schema": "quantlinks-supply-chain-pins-v1",
+  "tools": {
+    "kani": "0.68.0",
+    "typst": "0.15.1"
+  }
+}

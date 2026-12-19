@@ -19,6 +19,7 @@ and supporting documentation for quantlinks.
 - `vectors/` — published CC BY 4.0 role conformance vectors and third-party verification instructions.
 - `runbooks/` — relay operation, identity rotation, orphaned-route recovery, and incident response.
 - `threat-model.md` — residual risks and non-claims (including Profile C garlic routing).
+- `measurements/` — author-run hardware measurement harness notes and metadata template.
 - `i18n/` — localized documentation site strings for launch locales and pseudo-locale.
 - `site/` — generated localized static documentation site (checked by `./scripts/lint.sh docs`).
 

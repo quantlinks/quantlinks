@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Stage 2: Kani formal verification harnesses for net-transport-proto, net-auth,
-# and net-blobs.
+# Stage 2: Kani formal verification harnesses for transport control, auth,
+# blobs bitfields, and E0 parcel/SCHC headers.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
@@ -21,7 +21,7 @@ fi
 # crates; allow that lint under Kani despite the workspace's deny.
 export RUSTFLAGS="-A macro-use-extern-crate${RUSTFLAGS:+ $RUSTFLAGS}"
 
-for crate in net-transport-proto net-auth net-blobs; do
+for crate in net-transport-proto net-auth net-blobs net-constrained; do
   echo "kani: checking proofs for ${crate}"
   cargo kani -p "$crate"
 done

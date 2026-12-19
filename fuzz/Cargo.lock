@@ -1981,6 +1981,22 @@ name = "net-air-iface"
 version = "0.1.0"
 
 [[package]]
+name = "net-api"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "http-body",
+ "net-auth",
+ "prost",
+ "serde",
+ "serde_json",
+ "tokio-stream",
+ "tonic",
+ "tonic-prost",
+ "tower-service",
+]
+
+[[package]]
 name = "net-auth"
 version = "0.1.0"
 dependencies = [
@@ -2037,8 +2053,10 @@ dependencies = [
 name = "net-crypto-fuzz"
 version = "0.0.0"
 dependencies = [
+ "bytes",
  "libfuzzer-sys",
  "net-air-iface",
+ "net-api",
  "net-auth",
  "net-blobs",
  "net-config",
@@ -2050,8 +2068,12 @@ dependencies = [
  "net-plugins",
  "net-policy",
  "net-resolver",
+ "net-sync",
  "net-transport-proto",
+ "net-update",
+ "net-vpn",
  "net-web",
+ "noq-proto",
  "prost",
  "serde_json",
 ]
@@ -2163,6 +2185,28 @@ dependencies = [
  "noq-proto",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "net-update"
+version = "0.1.0"
+dependencies = [
+ "net-crypto",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "net-vpn"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "net-auth",
+ "net-crypto",
+ "net-envelope",
+ "net-overlay",
+ "net-transport-proto",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

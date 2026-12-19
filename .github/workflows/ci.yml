@@ -204,6 +204,22 @@ jobs:
         run: ./scripts/verify/miri.sh
       - name: AddressSanitizer across unsafe FFI platform crates
         run: ./scripts/verify/sanitizers.sh
+      - name: ThreadSanitizer over IPC, API, observability, and supervisor worker pools
+        run: ./scripts/verify/thread-sanitizer.sh
+
+  privileged-network:
+    name: privileged Linux netns/TUN/resolver integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain and network tools
+        run: |
+          rustup show
+          sudo apt-get update
+          sudo apt-get install -y iproute2 iperf3 python3
+      - name: Run privileged netns/TUN/resolver integration lane
+        run: |
+          sudo -E env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}"             ./scripts/verify/linux-integration.sh
 
   ast-grep:
     name: ast-grep

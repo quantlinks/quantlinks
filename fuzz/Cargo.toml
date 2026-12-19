@@ -10,6 +10,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 net-air-iface = { path = "../crates/net-air-iface" }
+net-api = { path = "../crates/net-api" }
 net-auth = { path = "../crates/net-auth" }
 net-blobs = { path = "../crates/net-blobs" }
 net-constrained = { path = "../crates/net-constrained" }
@@ -21,8 +22,13 @@ net-overlay = { path = "../crates/net-overlay" }
 net-plugins = { path = "../crates/net-plugins" }
 net-policy = { path = "../crates/net-policy" }
 net-resolver = { path = "../crates/net-resolver" }
+net-sync = { path = "../crates/net-sync" }
+net-update = { path = "../crates/net-update" }
+net-vpn = { path = "../crates/net-vpn" }
 net-transport-proto = { path = "../crates/net-transport-proto" }
 net-web = { path = "../crates/net-web" }
+bytes = "1.12.2"
+noq-proto = { version = "=1.7.0", default-features = false, features = ["rustls-aws-lc-rs"] }
 prost = "0.14.1"
 serde_json = "1.0.157"
 
@@ -178,6 +184,41 @@ bench = false
 [[bin]]
 name = "decode_network_wire"
 path = "fuzz_targets/decode_network_wire.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_vpn_packets"
+path = "fuzz_targets/decode_vpn_packets.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_sync_objects"
+path = "fuzz_targets/decode_sync_objects.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_update_objects"
+path = "fuzz_targets/decode_update_objects.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_api_frames"
+path = "fuzz_targets/decode_api_frames.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_air_framing"
+path = "fuzz_targets/decode_air_framing.rs"
 test = false
 doc = false
 bench = false
