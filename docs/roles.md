@@ -69,3 +69,16 @@ defensively redacts stored payloads. Telemetry remains disabled by default.
 The desktop shell is packaged as a signed Tauri app/bundle on macOS, an NSIS
 installer on Windows, and `.deb`/`.rpm`/tarball packages on Linux. See
 `packaging/README.md` and `docs/release-engineering.md`.
+
+## Verification and conformance coverage
+
+Every self-hostable role also has adversarial and conformance coverage: role
+wire decoders are fuzzed (including real `noq-proto` packet/UDP mutation),
+property/formal gates cover E0/DTN/air/policy/auth/update state machines, and
+`docs/vectors/services-v2.json` publishes CC BY 4.0 live-service boundary
+vectors for gateway HTTP/3 headers, QUIC 0-RTT/control-auth, ceremony, DTN
+custody/replay, media bundles, updates, and plugin resources. Reference update
+server and telemetry collector paths remain local/opt-in with no vendor account,
+and hardware energy/timing runs are explicit author-run measurements rather
+than universal thresholds. See `docs/verification.md` and
+`docs/threat-model.md`.

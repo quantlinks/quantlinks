@@ -56,3 +56,26 @@ fn lease_containment_is_antisymmetric_for_equal_windows() {
         kani::assert(parent.contains(&parent), "lease contains itself");
     }
 }
+
+#[kani::proof]
+fn lease_contains_rejects_window_expansion() {
+    let parent_start: u64 = kani::any();
+    let parent_end: u64 = kani::any();
+    let child_start: u64 = kani::any();
+    let child_end: u64 = kani::any();
+    kani::assume(parent_end > 0 && child_end > 0);
+    if let (Ok(parent), Ok(child)) = (
+        Lease::new(Some(parent_start), parent_end),
+        Lease::new(Some(child_start), child_end),
+    ) {
+        if parent.contains(&child) {
+            kani::assert(
+                child_start >= parent_start && child_end <= parent_end,
+                "lease containment must not expand bounds",
+            );
+        }
+        if child_start < parent_start || child_end > parent_end {
+            kani::assert(!parent.contains(&child), "expanded lease must be rejected");
+        }
+    }
+}

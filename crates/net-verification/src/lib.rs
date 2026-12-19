@@ -40,8 +40,14 @@ use net_web::{P2pUrl, SITE_HASH_LEN, SiteId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Conformance specification identifier understood by the verifier.
+mod service_vectors;
+
+/// Conformance specification identifier understood by the verifier for v1 role vectors.
 pub const CONFORMANCE_SPEC: &str = "quantlinks-conformance-v1";
+/// Conformance specification identifier for v2 live-service boundary vectors.
+pub const CONFORMANCE_SPEC_V2: &str = "quantlinks-conformance-v2";
+/// Schema document name referenced by v2 vector files.
+pub const VECTOR_SCHEMA_V2: &str = "schema-v2.json";
 /// License identifier required on every published vector file.
 pub const VECTOR_LICENSE: &str = "CC-BY-4.0";
 
@@ -53,6 +59,9 @@ pub const VECTOR_ROLES: [(&str, &str); 5] = [
     ("propagation", "propagation.json"),
     ("media", "media.json"),
 ];
+
+/// Roles with published v2 live-service boundary vector files.
+pub const VECTOR_ROLES_V2: [(&str, &str); 1] = [("services", "services-v2.json")];
 
 /// Verification summary for one role vector file.
 #[non_exhaustive]
@@ -75,7 +84,7 @@ pub struct RoleReport {
 /// Returns a description of the first missing file or mismatched vector.
 pub fn verify_vectors_dir(directory: &Path) -> Result<Vec<RoleReport>, String> {
     let mut reports = Vec::new();
-    for (role, file) in VECTOR_ROLES {
+    for (role, file) in VECTOR_ROLES.into_iter().chain(VECTOR_ROLES_V2) {
         let path = directory.join(file);
         let text = std::fs::read_to_string(&path)
             .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
@@ -106,9 +115,11 @@ pub fn verify_vector_file(role: &str, file: &str, text: &str) -> Result<RoleRepo
         .get("spec")
         .and_then(Value::as_str)
         .ok_or_else(|| format!("{file}: missing spec"))?;
-    if spec != CONFORMANCE_SPEC {
-        return Err(format!("{file}: unsupported conformance spec {spec}"));
-    }
+    let is_v2 = match spec {
+        CONFORMANCE_SPEC => false,
+        CONFORMANCE_SPEC_V2 => true,
+        _ => return Err(format!("{file}: unsupported conformance spec {spec}")),
+    };
     let license = document
         .get("license")
         .and_then(Value::as_str)
@@ -116,7 +127,16 @@ pub fn verify_vector_file(role: &str, file: &str, text: &str) -> Result<RoleRepo
     if license != VECTOR_LICENSE {
         return Err(format!("{file}: license must be {VECTOR_LICENSE}"));
     }
-    if document.get("version").and_then(Value::as_u64) != Some(1) {
+    if is_v2 {
+        if document.get("version").and_then(Value::as_u64) != Some(2) {
+            return Err(format!("{file}: unsupported v2 vector version"));
+        }
+        if document.get("schema").and_then(Value::as_str) != Some(VECTOR_SCHEMA_V2) {
+            return Err(format!(
+                "{file}: v2 vectors must reference {VECTOR_SCHEMA_V2}"
+            ));
+        }
+    } else if document.get("version").and_then(Value::as_u64) != Some(1) {
         return Err(format!("{file}: unsupported vector version"));
     }
     let vectors = document
@@ -138,8 +158,12 @@ pub fn verify_vector_file(role: &str, file: &str, text: &str) -> Result<RoleRepo
         let expected = vector
             .get("expected")
             .ok_or_else(|| format!("{file}:{id}: missing expected"))?;
-        verify_vector(role, kind, input, expected)
-            .map_err(|error| format!("{file}:{id}: {error}"))?;
+        let result = if is_v2 {
+            service_vectors::verify_service_vector(role, kind, input, expected)
+        } else {
+            verify_vector(role, kind, input, expected)
+        };
+        result.map_err(|error| format!("{file}:{id}: {error}"))?;
     }
     Ok(RoleReport {
         role: String::from(role),

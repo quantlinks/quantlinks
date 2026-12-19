@@ -29,3 +29,4 @@ recorded here as ADRs.
 - [0014 — E0 fountain codec is a non-interoperable profile, not RFC 6330 RaptorQ](0014-raptorq-rfc6330-profile.md)
 - [0015 — Live daemon workload services and HTTP/3 gateway dependency path](0015-live-workload-services.md)
 - [0016 — Desktop packaging, platform installers, role binaries, and reference service roles](0016-desktop-packaging-and-role-distribution.md)
+- [0017 — Verification closure, conformance v2, and author-run hardware measurements](0017-verification-assurance-hardware-measurement.md)

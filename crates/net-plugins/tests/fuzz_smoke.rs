@@ -3,11 +3,17 @@
     clippy::arithmetic_side_effects,
     clippy::integer_division_remainder_used,
     clippy::missing_docs_in_private_items,
+    let_underscore_drop,
+    clippy::let_underscore_must_use,
+    clippy::let_underscore_untyped,
     clippy::unwrap_used,
     reason = "fuzz smoke test feeds pseudo-random bytes to untrusted plugin decoders"
 )]
 
-use net_plugins::{HealthRequest, HealthResponse, IpcRequest, IpcResponse, SignedPluginManifest};
+use net_plugins::{
+    HealthRequest, HealthResponse, IpcRequest, IpcResponse, PluginManifest, SignedPluginManifest,
+    resource_covers,
+};
 use prost::Message;
 
 #[test]
@@ -35,5 +41,13 @@ fn plugin_decoders_never_panic_on_smoke_corpus() {
         }
         drop(SignedPluginManifest::decode(&mutated));
         drop(IpcRequest::decode(mutated.as_slice()));
+        let text = String::from_utf8_lossy(&bytes);
+        if let Ok(manifest) = serde_json::from_slice::<PluginManifest>(&bytes) {
+            let _ = manifest.allows_resource(&text);
+        }
+        if let Ok(utf8_text) = core::str::from_utf8(&bytes) {
+            let (pattern, resource) = utf8_text.split_once('/').unwrap_or((utf8_text, ""));
+            let _ = resource_covers(pattern, resource);
+        }
     }
 }

@@ -6,9 +6,17 @@ edition = "2024"
 
 [dependencies]
 bolero = "0.13.7"
+net-air = { path = "../crates/net-air" }
 net-auth = { path = "../crates/net-auth" }
 net-blobs = { path = "../crates/net-blobs" }
+net-constrained = { path = "../crates/net-constrained" }
+net-crypto = { path = "../crates/net-crypto" }
+net-dtn = { path = "../crates/net-dtn" }
+net-policy = { path = "../crates/net-policy" }
+net-sync = { path = "../crates/net-sync" }
 net-transport-proto = { path = "../crates/net-transport-proto" }
+net-update = { path = "../crates/net-update" }
+serde_json = "1.0.157"
 
 [workspace]
 resolver = "3"

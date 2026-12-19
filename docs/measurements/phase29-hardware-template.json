@@ -1,0 +1,27 @@
+{
+  "author_run": true,
+  "board": {
+    "ble_device": "",
+    "label": "specify board/radio",
+    "serial_device": ""
+  },
+  "claims": {
+    "energy_per_delivered_byte": "not yet measured on target hardware",
+    "hardware_in_loop": "not yet run against target hardware",
+    "ml_dsa_87_timing_variance": "not yet measured on target hardware"
+  },
+  "host": {
+    "machine": "",
+    "platform": "",
+    "processor": "",
+    "uname": ""
+  },
+  "schema": "quantlinks-hardware-measurement-v1",
+  "status": "template-unmeasured",
+  "threshold_enforced": false,
+  "tooling": {
+    "cargo": "",
+    "git_commit": "",
+    "rustc": ""
+  }
+}

@@ -57,3 +57,12 @@ channel, anti-rollback counter, artifact digest, and health/rollback semantics
 remain enforced exactly as above. `crates/net-release/tests/phase28_update_server.rs`
 proves the reference server, client fetch, and Phase 20 updater consumption end
 to end.
+
+## Phase 29 conformance v2 update vectors
+
+`docs/vectors/services-v2.json` includes CC BY 4.0 update manifest/delta/counter
+vectors (valid full/delta manifests, tampered delta target, truncated digest,
+unsupported schema, valid signed counter, counter replay/tamper, and signature
+tamper) verified by `quantlinks-verify conformance`. They complement the
+offline signing, anti-rollback counter, and SBOM checks above; they contain only
+public deterministic seeds/fixtures and no private key material.

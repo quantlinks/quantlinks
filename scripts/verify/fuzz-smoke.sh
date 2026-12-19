@@ -16,3 +16,7 @@ cargo test --locked -p net-air-iface --test fuzz_smoke
 cargo test --locked -p net-web --test fuzz_smoke
 cargo test --locked -p net-plugins --test fuzz_smoke
 cargo test --locked -p net-config --test fuzz_smoke
+cargo test --locked -p net-vpn --test fuzz_smoke
+cargo test --locked -p net-sync --test fuzz_smoke
+cargo test --locked -p net-update --test fuzz_smoke
+cargo test --locked -p net-api --test fuzz_smoke

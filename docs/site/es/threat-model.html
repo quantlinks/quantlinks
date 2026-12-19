@@ -63,6 +63,41 @@
 <li>Residual timing/volume correlation under a global passive adversary and</li>
 </ul>
 <p>  guard compromise/Sybil selection risks are documented rather than claimed solved.</p>
+<h2>Phase 29 live attack-surface audit (Phases 25–28)</h2>
+<p>The Phase 29 review audited the live surfaces added in Phases 25–28 and records the verification evidence and residual risk for each:</p>
+<ul>
+<li><strong>Local IPC and peer credentials (`net-local-ipc`, `net-api`, `net-supervisor`):</strong></li>
+</ul>
+<p>  user-scoped endpoints, per-launch bearer/session tokens, peer credential checks, and bounded request schemas are exercised by API/IPC tests and TSan; malformed protobuf/JSON/local envelopes are fuzzed. Residual risk: same-user processes remain in the local trust boundary, and OS credential APIs differ across platforms.</p>
+<ul>
+<li><strong>Loopback web/Tauri renderer boundary (`net-ui`, `net-web`):</strong> strict CSP</li>
+</ul>
+<p>  (<code>default-src &#39;self&#39;</code>, no inline/eval/remote http), no raw token display or storage, Host/Origin/token enforcement, and file/asset path traversal rejection are checked by live Playwright E2E, UI/security tests, v2 gateway vectors, and fuzz targets. Residual risk: WebView engine divergence and accessibility quality are not eliminated by tests.</p>
+<ul>
+<li><strong>Plugin WIT/resources (`net-plugins`):</strong> manifests are signed and validated</li>
+</ul>
+<p>  against schema limits; resource patterns and runtime limits are deny-by- default; malformed manifests/IPC and resource-boundary inputs are fuzzed; quota abuse soak tests prove fail-closed accounting. Residual risk: Wasmtime/ WASI 0.3 maturity and upstream JIT/component-model defects remain upstream dependencies.</p>
+<ul>
+<li>**Wintun/keystore/subprocess boundaries (<code>net-vpn</code>, <code>net-keystore</code>,</li>
+</ul>
+<p>  <code>net-transport-io</code>):** approved unsafe crates are isolated behind documented <code>SAFETY</code> blocks; ASan/LSan, Miri boundary models, Wintun architecture/match checks, and resolver/TUN integration tests cover adapters. Residual risk: kernel driver/keystore behavior and Windows MSVC tooling are deployment- dependent; no kernel memory-safety claim is made.</p>
+<ul>
+<li><strong>DNS/TUN/firewall state (`net-resolver`, `net-vpn`, `node-daemon`):</strong></li>
+</ul>
+<p>  restorable resolver/firewall/route state, kill-switch behavior, and crash recovery are exercised by daemon journal restart soaks and resolver/TUN lanes. Residual risk: mutable host network configuration can be changed by other privileged software outside the daemon.</p>
+<ul>
+<li><strong>Updater/signed manifests (`net-update`, `net-release`):</strong></li>
+</ul>
+<p>  ML-DSA-87 + LMS/XMSS signature verification, anti-rollback counters stored outside the installation, delta target/base binding, SBOM attachment checks, and A/B health rollback are covered by conformance v2 vectors, update tests, and 48-cycle restart/rollback soak tests. Malformed JSON/metadata is fuzzed. Residual risk: stateful signing key custody and HSM procedures remain operator responsibilities; update server deployment needs operator TLS.</p>
+<ul>
+<li><strong>OTLP/support-bundle/log redaction (`net-obs`, `node-daemon`, collector):</strong></li>
+</ul>
+<p>  telemetry remains disabled by default and opt-in via sentinel; the reference collector defensively redacts payloads and enforces size bounds; tests prove secret redaction and no default account/telemetry path. Residual risk: redaction is best-effort for arbitrary operator-supplied data; review support bundles before export.</p>
+<ul>
+<li><strong>Token/key non-disclosure:</strong> UI storage/display tests, collector redaction</li>
+</ul>
+<p>  tests, packaging secret checks, and fork-rename/asset validation confirm no token/key material is emitted into UI surfaces, logs, bundle outputs, or update artifacts in the tested paths.</p>
+<p>Supply-chain residual risks remain explicit: <code>cargo-vet</code> external audit sets are not claimed; the documented equivalent is pinned-upstream checks, <code>cargo-deny</code>, policy gates, reproducible builds, SBOM/SLSA provenance, and reviewed upgrade checklists. Hardware energy/timing claims remain author-run measurements on named hosts/boards with no universal SLA; ML-DSA-87 timing variance under bursty field load and real radio energy-per-delivered-byte still require target-hardware measurement before any field claim.</p>
 <h2>Consolidated open risks and non-claims (Phase 24 sync)</h2>
 <p>The following tracked risks are consolidated with the architecture whitepaper and remain explicit engineering items rather than footnotes:</p>
 <ul>
@@ -128,11 +163,11 @@
 <ul>
 <li><strong>5 bps testability and energy claims:</strong> virtual-time gates replace wall-clock</li>
 </ul>
-<p>  multi-hour tests; energy-per-byte hooks exist but hardware measurements on target radios remain tracked, unmeasured claims.</p>
+<p>  multi-hour tests; energy-per-byte hooks and an author-run metadata/model harness exist (<code>scripts/verify/hardware-measurements.sh</code>) but real target-radio energy measurements remain tracked, unmeasured claims rather than SLAs.</p>
 <ul>
 <li><strong>Regulatory and timing variance:</strong> local transmit-ledger configuration errors</li>
 </ul>
-<p>  and ML-DSA-87 timing variance under bursty load require deployment measurement and review; no universal hardware timing SLA is claimed.</p>
+<p>  and ML-DSA-87 timing variance under bursty load require deployment measurement and review; the optional timing harness records author-run metadata only, and no universal hardware timing SLA is claimed.</p>
 
 </main>
 <footer><p>Documentación de quantlinks versión 0.1.0</p><p>Traducción generada automáticamente; pendiente de revisión humana.</p></footer>

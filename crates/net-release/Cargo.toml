@@ -32,3 +32,7 @@ serde_json = "1.0.157"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+net-air = { path = "../net-air", version = "0.1.0" }
+net-air-iface = { path = "../net-air-iface", version = "0.1.0", features = ["hardware"] }

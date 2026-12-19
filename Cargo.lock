@@ -2919,6 +2919,8 @@ dependencies = [
 name = "net-release"
 version = "0.1.0"
 dependencies = [
+ "net-air",
+ "net-air-iface",
  "net-api",
  "net-config",
  "net-crypto",
@@ -3028,8 +3030,11 @@ dependencies = [
  "net-media",
  "net-obs",
  "net-overlay",
+ "net-plugins",
  "net-policy",
+ "net-sync",
  "net-transport-proto",
+ "net-update",
  "net-web",
  "node-daemon",
  "serde",

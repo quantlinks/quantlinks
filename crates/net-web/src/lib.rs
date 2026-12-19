@@ -44,7 +44,10 @@ pub use gateway::{
     AssetProvider, AssetRange, E0SitePlan, Gateway, GatewayConfig, GatewayMethod, GatewayRequest,
     GatewayResponse, GatewayStatus, MemoryAssetProvider,
 };
-pub use http3::{Http3Gateway, Http3GatewayClient, HttpGatewayHandler};
+pub use http3::{
+    Http3Gateway, Http3GatewayClient, HttpGatewayHandler, gateway_http_error,
+    gateway_request_from_parts,
+};
 pub use manifest::{
     CodecMetadata, MAX_CODECS, MAX_MANIFEST_BYTES, MAX_SITE_ASSETS, MAX_TABLES,
     SITE_MANIFEST_VERSION, SignedSiteManifest, SiteAsset, SiteCodecKind, SiteManifest, TableSpec,

@@ -524,8 +524,9 @@ impl LargeReplayWindow {
             Some(highest) if sequence > highest => {
                 self.highest = Some(sequence);
                 let _inserted = self.seen.insert(sequence);
-                let cutoff = sequence.saturating_sub(self.window_size);
-                self.seen.retain(|value| *value > cutoff);
+                if let Some(cutoff) = sequence.checked_sub(self.window_size) {
+                    self.seen.retain(|value| *value > cutoff);
+                }
             }
             Some(highest) => {
                 if sequence.saturating_add(self.window_size) <= highest {

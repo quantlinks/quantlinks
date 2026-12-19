@@ -127,7 +127,7 @@ impl ParcelHeader {
                 "TTL and hop count must fit in four bits",
             ));
         }
-        if flags & FLAG_RESERVED_MASK != 0 {
+        if flags & !(FLAG_CUSTODY | FLAG_MORE | FLAG_ACK_REQUESTED) != 0 {
             return Err(ConstrainedError::InvalidEncoding(
                 "reserved frame flag bits are set",
             ));
