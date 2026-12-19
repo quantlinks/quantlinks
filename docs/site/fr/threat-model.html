@@ -178,7 +178,7 @@
 <ul>
 <li><strong>Locale quality:</strong> launch translations are machine-generated and marked for</li>
 </ul>
-<p>  human review; RTL/CJK/pseudo screenshot gates catch layout defects, not translation quality.</p>
+<p>  human review; <code>docs/i18n/review-status.json</code> and docsgen validation make the pending-review status explicit (no locale may claim a reviewer while still marked machine-generated), RTL/CJK/pseudo screenshot gates catch layout defects, and docs link integrity checks prevent broken published links. These gates do not replace human translation review or validate translation quality.</p>
 <ul>
 <li><strong>Fast/constrained wire divergence:</strong> shared sans-io core, byte-budget gates,</li>
 </ul>

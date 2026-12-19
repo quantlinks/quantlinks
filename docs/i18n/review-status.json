@@ -1,0 +1,29 @@
+{
+  "locales": {
+    "ar": {
+      "reviewer": null,
+      "status": "machine-generated-pending-human-review"
+    },
+    "en": {
+      "reviewer": null,
+      "status": "source"
+    },
+    "es": {
+      "reviewer": null,
+      "status": "machine-generated-pending-human-review"
+    },
+    "fr": {
+      "reviewer": null,
+      "status": "machine-generated-pending-human-review"
+    },
+    "pseudo": {
+      "reviewer": null,
+      "status": "pseudo"
+    },
+    "zh-CN": {
+      "reviewer": null,
+      "status": "machine-generated-pending-human-review"
+    }
+  },
+  "schema": "quantlinks-locale-review-v1"
+}

@@ -1,0 +1,51 @@
+//! Phase 31 docs-site link integrity and locale review ledger checks.
+#![allow(
+    clippy::missing_docs_in_private_items,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "docs integrity test runs repo link checker and validates locale review metadata"
+)]
+
+use std::path::PathBuf;
+use std::process::Command;
+
+#[test]
+fn docs_links_and_locale_review_ledger_are_valid() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let output = Command::new("python3")
+        .arg(root.join("scripts/verify/check-docs-links.py"))
+        .current_dir(&root)
+        .output()
+        .expect("run docs link checker");
+    assert!(
+        output.status.success(),
+        "docs link checker failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let review: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("docs/i18n/review-status.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        review.get("schema").and_then(serde_json::Value::as_str),
+        Some("quantlinks-locale-review-v1")
+    );
+    for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"] {
+        assert!(
+            review
+                .get("locales")
+                .and_then(|locales| locales.get(locale))
+                .is_some(),
+            "missing locale review entry for {locale}"
+        );
+    }
+    let page = std::fs::read_to_string(root.join("docs/site/en/quickstart.html")).unwrap();
+    assert!(
+        page.contains("href=\"install.html\""),
+        "docs site should rewrite .md cross-links"
+    );
+    assert!(!page.contains("href=\"install.md\""));
+}

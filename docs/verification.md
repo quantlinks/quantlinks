@@ -160,3 +160,17 @@ are covered by expanded Bolero properties and soak tests.
   and troubleshooting pages are generated/localized in docsgen and deployed to
   https://quantlinks.github.io/quantlinks/ by `.github/workflows/pages.yml`
   using pinned-SHA Pages actions.
+
+## Phase 31 closure: documentation link integrity and locale review ledger
+
+- Docsgen rewrites local `.md` cross-links into generated `.html` pages for
+  each locale/runbook path, and `pages.yml` continues to deploy validated
+  `docs/site` including `.nojekyll`.
+- `scripts/verify/check-docs-links.py` validates repository Markdown links
+  resolve to real files and every generated site `href`/`src` stays within
+  `docs/site`, resolves to an existing file, and never links raw Markdown
+  sources; it runs in `./scripts/lint.sh docs`/pre-commit/CI/Pages.
+- `docs/i18n/review-status.json` records explicit locale review status; docsgen
+  rejects missing/unknown locales, mismatched statuses, or pending translations
+  claiming a reviewer. `phase31_docs_integrity` test executes the docs-link
+  checker and validates the ledger.

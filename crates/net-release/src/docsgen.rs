@@ -464,6 +464,61 @@ pub fn validate_site_locales(root: &Path) -> Result<BTreeMap<String, SiteLocale>
             }
         }
     }
+    match fs::read_to_string(root.join("docs/i18n/review-status.json")) {
+        Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
+            Ok(review) => {
+                if review.get("schema").and_then(serde_json::Value::as_str)
+                    != Some("quantlinks-locale-review-v1")
+                {
+                    errors.push(String::from(
+                        "docs/i18n/review-status.json schema must be quantlinks-locale-review-v1",
+                    ));
+                }
+                let entries = review.get("locales").and_then(serde_json::Value::as_object);
+                if entries.is_none() {
+                    errors.push(String::from(
+                        "docs/i18n/review-status.json must contain locales object",
+                    ));
+                }
+                if let Some(entries) = entries {
+                    for locale_id in DOCS_SITE_LOCALES {
+                        let expected_status = match locale_id {
+                            "en" => "source",
+                            "pseudo" => "pseudo",
+                            _ => "machine-generated-pending-human-review",
+                        };
+                        let status = entries
+                            .get(locale_id)
+                            .and_then(|entry| entry.get("status"))
+                            .and_then(serde_json::Value::as_str);
+                        if status != Some(expected_status) {
+                            errors.push(format!(
+                                "docs locale {locale_id} review status must be {expected_status}"
+                            ));
+                        }
+                        if expected_status == "machine-generated-pending-human-review" {
+                            let reviewed = entries
+                                .get(locale_id)
+                                .and_then(|entry| entry.get("reviewer"))
+                                .is_some_and(|reviewer| !reviewer.is_null());
+                            if reviewed {
+                                errors.push(format!(
+                                    "docs locale {locale_id} is marked pending review but has a reviewer"
+                                ));
+                            }
+                        }
+                    }
+                    for key in entries.keys() {
+                        if !DOCS_SITE_LOCALES.contains(&key.as_str()) {
+                            errors.push(format!("unknown locale in review-status.json: {key}"));
+                        }
+                    }
+                }
+            }
+            Err(error) => errors.push(format!("invalid docs/i18n/review-status.json: {error}")),
+        },
+        Err(error) => errors.push(format!("missing docs/i18n/review-status.json: {error}")),
+    }
     if errors.is_empty() {
         Ok(locales)
     } else {
@@ -820,7 +875,7 @@ fn render_page(
         .get("footer_version")
         .map_or("Version {version}", String::as_str)
         .replace("{version}", version);
-    let body = markdown_to_html(markdown);
+    let body = rewrite_site_links(&markdown_to_html(markdown), current);
     format!(
         "<!doctype html>\n<html lang=\"{lang}\" dir=\"{dir}\" data-machine-translation=\"{machine}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{page_title} — {site_title}</title>\n<link rel=\"stylesheet\" href=\"{prefix}site.css\">\n</head>\n<body>\n<a class=\"skip\" href=\"#content\">{skip}</a>\n<header><p class=\"tagline\">{tagline}</p><nav aria-label=\"{nav_label}\"><ul>{nav}<li class=\"group\">{runbook_group}<ul>{runbook_nav}</ul></li></ul></nav><nav class=\"languages\" aria-label=\"{language_label}\"><ul>{languages}</ul></nav></header>\n<main id=\"content\">\n{body}\n</main>\n<footer><p>{footer_version}</p><p>{translation_notice}</p></footer>\n</body>\n</html>\n",
         lang = escape_html(locale_id),
@@ -932,6 +987,75 @@ fn walk_files(root: &Path) -> Result<Vec<String>, std::io::Error> {
 
 fn site_css() -> &'static str {
     "body{margin:0;font-family:system-ui,sans-serif;line-height:1.55;color:#172033;background:#f5f7fb}header,footer{background:#fff;border-block-end:1px solid #cbd5e4;padding:1rem 1.5rem}footer{border-block-start:1px solid #cbd5e4;border-block-end:0;margin-block-start:2rem;color:#4a5870}main{max-width:68rem;margin:1.5rem auto;padding:0 1.25rem}nav ul{display:flex;flex-wrap:wrap;gap:.35rem 1rem;list-style:none;margin:.5rem 0;padding:0}nav a{color:#0d5bd7}nav a[aria-current]{font-weight:700;color:#172033}.tagline{font-weight:700;font-size:1.2rem}table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{border:1px solid #cbd5e4;padding:.4rem .55rem;text-align:start;vertical-align:top}th{background:#eef2f8}code{background:#eef2f8;padding:.05rem .25rem;border-radius:4px}pre{overflow:auto;background:#172033;color:#f5f7fb;padding:.85rem;border-radius:8px}pre code{background:none;padding:0}img{max-width:100%}.skip{position:absolute;inset-block-start:-4rem}.skip:focus{inset-block-start:.5rem;background:#fff;padding:.4rem}html[dir=rtl] body{text-align:start}"
+}
+
+/// Rewrites local Markdown cross-links to generated HTML site pages.
+fn rewrite_site_links(html: &str, current: &DocPageSpec) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(index) = rest.find("href=\"") {
+        let (before, after_prefix) = rest.split_at(index);
+        out.push_str(before);
+        out.push_str("href=\"");
+        let after_prefix = after_prefix.trim_start_matches("href=\"");
+        let Some(end) = after_prefix.find('"') else {
+            out.push_str(after_prefix);
+            return out;
+        };
+        let (value, tail) = after_prefix.split_at(end);
+        if let Some(rewritten) = rewrite_doc_link(value, current) {
+            out.push_str(&rewritten);
+        } else {
+            out.push_str(value);
+        }
+        out.push('"');
+        rest = tail.trim_start_matches('"');
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Maps a local `.md` link to the corresponding generated site page if known.
+fn rewrite_doc_link(value: &str, current: &DocPageSpec) -> Option<String> {
+    if value.starts_with("http://")
+        || value.starts_with("https://")
+        || value.starts_with("mailto:")
+        || value.starts_with('#')
+        || !value.ends_with(".md")
+    {
+        return None;
+    }
+    let without_suffix = value.trim_end_matches(".md");
+    let normalized = without_suffix.trim_start_matches("./");
+    let basename = normalized.rsplit('/').next().unwrap_or(normalized);
+    let target = if let Some(runbook) = DOC_PAGES
+        .iter()
+        .find(|page| page.slug == format!("runbooks/{basename}"))
+    {
+        runbook
+    } else if let Some(page) = DOC_PAGES.iter().find(|page| page.slug == basename) {
+        page
+    } else if normalized.starts_with("docs/")
+        && let Some(page) = DOC_PAGES.iter().find(|page| page.slug == basename)
+    {
+        page
+    } else {
+        return None;
+    };
+    let target_file = if target.slug == "home" {
+        String::from("index.html")
+    } else {
+        format!("{}.html", target.slug)
+    };
+    if current.slug == target.slug {
+        return Some(target_file);
+    }
+    let depth = current.slug.matches('/').count();
+    if depth == 0 {
+        Some(target_file)
+    } else {
+        Some(format!("{}{target_file}", "../".repeat(depth)))
+    }
 }
 
 /// Renders a practical safe subset of Markdown into HTML.
