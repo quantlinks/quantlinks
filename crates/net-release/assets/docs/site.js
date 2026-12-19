@@ -84,10 +84,61 @@
     }
   });
 
+  function safeSearchHref(href) {
+    if (typeof href !== "string") {
+      return "index.html";
+    }
+    if (!/^(?:index\.html|[a-z0-9-]+\.html|runbooks\/[a-z0-9-]+\.html)$/.test(href)) {
+      return "index.html";
+    }
+    return href;
+  }
+
+  function allowedLocale(segment) {
+    switch (segment) {
+      case "en":
+        return "en";
+      case "fr":
+        return "fr";
+      case "zh-CN":
+        return "zh-CN";
+      case "ar":
+        return "ar";
+      case "es":
+        return "es";
+      case "pseudo":
+        return "pseudo";
+      default:
+        return "";
+    }
+  }
+
+  function currentLocaleBase() {
+    var segments = (window.location.pathname || "").split("/");
+    var found = -1;
+    var locale = "";
+    for (var index = 0; index < segments.length; index += 1) {
+      var candidate = allowedLocale(segments[index]);
+      if (candidate) {
+        found = index;
+        locale = candidate;
+      }
+    }
+    if (found < 0) {
+      return "";
+    }
+    var depth = segments.length - found - 1;
+    var prefix = "";
+    for (var level = 0; level < depth; level += 1) {
+      prefix += "../";
+    }
+    return prefix + locale + "/";
+  }
+
   var searchInput = document.getElementById("site-search");
   var searchResults = document.getElementById("search-results");
   var searchIndex = Array.isArray(window.__QL_SEARCH_INDEX__) ? window.__QL_SEARCH_INDEX__ : [];
-  var localeBase = body ? body.getAttribute("data-locale-base") || "" : "";
+  var localeBase = currentLocaleBase();
   var searchEmptyLabel = body ? body.getAttribute("data-search-empty") || "No matching pages." : "No matching pages.";
 
   function hideSearchResults() {
@@ -179,7 +230,7 @@
         var entry = match.entry;
         var link = document.createElement("a");
         link.className = "search-result";
-        link.href = localeBase + (entry.href || "index.html");
+        link.href = localeBase + safeSearchHref(entry.href);
         var title = document.createElement("span");
         title.className = "search-result-title";
         title.textContent = entry.title || "Documentation";

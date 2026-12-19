@@ -1188,7 +1188,7 @@ fn render_page(
 <script defer src="{search_script}"></script>
 <script defer src="{prefix}site.js"></script>
 </head>
-<body class="ql-docs" data-page="{page_slug}" data-locale-base="{prefix}{locale_id}/" data-copy="{copy_label}" data-copied="{copied_label}" data-search-empty="{search_empty}">
+<body class="ql-docs" data-page="{page_slug}" data-copy="{copy_label}" data-copied="{copied_label}" data-search-empty="{search_empty}">
 <a class="skip" href="#content">{skip}</a>
 <header class="site-header">
   <div class="header-inner">
@@ -1260,7 +1260,6 @@ fn render_page(
         prefix = escape_html(root_prefix),
         search_script = escape_html(&search_script),
         page_slug = escape_html(current.slug),
-        locale_id = escape_html(locale_id),
         copy_label = escape_html(copy_label),
         copied_label = escape_html(copied_label),
         search_empty = escape_html(search_empty),
