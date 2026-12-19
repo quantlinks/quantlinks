@@ -8,16 +8,20 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DoctorResponse,
-    EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LogTailResponse,
-    NodeStatus, OperationHandle, UpdatePlanResponse,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
+    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse,
+    LogTailResponse, NodeStatus, OperationHandle, SupportBundlePreviewResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use net_local_ipc::LocalEndpoint;
-use net_ui::{WebApiBackend, dispatch_backend_call};
+use net_ui::{DiagnosticProbe, WebApiBackend, dispatch_backend_call};
 use netctl::client::DaemonClient;
 use netctl::{LocalApiClient, SessionCredentials};
 use tauri::menu::{Menu, MenuItem};
@@ -34,6 +38,8 @@ struct ShellConfig {
     role: String,
     /// Optional explicit session credential file.
     session_file: Option<PathBuf>,
+    /// Optional local service diagnostics probe URLs (`name=url`).
+    diagnostic_urls: Vec<(String, String)>,
 }
 
 impl ShellConfig {
@@ -41,6 +47,7 @@ impl ShellConfig {
         let mut state_dir = PathBuf::from("quantlinks-state");
         let mut role = String::from("desktop");
         let mut session_file = None;
+        let mut diagnostic_urls = Vec::new();
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -59,6 +66,15 @@ impl ShellConfig {
                         session_file = Some(PathBuf::from(value));
                     }
                 }
+                "--diagnostics-url" => {
+                    if let Some(value) = args.next()
+                        && let Some((name, url)) = value.split_once('=')
+                        && !name.is_empty()
+                        && !url.is_empty()
+                    {
+                        diagnostic_urls.push((String::from(name), String::from(url)));
+                    }
+                }
                 _ => {}
             }
         }
@@ -66,6 +82,7 @@ impl ShellConfig {
             state_dir,
             role,
             session_file,
+            diagnostic_urls,
         }
     }
 
@@ -125,21 +142,68 @@ impl WebApiBackend for ShellBackend {
             .map_err(|error| error.to_string())
     }
 
-    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, String> {
+    fn plan_update(
+        &self,
+        signed_manifest_json: &str,
+        manifest_url: &str,
+    ) -> Result<UpdatePlanResponse, String> {
         self.client()?
-            .plan_update(signed_manifest_json)
+            .plan_update(signed_manifest_json, manifest_url)
             .map_err(|error| error.to_string())
     }
 
     fn apply_update(
         &self,
         signed_manifest_json: &str,
+        manifest_url: &str,
         artifact_path: &str,
+        artifact_url: &str,
         idempotency_key: &str,
     ) -> Result<ApplyUpdateResponse, String> {
         self.client()?
-            .apply_update(signed_manifest_json, artifact_path, idempotency_key)
+            .apply_update(
+                signed_manifest_json,
+                manifest_url,
+                if artifact_path.is_empty() {
+                    None
+                } else {
+                    Some(artifact_path)
+                },
+                artifact_url,
+                idempotency_key,
+            )
             .map_err(|error| error.to_string())
+    }
+
+    fn diagnostics(&self) -> Result<DiagnosticsSnapshot, String> {
+        self.client()?
+            .diagnostics()
+            .map_err(|error| error.to_string())
+    }
+
+    fn prepare_support_bundle(&self) -> Result<SupportBundlePreviewResponse, String> {
+        self.client()?
+            .prepare_support_bundle()
+            .map_err(|error| error.to_string())
+    }
+
+    fn write_support_bundle(
+        &self,
+        reviewer: &str,
+        expected_digest_hex: &str,
+        idempotency_key: &str,
+    ) -> Result<WriteSupportBundleResponse, String> {
+        self.client()?
+            .write_support_bundle(reviewer, expected_digest_hex, idempotency_key)
+            .map_err(|error| error.to_string())
+    }
+
+    fn diagnostic_probes(&self) -> Result<Vec<DiagnosticProbe>, String> {
+        let mut probes = Vec::new();
+        for (name, url) in &self.config.diagnostic_urls {
+            probes.push(probe_url(name, url));
+        }
+        Ok(probes)
     }
 
     fn list_workloads(&self) -> Result<ListWorkloadsResponse, String> {
@@ -194,6 +258,100 @@ impl WebApiBackend for ShellBackend {
     }
 }
 
+/// Probes one bounded local HTTP diagnostics endpoint.
+fn probe_url(name: &str, url: &str) -> DiagnosticProbe {
+    let Some(rest) = url.strip_prefix("http://") else {
+        return DiagnosticProbe::new(
+            name,
+            url,
+            false,
+            0,
+            "",
+            "probe URL must use http://",
+        );
+    };
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    if authority.is_empty() {
+        return DiagnosticProbe::new(name, url, false, 0, "", "missing probe host");
+    }
+    let host = if authority.contains(':') {
+        String::from(authority)
+    } else {
+        format!("{authority}:80")
+    };
+    let request_path = if path.is_empty() {
+        String::from("/")
+    } else {
+        format!("/{path}")
+    };
+    let Ok(mut stream) = TcpStream::connect(&host) else {
+        return DiagnosticProbe::new(
+            name,
+            url,
+            false,
+            0,
+            "",
+            &format!("connect {host} failed"),
+        );
+    };
+    let timeout = Duration::from_millis(2_000);
+    let _read_timeout = stream.set_read_timeout(Some(timeout));
+    let _write_timeout = stream.set_write_timeout(Some(timeout));
+    let request = format!(
+        "GET {request_path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nAccept: application/json\r\n\r\n"
+    );
+    if stream.write_all(request.as_bytes()).is_err() {
+        return DiagnosticProbe::new(name, url, false, 0, "", "probe request write failed");
+    }
+    let mut response = Vec::new();
+    let mut chunk = [0_u8; 4096];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(read) => {
+                let bytes = chunk.get(..read).unwrap_or(&[]);
+                response.extend_from_slice(bytes);
+                if response.len() >= 131_072 {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let text = String::from_utf8_lossy(&response);
+    let Some((head, body)) = text.split_once("\r\n\r\n") else {
+        return DiagnosticProbe::new(name, url, false, 0, "", "malformed probe response");
+    };
+    let status = head
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|value| value.parse::<u16>().ok())
+        .unwrap_or(0);
+    let ok = (200..300).contains(&status);
+    let bounded_body: String = body.chars().take(65_536).collect();
+    DiagnosticProbe::new(name, url, ok, status, &bounded_body, "")
+}
+
+/// Returns shell/application metadata for the diagnostics panel.
+fn shell_info(backend: &ShellBackend) -> serde_json::Value {
+    serde_json::json!({
+        "name": "quantlinks-desktop",
+        "version": env!("CARGO_PKG_VERSION"),
+        "target": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+        "state_dir": backend.config.state_dir.display().to_string(),
+        "role": backend.config.role,
+        "session_file": backend.config.credentials_path().display().to_string(),
+        "diagnostic_probe_count": backend.config.diagnostic_urls.len(),
+    })
+}
+
+/// Read-only Tauri command returning shell application metadata.
+#[tauri::command]
+fn shell_diagnostics(state: tauri::State<'_, Arc<ShellBackend>>) -> Result<serde_json::Value, String> {
+    Ok(shell_info(state.inner()))
+}
+
 /// Derives connection state for the tray/menu-bar icon from node status.
 fn connection_state_from_status(status: &serde_json::Value) -> &'static str {
     let compliant = status
@@ -221,6 +379,37 @@ fn update_tray_connection(app: &tauri::AppHandle, state: &str) {
         }
         let _tooltip = tray.set_tooltip(Some(format!("quantlinks: {state}")));
     }
+}
+
+/// Updates tray tooltip with compact host CPU/memory diagnostics.
+fn update_tray_diagnostics(app: &tauri::AppHandle, snapshot: &serde_json::Value) {
+    let Some(tray) = app.tray_by_id("connection") else {
+        return;
+    };
+    let metrics = snapshot
+        .get("metrics")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let metric = |name: &str| -> Option<u64> {
+        metrics
+            .iter()
+            .find(|item| item.get("name").and_then(serde_json::Value::as_str) == Some(name))
+            .and_then(|item| item.get("value"))
+            .and_then(serde_json::Value::as_str)
+            .and_then(|value| value.parse::<u64>().ok())
+    };
+    let cpu = metric("host_cpu_usage_permille").map(|value| value / 10);
+    let used = metric("host_memory_used_bytes");
+    let total = metric("host_memory_total_bytes");
+    let summary = match (cpu, used, total) {
+        (Some(cpu), Some(used), Some(total)) => {
+            format!("quantlinks: cpu {cpu}% · memory {used}/{total} bytes")
+        }
+        (Some(cpu), _, _) => format!("quantlinks: cpu {cpu}%"),
+        _ => String::from("quantlinks: diagnostics ready"),
+    };
+    let _tooltip = tray.set_tooltip(Some(summary));
 }
 
 /// Narrow IPC command: the renderer speaks only `net-api` methods through the
@@ -254,6 +443,9 @@ fn net_api_call(
                 .show();
         }
     }
+    if method == "diagnostics" {
+        update_tray_diagnostics(&app, &result);
+    }
     if method == "emergency_stop" {
         let _shown = app
             .notification()
@@ -284,7 +476,7 @@ fn show_main_window(app: &tauri::AppHandle) {
 fn main() {
     if std::env::args().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: quantlinks-desktop [--state-dir DIR] [--role ROLE] [--session-file PATH]\nRuns the quantlinks desktop control-plane shell over the local netctl socket/Named Pipe."
+            "Usage: quantlinks-desktop [--state-dir DIR] [--role ROLE] [--session-file PATH] [--diagnostics-url NAME=URL] [--diagnostics-smoke]\nRuns the quantlinks desktop control-plane shell over the local netctl socket/Named Pipe."
         );
         return;
     }
@@ -294,6 +486,34 @@ fn main() {
     }
     let config = ShellConfig::from_process_args();
     let backend = Arc::new(ShellBackend { config });
+    if std::env::args().any(|arg| arg == "--diagnostics-smoke") {
+        let daemon = dispatch_backend_call(backend.as_ref(), "diagnostics", &serde_json::json!({}));
+        let probes = dispatch_backend_call(
+            backend.as_ref(),
+            "diagnostic_probes",
+            &serde_json::json!({}),
+        )
+        .unwrap_or_else(|_| serde_json::json!([]));
+        let ok = daemon.is_ok();
+        let output = serde_json::json!({
+            "ok": ok,
+            "shell": shell_info(&backend),
+            "daemon": match daemon {
+                Ok(value) => value,
+                Err(error) => serde_json::json!({"error": error}),
+            },
+            "probes": probes,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&output)
+                .unwrap_or_else(|_| String::from("{\"ok\":false}"))
+        );
+        if !ok {
+            std::process::exit(1);
+        }
+        return;
+    }
 
     tauri::Builder::default()
         .manage(Arc::clone(&backend))
@@ -303,7 +523,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![net_api_call])
+        .invoke_handler(tauri::generate_handler![net_api_call, shell_diagnostics])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show quantlinks", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;

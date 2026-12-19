@@ -25,10 +25,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DoctorResponse,
-    EmergencyStopResponse, ExplainConfigResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
-    NodeStatus, OperationHandle, PolicyProvenanceEvent, UpdateDiffEntry, UpdateInstalledRelease,
-    UpdatePlanResponse,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsMetric,
+    DiagnosticsMetricLabel, DiagnosticsService, DiagnosticsSnapshot, DiagnosticsSubsystem,
+    DiagnosticsUpdateSummary, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
+    ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus, OperationHandle,
+    PolicyProvenanceEvent, SupportBundlePreviewResponse, SupportRedactionSummary, UpdateDiffEntry,
+    UpdateInstalledRelease, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_ui::{
     ALL_CATALOG_LOCALES, HttpRequest, HttpResponse, LOCALE_DESCRIPTORS, LineBreakMode,
@@ -288,6 +290,7 @@ struct MockBackend {
     apply_calls: Mutex<Vec<(u64, String, String)>>,
     plan_update_calls: Mutex<Vec<String>>,
     apply_update_calls: Mutex<Vec<(String, String, String)>>,
+    support_bundle_writes: Mutex<Vec<(String, String, String)>>,
     emergency_calls: AtomicUsize,
 }
 
@@ -363,11 +366,15 @@ impl WebApiBackend for MockBackend {
         })
     }
 
-    fn plan_update(&self, signed_manifest_json: &str) -> Result<UpdatePlanResponse, String> {
+    fn plan_update(
+        &self,
+        signed_manifest_json: &str,
+        manifest_url: &str,
+    ) -> Result<UpdatePlanResponse, String> {
         self.plan_update_calls
             .lock()
             .unwrap()
-            .push(String::from(signed_manifest_json));
+            .push(format!("{signed_manifest_json}|{manifest_url}"));
         Ok(UpdatePlanResponse {
             release_id: String::from("v2.0.0"),
             channel: String::from("stable"),
@@ -393,12 +400,14 @@ impl WebApiBackend for MockBackend {
     fn apply_update(
         &self,
         signed_manifest_json: &str,
+        manifest_url: &str,
         artifact_path: &str,
+        artifact_url: &str,
         idempotency_key: &str,
     ) -> Result<ApplyUpdateResponse, String> {
         self.apply_update_calls.lock().unwrap().push((
-            String::from(signed_manifest_json),
-            String::from(artifact_path),
+            format!("{signed_manifest_json}|{manifest_url}"),
+            format!("{artifact_path}|{artifact_url}"),
             String::from(idempotency_key),
         ));
         Ok(ApplyUpdateResponse {
@@ -420,6 +429,98 @@ impl WebApiBackend for MockBackend {
             }),
             cause: String::new(),
             stored_counter: 2,
+        })
+    }
+
+    fn diagnostics(&self) -> Result<DiagnosticsSnapshot, String> {
+        Ok(DiagnosticsSnapshot {
+            service: Some(DiagnosticsService {
+                name: String::from("netd"),
+                version: String::from("0.1.0"),
+                role: String::from("headless-relay"),
+                pid: 42,
+                target: String::from("linux-x86_64"),
+                state_dir: String::from("/tmp/state"),
+                telemetry_enabled: false,
+                telemetry_mode: String::from("disabled"),
+                update_configured: true,
+            }),
+            config_generation: 4,
+            virtual_time_ms: 12,
+            subsystems: vec![DiagnosticsSubsystem {
+                name: String::from("daemon"),
+                status: String::from("ok"),
+                detail: String::from("role=headless-relay generation=4"),
+            }],
+            metrics: vec![DiagnosticsMetric {
+                name: String::from("host_cpu_count"),
+                labels: vec![DiagnosticsMetricLabel {
+                    key: String::from("host"),
+                    value: String::from("test"),
+                }],
+                kind: String::from("gauge"),
+                value: String::from("8"),
+            }],
+            logs: vec![LogLine {
+                sequence: 1,
+                timestamp_ms: 1,
+                level: String::from("info"),
+                message: String::from("diagnostics ready"),
+            }],
+            qlog_retained_records: 1,
+            qlog_retained_bytes: 32,
+            qlog_anomaly_records: 0,
+            qlog_dropped: 0,
+            update: Some(DiagnosticsUpdateSummary {
+                configured: true,
+                source_configured: true,
+                allowed_channel: String::from("stable"),
+                active_slot: String::from("a"),
+                active_release_id: String::from("v1.0.0"),
+                stored_counter: 1,
+            }),
+            workload_count: 1,
+            subscriber_count: 1,
+        })
+    }
+
+    fn prepare_support_bundle(&self) -> Result<SupportBundlePreviewResponse, String> {
+        Ok(SupportBundlePreviewResponse {
+            artifact_names: vec![String::from("service.json")],
+            digest_hex: String::from("abcd1234"),
+            ready_for_approval: true,
+            redactions: Some(SupportRedactionSummary {
+                fields_redacted: 1,
+                total_occurrences: 2,
+                by_class: vec![],
+            }),
+        })
+    }
+
+    fn write_support_bundle(
+        &self,
+        reviewer: &str,
+        expected_digest_hex: &str,
+        idempotency_key: &str,
+    ) -> Result<WriteSupportBundleResponse, String> {
+        self.support_bundle_writes.lock().unwrap().push((
+            String::from(reviewer),
+            String::from(expected_digest_hex),
+            String::from(idempotency_key),
+        ));
+        Ok(WriteSupportBundleResponse {
+            output_dir: String::from("/tmp/state/support-bundles/bundle-abcd1234"),
+            manifest_path: String::from(
+                "/tmp/state/support-bundles/bundle-abcd1234/bundle-manifest.json",
+            ),
+            artifact_names: vec![String::from("service.json")],
+            digest_hex: String::from(expected_digest_hex),
+            reviewer: String::from(reviewer),
+            redactions: Some(SupportRedactionSummary {
+                fields_redacted: 1,
+                total_occurrences: 2,
+                by_class: vec![],
+            }),
         })
     }
 
@@ -700,6 +801,72 @@ fn web_bridge_requires_token_and_origin_and_dispatches_api_calls() {
     assert_eq!(update_apply_json["result"]["activated"], Value::Bool(true));
     assert_eq!(update_apply_json["result"]["stored_counter"], 2);
 
+    let diagnostics = handler.handle(&request(
+        "POST",
+        "/api/diagnostics",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        "{}",
+    ));
+    let diagnostics_json: Value = serde_json::from_slice(&diagnostics.body).unwrap();
+    assert_eq!(diagnostics_json["ok"], Value::Bool(true));
+    assert_eq!(
+        diagnostics_json["result"]["service"]["role"],
+        "headless-relay"
+    );
+    assert!(
+        diagnostics_json["result"]["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|metric| metric["name"] == "host_cpu_count")
+    );
+
+    let support_prepare = handler.handle(&request(
+        "POST",
+        "/api/support_bundle_prepare",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        "{}",
+    ));
+    let support_prepare_json: Value = serde_json::from_slice(&support_prepare.body).unwrap();
+    assert_eq!(support_prepare_json["ok"], Value::Bool(true));
+    assert_eq!(support_prepare_json["result"]["digest_hex"], "abcd1234");
+
+    let support_write = handler.handle(&request(
+        "POST",
+        "/api/support_bundle_write",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        r#"{"reviewer":"alice","expected_digest_hex":"abcd1234","idempotency_key":"bundle-1"}"#,
+    ));
+    let support_write_json: Value = serde_json::from_slice(&support_write.body).unwrap();
+    assert_eq!(support_write_json["ok"], Value::Bool(true));
+    assert_eq!(support_write_json["result"]["reviewer"], "alice");
+
+    let probes = handler.handle(&request(
+        "POST",
+        "/api/diagnostic_probes",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        "{}",
+    ));
+    let probes_json: Value = serde_json::from_slice(&probes.body).unwrap();
+    assert_eq!(probes_json["ok"], Value::Bool(true));
+    assert!(probes_json["result"].is_array());
+
     let stop = handler.handle(&request(
         "POST",
         "/api/emergency_stop",
@@ -813,6 +980,17 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
     assert!(dispatch_backend_call(&backend, "log_tail", &json!({"max_lines": 10})).is_ok());
     assert!(dispatch_backend_call(&backend, "subscribe", &json!({"after_sequence": 0})).is_ok());
     assert!(dispatch_backend_call(&backend, "doctor", &json!({"repair": false})).is_ok());
+    assert!(dispatch_backend_call(&backend, "diagnostics", &json!({})).is_ok());
+    assert!(dispatch_backend_call(&backend, "support_bundle_prepare", &json!({})).is_ok());
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "support_bundle_write",
+            &json!({"reviewer": "alice", "expected_digest_hex": "abcd1234", "idempotency_key": "b-1"})
+        )
+        .is_ok()
+    );
+    assert!(dispatch_backend_call(&backend, "diagnostic_probes", &json!({})).is_ok());
     assert!(dispatch_backend_call(&backend, "status", &json!([])).is_err());
     assert!(dispatch_backend_call(&backend, "missing", &json!({})).is_err());
     assert_eq!(backend.emergency_calls.load(Ordering::Relaxed), 1);
@@ -820,6 +998,7 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
     assert_eq!(backend.apply_calls.lock().unwrap().len(), 1);
     assert_eq!(backend.plan_update_calls.lock().unwrap().len(), 1);
     assert_eq!(backend.apply_update_calls.lock().unwrap().len(), 1);
+    assert_eq!(backend.support_bundle_writes.lock().unwrap().len(), 1);
     assert!(
         dispatch_backend_call(&backend, "plan_update", &json!({"signed_manifest_json": 7}))
             .is_err()

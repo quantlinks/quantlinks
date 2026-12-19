@@ -56,6 +56,8 @@ pub enum DaemonError {
     Operation(String),
     /// Signed update verification, slot, artifact, or counter error.
     Update(String),
+    /// Observability/support-bundle/diagnostics error.
+    Observability(String),
 }
 
 impl fmt::Display for DaemonError {
@@ -93,6 +95,7 @@ impl fmt::Display for DaemonError {
             Self::Auth(reason) => write!(f, "authorization error: {reason}"),
             Self::Operation(reason) => write!(f, "operation error: {reason}"),
             Self::Update(reason) => write!(f, "update error: {reason}"),
+            Self::Observability(reason) => write!(f, "observability error: {reason}"),
         }
     }
 }
@@ -225,5 +228,11 @@ impl From<net_plugins::PluginError> for DaemonError {
 impl From<net_update::UpdateError> for DaemonError {
     fn from(error: net_update::UpdateError) -> Self {
         Self::Update(error.to_string())
+    }
+}
+
+impl From<net_obs::ObsError> for DaemonError {
+    fn from(error: net_obs::ObsError) -> Self {
+        Self::Observability(error.to_string())
     }
 }

@@ -309,8 +309,11 @@ impl Daemon {
             config.state_dir.as_deref(),
         )?;
         if let Some(update_control) = pending_update_control {
+            let source_base = update_control.source_base_url().map(String::from);
             let engine = build_update_engine(&update_control)?;
-            state = state.with_update_engine(engine);
+            state = state
+                .with_update_engine(engine)
+                .with_update_source_base(source_base);
         }
 
         let daemon_key = match config.signing_seed {

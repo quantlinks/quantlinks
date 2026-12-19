@@ -19,6 +19,9 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 | `Doctor` | `DoctorRequest` | `DoctorResponse` |
 | `PlanUpdate` | `PlanUpdateRequest` | `UpdatePlanResponse` |
 | `ApplyUpdate` | `ApplyUpdateRequest` | `ApplyUpdateResponse` |
+| `GetDiagnostics` | `GetDiagnosticsRequest` | `DiagnosticsSnapshot` |
+| `PrepareSupportBundle` | `PrepareSupportBundleRequest` | `SupportBundlePreviewResponse` |
+| `WriteSupportBundle` | `WriteSupportBundleRequest` | `WriteSupportBundleResponse` |
 
 ## Subscribe event classes
 
@@ -51,10 +54,17 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `ConfigExplainEntry`
 - `ConfigPlanResponse`
 - `ContactWindowEvent`
+- `DiagnosticsMetric`
+- `DiagnosticsMetricLabel`
+- `DiagnosticsService`
+- `DiagnosticsSnapshot`
+- `DiagnosticsSubsystem`
+- `DiagnosticsUpdateSummary`
 - `DoctorResponse`
 - `DutyCycleEvent`
 - `EmergencyStopEvent`
 - `EmergencyStopResponse`
+- `GetDiagnosticsRequest`
 - `GetNodeStatusRequest`
 - `LogLine`
 - `LogTailEvent`
@@ -66,9 +76,13 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `PlanUpdateRequest`
 - `PluginLifecycleEvent`
 - `PolicyProvenanceEvent`
+- `PrepareSupportBundleRequest`
 - `QueueDepthEvent`
 - `SubscribeRequest`
 - `SuiteStatusEvent`
+- `SupportBundlePreviewResponse`
+- `SupportRedactionCount`
+- `SupportRedactionSummary`
 - `TimeToCompleteEvent`
 - `TransferProgressEvent`
 - `UpdateDiffEntry`
@@ -76,6 +90,8 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 - `UpdatePlanResponse`
 - `WorkloadStatus`
 - `WorkloadTransitionEvent`
+- `WriteSupportBundleRequest`
+- `WriteSupportBundleResponse`
 
 ## JSON transcoding
 

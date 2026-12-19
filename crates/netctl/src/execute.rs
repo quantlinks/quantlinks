@@ -11,10 +11,11 @@ use crate::completion;
 use crate::error::{CliError, CliErrorKind};
 use crate::format::{
     CommandOutput, filter_explain, filter_workloads, merge_log_tails, render_apply,
-    render_config_explain, render_crypto, render_doctor, render_emergency_stop, render_events,
-    render_filtered_explain, render_logs, render_network, render_operation, render_peers,
-    render_plan, render_policy, render_status, render_update_apply, render_update_plan,
-    render_workloads, requests_title,
+    render_config_explain, render_crypto, render_diagnostics, render_doctor, render_emergency_stop,
+    render_events, render_filtered_explain, render_logs, render_network, render_operation,
+    render_peers, render_plan, render_policy, render_status, render_support_preview,
+    render_support_write, render_update_apply, render_update_plan, render_workloads,
+    requests_title,
 };
 
 /// Renders commands that do not require connecting to a daemon.
@@ -81,19 +82,44 @@ pub fn execute<C: DaemonClient>(
         }
         Command::UpdatePlan {
             signed_manifest_json,
+            manifest_url,
         } => {
-            let plan = client.plan_update(signed_manifest_json)?;
+            let plan = client.plan_update(signed_manifest_json, manifest_url)?;
             output(&plan, render_update_plan(&plan))
         }
         Command::UpdateApply {
             signed_manifest_json,
+            manifest_url,
             artifact_path,
+            artifact_url,
             idempotency_key,
         } => {
-            let artifact_path = artifact_path.to_string_lossy();
-            let response =
-                client.apply_update(signed_manifest_json, &artifact_path, idempotency_key)?;
+            let artifact_path = artifact_path.as_ref().map(|path| path.to_string_lossy());
+            let response = client.apply_update(
+                signed_manifest_json,
+                manifest_url,
+                artifact_path.as_deref(),
+                artifact_url,
+                idempotency_key,
+            )?;
             output(&response, render_update_apply(&response))
+        }
+        Command::Diagnostics => {
+            let snapshot = client.diagnostics()?;
+            output(&snapshot, render_diagnostics(&snapshot))
+        }
+        Command::SupportBundlePrepare => {
+            let preview = client.prepare_support_bundle()?;
+            output(&preview, render_support_preview(&preview))
+        }
+        Command::SupportBundleWrite {
+            reviewer,
+            expected_digest_hex,
+            idempotency_key,
+        } => {
+            let response =
+                client.write_support_bundle(reviewer, expected_digest_hex, idempotency_key)?;
+            output(&response, render_support_write(&response))
         }
         Command::PolicyExplain => {
             let status = client.get_node_status()?;

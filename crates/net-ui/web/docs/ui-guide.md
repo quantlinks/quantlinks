@@ -69,16 +69,24 @@ begin work that exceeds the airtime budget.
 ## Diagnostics {#diagnostics}
 
 Diagnostics contains the bounded qlog viewer, link-budget view, resolver leak
-test, support-bundle review, doctor inspection or repair, and the signed
-release update workflow. A support bundle must be reviewed before export; the
-redaction pipeline excludes key material, tokens, plaintext payloads, and peer
-addresses by default. Doctor repair is a destructive mutation and requires
-explicit confirmation. The update workflow accepts a signed manifest JSON and
-a daemon-local artifact path, shows the verified release/channel/action,
-counters, current release, and diff, and only enables apply after the operator
-confirms slot activation or rollback. The renderer never holds release keys or
-counter-signing state; the daemon verifies signatures, channel, anti-rollback
-counter, and artifact digests before touching A/B slots.
+test, support-bundle review/write, doctor inspection or repair, the signed
+release update workflow, the unified service diagnostics dashboard, and
+aggregated application/source probes. A support bundle must first be prepared
+as a redacted preview, showing its digest, artifacts, and redaction counts;
+writing an approved bundle requires a reviewer identifier, matching expected
+digest, and explicit confirmation. The redaction pipeline excludes key
+material, tokens, plaintext payloads, and peer addresses by default. Doctor
+repair is a destructive mutation and requires explicit confirmation. The
+update workflow accepts signed manifest JSON or an allowlisted manifest URL and
+a daemon-local artifact path or artifact URL, shows the verified
+release/channel/action, counters, current release, and diff, and only enables
+apply after the operator confirms slot activation or rollback. The renderer
+never holds release keys or counter-signing state; the daemon verifies
+signatures, channel, anti-rollback counter, and artifact digests before
+touching A/B slots. The dashboard reports service metadata, subsystem status,
+qlog counters, update state, collected runtime/update/OS metrics, desktop shell
+metadata, and optional configured service probes; the desktop tray tooltip
+summarizes connection and host CPU/memory diagnostics.
 
 ## Settings and provenance {#settings}
 

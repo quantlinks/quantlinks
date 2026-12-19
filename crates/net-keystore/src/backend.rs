@@ -368,6 +368,13 @@ fn platform_store(service: &str, key_id: &str, secret: &[u8]) -> Result<(), Keys
     use std::io::Write;
     use std::process::{Command, Stdio};
     let encoded = hex_encode(secret);
+    // macOS `security` stdin prompt truncates long passwords at 128 bytes;
+    // fail over to the private file fallback for large metadata/secrets.
+    if encoded.len() > 128 {
+        return Err(KeystoreError::Backend(String::from(
+            "macOS Keychain stdin password limit exceeded",
+        )));
+    }
     let mut child = Command::new("security")
         .args([
             "add-generic-password",

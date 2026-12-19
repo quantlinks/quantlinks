@@ -172,6 +172,32 @@ impl UpdateServer {
         if !target.starts_with('/') || target.contains('\\') || target.contains('\0') {
             return (400, "text/plain", b"invalid target\n".to_vec());
         }
+        if target == "/healthz" {
+            let body = serde_json::to_vec(&serde_json::json!({
+                "status": "ok",
+                "role": "update-server",
+                "version": env!("CARGO_PKG_VERSION"),
+            }))
+            .unwrap_or_else(|_| b"{\"status\":\"ok\",\"role\":\"update-server\"}".to_vec());
+            return (200, "application/json; charset=utf-8", body);
+        }
+        if target == "/metrics" {
+            let stats = self.stats();
+            let body = serde_json::to_vec(&serde_json::json!({
+                "role": "update-server",
+                "version": env!("CARGO_PKG_VERSION"),
+                "root": self.root.display().to_string(),
+                "stats": {
+                    "requests": stats.requests,
+                    "successful": stats.successful,
+                    "rejected": stats.rejected,
+                    "bytes_served": stats.bytes_served,
+                },
+                "metrics": net_obs::collect_host_metrics("quantlinks-update-server"),
+            }))
+            .unwrap_or_else(|_| b"{}".to_vec());
+            return (200, "application/json; charset=utf-8", body);
+        }
         let relative = target.trim_start_matches('/');
         if relative.is_empty()
             || relative

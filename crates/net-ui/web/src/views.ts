@@ -940,6 +940,9 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "diagnostics-title", "diagnostics"));
   section.append(el("p", { class: "intro" }, [i18n.t("diagnostics-intro")]));
+  section.append(renderDiagnosticsSystemCard(ctx));
+  section.append(renderDiagnosticsMetricsCard(ctx));
+  section.append(renderDiagnosticsSourcesCard(ctx));
 
   const logBody = state.logs.length === 0
     ? emptyMessage(i18n)
@@ -1014,27 +1017,8 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
     ]),
   );
 
-  const reviewId = "support-bundle-reviewed";
-  const review = el("input", {
-    id: reviewId,
-    type: "checkbox",
-    name: "support_bundle_reviewed",
-    ariaLabel: i18n.t("diagnostics-review-bundle"),
-  });
-  review.checked = state.supportBundleReviewed;
-  review.addEventListener("change", () => {
-    state.supportBundleReviewed = review.checked;
-  });
-  section.append(
-    card(i18n.t("diagnostics-support-bundle"), [
-      el("p", { class: "explainer" }, [i18n.t("diagnostics-redacted")]),
-      el("div", { class: "form-row" }, [
-        review,
-        el("label", { class: "field-label", for: reviewId }, [i18n.t("diagnostics-review-bundle")]),
-        helpLink(i18n, "diagnostics-review-bundle", "diagnostics"),
-      ]),
-    ]),
-  );
+  // support bundle review and write
+  section.append(renderSupportBundleCard(ctx));
 
   const inspect = el(
     "button",
@@ -1122,6 +1106,263 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
   return section;
 }
 
+function renderDiagnosticsSystemCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const snapshot = state.diagnostics;
+  const children: Array<Node | string | null | undefined> = [];
+  if (!snapshot) {
+    children.push(emptyMessage(i18n, "loading"));
+  } else {
+    if (snapshot.service) {
+      const service = snapshot.service;
+      children.push(
+        el("h3", {}, [i18n.t("diagnostics-service")]),
+        definitionList([
+          [i18n.t("settings-key"), `${service.name} ${service.version}`],
+          [i18n.t("overview-role"), service.role],
+          [i18n.t("diagnostics-process"), `${i18n.richNumber(service.pid)} · ${service.target}`],
+          [i18n.t("diagnostics-state-dir"), service.state_dir || "—"],
+          [i18n.t("overview-generation"), i18n.richNumber(snapshot.config_generation)],
+          [i18n.t("diagnostics-workloads-count"), i18n.richNumber(snapshot.workload_count)],
+          [i18n.t("diagnostics-subscribers"), i18n.richNumber(snapshot.subscriber_count)],
+          [i18n.t("diagnostics-telemetry"), service.telemetry_mode],
+          [
+            i18n.t("diagnostics-qlog-counters"),
+            `${i18n.richNumber(snapshot.qlog_retained_records)} / ${i18n.bytes(snapshot.qlog_retained_bytes)} · anomalies ${i18n.richNumber(snapshot.qlog_anomaly_records)}`,
+          ],
+        ]),
+      );
+    }
+    if (snapshot.update) {
+      const update = snapshot.update;
+      children.push(
+        el("h3", {}, [i18n.t("diagnostics-update")]),
+        definitionList([
+          [i18n.t("diagnostics-update-channel"), update.allowed_channel || "—"],
+          [i18n.t("diagnostics-update-slot"), update.active_slot || "—"],
+          [i18n.t("diagnostics-update-release-id"), update.active_release_id || "—"],
+          [i18n.t("diagnostics-update-stored-counter"), i18n.richNumber(update.stored_counter)],
+          [i18n.t("diagnostics-update-source"), update.source_configured ? i18n.t("yes") : i18n.t("no")],
+        ]),
+      );
+    }
+    children.push(
+      el("h3", {}, [i18n.t("diagnostics-subsystems")]),
+      snapshot.subsystems.length === 0
+        ? emptyMessage(i18n, "diagnostics-none")
+        : table(
+            i18n.t("diagnostics-subsystems"),
+            [i18n.t("diagnostics-subsystem"), i18n.t("diagnostics-status"), i18n.t("diagnostics-detail")],
+            snapshot.subsystems.map((subsystem) => [subsystem.name, subsystem.status, subsystem.detail]),
+          ),
+    );
+  }
+  return card(i18n.t("diagnostics-system"), children);
+}
+
+function renderDiagnosticsMetricsCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const metrics = state.diagnostics?.metrics ?? [];
+  if (metrics.length === 0) {
+    return card(i18n.t("diagnostics-metrics"), [emptyMessage(i18n, "diagnostics-none")]);
+  }
+  return card(i18n.t("diagnostics-metrics"), [
+    table(
+      i18n.t("diagnostics-metrics-caption"),
+      [
+        i18n.t("diagnostics-metric"),
+        i18n.t("diagnostics-labels"),
+        i18n.t("settings-kind"),
+        i18n.t("settings-value"),
+      ],
+      metrics.map((metric) => [
+        metric.name,
+        metric.labels.map((label) => `${label.key}=${label.value}`).join(", ") || "—",
+        metric.kind,
+        metric.value,
+      ]),
+    ),
+  ]);
+}
+
+function renderDiagnosticsSourcesCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const children: Array<Node | string | null | undefined> = [
+    el("p", { class: "explainer" }, [i18n.t("diagnostics-sources-intro")]),
+  ];
+  if (state.shellDiagnostics) {
+    const shell = state.shellDiagnostics;
+    children.push(
+      el("h3", {}, [i18n.t("diagnostics-shell")]),
+      definitionList([
+        [i18n.t("settings-key"), `${shell.name} ${shell.version}`],
+        [i18n.t("diagnostics-process"), shell.target],
+        [i18n.t("overview-role"), shell.role],
+        [i18n.t("diagnostics-state-dir"), shell.state_dir],
+        [i18n.t("diagnostics-session-file"), shell.session_file],
+        [i18n.t("diagnostics-probes-count"), i18n.richNumber(shell.diagnostic_probe_count)],
+      ]),
+    );
+  }
+  children.push(el("h3", {}, [i18n.t("diagnostics-probes")]));
+  if (state.diagnosticProbes.length === 0) {
+    children.push(el("p", { class: "empty" }, [i18n.t("diagnostics-no-probes")]));
+  } else {
+    children.push(
+      table(
+        i18n.t("diagnostics-probes"),
+        [
+          i18n.t("diagnostics-probe"),
+          i18n.t("diagnostics-status"),
+          i18n.t("diagnostics-detail"),
+        ],
+        state.diagnosticProbes.map((probe) => [
+          probe.name,
+          probe.ok ? `${i18n.t("yes")} (${i18n.richNumber(probe.status)})` : probe.error || `${i18n.t("no")} (${i18n.richNumber(probe.status)})`,
+          probe.payload.slice(0, 160) || probe.url,
+        ]),
+      ),
+    );
+  }
+  return card(i18n.t("diagnostics-sources"), children);
+}
+
+function renderSupportBundleCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state, client } = ctx;
+  const reviewId = "support-bundle-reviewed";
+  const review = el("input", {
+    id: reviewId,
+    type: "checkbox",
+    name: "support_bundle_reviewed",
+    ariaLabel: i18n.t("diagnostics-review-bundle"),
+  });
+  review.checked = state.supportBundleReviewed;
+  const reviewerId = "support-bundle-reviewer";
+  const reviewerInput = el("input", {
+    id: reviewerId,
+    type: "text",
+    name: "support_bundle_reviewer",
+    ariaLabel: i18n.t("diagnostics-support-reviewer"),
+  });
+  reviewerInput.value = state.supportReviewer;
+  const prepareButton = el(
+    "button",
+    {
+      type: "button",
+      id: "support-bundle-prepare",
+      ariaLabel: i18n.t("diagnostics-support-prepare"),
+      data: { helpAnchor: "diagnostics" },
+    },
+    [i18n.t("diagnostics-support-prepare")],
+  );
+  const writeButton = el(
+    "button",
+    {
+      type: "button",
+      id: "support-bundle-write",
+      class: "danger-button",
+      ariaLabel: i18n.t("diagnostics-support-write"),
+      disabled: true,
+      data: { helpAnchor: "diagnostics" },
+    },
+    [i18n.t("diagnostics-support-write")],
+  );
+  const refreshWriteDisabled = (): void => {
+    writeButton.disabled = !(
+      state.supportPreview &&
+      review.checked &&
+      reviewerInput.value.trim().length > 0
+    );
+  };
+  review.addEventListener("change", () => {
+    state.supportBundleReviewed = review.checked;
+    refreshWriteDisabled();
+  });
+  reviewerInput.addEventListener("input", () => {
+    state.supportReviewer = reviewerInput.value;
+    refreshWriteDisabled();
+  });
+  prepareButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const preview = await client.prepareSupportBundle();
+      state.supportPreview = preview;
+      state.supportWrite = null;
+      state.supportBundleReviewed = false;
+      ctx.setNotice(i18n.t("diagnostics-support-preview-ready"));
+    });
+  });
+  writeButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (!state.supportPreview) throw new Error(i18n.t("diagnostics-support-preview-required"));
+      if (!review.checked) throw new Error(i18n.t("confirm-required"));
+      const reviewer = reviewerInput.value.trim();
+      if (!reviewer) throw new Error(i18n.t("diagnostics-support-reviewer-required"));
+      const written = await client.writeSupportBundle(
+        reviewer,
+        state.supportPreview.digest_hex,
+        `ui-support-bundle-${state.supportPreview.digest_hex}`,
+      );
+      state.supportWrite = written;
+      state.supportReviewer = reviewer;
+      ctx.setNotice(i18n.t("diagnostics-support-written-ready"));
+    });
+  });
+  refreshWriteDisabled();
+  const children: Array<Node | string | null | undefined> = [
+    el("p", { class: "explainer" }, [i18n.t("diagnostics-redacted")]),
+    el("div", { class: "action-row" }, [
+      prepareButton,
+      helpLink(i18n, "diagnostics-support-prepare", "diagnostics"),
+    ]),
+  ];
+  if (state.supportPreview) {
+    const preview = state.supportPreview;
+    const redactionCount = preview.redactions?.total_occurrences ?? 0;
+    children.push(
+      el("div", { class: "plan-result", id: "support-bundle-preview" }, [
+        el("h3", {}, [i18n.t("diagnostics-support-preview")]),
+        definitionList([
+          [i18n.t("diagnostics-support-digest"), preview.digest_hex],
+          [i18n.t("diagnostics-support-artifacts"), preview.artifact_names.join(", ")],
+          [i18n.t("diagnostics-support-redactions"), i18n.richNumber(redactionCount)],
+          [i18n.t("diagnostics-support-ready"), preview.ready_for_approval ? i18n.t("yes") : i18n.t("no")],
+        ]),
+      ]),
+    );
+  }
+  children.push(
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: reviewerId }, [i18n.t("diagnostics-support-reviewer")]),
+      reviewerInput,
+      helpLink(i18n, "diagnostics-support-reviewer", "diagnostics"),
+    ]),
+    el("div", { class: "form-row" }, [
+      review,
+      el("label", { class: "field-label", for: reviewId }, [i18n.t("diagnostics-review-bundle")]),
+      helpLink(i18n, "diagnostics-review-bundle", "diagnostics"),
+    ]),
+    el("div", { class: "action-row" }, [
+      writeButton,
+      helpLink(i18n, "diagnostics-support-write", "diagnostics"),
+    ]),
+  );
+  if (state.supportWrite) {
+    const written = state.supportWrite;
+    children.push(
+      el("div", { class: "plan-result", id: "support-bundle-written" }, [
+        el("h3", {}, [i18n.t("diagnostics-support-written")]),
+        definitionList([
+          [i18n.t("diagnostics-support-output"), written.output_dir],
+          [i18n.t("diagnostics-support-manifest"), written.manifest_path],
+          [i18n.t("diagnostics-support-digest"), written.digest_hex],
+          [i18n.t("diagnostics-support-reviewer"), written.reviewer],
+        ]),
+      ]),
+    );
+  }
+  return card(i18n.t("diagnostics-support-bundle"), children);
+}
+
 function renderUpdateCard(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
   const manifestId = "update-manifest-json";
@@ -1134,16 +1375,16 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
   });
   manifestInput.rows = 8;
   manifestInput.value = state.updateManifest;
-  manifestInput.addEventListener("input", () => {
-    state.updateManifest = manifestInput.value;
-    if (state.updatePlan && state.updateManifest.trim() !== state.updatePlannedManifest) {
-      state.updatePlan = null;
-      const stalePlan = document.getElementById("update-plan-result");
-      stalePlan?.remove();
-      const applyControl = document.getElementById("update-apply-button") as HTMLButtonElement | null;
-      if (applyControl) applyControl.disabled = true;
-    }
+
+  const manifestUrlId = "update-manifest-url";
+  const manifestUrlInput = el("input", {
+    id: manifestUrlId,
+    type: "text",
+    name: "manifest_url",
+    ariaLabel: i18n.t("diagnostics-update-manifest-url"),
+    data: { helpAnchor: "diagnostics" },
   });
+  manifestUrlInput.value = state.updateManifestUrl;
 
   const artifactId = "update-artifact-path";
   const artifactInput = el("input", {
@@ -1154,9 +1395,23 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
     data: { helpAnchor: "diagnostics" },
   });
   artifactInput.value = state.updateArtifactPath;
-  artifactInput.addEventListener("input", () => {
-    state.updateArtifactPath = artifactInput.value;
+
+  const artifactUrlId = "update-artifact-url";
+  const artifactUrlInput = el("input", {
+    id: artifactUrlId,
+    type: "text",
+    name: "artifact_url",
+    ariaLabel: i18n.t("diagnostics-update-artifact-url"),
+    data: { helpAnchor: "diagnostics" },
   });
+  artifactUrlInput.value = state.updateArtifactUrl;
+
+  const currentManifestSource = (): string => {
+    const json = manifestInput.value.trim();
+    const url = manifestUrlInput.value.trim();
+    if (url) return `url:${url}`;
+    return `json:${json}`;
+  };
 
   const confirmId = "update-confirm-apply";
   const confirm = el("input", {
@@ -1177,13 +1432,36 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
     },
     [i18n.t("diagnostics-update-apply-button")],
   );
-  confirm.addEventListener("change", () => {
+  const refreshApplyDisabled = (): void => {
     applyButton.disabled = !(
       confirm.checked &&
       state.updatePlan &&
-      state.updateManifest.trim() === state.updatePlannedManifest
+      currentManifestSource() === state.updatePlannedManifest
     );
+  };
+  const invalidatePlanIfChanged = (): void => {
+    if (state.updatePlan && currentManifestSource() !== state.updatePlannedManifest) {
+      state.updatePlan = null;
+      const stalePlan = document.getElementById("update-plan-result");
+      stalePlan?.remove();
+    }
+    refreshApplyDisabled();
+  };
+  manifestInput.addEventListener("input", () => {
+    state.updateManifest = manifestInput.value;
+    invalidatePlanIfChanged();
   });
+  manifestUrlInput.addEventListener("input", () => {
+    state.updateManifestUrl = manifestUrlInput.value;
+    invalidatePlanIfChanged();
+  });
+  artifactInput.addEventListener("input", () => {
+    state.updateArtifactPath = artifactInput.value;
+  });
+  artifactUrlInput.addEventListener("input", () => {
+    state.updateArtifactUrl = artifactUrlInput.value;
+  });
+  confirm.addEventListener("change", refreshApplyDisabled);
 
   const planButton = el(
     "button",
@@ -1198,12 +1476,20 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
   planButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
       const manifest = manifestInput.value.trim();
-      if (!manifest) throw new Error(i18n.t("diagnostics-update-manifest-required"));
+      const manifestUrl = manifestUrlInput.value.trim();
+      if (manifest && manifestUrl) {
+        throw new Error(i18n.t("diagnostics-update-source-exclusive"));
+      }
+      if (!manifest && !manifestUrl) {
+        throw new Error(i18n.t("diagnostics-update-manifest-required"));
+      }
       state.updateManifest = manifest;
+      state.updateManifestUrl = manifestUrl;
       state.updateArtifactPath = artifactInput.value.trim();
-      const plan = await client.planUpdate(manifest);
+      state.updateArtifactUrl = artifactUrlInput.value.trim();
+      const plan = await client.planUpdate(manifest, manifestUrl);
       state.updatePlan = plan;
-      state.updatePlannedManifest = manifest;
+      state.updatePlannedManifest = currentManifestSource();
       state.updateResult = null;
       ctx.setNotice(i18n.t("diagnostics-update-plan-ready", { release: plan.release_id }));
     });
@@ -1212,16 +1498,27 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
     void runAction(ctx, async () => {
       if (!state.updatePlan) throw new Error(i18n.t("diagnostics-update-plan-missing"));
       if (!confirm.checked) throw new Error(i18n.t("confirm-required"));
-      if (state.updateManifest.trim() !== state.updatePlannedManifest) {
+      if (currentManifestSource() !== state.updatePlannedManifest) {
         throw new Error(i18n.t("diagnostics-update-plan-stale"));
       }
+      const manifest = manifestInput.value.trim();
+      const manifestUrl = manifestUrlInput.value.trim();
       const artifactPath = artifactInput.value.trim();
-      if (!artifactPath) throw new Error(i18n.t("diagnostics-update-artifact-required"));
+      const artifactUrl = artifactUrlInput.value.trim();
+      if (artifactPath && artifactUrl) {
+        throw new Error(i18n.t("diagnostics-update-artifact-exclusive"));
+      }
+      if (!artifactPath && !artifactUrl) {
+        throw new Error(i18n.t("diagnostics-update-artifact-required"));
+      }
       state.updateArtifactPath = artifactPath;
+      state.updateArtifactUrl = artifactUrl;
       const result = await client.applyUpdate(
-        state.updatePlannedManifest,
+        manifest,
         artifactPath,
         `ui-update-${state.updatePlan.proposed_counter}-${Date.now()}`,
+        manifestUrl,
+        artifactUrl,
       );
       state.updateResult = result;
       if (result.activated) {
@@ -1249,9 +1546,15 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
     el("label", { class: "field-label", for: manifestId }, [i18n.t("diagnostics-update-manifest")]),
     helpLink(i18n, "diagnostics-update-manifest", "diagnostics"),
     manifestInput,
+    el("label", { class: "field-label", for: manifestUrlId }, [i18n.t("diagnostics-update-manifest-url")]),
+    helpLink(i18n, "diagnostics-update-manifest-url", "diagnostics"),
+    manifestUrlInput,
     el("label", { class: "field-label", for: artifactId }, [i18n.t("diagnostics-update-artifact")]),
     helpLink(i18n, "diagnostics-update-artifact", "diagnostics"),
     artifactInput,
+    el("label", { class: "field-label", for: artifactUrlId }, [i18n.t("diagnostics-update-artifact-url")]),
+    helpLink(i18n, "diagnostics-update-artifact-url", "diagnostics"),
+    artifactUrlInput,
     el("div", { class: "action-row" }, [
       planButton,
       helpLink(i18n, "diagnostics-update-plan-button", "diagnostics"),
