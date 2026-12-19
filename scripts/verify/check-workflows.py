@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Preflight checks for GitHub Actions workflows and release prerequisites.
+
+This catches scheduled-only failures such as missing frontend artifacts and
+broken local script references before they reach a scheduled run.
+"""
+
+import os
+import pathlib
+import re
+import sys
+
+
+def job_blocks(text: str) -> dict[str, str]:
+    jobs: dict[str, str] = {}
+    in_jobs = False
+    current: str | None = None
+    lines: list[str] = []
+    for line in text.splitlines():
+        if line.strip() == "jobs:" and not line.startswith(" "):
+            in_jobs = True
+            continue
+        if not in_jobs:
+            continue
+        match = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
+        if match:
+            if current is not None:
+                jobs[current] = "\n".join(lines)
+            current = match.group(1)
+            lines = []
+        elif current is not None:
+            lines.append(line)
+    if current is not None:
+        jobs[current] = "\n".join(lines)
+    return jobs
+
+
+def main() -> int:
+    root = pathlib.Path(__file__).resolve().parents[2]
+    workflow_dir = root / ".github/workflows"
+    errors: list[str] = []
+    workflows = sorted(workflow_dir.glob("*.yml"))
+    if not workflows:
+        errors.append("no workflow files found")
+
+    for path in workflows:
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"\./(scripts/[A-Za-z0-9_./-]+\.(?:sh|py))", text):
+            relative = match.group(1)
+            script = root / relative
+            if not script.is_file():
+                errors.append(f"{path.name}: referenced script missing: {relative}")
+            elif relative.endswith(".sh") and not os.access(script, os.X_OK):
+                errors.append(f"{path.name}: referenced shell script is not executable: {relative}")
+        for match in re.finditer(r"^\s*-?\s*uses:\s*([^\s#]+)", text, re.MULTILINE):
+            action = match.group(1)
+            if action.startswith("./") or action.startswith("docker://"):
+                continue
+            if not re.search(r"@[0-9a-f]{40}$", action):
+                errors.append(f"{path.name}: action is not pinned to a full commit SHA: {action}")
+
+    continuous = workflow_dir / "continuous-verification.yml"
+    if not continuous.is_file():
+        errors.append("missing continuous-verification.yml")
+    else:
+        jobs = job_blocks(continuous.read_text(encoding="utf-8"))
+        reproducible = jobs.get("reproducible", "")
+        if "verify-reproducible.sh" not in reproducible:
+            errors.append("continuous-verification reproducible job does not run verify-reproducible.sh")
+        if "actions/setup-node@" not in reproducible:
+            errors.append("continuous-verification reproducible job must install Node for the embedded frontend")
+        if "crates/net-ui/web" not in reproducible or "npm run build" not in reproducible:
+            errors.append("continuous-verification reproducible job must build crates/net-ui/web bundle")
+        if reproducible.find("npm run build") > reproducible.find("verify-reproducible.sh"):
+            errors.append("continuous-verification reproducible job must build frontend before verify-reproducible.sh")
+        long_fuzz = jobs.get("long-fuzz", "")
+        if "fuzz-long.sh" not in long_fuzz:
+            errors.append("continuous-verification long-fuzz job must run fuzz-long.sh")
+        for artifact in ("fuzz/corpus", "fuzz/artifacts"):
+            if artifact not in long_fuzz:
+                errors.append(f"continuous-verification long-fuzz job must retain {artifact}")
+
+    pages = workflow_dir / "pages.yml"
+    if not pages.is_file():
+        errors.append("missing GitHub Pages workflow .github/workflows/pages.yml")
+    else:
+        text = pages.read_text(encoding="utf-8")
+        for needle in [
+            "push:",
+            "branches: [main]",
+            "workflow_dispatch:",
+            "pages: write",
+            "id-token: write",
+            "actions/configure-pages@",
+            "actions/upload-pages-artifact@",
+            "actions/deploy-pages@",
+            "docs/site",
+            "github-pages",
+        ]:
+            if needle not in text:
+                errors.append(f"pages.yml missing required setting/action: {needle}")
+
+    repro_script = (root / "scripts/release/verify-reproducible.sh").read_text(encoding="utf-8")
+    if "crates/net-ui/web/dist/index.html" not in repro_script:
+        errors.append("verify-reproducible.sh must fail fast with a clear missing frontend bundle error")
+
+    fuzz_smoke = (root / "scripts/verify/fuzz-smoke.sh").read_text(encoding="utf-8")
+    if "cargo check --locked --release --manifest-path fuzz/Cargo.toml --bins" not in fuzz_smoke:
+        errors.append("fuzz-smoke.sh must include release-profile fuzz bin compilation check")
+
+    if errors:
+        for error in errors:
+            print(f"workflow-preflight: {error}", file=sys.stderr)
+        return 1
+    print(f"workflow-preflight: validated {len(workflows)} workflows and release prerequisites")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

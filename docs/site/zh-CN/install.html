@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>安装 — quantlinks 文档</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#content">跳到内容</a>
+<header><p class="tagline">本地化、版本化的控制平面文档</p><nav aria-label="文档导航"><ul><li><a href="../zh-CN/index.html">首页</a></li>
+<li><a href="../zh-CN/api-reference.html">API 参考</a></li>
+<li><a href="../zh-CN/config-reference.html">配置参考</a></li>
+<li><a href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a href="../zh-CN/roles.html">节点角色</a></li>
+<li><a href="../zh-CN/update-signing.html">更新签名</a></li>
+<li><a href="../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a href="../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li><a href="../zh-CN/quickstart.html">快速开始</a></li>
+<li><a href="../zh-CN/install.html" aria-current="page">安装</a></li>
+<li><a href="../zh-CN/user-guide.html">用户指南</a></li>
+<li><a href="../zh-CN/operator-guide.html">运维指南</a></li>
+<li><a href="../zh-CN/cli-reference.html">CLI 参考</a></li>
+<li><a href="../zh-CN/configuration-guide.html">配置指南</a></li>
+<li><a href="../zh-CN/troubleshooting.html">故障排查</a></li>
+<li class="group">运维手册<ul><li><a href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="语言"><ul><li><a href="../en/install.html" lang="en">English</a></li><li><a href="../fr/install.html" lang="fr">Français</a></li><li><a href="../zh-CN/install.html" lang="zh-CN" aria-current="true">简体中文</a></li><li><a href="../ar/install.html" lang="ar">العربية</a></li><li><a href="../es/install.html" lang="es">Español</a></li><li><a href="../pseudo/install.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Install and upgrade</h1>
+<p>quantlinks ships reproducible source code and platform artifacts for Linux, macOS, and Windows. Check the release evidence (<code>SBOM</code>, provenance, and signature verification instructions in <code>release-engineering.md</code> and <code>update-signing.md</code>) before deploying an artifact to an untrusted machine.</p>
+<blockquote><p>Prototype notice: builds are not production-hardened or independently</p></blockquote>
+<blockquote><p>security-audited. Verify release signatures and review <code>docs/threat-model.md</code>.</p></blockquote>
+<h2>Supported platforms</h2>
+<table><thead><tr><th>Platform</th><th>Release artifacts</th><th>Service / desktop integration</th></tr></thead><tbody>
+<tr><td>Linux x86_64</td><td><code>.deb</code>, <code>.rpm</code> (when <code>rpmbuild</code> is available), <code>.tar.gz</code></td><td>systemd units + <code>quantlinks.desktop</code> + <code>p2p://</code> MIME handler</td></tr>
+<tr><td>macOS (<code>x86_64</code> + <code>arm64</code>)</td><td><code>Quantlinks.app</code>, <code>.dmg</code>, notary-ready <code>.zip</code></td><td>LaunchDaemon plist + <code>SMAppService</code> registrar helper</td></tr>
+<tr><td>Windows x86_64/arm64 MSVC</td><td>NSIS installer (<code>.exe</code>) + zip payload</td><td>SCM <code>quantlinks-netd</code> service, Wintun DLL, shortcuts, <code>p2p://</code> protocol</td></tr>
+</tbody></table>
+<h2>Linux packages</h2>
+<pre><code class="language-sh">sudo dpkg -i quantlinks_*.deb
+# or
+sudo rpm -i quantlinks-*.rpm
+# or unpack the portable tarball
+tar -xzf quantlinks-linux-x86_64-unknown-linux-gnu.tar.gz -C /opt/quantlinks
+</code></pre>
+<p>The package installs binaries under <code>/usr/bin</code>, systemd units under <code>/lib/systemd/system</code>, desktop/MIME assets under <code>/usr/share</code>, docs/licenses under <code>/usr/share/quantlinks</code>, and enables the hardened <code>quantlinks-netd.service</code> for <code>headless-relay</code> with <code>CAP_NET_ADMIN</code> only.</p>
+<pre><code class="language-sh">sudo systemctl daemon-reload
+sudo systemctl enable --now quantlinks-netd
+systemctl status quantlinks-netd
+netctl --role headless-relay status --json
+</code></pre>
+<p>Role units (<code>quantlinks-transport</code>, <code>-relay</code>, <code>-gateway</code>, <code>-bootstrap</code>, <code>-propagation</code>, <code>-update-server</code>, <code>-telemetry-collector</code>) are installed for operators who want to run them individually. The telemetry collector unit only starts when <code>/etc/quantlinks/telemetry-enabled</code> exists.</p>
+<p>Upgrades replace binary/package files and preserve state under <code>/var/lib/quantlinks</code> and the update counter outside the install slots. To remove:</p>
+<pre><code class="language-sh">sudo dpkg -r quantlinks   # or: sudo rpm -e quantlinks
+</code></pre>
+<h2>macOS app bundle</h2>
+<p>The universal app is built with <code>packaging/macos/build-universal.sh</code> and staged as <code>Quantlinks.app</code> with a <code>.dmg</code> and <code>.zip</code>. Open the <code>.dmg</code>, copy the app to <code>/Applications</code>, and launch it. The app includes the shared frontend bundle, the desktop shell, role binaries, daemon components, licenses, and docs.</p>
+<p>For local/CI smoke builds, the app is ad-hoc signed. For distribution signing and notarization, provide operator credentials through <code>scripts/release/notarize-macos.sh</code>; credentials are never read from the repo. The daemon LaunchDaemon is intended to be registered through the bundled <code>SMAppService</code> helper at install/run time.</p>
+<h2>Windows NSIS installer</h2>
+<p>Run the installer from an elevated prompt. It:</p>
+<ul>
+<li>copies <code>netd.exe</code>, <code>netctl.exe</code>, the desktop app, role binaries, and</li>
+</ul>
+<p>  architecture-matched <code>wintun.dll</code> to <code>Program Files\quantlinks</code>;</p>
+<ul>
+<li>registers <code>p2p://</code> links and Start Menu/Desktop shortcuts;</li>
+<li>creates the <code>quantlinks-netd</code> SCM service with crash recovery and Wintun</li>
+</ul>
+<p>  provisioning at install time.</p>
+<p>Silent install/uninstall smoke commands in CI use <code>/S</code>. The installer checks PE machine type for <code>netd.exe</code> and <code>wintun.dll</code> before installing.</p>
+<h2>Build from source</h2>
+<p>Prerequisites:</p>
+<ul>
+<li>Rust toolchain pinned by <code>rust-toolchain.toml</code> (<code>rustup show</code> installs it).</li>
+<li>Node.js 24 + npm for the shared frontend/Tauri desktop bundle.</li>
+<li>Linux Tauri deps: <code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>,</li>
+</ul>
+<p>  <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, <code>patchelf</code>; optional <code>rpm</code>, <code>dpkg-dev</code>, <code>npm</code>.</p>
+<ul>
+<li>Windows: MSVC build tools, NASM (<code>aws-lc-sys</code>), NSIS for the installer, and a</li>
+</ul>
+<p>  provisioned <code>wintun.dll</code> for release packaging.</p>
+<ul>
+<li>Optional verification tools: <code>cargo-deny</code>, <code>gitleaks</code>, <code>semgrep</code>, <code>ast-grep</code>,</li>
+</ul>
+<p>  <code>shellcheck</code>, <code>typst</code>, Kani 0.68.0, nightly Rust for fuzz/sanitizers/Miri.</p>
+<p>Build and test:</p>
+<pre><code class="language-sh">cargo build --workspace
+cargo test --workspace --all-targets --all-features
+cd crates/net-ui/web &amp;&amp; npm ci &amp;&amp; npm run build &amp;&amp; npm run typecheck &amp;&amp; cd ../../..
+./scripts/lint.sh all
+</code></pre>
+<p>Build platform artifacts:</p>
+<pre><code class="language-sh">./packaging/linux/build-release.sh       # Linux tarball + .deb/.rpm when tools exist
+./packaging/macos/build-universal.sh     # macOS universal app + .dmg/.zip
+pwsh ./packaging/windows/build-release.ps1 -WintunDllPath C:\path\to\wintun.dll -RequireInstaller
+</code></pre>
+<p>Reproducibility check:</p>
+<pre><code class="language-sh">REPRO_PACKAGES=&quot;netctl net-release node-daemon net-obs&quot; ./scripts/release/verify-reproducible.sh
+</code></pre>
+<p>The script requires <code>crates/net-ui/web/dist/index.html</code> because the desktop binary embeds the frontend bundle. Build the frontend first.</p>
+<h2>Verify release artifacts</h2>
+<p><code>net-release</code> emits CycloneDX SBOMs, manifest templates, and verification helpers. Offline/HSM signing and <code>net-release verify</code> usage are documented in <code>docs/update-signing.md</code> and <code>docs/release-engineering.md</code>:</p>
+<pre><code class="language-sh">net-release verify --signed dist/signed-manifest.json   --trust-root dist/trust-root.json --artifact dist/linux/quantlinks-linux-x86_64.tar.gz   --sbom dist/sbom.cdx.json --channel stable
+</code></pre>
+<p>Never accept private keys or tokens in CI, shell history, issue attachments, or support bundles. Telemetry is opt-in and disabled by default.</p>
+
+</main>
+<footer><p>quantlinks 文档版本 0.1.0</p><p>机器生成翻译；待人工审核。</p></footer>
+</body>
+</html>

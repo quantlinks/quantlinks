@@ -202,7 +202,8 @@ pub trait CrdtBackend: core::fmt::Debug {
 /// Dynamic backend wrapper.
 #[allow(
     clippy::large_enum_variant,
-    reason = "backend wrappers differ in size and are stored per document"
+    variant_size_differences,
+    reason = "backend wrappers differ in size and are stored per document; boxing would change the public enum API"
 )]
 #[derive(Debug)]
 pub enum Backend {

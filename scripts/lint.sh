@@ -410,6 +410,8 @@ for python_asset in [
     "scripts/verify/hardware_report.py",
     "scripts/verify/check-upstream-pins.py",
     "scripts/verify/supply-chain-diff.py",
+    "scripts/verify/check-workflows.py",
+    "scripts/verify/upstream-upgrade-plan.py",
 ]:
     script = pathlib.Path(python_asset)
     require(script.is_file(), f"missing release Python helper {python_asset}")
@@ -603,8 +605,9 @@ require("Phase 29" in pathlib.Path("docs/verification.md").read_text(encoding="u
         "docs/verification.md missing Phase 29 closure section")
 require("live attack-surface audit" in pathlib.Path("docs/threat-model.md").read_text(encoding="utf-8"),
         "docs/threat-model.md missing Phase 29 live attack-surface audit")
-print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, Phase 29 verification, and role assets validated", file=sys.stderr)
+print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, Phase 29/30 verification, docs workflow, and role assets validated", file=sys.stderr)
 PY
+  python3 scripts/verify/check-workflows.py
 }
 
 run_ui() {

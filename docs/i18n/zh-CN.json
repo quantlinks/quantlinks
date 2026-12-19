@@ -23,6 +23,13 @@
     "page-runbook-orphaned-route-recovery": "孤立路由恢复",
     "page-runbook-incident-response": "事件响应",
     "page-ui-guide": "应用内控制平面指南",
+    "page-quickstart": "快速开始",
+    "page-install": "安装",
+    "page-user-guide": "用户指南",
+    "page-operator-guide": "运维指南",
+    "page-cli-reference": "CLI 参考",
+    "page-configuration-guide": "配置指南",
+    "page-troubleshooting": "故障排查",
     "footer_version": "quantlinks 文档版本 {version}",
     "footer_human_translation": "已审核翻译。",
     "footer_machine_translation": "机器生成翻译；待人工审核。"

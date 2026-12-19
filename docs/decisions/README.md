@@ -30,3 +30,4 @@ recorded here as ADRs.
 - [0015 — Live daemon workload services and HTTP/3 gateway dependency path](0015-live-workload-services.md)
 - [0016 — Desktop packaging, platform installers, role binaries, and reference service roles](0016-desktop-packaging-and-role-distribution.md)
 - [0017 — Verification closure, conformance v2, and author-run hardware measurements](0017-verification-assurance-hardware-measurement.md)
+- [0018 — CI reliability, validated host commands, and full documentation delivery](0018-ci-reliability-host-commands-docs-pages.md)

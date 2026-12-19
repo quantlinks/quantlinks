@@ -17,6 +17,13 @@
 <li><a href="../ar/release-engineering.html">هندسة الإصدارات</a></li>
 <li><a href="../ar/threat-model.html">نموذج التهديد</a></li>
 <li><a href="../ar/ui-guide.html">دليل لوحة التحكم المدمج</a></li>
+<li><a href="../ar/quickstart.html">البدء السريع</a></li>
+<li><a href="../ar/install.html">التثبيت</a></li>
+<li><a href="../ar/user-guide.html">دليل المستخدم</a></li>
+<li><a href="../ar/operator-guide.html">دليل المشغّل</a></li>
+<li><a href="../ar/cli-reference.html">مرجع سطر الأوامر</a></li>
+<li><a href="../ar/configuration-guide.html">دليل الإعداد</a></li>
+<li><a href="../ar/troubleshooting.html">استكشاف الأخطاء وإصلاحها</a></li>
 <li class="group">أدلة التشغيل<ul><li><a href="../ar/runbooks/relay-operation.html">تشغيل المرحّل</a></li>
 <li><a href="../ar/runbooks/identity-rotation.html">تدوير الهوية</a></li>
 <li><a href="../ar/runbooks/orphaned-route-recovery.html">استعادة المسارات اليتيمة</a></li>
@@ -33,6 +40,13 @@
 <ul>
 <li><code>whitepaper/</code> — editable Typst source and build script for the whitepaper.</li>
 <li><code>decisions/</code> — Architecture Decision Records (ADRs).</li>
+<li><code>quickstart.md</code> — first-run quick start for desktop, CLI, and headless nodes.</li>
+<li><code>install.md</code> — platform installation, service setup, upgrades, and source builds.</li>
+<li><code>user-guide.md</code> — UI surfaces, CLI workflows, privacy defaults, and daily use.</li>
+<li><code>operator-guide.md</code> — roles, services, updates, telemetry, recovery, and release ops.</li>
+<li><code>cli-reference.md</code> — <code>netctl</code>, <code>netd</code>, role binaries, and tooling flags.</li>
+<li><code>configuration-guide.md</code> — layered config, policy bundles, provenance, and plan/apply.</li>
+<li><code>troubleshooting.md</code> — diagnostics, host-state repair, packaging, and Pages checks.</li>
 <li><code>policy.md</code> — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.</li>
 <li><code>vectors/</code> — conformance vector notes (CC BY 4.0).</li>
 <li><code>roles.md</code> — node roles and self-hostable network roles.</li>
@@ -45,7 +59,7 @@
 <li><code>threat-model.md</code> — residual risks and non-claims (including Profile C garlic routing).</li>
 <li><code>measurements/</code> — author-run hardware measurement harness notes and metadata template.</li>
 <li><code>i18n/</code> — localized documentation site strings for launch locales and pseudo-locale.</li>
-<li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>).</li>
+<li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>) and deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by <code>.github/workflows/pages.yml</code>.</li>
 </ul>
 <p>The architecture text is licensed under CC BY 4.0 (see <code>../LICENSE-DOCS</code>). Repository code is licensed under AGPL-3.0-only (see <code>../LICENSE</code>).</p>
 <h2>Building the whitepaper</h2>

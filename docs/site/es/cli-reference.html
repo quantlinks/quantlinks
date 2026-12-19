@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Referencia de CLI — documentación de quantlinks</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#content">Saltar al contenido</a>
+<header><p class="tagline">Documentación localizada y versionada del plano de control</p><nav aria-label="Navegación de documentación"><ul><li><a href="../es/index.html">Inicio</a></li>
+<li><a href="../es/api-reference.html">Referencia de API</a></li>
+<li><a href="../es/config-reference.html">Referencia de configuración</a></li>
+<li><a href="../es/policy.html">Política y entornos</a></li>
+<li><a href="../es/roles.html">Roles de nodo</a></li>
+<li><a href="../es/update-signing.html">Firma de actualizaciones</a></li>
+<li><a href="../es/release-engineering.html">Ingeniería de versiones</a></li>
+<li><a href="../es/threat-model.html">Modelo de amenazas</a></li>
+<li><a href="../es/ui-guide.html">Guía integrada del plano de control</a></li>
+<li><a href="../es/quickstart.html">Inicio rápido</a></li>
+<li><a href="../es/install.html">Instalación</a></li>
+<li><a href="../es/user-guide.html">Guía de usuario</a></li>
+<li><a href="../es/operator-guide.html">Guía del operador</a></li>
+<li><a href="../es/cli-reference.html" aria-current="page">Referencia de CLI</a></li>
+<li><a href="../es/configuration-guide.html">Guía de configuración</a></li>
+<li><a href="../es/troubleshooting.html">Solución de problemas</a></li>
+<li class="group">Manuales operativos<ul><li><a href="../es/runbooks/relay-operation.html">Operación de retransmisión</a></li>
+<li><a href="../es/runbooks/identity-rotation.html">Rotación de identidad</a></li>
+<li><a href="../es/runbooks/orphaned-route-recovery.html">Recuperación de rutas huérfanas</a></li>
+<li><a href="../es/runbooks/incident-response.html">Respuesta a incidentes</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="Idioma"><ul><li><a href="../en/cli-reference.html" lang="en">English</a></li><li><a href="../fr/cli-reference.html" lang="fr">Français</a></li><li><a href="../zh-CN/cli-reference.html" lang="zh-CN">简体中文</a></li><li><a href="../ar/cli-reference.html" lang="ar">العربية</a></li><li><a href="../es/cli-reference.html" lang="es" aria-current="true">Español</a></li><li><a href="../pseudo/cli-reference.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>CLI reference</h1>
+<p>This page summarizes the installed command-line entrypoints. <code>netctl</code> and <code>netd --help</code>/<code>netctl help</code> are the authoritative source for exact flags in a given build.</p>
+<h2><code>netctl</code></h2>
+<p>Thin unprivileged client over the local <code>net-api</code>. Global options:</p>
+<pre><code class="language-text">netctl [GLOBAL OPTIONS] &lt;COMMAND&gt; [OPTIONS]
+
+--socket NAME            local socket/Named Pipe endpoint
+--session-file PATH      user-only netd session credential file
+--state-dir DIR          state directory for defaults
+--role ROLE              default role for socket/session defaults
+--json                   emit JSON output
+--confirm | --yes        explicitly confirm destructive actions
+-h, --help               show help
+</code></pre>
+<p>Commands include status, config plan/apply/explain, policy/crypto status, workloads and workload actions, doctor inspect/repair, logs (including follow), events, peers, network, plan/operation output, emergency stop, and shell completion (<code>netctl completion bash|zsh|fish|powershell</code>). Use <code>netctl &lt;command&gt; --help</code> for command-specific options.</p>
+<p>Mutation safety: <code>config apply</code>, <code>workload-action</code>, <code>emergency-stop</code>, and <code>doctor --repair</code> require <code>--confirm</code> after reviewing the plan.</p>
+<p>Examples:</p>
+<pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop status --json
+netctl --state-dir &quot;$STATE&quot; --role desktop config explain --json
+netctl --state-dir &quot;$STATE&quot; --role desktop config plan --patch change.toml --json
+netctl --state-dir &quot;$STATE&quot; --role desktop config apply --patch change.toml --confirm
+netctl --state-dir &quot;$STATE&quot; --role desktop workloads --json
+netctl --state-dir &quot;$STATE&quot; --role desktop logs --follow --max-lines 200
+netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
+netctl --state-dir &quot;$STATE&quot; --role desktop doctor --repair --confirm
+netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --confirm
+</code></pre>
+<h2><code>netd</code></h2>
+<pre><code class="language-text">netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
+     [--socket NAME] [--session-file PATH] [--once] [--doctor --repair]
+     [--time-unix SECS] [--otlp-endpoint URL]
+</code></pre>
+<ul>
+<li><code>--role</code>: <code>desktop</code>, <code>headless-relay</code>, <code>field-relay</code>, <code>appliance</code>, or <code>ci</code>.</li>
+<li><code>--web --web-port N</code>: explicit loopback web admin opt-in.</li>
+<li><code>--doctor [--repair]</code>: inspect or repair journaled host-network state.</li>
+<li><code>--otlp-endpoint URL</code>: opt-in OTLP/HTTP export; disabled when omitted.</li>
+</ul>
+<h2>Dedicated role entrypoints</h2>
+<p>All support <code>--state-dir DIR</code>, <code>--socket NAME</code>, <code>--session-file PATH</code>, <code>--web-port N</code>, <code>--gateway-port N</code>, <code>--policy-bundle PATH</code>, <code>--otlp-endpoint URL</code>, <code>--time-unix SECS</code>, <code>--smoke</code>, and <code>--help</code>:</p>
+<table><thead><tr><th>Binary</th><th>Role surface</th></tr></thead><tbody>
+<tr><td><code>quantlinks-transport</code></td><td>Transport peer role</td></tr>
+<tr><td><code>quantlinks-relay</code></td><td>Relay/forwarding role</td></tr>
+<tr><td><code>quantlinks-gateway</code></td><td>Gateway/web admin role</td></tr>
+<tr><td><code>quantlinks-bootstrap</code></td><td>Bootstrap/DHT role</td></tr>
+<tr><td><code>quantlinks-propagation</code></td><td>E0 parcel/custody propagation role</td></tr>
+<tr><td><code>quantlinks-identity</code></td><td>Identity status/recovery helper (wrapper <code>packaging/identity/quantlinks-identity.sh</code>)</td></tr>
+<tr><td><code>quantlinks-update-server</code></td><td>Local HTTP/static signed-manifest server (<code>--root DIR --listen ADDR:PORT --once --smoke --help</code>)</td></tr>
+<tr><td><code>quantlinks-telemetry-collector</code></td><td>Opt-in redacted OTLP/HTTP JSON collector (<code>--listen ADDR:PORT --max-body-bytes N --once --smoke --help</code>)</td></tr>
+</tbody></table>
+<p>Use <code>--smoke</code> for zero-account readiness validation.</p>
+<h2><code>net-release</code></h2>
+<pre><code class="language-text">net-release sbom --output PATH [--metadata PATH] [--cargo-metadata]
+net-release manifest --artifact PATH --sbom PATH --release-id ID   --counter N --channel CHANNEL --output PATH
+net-release signing-bytes --manifest PATH --output PATH
+net-release assemble-signed --manifest PATH --ml-dsa-signature PATH   --stateful-scheme lms_sha256|xmss_sha256_h10   --stateful-signature PATH --trust-root PATH --output PATH
+net-release verify --signed PATH --trust-root PATH --artifact PATH   [--sbom PATH] [--channel CHANNEL]
+net-release trust-root --ml-dsa-key-hex-file PATH [--lms-key-hex-file PATH]   [--xmss-key-hex-file PATH] --output PATH
+</code></pre>
+<h2><code>quantlinks-docs</code></h2>
+<pre><code class="language-text">quantlinks-docs build --root PATH --output PATH [--write|--check]
+quantlinks-docs references --root PATH [--write|--check]
+</code></pre>
+<p>Builds/validates the localized static docs site and generated API/config references.</p>
+<h2><code>quantlinks-verify</code></h2>
+<pre><code class="language-text">quantlinks-verify conformance [--vectors DIR]
+</code></pre>
+<p>Validates all published v1 role vectors and v2 service-boundary vectors and prints a JSON report. Exits non-zero on mismatches.</p>
+<h2>Desktop and packaging helpers</h2>
+<ul>
+<li><code>quantlinks-desktop</code> — Tauri desktop shell; <code>--help</code> and <code>--version</code> work</li>
+</ul>
+<p>  without opening a window.</p>
+<ul>
+<li><code>scripts/release/build-desktop.sh</code> — locked Tauri build against the shipped</li>
+</ul>
+<p>  frontend bundle.</p>
+<ul>
+<li><code>scripts/release/live-e2e.sh</code> — Playwright Chromium E2E against real loopback</li>
+</ul>
+<p>  <code>netd --web</code>.</p>
+<ul>
+<li><code>scripts/release/notarize-macos.sh</code> — notarytool submit/wait/staple for</li>
+</ul>
+<p>  <code>.app</code>/<code>.zip</code>/<code>.dmg</code>/<code>.pkg</code>.</p>
+
+</main>
+<footer><p>Documentación de quantlinks versión 0.1.0</p><p>Traducción generada automáticamente; pendiente de revisión humana.</p></footer>
+</body>
+</html>

@@ -138,6 +138,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         run: rustup show
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/net-ui/web/package-lock.json
+      - name: Build shipped frontend bundle for embedded desktop reproducibility
+        working-directory: crates/net-ui/web
+        run: |
+          npm ci
+          npm run build
+          npm run typecheck
       - name: Verify identical SHA-384 binaries across clean release builds
         env:
           REPRO_PACKAGES: net-release

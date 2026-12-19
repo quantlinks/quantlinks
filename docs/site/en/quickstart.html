@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-machine-translation="false">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick start — quantlinks documentation</title>
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header><p class="tagline">Localized, versioned control-plane documentation</p><nav aria-label="Documentation navigation"><ul><li><a href="../en/index.html">Home</a></li>
+<li><a href="../en/api-reference.html">API reference</a></li>
+<li><a href="../en/config-reference.html">Configuration reference</a></li>
+<li><a href="../en/policy.html">Policy and envelopes</a></li>
+<li><a href="../en/roles.html">Node roles</a></li>
+<li><a href="../en/update-signing.html">Update signing</a></li>
+<li><a href="../en/release-engineering.html">Release engineering</a></li>
+<li><a href="../en/threat-model.html">Threat model</a></li>
+<li><a href="../en/ui-guide.html">In-app control-plane guide</a></li>
+<li><a href="../en/quickstart.html" aria-current="page">Quick start</a></li>
+<li><a href="../en/install.html">Install</a></li>
+<li><a href="../en/user-guide.html">User guide</a></li>
+<li><a href="../en/operator-guide.html">Operator guide</a></li>
+<li><a href="../en/cli-reference.html">CLI reference</a></li>
+<li><a href="../en/configuration-guide.html">Configuration guide</a></li>
+<li><a href="../en/troubleshooting.html">Troubleshooting</a></li>
+<li class="group">Runbooks<ul><li><a href="../en/runbooks/relay-operation.html">Relay operation</a></li>
+<li><a href="../en/runbooks/identity-rotation.html">Identity rotation</a></li>
+<li><a href="../en/runbooks/orphaned-route-recovery.html">Orphaned-route recovery</a></li>
+<li><a href="../en/runbooks/incident-response.html">Incident response</a></li>
+</ul></li></ul></nav><nav class="languages" aria-label="Language"><ul><li><a href="../en/quickstart.html" lang="en" aria-current="true">English</a></li><li><a href="../fr/quickstart.html" lang="fr">Français</a></li><li><a href="../zh-CN/quickstart.html" lang="zh-CN">简体中文</a></li><li><a href="../ar/quickstart.html" lang="ar">العربية</a></li><li><a href="../es/quickstart.html" lang="es">Español</a></li><li><a href="../pseudo/quickstart.html" lang="pseudo">Pseudo-locale</a></li></ul></nav></header>
+<main id="content">
+<h1>Quick start</h1>
+<p>This guide gets you from a clean machine to a running quantlinks node using prebuilt release artifacts or a source checkout. quantlinks is a prototype: do not use it for production secrets or as a security-audited service.</p>
+<h2>Choose a path</h2>
+<table><thead><tr><th>I want to...</th><th>Start here</th></tr></thead><tbody>
+<tr><td>Try the desktop/web control plane</td><td>Install the release package for your OS, then run <code>netd --role desktop --web --web-port 9443</code></td></tr>
+<tr><td>Manage a node from a terminal</td><td>Install the package and use <code>netctl</code> after <code>netd</code> starts</td></tr>
+<tr><td>Run a headless relay or field node</td><td>Follow the headless section below</td></tr>
+<tr><td>Build from source</td><td>See <a href="install.md">install.md</a> for prerequisites and reproducible builds</td></tr>
+</tbody></table>
+<h2>1. Install an artifact</h2>
+<p>Download the artifact for your platform from the release page. Packages include <code>netd</code>, <code>netctl</code>, <code>net-release</code>, role entrypoints, the desktop shell, service assets, and the localized documentation site.</p>
+<ul>
+<li><strong>Linux:</strong> install the <code>.deb</code> (<code>sudo dpkg -i quantlinks_*.deb</code>) or <code>.rpm</code>, or</li>
+</ul>
+<p>  unpack the tarball.</p>
+<ul>
+<li><strong>macOS:</strong> open the <code>.dmg</code> and install or run <code>Quantlinks.app</code> from the</li>
+</ul>
+<p>  mounted image. Local smoke builds are ad-hoc signed; notarized builds require operator signing credentials.</p>
+<ul>
+<li><strong>Windows:</strong> run the NSIS installer</li>
+</ul>
+<p>  (<code>quantlinks-windows-x86_64-pc-windows-msvc-installer.exe</code>). It installs the desktop app, SCM service, <code>p2p://</code> handler, <code>netctl</code>, role binaries, and the architecture-matched <code>wintun.dll</code>.</p>
+<p>See <a href="install.md">install.md</a> for detailed per-platform steps and source builds.</p>
+<h2>2. Start a local node</h2>
+<p>Use a dedicated state directory for first-run experiments so your normal user state is untouched:</p>
+<pre><code class="language-sh">STATE=&quot;$HOME/.local/share/quantlinks-quickstart&quot;
+netd --role desktop --state-dir &quot;$STATE&quot; --web --web-port 9443
+</code></pre>
+<p><code>netd</code> writes a user-private session credential file under the state directory (<code>netd-session.json</code>). Treat that file as a secret: the CLI and web UI use it to authenticate to the local management API. Raw tokens are never displayed in the UI or written to logs, support bundles, or update artifacts.</p>
+<p>Check health from another terminal:</p>
+<pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop status --json
+</code></pre>
+<h2>3. Explore the control plane</h2>
+<ul>
+<li><strong>Desktop/web UI:</strong> open the desktop app (or the local loopback web admin when</li>
+</ul>
+<p>  started with <code>--web --web-port 9443</code>). The UI surfaces Overview, Connect, Peers &amp; Requests, Transfers, Sites, Media, Plugins, Network, Policy, Resilience, Diagnostics, Settings, and Docs.</p>
+<ul>
+<li><strong>CLI:</strong> <code>netctl --state-dir &quot;$STATE&quot; --role desktop help</code> lists commands;</li>
+</ul>
+<p>  <code>netctl status</code>, <code>netctl doctor</code>, <code>netctl config explain</code>, and <code>netctl policy explain</code> are good first checks.</p>
+<ul>
+<li><strong>Telemetry:</strong> disabled by default. No account, vendor endpoint, or outbound</li>
+</ul>
+<p>  telemetry is required.</p>
+<h2>4. Try a headless or constrained node</h2>
+<pre><code class="language-sh"># Headless relay on a workstation
+netd --headless --role headless-relay --state-dir &quot;$HOME/.local/share/quantlinks-relay&quot;
+
+# Field E0 node: requires a signed spectrum policy bundle for transmitting
+netd --role field-relay --state-dir &quot;$HOME/.local/share/quantlinks-field&quot;   --policy-bundle /path/to/signed-spectrum-policy.json
+</code></pre>
+<p>Role binaries are also installed individually:</p>
+<pre><code class="language-sh">quantlinks-transport --smoke
+quantlinks-relay --smoke
+quantlinks-gateway --smoke
+quantlinks-bootstrap --smoke
+quantlinks-propagation --smoke
+quantlinks-identity --smoke
+quantlinks-update-server --smoke
+quantlinks-telemetry-collector --smoke
+</code></pre>
+<h2>5. Verify your install</h2>
+<pre><code class="language-sh">netd --help
+netctl help
+quantlinks-verify conformance --vectors docs/vectors
+netd --doctor
+</code></pre>
+<p>The conformance checker validates the published CC BY 4.0 role/service vectors (v1 + v2) without needing a network account. <code>netd --doctor</code> inspects durable host-network journal state without mutating the host; add <code>--repair</code> only after reviewing the report.</p>
+<h2>Next steps</h2>
+<ul>
+<li><a href="install.md">install.md</a> — install, upgrade, services, and source builds</li>
+<li><a href="user-guide.md">user-guide.md</a> — UI, CLI, and day-to-day usage</li>
+<li><a href="operator-guide.md">operator-guide.md</a> — services, roles, updates, recovery</li>
+<li><a href="cli-reference.md">cli-reference.md</a> — commands and flags</li>
+<li><a href="configuration-guide.md">configuration-guide.md</a> — config, policy, and plans</li>
+<li><a href="troubleshooting.md">troubleshooting.md</a> — diagnostics and common failures</li>
+<li><a href="threat-model.md">threat-model.md</a> and <a href="verification.md">verification.md</a> —</li>
+</ul>
+<p>  prototype notice, residual risks, and verification gates</p>
+
+</main>
+<footer><p>quantlinks documentation version 0.1.0</p><p>Reviewed translation.</p></footer>
+</body>
+</html>

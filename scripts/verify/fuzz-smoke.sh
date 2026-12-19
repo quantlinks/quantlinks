@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 cargo check --locked --manifest-path fuzz/Cargo.toml
+RUSTFLAGS="${RUSTFLAGS:-} -C debug-assertions" cargo check --locked --release --manifest-path fuzz/Cargo.toml --bins
 cargo test --locked -p net-transport-proto --test attack_harness
 cargo test --locked -p net-transport-proto --test fuzz_smoke
 cargo test --locked -p net-blobs --test fuzz_smoke

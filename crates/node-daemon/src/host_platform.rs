@@ -45,6 +45,149 @@ impl CommandRunner for SystemCommandRunner {
     }
 }
 
+/// One validated host command plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PlannedCommand {
+    /// Executable name.
+    program: &'static str,
+    /// Validated command arguments.
+    args: Vec<String>,
+}
+
+/// Host operating-system command dialect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HostCommandOs {
+    /// Linux iproute/iptables dialect.
+    Linux,
+    /// macOS route/pfctl dialect.
+    MacOs,
+    /// BSD route/pfctl dialect.
+    Bsd,
+    /// Windows PowerShell/netsh route and firewall dialect.
+    Windows,
+}
+
+impl HostCommandOs {
+    /// Returns the current compile-target OS dialect.
+    const fn current() -> Option<Self> {
+        if cfg!(target_os = "linux") {
+            Some(Self::Linux)
+        } else if cfg!(target_os = "macos") {
+            Some(Self::MacOs)
+        } else if cfg!(any(target_os = "freebsd", target_os = "openbsd")) {
+            Some(Self::Bsd)
+        } else if cfg!(windows) {
+            Some(Self::Windows)
+        } else {
+            None
+        }
+    }
+}
+
+/// Validated route address family.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RouteFamily {
+    /// IPv4 route.
+    V4,
+    /// IPv6 route.
+    V6,
+}
+
+/// Validates a CIDR route prefix and returns its family and canonical text.
+fn validate_route_prefix(route: &str) -> Result<(RouteFamily, String), DaemonError> {
+    let trimmed = route.trim();
+    if trimmed != route
+        || trimmed.is_empty()
+        || trimmed.len() > 64
+        || trimmed
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return Err(DaemonError::Io(String::from(
+            "route prefix must be a bounded non-whitespace CIDR",
+        )));
+    }
+    let (address, prefix) = trimmed.split_once('/').ok_or_else(|| {
+        DaemonError::Io(format!("route prefix {trimmed} must include a CIDR length"))
+    })?;
+    if address.parse::<core::net::Ipv4Addr>().is_ok() {
+        let length = prefix
+            .parse::<u8>()
+            .map_err(|_| DaemonError::Io(format!("invalid IPv4 route prefix {trimmed}")))?;
+        if length > 32 {
+            return Err(DaemonError::Io(format!(
+                "IPv4 route prefix length out of range: {trimmed}"
+            )));
+        }
+        return Ok((RouteFamily::V4, format!("{address}/{length}")));
+    }
+    if address.parse::<core::net::Ipv6Addr>().is_ok() {
+        let length = prefix
+            .parse::<u8>()
+            .map_err(|_| DaemonError::Io(format!("invalid IPv6 route prefix {trimmed}")))?;
+        if length > 128 {
+            return Err(DaemonError::Io(format!(
+                "IPv6 route prefix length out of range: {trimmed}"
+            )));
+        }
+        return Ok((RouteFamily::V6, format!("{address}/{length}")));
+    }
+    Err(DaemonError::Io(format!(
+        "route prefix {trimmed} is not a valid IPv4/IPv6 CIDR"
+    )))
+}
+
+/// Builds a validated route add/remove command for a host OS dialect.
+fn route_command(os: HostCommandOs, add: bool, route: &str) -> Result<PlannedCommand, DaemonError> {
+    let (family, normalized) = validate_route_prefix(route)?;
+    match os {
+        HostCommandOs::Linux => Ok(PlannedCommand {
+            program: "ip",
+            args: alloc::vec![
+                String::from("route"),
+                String::from(if add { "replace" } else { "del" }),
+                normalized,
+            ],
+        }),
+        HostCommandOs::MacOs | HostCommandOs::Bsd => Ok(PlannedCommand {
+            program: "route",
+            args: alloc::vec![
+                String::from("-n"),
+                String::from(if add { "add" } else { "delete" }),
+                String::from(match family {
+                    RouteFamily::V4 => "-net",
+                    RouteFamily::V6 => "-inet6",
+                }),
+                normalized,
+            ],
+        }),
+        HostCommandOs::Windows => {
+            let next_hop = match family {
+                RouteFamily::V4 => "0.0.0.0",
+                RouteFamily::V6 => "::",
+            };
+            let command = if add {
+                format!(
+                    "New-NetRoute -DestinationPrefix '{normalized}' -NextHop '{next_hop}' -RouteMetric 1 -PolicyStore ActiveStore -ErrorAction Stop"
+                )
+            } else {
+                format!(
+                    "Remove-NetRoute -DestinationPrefix '{normalized}' -NextHop '{next_hop}' -Confirm:$false -ErrorAction SilentlyContinue"
+                )
+            };
+            Ok(PlannedCommand {
+                program: "powershell.exe",
+                args: alloc::vec![
+                    String::from("-NoProfile"),
+                    String::from("-NonInteractive"),
+                    String::from("-Command"),
+                    command,
+                ],
+            })
+        }
+    }
+}
+
 /// Host programming operations behind [`PlatformHostNetwork`].
 pub trait PlatformHostOps: Send {
     /// Adds a route prefix.
@@ -126,73 +269,34 @@ impl<R: CommandRunner> SystemHostOps<R> {
         let owned: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
         self.runner.run(program, &owned).map_err(DaemonError::Io)
     }
+
+    /// Runs one validated host command plan.
+    fn run_planned(&mut self, command: &PlannedCommand) -> Result<(), DaemonError> {
+        self.runner
+            .run(command.program, &command.args)
+            .map_err(DaemonError::Io)
+    }
 }
 
 impl<R: CommandRunner> PlatformHostOps for SystemHostOps<R> {
     fn add_route(&mut self, route: &str) -> Result<(), DaemonError> {
-        #[cfg(target_os = "linux")]
-        {
-            self.run("ip", &["route", "replace", route])
-        }
-        #[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd"))]
-        {
-            if route.contains(':') {
-                self.run("route", &["-n", "add", "-inet6", route])
-            } else {
-                self.run("route", &["-n", "add", "-net", route])
-            }
-        }
-        #[cfg(windows)]
-        {
-            Err(DaemonError::Io(format!(
-                "Windows route programming for {route} requires the Phase 26 IP Helper backend"
-            )))
-        }
-        #[cfg(not(any(
-            target_os = "linux",
-            target_os = "macos",
-            target_os = "freebsd",
-            target_os = "openbsd",
-            windows
-        )))]
-        {
-            Err(DaemonError::Io(format!(
+        let os = HostCommandOs::current().ok_or_else(|| {
+            DaemonError::Io(format!(
                 "platform route programming for {route} is unavailable on this OS"
-            )))
-        }
+            ))
+        })?;
+        let command = route_command(os, true, route)?;
+        self.run_planned(&command)
     }
 
     fn remove_route(&mut self, route: &str) -> Result<(), DaemonError> {
-        #[cfg(target_os = "linux")]
-        {
-            self.run("ip", &["route", "del", route])
-        }
-        #[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd"))]
-        {
-            if route.contains(':') {
-                self.run("route", &["-n", "delete", "-inet6", route])
-            } else {
-                self.run("route", &["-n", "delete", "-net", route])
-            }
-        }
-        #[cfg(windows)]
-        {
-            Err(DaemonError::Io(format!(
-                "Windows route programming for {route} requires the Phase 26 IP Helper backend"
-            )))
-        }
-        #[cfg(not(any(
-            target_os = "linux",
-            target_os = "macos",
-            target_os = "freebsd",
-            target_os = "openbsd",
-            windows
-        )))]
-        {
-            Err(DaemonError::Io(format!(
+        let os = HostCommandOs::current().ok_or_else(|| {
+            DaemonError::Io(format!(
                 "platform route programming for {route} is unavailable on this OS"
-            )))
-        }
+            ))
+        })?;
+        let command = route_command(os, false, route)?;
+        self.run_planned(&command)
     }
 
     fn apply_resolver(&mut self, mode: DnsMode) -> Result<(), DaemonError> {
@@ -497,5 +601,89 @@ impl PlatformHostNetwork {
         self.tunnels = tunnels.iter().map(|tunnel| (*tunnel).to_string()).collect();
         self.transmit_queue_depth = queue_depth;
         self.announced = announced;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HostCommandOs, PlannedCommand, RouteFamily, route_command, validate_route_prefix};
+    use alloc::string::String;
+
+    #[test]
+    fn route_plans_cover_all_platform_dialects_and_escape_safely() {
+        let expected_linux_add = PlannedCommand {
+            program: "ip",
+            args: alloc::vec![
+                String::from("route"),
+                String::from("replace"),
+                String::from("10.0.0.0/8"),
+            ],
+        };
+        assert_eq!(
+            route_command(HostCommandOs::Linux, true, "10.0.0.0/8").unwrap(),
+            expected_linux_add
+        );
+        assert_eq!(
+            route_command(HostCommandOs::Linux, false, "fd00::/8")
+                .unwrap()
+                .args,
+            alloc::vec![
+                String::from("route"),
+                String::from("del"),
+                String::from("fd00::/8"),
+            ]
+        );
+        let macos = route_command(HostCommandOs::MacOs, true, "fd00::/8").unwrap();
+        assert_eq!(macos.program, "route");
+        assert_eq!(
+            macos.args,
+            alloc::vec![
+                String::from("-n"),
+                String::from("add"),
+                String::from("-inet6"),
+                String::from("fd00::/8"),
+            ]
+        );
+        let windows_add = route_command(HostCommandOs::Windows, true, "10.0.0.0/8").unwrap();
+        assert_eq!(windows_add.program, "powershell.exe");
+        assert!(
+            windows_add
+                .args
+                .get(3)
+                .is_some_and(|script| script.contains("New-NetRoute")
+                    && script.contains("10.0.0.0/8")
+                    && script.contains("0.0.0.0"))
+        );
+        let windows_remove = route_command(HostCommandOs::Windows, false, "fd00::/8").unwrap();
+        assert!(windows_remove.args.get(3).is_some_and(
+            |script| script.contains("Remove-NetRoute")
+                && script.contains("fd00::/8")
+                && script.contains("'::'")
+        ));
+    }
+
+    #[test]
+    fn route_validation_rejects_injection_and_malformed_prefixes() {
+        assert_eq!(
+            validate_route_prefix("10.0.0.0/8").unwrap(),
+            (RouteFamily::V4, String::from("10.0.0.0/8"))
+        );
+        for invalid in [
+            "",
+            "10.0.0.0",
+            "10.0.0.0/33",
+            "fd00::/129",
+            "not-a-route",
+            "10.0.0.0/8; calc.exe",
+            "10.0.0.0/8' -Command 'x",
+            "10.0.0.0/8\n",
+            "10.0.0.0/8 extra",
+        ] {
+            assert!(
+                validate_route_prefix(invalid).is_err(),
+                "invalid route accepted: {invalid:?}"
+            );
+            assert!(route_command(HostCommandOs::Windows, true, invalid).is_err());
+        }
     }
 }
