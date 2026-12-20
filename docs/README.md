@@ -27,7 +27,7 @@ and supporting documentation for quantlinks.
 - `runbooks/` — relay operation, identity rotation, orphaned-route recovery, and incident response.
 - `threat-model.md` — residual risks and non-claims (including Profile C garlic routing).
 - `measurements/` — author-run hardware measurement harness notes and metadata template.
-- `i18n/` — localized documentation site strings for launch locales and pseudo-locale plus `review-status.json` human-review ledger validated by docsgen.
+- `i18n/` — localized documentation site strings for the five launch locales plus `review-status.json` human-review ledger validated by docsgen.
 - `site/` — generated localized static documentation site (checked by `./scripts/lint.sh docs`) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by `.github/workflows/pages.yml`. Theme source assets live under `crates/net-release/assets/docs/`.
 
 The architecture text is licensed under CC BY 4.0 (see `../LICENSE-DOCS`).

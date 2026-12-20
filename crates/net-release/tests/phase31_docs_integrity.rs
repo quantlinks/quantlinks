@@ -33,7 +33,7 @@ fn docs_links_and_locale_review_ledger_are_valid() {
         review.get("schema").and_then(serde_json::Value::as_str),
         Some("quantlinks-locale-review-v1")
     );
-    for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"] {
+    for locale in ["en", "fr", "zh-CN", "ar", "es"] {
         assert!(
             review
                 .get("locales")
@@ -42,6 +42,21 @@ fn docs_links_and_locale_review_ledger_are_valid() {
             "missing locale review entry for {locale}"
         );
     }
+    assert!(
+        review
+            .get("locales")
+            .and_then(|locales| locales.get("pseudo"))
+            .is_none(),
+        "docs pseudo locale must not remain in the review ledger"
+    );
+    assert!(
+        !root.join("docs/i18n/pseudo.json").exists(),
+        "docs pseudo locale catalog must not exist"
+    );
+    assert!(
+        !root.join("docs/site/pseudo").exists(),
+        "docs pseudo locale output must not exist"
+    );
     let page = std::fs::read_to_string(root.join("docs/site/en/quickstart.html")).unwrap();
     assert!(
         page.contains("href=\"install.html\""),

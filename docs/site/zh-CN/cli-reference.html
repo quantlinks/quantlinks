@@ -79,7 +79,6 @@
 <li><a class="language-link" href="../zh-CN/cli-reference.html" lang="zh-CN" aria-current="true">简体中文</a></li>
 <li><a class="language-link" href="../ar/cli-reference.html" lang="ar">العربية</a></li>
 <li><a class="language-link" href="../es/cli-reference.html" lang="es">Español</a></li>
-<li><a class="language-link" href="../pseudo/cli-reference.html" lang="pseudo">Pseudo-locale</a></li>
 </ul>
       </nav>
     </div>
@@ -170,6 +169,7 @@ quantlinks-docs references --root PATH [--write|--check]
 <li><code>quantlinks-desktop</code> — Tauri desktop shell; <code>--help</code> and <code>--version</code> work without opening a window.</li>
 <li><code>scripts/release/build-desktop.sh</code> — locked Tauri build against the shipped frontend bundle.</li>
 <li><code>scripts/release/live-e2e.sh</code> — Playwright Chromium E2E against real loopback <code>netd --web</code>.</li>
+<li><code>scripts/dev.sh</code> — build/run the current development branch (workspace, frontend, or Tauri desktop) with <code>.dev/</code> state, and safely clean generated artifacts before committing.</li>
 <li><code>scripts/release/notarize-macos.sh</code> — notarytool submit/wait/staple for <code>.app</code>/<code>.zip</code>/<code>.dmg</code>/<code>.pkg</code>.</li>
 </ul>
 

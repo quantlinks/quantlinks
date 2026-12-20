@@ -131,5 +131,8 @@ prints a JSON report. Exits non-zero on mismatches.
   frontend bundle.
 - `scripts/release/live-e2e.sh` — Playwright Chromium E2E against real loopback
   `netd --web`.
+- `scripts/dev.sh` — build/run the current development branch (workspace,
+  frontend, or Tauri desktop) with `.dev/` state, and safely clean generated
+  artifacts before committing.
 - `scripts/release/notarize-macos.sh` — notarytool submit/wait/staple for
   `.app`/`.zip`/`.dmg`/`.pkg`.

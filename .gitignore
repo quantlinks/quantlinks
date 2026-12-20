@@ -26,3 +26,6 @@ fuzz/artifacts/
 # Python bytecode caches
 __pycache__/
 *.pyc
+
+# Local development state and logs created by scripts/dev.sh
+.dev/

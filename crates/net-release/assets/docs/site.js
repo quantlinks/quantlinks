@@ -106,8 +106,6 @@
         return "ar";
       case "es":
         return "es";
-      case "pseudo":
-        return "pseudo";
       default:
         return "";
     }

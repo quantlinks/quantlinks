@@ -43,7 +43,7 @@ fn docs_site_scripts_validate_search_targets_and_avoid_dom_html_sinks() {
     assert!(site_js.contains("currentLocaleBase("));
     assert!(site_js.contains("link.href = localeBase + safeSearchHref(entry.href);"));
 
-    for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"] {
+    for locale in ["en", "fr", "zh-CN", "ar", "es"] {
         let index_path = format!("{locale}/search-index.js");
         let index = String::from_utf8(files.get(&index_path).unwrap().clone()).unwrap();
         let prefix = "window.__QL_SEARCH_INDEX__ = ";

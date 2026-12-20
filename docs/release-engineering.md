@@ -225,9 +225,10 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
   `ConfigDocument::json_schema()`.
 - Policy assets validate every reference constraint-class bundle and require
   `docs/policy.md` to document all of them.
-- Launch locales (`en`, `fr`, `zh-CN`, `ar`, `es`) plus `pseudo` are built
-  from `docs/i18n/*.json`; a missing locale, missing string, direction
-  mismatch, or unmarked machine-generated translation fails the build.
+- Launch locales (`en`, `fr`, `zh-CN`, `ar`, `es`) are built from
+  `docs/i18n/*.json`; a missing locale, missing string, direction mismatch, or
+  unmarked machine-generated translation fails the build. The UI keeps its
+  layout-only pseudo-locale separately.
 - The in-app docs pane (`crates/net-ui/web/docs/ui-guide.md`) is validated at
   UI build time for all pinned anchors and at docs build time for version
   parity, so an installed build cannot link against docs for a different

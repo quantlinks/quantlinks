@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::ReleaseError;
 
-/// Docs-site launch locales plus pseudo-locale.
-pub const DOCS_SITE_LOCALES: [&str; 6] = ["en", "fr", "zh-CN", "ar", "es", "pseudo"];
+/// Docs-site launch locales.
+pub const DOCS_SITE_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
 
 /// Strings every docs-site locale catalog must provide.
 pub const REQUIRED_SITE_STRINGS: [&str; 46] = [
@@ -505,7 +505,6 @@ pub fn validate_site_locales(root: &Path) -> Result<BTreeMap<String, SiteLocale>
                     for locale_id in DOCS_SITE_LOCALES {
                         let expected_status = match locale_id {
                             "en" => "source",
-                            "pseudo" => "pseudo",
                             _ => "machine-generated-pending-human-review",
                         };
                         let status = entries

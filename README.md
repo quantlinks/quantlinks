@@ -141,6 +141,30 @@ the frontend bundle (`crates/net-ui/web/dist/index.html`) first; build it with
 `cd crates/net-ui/web && npm ci && npm run build` before running
 `scripts/release/verify-reproducible.sh`.
 
+### Local development build, run, and cleanup
+
+Use `scripts/dev.sh` to build or run the current development branch without
+installing release artifacts. Development state lives under `.dev/` (ignored by
+git):
+
+```sh
+./scripts/dev.sh build                  # frontend + workspace binaries (debug)
+./scripts/dev.sh build --release        # optimized binaries
+./scripts/dev.sh build --desktop        # also build the Tauri desktop shell
+./scripts/dev.sh run                    # build, then run netd --web on :9443
+./scripts/dev.sh run --no-build -- --once
+./scripts/dev.sh desktop                # build and run the Tauri desktop shell
+./scripts/dev.sh clean --dry-run        # preview generated artifacts to remove
+./scripts/dev.sh clean                  # remove .dev/, test output, fuzz corpus, caches
+./scripts/dev.sh clean --all            # also remove target/ and node_modules/
+```
+
+`run` defaults to role `desktop`, state directory `.dev/state-<role>`, and
+loopback web admin on `http://127.0.0.1:9443/`; pass `--role`, `--web-port`,
+`--no-web`, `--state-dir`, or netd flags after `--` as needed. `clean` only
+removes known generated/local paths and prints the remaining git status so
+untracked source changes are never deleted implicitly.
+
 ## Development checks
 
 All lint and security gates run locally through one script:
@@ -195,8 +219,8 @@ https://quantlinks.github.io/quantlinks/ whenever `main` updates. It contains
 the quick start, install guide, user guide, operator guide, CLI reference,
 configuration guide, troubleshooting guide, API/config references, roles,
 policy, update signing, release engineering, threat model, runbooks, and the
-in-app UI guide in English, French, Simplified Chinese, Arabic, Spanish, and a
-pseudo-locale. The site is generated locally with:
+in-app UI guide in English, French, Simplified Chinese, Arabic, and Spanish.
+The site is generated locally with:
 
 ```sh
 cargo run --locked -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write

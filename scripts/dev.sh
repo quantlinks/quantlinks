@@ -1,0 +1,339 @@
+#!/usr/bin/env bash
+# Local development workflow: build and run from the current branch, and remove
+# generated artifacts that should never be committed.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+exe_suffix=""
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) exe_suffix=".exe" ;;
+esac
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/dev.sh <command> [options]
+
+Build and run the current development branch without installing release assets,
+using isolated state under .dev/ (ignored by git).
+
+Commands:
+  build [--release] [--desktop] [--no-frontend]
+      Build the shared frontend bundle and workspace binaries. --desktop also
+      builds the Tauri desktop shell into target/desktop/.
+
+  run [--release] [--no-build] [--role ROLE] [--state-dir DIR]
+      [--web-port PORT] [--no-web] [-- <netd args>]
+      Build (unless --no-build) and run netd in the foreground from this branch.
+      Defaults to role desktop with loopback web admin on port 9443 and state
+      directory .dev/state-<role>. Pass netd-specific flags after --.
+
+  desktop [--release] [--no-build] [--role ROLE] [--state-dir DIR]
+      [-- <desktop args>]
+      Build and run the Tauri desktop shell against a local netd state directory.
+      Defaults to role desktop and state directory .dev/state-<role>.
+
+  clean [--dry-run] [--all]
+      Remove local/runtime artifacts that should not be committed. Defaults to
+      deleting .dev/, Playwright/test output, fuzz corpus/artifacts, Python
+      caches, and integration artifacts. --all also removes Cargo target
+      directories, node_modules, and generated Tauri/frontend directories.
+EOF
+}
+
+require_command() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    printf 'error: %s is required for this command\n' "$1" >&2
+    exit 1
+  fi
+}
+
+branch_name() {
+  git rev-parse --abbrev-ref HEAD 2>/dev/null || printf 'detached'
+}
+
+build_frontend() {
+  require_command node
+  require_command npm
+  (
+    cd "$root/crates/net-ui/web"
+    if [[ ! -d node_modules ]]; then
+      npm ci
+    fi
+    npm run build
+    npm run typecheck
+  )
+}
+
+build_workspace() {
+  require_command cargo
+  local release="$1"
+  local args=(build --locked --workspace)
+  if [[ "$release" == "1" ]]; then
+    args+=(--release)
+  fi
+  cargo "${args[@]}"
+}
+
+build_desktop() {
+  require_command cargo
+  local release="$1"
+  local args=(build --locked --manifest-path "$root/crates/net-ui/src-tauri/Cargo.toml")
+  if [[ "$release" == "1" ]]; then
+    args+=(--release)
+  fi
+  CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/desktop}" cargo "${args[@]}"
+}
+
+profile_dir() {
+  if [[ "$1" == "1" ]]; then
+    printf 'release'
+  else
+    printf 'debug'
+  fi
+}
+
+cmd_build() {
+  local release=0 desktop=0 frontend=1
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --release) release=1 ;;
+      --desktop) desktop=1 ;;
+      --no-frontend) frontend=0 ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      *)
+        printf 'error: unknown build option %s\n' "$1" >&2
+        exit 2
+        ;;
+    esac
+    shift
+  done
+  echo "dev: building $(branch_name) from $root"
+  if [[ "$frontend" == "1" ]]; then
+    build_frontend
+  fi
+  build_workspace "$release"
+  if [[ "$desktop" == "1" ]]; then
+    build_desktop "$release"
+  fi
+  local profile
+  profile="$(profile_dir "$release")"
+  echo "dev: built target/$profile/netd$exe_suffix and target/$profile/netctl$exe_suffix"
+  if [[ "$desktop" == "1" ]]; then
+    echo "dev: built target/desktop/$profile/quantlinks-desktop$exe_suffix"
+  fi
+}
+
+cmd_run() {
+  local release=0 no_build=0 web=1 web_port=9443 role=desktop state_dir=""
+  local -a passthrough=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --release) release=1 ;;
+      --no-build) no_build=1 ;;
+      --no-web) web=0 ;;
+      --role)
+        shift
+        role="${1:?--role requires a value}"
+        ;;
+      --web-port)
+        shift
+        web_port="${1:?--web-port requires a value}"
+        ;;
+      --state-dir)
+        shift
+        state_dir="${1:?--state-dir requires a value}"
+        ;;
+      --)
+        shift
+        passthrough=("$@")
+        break
+        ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      *)
+        printf 'error: unknown run option %s (use -- to pass netd flags)\n' "$1" >&2
+        exit 2
+        ;;
+    esac
+    shift
+  done
+  if [[ -z "$state_dir" ]]; then
+    state_dir="$root/.dev/state-$role"
+  fi
+  if [[ "$no_build" == "0" ]]; then
+    echo "dev: building $(branch_name) before running netd"
+    build_frontend
+    build_workspace "$release"
+  fi
+  local profile binary
+  profile="$(profile_dir "$release")"
+  binary="$root/target/$profile/netd$exe_suffix"
+  if [[ ! -x "$binary" ]]; then
+    printf 'error: %s is missing; run ./scripts/dev.sh build first\n' "$binary" >&2
+    exit 1
+  fi
+  mkdir -p "$state_dir"
+  local -a args=(--role "$role" --state-dir "$state_dir")
+  if [[ "$web" == "1" ]]; then
+    args+=(--web --web-port "$web_port")
+  fi
+  args+=("${passthrough[@]}")
+  echo "dev: branch=$(branch_name) role=$role state=$state_dir"
+  if [[ "$web" == "1" ]]; then
+    echo "dev: web admin http://127.0.0.1:$web_port/ (session file: $state_dir/netd-session.json)"
+  fi
+  exec "$binary" "${args[@]}"
+}
+
+cmd_desktop() {
+  local release=0 no_build=0 role=desktop state_dir=""
+  local -a passthrough=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --release) release=1 ;;
+      --no-build) no_build=1 ;;
+      --role)
+        shift
+        role="${1:?--role requires a value}"
+        ;;
+      --state-dir)
+        shift
+        state_dir="${1:?--state-dir requires a value}"
+        ;;
+      --)
+        shift
+        passthrough=("$@")
+        break
+        ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      *)
+        printf 'error: unknown desktop option %s (use -- to pass desktop flags)\n' "$1" >&2
+        exit 2
+        ;;
+    esac
+    shift
+  done
+  if [[ -z "$state_dir" ]]; then
+    state_dir="$root/.dev/state-$role"
+  fi
+  if [[ "$no_build" == "0" ]]; then
+    echo "dev: building $(branch_name) before running the desktop shell"
+    build_frontend
+    build_desktop "$release"
+  fi
+  local profile binary
+  profile="$(profile_dir "$release")"
+  binary="${CARGO_TARGET_DIR:-$root/target/desktop}/$profile/quantlinks-desktop$exe_suffix"
+  if [[ ! -x "$binary" ]]; then
+    printf 'error: %s is missing; run ./scripts/dev.sh desktop --no-build after building or omit --no-build\n' "$binary" >&2
+    exit 1
+  fi
+  mkdir -p "$state_dir"
+  echo "dev: branch=$(branch_name) state=$state_dir"
+  echo "dev: start ./scripts/dev.sh run in another terminal for the local netd endpoint"
+  exec "$binary" --state-dir "$state_dir" --role "$role" "${passthrough[@]}"
+}
+
+cmd_clean() {
+  local dry_run=0 all=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dry-run) dry_run=1 ;;
+      --all) all=1 ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      *)
+        printf 'error: unknown clean option %s\n' "$1" >&2
+        exit 2
+        ;;
+    esac
+    shift
+  done
+
+  local -a paths=(
+    ".dev"
+    "target/system-integration-artifacts"
+    "target/commons"
+    "target/benchmarks"
+    "target/supply-chain"
+    "target/hardware"
+    "fuzz/corpus"
+    "fuzz/artifacts"
+    "crates/net-ui/web/test-results"
+    "crates/net-ui/web/playwright-report"
+    "crates/net-ui/web/blob-report"
+  )
+  if [[ "$all" == "1" ]]; then
+    paths+=(
+      "target"
+      "fuzz/target"
+      "property-tests/target"
+      "crates/net-ui/src-tauri/target"
+      "crates/net-ui/web/node_modules"
+      "crates/net-ui/web/.generated"
+      "crates/net-ui/src-tauri/gen"
+    )
+  fi
+
+  remove_path() {
+    local path="$1"
+    [[ -e "$path" || -L "$path" ]] || return 0
+    if [[ "$dry_run" == "1" ]]; then
+      printf 'would remove %s\n' "${path#"$root/"}"
+    else
+      rm -rf -- "$path"
+      printf 'removed %s\n' "${path#"$root/"}"
+    fi
+  }
+
+  for path in "${paths[@]}"; do
+    remove_path "$root/$path"
+  done
+  while IFS= read -r -d '' path; do
+    remove_path "$path"
+  done < <(
+    find "$root" \
+      \( -path "$root/.git" -o -path "$root/target" -o -path "$root/fuzz/target" \
+        -o -path "$root/property-tests/target" -o -path "$root/crates/net-ui/src-tauri/target" \
+        -o -path "$root/crates/net-ui/web/node_modules" \) -prune \
+      -o \( -type d -name __pycache__ -o -type f -name '*.pyc' \
+        -o -type f -name '.DS_Store' -o -type f -name 'rustc-ice-*.txt' \) -print0
+  )
+  if [[ "$dry_run" == "0" ]]; then
+    echo "dev: remaining status (review before committing)"
+    git status --short --untracked-files=all
+  fi
+}
+
+if [[ $# -eq 0 ]]; then
+  usage >&2
+  exit 2
+fi
+command="$1"
+shift
+case "$command" in
+  build) cmd_build "$@" ;;
+  run) cmd_run "$@" ;;
+  desktop) cmd_desktop "$@" ;;
+  clean) cmd_clean "$@" ;;
+  -h | --help | help)
+    usage
+    ;;
+  *)
+    printf 'error: unknown command %s\n' "$command" >&2
+    usage >&2
+    exit 2
+    ;;
+esac
