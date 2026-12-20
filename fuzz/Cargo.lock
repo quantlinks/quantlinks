@@ -2130,6 +2130,7 @@ dependencies = [
  "net-crypto",
  "net-envelope",
  "prost",
+ "rustix",
  "serde",
  "serde_json",
  "tokio",

@@ -590,7 +590,7 @@ mod macos_tun {
             let _closed = unsafe { libc::close(fd) };
             return Err(error);
         }
-        let mut ifname = [0 as c_char; 16];
+        let mut ifname: [c_char; 16] = [0; 16];
         let mut ifname_len =
             libc::socklen_t::try_from(ifname.len()).unwrap_or(libc::socklen_t::MAX);
         // SAFETY: `fd` is a connected utun control socket and `ifname` is a
@@ -601,7 +601,7 @@ mod macos_tun {
                 SYSPROTO_CONTROL,
                 libc::UTUN_OPT_IFNAME,
                 ifname.as_mut_ptr().cast(),
-                &mut ifname_len,
+                &raw mut ifname_len,
             )
         };
         if name_result < 0 {
