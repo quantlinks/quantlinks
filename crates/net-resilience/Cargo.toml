@@ -1,6 +1,6 @@
 [package]
 name = "net-resilience"
-version = "0.1.0"
+version = "1.0.0"
 description = "Link adaptation, FEC/erasure preferences, NACK-only ARQ, make-before-break queueing, and resilience mode policies"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,8 +9,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-net-air = { path = "../net-air", version = "0.1.0" }
-net-constrained = { path = "../net-constrained", version = "0.1.0" }
+net-air = { path = "../net-air", version = "1.0.0" }
+net-constrained = { path = "../net-constrained", version = "1.0.0" }
 
 [lints]
 workspace = true
