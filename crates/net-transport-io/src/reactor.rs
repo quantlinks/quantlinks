@@ -80,6 +80,8 @@ pub struct UdpReactor<D: UdpDriver> {
     max_datagrams_per_batch: usize,
     /// Cumulative statistics.
     stats: ReactorStats,
+    /// Outbound datagrams retained after partial sends or transient errors.
+    pending_outbound: Vec<OwnedOutboundDatagram>,
 }
 
 impl<D: UdpDriver> UdpReactor<D> {
@@ -101,7 +103,14 @@ impl<D: UdpDriver> UdpReactor<D> {
             driver,
             max_datagrams_per_batch,
             stats: ReactorStats::default(),
+            pending_outbound: Vec::new(),
         })
+    }
+
+    /// Returns the number of outbound datagrams still awaiting transmission.
+    #[must_use]
+    pub const fn pending_outbound_len(&self) -> usize {
+        self.pending_outbound.len()
     }
 
     /// Returns the bound driver.
@@ -151,30 +160,40 @@ impl<D: UdpDriver> UdpReactor<D> {
             handler.handle_datagram(datagram.source, &datagram.payload)?;
         }
 
-        let mut outbound = Vec::new();
-        handler.drain_outbound(&mut outbound);
+        let mut newly_queued = Vec::new();
+        handler.drain_outbound(&mut newly_queued);
+        self.pending_outbound.extend(newly_queued);
         let mut sent_count = 0_usize;
-        if !outbound.is_empty() {
-            let borrowed: Vec<OutboundDatagram<'_>> = outbound
+        if !self.pending_outbound.is_empty() {
+            let borrowed: Vec<OutboundDatagram<'_>> = self
+                .pending_outbound
                 .iter()
                 .map(|datagram| {
                     OutboundDatagram::new(datagram.destination, datagram.payload.as_slice())
                 })
                 .collect();
-            sent_count = self.driver.send_batch(&borrowed)?;
-            for datagram in outbound.iter().take(sent_count) {
-                self.stats.datagrams_sent = self.stats.datagrams_sent.saturating_add(1);
-                self.stats.bytes_sent = u64::try_from(datagram.payload.len())
-                    .map_or(self.stats.bytes_sent, |bytes| {
-                        self.stats.bytes_sent.saturating_add(bytes)
-                    });
+            match self.driver.send_batch(&borrowed) {
+                Ok(sent) => {
+                    sent_count = sent.min(self.pending_outbound.len());
+                    for datagram in self.pending_outbound.iter().take(sent_count) {
+                        self.stats.datagrams_sent = self.stats.datagrams_sent.saturating_add(1);
+                        self.stats.bytes_sent = u64::try_from(datagram.payload.len())
+                            .map_or(self.stats.bytes_sent, |bytes| {
+                                self.stats.bytes_sent.saturating_add(bytes)
+                            });
+                    }
+                    let _drained: Vec<OwnedOutboundDatagram> =
+                        self.pending_outbound.drain(..sent_count).collect();
+                }
+                Err(IoError::Io(error)) if error.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(error) => return Err(error),
             }
         }
 
         Ok(ReactorTick {
             received: received_count,
             sent: sent_count,
-            idle: received_count == 0 && sent_count == 0,
+            idle: received_count == 0 && sent_count == 0 && self.pending_outbound.is_empty(),
         })
     }
 }

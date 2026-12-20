@@ -243,6 +243,7 @@ impl HardwareSerialDriver {
             }
             let len = usize::from(u16::from_le_bytes([self.rx_buffer[0], self.rx_buffer[1]]));
             if len > MAX_BLE_FRAME {
+                let _drained: Vec<u8> = self.rx_buffer.drain(..2).collect();
                 return Err(IfaceError::FrameTooLarge);
             }
             let total = len.saturating_add(2);

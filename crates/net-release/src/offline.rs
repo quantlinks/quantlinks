@@ -107,6 +107,32 @@ impl FileKeyIndex {
     /// Returns [`ReleaseError::KeyIndex`] on exhaustion/inconsistency or
     /// [`ReleaseError::Io`] when persistence fails.
     pub fn reserve(&mut self) -> Result<u64, ReleaseError> {
+        let lock_path = self.path.with_extension("json.lock");
+        if let Some(parent) = lock_path.parent() {
+            fs::create_dir_all(parent).map_err(|error| {
+                ReleaseError::Io(format!(
+                    "cannot create key-index lock directory {}: {error}",
+                    parent.display()
+                ))
+            })?;
+        }
+        let lock = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock_path)
+            .map_err(|error| {
+                ReleaseError::KeyIndex(format!(
+                    "cannot acquire key-index lock {}: {error}",
+                    lock_path.display()
+                ))
+            })?;
+        drop(lock);
+        let result = self.reserve_locked();
+        let _removed = fs::remove_file(&lock_path);
+        result
+    }
+
+    fn reserve_locked(&self) -> Result<u64, ReleaseError> {
         let mut state = self.load_or_default()?;
         self.check_state(&state)?;
         if state.next_index >= self.max_index {
@@ -181,7 +207,9 @@ impl FileKeyIndex {
         }
         let encoded = serde_json::to_vec_pretty(state)
             .map_err(|error| ReleaseError::Serialization(error.to_string()))?;
-        let temp = self.path.with_extension("json.tmp");
+        let temp = self
+            .path
+            .with_extension(format!("json.{}.tmp", std::process::id()));
         let mut options = OpenOptions::new();
         let _opts = options.write(true).create(true).truncate(true);
         #[cfg(unix)]

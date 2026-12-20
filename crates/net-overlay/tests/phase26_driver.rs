@@ -47,7 +47,7 @@ fn overlay_packet_codec_roundtrips_and_rejects_malformed_bytes() {
         },
         OverlayPacket::DhtValue { key, record: None },
         OverlayPacket::Announce(vec![6, 7]),
-        OverlayPacket::Unannounce(key),
+        OverlayPacket::Unannounce(vec![11, 13]),
         OverlayPacket::MeshBeacon(vec![8, 9]),
         OverlayPacket::TunnelCell(vec![10, 11]),
         OverlayPacket::Revocation(vec![12, 13]),
@@ -126,7 +126,7 @@ fn overlay_driver_enforces_cutoffs_and_live_dht_flows() {
         b.binding(&binding.dht_key()).unwrap().identity(),
         binding.identity()
     );
-    a.queue_unannounce(binding.dht_key()).unwrap();
+    a.queue_unannounce(&node_a, 3).unwrap();
     let unannounce = OverlayPacket::decode(&a.drain_outbound()[0].encode().unwrap()).unwrap();
     assert!(b.handle_packet(unannounce, 100).unwrap().is_empty());
     assert!(b.binding(&binding.dht_key()).is_none());

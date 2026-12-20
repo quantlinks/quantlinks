@@ -470,11 +470,32 @@ fn net_api_call(
         update_tray_diagnostics(&app, &result);
     }
     if method == "emergency_stop" {
+        let completed = result
+            .get("completed")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let identity_preserved = result
+            .get("identity_preserved")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let ledger_preserved = result
+            .get("ledger_preserved")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let body = if completed && identity_preserved && ledger_preserved {
+            String::from("Emergency stop completed; identity and regulatory ledger preserved.")
+        } else if completed {
+            format!(
+                "Emergency stop completed; identity preserved: {identity_preserved}, regulatory ledger preserved: {ledger_preserved}."
+            )
+        } else {
+            String::from("Emergency stop incomplete; check diagnostics before retrying.")
+        };
         let _shown = app
             .notification()
             .builder()
             .title("quantlinks")
-            .body("Emergency stop completed; identity and regulatory ledger preserved.")
+            .body(body)
             .show();
     }
     Ok(result)

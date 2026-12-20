@@ -18,6 +18,7 @@ use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 use core::net::SocketAddr;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use net_air::{
@@ -66,6 +67,31 @@ pub const WORKLOAD_DTN_CUSTODY: &str = "dtn-custody";
 pub const WORKLOAD_RELAY_CORE: &str = "relay-core";
 /// Durable workload identifier for TUN/VPN services.
 pub const WORKLOAD_TUN_VPN: &str = "tun-vpn";
+
+/// Writes a file atomically with owner-only permissions.
+fn write_private_file(path: &Path, bytes: &[u8], mode: u32) -> Result<(), DaemonError> {
+    let mut options = fs::OpenOptions::new();
+    let _flags = options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let _mode = options.mode(mode);
+    }
+    let mut file = options
+        .open(path)
+        .map_err(|_| DaemonError::Io(String::from("cannot store gateway state file")))?;
+    file.write_all(bytes)
+        .map_err(|_| DaemonError::Io(String::from("cannot write gateway state file")))?;
+    file.sync_all()
+        .map_err(|_| DaemonError::Io(String::from("cannot sync gateway state file")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode))
+            .map_err(|_| DaemonError::Io(String::from("cannot secure gateway state file")))?;
+    }
+    Ok(())
+}
 
 /// Returns the role-gated workload ids in deterministic order.
 #[must_use]
@@ -1252,12 +1278,14 @@ impl WorkloadServices {
         &mut self,
         plugin_id: &str,
         request: &str,
+        time: &net_auth::TimeConfidence,
+        revocations: &net_auth::RevocationState,
     ) -> Result<Result<String, String>, DaemonError> {
         self.require_surface(Surface::Plugins)?;
         let plugins = self.plugins.as_mut().ok_or_else(|| {
             DaemonError::Operation(String::from("plugin supervisor is not configured"))
         })?;
-        Ok(plugins.call_entry(plugin_id, request)?)
+        Ok(plugins.call_entry(plugin_id, request, time, revocations)?)
     }
 
     /// Returns health for a managed plugin.
@@ -1353,10 +1381,15 @@ impl WorkloadServices {
             let gw_dir = dir.join("workloads").join("gateway");
             fs::create_dir_all(&gw_dir)
                 .map_err(|_| DaemonError::Io(String::from("cannot create gateway state dir")))?;
-            fs::write(gw_dir.join("cert.der"), &cert_der)
-                .map_err(|_| DaemonError::Io(String::from("cannot store gateway certificate")))?;
-            fs::write(gw_dir.join("key.der"), &key_der)
-                .map_err(|_| DaemonError::Io(String::from("cannot store gateway key")))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&gw_dir, fs::Permissions::from_mode(0o700)).map_err(|_| {
+                    DaemonError::Io(String::from("cannot secure gateway state dir"))
+                })?;
+            }
+            write_private_file(&gw_dir.join("cert.der"), &cert_der, 0o600)?;
+            write_private_file(&gw_dir.join("key.der"), &key_der, 0o600)?;
         }
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)

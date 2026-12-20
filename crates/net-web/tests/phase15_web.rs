@@ -1087,8 +1087,12 @@ fn ucan_write_policy_and_crdt_dynamic_table_convergence() {
     let state_b = table_b.state_vector().unwrap();
     let delta_a = table_a.delta_since(&state_b).unwrap();
     let delta_b = table_b.delta_since(&state_a).unwrap();
-    table_a.apply_delta(&delta_b).unwrap();
-    table_b.apply_delta(&delta_a).unwrap();
+    table_a
+        .apply_delta(core::slice::from_ref(&root), &time, &revocations, &delta_b)
+        .unwrap();
+    table_b
+        .apply_delta(core::slice::from_ref(&root), &time, &revocations, &delta_a)
+        .unwrap();
     let rows_a = table_a.rows().unwrap();
     let rows_b = table_b.rows().unwrap();
     assert_eq!(rows_a, rows_b);
@@ -1103,10 +1107,27 @@ fn ucan_write_policy_and_crdt_dynamic_table_convergence() {
     assert!(!table_a.ops().unwrap().is_empty());
     let persisted_snapshot = table_a.snapshot().unwrap();
     assert!(!persisted_snapshot.is_empty());
-    let restored =
-        DynamicTable::from_snapshot(signed.clone(), "guestbook", &persisted_snapshot).unwrap();
+    let restored = DynamicTable::from_snapshot(
+        signed.clone(),
+        "guestbook",
+        core::slice::from_ref(&root),
+        &time,
+        &revocations,
+        &persisted_snapshot,
+    )
+    .unwrap();
     assert_eq!(restored.rows().unwrap(), rows_a);
-    assert!(DynamicTable::from_snapshot(signed, "missing", &persisted_snapshot).is_err());
+    assert!(
+        DynamicTable::from_snapshot(
+            signed,
+            "missing",
+            core::slice::from_ref(&root),
+            &time,
+            &revocations,
+            &persisted_snapshot,
+        )
+        .is_err()
+    );
     assert!(TableOp::decode_line("bad").is_err());
     let op = TableOp::new(9, "a", "r", "c", "v");
     assert_eq!(TableOp::decode_line(&op.encode_line()).unwrap(), op);

@@ -265,6 +265,9 @@ impl Parcel {
     }
 }
 
+/// Maximum number of distinct sources tracked in one sequence vector.
+pub const MAX_SEQUENCE_VECTOR_SOURCES: usize = 1024;
+
 /// Sliding 128-entry per-source sequence window and duplicate detector.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SequenceWindow {
@@ -495,17 +498,32 @@ impl SequenceVector {
     ///
     /// Returns sequence errors for duplicate/old sequence numbers.
     pub fn observe(&mut self, source: Handle, sequence: u64) -> Result<(), ConstrainedError> {
+        if !self.entries.contains_key(&source) && self.entries.len() >= MAX_SEQUENCE_VECTOR_SOURCES
+        {
+            return Err(ConstrainedError::PolicyRejected(
+                "sequence vector source limit reached",
+            ));
+        }
         self.entries.entry(source).or_default().accept(sequence)
     }
 
     /// Merges another sequence vector using highest-sequence-wins/unions.
     pub fn merge(&mut self, other: &Self) {
         for (source, window) in &other.entries {
+            if !self.entries.contains_key(source)
+                && self.entries.len() >= MAX_SEQUENCE_VECTOR_SOURCES
+            {
+                continue;
+            }
             let entry = self.entries.entry(*source).or_default();
             if let Some(other_highest) = window.highest() {
                 match entry.highest() {
                     Some(existing) if existing >= other_highest => {
-                        entry.bitmap |= window.bitmap;
+                        let shift = existing.saturating_sub(other_highest);
+                        if shift < SEQUENCE_WINDOW_BITS {
+                            let shift_u32 = u32::try_from(shift).unwrap_or(0);
+                            entry.bitmap |= window.bitmap.wrapping_shl(shift_u32);
+                        }
                     }
                     Some(_) => {
                         let shift =
@@ -557,6 +575,11 @@ impl SequenceVector {
     ///
     /// Returns encoding errors if the source count overflows.
     pub fn encode(&self) -> Result<Vec<u8>, ConstrainedError> {
+        if self.entries.len() > MAX_SEQUENCE_VECTOR_SOURCES {
+            return Err(ConstrainedError::InvalidEncoding(
+                "sequence vector source count exceeds limit",
+            ));
+        }
         let mut out = Vec::new();
         let count = u16::try_from(self.entries.len())
             .map_err(|_| ConstrainedError::InvalidEncoding("too many sequence sources"))?;
@@ -576,7 +599,7 @@ impl SequenceVector {
     pub fn decode(bytes: &[u8]) -> Result<Self, ConstrainedError> {
         let mut reader = WireReader::new(bytes);
         let count = usize::from(reader.u16()?);
-        if count > 1024 {
+        if count > MAX_SEQUENCE_VECTOR_SOURCES {
             return Err(ConstrainedError::InvalidEncoding(
                 "sequence vector source count exceeds limit",
             ));

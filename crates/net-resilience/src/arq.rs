@@ -10,6 +10,13 @@ use alloc::vec::Vec;
 
 use crate::error::ResilienceError;
 
+/// Maximum receive/NACK window ahead of the first expected sequence.
+const MAX_ARQ_WINDOW: u64 = 1_024;
+/// Maximum NACK ranges accepted in one message.
+const MAX_NACK_RANGES: usize = 64;
+/// Maximum total missing sequences accepted in one NACK message.
+const MAX_NACK_SEQUENCES: u64 = 4_096;
+
 /// Contiguous missing sequence range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NackRange {
@@ -75,9 +82,18 @@ impl NackOnlyArq {
         self.expected_start
     }
 
-    /// Observes a received sequence.
+    /// Observes a received sequence within the bounded replay window.
     pub fn observe(&mut self, sequence: u64) {
+        if sequence < self.expected_start
+            || sequence >= self.expected_start.saturating_add(MAX_ARQ_WINDOW)
+        {
+            return;
+        }
         let _inserted = self.received.insert(sequence);
+        while self.received.remove(&self.expected_start) {
+            let _removed = self.retransmit_counts.remove(&self.expected_start);
+            self.expected_start = self.expected_start.saturating_add(1);
+        }
     }
 
     /// Returns whether a sequence has been received.
@@ -93,9 +109,14 @@ impl NackOnlyArq {
         if highest < self.expected_start {
             return None;
         }
+        let bounded_highest = highest.min(
+            self.expected_start
+                .saturating_add(MAX_ARQ_WINDOW)
+                .saturating_sub(1),
+        );
         let mut ranges = Vec::new();
         let mut current: Option<NackRange> = None;
-        for sequence in self.expected_start..=highest {
+        for sequence in self.expected_start..=bounded_highest {
             let missing = !self.received.contains(&sequence)
                 && self.retransmit_counts.get(&sequence).copied().unwrap_or(0)
                     < self.max_retransmits;
@@ -131,10 +152,17 @@ impl NackOnlyArq {
         if message.ranges.is_empty() {
             return Err(ResilienceError::Arq("empty NACK message"));
         }
-        let mut retransmit = Vec::new();
+        if message.ranges.len() > MAX_NACK_RANGES {
+            return Err(ResilienceError::Arq("too many NACK ranges"));
+        }
+        let mut total_sequences = 0_u64;
         for range in &message.ranges {
             if range.len == 0 || range.len > 1_024 {
                 return Err(ResilienceError::Arq("invalid NACK range length"));
+            }
+            total_sequences = total_sequences.saturating_add(range.len);
+            if total_sequences > MAX_NACK_SEQUENCES {
+                return Err(ResilienceError::Arq("NACK sequence span exceeds limit"));
             }
             for offset in 0..range.len {
                 let sequence = range.start.saturating_add(offset);
@@ -142,6 +170,13 @@ impl NackOnlyArq {
                 if count >= self.max_retransmits {
                     return Err(ResilienceError::Arq("NACK retransmit limit reached"));
                 }
+            }
+        }
+        let mut retransmit = Vec::new();
+        for range in &message.ranges {
+            for offset in 0..range.len {
+                let sequence = range.start.saturating_add(offset);
+                let count = self.retransmit_counts.get(&sequence).copied().unwrap_or(0);
                 let _inserted = self
                     .retransmit_counts
                     .insert(sequence, count.saturating_add(1));

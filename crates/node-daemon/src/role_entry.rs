@@ -19,6 +19,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use net_config::ConfigLayerPaths;
 use serde_json::json;
@@ -563,6 +564,21 @@ fn run_daemon_role(role: SelfHostRole, options: &RoleOptions) -> Result<String, 
             local_unix_ms: seconds.saturating_mul(1_000),
             samples: vec![TimeSample::new(TimeSourceKind::Nts, 0, 100)],
         });
+    } else {
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "production entrypoint seeds injected time confidence from wall clock when --time-unix is absent"
+        )]
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|error| DaemonError::TimeUnavailable(error.to_string()))?
+            .as_millis();
+        let local_unix_ms = u64::try_from(now_ms)
+            .map_err(|_| DaemonError::TimeUnavailable(String::from("system time overflow")))?;
+        config = config.with_time(TimeConfig::Samples {
+            local_unix_ms,
+            samples: vec![TimeSample::new(TimeSourceKind::Nts, 0, 250)],
+        });
     }
     let update_channel = parse_update_channel(&options.update_channel)?;
     if let Some(trust_root_path) = &options.update_trust_root {
@@ -595,7 +611,7 @@ fn run_daemon_role(role: SelfHostRole, options: &RoleOptions) -> Result<String, 
         });
     }
     let endpoint = options.socket.as_ref().map_or_else(
-        || LocalEndpoint::for_state_dir(&options.state_dir, node_role.key()),
+        || LocalEndpoint::for_state_dir(&options.state_dir, role.key()),
         LocalEndpoint::new,
     );
     let server = daemon.local_server(endpoint)?;

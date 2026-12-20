@@ -33,7 +33,7 @@ test.describe("localization", () => {
       if (expected.machineGenerated && expected.locale !== "pseudo") {
         // Non-English catalogs are marked machine-generated in source; UI
         // rendering must still show complete localized copy.
-        await expect(page.locator("#main-content")).toContainText(/./);
+        await expect(page.locator("#main-content")).toContainText(expected.navText);
       }
     });
   }

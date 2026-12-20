@@ -146,6 +146,16 @@ pub trait HostNetwork: Send {
     ///
     /// Returns a hook error string on failure.
     fn clear_transmit_queue(&mut self) -> Result<(), String>;
+
+    /// Removes host-level orphan state that cannot be observed from an
+    /// in-memory snapshot (for example stale firewall rules after a crash).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if host cleanup fails.
+    fn cleanup_orphan_host_state(&mut self, _firewall_desired: bool) -> Result<(), DaemonError> {
+        Ok(())
+    }
 }
 
 /// Deterministic mock network interface for tests and headless simulation.

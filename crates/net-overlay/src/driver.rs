@@ -16,10 +16,10 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use net_auth::RevocationBundle;
-use net_crypto::VerifyingKey;
+use net_crypto::{SignatureKeyPair, VerifyingKey};
 use net_envelope::Envelope;
 
-use crate::dht::{DhtKey, DhtNode, DhtRecord, ensure_dht_envelope};
+use crate::dht::{DhtKey, DhtNode, DhtRecord, MutableRecord, ensure_dht_envelope};
 use crate::error::OverlayError;
 use crate::mesh::{MeshTreeCrdt, SignedMeshBeacon};
 use crate::rendezvous::SignedPeerBinding;
@@ -32,6 +32,8 @@ pub const MAX_OVERLAY_PACKET_BYTES: usize = 256 * 1024;
 pub const MAX_INBOUND_TUNNEL_CELLS: usize = 256;
 /// Maximum inbound revocation bundles retained until the caller reads them.
 pub const MAX_INBOUND_REVOCATIONS: usize = 256;
+/// Signed mutable-record tombstone value used for authenticated unannounce.
+pub const UNANNOUNCE_TOMBSTONE_VALUE: &[u8] = b"quantlinks.unannounce.v1";
 
 /// One overlay control/data-plane RPC packet.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,8 +56,8 @@ pub enum OverlayPacket {
     },
     /// Targeted signed peer-binding announcement stored as a mutable record.
     Announce(Vec<u8>),
-    /// Targeted removal of a peer binding.
-    Unannounce(DhtKey),
+    /// Targeted removal of a peer binding, carrying an owner-signed tombstone.
+    Unannounce(Vec<u8>),
     /// Signed Profile B mesh beacon.
     MeshBeacon(Vec<u8>),
     /// Profile C garlic tunnel cell.
@@ -103,9 +105,9 @@ impl OverlayPacket {
                 put_u8(&mut out, 6);
                 put_bytes(&mut out, bytes)?;
             }
-            Self::Unannounce(key) => {
+            Self::Unannounce(bytes) => {
                 put_u8(&mut out, 7);
-                put_key(&mut out, key.as_bytes());
+                put_bytes(&mut out, bytes)?;
             }
             Self::MeshBeacon(bytes) => {
                 put_u8(&mut out, 8);
@@ -157,7 +159,7 @@ impl OverlayPacket {
                 Self::DhtValue { key, record }
             }
             6 => Self::Announce(reader.bytes()?),
-            7 => Self::Unannounce(DhtKey::from_bytes(reader.key()?)),
+            7 => Self::Unannounce(reader.bytes()?),
             8 => Self::MeshBeacon(reader.bytes()?),
             9 => Self::TunnelCell(reader.bytes()?),
             10 => Self::Revocation(reader.bytes()?),
@@ -297,14 +299,21 @@ impl OverlayDriver {
         Ok(())
     }
 
-    /// Queues a targeted unannounce packet.
+    /// Queues an owner-signed targeted unannounce tombstone.
     ///
     /// # Errors
     ///
-    /// Rejects DHT below E2.
-    pub fn queue_unannounce(&mut self, key: DhtKey) -> Result<(), OverlayError> {
+    /// Rejects DHT below E2, signing failures, or encoding errors.
+    pub fn queue_unannounce(
+        &mut self,
+        identity_key: &SignatureKeyPair,
+        sequence: u64,
+    ) -> Result<(), OverlayError> {
         ensure_dht_envelope(self.envelope)?;
-        self.outbound.push(OverlayPacket::Unannounce(key));
+        let tombstone =
+            MutableRecord::sign(sequence, UNANNOUNCE_TOMBSTONE_VALUE.to_vec(), identity_key)?;
+        let encoded = DhtRecord::Mutable(tombstone).encode()?;
+        self.outbound.push(OverlayPacket::Unannounce(encoded));
         Ok(())
     }
 
@@ -425,8 +434,38 @@ impl OverlayDriver {
                 let _previous = self.bindings.insert(key, binding);
                 Ok(Vec::new())
             }
-            OverlayPacket::Unannounce(key) => {
+            OverlayPacket::Unannounce(bytes) => {
                 ensure_dht_envelope(self.envelope)?;
+                let record = DhtRecord::decode(&bytes)?;
+                let DhtRecord::Mutable(tombstone) = record else {
+                    return Err(OverlayError::InvalidEncoding(
+                        "unannounce must be a signed mutable tombstone",
+                    ));
+                };
+                tombstone.verify()?;
+                if tombstone.value() != UNANNOUNCE_TOMBSTONE_VALUE {
+                    return Err(OverlayError::InvalidEncoding(
+                        "invalid unannounce tombstone value",
+                    ));
+                }
+                let key = tombstone.key();
+                if let Some(binding) = self.bindings.get(&key)
+                    && tombstone.seq() <= binding.sequence()
+                {
+                    return Err(OverlayError::SeqRollback {
+                        existing: binding.sequence(),
+                        incoming: tombstone.seq(),
+                    });
+                }
+                if let Some(node) = self.dht.as_ref()
+                    && let Some(DhtRecord::Mutable(existing)) = node.get_record(&key)
+                    && tombstone.seq() <= existing.seq()
+                {
+                    return Err(OverlayError::SeqRollback {
+                        existing: existing.seq(),
+                        incoming: tombstone.seq(),
+                    });
+                }
                 if let Some(node) = self.dht.as_mut() {
                     let _removed = node.remove_record(&key);
                 }

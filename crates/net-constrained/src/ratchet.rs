@@ -18,7 +18,7 @@ use net_crypto::{AeadKey, AwsLcProvider, CiphertextWithTag, Nonce, Provider, Sui
 use zeroize::Zeroizing;
 
 use crate::error::ConstrainedError;
-use crate::frame::{E0_TAG_LEN, FrameType, ParcelFrame, ParcelHeader};
+use crate::frame::{E0_MAX_PAYLOAD, E0_TAG_LEN, FrameType, ParcelFrame, ParcelHeader};
 
 /// Domain separator for ratchet chain derivation.
 const RATCHET_DOMAIN: &[u8] = b"quantlinks.e0.ratchet.v1";
@@ -239,18 +239,27 @@ impl Ratchet {
         Ok((key, nonce))
     }
 
-    /// Advances the chain key after one parcel for symmetric forward secrecy.
-    fn advance_chain(&mut self, crypto: &impl E0SymmetricCrypto) -> Result<(), ConstrainedError> {
+    /// Computes the next chain key for a commit at the given post-increment counter.
+    fn next_chain_key(
+        &self,
+        crypto: &impl E0SymmetricCrypto,
+        next_counter: u16,
+    ) -> Result<Zeroizing<Vec<u8>>, ConstrainedError> {
         let mut info = Vec::with_capacity(RATCHET_DOMAIN.len() + 2);
         info.extend_from_slice(RATCHET_DOMAIN);
-        info.extend_from_slice(&self.counter.to_be_bytes());
-        let next = crypto.hkdf(&self.chain_key, &self.chain_key, &info, 32)?;
+        info.extend_from_slice(&next_counter.to_be_bytes());
+        crypto.hkdf(&self.chain_key, &self.chain_key, &info, 32)
+    }
+
+    /// Advances the chain key after one parcel for symmetric forward secrecy.
+    fn advance_chain(&mut self, crypto: &impl E0SymmetricCrypto) -> Result<(), ConstrainedError> {
+        let next = self.next_chain_key(crypto, self.counter)?;
         self.chain_key = next;
         Ok(())
     }
 
-    /// Reserves the next wire counter and enforces the rekey interval bound.
-    const fn take_counter(&mut self) -> Result<u16, ConstrainedError> {
+    /// Validates and returns the next wire counter without mutating state.
+    const fn peek_counter(&self) -> Result<u16, ConstrainedError> {
         if self.rekey_required {
             return Err(ConstrainedError::PolicyRejected(
                 "ratchet rekey required before next parcel",
@@ -258,7 +267,6 @@ impl Ratchet {
         }
         let counter = self.counter;
         if self.epoch_messages >= self.rekey_interval {
-            self.rekey_required = true;
             return Err(ConstrainedError::PolicyRejected(
                 "ratchet rekey interval reached",
             ));
@@ -268,12 +276,16 @@ impl Ratchet {
                 "ratchet 16-bit counter exhausted",
             ));
         }
+        Ok(counter)
+    }
+
+    /// Commits the counter advance after a parcel has been fully prepared.
+    const fn commit_counter(&mut self) {
         self.epoch_messages = self.epoch_messages.saturating_add(1);
         self.counter = self.counter.wrapping_add(1);
         if self.epoch_messages >= self.rekey_interval {
             self.rekey_required = true;
         }
-        Ok(counter)
     }
 
     /// Seals plaintext into an E0 parcel frame with a fixed 16-byte tag.
@@ -287,7 +299,13 @@ impl Ratchet {
         header: ParcelHeader,
         plaintext: &[u8],
     ) -> Result<ParcelFrame, ConstrainedError> {
-        let counter = self.take_counter()?;
+        if plaintext.len() > E0_MAX_PAYLOAD {
+            return Err(ConstrainedError::InvalidEncoding(
+                "parcel frame exceeds E0 MTU",
+            ));
+        }
+        let counter = self.peek_counter()?;
+        let next_chain_key = self.next_chain_key(crypto, counter.wrapping_add(1))?;
         let (key, nonce) = self.derive_message_key(crypto, counter)?;
         let aad = frame_aad(&header, counter)?;
         let sealed = crypto.seal(&key, &nonce, &aad, plaintext)?;
@@ -311,10 +329,12 @@ impl Ratchet {
             return Err(ConstrainedError::Crypto("parcel tag length mismatch"));
         }
         tag.copy_from_slice(tag_slice);
-        self.advance_chain(crypto)?;
         let frame = ParcelFrame::new(header, counter, ciphertext, tag);
         let encoded = frame.encode()?;
-        ParcelFrame::decode(&encoded)
+        let decoded = ParcelFrame::decode(&encoded)?;
+        self.chain_key = next_chain_key;
+        self.commit_counter();
+        Ok(decoded)
     }
 
     /// Opens an E0 parcel frame, verifying the counter, tag, and AAD header.

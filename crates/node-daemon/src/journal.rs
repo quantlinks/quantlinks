@@ -211,6 +211,7 @@ pub fn reconcile_network_state(
     if changed_host_state {
         host.apply_network_state(&desired)?;
     }
+    host.cleanup_orphan_host_state(desired.firewall_enabled)?;
     let after = host.snapshot()?;
     if !after.network_matches(&desired) {
         return Err(DaemonError::Journal(String::from(

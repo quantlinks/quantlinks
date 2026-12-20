@@ -18,6 +18,7 @@ use crate::log::EventLog;
 use crate::receipt::DeliveryReceipt;
 use crate::room::{
     CompactionPolicy, CompactionResult, DocumentSnapshot, E0LogBatch, SignedCheckpoint, SyncRoom,
+    snapshot_root_hash,
 };
 use crate::wire::{SyncReader, put_bytes, put_str, put_u8, put_u32, put_u64};
 
@@ -289,6 +290,16 @@ impl PersistentSyncRoom {
     /// Returns encoding or file I/O errors.
     pub fn persist(&mut self) -> Result<(), SyncError> {
         let snapshots = self.room.document_snapshots()?;
+        if let Some(signed) = &self.checkpoint {
+            let snapshot_root = snapshot_root_hash(self.room.room_id(), &snapshots)?;
+            let event_count = u64::try_from(self.room.log().events().len()).unwrap_or(u64::MAX);
+            if signed.checkpoint.snapshot_root != snapshot_root
+                || signed.checkpoint.event_count != event_count
+                || signed.checkpoint.head_hash != self.room.log().head_hash()
+            {
+                self.checkpoint = None;
+            }
+        }
         let bytes = encode_room(
             &self.room,
             &snapshots,
@@ -427,6 +438,12 @@ fn decode_room(bytes: &[u8]) -> Result<DecodedRoom, SyncError> {
             && signed.checkpoint.head_hash != log.head_hash()
         {
             return Err(SyncError::SnapshotInvalid("checkpoint head hash mismatch"));
+        }
+        let recomputed_snapshot_root = snapshot_root_hash(&room_id, &snapshots)?;
+        if signed.checkpoint.snapshot_root != recomputed_snapshot_root {
+            return Err(SyncError::SnapshotInvalid(
+                "checkpoint snapshot root mismatch",
+            ));
         }
     }
     let events = log.events().to_vec();

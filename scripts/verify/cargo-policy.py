@@ -55,7 +55,8 @@ def scan_lockfile(path: pathlib.Path) -> list[str]:
 def scan_manifests(root: pathlib.Path) -> list[str]:
     errors = []
     for path in sorted(root.rglob("Cargo.toml")):
-        if any(part in {"target", ".git", "node_modules"} for part in path.parts):
+        relative = path.relative_to(root)
+        if any(part in {"target", ".git", "node_modules"} for part in relative.parts):
             continue
         try:
             data = tomllib.loads(path.read_text(encoding="utf-8"))

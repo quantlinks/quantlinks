@@ -107,7 +107,8 @@ impl UpdateServer {
     /// Returns accept or connection I/O errors.
     pub fn serve_once(&self) -> Result<(), std::io::Error> {
         let (stream, _remote) = self.listener.accept()?;
-        self.handle_stream(stream)
+        self.handle_stream(stream);
+        Ok(())
     }
 
     /// Accepts and serves `count` requests, then returns.
@@ -139,7 +140,7 @@ impl UpdateServer {
     }
 
     /// Handles one accepted TCP stream.
-    fn handle_stream(&self, mut stream: TcpStream) -> Result<(), std::io::Error> {
+    fn handle_stream(&self, mut stream: TcpStream) {
         let _ignored = stream.set_read_timeout(Some(Duration::from_secs(5)));
         let _ignored = stream.set_write_timeout(Some(Duration::from_secs(5)));
         let request = match read_http_request(&mut stream) {
@@ -147,13 +148,17 @@ impl UpdateServer {
             Err(status) => {
                 let _ignored = write_response(&mut stream, status, "text/plain", b"bad request\n");
                 self.record(status, 12);
-                return Ok(());
+                return;
             }
         };
         let (status, content_type, body) = self.resolve_request(&request);
-        write_response(&mut stream, status, content_type, &body)?;
+        if let Err(error) = write_response(&mut stream, status, content_type, &body) {
+            if error.kind() != std::io::ErrorKind::Interrupted {
+                self.record(499, body.len());
+            }
+            return;
+        }
         self.record(status, body.len());
-        Ok(())
     }
 
     /// Maps one request to status, content type, and body.

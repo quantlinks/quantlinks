@@ -482,9 +482,19 @@ fn supervisor_lifecycle_health_governor_and_emergency_stop_ordering() {
         assert_eq!(workload.state, WorkloadState::Stopped);
     }
     let call_count = hooks.calls.len();
+    hooks.fail_firewall = false;
+    let retry = supervisor.emergency_stop(&mut hooks);
+    assert!(retry.executed);
+    assert!(retry.all_ok());
+    assert_eq!(hooks.calls.len(), call_count + 1);
+    assert_eq!(hooks.calls.last(), Some(&"restore_firewall"));
+    assert_eq!(retry.step_names(), report.step_names());
+    assert!(retry.identity_preserved);
+    assert!(retry.ledger_preserved);
+    let completed_count = hooks.calls.len();
     let replay = supervisor.emergency_stop(&mut hooks);
     assert!(!replay.executed);
-    assert_eq!(hooks.calls.len(), call_count);
+    assert_eq!(hooks.calls.len(), completed_count);
     assert_eq!(replay.step_names(), report.step_names());
     assert!(replay.identity_preserved);
     assert!(replay.ledger_preserved);

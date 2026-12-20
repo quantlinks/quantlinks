@@ -119,6 +119,8 @@ fn decode_name(bytes: &[u8], start: usize) -> Result<(String, usize), ResolverEr
     let mut end = start;
     let mut jumps = 0_usize;
     let mut jumped = false;
+    let mut label_bytes_total = 0_usize;
+    let mut label_count = 0_usize;
     loop {
         let length = *bytes
             .get(cursor)
@@ -172,6 +174,16 @@ fn decode_name(bytes: &[u8], start: usize) -> Result<(String, usize), ResolverEr
         let label_bytes = bytes
             .get(label_start..label_end)
             .ok_or(ResolverError::InvalidEncoding("truncated DNS label"))?;
+        label_bytes_total = label_bytes_total
+            .checked_add(length_usize)
+            .ok_or(ResolverError::InvalidEncoding("DNS name length overflow"))?;
+        label_count = label_count.saturating_add(1);
+        let decompressed_len = label_bytes_total.saturating_add(label_count.saturating_sub(1));
+        if decompressed_len > 253 {
+            return Err(ResolverError::InvalidEncoding(
+                "DNS name exceeds maximum length",
+            ));
+        }
         let label = str::from_utf8(label_bytes)
             .map_err(|_| ResolverError::InvalidEncoding("non-UTF-8 DNS label"))?;
         labels.push(String::from(label));

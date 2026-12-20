@@ -266,6 +266,9 @@ impl DynamicTable {
     pub fn from_snapshot(
         manifest: SignedSiteManifest,
         table_name: &str,
+        chain: &[Delegation],
+        time: &TimeConfidence,
+        revocations: &RevocationState,
         snapshot: &[u8],
     ) -> Result<Self, WebError> {
         manifest.verify()?;
@@ -274,6 +277,7 @@ impl DynamicTable {
             .table(table_name)
             .cloned()
             .ok_or(WebError::ManifestInvalid("dynamic table not declared"))?;
+        WritePolicy::authorize_write(&manifest, chain, time, revocations, &spec.path)?;
         let document_id = alloc::format!("table:{}", spec.path);
         let backend_kind = DocumentType::Structured.default_backend();
         let document = SyncDocument::from_snapshot(
@@ -282,11 +286,13 @@ impl DynamicTable {
             backend_kind,
             snapshot,
         )?;
-        Ok(Self {
+        let table = Self {
             manifest,
             spec,
             document,
-        })
+        };
+        let _validated = table.ops()?;
+        Ok(table)
     }
 
     /// Returns the table declaration.
@@ -331,7 +337,9 @@ impl DynamicTable {
             if line.is_empty() {
                 continue;
             }
-            ops.push(TableOp::decode_line(line)?);
+            let op = TableOp::decode_line(line)?;
+            op.validate(&self.spec)?;
+            ops.push(op);
         }
         Ok(ops)
     }
@@ -405,12 +413,33 @@ impl DynamicTable {
         Ok(self.document.delta_since(state_vector)?)
     }
 
-    /// Applies a binary delta from a peer.
+    /// Applies an authorized binary delta from a peer.
     ///
     /// # Errors
     ///
-    /// Returns CRDT backend errors.
-    pub fn apply_delta(&mut self, delta: &[u8]) -> Result<(), WebError> {
-        Ok(self.document.apply_delta(delta)?)
+    /// Returns authorization, schema, or CRDT backend errors. A delta that
+    /// introduces an invalid or unauthorized operation is rolled back.
+    pub fn apply_delta(
+        &mut self,
+        chain: &[Delegation],
+        time: &TimeConfidence,
+        revocations: &RevocationState,
+        delta: &[u8],
+    ) -> Result<(), WebError> {
+        WritePolicy::authorize_write(&self.manifest, chain, time, revocations, &self.spec.path)?;
+        let document_id = alloc::format!("table:{}", self.spec.path);
+        let backend_kind = DocumentType::Structured.default_backend();
+        let before = self.document.snapshot()?;
+        self.document.apply_delta(delta)?;
+        if let Err(error) = self.ops() {
+            self.document = SyncDocument::from_snapshot(
+                &document_id,
+                DocumentType::Structured,
+                backend_kind,
+                &before,
+            )?;
+            return Err(error);
+        }
+        Ok(())
     }
 }

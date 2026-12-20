@@ -12,6 +12,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -25,6 +26,30 @@ pub const DATA_EXT: &str = ".data";
 pub const OUTBOARD_EXT: &str = ".outboard";
 /// File suffix for chunk bitfield.
 pub const BITFIELD_EXT: &str = ".bitfield";
+/// Sidecar metadata filename storing workload attribution and pins.
+const METADATA_FILE: &str = "blob-metadata.json";
+/// Current sidecar metadata schema version.
+const METADATA_VERSION: u8 = 1;
+
+/// Persisted per-blob metadata entry.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PersistedEntry {
+    /// Owning workload.
+    workload: String,
+    /// Pin owners.
+    pins: Vec<String>,
+    /// Last access tick.
+    last_access_tick: u64,
+}
+
+/// Persisted metadata sidecar.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PersistedMetadata {
+    /// Schema version.
+    version: u8,
+    /// Entries keyed by lowercase hash hex.
+    entries: BTreeMap<String, PersistedEntry>,
+}
 
 /// Paths for a stored blob's three files.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,6 +181,22 @@ impl BlobStore {
             entries: BTreeMap::new(),
             tick: 0,
         };
+        let metadata_path = root.join(METADATA_FILE);
+        let metadata = match fs::read(&metadata_path) {
+            Ok(bytes) => {
+                let parsed: PersistedMetadata = serde_json::from_slice(&bytes)
+                    .map_err(|_| BlobError::Backend("invalid blob metadata file"))?;
+                if parsed.version != METADATA_VERSION {
+                    return Err(BlobError::Backend("unsupported blob metadata version"));
+                }
+                parsed
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => PersistedMetadata {
+                version: METADATA_VERSION,
+                entries: BTreeMap::new(),
+            },
+            Err(_) => return Err(BlobError::Backend("cannot read blob metadata file")),
+        };
         let mut discovered: BTreeSet<Hash> = BTreeSet::new();
         let read_dir =
             fs::read_dir(root).map_err(|_| BlobError::Backend("cannot scan blob root"))?;
@@ -185,19 +226,49 @@ impl BlobStore {
                 .and_then(|bytes| ChunkBitfield::decode(&bytes).ok())
                 .is_some();
             if outboard_ok && bitfield_ok {
-                store.tick = store.tick.saturating_add(1);
+                let saved = metadata
+                    .entries
+                    .get(&hex_encode(&root_hash))
+                    .ok_or(BlobError::Backend("blob metadata missing for stored blob"))?;
+                store.tick = store.tick.max(saved.last_access_tick).saturating_add(1);
                 store.entries.insert(
                     root_hash,
                     StoreEntry {
                         total_len: data_len,
-                        workload: String::from("unattributed"),
-                        pins: BTreeSet::new(),
-                        last_access_tick: store.tick,
+                        workload: saved.workload.clone(),
+                        pins: saved.pins.iter().cloned().collect(),
+                        last_access_tick: saved.last_access_tick,
                     },
                 );
             }
         }
         Ok(store)
+    }
+
+    /// Persists the metadata sidecar atomically.
+    fn persist_metadata(&self) -> Result<(), BlobError> {
+        let mut entries = BTreeMap::new();
+        for (hash, entry) in &self.entries {
+            let _previous = entries.insert(
+                hex_encode(hash),
+                PersistedEntry {
+                    workload: entry.workload.clone(),
+                    pins: entry.pins.iter().cloned().collect(),
+                    last_access_tick: entry.last_access_tick,
+                },
+            );
+        }
+        let metadata = PersistedMetadata {
+            version: METADATA_VERSION,
+            entries,
+        };
+        let bytes = serde_json::to_vec(&metadata)
+            .map_err(|_| BlobError::Backend("cannot encode blob metadata"))?;
+        let tmp = self.root.join("blob-metadata.json.tmp");
+        fs::write(&tmp, bytes).map_err(|_| BlobError::Backend("cannot write blob metadata"))?;
+        fs::rename(&tmp, self.root.join(METADATA_FILE))
+            .map_err(|_| BlobError::Backend("cannot commit blob metadata"))?;
+        Ok(())
     }
 
     /// Returns the root directory path.
@@ -269,6 +340,7 @@ impl BlobStore {
                 last_access_tick: self.tick,
             },
         );
+        self.persist_metadata()?;
         self.describe(&root_hash)
     }
 
@@ -350,7 +422,7 @@ impl BlobStore {
             .get_mut(root_hash)
             .ok_or(BlobError::BlobNotFound)?;
         let _inserted = entry.pins.insert(String::from(owner));
-        Ok(())
+        self.persist_metadata()
     }
 
     /// Removes one pin owner.
@@ -364,7 +436,7 @@ impl BlobStore {
             .get_mut(root_hash)
             .ok_or(BlobError::BlobNotFound)?;
         let _removed = entry.pins.remove(owner);
-        Ok(())
+        self.persist_metadata()
     }
 
     /// Removes a blob and all three associated files.
@@ -377,6 +449,7 @@ impl BlobStore {
         let accounting = file_accounting(&paths).unwrap_or_default();
         remove_files(&paths);
         let _removed = self.entries.remove(root_hash);
+        self.persist_metadata()?;
         Ok(GcReport {
             removed: vec![*root_hash],
             reclaimed_bytes: accounting.total_bytes,
