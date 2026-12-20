@@ -79,8 +79,15 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
 
     await page.locator('.app-nav a[data-route="settings"]').click();
     await expect(page.locator("#main-content .surface")).toBeVisible();
-    await page.getByRole("button", { name: /Save settings/i }).click();
-    await expect(page.locator("#notice-region")).toContainText(/Settings saved/i);
+    await page.locator("#setting-network-max_peers").fill("48");
+    await page.getByRole("button", { name: /Stage settings preview/i }).click();
+    await expect(page.locator("#network-draft-toml")).toBeVisible();
+    await expect(page.locator("#notice-region")).toContainText(/Settings preview staged/i);
+    await page.locator("#network-plan-button").click();
+    await expect(page.locator("#network-plan-result")).toBeVisible();
+    await page.getByRole("checkbox", { name: /I reviewed the plan/i }).check();
+    await page.locator("#network-apply-button").click();
+    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
 
     await page.locator('.app-nav a[data-route="network"]').click();

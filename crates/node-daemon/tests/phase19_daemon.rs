@@ -973,9 +973,11 @@ fn plan_apply_generation_policy_regulatory_time_and_observability() {
 
 #[test]
 fn field_relay_binary_accepts_repeatable_policy_bundles_and_rejects_tampering() {
-    let seq = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
     #[cfg(unix)]
-    let dir = PathBuf::from(format!("/tmp/quantlinks-p19-{}-{seq}", std::process::id()));
+    let dir = {
+        let seq = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        PathBuf::from(format!("/tmp/quantlinks-p19-{}-{seq}", std::process::id()))
+    };
     #[cfg(not(unix))]
     let dir = temp_dir("policy");
     std::fs::create_dir_all(&dir).unwrap();
