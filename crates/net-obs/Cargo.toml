@@ -1,6 +1,6 @@
 [package]
 name = "net-obs"
-version = "1.0.0"
+version = "1.0.1"
 description = "Redacted observability: structured logs, metrics, qlog sampling/rotation, opt-in OTLP export, and support bundles"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-net-crypto = { path = "../net-crypto", version = "1.0.0" }
+net-crypto = { path = "../net-crypto", version = "1.0.1" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system", "disk", "network"] }

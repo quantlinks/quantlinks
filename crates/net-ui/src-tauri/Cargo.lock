@@ -2350,7 +2350,7 @@ dependencies = [
 
 [[package]]
 name = "net-api"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "http",
  "http-body",
@@ -2366,7 +2366,7 @@ dependencies = [
 
 [[package]]
 name = "net-auth"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "bs58",
  "net-crypto",
@@ -2374,7 +2374,7 @@ dependencies = [
 
 [[package]]
 name = "net-crypto"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "aws-lc-rs",
  "hbs-lms",
@@ -2385,7 +2385,7 @@ dependencies = [
 
 [[package]]
 name = "net-local-ipc"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "interprocess",
  "nix",
@@ -2396,7 +2396,7 @@ dependencies = [
 
 [[package]]
 name = "net-ui"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "icu_collator",
  "icu_locale_core",
@@ -2408,7 +2408,7 @@ dependencies = [
 
 [[package]]
 name = "netctl"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "net-api",
  "net-local-ipc",
@@ -2997,7 +2997,7 @@ checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
 
 [[package]]
 name = "quantlinks-desktop"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "net-api",
  "net-local-ipc",

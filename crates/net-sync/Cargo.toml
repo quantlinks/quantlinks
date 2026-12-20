@@ -1,6 +1,6 @@
 [package]
 name = "net-sync"
-version = "1.0.0"
+version = "1.0.1"
 description = "CRDT backend adapters, signed sync event logs, relational projections, delta sync, checkpoints, and attachments"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,10 +9,10 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-net-auth = { path = "../net-auth", version = "1.0.0" }
-net-blobs = { path = "../net-blobs", version = "1.0.0" }
-net-crypto = { path = "../net-crypto", version = "1.0.0" }
-net-envelope = { path = "../net-envelope", version = "1.0.0" }
+net-auth = { path = "../net-auth", version = "1.0.1" }
+net-blobs = { path = "../net-blobs", version = "1.0.1" }
+net-crypto = { path = "../net-crypto", version = "1.0.1" }
+net-envelope = { path = "../net-envelope", version = "1.0.1" }
 automerge = { version = "=0.12.0", default-features = false }
 loro = { version = "=1.21.2", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }

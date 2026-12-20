@@ -1,6 +1,6 @@
 [package]
 name = "node-daemon"
-version = "1.0.0"
+version = "1.0.1"
 description = "Privileged netd daemon with local authority binding, role-scoped surfaces, crash reconciliation, plan/apply wiring, and service integration"
 edition.workspace = true
 rust-version.workspace = true
@@ -38,29 +38,29 @@ name = "quantlinks-identity"
 path = "src/bin/quantlinks-identity.rs"
 
 [dependencies]
-net-air = { path = "../net-air", version = "1.0.0" }
-net-api = { path = "../net-api", version = "1.0.0" }
-net-auth = { path = "../net-auth", version = "1.0.0" }
-net-config = { path = "../net-config", version = "1.0.0" }
-net-crypto = { path = "../net-crypto", version = "1.0.0" }
-net-keystore = { path = "../net-keystore", version = "1.0.0" }
-net-local-ipc = { path = "../net-local-ipc", version = "1.0.0" }
-net-obs = { path = "../net-obs", version = "1.0.0" }
-net-policy = { path = "../net-policy", version = "1.0.0" }
-net-resolver = { path = "../net-resolver", version = "1.0.0" }
-net-constrained = { path = "../net-constrained", version = "1.0.0" }
-net-dtn = { path = "../net-dtn", version = "1.0.0" }
-net-envelope = { path = "../net-envelope", version = "1.0.0" }
-net-blobs = { path = "../net-blobs", version = "1.0.0" }
-net-media = { path = "../net-media", version = "1.0.0" }
-net-parcel = { path = "../net-parcel", version = "1.0.0" }
-net-plugins = { path = "../net-plugins", version = "1.0.0" }
-net-sync = { path = "../net-sync", version = "1.0.0" }
-net-web = { path = "../net-web", version = "1.0.0" }
+net-air = { path = "../net-air", version = "1.0.1" }
+net-api = { path = "../net-api", version = "1.0.1" }
+net-auth = { path = "../net-auth", version = "1.0.1" }
+net-config = { path = "../net-config", version = "1.0.1" }
+net-crypto = { path = "../net-crypto", version = "1.0.1" }
+net-keystore = { path = "../net-keystore", version = "1.0.1" }
+net-local-ipc = { path = "../net-local-ipc", version = "1.0.1" }
+net-obs = { path = "../net-obs", version = "1.0.1" }
+net-policy = { path = "../net-policy", version = "1.0.1" }
+net-resolver = { path = "../net-resolver", version = "1.0.1" }
+net-constrained = { path = "../net-constrained", version = "1.0.1" }
+net-dtn = { path = "../net-dtn", version = "1.0.1" }
+net-envelope = { path = "../net-envelope", version = "1.0.1" }
+net-blobs = { path = "../net-blobs", version = "1.0.1" }
+net-media = { path = "../net-media", version = "1.0.1" }
+net-parcel = { path = "../net-parcel", version = "1.0.1" }
+net-plugins = { path = "../net-plugins", version = "1.0.1" }
+net-sync = { path = "../net-sync", version = "1.0.1" }
+net-web = { path = "../net-web", version = "1.0.1" }
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs"] }
-net-supervisor = { path = "../net-supervisor", version = "1.0.0" }
-net-ui = { path = "../net-ui", version = "1.0.0" }
-net-update = { path = "../net-update", version = "1.0.0" }
+net-supervisor = { path = "../net-supervisor", version = "1.0.1" }
+net-ui = { path = "../net-ui", version = "1.0.1" }
+net-update = { path = "../net-update", version = "1.0.1" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", default-features = false, features = ["sync", "rt", "rt-multi-thread", "net", "time"] }

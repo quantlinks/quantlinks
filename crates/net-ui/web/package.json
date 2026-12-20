@@ -1,6 +1,6 @@
 {
   "name": "quantlinks-net-ui",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Shared quantlinks control-plane frontend bundle for the Tauri shell and netd --web",
