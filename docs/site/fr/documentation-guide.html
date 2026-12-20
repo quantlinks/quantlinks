@@ -99,7 +99,7 @@
   </aside>
   <main class="main" id="content">
     <div class="content-wrap">
-      <article class="article">
+      <article class="article" lang="en" dir="ltr">
 <h1>Documentation guide</h1>
 <p>This guide is for contributors maintaining the repository documentation, in-app documentation, whitepaper, and localized static site.</p>
 <h2 id="layout">Layout</h2>
@@ -138,7 +138,7 @@
 <li><code>../SECURITY.md</code> — vulnerability reporting, disclosure policy, scope, and supported versions (built into the site as the Security policy page).</li>
 <li><code>measurements/</code> — author-run hardware measurement harness notes and metadata template.</li>
 <li><code>i18n/</code> — localized documentation site strings for the five launch locales plus <code>review-status.json</code> human-review ledger validated by docsgen.</li>
-<li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by <code>.github/workflows/pages.yml</code>. Theme source assets live under <code>crates/net-release/assets/docs/</code>.</li>
+<li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at <a href="https://quantlinks.github.io/quantlinks/">https://quantlinks.github.io/quantlinks/</a> by <code>.github/workflows/pages.yml</code>. Theme source assets live under <code>crates/net-release/assets/docs/</code>.</li>
 </ul>
 <p>The architecture text is licensed under CC BY 4.0 (see <code>../LICENSE-DOCS</code>). Repository code is licensed under AGPL-3.0-only (see <code>../LICENSE</code>).</p>
 <h2 id="building-the-whitepaper">Building the whitepaper</h2>
@@ -177,7 +177,7 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
       <a class="footer-brand" href="../fr/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>documentation quantlinks</span></a>
       <p>Documentation quantlinks version 0.1.0</p>
     </div>
-    <p class="translation-note">Traduction générée automatiquement ; en attente de relecture humaine.</p>
+    <p class="translation-note">Traduction d’interface générée automatiquement ; le texte des articles reste en anglais en attente de relecture humaine.</p>
   </div>
 </footer>
 </body>

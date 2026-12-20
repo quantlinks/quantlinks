@@ -99,7 +99,7 @@
   </aside>
   <main class="main" id="content">
     <div class="content-wrap">
-      <article class="article">
+      <article class="article" lang="en" dir="ltr">
 <h1>Install and upgrade</h1>
 <p>quantlinks ships reproducible source code and platform artifacts for Linux, macOS, and Windows. Check the release evidence (<code>SBOM</code>, provenance, and signature verification instructions in <code>release-engineering.md</code> and <code>update-signing.md</code>) before deploying an artifact to an untrusted machine.</p>
 <blockquote><p>Prototype notice: builds are not production-hardened or independently security-audited. Verify release signatures and review <a href="threat-model.html">threat-model.md</a>, <a href="limits.html">limits.md</a>, and the <a href="security.html">security policy</a>. For an overview of every program and feature see <a href="programs.html">programs.md</a>, <a href="features.html">features.md</a>, and <a href="settings-reference.html">settings-reference.md</a>.</p></blockquote>
@@ -120,7 +120,7 @@ tar -xzf quantlinks-linux-x86_64-unknown-linux-gnu.tar.gz -C /opt/quantlinks
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">sudo systemctl daemon-reload
 sudo systemctl enable --now quantlinks-netd
 systemctl status quantlinks-netd
-netctl --role headless-relay status --json
+sudo -u quantlinks netctl --state-dir /var/lib/quantlinks --role headless-relay status --json
 </code></pre></div>
 <p>Role units (<code>quantlinks-transport</code>, <code>-relay</code>, <code>-gateway</code>, <code>-bootstrap</code>, <code>-propagation</code>, <code>-update-server</code>, <code>-telemetry-collector</code>) are installed for operators who want to run them individually. The telemetry collector unit only starts when <code>/etc/quantlinks/telemetry-enabled</code> exists.</p>
 <p>Upgrades replace binary/package files and preserve state under <code>/var/lib/quantlinks</code> and the update counter outside the install slots. To remove:</p>
@@ -201,7 +201,7 @@ pwsh ./packaging/windows/build-release.ps1 -WintunDllPath C:\path\to\wintun.dll 
       <a class="footer-brand" href="../zh-CN/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>quantlinks 文档</span></a>
       <p>quantlinks 文档版本 0.1.0</p>
     </div>
-    <p class="translation-note">机器生成翻译；待人工审核。</p>
+    <p class="translation-note">机器生成的界面翻译；文章正文仍为英文，待人工审核。</p>
   </div>
 </footer>
 </body>

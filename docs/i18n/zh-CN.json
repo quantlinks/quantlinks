@@ -63,6 +63,6 @@
     "hero_cli_reference": "一览命令、选项和工具入口。",
     "footer_version": "quantlinks 文档版本 {version}",
     "footer_human_translation": "已审核翻译。",
-    "footer_machine_translation": "机器生成翻译；待人工审核。"
+    "footer_machine_translation": "机器生成的界面翻译；文章正文仍为英文，待人工审核。"
   }
 }

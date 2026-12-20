@@ -63,6 +63,6 @@
     "hero_cli_reference": "الأوامر والخيارات ونقاط دخول الأدوات في لمحة.",
     "footer_version": "إصدار وثائق quantlinks {version}",
     "footer_human_translation": "ترجمة مراجَعة.",
-    "footer_machine_translation": "ترجمة آلية؛ بانتظار المراجعة البشرية."
+    "footer_machine_translation": "ترجمة آلية للواجهة؛ يبقى نص المقالات بالإنجليزية بانتظار المراجعة البشرية."
   }
 }

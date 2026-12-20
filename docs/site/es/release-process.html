@@ -99,7 +99,7 @@
   </aside>
   <main class="main" id="content">
     <div class="content-wrap">
-      <article class="article">
+      <article class="article" lang="en" dir="ltr">
 <h1>Release process</h1>
 <p>This document describes how maintainers cut and publish quantlinks releases. Releases are created from <strong>Actions → Cut release</strong> or, as a fallback, with <code>scripts/release/cut-release.py</code> locally.</p>
 <h2 id="overview">Overview</h2>
@@ -114,8 +114,8 @@
 <ul>
 <li>Maintainer access to the repository and permission to run the protected <code>release-cut</code> environment.</li>
 <li>On <code>main</code>, up to date with <code>origin/main</code>, and a clean working tree.</li>
-<li>GitHub Actions environment <strong>`release-cut`</strong> with secret <strong>`RELEASE_CUT_TOKEN`</strong>: a fine-grained token or GitHub App token owned by a repository admin with <strong>Contents: write</strong> and <strong>Workflows: write</strong>. The default <code>GITHUB_TOKEN</code> cannot trigger <code>release.yml</code> on the tag push.</li>
-<li>GitHub Actions environment <strong>`release`</strong> for draft release preparation, attachment, and optional signing/notarization credentials:
+<li>GitHub Actions environment <strong><code>release-cut</code></strong> with secret <strong><code>RELEASE_CUT_TOKEN</code></strong>: a fine-grained token or GitHub App token owned by a repository admin with <strong>Contents: write</strong> and <strong>Workflows: write</strong>. The default <code>GITHUB_TOKEN</code> cannot trigger <code>release.yml</code> on the tag push.</li>
+<li>GitHub Actions environment <strong><code>release</code></strong> for draft release preparation, attachment, and optional signing/notarization credentials:
 <ul>
 <li>macOS signing/notarization (all six or none): <code>MACOS_CERTIFICATE_P12_BASE64</code> (base64 of your Developer ID Application <code>.p12</code>), <code>MACOS_CERTIFICATE_PASSWORD</code>, <code>MACOS_SIGN_IDENTITY</code>, <code>APPLE_ID</code>, <code>APPLE_TEAM_ID</code>, and <code>APPLE_APP_PASSWORD</code>.</li>
 <li>The macOS release job imports the certificate into an <strong>ephemeral keychain</strong> for the job only and removes the keychain in an <code>always()</code> cleanup step. Secret values are never printed or persisted. Partial macOS credential sets fail closed before building; when no credentials are configured, tag builds continue with ad-hoc signatures as unsigned smoke artifacts.</li>
@@ -237,7 +237,7 @@ python3 scripts/release/cut-release.py --push-only
       <a class="footer-brand" href="../es/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>documentación de quantlinks</span></a>
       <p>Documentación de quantlinks versión 0.1.0</p>
     </div>
-    <p class="translation-note">Traducción generada automáticamente; pendiente de revisión humana.</p>
+    <p class="translation-note">Traducción de interfaz generada automáticamente; el texto de los artículos permanece en inglés pendiente de revisión humana.</p>
   </div>
 </footer>
 </body>
