@@ -67,7 +67,7 @@ def main() -> int:
         for locale in ["en", "fr", "zh-CN", "ar", "es"]:
             for slug in ["index.html", "quickstart.html", "install.html", "user-guide.html",
                          "operator-guide.html", "cli-reference.html", "configuration-guide.html",
-                         "troubleshooting.html", "roles.html", "policy.html", "release-process.html", "threat-model.html"]:
+                         "troubleshooting.html", "roles.html", "policy.html", "release-process.html", "threat-model.html", "documentation-guide.html"]:
                 if not (site / locale / slug).is_file():
                     errors.append(f"docs/site/{locale}/{slug} missing")
         for required in ["site.css", "site.js", ".nojekyll", "assets/logo.svg"]:

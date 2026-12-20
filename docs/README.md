@@ -1,10 +1,11 @@
-# quantlinks documentation
+# Documentation guide
 
-This directory holds the versioned architecture specification, decision records,
-and supporting documentation for quantlinks.
+This guide is for contributors maintaining the repository documentation,
+in-app documentation, whitepaper, and localized static site.
 
 ## Layout
 
+- `home.md` — product landing page content for the localized documentation site.
 - `quantlinks-whitepaper.pdf` — typeset, human-readable architecture whitepaper
   (the primary specification). Built from `whitepaper/quantlinks-whitepaper.typ`.
 - `whitepaper/` — editable Typst source and build script for the whitepaper.

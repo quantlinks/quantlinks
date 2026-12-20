@@ -569,6 +569,7 @@ fn docs_site_builds_all_locales_and_generated_references() {
             "runbooks/orphaned-route-recovery.html",
             "runbooks/incident-response.html",
             "ui-guide.html",
+            "documentation-guide.html",
         ] {
             let expected = if page == "index.html" {
                 format!("{locale}/index.html")
@@ -593,6 +594,12 @@ fn docs_site_builds_all_locales_and_generated_references() {
     assert!(english.contains("quantlinks documentation version 0.1.0"));
     assert!(english.contains("<script defer src=\"../en/search-index.js\"></script>"));
     assert!(english.contains("<script defer src=\"../site.js\"></script>"));
+    assert!(english.contains("What you can do"));
+    assert!(!english.contains("Building the whitepaper"));
+    assert!(!english.contains("id=\"layout\""));
+    let docs_guide = String::from_utf8(files["en/documentation-guide.html"].clone()).unwrap();
+    assert!(docs_guide.contains("Building the whitepaper"));
+    assert!(docs_guide.contains("Documentation guide"));
     assert!(
         !english.contains("<script>"),
         "docs pages must not use inline scripts"

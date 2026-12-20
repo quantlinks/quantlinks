@@ -16,13 +16,14 @@ use crate::error::ReleaseError;
 pub const DOCS_SITE_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 46] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 48] = [
     "site_title",
     "site_tagline",
     "skip_content",
     "nav_label",
     "language_label",
     "nav_runbooks",
+    "nav_documentation",
     "nav_get_started",
     "nav_guides",
     "nav_reference",
@@ -47,6 +48,7 @@ pub const REQUIRED_SITE_STRINGS: [&str; 46] = [
     "page-cli-reference",
     "page-configuration-guide",
     "page-troubleshooting",
+    "page-documentation-guide",
     "ui_menu",
     "ui_theme",
     "ui_search",
@@ -116,7 +118,7 @@ pub struct DocPageSpec {
 }
 
 /// Pages emitted into every localized docs site.
-pub const DOC_PAGES: [DocPageSpec; 21] = [
+pub const DOC_PAGES: [DocPageSpec; 22] = [
     DocPageSpec {
         slug: "home",
         title_key: "page-home",
@@ -220,6 +222,11 @@ pub const DOC_PAGES: [DocPageSpec; 21] = [
     DocPageSpec {
         slug: "troubleshooting",
         title_key: "page-troubleshooting",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "documentation-guide",
+        title_key: "page-documentation-guide",
         runbook: false,
     },
 ];
@@ -613,7 +620,8 @@ pub fn validate_docs_assets(root: &Path) -> Result<(), ReleaseError> {
     }
 
     for (key, relative) in [
-        ("site-home", "docs/README.md"),
+        ("site-home", "docs/home.md"),
+        ("documentation-guide", "docs/README.md"),
         ("roles", "docs/roles.md"),
         ("update-signing", "docs/update-signing.md"),
         ("release-engineering", "docs/release-engineering.md"),
@@ -792,7 +800,8 @@ pub fn build_docs_site(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, Release
 
 fn page_markdown(root: &Path) -> Result<BTreeMap<&'static str, String>, ReleaseError> {
     let mut pages = BTreeMap::new();
-    drop(pages.insert("home", read_doc(root, "docs/README.md")?));
+    drop(pages.insert("home", read_doc(root, "docs/home.md")?));
+    drop(pages.insert("documentation-guide", read_doc(root, "docs/README.md")?));
     drop(pages.insert("api-reference", generated_api_reference()));
     drop(pages.insert("config-reference", generated_config_reference()?));
     drop(pages.insert("policy", read_doc(root, "docs/policy.md")?));
@@ -848,7 +857,7 @@ fn read_doc(root: &Path, relative: &str) -> Result<String, ReleaseError> {
 }
 
 /// Navigation groups shown in the localized docs sidebar.
-const NAV_GROUPS: [(&str, &[&str]); 4] = [
+const NAV_GROUPS: [(&str, &[&str]); 5] = [
     (
         "nav_get_started",
         &[
@@ -890,6 +899,7 @@ const NAV_GROUPS: [(&str, &[&str]); 4] = [
             "runbooks/incident-response",
         ],
     ),
+    ("nav_documentation", &["documentation-guide"]),
 ];
 
 fn localized<'a>(strings: &'a BTreeMap<String, String>, key: &str, fallback: &'a str) -> &'a str {

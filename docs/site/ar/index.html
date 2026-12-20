@@ -69,6 +69,8 @@
 <li><a class="nav-link" href="../ar/runbooks/orphaned-route-recovery.html">استعادة المسارات اليتيمة</a></li>
 <li><a class="nav-link" href="../ar/runbooks/incident-response.html">الاستجابة للحوادث</a></li>
 </ul></section>
+<section class="nav-section"><p class="section-label">التوثيق</p><ul class="nav-list"><li><a class="nav-link" href="../ar/documentation-guide.html">دليل التوثيق</a></li>
+</ul></section>
 
     </nav>
     <div class="sidebar-footer">
@@ -99,60 +101,28 @@
 <a class="hero-card" href="../ar/cli-reference.html"><span class="card-index">04</span><span class="card-title">مرجع سطر الأوامر</span><span class="card-desc">الأوامر والخيارات ونقاط دخول الأدوات في لمحة.</span></a>
 </div>
 </section>
-<p>This directory holds the versioned architecture specification, decision records, and supporting documentation for quantlinks.</p>
-<h2 id="layout">Layout</h2>
+<p>quantlinks is a cross-platform, post-quantum peer-to-peer network and service stack. It unifies encrypted chat, direct file transfer, decentralized web hosting, private and group VPNs, sandboxed services, and real-time or asynchronous voice and video over one post-quantum identity, capability, and transport substrate.</p>
+<p>The same system is designed to run from broadband and fiber links down to constrained 5 bps radio, optical, and store-and-forward links. Every path, workload, capability, and policy decision is explicit about its envelope, routing profile, wire cost, and authority.</p>
+<h2 id="what-you-can-do">What you can do</h2>
 <ul>
-<li><code>quantlinks-whitepaper.pdf</code> — typeset, human-readable architecture whitepaper (the primary specification). Built from <code>whitepaper/quantlinks-whitepaper.typ</code>.</li>
-<li><code>whitepaper/</code> — editable Typst source and build script for the whitepaper.</li>
-<li><code>decisions/</code> — Architecture Decision Records (ADRs).</li>
-<li><code>quickstart.md</code> — first-run quick start for desktop, CLI, and headless nodes.</li>
-<li><code>install.md</code> — platform installation, service setup, upgrades, and source builds.</li>
-<li><code>user-guide.md</code> — UI surfaces, CLI workflows, privacy defaults, and daily use.</li>
-<li><code>operator-guide.md</code> — roles, services, updates, telemetry, recovery, and release ops.</li>
-<li><code>cli-reference.md</code> — <code>netctl</code>, <code>netd</code>, role binaries, and tooling flags.</li>
-<li><code>configuration-guide.md</code> — layered config, policy bundles, provenance, and plan/apply.</li>
-<li><code>troubleshooting.md</code> — diagnostics, host-state repair, packaging, and Pages checks.</li>
-<li><code>policy.md</code> — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.</li>
-<li><code>roles.md</code> — node roles and self-hostable network roles.</li>
-<li><code>config-reference.md</code> / <code>config-schema.json</code> — generated from the <code>net-config</code> JSON Schema.</li>
-<li><code>update-signing.md</code> — offline/HSM release-signing and one-time key-index policy.</li>
-<li><code>release-process.md</code> — cutting releases from Actions or locally, draft release review, release notes, and publishing checklist.</li>
-<li><code>release-engineering.md</code> — reproducible builds, packaging, channels, SBOM/SLSA provenance, and offline signing workflow.</li>
-<li><code>verification.md</code> — eight-stage continuous verification pipeline, threshold policy, and commons acceptance.</li>
-<li><code>vectors/</code> — published CC BY 4.0 role conformance vectors and third-party verification instructions.</li>
-<li><code>runbooks/</code> — relay operation, identity rotation, orphaned-route recovery, and incident response.</li>
-<li><code>threat-model.md</code> — residual risks and non-claims (including Profile C garlic routing).</li>
-<li><code>measurements/</code> — author-run hardware measurement harness notes and metadata template.</li>
-<li><code>i18n/</code> — localized documentation site strings for the five launch locales plus <code>review-status.json</code> human-review ledger validated by docsgen.</li>
-<li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by <code>.github/workflows/pages.yml</code>. Theme source assets live under <code>crates/net-release/assets/docs/</code>.</li>
+<li><strong>Connect and collaborate:</strong> direct peer messaging, file transfer, shared sites, group rooms, and media sessions with capability-scoped access.</li>
+<li><strong>Route by envelope:</strong> QUIC multipath on broadband and fiber, compact mesh and garlic/onion routing for privacy, and asynchronous parcels on constrained or deep-space links.</li>
+<li><strong>Host services:</strong> publish signed sites, run sandboxed plugins, persist CRDT rooms, and operate self-hostable relay, gateway, bootstrap, propagation, update, and telemetry roles.</li>
+<li><strong>Operate safely:</strong> verify signed releases and updates, review redacted support bundles, inspect live diagnostics and OS metrics, and keep telemetry opt-in and disabled by default.</li>
 </ul>
-<p>The architecture text is licensed under CC BY 4.0 (see <code>../LICENSE-DOCS</code>). Repository code is licensed under AGPL-3.0-only (see <code>../LICENSE</code>).</p>
-<h2 id="building-the-whitepaper">Building the whitepaper</h2>
-<p>Requires Typst 0.15.1. The build uses only Typst&#39;s embedded fonts and a fixed creation timestamp so the output is reproducible.</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">docs/whitepaper/build.sh                    # writes docs/quantlinks-whitepaper.pdf
-docs/whitepaper/build.sh /tmp/check.pdf     # writes to another path
-./scripts/lint.sh whitepaper                # builds and checks PDF matches source
-</code></pre></div>
-<p>CI runs the same check and fails if the committed PDF drifts from the Typst source. Edit <code>whitepaper/quantlinks-whitepaper.typ</code>, rebuild, inspect the rendered pages, and commit both source and PDF together.</p>
-<h2 id="documentation-style">Documentation style</h2>
+<h2 id="design-principles">Design principles</h2>
 <ul>
-<li>Treat the whitepaper as the source of truth; keep section numbering and references stable when editing.</li>
-<li>ADRs record decisions that affect architecture, licensing, or governance.</li>
-<li>Operational runbooks live in <code>docs/runbooks/</code> and are built into the localized static site.</li>
+<li><strong>Post-quantum by default:</strong> the strict CNSA 2.0 suite (ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384/SHA-512, LMS/XMSS release signing) with no classical-only wire fallback.</li>
+<li><strong>One identity and authority model:</strong> capabilities, delegation, revocation, configuration, and policy share one provenance chain across roles and transports.</li>
+<li><strong>Explicit management plane:</strong> one privileged daemon owns identity keys, TUN devices, sockets, and host routing while CLI, desktop, web, and plugins stay unprivileged clients behind the versioned local API.</li>
+<li><strong>Self-hostable commons:</strong> every role ships in this repository with no vendor account, paid tier, mandatory relay, or open-core split.</li>
 </ul>
-<h2 id="building-the-localized-docs-site">Building the localized docs site</h2>
-<p>Requires the pinned Rust toolchain:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">cargo run -p net-release --bin quantlinks-docs -- references --root . --write
-cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write
-cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
-</code></pre></div>
-<p>The build fails on a missing launch locale, missing translation string, unmarked machine-generated translation, missing policy/reference asset, stale generated API/config reference, or a missing in-app docs anchor.</p>
+<p>Start with <a href="quickstart.html">Quick start</a>, review <a href="install.html">Install</a>, or read the <a href="user-guide.html">User guide</a> and <a href="operator-guide.html">Operator guide</a>. The architecture specification and contributor documentation are linked from the navigation.</p>
+<blockquote><p><strong>Prototype notice:</strong> builds are under active development and have not undergone an independent external security review.</p></blockquote>
 
       </article>
-      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#layout">Layout</a></li>
-<li><a class="toc-link" href="#building-the-whitepaper">Building the whitepaper</a></li>
-<li><a class="toc-link" href="#documentation-style">Documentation style</a></li>
-<li><a class="toc-link" href="#building-the-localized-docs-site">Building the localized docs site</a></li>
+      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#what-you-can-do">What you can do</a></li>
+<li><a class="toc-link" href="#design-principles">Design principles</a></li>
 </ul></aside>
     </div>
   </main>
