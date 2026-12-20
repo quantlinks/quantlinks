@@ -4,16 +4,17 @@ import { openApp, stripIsolation, surfaceText } from "./helpers";
 const LOCALE_EXPECTATIONS: Array<{
   locale: string;
   navText: RegExp;
+  overviewTitle: string;
   dir: string;
   cjk: string;
   machineGenerated: boolean;
 }> = [
-  { locale: "en", navText: /^Overview$/, dir: "ltr", cjk: "false", machineGenerated: false },
-  { locale: "fr", navText: /^Vue d’ensemble$/, dir: "ltr", cjk: "false", machineGenerated: true },
-  { locale: "zh-CN", navText: /^概览$/, dir: "ltr", cjk: "true", machineGenerated: true },
-  { locale: "ar", navText: /^نظرة عامة$/, dir: "rtl", cjk: "false", machineGenerated: true },
-  { locale: "es", navText: /^Resumen$/, dir: "ltr", cjk: "false", machineGenerated: true },
-  { locale: "pseudo", navText: /^⟦.*⟧$/, dir: "ltr", cjk: "false", machineGenerated: true },
+  { locale: "en", navText: /^Overview$/, overviewTitle: "Overview", dir: "ltr", cjk: "false", machineGenerated: false },
+  { locale: "fr", navText: /^Vue d’ensemble$/, overviewTitle: "Vue d’ensemble", dir: "ltr", cjk: "false", machineGenerated: true },
+  { locale: "zh-CN", navText: /^概览$/, overviewTitle: "概览", dir: "ltr", cjk: "true", machineGenerated: true },
+  { locale: "ar", navText: /^نظرة عامة$/, overviewTitle: "نظرة عامة", dir: "rtl", cjk: "false", machineGenerated: true },
+  { locale: "es", navText: /^Resumen$/, overviewTitle: "Resumen", dir: "ltr", cjk: "false", machineGenerated: true },
+  { locale: "pseudo", navText: /^⟦.*⟧$/, overviewTitle: "⟦Öṽëŕṽïëŵ⟧", dir: "ltr", cjk: "false", machineGenerated: true },
 ];
 
 test.describe("localization", () => {
@@ -33,7 +34,7 @@ test.describe("localization", () => {
       if (expected.machineGenerated && expected.locale !== "pseudo") {
         // Non-English catalogs are marked machine-generated in source; UI
         // rendering must still show complete localized copy.
-        await expect(page.locator("#main-content")).toContainText(expected.navText);
+        await expect(page.locator("#surface-heading")).toContainText(expected.overviewTitle);
       }
     });
   }

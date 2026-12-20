@@ -29,5 +29,7 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 gitleaks git --staged --config .gitleaks.toml --redact --no-banner
 
-echo "pre-commit: running full lint suite (rust, semgrep, ast-grep, deny, typos, docs)"
+echo "pre-commit: running full lint suite (rust, semgrep, ast-grep, deny, typos, docs, shell, ui)"
 ./scripts/lint.sh
+./scripts/lint.sh shell
+./scripts/lint.sh ui

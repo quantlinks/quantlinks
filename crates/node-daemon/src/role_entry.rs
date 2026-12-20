@@ -611,7 +611,7 @@ fn run_daemon_role(role: SelfHostRole, options: &RoleOptions) -> Result<String, 
         });
     }
     let endpoint = options.socket.as_ref().map_or_else(
-        || LocalEndpoint::for_state_dir(&options.state_dir, role.key()),
+        || LocalEndpoint::for_state_dir(&options.state_dir, node_role.key()),
         LocalEndpoint::new,
     );
     let server = daemon.local_server(endpoint)?;

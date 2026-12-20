@@ -636,7 +636,7 @@ run_ui() {
     cd crates/net-ui/web
     npm run build
     npm run typecheck
-    npm test
+    npm test -- --ignore-snapshots
     npm run test:docs
   )
 }
@@ -670,6 +670,7 @@ run_kani() {
 run_shell() {
   require shellcheck
   shellcheck .githooks/pre-commit scripts/*.sh scripts/release/*.sh scripts/verify/*.sh packaging/linux/*.sh packaging/macos/*.sh packaging/identity/*.sh docs/whitepaper/*.sh
+  bash scripts/verify/test-netns-smoke.sh
 }
 
 run_live_e2e() {

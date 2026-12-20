@@ -70,6 +70,7 @@ pub const WORKLOAD_TUN_VPN: &str = "tun-vpn";
 
 /// Writes a file atomically with owner-only permissions.
 fn write_private_file(path: &Path, bytes: &[u8], mode: u32) -> Result<(), DaemonError> {
+    debug_assert!(mode <= 0o777);
     let mut options = fs::OpenOptions::new();
     let _flags = options.write(true).create(true).truncate(true);
     #[cfg(unix)]

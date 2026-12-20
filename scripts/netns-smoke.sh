@@ -14,15 +14,18 @@ fi
 
 ns_a=ql-io-a
 ns_b=ql-io-b
-tmpdir="$(mktemp -d)"
+tmpdir=""
 cleanup() {
   ip netns del "$ns_a" 2>/dev/null || true
   ip netns del "$ns_b" 2>/dev/null || true
-  rm -rf -- "$tmpdir"
+  if [[ -n "$tmpdir" ]]; then
+    rm -rf -- "$tmpdir"
+  fi
 }
 trap cleanup EXIT
 
 cleanup
+tmpdir="$(mktemp -d)"
 ip netns add "$ns_a"
 ip netns add "$ns_b"
 ip link add veth-a netns "$ns_a" type veth peer name veth-b netns "$ns_b"

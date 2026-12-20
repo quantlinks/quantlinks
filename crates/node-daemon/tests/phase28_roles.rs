@@ -130,6 +130,37 @@ fn role_binaries_help_and_zero_account_smoke() {
 }
 
 #[test]
+fn role_binary_listens_on_node_role_endpoint_for_netctl_clients() {
+    let dir = std::env::temp_dir().join(format!("quantlinks-role-endpoint-{}", std::process::id()));
+    let _removed = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let session = dir.join("relay-session.json");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_quantlinks-relay"))
+        .arg("--state-dir")
+        .arg(&dir)
+        .arg("--session-file")
+        .arg(&session)
+        .spawn()
+        .unwrap();
+    let expected = dir.join("netd-headless-relay.sock");
+    let mut found = false;
+    for _ in 0..100 {
+        if expected.exists() && session.exists() {
+            found = true;
+            break;
+        }
+        thread::sleep(core::time::Duration::from_millis(50));
+    }
+    let _killed = child.kill();
+    let _waited = child.wait();
+    let _removed = std::fs::remove_dir_all(&dir);
+    assert!(
+        found,
+        "relay binary must bind netd-headless-relay.sock so netctl --role headless-relay can connect"
+    );
+}
+
+#[test]
 fn daemon_opt_in_otlp_export_reaches_reference_collector_redacted() {
     let collector =
         TelemetryCollector::bind("127.0.0.1:0".parse().unwrap(), CollectorConfig::default())
