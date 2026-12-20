@@ -72,12 +72,11 @@ export interface AppState {
   error: string;
 }
 
-export const DEFAULT_DRAFT_TOML = `[network]
+export const DEFAULT_DRAFT_TOML = `[vpn]
 kill_switch = true
-default_profile = "fast-transfer"
 
 [routing]
-allow_direct = true
+default_profile = "direct-multipath"
 `;
 
 const PRESET_NAMES = [

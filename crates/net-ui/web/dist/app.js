@@ -1281,12 +1281,11 @@ function buildBundle(localeId) {
 }
 
 // src/state.ts
-var DEFAULT_DRAFT_TOML = `[network]
+var DEFAULT_DRAFT_TOML = `[vpn]
 kill_switch = true
-default_profile = "fast-transfer"
 
 [routing]
-allow_direct = true
+default_profile = "direct-multipath"
 `;
 var PRESET_NAMES = [
   "fast-transfer",
@@ -2225,6 +2224,8 @@ kill_switch = ${kill.checked}
         generation: i18n2.richNumber(response.generation)
       });
       state2.plan = null;
+      await loadState(ctx.client, state2);
+      if (state2.status) state2.status.generation = response.generation;
     });
   });
   const planSection = card(i18n2.t("network-plan-card"), [

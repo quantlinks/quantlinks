@@ -798,6 +798,8 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
         generation: i18n.richNumber(response.generation),
       });
       state.plan = null;
+      await loadState(ctx.client, state);
+      if (state.status) state.status.generation = response.generation;
     });
   });
 

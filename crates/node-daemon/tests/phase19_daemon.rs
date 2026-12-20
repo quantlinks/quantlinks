@@ -629,6 +629,26 @@ fn crash_reconcile_restores_journaled_network_state_and_doctor_repairs_orphans()
 }
 
 #[test]
+fn instance_lock_recovers_stale_lock_file() {
+    let dir = temp_dir("stale-lock");
+    let lock_path = dir.join("netd.lock");
+    std::fs::write(&lock_path, b"999999999\n").unwrap();
+    let lock = InstanceLock::acquire(&lock_path).unwrap();
+    assert!(
+        std::fs::read_to_string(&lock_path)
+            .unwrap()
+            .contains(&std::process::id().to_string())
+    );
+    assert!(matches!(
+        InstanceLock::acquire(&lock_path),
+        Err(DaemonError::AlreadyRunning(_))
+    ));
+    drop(lock);
+    assert!(!lock_path.exists());
+    cleanup(&dir);
+}
+
+#[test]
 fn emergency_stop_end_to_end_with_mock_interfaces_is_ordered_and_idempotent() {
     let host = MockHostNetwork::new();
     host.seed_runtime_activity(2, &["tunnel-a", "tunnel-b"], 5, true)

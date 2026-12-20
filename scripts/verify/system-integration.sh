@@ -282,8 +282,6 @@ done
 echo "system-integration: restart persistence and replay rejection"
 kill "$netd_pid" >/dev/null 2>&1 || true
 wait "$netd_pid" 2>/dev/null || true
-# SIGTERM bypasses Rust Drop, so remove the stale single-instance lock/socket files.
-rm -f "$state/netd.lock" "$state/netd-desktop.sock"
 : > "$artifacts/netd-restart.log"
 start_netd
 wait_daemon

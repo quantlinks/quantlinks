@@ -582,6 +582,9 @@ impl HostNetwork for PlatformHostNetwork {
     }
 
     fn clear_transmit_queue(&mut self) -> Result<(), String> {
+        if self.transmit_queue_depth == 0 {
+            return Ok(());
+        }
         self.ops
             .clear_transmit_queue()
             .map_err(|error| error.to_string())?;

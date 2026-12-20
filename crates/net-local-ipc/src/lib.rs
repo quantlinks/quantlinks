@@ -273,6 +273,37 @@ impl PeerValidator {
     }
 }
 
+/// Removes a stale Unix socket file left behind by a crashed or signaled
+/// process, while preserving a path that is still served by a live listener.
+#[cfg(unix)]
+fn remove_stale_unix_socket(path: &str) -> Result<(), LocalIpcError> {
+    use std::os::unix::fs::FileTypeExt;
+    let metadata = match std::fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(LocalIpcError::Io(error.to_string())),
+    };
+    if !metadata.file_type().is_socket() {
+        return Ok(());
+    }
+    match std::os::unix::net::UnixStream::connect(path) {
+        Ok(_live) => Ok(()),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound
+            ) =>
+        {
+            match std::fs::remove_file(path) {
+                Ok(()) => Ok(()),
+                Err(remove_error) if remove_error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(remove_error) => Err(LocalIpcError::Io(remove_error.to_string())),
+            }
+        }
+        Err(_other) => Ok(()),
+    }
+}
+
 /// User-scoped local listener using Unix domain sockets or Named Pipes.
 pub struct LocalListener {
     /// Underlying interprocess listener.
@@ -301,6 +332,8 @@ impl LocalListener {
     /// Returns [`LocalIpcError::Io`] for bind/permission failures.
     pub fn bind(endpoint: LocalEndpoint) -> Result<Self, LocalIpcError> {
         let name = endpoint.socket_name()?;
+        #[cfg(unix)]
+        remove_stale_unix_socket(endpoint.name())?;
         let base_options = ListenerOptions::new().name(name);
         #[cfg(target_os = "linux")]
         let options = {
