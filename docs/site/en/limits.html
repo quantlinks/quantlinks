@@ -58,6 +58,7 @@
 <li><a class="nav-link" href="../en/content-guide.html">Content, sync, and media</a></li>
 <li><a class="nav-link" href="../en/plugins-guide.html">Plugins</a></li>
 <li><a class="nav-link" href="../en/constrained-guide.html">Constrained and delay-tolerant operation</a></li>
+<li><a class="nav-link" href="../en/radio-hardware.html">LoRa radio hardware guide</a></li>
 <li><a class="nav-link" href="../en/observability-guide.html">Observability and diagnostics</a></li>
 <li><a class="nav-link" href="../en/settings-reference.html">Settings reference</a></li>
 <li><a class="nav-link" href="../en/cli-reference.html">CLI reference</a></li>
@@ -172,6 +173,7 @@
 </ul>
 <h2 id="constrained-airtime-and-dtn-limits">Constrained, airtime, and DTN limits</h2>
 <ul>
+<li>External radio support is USB serial RNode or KISS modem firmware only; BLE GATT, stock Meshtastic firmware, and custom quantlinks board firmware are not supported. RNode/KISS provide no end-to-end delivery acknowledgement; a modem write is not proof of delivery. Radio parameter changes require a <code>netd</code> restart.</li>
 <li>E0 MTU 255 bytes; parcel overhead 24 bytes (6-byte header, 2-byte counter, 16-byte tag) or 6-byte SCHC header; no truncated tag. Parcel payload cap is bounded by MTU/overhead (≤231 bytes on standard framing); parcel message payload API limit 4,096 bytes; sequence window 128.</li>
 <li>Air ratchet default rekey interval 1,024 parcels (max 65,535).</li>
 <li>Fountain symbols: payload 128–256 bytes, max 256 source symbols; message id 16 bytes; max PoW attempts 1,000,000; path cache TTL default 300,000 ms.</li>

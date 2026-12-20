@@ -114,10 +114,14 @@ fn hdlc_serial_and_rnode_framing_paths() {
     let rnode = RNodeFramer::new(64).unwrap();
     for command in [
         RNodeCommand::Data,
+        RNodeCommand::Frequency,
+        RNodeCommand::Bandwidth,
+        RNodeCommand::TxPower,
+        RNodeCommand::SpreadingFactor,
+        RNodeCommand::CodingRate,
+        RNodeCommand::RadioState,
         RNodeCommand::Detect,
-        RNodeCommand::SetRadio,
-        RNodeCommand::SetModem,
-        RNodeCommand::GetRadio,
+        RNodeCommand::Error,
     ] {
         let encoded = rnode.encode(command, &payload).unwrap();
         let (decoded_command, decoded_payload) = rnode.decode(&encoded).unwrap();
@@ -401,4 +405,61 @@ fn hardware_driver_probe_is_ignored_without_hardware() {
     // documents the hardware-in-the-loop boundary for the interface crate.
     let probe = RNodeDriver::new(64, false);
     assert!(probe.is_ok());
+}
+
+#[test]
+fn rnode_golden_command_tags_and_config_sequence() {
+    use net_air_iface::{RNODE_DETECT_MAGIC, RNodeDetectInfo, RNodeRadioConfig};
+
+    assert_eq!(RNodeCommand::Data.to_u8(), 0x00);
+    assert_eq!(RNodeCommand::Frequency.to_u8(), 0x01);
+    assert_eq!(RNodeCommand::Bandwidth.to_u8(), 0x02);
+    assert_eq!(RNodeCommand::TxPower.to_u8(), 0x03);
+    assert_eq!(RNodeCommand::SpreadingFactor.to_u8(), 0x04);
+    assert_eq!(RNodeCommand::CodingRate.to_u8(), 0x05);
+    assert_eq!(RNodeCommand::RadioState.to_u8(), 0x06);
+    assert_eq!(RNodeCommand::Detect.to_u8(), 0x08);
+    assert_eq!(RNodeCommand::Error.to_u8(), 0x40);
+
+    let framer = RNodeFramer::new(64).unwrap();
+    let detect = framer.encode_detect().unwrap();
+    let (command, payload) = framer.decode(&detect).unwrap();
+    assert_eq!(command, RNodeCommand::Detect);
+    assert_eq!(payload, RNODE_DETECT_MAGIC.to_vec());
+    let mut response = RNODE_DETECT_MAGIC.to_vec();
+    response.extend_from_slice(&[1, 2, 3]);
+    assert_eq!(
+        RNodeFramer::decode_detect(&response).unwrap(),
+        RNodeDetectInfo {
+            version: vec![1, 2, 3]
+        }
+    );
+    assert!(RNodeFramer::decode_detect(&[0x00]).is_err());
+
+    let config = RNodeRadioConfig {
+        frequency_hz: 915_000_000,
+        bandwidth_hz: 125_000,
+        tx_power_dbm: 14,
+        spreading_factor: 9,
+        coding_rate: 5,
+    };
+    let config_frames = framer.encode_radio_config(&config).unwrap();
+    assert_eq!(config_frames.len(), 7);
+    let (first, first_payload) = framer.decode(&config_frames[0]).unwrap();
+    assert_eq!(first, RNodeCommand::Frequency);
+    assert_eq!(first_payload, 915_000_000_u32.to_be_bytes().to_vec());
+    let (second, second_payload) = framer.decode(&config_frames[1]).unwrap();
+    assert_eq!(second, RNodeCommand::Bandwidth);
+    assert_eq!(second_payload, 125_000_u32.to_be_bytes().to_vec());
+    let (third, third_payload) = framer.decode(&config_frames[2]).unwrap();
+    assert_eq!(third, RNodeCommand::TxPower);
+    assert_eq!(third_payload, vec![14_u8]);
+    assert!(
+        framer
+            .encode_radio_config(&RNodeRadioConfig {
+                spreading_factor: 4,
+                ..config
+            })
+            .is_err()
+    );
 }

@@ -21,3 +21,9 @@ validation remain tracked risks until measured on named target hardware; see
 The committed host-only author run `author-run-host.json` records
 ML-DSA-87 host timing and model energy samples with explicit unmeasured
 hardware/radio claims; it is evidence, never a CI threshold.
+
+For external LoRa modems, set `QUANTLINKS_HARDWARE=1`,
+`QUANTLINKS_SERIAL_DEVICE`, and `QUANTLINKS_SERIAL_KIND` (`rnode` or `kiss`)
+to exercise the optional hardware-loop attachment test. Record the board model
+and RNode/KISS firmware identity alongside the measurement metadata; see the
+[LoRa radio hardware guide](../radio-hardware.md).

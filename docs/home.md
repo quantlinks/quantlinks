@@ -29,6 +29,7 @@ routing profile, wire cost, and authority.
   sites, CRDT rooms, and voice/video media.
 - **[Plugins](plugins-guide.md):** signed manifests, tokens, sandboxing,
   resource limits, and IPC.
+- **[LoRa radio hardware](radio-hardware.md):** flash RNode or compatible KISS firmware on Heltec/RAK boards and connect them over USB serial.
 - **[Constrained operation](constrained-guide.md):** E0 radio drivers, airtime,
   custody, DTN contact plans, and resilience.
 - **[Identity and capabilities](identity-guide.md):** keys, custody, recovery,

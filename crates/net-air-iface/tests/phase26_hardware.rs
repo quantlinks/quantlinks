@@ -99,6 +99,84 @@ fn pty_hardware_driver_reports_mtu_and_framing_errors() {
     assert!(HardwareSerialDriver::new("pty", 115_200, InterfaceKind::Pipe, 64).is_err());
 }
 
+#[cfg(all(feature = "hardware", unix))]
+#[test]
+fn pty_rnode_detect_and_configuration_handshake() {
+    use net_air_iface::{RNODE_DETECT_MAGIC, RNodeCommand, RNodeRadioConfig};
+
+    let (mut host, mut modem) = HardwareSerialDriver::pair(InterfaceKind::RNode, 255).unwrap();
+    let responder = std::thread::spawn(move || {
+        let mut configured = 0_usize;
+        let mut configured_done = false;
+        for _ in 0..80 {
+            let Ok(Some((command, payload))) = modem.recv_rnode_command() else {
+                continue;
+            };
+            match command {
+                RNodeCommand::Detect => {
+                    let mut response = RNODE_DETECT_MAGIC.to_vec();
+                    response.extend_from_slice(&[1, 70]);
+                    modem
+                        .send_rnode_command(RNodeCommand::Detect, &response)
+                        .unwrap();
+                }
+                RNodeCommand::Frequency
+                | RNodeCommand::Bandwidth
+                | RNodeCommand::TxPower
+                | RNodeCommand::SpreadingFactor
+                | RNodeCommand::CodingRate
+                | RNodeCommand::Implicit => {
+                    assert!(!payload.is_empty());
+                    configured = configured.saturating_add(1);
+                }
+                RNodeCommand::RadioState => {
+                    modem
+                        .send_rnode_command(RNodeCommand::StatusRadio, &[1])
+                        .unwrap();
+                    modem
+                        .send_rnode_command(RNodeCommand::Data, b"rnode-reply")
+                        .unwrap();
+                    configured_done = true;
+                }
+                RNodeCommand::Data => {
+                    assert_eq!(payload, b"rnode-data");
+                    if configured_done {
+                        return configured;
+                    }
+                }
+                _ => {}
+            }
+            if configured_done && configured >= 6 {
+                // Keep polling for the host data frame.
+            }
+        }
+        configured
+    });
+    let info = host
+        .configure_rnode(&RNodeRadioConfig {
+            frequency_hz: 868_000_000,
+            bandwidth_hz: 125_000,
+            tx_power_dbm: 14,
+            spreading_factor: 9,
+            coding_rate: 5,
+        })
+        .unwrap();
+    assert_eq!(info.version, vec![1, 70]);
+    assert_eq!(host.rnode_firmware(), Some([1, 70].as_slice()));
+    let mut reply = None;
+    for _ in 0..50 {
+        if let Some(frame) = host.recv_frame().unwrap() {
+            reply = Some(frame);
+            break;
+        }
+        std::thread::sleep(core::time::Duration::from_millis(10));
+    }
+    assert_eq!(reply, Some(b"rnode-reply".to_vec()));
+    host.send_frame(b"rnode-data").unwrap();
+    let configured = responder.join().unwrap();
+    assert_eq!(configured, 6);
+}
+
 #[cfg(not(feature = "hardware"))]
 #[test]
 fn hardware_serial_reports_unavailable_without_feature() {

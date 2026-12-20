@@ -267,6 +267,117 @@
         }
       ]
     },
+    "RadioConfig": {
+      "additionalProperties": false,
+      "description": "External LoRa modem (USB serial `RNode` or KISS TNC) settings.",
+      "properties": {
+        "bandwidth_khz": {
+          "default": null,
+          "description": "Channel bandwidth in kHz (required when enabled).",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "baud": {
+          "default": 115200,
+          "description": "Serial baud rate (non-zero).",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "coding_rate": {
+          "default": null,
+          "description": "LoRa coding rate denominator (5-8 for 4/5-4/8).",
+          "format": "uint8",
+          "maximum": 8,
+          "minimum": 5,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "device": {
+          "default": null,
+          "description": "Serial device path or COM port (required when enabled).",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "default": false,
+          "description": "Enable the external radio modem.",
+          "type": "boolean"
+        },
+        "frequency_hz": {
+          "default": null,
+          "description": "Carrier frequency in Hz (required when enabled).",
+          "format": "uint32",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/RadioKind",
+          "default": "rnode",
+          "description": "Modem serial protocol."
+        },
+        "mtu": {
+          "default": 255,
+          "description": "E0 payload MTU in bytes (1-255).",
+          "format": "uint16",
+          "maximum": 255,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "spreading_factor": {
+          "default": null,
+          "description": "LoRa spreading factor (7-12).",
+          "format": "uint8",
+          "maximum": 12,
+          "minimum": 7,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tx_power_dbm": {
+          "default": null,
+          "description": "Transmit power in dBm (-20 to 30).",
+          "format": "int8",
+          "maximum": 30,
+          "minimum": -20,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "RadioKind": {
+      "description": "Radio modem protocol kind.",
+      "oneOf": [
+        {
+          "const": "rnode",
+          "description": "`RNode` firmware serial protocol.",
+          "type": "string"
+        },
+        {
+          "const": "kiss",
+          "description": "KISS TNC serial protocol.",
+          "type": "string"
+        }
+      ]
+    },
     "ResilienceConfig": {
       "additionalProperties": false,
       "description": "Resilience and contact-plan settings.",
@@ -483,6 +594,22 @@
         "max_memory_bytes": 16777216
       },
       "description": "Plugin settings."
+    },
+    "radio": {
+      "$ref": "#/$defs/RadioConfig",
+      "default": {
+        "bandwidth_khz": null,
+        "baud": 115200,
+        "coding_rate": null,
+        "device": null,
+        "enabled": false,
+        "frequency_hz": null,
+        "kind": "rnode",
+        "mtu": 255,
+        "spreading_factor": null,
+        "tx_power_dbm": null
+      },
+      "description": "External radio modem settings."
     },
     "resilience": {
       "$ref": "#/$defs/ResilienceConfig",

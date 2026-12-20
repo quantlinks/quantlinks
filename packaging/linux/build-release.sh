@@ -24,7 +24,7 @@ if [[ "${USE_CARGO_AUDITABLE:-0}" == "1" ]]; then
   cargo_args=(auditable build --locked --release --target "$target")
 fi
 
-cargo "${cargo_args[@]}" -p node-daemon -p netctl -p net-release -p net-obs
+cargo "${cargo_args[@]}" -p node-daemon -p netctl -p net-release -p net-obs --features node-daemon/hardware
 if [[ "$with_compio" == "1" ]]; then
   cargo "${cargo_args[@]}" -p net-transport-io --features compio
 fi

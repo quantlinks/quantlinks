@@ -350,3 +350,5 @@ transfer-progress = Progress
 diagnostics-none = No entries available.
 plugin-fuel-header = Fuel
 plan-stale = Inputs changed while planning; plan again.
+radio-card = External radio modem
+radio-card-caption = Radio subsystem and configuration

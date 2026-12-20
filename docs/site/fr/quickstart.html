@@ -58,6 +58,7 @@
 <li><a class="nav-link" href="../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
 <li><a class="nav-link" href="../fr/plugins-guide.html">Greffons</a></li>
 <li><a class="nav-link" href="../fr/constrained-guide.html">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../fr/radio-hardware.html">Guide du matériel radio LoRa</a></li>
 <li><a class="nav-link" href="../fr/observability-guide.html">Observabilité et diagnostics</a></li>
 <li><a class="nav-link" href="../fr/settings-reference.html">Référence des paramètres</a></li>
 <li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
@@ -130,7 +131,7 @@ netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
 </code></pre></div>
 <h2 id="3-explore-the-control-plane">3. Explore the control plane</h2>
 <ul>
-<li><strong>Desktop/web UI:</strong> open the desktop app or the local loopback web admin (<code>--web --web-port 9443</code>). Surfaces: Overview, Connect, Peers &amp; Requests, Transfers, Sites, Media, Plugins, Network, Policy, Resilience, Diagnostics, Settings, and Docs. All configuration mutations are staged as plans and require reviewing the typed diff plus explicit confirmation before apply.</li>
+<li><strong>Desktop/web UI:</strong> open the desktop app or the local loopback web admin (<code>--web --web-port 9443</code>). Surfaces: Overview, Connect, Peers &amp; Requests, Transfers, Sites, Media, Plugins, Network, Policy, Resilience, Diagnostics, Radio status (via <code>netctl radio status</code>), Settings, and Docs. All configuration mutations are staged as plans and require reviewing the typed diff plus explicit confirmation before apply.</li>
 <li><strong>CLI:</strong> <code>netctl --state-dir &quot;$STATE&quot; --role desktop help</code> lists commands; <code>status</code>, <code>doctor</code>, <code>config explain</code>, <code>policy explain</code>, <code>crypto status</code>, <code>resilience explain</code>, <code>diagnostics</code>, and <code>events</code> are good first checks.</li>
 <li><strong>Telemetry:</strong> disabled by default. No account, vendor endpoint, or outbound telemetry is required; opt-in OTLP export is explicit (<code>--otlp-endpoint</code>).</li>
 </ul>

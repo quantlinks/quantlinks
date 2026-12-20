@@ -23,6 +23,7 @@ in-app documentation, whitepaper, and localized static site.
 - `content-guide.md` — blobs/transfers, `p2p://` sites, CRDT sync, and media.
 - `plugins-guide.md` — plugin manifests, tokens, sandbox, limits, and IPC.
 - `constrained-guide.md` — E0 radio framing, airtime/regulatory, custody, DTN, and resilience.
+- `radio-hardware.md` — LoRa board flashing (RNode/KISS), `[radio]` configuration, verification, and troubleshooting.
 - `identity-guide.md` — custody, suite lifecycle, pq-UCAN capabilities, and admin sessions.
 - `observability-guide.md` — telemetry, qlog/metrics, support bundles, doctor, and emergency stop.
 - `limits.md` — consolidated numeric limits, cutoffs, and non-goals.

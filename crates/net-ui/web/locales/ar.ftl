@@ -363,3 +363,5 @@ transfer-progress = التقدم
 diagnostics-none = لا توجد إدخالات متاحة.
 plugin-fuel-header = الوقود
 plan-stale = تغيرت المدخلات أثناء التخطيط؛ أعد التخطيط.
+radio-card = مودم لاسلكي خارجي
+radio-card-caption = النظام الفرعي والإعدادات اللاسلكية

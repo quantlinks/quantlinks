@@ -346,3 +346,5 @@ transfer-progress = 进度
 diagnostics-none = 没有可用条目。
 plugin-fuel-header = 燃料
 plan-stale = 规划期间输入已更改；请重新规划。
+radio-card = 外部无线电调制解调器
+radio-card-caption = 无线电子系统与配置

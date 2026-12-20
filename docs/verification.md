@@ -131,6 +131,10 @@ The repository gates cover the shipped surfaces end to end:
   pure VPN/constrained boundary models; the privileged Linux lane runs netns
   loss/latency, live loopback QUIC/TLS, resolver/DoQ, and TUN checks when the
   runner exposes `/dev/net/tun`.
+- **External radio support:** deterministic PTY and fake-modem tests cover
+  RNode detect/configuration handshakes, KISS framing, radio policy refusals,
+  TX/RX custody flow, and reconnect/error counters in CI. Real board
+  validation is recorded in `docs/measurements/` and remains author-run.
 - **Hardware measurement honesty:** serial/BLE hardware-loop tests are
   feature-gated and environment-gated; ML-DSA-87 timing and energy-per-byte
   harnesses write author-run metadata with `threshold_enforced: false` and no

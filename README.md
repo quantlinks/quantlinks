@@ -37,6 +37,7 @@ capability, and transport substrate. The same system is designed to run from
 - **Content, sync, and media:** [docs/content-guide.md](docs/content-guide.md)
 - **Plugins:** [docs/plugins-guide.md](docs/plugins-guide.md)
 - **Constrained and DTN operation:** [docs/constrained-guide.md](docs/constrained-guide.md)
+- **LoRa radio hardware:** [docs/radio-hardware.md](docs/radio-hardware.md)
 - **Identity and capabilities:** [docs/identity-guide.md](docs/identity-guide.md)
 - **Observability and diagnostics:** [docs/observability-guide.md](docs/observability-guide.md)
 - **Troubleshooting:** [docs/troubleshooting.md](docs/troubleshooting.md)

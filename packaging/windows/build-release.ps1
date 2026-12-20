@@ -50,7 +50,7 @@ if ($env:USE_CARGO_AUDITABLE -eq "1") {
 } else {
     $cargoArgs += @("build")
 }
-$workspaceArgs = $cargoArgs + @("--locked", "--release", "--target", $Target, "-p", "node-daemon", "-p", "netctl", "-p", "net-release", "-p", "net-obs", "-p", "net-vpn", "--features", "net-vpn/wintun-embed")
+$workspaceArgs = $cargoArgs + @("--locked", "--release", "--target", $Target, "-p", "node-daemon", "-p", "netctl", "-p", "net-release", "-p", "net-obs", "-p", "net-vpn", "--features", "net-vpn/wintun-embed,node-daemon/hardware")
 & cargo @workspaceArgs
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 # The Tauri shell lives in its own locked workspace and consumes the built frontend bundle.

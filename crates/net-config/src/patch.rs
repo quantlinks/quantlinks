@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::ConfigError;
 use crate::schema::{
-    ConfigDocument, DnsMode, NodeRoleName, PresetName, RoutingProfileName, SecretRef,
+    ConfigDocument, DnsMode, NodeRoleName, PresetName, RadioKind, RoutingProfileName, SecretRef,
 };
 
 /// Node patch.
@@ -123,6 +123,32 @@ pub struct ResiliencePatch {
     pub max_rtt_ms: Option<u64>,
 }
 
+/// Radio patch.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct RadioPatch {
+    /// Enable radio modem.
+    pub enabled: Option<bool>,
+    /// Modem serial protocol.
+    pub kind: Option<RadioKind>,
+    /// Serial device path or COM port.
+    pub device: Option<String>,
+    /// Serial baud rate.
+    pub baud: Option<u32>,
+    /// E0 payload MTU.
+    pub mtu: Option<u16>,
+    /// Carrier frequency in Hz.
+    pub frequency_hz: Option<u32>,
+    /// Channel bandwidth in kHz.
+    pub bandwidth_khz: Option<u16>,
+    /// LoRa spreading factor.
+    pub spreading_factor: Option<u8>,
+    /// LoRa coding rate denominator.
+    pub coding_rate: Option<u8>,
+    /// Transmit power in dBm.
+    pub tx_power_dbm: Option<i8>,
+}
+
 /// Secrets patch.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -155,6 +181,8 @@ pub struct ConfigPatch {
     pub plugins: Option<PluginsPatch>,
     /// Resilience patch.
     pub resilience: Option<ResiliencePatch>,
+    /// Radio patch.
+    pub radio: Option<RadioPatch>,
     /// Secrets patch.
     pub secrets: Option<SecretsPatch>,
 }
@@ -336,6 +364,48 @@ impl ConfigPatch {
             if let Some(rtt) = resilience.max_rtt_ms {
                 document.resilience.max_rtt_ms = rtt;
                 touched.push(String::from("resilience.max_rtt_ms"));
+            }
+        }
+        if let Some(radio) = &self.radio {
+            if let Some(enabled) = radio.enabled {
+                document.radio.enabled = enabled;
+                touched.push(String::from("radio.enabled"));
+            }
+            if let Some(kind) = radio.kind {
+                document.radio.kind = kind;
+                touched.push(String::from("radio.kind"));
+            }
+            if let Some(device) = &radio.device {
+                document.radio.device = Some(device.clone());
+                touched.push(String::from("radio.device"));
+            }
+            if let Some(baud) = radio.baud {
+                document.radio.baud = baud;
+                touched.push(String::from("radio.baud"));
+            }
+            if let Some(mtu) = radio.mtu {
+                document.radio.mtu = mtu;
+                touched.push(String::from("radio.mtu"));
+            }
+            if let Some(frequency) = radio.frequency_hz {
+                document.radio.frequency_hz = Some(frequency);
+                touched.push(String::from("radio.frequency_hz"));
+            }
+            if let Some(bandwidth) = radio.bandwidth_khz {
+                document.radio.bandwidth_khz = Some(bandwidth);
+                touched.push(String::from("radio.bandwidth_khz"));
+            }
+            if let Some(sf) = radio.spreading_factor {
+                document.radio.spreading_factor = Some(sf);
+                touched.push(String::from("radio.spreading_factor"));
+            }
+            if let Some(cr) = radio.coding_rate {
+                document.radio.coding_rate = Some(cr);
+                touched.push(String::from("radio.coding_rate"));
+            }
+            if let Some(power) = radio.tx_power_dbm {
+                document.radio.tx_power_dbm = Some(power);
+                touched.push(String::from("radio.tx_power_dbm"));
             }
         }
         if let Some(secrets) = &self.secrets {

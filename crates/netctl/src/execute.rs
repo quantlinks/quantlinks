@@ -13,7 +13,7 @@ use crate::format::{
     CommandOutput, filter_explain, filter_workloads, merge_log_tails, render_apply,
     render_config_explain, render_crypto, render_diagnostics, render_doctor, render_emergency_stop,
     render_events, render_filtered_explain, render_logs, render_network, render_operation,
-    render_peers, render_plan, render_policy, render_status, render_support_preview,
+    render_peers, render_plan, render_policy, render_radio, render_status, render_support_preview,
     render_support_write, render_update_apply, render_update_plan, render_workloads,
 };
 
@@ -145,6 +145,25 @@ pub fn execute<C: DaemonClient>(
                     .map_err(|error| CliError::new(CliErrorKind::Internal, error.to_string()))?,
                 render_filtered_explain(&explain, &["resilience."], "resilience explain"),
             ))
+        }
+        Command::RadioStatus => {
+            let snapshot = client.diagnostics()?;
+            let radio = snapshot
+                .subsystems
+                .iter()
+                .find(|subsystem| subsystem.name == "radio")
+                .cloned();
+            let metrics: Vec<_> = snapshot
+                .metrics
+                .iter()
+                .filter(|metric| metric.name.starts_with("daemon_radio_"))
+                .cloned()
+                .collect();
+            let payload = json!({
+                "radio": radio,
+                "metrics": metrics,
+            });
+            Ok(CommandOutput::from_value(payload, render_radio(&snapshot)))
         }
         Command::Doctor { repair } => {
             let response = client.doctor(*repair)?;

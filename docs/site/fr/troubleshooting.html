@@ -58,6 +58,7 @@
 <li><a class="nav-link" href="../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
 <li><a class="nav-link" href="../fr/plugins-guide.html">Greffons</a></li>
 <li><a class="nav-link" href="../fr/constrained-guide.html">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../fr/radio-hardware.html">Guide du matériel radio LoRa</a></li>
 <li><a class="nav-link" href="../fr/observability-guide.html">Observabilité et diagnostics</a></li>
 <li><a class="nav-link" href="../fr/settings-reference.html">Référence des paramètres</a></li>
 <li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
@@ -184,6 +185,12 @@ netctl --state-dir &quot;$STATE&quot; --role headless-relay doctor --repair --co
 <li>Windows builds need MSVC, NASM (aws-lc-rs), NSIS, and a Wintun DLL whose PE machine matches <code>netd.exe</code>; the release builder validates both.</li>
 <li>GitHub Pages/docs: regenerate with <code>cargo run --locked -p net-release --bin quantlinks-docs -- references --root . --write</code> and <code>... quantlinks-docs -- build --root . --output docs/site --write</code>, then validate with <code>./scripts/lint.sh docs</code>. Workflow preflight (<code>python3 scripts/verify/check-workflows.py</code>) checks local workflow scripts, frontend prerequisites, Tauri Linux dependencies for desktop reproducibility, and Pages deployment configuration.</li>
 </ul>
+<h2 id="radio-modem-troubleshooting">Radio modem troubleshooting</h2>
+<ul>
+<li>Run <code>netctl radio status</code> and <code>netctl diagnostics</code> to inspect the <code>radio</code> subsystem detail and counters (<code>tx_frames</code>, <code>rx_frames</code>, <code>tx_errors</code>, <code>rx_queue</code>, <code>rx_dropped</code>).</li>
+<li>Device permission, busy-port, detect timeout, KISS parameter mismatch, and signed spectrum policy refusals are covered in the <a href="radio-hardware.html#troubleshooting">LoRa radio hardware guide</a>.</li>
+<li>If <code>netctl radio status</code> reports <code>air-interface hardware feature not enabled</code>, rebuild with <code>--features node-daemon/hardware</code> or use a release package.</li>
+</ul>
 
       </article>
       <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#first-line-diagnostics">First-line diagnostics</a></li>
@@ -195,6 +202,7 @@ netctl --state-dir &quot;$STATE&quot; --role headless-relay doctor --repair --co
 <li><a class="toc-link" href="#release-signing-and-update-issues">Release signing and update issues</a></li>
 <li><a class="toc-link" href="#telemetry-and-privacy">Telemetry and privacy</a></li>
 <li><a class="toc-link" href="#platform-packaging-issues">Platform packaging issues</a></li>
+<li><a class="toc-link" href="#radio-modem-troubleshooting">Radio modem troubleshooting</a></li>
 </ul></aside>
     </div>
   </main>
