@@ -118,6 +118,20 @@ REPRO_PACKAGES="netctl net-release node-daemon net-obs" ./scripts/release/verify
 The script requires `crates/net-ui/web/dist/index.html` because the desktop
 binary embeds the frontend bundle. Build the frontend first.
 
+For day-to-day development from the current branch, `scripts/dev.sh` wraps the
+frontend/workspace/desktop builds, isolated `.dev/` runtime state, authenticated
+web launch URL, stop/cleanup controls, and cleanup:
+
+```sh
+./scripts/dev.sh                   # build everything, run netd desktop web, open authenticated URL
+./scripts/dev.sh build
+./scripts/dev.sh run
+./scripts/dev.sh stop
+./scripts/dev.sh desktop
+./scripts/dev.sh clean --dry-run
+./scripts/dev.sh clean --all
+```
+
 ## Verify release artifacts
 
 `net-release` emits CycloneDX SBOMs, manifest templates, and verification

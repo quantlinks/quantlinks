@@ -69,6 +69,8 @@
 <li><a class="nav-link" href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
 <li><a class="nav-link" href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
 </ul></section>
+<section class="nav-section"><p class="section-label">文档</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/documentation-guide.html">文档指南</a></li>
+</ul></section>
 
     </nav>
     <div class="sidebar-footer">
@@ -79,7 +81,6 @@
 <li><a class="language-link" href="../zh-CN/release-engineering.html" lang="zh-CN" aria-current="true">简体中文</a></li>
 <li><a class="language-link" href="../ar/release-engineering.html" lang="ar">العربية</a></li>
 <li><a class="language-link" href="../es/release-engineering.html" lang="es">Español</a></li>
-<li><a class="language-link" href="../pseudo/release-engineering.html" lang="pseudo">Pseudo-locale</a></li>
 </ul>
       </nav>
     </div>
@@ -157,7 +158,7 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
 <li>API reference markdown is generated from <code>crates/net-api</code>&#39;s proto3 IDL.</li>
 <li>Configuration reference and JSON Schema are generated from <code>net-config</code>&#39;s <code>ConfigDocument::json_schema()</code>.</li>
 <li>Policy assets validate every reference constraint-class bundle and require <code>docs/policy.md</code> to document all of them.</li>
-<li>Launch locales (<code>en</code>, <code>fr</code>, <code>zh-CN</code>, <code>ar</code>, <code>es</code>) plus <code>pseudo</code> are built from <code>docs/i18n/*.json</code>; a missing locale, missing string, direction mismatch, or unmarked machine-generated translation fails the build.</li>
+<li>Launch locales (<code>en</code>, <code>fr</code>, <code>zh-CN</code>, <code>ar</code>, <code>es</code>) are built from <code>docs/i18n/*.json</code>; a missing locale, missing string, direction mismatch, or unmarked machine-generated translation fails the build. The UI keeps its layout-only pseudo-locale separately.</li>
 <li>The in-app docs pane (<code>crates/net-ui/web/docs/ui-guide.md</code>) is validated at UI build time for all pinned anchors and at docs build time for version parity, so an installed build cannot link against docs for a different version.</li>
 <li>Static output under <code>docs/site/</code> is committed and verified by <code>./scripts/lint.sh docs</code> / CI; it includes per-locale HTML with localized navigation, RTL support, and machine-translation notices, plus all generated references and operational runbooks.</li>
 </ul>

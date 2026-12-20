@@ -362,6 +362,20 @@ fn hex_decode(value: &str) -> Result<Vec<u8>, KeystoreError> {
         .collect()
 }
 
+/// Returns whether the process has a controlling terminal on macOS.
+///
+/// The `security` CLI opens `/dev/tty` directly for password prompts, even
+/// when its stdin is piped, so storing from an interactive terminal would
+/// block or read unintended input instead of consuming stdin.
+#[cfg(target_os = "macos")]
+fn macos_has_controlling_tty() -> bool {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/tty")
+        .is_ok()
+}
+
 /// Stores a secret in macOS Keychain.
 #[cfg(target_os = "macos")]
 fn platform_store(service: &str, key_id: &str, secret: &[u8]) -> Result<(), KeystoreError> {
@@ -373,6 +387,15 @@ fn platform_store(service: &str, key_id: &str, secret: &[u8]) -> Result<(), Keys
     if encoded.len() > 128 {
         return Err(KeystoreError::Backend(String::from(
             "macOS Keychain stdin password limit exceeded",
+        )));
+    }
+    // `security add-generic-password -w` reads from /dev/tty if one exists,
+    // ignoring piped stdin. Remove any stale item and fail over to the private
+    // file fallback so interactive development runs never hang on a prompt.
+    if macos_has_controlling_tty() {
+        let _removed = platform_delete(service, key_id);
+        return Err(KeystoreError::Backend(String::from(
+            "macOS Keychain store requires a non-interactive terminal; using private file fallback",
         )));
     }
     let mut child = Command::new("security")

@@ -303,6 +303,7 @@ release_assets = [
     "packaging/linux/README.md",
     "packaging/macos/README.md",
     "scripts/release/verify-reproducible.sh",
+    "scripts/dev.sh",
     "scripts/release/generate-provenance.py",
     "scripts/release/notarize-macos.sh",
     "scripts/release/smoke-package.sh",
@@ -386,7 +387,7 @@ for relative in [
 ]:
     require(pathlib.Path(relative).is_file(), f"missing release/documentation asset {relative}")
 
-for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"]:
+for locale in ["en", "fr", "zh-CN", "ar", "es"]:
     require(pathlib.Path(f"docs/i18n/{locale}.json").is_file(), f"missing docs i18n locale {locale}")
 
 for python_asset in [

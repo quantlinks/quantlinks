@@ -141,6 +141,34 @@ the frontend bundle (`crates/net-ui/web/dist/index.html`) first; build it with
 `cd crates/net-ui/web && npm ci && npm run build` before running
 `scripts/release/verify-reproducible.sh`.
 
+### Local development build, run, and cleanup
+
+Use `scripts/dev.sh` to build or run the current development branch without
+installing release artifacts. Development state lives under `.dev/` (ignored by
+git):
+
+```sh
+./scripts/dev.sh                        # build everything, run netd desktop web, open browser
+./scripts/dev.sh build                  # frontend + all workspace binaries (debug)
+./scripts/dev.sh build --release        # optimized binaries
+./scripts/dev.sh build --desktop        # also build the Tauri desktop shell
+./scripts/dev.sh run --no-build -- --once
+./scripts/dev.sh stop                   # stop a dev web netd and clear stale lock/socket
+./scripts/dev.sh desktop                # build and run the Tauri desktop shell
+./scripts/dev.sh clean --dry-run        # preview generated artifacts to remove
+./scripts/dev.sh clean                  # remove .dev/, test output, fuzz corpus, caches
+./scripts/dev.sh clean --all            # also remove target/ and node_modules/
+```
+
+With no command, `dev.sh` builds the frontend and every workspace binary, prints
+the absolute `netd` path, and runs `netd --role desktop --web --web-port 9443
+--state-dir .dev/state-desktop`, prints the authenticated per-launch web URL
+with its `#token=...` fragment, and opens it in the default browser. Use
+`--no-open` to print only; Ctrl-C or `./scripts/dev.sh stop` exits.
+`run` accepts `--role`, `--web-port`, `--no-web`, `--state-dir`, or netd flags
+after `--`. `clean` only removes known generated/local paths and prints the
+remaining git status so untracked source changes are never deleted implicitly.
+
 ## Development checks
 
 All lint and security gates run locally through one script:
@@ -195,8 +223,8 @@ https://quantlinks.github.io/quantlinks/ whenever `main` updates. It contains
 the quick start, install guide, user guide, operator guide, CLI reference,
 configuration guide, troubleshooting guide, API/config references, roles,
 policy, update signing, release engineering, threat model, runbooks, and the
-in-app UI guide in English, French, Simplified Chinese, Arabic, Spanish, and a
-pseudo-locale. The site is generated locally with:
+in-app UI guide in English, French, Simplified Chinese, Arabic, and Spanish.
+The site is generated locally with:
 
 ```sh
 cargo run --locked -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write

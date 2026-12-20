@@ -548,7 +548,7 @@ fn docs_site_builds_all_locales_and_generated_references() {
     let root = repo_root();
     validate_docs_assets(&root).unwrap();
     let locales = validate_site_locales(&root).unwrap();
-    assert_eq!(locales.len(), 6);
+    assert_eq!(locales.len(), 5);
     assert_eq!(locales["ar"].direction, "rtl");
     assert!(locales["fr"].machine_generated);
     assert!(!locales["en"].machine_generated);
@@ -559,7 +559,7 @@ fn docs_site_builds_all_locales_and_generated_references() {
     assert!(files.contains_key("site.js"));
     assert!(files.contains_key("assets/logo.svg"));
     assert!(files.contains_key("en/search-index.js"));
-    for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"] {
+    for locale in ["en", "fr", "zh-CN", "ar", "es"] {
         for page in [
             "index.html",
             "api-reference.html",
@@ -569,6 +569,7 @@ fn docs_site_builds_all_locales_and_generated_references() {
             "runbooks/orphaned-route-recovery.html",
             "runbooks/incident-response.html",
             "ui-guide.html",
+            "documentation-guide.html",
         ] {
             let expected = if page == "index.html" {
                 format!("{locale}/index.html")
@@ -585,12 +586,20 @@ fn docs_site_builds_all_locales_and_generated_references() {
     let chinese = String::from_utf8(files["zh-CN/index.html"].clone()).unwrap();
     assert!(chinese.contains("lang=\"zh-CN\""));
     assert!(chinese.contains("首页"));
-    let pseudo = String::from_utf8(files["pseudo/index.html"].clone()).unwrap();
-    assert!(pseudo.contains('⟦'));
+    assert!(
+        !files.keys().any(|path| path.starts_with("pseudo/")),
+        "docs pseudo-locale must not be generated"
+    );
     let english = String::from_utf8(files["en/index.html"].clone()).unwrap();
     assert!(english.contains("quantlinks documentation version 0.1.0"));
     assert!(english.contains("<script defer src=\"../en/search-index.js\"></script>"));
     assert!(english.contains("<script defer src=\"../site.js\"></script>"));
+    assert!(english.contains("What you can do"));
+    assert!(!english.contains("Building the whitepaper"));
+    assert!(!english.contains("id=\"layout\""));
+    let docs_guide = String::from_utf8(files["en/documentation-guide.html"].clone()).unwrap();
+    assert!(docs_guide.contains("Building the whitepaper"));
+    assert!(docs_guide.contains("Documentation guide"));
     assert!(
         !english.contains("<script>"),
         "docs pages must not use inline scripts"

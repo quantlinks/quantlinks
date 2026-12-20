@@ -55,21 +55,25 @@ def main() -> int:
             resolved = (path.parent / target).resolve()
             if not resolved.exists():
                 errors.append(f"{path.relative_to(root)}: broken link {match.group(1)}")
+    if (root / "docs/i18n/pseudo.json").exists():
+        errors.append("docs/i18n/pseudo.json must not exist (docs pseudo locale removed)")
     site = root / "docs/site"
     if not site.is_dir():
         errors.append("missing generated docs/site")
     else:
         checked_site = 0
-        for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"]:
+        if (site / "pseudo").exists():
+            errors.append("docs/site/pseudo must not exist (docs pseudo locale removed)")
+        for locale in ["en", "fr", "zh-CN", "ar", "es"]:
             for slug in ["index.html", "quickstart.html", "install.html", "user-guide.html",
                          "operator-guide.html", "cli-reference.html", "configuration-guide.html",
-                         "troubleshooting.html", "roles.html", "policy.html", "release-process.html", "threat-model.html"]:
+                         "troubleshooting.html", "roles.html", "policy.html", "release-process.html", "threat-model.html", "documentation-guide.html"]:
                 if not (site / locale / slug).is_file():
                     errors.append(f"docs/site/{locale}/{slug} missing")
         for required in ["site.css", "site.js", ".nojekyll", "assets/logo.svg"]:
             if not (site / required).is_file():
                 errors.append(f"docs/site/{required} missing")
-        for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"]:
+        for locale in ["en", "fr", "zh-CN", "ar", "es"]:
             index_path = site / locale / "search-index.js"
             if not index_path.is_file():
                 errors.append(f"docs/site/{locale}/search-index.js missing")

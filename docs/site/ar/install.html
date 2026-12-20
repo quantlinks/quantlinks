@@ -69,6 +69,8 @@
 <li><a class="nav-link" href="../ar/runbooks/orphaned-route-recovery.html">استعادة المسارات اليتيمة</a></li>
 <li><a class="nav-link" href="../ar/runbooks/incident-response.html">الاستجابة للحوادث</a></li>
 </ul></section>
+<section class="nav-section"><p class="section-label">التوثيق</p><ul class="nav-list"><li><a class="nav-link" href="../ar/documentation-guide.html">دليل التوثيق</a></li>
+</ul></section>
 
     </nav>
     <div class="sidebar-footer">
@@ -79,7 +81,6 @@
 <li><a class="language-link" href="../zh-CN/install.html" lang="zh-CN">简体中文</a></li>
 <li><a class="language-link" href="../ar/install.html" lang="ar" aria-current="true">العربية</a></li>
 <li><a class="language-link" href="../es/install.html" lang="es">Español</a></li>
-<li><a class="language-link" href="../pseudo/install.html" lang="pseudo">Pseudo-locale</a></li>
 </ul>
       </nav>
     </div>
@@ -148,6 +149,15 @@ pwsh ./packaging/windows/build-release.ps1 -WintunDllPath C:\path\to\wintun.dll 
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">REPRO_PACKAGES=&quot;netctl net-release node-daemon net-obs&quot; ./scripts/release/verify-reproducible.sh
 </code></pre></div>
 <p>The script requires <code>crates/net-ui/web/dist/index.html</code> because the desktop binary embeds the frontend bundle. Build the frontend first.</p>
+<p>For day-to-day development from the current branch, <code>scripts/dev.sh</code> wraps the frontend/workspace/desktop builds, isolated <code>.dev/</code> runtime state, authenticated web launch URL, stop/cleanup controls, and cleanup:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">./scripts/dev.sh                   # build everything, run netd desktop web, open authenticated URL
+./scripts/dev.sh build
+./scripts/dev.sh run
+./scripts/dev.sh stop
+./scripts/dev.sh desktop
+./scripts/dev.sh clean --dry-run
+./scripts/dev.sh clean --all
+</code></pre></div>
 <h2 id="verify-release-artifacts">Verify release artifacts</h2>
 <p><code>net-release</code> emits CycloneDX SBOMs, manifest templates, and verification helpers. Offline/HSM signing and <code>net-release verify</code> usage are documented in <code>docs/update-signing.md</code> and <code>docs/release-engineering.md</code>:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">net-release verify --signed dist/signed-manifest.json   --trust-root dist/trust-root.json --artifact dist/linux/quantlinks-linux-x86_64.tar.gz   --sbom dist/sbom.cdx.json --channel stable

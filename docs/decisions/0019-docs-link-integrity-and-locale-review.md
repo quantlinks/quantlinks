@@ -23,9 +23,10 @@ could drift silently.
   site and resolve to generated files; generated pages must not link raw `.md`
   sources.
 - Add `docs/i18n/review-status.json` (`quantlinks-locale-review-v1`) recording
-  source/pending-human-review/pseudo status per locale. Docsgen validates every
-  launch locale and pseudo-locale entry, requires pending translations to have no
-  reviewer, and rejects unknown locales.
+  source/pending-human-review status per locale. Docsgen validates every launch
+  locale entry, requires pending translations to have no reviewer, and rejects
+  unknown locales. (The docs-site pseudo-locale was later removed; the desktop
+  and web UI keep their layout-testing pseudo-locale separately.)
 - Keep the existing site footer notices and release CI docs gate; add
   docs-integrity regression tests and documentation updates.
 

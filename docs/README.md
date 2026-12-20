@@ -1,10 +1,11 @@
-# quantlinks documentation
+# Documentation guide
 
-This directory holds the versioned architecture specification, decision records,
-and supporting documentation for quantlinks.
+This guide is for contributors maintaining the repository documentation,
+in-app documentation, whitepaper, and localized static site.
 
 ## Layout
 
+- `home.md` — product landing page content for the localized documentation site.
 - `quantlinks-whitepaper.pdf` — typeset, human-readable architecture whitepaper
   (the primary specification). Built from `whitepaper/quantlinks-whitepaper.typ`.
 - `whitepaper/` — editable Typst source and build script for the whitepaper.
@@ -27,7 +28,7 @@ and supporting documentation for quantlinks.
 - `runbooks/` — relay operation, identity rotation, orphaned-route recovery, and incident response.
 - `threat-model.md` — residual risks and non-claims (including Profile C garlic routing).
 - `measurements/` — author-run hardware measurement harness notes and metadata template.
-- `i18n/` — localized documentation site strings for launch locales and pseudo-locale plus `review-status.json` human-review ledger validated by docsgen.
+- `i18n/` — localized documentation site strings for the five launch locales plus `review-status.json` human-review ledger validated by docsgen.
 - `site/` — generated localized static documentation site (checked by `./scripts/lint.sh docs`) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by `.github/workflows/pages.yml`. Theme source assets live under `crates/net-release/assets/docs/`.
 
 The architecture text is licensed under CC BY 4.0 (see `../LICENSE-DOCS`).

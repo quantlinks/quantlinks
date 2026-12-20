@@ -48,4 +48,15 @@ fn platform_cli_implementation_never_passes_raw_secret_in_arguments() {
         source.contains("QUANTLINKS_DPAPI_PATH"),
         "Windows DPAPI path must be passed through environment, not argv"
     );
+    #[cfg(target_os = "macos")]
+    {
+        assert!(
+            source.contains("macos_has_controlling_tty"),
+            "macOS Keychain store must detect interactive terminals before invoking security"
+        );
+        assert!(
+            source.contains("/dev/tty"),
+            "macOS Keychain store must avoid the security /dev/tty prompt"
+        );
+    }
 }
