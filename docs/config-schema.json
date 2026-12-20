@@ -11,17 +11,18 @@
         },
         "rotation_months": {
           "default": 12,
-          "description": "Key rotation interval in months.",
+          "description": "Key rotation interval in months (1-120).",
           "format": "uint32",
-          "minimum": 0,
+          "maximum": 120,
+          "minimum": 1,
           "type": "integer"
         },
         "suite_floor": {
           "default": 1,
-          "description": "Minimum suite ID.",
+          "description": "Minimum suite ID (non-zero; policy bundles may raise but never lower it).",
           "format": "uint16",
           "maximum": 65535,
-          "minimum": 0,
+          "minimum": 1,
           "type": "integer"
         }
       },
@@ -53,17 +54,18 @@
       "properties": {
         "max_video_bitrate_bps": {
           "default": 500000,
-          "description": "Maximum video bitrate in bits per second.",
+          "description": "Maximum video bitrate in bits per second (100,000-2,000,000).",
           "format": "uint32",
-          "minimum": 0,
+          "maximum": 2000000,
+          "minimum": 100000,
           "type": "integer"
         },
         "max_video_fps": {
           "default": 2,
-          "description": "Maximum video frames per second.",
+          "description": "Maximum video frames per second (1-5).",
           "format": "uint8",
-          "maximum": 255,
-          "minimum": 0,
+          "maximum": 5,
+          "minimum": 1,
           "type": "integer"
         },
         "ptt_enabled": {
@@ -87,23 +89,27 @@
           "default": [
             "direct-multipath"
           ],
-          "description": "Allowed routing profiles.",
+          "description": "Allowed routing profiles (non-empty, unique).",
           "items": {
             "$ref": "#/$defs/RoutingProfileName"
           },
-          "type": "array"
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
         },
         "dht_bootstrap": {
           "default": [],
-          "description": "DHT bootstrap endpoints.",
+          "description": "DHT bootstrap endpoints (each 1-255 bytes, no control characters).",
           "items": {
+            "maxLength": 255,
+            "minLength": 1,
             "type": "string"
           },
           "type": "array"
         },
         "enable_dht": {
           "default": false,
-          "description": "Enable DHT discovery.",
+          "description": "Enable DHT discovery (E2+ only).",
           "type": "boolean"
         },
         "listen_port": {
@@ -116,9 +122,10 @@
         },
         "max_peers": {
           "default": 64,
-          "description": "Maximum connected peers.",
+          "description": "Maximum connected peers (1-4096).",
           "format": "uint32",
-          "minimum": 0,
+          "maximum": 4096,
+          "minimum": 1,
           "type": "integer"
         }
       },
@@ -130,7 +137,9 @@
       "properties": {
         "display_name": {
           "default": null,
-          "description": "Optional display name.",
+          "description": "Optional display name (1-64 printable bytes, no control characters).",
+          "maxLength": 64,
+          "minLength": 1,
           "type": [
             "string",
             "null"
@@ -138,9 +147,9 @@
         },
         "link_rate_bps": {
           "default": null,
-          "description": "Optional measured link rate for preset validation.",
+          "description": "Optional measured link rate in bits per second for preset validation (must be non-zero when set).",
           "format": "uint64",
-          "minimum": 0,
+          "minimum": 1,
           "type": [
             "integer",
             "null"
@@ -195,28 +204,29 @@
       "properties": {
         "enabled": {
           "default": false,
-          "description": "Enable plugin runtime.",
+          "description": "Enable plugin runtime (not available on E0/field-relay).",
           "type": "boolean"
         },
         "max_disk_bytes": {
           "default": 67108864,
-          "description": "Maximum plugin disk bytes.",
+          "description": "Maximum plugin disk bytes (non-zero).",
           "format": "uint64",
-          "minimum": 0,
+          "minimum": 1,
           "type": "integer"
         },
         "max_fuel": {
           "default": 10000000,
-          "description": "Maximum plugin fuel.",
+          "description": "Maximum plugin fuel (non-zero).",
           "format": "uint64",
-          "minimum": 0,
+          "minimum": 1,
           "type": "integer"
         },
         "max_memory_bytes": {
           "default": 16777216,
-          "description": "Maximum plugin memory bytes.",
+          "description": "Maximum plugin memory bytes (1 byte to 1,073,741,824 bytes).",
           "format": "uint64",
-          "minimum": 0,
+          "maximum": 1073741824,
+          "minimum": 1,
           "type": "integer"
         }
       },
@@ -263,7 +273,9 @@
       "properties": {
         "contact_plan_id": {
           "default": null,
-          "description": "Active contact-plan identifier.",
+          "description": "Active contact-plan identifier (1-128 printable bytes, no control characters).",
+          "maxLength": 128,
+          "minLength": 1,
           "type": [
             "string",
             "null"
@@ -276,9 +288,10 @@
         },
         "max_rtt_ms": {
           "default": 2000,
-          "description": "Maximum tolerated RTT in milliseconds.",
+          "description": "Maximum tolerated RTT in milliseconds (1-600,000).",
           "format": "uint64",
-          "minimum": 0,
+          "maximum": 600000,
+          "minimum": 1,
           "type": "integer"
         }
       },
@@ -290,7 +303,7 @@
       "properties": {
         "allow_garlic": {
           "default": false,
-          "description": "Permit garlic mixnet paths.",
+          "description": "Permit garlic mixnet paths (requires `allow_relay = true`).",
           "type": "boolean"
         },
         "allow_relay": {
@@ -305,10 +318,10 @@
         },
         "max_hop_count": {
           "default": 4,
-          "description": "Maximum hop count.",
+          "description": "Maximum hop count (1-32).",
           "format": "uint8",
-          "maximum": 255,
-          "minimum": 0,
+          "maximum": 32,
+          "minimum": 1,
           "type": "integer"
         }
       },
@@ -340,7 +353,10 @@
       ]
     },
     "SecretRef": {
-      "description": "Keystore handle reference; config never carries key material.",
+      "description": "Keystore handle reference (`keystore:<handle>`); config never carries key material.",
+      "maxLength": 128,
+      "minLength": 10,
+      "pattern": "^keystore:[A-Za-z0-9._-]{1,119}$",
       "type": "string"
     },
     "SecretsConfig": {
@@ -385,25 +401,27 @@
         },
         "enabled": {
           "default": false,
-          "description": "Enable VPN workload.",
+          "description": "Enable VPN workload (not available on E0/field-relay).",
           "type": "boolean"
         },
         "kill_switch": {
           "default": false,
-          "description": "Enable kill switch.",
+          "description": "Enable kill switch (bound to tunnel liveness).",
           "type": "boolean"
         },
         "routes": {
           "default": [],
-          "description": "VPN route prefixes.",
+          "description": "VPN route prefixes (each CIDR-like `address/prefix`, 1-64 bytes, no control characters).",
           "items": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           },
           "type": "array"
         },
         "split_tunnel": {
           "default": false,
-          "description": "Enable split tunneling.",
+          "description": "Enable split tunneling (platform capability-dependent).",
           "type": "boolean"
         }
       },
@@ -494,8 +512,9 @@
       "description": "Secret handle references."
     },
     "version": {
-      "default": 0,
-      "description": "Schema version.",
+      "const": 1,
+      "default": 1,
+      "description": "Schema version (must be `1`).",
       "format": "uint32",
       "minimum": 0,
       "type": "integer"

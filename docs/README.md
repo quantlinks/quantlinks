@@ -16,6 +16,16 @@ in-app documentation, whitepaper, and localized static site.
 - `operator-guide.md` — roles, services, updates, telemetry, recovery, and release ops.
 - `cli-reference.md` — `netctl`, `netd`, role binaries, and tooling flags.
 - `configuration-guide.md` — layered config, policy bundles, provenance, and plan/apply.
+- `settings-reference.md` — every setting with defaults, allowed values, restrictions, and UI behavior.
+- `features.md` — implemented feature catalog, exposure, and restrictions.
+- `programs.md` — every binary/script, purpose, defaults, and restrictions.
+- `networking-guide.md` — envelopes, transport, routing profiles, resolver, VPN, and kill switch.
+- `content-guide.md` — blobs/transfers, `p2p://` sites, CRDT sync, and media.
+- `plugins-guide.md` — plugin manifests, tokens, sandbox, limits, and IPC.
+- `constrained-guide.md` — E0 radio framing, airtime/regulatory, custody, DTN, and resilience.
+- `identity-guide.md` — custody, suite lifecycle, pq-UCAN capabilities, and admin sessions.
+- `observability-guide.md` — telemetry, qlog/metrics, support bundles, doctor, and emergency stop.
+- `limits.md` — consolidated numeric limits, cutoffs, and non-goals.
 - `troubleshooting.md` — diagnostics, host-state repair, packaging, and Pages checks.
 - `policy.md` — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.
 - `roles.md` — node roles and self-hostable network roles.
@@ -27,6 +37,7 @@ in-app documentation, whitepaper, and localized static site.
 - `vectors/` — published CC BY 4.0 role conformance vectors and third-party verification instructions.
 - `runbooks/` — relay operation, identity rotation, orphaned-route recovery, and incident response.
 - `threat-model.md` — residual risks and non-claims (including Profile C garlic routing).
+- `../SECURITY.md` — vulnerability reporting, disclosure policy, scope, and supported versions (built into the site as the Security policy page).
 - `measurements/` — author-run hardware measurement harness notes and metadata template.
 - `i18n/` — localized documentation site strings for the five launch locales plus `review-status.json` human-review ledger validated by docsgen.
 - `site/` — generated localized static documentation site (checked by `./scripts/lint.sh docs`) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by `.github/workflows/pages.yml`. Theme source assets live under `crates/net-release/assets/docs/`.

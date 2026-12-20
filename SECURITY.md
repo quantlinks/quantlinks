@@ -43,3 +43,11 @@ documented residual risks; lawful intercept is out of scope.
 
 The project is in architecture and early implementation stage. Security fixes
 are provided for the latest released version and the `main` branch.
+
+## Related security documentation
+
+- [Threat model](docs/threat-model.md) — residual risks and non-claims
+- [Limits and restrictions](docs/limits.md) — hard limits, cutoffs, and non-goals
+- [Observability and diagnostics](docs/observability-guide.md) — redaction,
+  support bundles, and emergency stop
+- [Verification](docs/verification.md) — continuous verification gates

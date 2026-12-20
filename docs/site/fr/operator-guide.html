@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="Documentation du plan de contrôle localisée et versionnée">
+<meta name="description" content="Une pile réseau et de services pair-à-pair post-quantique multiplateforme">
 <title>Guide de l’opérateur — documentation quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../fr/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Documentation du plan de contrôle localisée et versionnée</span></span>
+      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">Commencer</p><ul class="nav-list"><li><a class="nav-link" href="../fr/index.html">Accueil</a></li>
 <li><a class="nav-link" href="../fr/quickstart.html">Démarrage rapide</a></li>
 <li><a class="nav-link" href="../fr/install.html">Installation</a></li>
+<li><a class="nav-link" href="../fr/features.html">Catalogue des fonctionnalités</a></li>
 <li><a class="nav-link" href="../fr/user-guide.html">Guide utilisateur</a></li>
 <li><a class="nav-link" href="../fr/operator-guide.html" aria-current="page">Guide de l’opérateur</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
+<li><a class="nav-link" href="../fr/programs.html">Programmes et outils</a></li>
+<li><a class="nav-link" href="../fr/identity-guide.html">Identité, garde des clés et capacités</a></li>
+<li><a class="nav-link" href="../fr/networking-guide.html">Réseau, routage et VPN</a></li>
+<li><a class="nav-link" href="../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
+<li><a class="nav-link" href="../fr/plugins-guide.html">Greffons</a></li>
+<li><a class="nav-link" href="../fr/constrained-guide.html">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../fr/observability-guide.html">Observabilité et diagnostics</a></li>
+<li><a class="nav-link" href="../fr/settings-reference.html">Référence des paramètres</a></li>
 <li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
 <li><a class="nav-link" href="../fr/configuration-guide.html">Guide de configuration</a></li>
 <li><a class="nav-link" href="../fr/troubleshooting.html">Dépannage</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../fr/config-reference.html">Référence de configuration</a></li>
 <li><a class="nav-link" href="../fr/roles.html">Rôles des nœuds</a></li>
 <li><a class="nav-link" href="../fr/policy.html">Politique et enveloppes</a></li>
+<li><a class="nav-link" href="../fr/limits.html">Limites et restrictions</a></li>
+<li><a class="nav-link" href="../fr/security.html">Politique de sécurité</a></li>
+<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
+<li><a class="nav-link" href="../fr/verification.html">Vérification</a></li>
 <li><a class="nav-link" href="../fr/update-signing.html">Signature des mises à jour</a></li>
 <li><a class="nav-link" href="../fr/release-engineering.html">Ingénierie des versions</a></li>
 <li><a class="nav-link" href="../fr/release-process.html">Processus de version</a></li>
-<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides opérationnels</p><ul class="nav-list"><li><a class="nav-link" href="../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
 <li><a class="nav-link" href="../fr/runbooks/identity-rotation.html">Rotation d’identité</a></li>
@@ -89,20 +101,34 @@
     <div class="content-wrap">
       <article class="article">
 <h1>Operator guide</h1>
-<p>This guide is for operators running <code>netd</code>, dedicated role entrypoints, update signing/distribution, and observability services. It links to the runbooks and release docs for full procedures.</p>
+<p>This guide covers running <code>netd</code>, dedicated role entrypoints, state layout, configuration/policy, signed updates, observability, recovery, and release operations. See <a href="programs.html">programs.md</a> for every binary/script and <a href="roles.html">roles.md</a> for the role/surface matrix.</p>
 <h2 id="services-and-roles">Services and roles</h2>
-<p>The privileged daemon is the single owner of identity keys, TUN devices, sockets, and host routing policy:</p>
+<p><code>netd</code> is the single owner of identity keys, TUN devices, sockets, routing policy, journals, and update slots. It never self-elevates; installation grants only the minimal capability set (<code>CAP_NET_ADMIN</code> on Linux).</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"># Linux (systemd unit installed by package)
 sudo systemctl enable --now quantlinks-netd
 sudo systemctl status quantlinks-netd
 
-# Direct invocation
+# Direct headless invocation
 netd --headless --role headless-relay --state-dir /var/lib/quantlinks
 
 # Field E0 node (requires signed spectrum PolicyBundle)
-netd --role field-relay --state-dir /var/lib/quantlinks-field   --policy-bundle /etc/quantlinks/spectrum-policy.json
+netd --role field-relay --state-dir /var/lib/quantlinks-field \
+  --policy-bundle /etc/quantlinks/spectrum-policy.json
 </code></pre></div>
-<p>Windows uses the <code>quantlinks-netd</code> SCM service installed by <code>Install-NetdService.ps1</code>/NSIS; macOS uses the LaunchDaemon registered through <code>SMAppService</code>. Service privilege is confined to installation and the minimal capability set (<code>CAP_NET_ADMIN</code> on Linux); <code>netd</code> does not self-elevate.</p>
+<p>Windows uses the <code>quantlinks-netd</code> SCM service installed by <code>Install-NetdService.ps1</code>/NSIS; macOS uses the LaunchDaemon registered through <code>SMAppService</code>. The daemon recovers stale advisory lock files and stale Unix IPC sockets left by crashes/SIGTERM, while still rejecting a duplicate live instance. Do not delete lock/socket files manually before restart; the daemon recovers them safely.</p>
+<h3 id="state-directory-layout">State directory layout</h3>
+<p>Under <code>--state-dir</code> (default <code>quantlinks-state</code>):</p>
+<ul>
+<li><code>config.toml</code>, optional <code>policy.json</code>, <code>session-override.toml</code> — configuration layers.</li>
+<li><code>netd-session.json</code> (or <code>--session-file</code>; role binaries default to <code>&lt;role&gt;-session.json</code>) — user-private (<code>0600</code>) per-launch bearer token and admin/read-only chains.</li>
+<li><code>netd.lock</code> — advisory single-instance lock (removed on clean exit).</li>
+<li><code>network-journal.json</code> — intended host-network state for crash recovery.</li>
+<li><code>keystore-fallback/</code> — user-private encrypted keystore fallback when an OS keystore is unavailable.</li>
+<li><code>update/</code> — A/B slots, signed counter, and user-private counter-signing seed (<code>state-key.bin</code>) when the update control plane is configured.</li>
+<li><code>support-bundles/</code> — reviewed support bundles and manifests.</li>
+<li>Durable workload stores (site cache, blobs, sync room, custody, etc.) when state-dir-backed services are active.</li>
+</ul>
+<p>Keep the state directory persistent and backed up; deleting update counter/key or keystore fallback breaks anti-rollback or identity continuity.</p>
 <h3 id="dedicated-role-entrypoints">Dedicated role entrypoints</h3>
 <p>Every self-hostable role has a runnable entrypoint and smoke check:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">quantlinks-transport --help
@@ -114,78 +140,88 @@ quantlinks-identity --smoke
 quantlinks-update-server --smoke
 quantlinks-telemetry-collector --smoke
 </code></pre></div>
-<p>Role service units live under <code>packaging/systemd/</code> and are installed by Linux packages. See <code>roles.md</code> for the surface/asset matrix.</p>
+<p>Role service units live under <code>packaging/systemd/</code> and are installed by Linux packages. See <a href="roles.html">roles.md</a> for the surface/asset matrix and <a href="cli-reference.html">cli-reference.md</a> for flags.</p>
 <h2 id="configuration-and-policy">Configuration and policy</h2>
-<p>Configuration layers resolve in order: compiled defaults, system policy, user config, session overrides. Apply changes through plan/apply after reviewing the typed diff, provenance, airtime impact, and torn-down sessions/tunnels:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">netctl config explain --json
-netctl config plan --patch desired.toml --json
-netctl config apply --patch desired.toml --confirm
+<p>Layers resolve in order: compiled defaults, system policy, user config, session overrides. Apply changes only through plan/apply after reviewing the typed diff, provenance, airtime impact, and torn-down sessions/tunnels:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role headless-relay config explain --json
+netctl --state-dir &quot;$STATE&quot; --role headless-relay config plan \
+  --expected-generation 0 --patch desired.toml --json
+netctl --state-dir &quot;$STATE&quot; --role headless-relay config apply \
+  --expected-generation 0 --patch desired.toml --confirm
 </code></pre></div>
-<p>Policy bundles are signed, restrict-only, and named by constraint class (never by country). See <code>policy.md</code>, <code>configuration-guide.md</code>, and <code>config-reference.md</code>.</p>
+<p>Policy bundles are signed, restrict-only, and named by constraint class (never by country). Supply repeatable <code>--policy-bundle PATH</code> to <code>netd</code> or role binaries; files are bounded/verified and fail closed. Field/E0 operation requires a signed spectrum policy with non-zero allowed duty cycle. See <a href="configuration-guide.html">configuration-guide.md</a>, <a href="settings-reference.html">settings-reference.md</a>, and <a href="policy.html">policy.md</a>.</p>
 <h2 id="update-server-and-client-workflow">Update server and client workflow</h2>
-<p><code>net-release</code> produces CycloneDX SBOMs, unsigned manifests, canonical signing bytes, and verifies signed manifests with ML-DSA-87 + LMS/XMSS. Private release signing keys stay offline/HSM; CI never receives them.</p>
+<p><code>net-release</code> produces CycloneDX SBOMs, unsigned manifests, canonical signing bytes, and verifies signed manifests with ML-DSA-87 + LMS/XMSS. Private signing keys stay offline/HSM; CI never receives them.</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">net-release sbom --output dist/sbom.cdx.json
-net-release manifest --artifact dist/linux/quantlinks-linux-x86_64.tar.gz   --sbom dist/sbom.cdx.json --release-id v0.1.0 --counter 1   --channel stable --output dist/manifest.json
-net-release signing-bytes --manifest dist/manifest.json --output dist/manifest.signing-bytes
-# sign offline/HSM, then:
-net-release assemble-signed --manifest dist/manifest.json   --ml-dsa-signature dist/ml-dsa.sig --stateful-scheme xmss_sha256_h10   --stateful-signature dist/xmss.sig --trust-root dist/trust-root.json   --output dist/signed-manifest.json
-net-release verify --signed dist/signed-manifest.json --trust-root dist/trust-root.json   --artifact dist/linux/quantlinks-linux-x86_64.tar.gz --sbom dist/sbom.cdx.json --channel stable
+net-release manifest --artifact dist/linux/quantlinks-linux-x86_64.tar.gz \
+  --sbom dist/sbom.cdx.json --release-id v0.1.0 --counter 1 \
+  --channel stable --output dist/manifest.json
+net-release signing-bytes --manifest dist/manifest.json \
+  --output dist/manifest.signing-bytes
+# sign offline/HSM, then assemble:
+net-release assemble-signed --manifest dist/manifest.json \
+  --ml-dsa-signature dist/ml-dsa.sig --stateful-scheme xmss_sha256_h10 \
+  --stateful-signature dist/xmss.sig --trust-root dist/trust-root.json \
+  --output dist/signed-manifest.json
+net-release verify --signed dist/signed-manifest.json \
+  --trust-root dist/trust-root.json \
+  --artifact dist/linux/quantlinks-linux-x86_64.tar.gz \
+  --sbom dist/sbom.cdx.json --channel stable
 </code></pre></div>
-<p><code>quantlinks-update-server</code> serves a local directory of signed manifests and artifacts over bounded HTTP/static files (<code>--root</code>, <code>--listen</code>, <code>--once</code>, <code>--smoke</code>). Place it behind an operator TLS reverse proxy for HTTPS publication; the reference server stores no signing keys. See <code>update-signing.md</code>.</p>
+<p><code>quantlinks-update-server</code> serves a local directory of signed manifests and artifacts over bounded HTTP/static files (<code>--root</code>, <code>--listen</code>, <code>--once</code>, <code>--smoke</code>). Place it behind an operator TLS reverse proxy for HTTPS; it stores no signing keys and exposes <code>/healthz</code> and <code>/metrics</code>.</p>
 <h3 id="daemon-update-control-plane">Daemon update control plane</h3>
 <p>Configure the daemon with a pinned trust root generated by <code>net-release trust-root</code>, the policy-allowed channel, and optionally an allowlisted HTTP update-source base URL:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">netd --headless --role headless-relay --state-dir /var/lib/quantlinks \
   --update-trust-root dist/trust-root.json --update-channel stable \
   --update-source http://127.0.0.1:8080
 </code></pre></div>
-<p>Review the verified plan before applying the signed release through the authenticated local API, using local files or allowlisted URLs:</p>
+<p>Review the verified plan, then apply with <code>--confirm</code>:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">netctl --state-dir /var/lib/quantlinks --role headless-relay \
   update plan --manifest dist/signed-manifest.json --json
 netctl --state-dir /var/lib/quantlinks --role headless-relay \
   update plan --manifest-url http://127.0.0.1:8080/signed-manifest.json --json
 netctl --state-dir /var/lib/quantlinks --role headless-relay --confirm \
   update apply --manifest dist/signed-manifest.json \
-  --artifact dist/linux/quantlinks-linux-x86_64.tar.gz \
-  --idempotency-key rollout-1
-netctl --state-dir /var/lib/quantlinks --role headless-relay --confirm \
-  update apply --manifest-url http://127.0.0.1:8080/signed-manifest.json \
-  --artifact-url http://127.0.0.1:8080/quantlinks-linux-x86_64.tar.gz \
-  --idempotency-key rollout-2
+  --artifact dist/linux/quantlinks-linux-x86_64.tar.gz --idempotency-key rollout-1
 </code></pre></div>
-<p>Remote URLs are fetched only when their base is within the configured <code>--update-source</code> allowlist; traversal/query/fragment URLs and oversized payloads fail closed.</p>
-<p>Inspect live daemon metrics and diagnostics, then prepare and write a reviewed redacted support bundle:</p>
+<p>Remote URLs are fetched only within the configured <code>--update-source</code> allowlist; traversal/query/fragment tricks and oversized payloads fail closed.</p>
+<p><code>update plan</code> verifies signatures, allowed channel, monotonic anti-rollback counter, delta base (if any), and current active slot; it prints stored/proposed counter, action, active release, and diff without mutating slots or counters. <code>update apply</code> requires <code>--confirm</code>, writes the inactive slot, activates only after health checks pass (rolling back on failure), and advances the counter only after healthy activation. The local API rejects read-only sessions and replay/rollback, tampered, wrong-channel, or digest-mismatched updates.</p>
+<p>State lives under <code>&lt;state-dir&gt;/update/</code>: <code>slots/slot-a</code>, <code>slots/slot-b</code>, <code>counter.json</code>, and user-private <code>state-key.bin</code>. Artifact input is bounded (regular local file up to 64 MiB, or small inline payload); release signing keys remain offline/HSM.</p>
+<h2 id="telemetry-and-support-bundles">Telemetry and support bundles</h2>
+<p>Telemetry is disabled by default. To collect opt-in OTLP/HTTP JSON, configure <code>netd --otlp-endpoint URL</code> and run a compatible collector, for example:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">quantlinks-telemetry-collector --listen 127.0.0.1:4318 --smoke
+sudo touch /etc/quantlinks/telemetry-enabled   # systemd unit stays off without sentinel
+</code></pre></div>
+<p>The collector defensively redacts payloads, enforces body bounds, exposes <code>/healthz</code>/<code>/metrics</code>, and never enables telemetry itself. Inspect diagnostics and prepare/write reviewed support bundles:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">netctl --state-dir /var/lib/quantlinks --role headless-relay diagnostics --json
 netctl --state-dir /var/lib/quantlinks --role headless-relay support-bundle prepare --json
 netctl --state-dir /var/lib/quantlinks --role headless-relay --confirm \
   support-bundle write --reviewer alice --expected-digest DIGEST_HEX --json
 </code></pre></div>
-<p><code>update plan</code> verifies the ML-DSA-87 plus LMS/XMSS signatures, allowed channel, monotonic anti-rollback counter, delta base (if any), and current active slot. It prints the stored/proposed counter, action, active release, and diff without mutating slots or counters. <code>update apply</code> requires <code>--confirm</code>, writes the inactive slot, activates it only after health checks pass (rolling back to the previous slot on failure), and advances the signed counter only after healthy activation. The local API rejects read-only sessions and replay/rollback, tampered, wrong-channel, or digest-mismatched updates.</p>
-<p>State lives under <code>&lt;state-dir&gt;/update/</code>: <code>slots/slot-a</code> and <code>slots/slot-b</code> hold staged artifacts and manifests, <code>counter.json</code> is the signed monotonic counter outside replaceable slots, and <code>state-key.bin</code> is the user-private counter signing seed for this daemon installation. Keep the state directory persistent and backed up; deleting the counter or key breaks anti-rollback continuity. Artifact input is bounded (regular file path up to 64 MiB read by the daemon, or a small inline API payload); release signing keys remain offline/HSM. The same plan/apply flow is available from the Diagnostics surface of the shared web/Tauri control plane through its authenticated local API bridge.</p>
-<h2 id="telemetry-and-support-bundles">Telemetry and support bundles</h2>
-<p>Telemetry is disabled by default. To collect opt-in OTLP/HTTP JSON, configure an endpoint on <code>netd</code> (<code>--otlp-endpoint</code>) and run a compatible collector, for example the reference <code>quantlinks-telemetry-collector</code>:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">quantlinks-telemetry-collector --listen 127.0.0.1:4318 --smoke
-sudo touch /etc/quantlinks/telemetry-enabled   # systemd unit stays off without this sentinel
-</code></pre></div>
-<p>The collector defensively redacts payloads, enforces body bounds, and never enables telemetry by itself. Support bundles are redacted by default and must be reviewed before export; never include raw keys/tokens.</p>
+<p>Support bundles are redacted and must be reviewed before export; never include raw keys/tokens/plaintext. See <a href="observability-guide.html">observability-guide.md</a>.</p>
 <h2 id="operations-recovery-and-incident-response">Operations, recovery, and incident response</h2>
 <ul>
-<li><strong>Relay operation:</strong> <code>runbooks/relay-operation.md</code></li>
-<li><strong>Identity rotation:</strong> <code>runbooks/identity-rotation.md</code></li>
-<li><strong>Orphaned-route recovery:</strong> <code>runbooks/orphaned-route-recovery.md</code></li>
-<li><strong>Incident response:</strong> <code>runbooks/incident-response.md</code></li>
+<li><strong>Relay operation:</strong> <a href="runbooks/relay-operation.html">runbooks/relay-operation.md</a></li>
+<li><strong>Identity rotation:</strong> <a href="runbooks/identity-rotation.html">runbooks/identity-rotation.md</a></li>
+<li><strong>Orphaned-route recovery:</strong> <a href="runbooks/orphaned-route-recovery.html">runbooks/orphaned-route-recovery.md</a></li>
+<li><strong>Incident response:</strong> <a href="runbooks/incident-response.html">runbooks/incident-response.md</a></li>
 </ul>
-<p><code>netd</code> journals intended host-network state before applying it and reconciles on startup. Inspect with <code>netd --doctor</code>/<code>netctl doctor --json</code>; repair only after review with <code>--repair</code>/<code>doctor --repair --confirm</code>. Emergency stop and crash soaks are covered in verification.</p>
+<p><code>netd</code> journals intended host-network state before applying it and reconciles on startup. Inspect with <code>netd --doctor</code>/<code>netctl doctor --json</code>; repair only after review with <code>netd --doctor --repair</code>/<code>netctl doctor --repair --confirm</code>.</p>
+<p><strong>Emergency stop</strong> (<code>netctl --confirm emergency-stop --reason TEXT</code> or UI Network) is idempotent and runs in deterministic order: abort transfers, tear down tunnels, unannounce, restore host routing, resolver, firewall, and clear the transmit queue. An empty transmit queue is treated as clear so production emergency stop completes all steps. Identity keys and airtime/regulatory ledgers are preserved.</p>
+<p>Diagnostics/restart soaks cover journal recovery, stale lock/socket cleanup, support-bundle redaction, and emergency stop. Host network configuration can still be modified by other privileged software outside the daemon; residual risks are in <a href="threat-model.html">threat-model.md</a>.</p>
 <h2 id="release-and-supply-chain-operations">Release and supply-chain operations</h2>
-<p>Release maintainers cut releases from <strong>Actions → Cut release</strong> or with <code>scripts/release/cut-release.py</code>; artifacts land in a draft GitHub release for review before manual publication. See <code>docs/release-process.md</code>.</p>
+<p>Release maintainers cut releases from <strong>Actions → Cut release</strong> or with <code>scripts/release/cut-release.py</code>; artifacts land in a draft GitHub release for review before manual publication. See <a href="release-process.html">release-process.md</a>.</p>
 <ul>
-<li>Build artifacts reproducibly (frontend bundle must be built first for desktop): <code>REPRO_PACKAGES=net-release ./scripts/release/verify-reproducible.sh</code>.</li>
+<li>Build artifacts reproducibly; the frontend bundle must exist first for embedded desktop builds: <code>cd crates/net-ui/web &amp;&amp; npm ci &amp;&amp; npm run build</code>, then <code>REPRO_PACKAGES=net-release ./scripts/release/verify-reproducible.sh</code>. Desktop reproducibility builds the Tauri shell too, which on Linux requires <code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, and <code>patchelf</code>; the Continuous Verification reproducible job installs these before building.</li>
 <li>Run full local gates: <code>./scripts/lint.sh all</code>, <code>./scripts/verify/property-tests.sh</code>, <code>./scripts/verify/fuzz-smoke.sh</code>, and <code>./scripts/verify/commons-acceptance.sh</code>.</li>
 <li>Scheduled verification covers long fuzzing with retained corpus artifacts, sanitizers/Miri/TSan, privileged Linux netns/TUN/resolver lanes, hardware measurement metadata, and supply-chain advisory/license/ban diffs.</li>
-<li>Pinned upstream upgrades follow the checklist in <code>release-engineering.md</code>; <code>docs/supply-chain-pins.json</code> records noq, wasmtime, libcrux, Typst, and Kani pins.</li>
+<li>Pinned upstream upgrades follow the checklist in <a href="release-engineering.html">release-engineering.md</a>; <code>docs/supply-chain-pins.json</code> records noq, wasmtime, libcrux, Typst, and Kani pins.</li>
 </ul>
+<p>Security reporting and supported versions follow the <a href="security.html">security policy</a>; residual risks and non-claims are in <a href="threat-model.html">threat-model.md</a>.</p>
 
       </article>
       <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#services-and-roles">Services and roles</a></li>
+<li><a class="toc-link toc-link-sub" href="#state-directory-layout">State directory layout</a></li>
 <li><a class="toc-link toc-link-sub" href="#dedicated-role-entrypoints">Dedicated role entrypoints</a></li>
 <li><a class="toc-link" href="#configuration-and-policy">Configuration and policy</a></li>
 <li><a class="toc-link" href="#update-server-and-client-workflow">Update server and client workflow</a></li>

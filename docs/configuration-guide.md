@@ -1,117 +1,181 @@
 # Configuration guide
 
 quantlinks uses layered declarative TOML configuration, signed restrict-only
-policy bundles, plan/apply diffs, and clear provenance. The machine-generated
-[schema and reference](config-reference.md) are authoritative for every field.
+policy, deterministic provenance, and plan/apply diffs. The machine-generated
+[configuration reference](config-reference.md) and
+`docs/config-schema.json` are authoritative for every field and
+constraint; the human-readable [settings reference](settings-reference.md)
+explains each setting and its effect.
 
-## Layers and provenance
+## Layers and file locations
 
-Resolution order:
+Resolution order (lowest to highest precedence):
 
-1. compiled defaults (`ConfigDocument::defaults`)
-2. system policy (optionally signed restrict-only policy)
-3. user configuration (for example `config.toml` under the state directory)
-4. session patch (temporary overrides, audited as a layer)
+1. Compiled defaults (`ConfigDocument::defaults()`, `version = 1`).
+2. System policy layers (`<state-dir>/policy.json`, optionally signed; may also
+   be supplied as named MDM/GPO layers).
+3. User configuration patch (`<state-dir>/config.toml`).
+4. Session override patch (`<state-dir>/session-override.toml`).
 
-Each effective key carries provenance (`compiled-default`, `system-policy`,
-`user-config`, `session-patch`). `netctl config explain --json` prints the
-complete provenance chain; `netctl config plan` shows typed diffs, airtime
-impact, torn-down sessions/tunnels, and envelope/suite/contact-plan effects.
+Each effective key carries ordered provenance (`compiled_defaults`,
+`system_policy`, `user_configuration`, `session_override`). A missing optional
+file differs from a malformed file; malformed or oversized files fail closed.
+Unknown keys are rejected. Legacy v0 documents using `crypto.min_suite` and
+`network.dht` migrate to `crypto.suite_floor` and `network.enable_dht`.
 
-## Minimal config file
+`netctl config explain --json` prints effective values and complete provenance.
+`netctl config plan` produces typed diffs and implications without mutating
+state. Inspect `config-schema.json` for types, defaults, enums, ranges, and
+patterns.
+
+## Minimal configuration
 
 ```toml
+version = 1
+
+[node]
+role = "desktop"
+preset = "private-browse"
+
 [network]
-listen_port = 9443
+listen_port = 4433
 max_peers = 64
 enable_dht = true
+allowed_routing_profiles = ["direct-multipath"]
+
+[routing]
+default_profile = "direct-multipath"
+allow_relay = false
+allow_garlic = false
+max_hop_count = 4
 
 [vpn]
 enabled = false
-routes = ["10.42.0.0/16", "fd42::/64"]
-dns_mode = "local-split"
+split_tunnel = false
+routes = []
+dns_mode = "disabled"
 kill_switch = false
 
 [media]
-video_enabled = false
 ptt_enabled = false
+video_enabled = false
+max_video_fps = 2
+max_video_bitrate_bps = 500000
 
 [plugins]
 enabled = false
+max_memory_bytes = 16777216
+max_fuel = 10000000
+max_disk_bytes = 67108864
 ```
 
-`routes` entries must be valid IPv4/IPv6 CIDR prefixes. Host route programming
-validates them again before invoking platform commands (Linux `ip`, macOS/BSD
-`route`, Windows PowerShell `New-NetRoute`/`Remove-NetRoute`). Invalid or
-whitespace/control-character routes fail closed without running a command.
+`vpn.routes` entries must be CIDR-like `address/prefix` strings; host route
+programming re-validates strict IPv4/IPv6 CIDRs before invoking platform
+commands (Linux `ip`, macOS/BSD `route`, Windows `New-NetRoute`/`Remove-NetRoute`)
+and fails closed on whitespace, control characters, malformed prefixes, or
+injection-like strings.
 
-See `config-schema.json` for enum values, ranges, and required fields.
+Secret handles are references only:
+
+```toml
+[secrets]
+node_key_handle = "keystore:node"
+user_identity_handle = "keystore:user"
+```
+
+They must match `^keystore:[A-Za-z0-9._-]{1,119}$` and total length 10–128.
+Raw keys, seeds, or `PRIVATE KEY` material are rejected.
+
+## Validation rules
+
+- `version` must be `1`; configuration files are limited to 1,048,576 bytes.
+- `network.max_peers` is 1–4096; `network.allowed_routing_profiles` is
+  non-empty and unique; `dht_bootstrap` entries are 1–255 bytes with no control
+  characters.
+- `crypto.suite_floor` must be non-zero; `rotation_months` is 1–120.
+- `routing.max_hop_count` is 1–32; `allow_garlic = true` requires
+  `allow_relay = true`.
+- `media.max_video_fps` is 1–5; `max_video_bitrate_bps` is 100,000–2,000,000.
+- Plugin limits must be non-zero and bounded (memory ≤ 1 GiB).
+- `resilience.max_rtt_ms` is 1–600,000; `contact_plan_id` is 1–128 printable
+  bytes when set.
+- `node.display_name` is 1–64 printable bytes; `link_rate_bps` is non-zero when
+  set.
+- Cross-field and range rules are rendered in the generated configuration
+  reference; update the schema/validation together.
 
 ## Planning and applying changes
 
 Never edit live daemon state blindly. Stage a patch, review the plan, then apply
-with explicit confirmation:
+with an expected generation and explicit confirmation:
 
 ```sh
-netctl config plan --patch desired.toml --json
-netctl config apply --patch desired.toml --confirm
+netctl --state-dir "$STATE" --role desktop config explain --json
+netctl --state-dir "$STATE" --role desktop config plan \
+  --expected-generation 0 --patch desired.toml --json
+netctl --state-dir "$STATE" --role desktop config apply \
+  --expected-generation 0 --patch desired.toml --confirm
 ```
 
-Apply requires the expected generation, enforces idempotency keys, and rejects
-policy-violating or stale plans. The daemon journals intended host-network state
-before applying routes/resolver/firewall changes and repairs orphans on restart.
+`--desired 'INLINE TOML'` is accepted instead of `--file`/`--patch PATH`.
+Applying requires the expected generation and an idempotency key, rejects stale
+or policy-violating plans, and journals intended host-network state before
+applying routes/resolver/firewall changes. Plans show typed changes, class,
+blast radius, predicted airtime cost per day, torn-down sessions/tunnels,
+affected envelopes, and suite/contact-plan implications. The UI enforces the
+same Plan → diff review → confirmation → Apply flow.
 
-## Policy bundles
+## System configuration policy
 
-Policy bundles (`PolicyBundle`, JSON Schema derived) can only restrict:
+System configuration policy (`ConfigPolicy` and signed `SignedConfigPolicy`)
+can only restrict:
 
-- allowed bands/regions/features/routing profiles/update channels/mirrors/
-  languages must be subsets of the parent;
-- deny-lists retain parent denials;
-- duty cycle, dwell time, channel width, Tx power and feature bounds can only
-  tighten; LBT cannot be disabled; suite floor can only rise;
-- locale defaults/time zone/units cannot override a parent-set value.
+- allowed roles, presets, and routing profiles must be subsets;
+- disable switches (DHT, relay, garlic, VPN, plugins, video, PTT) can only turn
+  features off; `require_post_quantum` can only require true;
+- `max_peers`, `max_hop_count`, `max_video_fps`, `max_video_bitrate_bps`,
+  plugin resource caps, and `max_rtt_ms` can only tighten; `min_suite_floor`
+  can only rise;
+- loosening a parent layer fails with a policy violation.
 
-Reference bundles live in `crates/net-policy/bundles/` and are named by
-constraint class (`restricted-egress`, `high-duty-cycle`, `deep-space`) — never
-by country. `netctl policy explain` shows effective value and provenance.
+## Deployment policy bundles
 
-For E0 `field-relay`, a signed spectrum bundle is required for transmitting;
-missing or invalid policy fails closed. Sign and verify policy offline/HSM with
-the `SignedPolicyBundle::sign` library API; private keys never enter config or
-logs.
-
-## Intent presets and profiles
-
-Presets select an envelope, routing profile, media policy, and rejection rules:
-
-| Preset | Envelope | Routing | Media |
-| --- | --- | --- | --- |
-| Fast transfer | E3 | Direct multipath | None |
-| Private browse | E2 | Direct multipath | None |
-| Anonymous | E2 | Garlic mixnet | None |
-| LAN mesh | E2 | Compact spanning mesh | None |
-| Field | E0 | Constrained parcel | None |
-| Deep space | E0 | Constrained parcel | Async notes |
-
-See `policy.md` for envelope cutoffs, wire budgets, and transcript pinning.
+Signed `PolicyBundle` files (JSON, version 1) cover spectrum, residency,
+features, distribution, locale, and `suite_floor`; see
+[policy.md](policy.md) for schema and reference bundles. Supply one or more
+bundles with `netd --policy-bundle PATH` (repeatable) or a dedicated role
+binary; each file is bounded to 1,048,576 bytes, parsed strictly, and verified
+before merge. E0/field operation requires a signed spectrum policy with non-zero
+allowed duty cycle. Private signing keys stay offline/HSM; sign bundles with
+`SignedPolicyBundle::sign` and never place key material in config or logs.
 
 ## Updates and release configuration
 
 Update channels (`stable`, `beta`, `nightly`) and trust roots are operator
-inputs. The monotonic update counter is stored outside replaceable install
-slots; A/B slots activate only after health checks. The live daemon control
-plane is enabled with `netd --update-trust-root PATH --update-channel CHANNEL`
-and stores slots, the signed counter, and the local counter-signing seed under
-`<state-dir>/update/`; review updates with `netctl update plan --manifest PATH`
-and apply them with `netctl --confirm update apply --manifest PATH --artifact
-PATH`. Release signing and SBOMs are documented in
-`update-signing.md`/`release-engineering.md`.
+inputs:
+
+```sh
+netd --role headless-relay --state-dir "$STATE" \
+  --update-trust-root dist/trust-root.json --update-channel stable \
+  --update-source http://127.0.0.1:8080
+netctl --state-dir "$STATE" --role headless-relay update plan \
+  --manifest dist/signed-manifest.json --json
+netctl --state-dir "$STATE" --role headless-relay update apply \
+  --manifest dist/signed-manifest.json --artifact dist/quantlinks.tar.gz --confirm
+```
+
+The monotonic update counter is stored outside replaceable slots; A/B slots
+activate only after health checks and roll back on failure. Remote URLs are
+fetched only within the configured allowlist. State lives under
+`<state-dir>/update/` (`slots/slot-a`, `slots/slot-b`, `counter.json`,
+user-private `state-key.bin`). Keep it durable and back it up. Signing keys
+never enter the daemon. See [update-signing.md](update-signing.md).
 
 ## Verification keys and files
 
-- `netctl config explain` — effective values + provenance
-- `docs/config-reference.md` — generated field reference
-- `docs/config-schema.json` — JSON Schema
-- `docs/policy.md` — policy/envelope rules
-- `crates/net-config/src/schema.rs` — typed source definition
+- `netctl config explain --json` — effective values and provenance
+- `docs/settings-reference.md` — human-readable settings explanations
+- `docs/config-reference.md` — generated field/constraint reference
+- `docs/config-schema.json` — JSON Schema used for forms and validation checks
+- `docs/policy.md` — policy/envelope rules and schema
+- `crates/net-config/src/schema.rs` — typed source definition and validation

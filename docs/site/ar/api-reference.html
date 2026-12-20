@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="وثائق لوحة التحكم المحلية والمؤرخة">
+<meta name="description" content="حزمة شبكة وخدمات ند-للند لاحقة الكم ومتعددة المنصات">
 <title>مرجع API — وثائق quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../ar/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">وثائق quantlinks</span><span class="brand-tagline">وثائق لوحة التحكم المحلية والمؤرخة</span></span>
+      <span class="brand-copy"><span class="brand-title">وثائق quantlinks</span><span class="brand-tagline">حزمة شبكة وخدمات ند-للند لاحقة الكم ومتعددة المنصات</span></span>
     </a>
     <span class="alpha-pill">ألفا</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">البدء</p><ul class="nav-list"><li><a class="nav-link" href="../ar/index.html">الرئيسية</a></li>
 <li><a class="nav-link" href="../ar/quickstart.html">البدء السريع</a></li>
 <li><a class="nav-link" href="../ar/install.html">التثبيت</a></li>
+<li><a class="nav-link" href="../ar/features.html">فهرس الميزات</a></li>
 <li><a class="nav-link" href="../ar/user-guide.html">دليل المستخدم</a></li>
 <li><a class="nav-link" href="../ar/operator-guide.html">دليل المشغّل</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">الأدلة</p><ul class="nav-list"><li><a class="nav-link" href="../ar/ui-guide.html">دليل لوحة التحكم المدمج</a></li>
+<li><a class="nav-link" href="../ar/programs.html">البرامج والأدوات</a></li>
+<li><a class="nav-link" href="../ar/identity-guide.html">الهوية وحفظ المفاتيح والصلاحيات</a></li>
+<li><a class="nav-link" href="../ar/networking-guide.html">الشبكات والتوجيه والشبكات الخاصة الافتراضية</a></li>
+<li><a class="nav-link" href="../ar/content-guide.html">المحتوى والمزامنة والوسائط</a></li>
+<li><a class="nav-link" href="../ar/plugins-guide.html">الإضافات</a></li>
+<li><a class="nav-link" href="../ar/constrained-guide.html">التشغيل المقيّد والمتسامح مع التأخير</a></li>
+<li><a class="nav-link" href="../ar/observability-guide.html">القابلية للمراقبة والتشخيص</a></li>
+<li><a class="nav-link" href="../ar/settings-reference.html">مرجع الإعدادات</a></li>
 <li><a class="nav-link" href="../ar/cli-reference.html">مرجع سطر الأوامر</a></li>
 <li><a class="nav-link" href="../ar/configuration-guide.html">دليل الإعداد</a></li>
 <li><a class="nav-link" href="../ar/troubleshooting.html">استكشاف الأخطاء وإصلاحها</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../ar/config-reference.html">مرجع الإعدادات</a></li>
 <li><a class="nav-link" href="../ar/roles.html">أدوار العقد</a></li>
 <li><a class="nav-link" href="../ar/policy.html">السياسة والنطاقات</a></li>
+<li><a class="nav-link" href="../ar/limits.html">الحدود والقيود</a></li>
+<li><a class="nav-link" href="../ar/security.html">سياسة الأمان</a></li>
+<li><a class="nav-link" href="../ar/threat-model.html">نموذج التهديد</a></li>
+<li><a class="nav-link" href="../ar/verification.html">التحقق</a></li>
 <li><a class="nav-link" href="../ar/update-signing.html">توقيع التحديثات</a></li>
 <li><a class="nav-link" href="../ar/release-engineering.html">هندسة الإصدارات</a></li>
 <li><a class="nav-link" href="../ar/release-process.html">عملية الإصدار</a></li>
-<li><a class="nav-link" href="../ar/threat-model.html">نموذج التهديد</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">أدلة التشغيل</p><ul class="nav-list"><li><a class="nav-link" href="../ar/runbooks/relay-operation.html">تشغيل المرحّل</a></li>
 <li><a class="nav-link" href="../ar/runbooks/identity-rotation.html">تدوير الهوية</a></li>
@@ -90,28 +102,38 @@
       <article class="article">
 <h1>quantlinks API reference</h1>
 <p>Generated from <code>crates/net-api/proto/quantlinks_api.proto</code>.</p>
+<h2 id="authentication-and-scopes">Authentication and scopes</h2>
+<p>Every RPC carries an encoded E1 pq-UCAN <code>session_chain</code> scoped to <code>session:read</code>, <code>session:config</code>, <code>session:workload</code>, or <code>session:emergency</code>. The daemon mints a per-launch bearer token and scoped admin/read-only chains in its user-private session file; the loopback web bridge and desktop shell inject them server-side and never expose them to renderer code. Chain verification enforces attenuation, lease time confidence, and revocation; mutating RPCs require the matching scope and write idempotency keys.</p>
 <h2 id="service-quantlinks-api-v1-nodeapi">Service <code>quantlinks.api.v1.NodeApi</code></h2>
-<div class="table-wrap"><table><thead><tr><th>RPC</th><th>Request</th><th>Response</th></tr></thead><tbody>
-<tr><td><code>GetNodeStatus</code></td><td><code>GetNodeStatusRequest</code></td><td><code>NodeStatus</code></td></tr>
-<tr><td><code>Subscribe</code></td><td><code>SubscribeRequest</code></td><td><code>stream ApiEvent</code></td></tr>
-<tr><td><code>PlanConfig</code></td><td><code>PlanConfigRequest</code></td><td><code>ConfigPlanResponse</code></td></tr>
-<tr><td><code>ApplyConfig</code></td><td><code>ApplyConfigRequest</code></td><td><code>ApplyConfigResponse</code></td></tr>
-<tr><td><code>ListWorkloads</code></td><td><code>ListWorkloadsRequest</code></td><td><code>ListWorkloadsResponse</code></td></tr>
-<tr><td><code>WorkloadAction</code></td><td><code>WorkloadActionRequest</code></td><td><code>OperationHandle</code></td></tr>
-<tr><td><code>GetOperation</code></td><td><code>GetOperationRequest</code></td><td><code>GetOperationResponse</code></td></tr>
-<tr><td><code>EmergencyStop</code></td><td><code>EmergencyStopRequest</code></td><td><code>EmergencyStopResponse</code></td></tr>
-<tr><td><code>LogTail</code></td><td><code>LogTailRequest</code></td><td><code>LogTailResponse</code></td></tr>
-<tr><td><code>ExplainConfig</code></td><td><code>ExplainConfigRequest</code></td><td><code>ExplainConfigResponse</code></td></tr>
-<tr><td><code>Doctor</code></td><td><code>DoctorRequest</code></td><td><code>DoctorResponse</code></td></tr>
-<tr><td><code>PlanUpdate</code></td><td><code>PlanUpdateRequest</code></td><td><code>UpdatePlanResponse</code></td></tr>
-<tr><td><code>ApplyUpdate</code></td><td><code>ApplyUpdateRequest</code></td><td><code>ApplyUpdateResponse</code></td></tr>
-<tr><td><code>GetDiagnostics</code></td><td><code>GetDiagnosticsRequest</code></td><td><code>DiagnosticsSnapshot</code></td></tr>
-<tr><td><code>PrepareSupportBundle</code></td><td><code>PrepareSupportBundleRequest</code></td><td><code>SupportBundlePreviewResponse</code></td></tr>
-<tr><td><code>WriteSupportBundle</code></td><td><code>WriteSupportBundleRequest</code></td><td><code>WriteSupportBundleResponse</code></td></tr>
-<tr><td><code>ListDelegations</code></td><td><code>ListDelegationsRequest</code></td><td><code>ListDelegationsResponse</code></td></tr>
-<tr><td><code>RevokeDelegation</code></td><td><code>RevokeDelegationRequest</code></td><td><code>RevokeDelegationResponse</code></td></tr>
-<tr><td><code>LeakTest</code></td><td><code>LeakTestRequest</code></td><td><code>LeakTestResponse</code></td></tr>
+<div class="table-wrap"><table><thead><tr><th>RPC</th><th>Scope</th><th>Request</th><th>Response</th><th>Description</th></tr></thead><tbody>
+<tr><td><code>GetNodeStatus</code></td><td><code>session:read</code></td><td><code>GetNodeStatusRequest</code></td><td><code>NodeStatus</code></td><td>Read node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, and policy provenance.</td></tr>
+<tr><td><code>Subscribe</code></td><td><code>session:read</code></td><td><code>SubscribeRequest</code></td><td><code>stream ApiEvent</code></td><td>Server-stream <code>ApiEvent</code> records after a sequence number (one push stream per client).</td></tr>
+<tr><td><code>PlanConfig</code></td><td><code>session:config</code></td><td><code>PlanConfigRequest</code></td><td><code>ConfigPlanResponse</code></td><td>Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state.</td></tr>
+<tr><td><code>ApplyConfig</code></td><td><code>session:config</code></td><td><code>ApplyConfigRequest</code></td><td><code>ApplyConfigResponse</code></td><td>Apply a reviewed config plan using the expected generation and an idempotency key.</td></tr>
+<tr><td><code>ListWorkloads</code></td><td><code>session:read</code></td><td><code>ListWorkloadsRequest</code></td><td><code>ListWorkloadsResponse</code></td><td>List role-scoped supervised workloads with lifecycle state, failure cause, and restart count.</td></tr>
+<tr><td><code>WorkloadAction</code></td><td><code>session:workload</code></td><td><code>WorkloadActionRequest</code></td><td><code>OperationHandle</code></td><td>Start, stop, or restart one workload by idempotency key (requires explicit confirmation in netctl).</td></tr>
+<tr><td><code>GetOperation</code></td><td><code>session:read</code></td><td><code>GetOperationRequest</code></td><td><code>GetOperationResponse</code></td><td>Fetch the bounded progress handle for a configuration, workload, or update operation.</td></tr>
+<tr><td><code>EmergencyStop</code></td><td><code>session:emergency</code></td><td><code>EmergencyStopRequest</code></td><td><code>EmergencyStopResponse</code></td><td>Idempotently abort transfers, tear down tunnels, unannounce, restore host routing/resolver/firewall, and clear the transmit queue.</td></tr>
+<tr><td><code>LogTail</code></td><td><code>session:read</code></td><td><code>LogTailRequest</code></td><td><code>LogTailResponse</code></td><td>Return a bounded log tail (clamped to the maximum retained lines).</td></tr>
+<tr><td><code>ExplainConfig</code></td><td><code>session:read</code></td><td><code>ExplainConfigRequest</code></td><td><code>ExplainConfigResponse</code></td><td>Explain effective configuration keys with their complete ordered provenance chain.</td></tr>
+<tr><td><code>Doctor</code></td><td><code>session:config</code></td><td><code>DoctorRequest</code></td><td><code>DoctorResponse</code></td><td>Inspect or repair journaled host-network state (read-only sessions may inspect; repair requires config scope).</td></tr>
+<tr><td><code>PlanUpdate</code></td><td><code>session:config</code></td><td><code>PlanUpdateRequest</code></td><td><code>UpdatePlanResponse</code></td><td>Verify a signed release manifest (inline or checked-in signed manifest JSON) and return the anti-rollback plan and diff without mutating slots.</td></tr>
+<tr><td><code>ApplyUpdate</code></td><td><code>session:config</code></td><td><code>ApplyUpdateRequest</code></td><td><code>ApplyUpdateResponse</code></td><td>Apply a reviewed signed release update from inline bytes, a bounded local artifact path, or an allowlisted URL; activates only after health checks and rolls back on failure.</td></tr>
+<tr><td><code>GetDiagnostics</code></td><td><code>session:read</code></td><td><code>GetDiagnosticsRequest</code></td><td><code>DiagnosticsSnapshot</code></td><td>Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts.</td></tr>
+<tr><td><code>PrepareSupportBundle</code></td><td><code>session:config</code></td><td><code>PrepareSupportBundleRequest</code></td><td><code>SupportBundlePreviewResponse</code></td><td>Assemble and defensively redact support-bundle artifacts and return digest/redaction preview for review.</td></tr>
+<tr><td><code>WriteSupportBundle</code></td><td><code>session:config</code></td><td><code>WriteSupportBundleRequest</code></td><td><code>WriteSupportBundleResponse</code></td><td>Write a reviewed support bundle after matching its expected digest, naming the reviewer, and using an idempotency key.</td></tr>
+<tr><td><code>ListDelegations</code></td><td><code>session:read</code></td><td><code>ListDelegationsRequest</code></td><td><code>ListDelegationsResponse</code></td><td>List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens).</td></tr>
+<tr><td><code>RevokeDelegation</code></td><td><code>session:config</code></td><td><code>RevokeDelegationRequest</code></td><td><code>RevokeDelegationResponse</code></td><td>Revoke one pending delegation by idempotency key; future use is rejected immediately.</td></tr>
+<tr><td><code>LeakTest</code></td><td><code>session:read</code></td><td><code>LeakTestRequest</code></td><td><code>LeakTestResponse</code></td><td>Run resolver/route/kill-switch leak checks and return per-check results.</td></tr>
 </tbody></table></div>
+<h2 id="limits-and-mutation-safety">Limits and mutation safety</h2>
+<ul>
+<li><code>LogTail.max_lines</code> is clamped to <code>1000</code> retained lines.</li>
+<li>Signed update manifests are limited to 1048576 bytes; inline artifacts to 67108864 bytes; artifact paths to 4096 bytes; allowlisted source URLs to 2048 bytes.</li>
+<li><code>ApplyConfig</code> requires the expected generation and an idempotent request key; stale plans fail instead of overwriting newer state.</li>
+<li><code>Subscribe</code> events carry monotonically increasing <code>sequence</code> values; clients resubscribe from the last seen sequence.</li>
+<li>Raw bearer tokens, session chains, keys, and plaintext payloads are never returned by status, explain, diagnostics, or support-bundle preview RPCs.</li>
+</ul>
 <h2 id="subscribe-event-classes">Subscribe event classes</h2>
 <p><code>Subscribe</code> is the single server-streaming push RPC. <code>ApiEvent.class</code> covers:</p>
 <ul>
@@ -132,73 +154,190 @@
 <li><code>EVENT_CLASS_EMERGENCY_STOP</code> (<code>emergency_stop</code>)</li>
 </ul>
 <h2 id="messages">Messages</h2>
-<ul>
-<li><code>AirtimeEvent</code></li>
-<li><code>ApiEvent</code></li>
-<li><code>ApplyConfigResponse</code></li>
-<li><code>ApplyUpdateRequest</code></li>
-<li><code>ApplyUpdateResponse</code></li>
-<li><code>ConfigChange</code></li>
-<li><code>ConfigExplainEntry</code></li>
-<li><code>ConfigPlanResponse</code></li>
-<li><code>ContactWindowEvent</code></li>
-<li><code>DelegationDisclosure</code></li>
-<li><code>DelegationEffect</code></li>
-<li><code>DelegationProvenance</code></li>
-<li><code>DelegationRecord</code></li>
-<li><code>DiagnosticsMetric</code></li>
-<li><code>DiagnosticsMetricLabel</code></li>
-<li><code>DiagnosticsService</code></li>
-<li><code>DiagnosticsSnapshot</code></li>
-<li><code>DiagnosticsSubsystem</code></li>
-<li><code>DiagnosticsUpdateSummary</code></li>
-<li><code>DoctorResponse</code></li>
-<li><code>DutyCycleEvent</code></li>
-<li><code>EmergencyStopEvent</code></li>
-<li><code>EmergencyStopResponse</code></li>
-<li><code>GetDiagnosticsRequest</code></li>
-<li><code>GetNodeStatusRequest</code></li>
-<li><code>LeakCheckResult</code></li>
-<li><code>LeakTestRequest</code></li>
-<li><code>LeakTestResponse</code></li>
-<li><code>ListDelegationsRequest</code></li>
-<li><code>ListDelegationsResponse</code></li>
-<li><code>LogLine</code></li>
-<li><code>LogTailEvent</code></li>
-<li><code>MediaStateEvent</code></li>
-<li><code>NodeStatus</code></li>
-<li><code>OperationHandle</code></li>
-<li><code>PathChurnEvent</code></li>
-<li><code>PeerPathEvent</code></li>
-<li><code>PlanUpdateRequest</code></li>
-<li><code>PluginLifecycleEvent</code></li>
-<li><code>PolicyProvenanceEvent</code></li>
-<li><code>PrepareSupportBundleRequest</code></li>
-<li><code>QueueDepthEvent</code></li>
-<li><code>RevokeDelegationRequest</code></li>
-<li><code>RevokeDelegationResponse</code></li>
-<li><code>SubscribeRequest</code></li>
-<li><code>SuiteStatusEvent</code></li>
-<li><code>SupportBundlePreviewResponse</code></li>
-<li><code>SupportRedactionCount</code></li>
-<li><code>SupportRedactionSummary</code></li>
-<li><code>TimeToCompleteEvent</code></li>
-<li><code>TransferProgressEvent</code></li>
-<li><code>UpdateDiffEntry</code></li>
-<li><code>UpdateInstalledRelease</code></li>
-<li><code>UpdatePlanResponse</code></li>
-<li><code>WorkloadStatus</code></li>
-<li><code>WorkloadTransitionEvent</code></li>
-<li><code>WriteSupportBundleRequest</code></li>
-<li><code>WriteSupportBundleResponse</code></li>
-</ul>
+<p>Each message lists its proto3 fields; <code>bytes session_chain</code> carries an encoded E1 admin session chain.</p>
+<h3 id="airtimeevent"><code>AirtimeEvent</code></h3>
+<p>Fields: <code>interface</code>: <code>string</code>, <code>utilization_permille</code>: <code>uint32</code>, <code>duty_cycle_permille</code>: <code>uint32</code>, <code>compliant</code>: <code>bool</code>.</p>
+<h3 id="apievent"><code>ApiEvent</code></h3>
+<p>Fields: <code>sequence</code>: <code>uint64</code>, <code>timestamp_ms</code>: <code>uint64</code>, <code>class</code>: <code>EventClass</code>, <code>peer_path</code>: <code>PeerPathEvent</code>, <code>workload</code>: <code>WorkloadTransitionEvent</code>, <code>transfer</code>: <code>TransferProgressEvent</code>, <code>media</code>: <code>MediaStateEvent</code>, <code>plugin</code>: <code>PluginLifecycleEvent</code>, <code>log_tail</code>: <code>LogTailEvent</code>, <code>airtime</code>: <code>AirtimeEvent</code>, <code>duty_cycle</code>: <code>DutyCycleEvent</code>, <code>queue_depth</code>: <code>QueueDepthEvent</code>, <code>path_churn</code>: <code>PathChurnEvent</code>, <code>time_to_complete</code>: <code>TimeToCompleteEvent</code>, <code>suite</code>: <code>SuiteStatusEvent</code>, <code>contact_window</code>: <code>ContactWindowEvent</code>, <code>policy</code>: <code>PolicyProvenanceEvent</code>, <code>emergency_stop</code>: <code>EmergencyStopEvent</code>.</p>
+<h3 id="applyconfigresponse"><code>ApplyConfigResponse</code></h3>
+<p>Fields: <code>operation</code>: <code>OperationHandle</code>, <code>generation</code>: <code>uint64</code>, <code>changed_keys</code>: <code>repeated string</code>.</p>
+<h3 id="applyupdaterequest"><code>ApplyUpdateRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>signed_manifest_json</code>: <code>string</code>, <code>artifact</code>: <code>bytes</code>, <code>artifact_path</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>, <code>manifest_url</code>: <code>string</code>, <code>artifact_url</code>: <code>string</code>.</p>
+<h3 id="applyupdateresponse"><code>ApplyUpdateResponse</code></h3>
+<p>Fields: <code>activated</code>: <code>bool</code>, <code>slot</code>: <code>string</code>, <code>release</code>: <code>UpdateInstalledRelease</code>, <code>previous</code>: <code>UpdateInstalledRelease</code>, <code>cause</code>: <code>string</code>, <code>stored_counter</code>: <code>uint64</code>.</p>
+<h3 id="configchange"><code>ConfigChange</code></h3>
+<p>Fields: <code>key</code>: <code>string</code>, <code>class</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>old_value</code>: <code>string</code>, <code>new_value</code>: <code>string</code>.</p>
+<h3 id="configexplainentry"><code>ConfigExplainEntry</code></h3>
+<p>Fields: <code>key</code>: <code>string</code>, <code>value</code>: <code>string</code>, <code>layers</code>: <code>repeated string</code>.</p>
+<h3 id="configplanresponse"><code>ConfigPlanResponse</code></h3>
+<p>Fields: <code>expected_generation</code>: <code>uint64</code>, <code>next_generation</code>: <code>uint64</code>, <code>changes</code>: <code>repeated ConfigChange</code>, <code>torn_down_sessions</code>: <code>repeated string</code>, <code>torn_down_tunnels</code>: <code>repeated string</code>, <code>predicted_airtime_ms_per_day</code>: <code>uint64</code>, <code>envelopes_affected</code>: <code>repeated string</code>, <code>suite_policy_implications</code>: <code>repeated string</code>, <code>contact_plan_implications</code>: <code>repeated string</code>.</p>
+<h3 id="contactwindowevent"><code>ContactWindowEvent</code></h3>
+<p>Fields: <code>peer_id</code>: <code>string</code>, <code>start_ms</code>: <code>uint64</code>, <code>end_ms</code>: <code>uint64</code>, <code>active</code>: <code>bool</code>.</p>
+<h3 id="delegationdisclosure"><code>DelegationDisclosure</code></h3>
+<p>Fields: <code>encoding</code>: <code>string</code>, <code>cid</code>: <code>string</code>, <code>byte_range</code>: <code>string</code>.</p>
+<h3 id="delegationeffect"><code>DelegationEffect</code></h3>
+<p>Fields: <code>action</code>: <code>string</code>, <code>resource</code>: <code>string</code>, <code>expires_at_ms</code>: <code>uint64</code>.</p>
+<h3 id="delegationprovenance"><code>DelegationProvenance</code></h3>
+<p>Fields: <code>role</code>: <code>string</code>, <code>signer</code>: <code>string</code>.</p>
+<h3 id="delegationrecord"><code>DelegationRecord</code></h3>
+<p>Fields: <code>id</code>: <code>string</code>, <code>requester</code>: <code>string</code>, <code>gender</code>: <code>string</code>, <code>effect</code>: <code>DelegationEffect</code>, <code>provenance</code>: <code>repeated DelegationProvenance</code>, <code>scopes</code>: <code>repeated string</code>, <code>disclosure</code>: <code>DelegationDisclosure</code>.</p>
+<h3 id="diagnosticsmetric"><code>DiagnosticsMetric</code></h3>
+<p>Fields: <code>name</code>: <code>string</code>, <code>labels</code>: <code>repeated DiagnosticsMetricLabel</code>, <code>kind</code>: <code>string</code>, <code>value</code>: <code>string</code>.</p>
+<h3 id="diagnosticsmetriclabel"><code>DiagnosticsMetricLabel</code></h3>
+<p>Fields: <code>key</code>: <code>string</code>, <code>value</code>: <code>string</code>.</p>
+<h3 id="diagnosticsservice"><code>DiagnosticsService</code></h3>
+<p>Fields: <code>name</code>: <code>string</code>, <code>version</code>: <code>string</code>, <code>role</code>: <code>string</code>, <code>pid</code>: <code>uint32</code>, <code>target</code>: <code>string</code>, <code>state_dir</code>: <code>string</code>, <code>telemetry_enabled</code>: <code>bool</code>, <code>telemetry_mode</code>: <code>string</code>, <code>update_configured</code>: <code>bool</code>.</p>
+<h3 id="diagnosticssnapshot"><code>DiagnosticsSnapshot</code></h3>
+<p>Fields: <code>service</code>: <code>DiagnosticsService</code>, <code>config_generation</code>: <code>uint64</code>, <code>virtual_time_ms</code>: <code>uint64</code>, <code>subsystems</code>: <code>repeated DiagnosticsSubsystem</code>, <code>metrics</code>: <code>repeated DiagnosticsMetric</code>, <code>logs</code>: <code>repeated LogLine</code>, <code>qlog_retained_records</code>: <code>uint64</code>, <code>qlog_retained_bytes</code>: <code>uint64</code>, <code>qlog_anomaly_records</code>: <code>uint64</code>, <code>qlog_dropped</code>: <code>uint64</code>, <code>update</code>: <code>DiagnosticsUpdateSummary</code>, <code>workload_count</code>: <code>uint64</code>, <code>subscriber_count</code>: <code>uint64</code>.</p>
+<h3 id="diagnosticssubsystem"><code>DiagnosticsSubsystem</code></h3>
+<p>Fields: <code>name</code>: <code>string</code>, <code>status</code>: <code>string</code>, <code>detail</code>: <code>string</code>.</p>
+<h3 id="diagnosticsupdatesummary"><code>DiagnosticsUpdateSummary</code></h3>
+<p>Fields: <code>configured</code>: <code>bool</code>, <code>source_configured</code>: <code>bool</code>, <code>allowed_channel</code>: <code>string</code>, <code>active_slot</code>: <code>string</code>, <code>active_release_id</code>: <code>string</code>, <code>stored_counter</code>: <code>uint64</code>.</p>
+<h3 id="doctorresponse"><code>DoctorResponse</code></h3>
+<p>Fields: <code>healthy</code>: <code>bool</code>, <code>restored_from_journal</code>: <code>bool</code>, <code>restored_generation</code>: <code>uint64</code>, <code>orphan_routes_removed</code>: <code>repeated string</code>, <code>resolver_repaired</code>: <code>bool</code>, <code>firewall_repaired</code>: <code>bool</code>.</p>
+<h3 id="dutycycleevent"><code>DutyCycleEvent</code></h3>
+<p>Fields: <code>interface</code>: <code>string</code>, <code>used_permille</code>: <code>uint32</code>, <code>limit_permille</code>: <code>uint32</code>, <code>compliant</code>: <code>bool</code>.</p>
+<h3 id="emergencystopevent"><code>EmergencyStopEvent</code></h3>
+<p>Fields: <code>reason</code>: <code>string</code>, <code>completed</code>: <code>bool</code>, <code>steps</code>: <code>repeated string</code>.</p>
+<h3 id="emergencystopresponse"><code>EmergencyStopResponse</code></h3>
+<p>Fields: <code>completed</code>: <code>bool</code>, <code>steps</code>: <code>repeated string</code>, <code>identity_preserved</code>: <code>bool</code>, <code>ledger_preserved</code>: <code>bool</code>.</p>
+<h3 id="getdiagnosticsrequest"><code>GetDiagnosticsRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
+<h3 id="getnodestatusrequest"><code>GetNodeStatusRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
+<h3 id="leakcheckresult"><code>LeakCheckResult</code></h3>
+<p>Fields: <code>name</code>: <code>string</code>, <code>passed</code>: <code>bool</code>, <code>detail</code>: <code>string</code>.</p>
+<h3 id="leaktestrequest"><code>LeakTestRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
+<h3 id="leaktestresponse"><code>LeakTestResponse</code></h3>
+<p>Fields: <code>passed</code>: <code>bool</code>, <code>checks</code>: <code>repeated LeakCheckResult</code>.</p>
+<h3 id="listdelegationsrequest"><code>ListDelegationsRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
+<h3 id="listdelegationsresponse"><code>ListDelegationsResponse</code></h3>
+<p>Fields: <code>delegations</code>: <code>repeated DelegationRecord</code>.</p>
+<h3 id="logline"><code>LogLine</code></h3>
+<p>Fields: <code>sequence</code>: <code>uint64</code>, <code>timestamp_ms</code>: <code>uint64</code>, <code>level</code>: <code>string</code>, <code>message</code>: <code>string</code>.</p>
+<h3 id="logtailevent"><code>LogTailEvent</code></h3>
+<p>Fields: <code>lines</code>: <code>repeated LogLine</code>, <code>dropped_lines</code>: <code>uint32</code>.</p>
+<h3 id="mediastateevent"><code>MediaStateEvent</code></h3>
+<p>Fields: <code>session_id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>state</code>: <code>string</code>, <code>bitrate_bps</code>: <code>uint32</code>, <code>fps</code>: <code>uint32</code>.</p>
+<h3 id="nodestatus"><code>NodeStatus</code></h3>
+<p>Fields: <code>role</code>: <code>string</code>, <code>envelope</code>: <code>string</code>, <code>preset</code>: <code>string</code>, <code>generation</code>: <code>uint64</code>, <code>active_peers</code>: <code>uint32</code>, <code>queue_depth</code>: <code>uint32</code>, <code>airtime_utilization_permille</code>: <code>uint32</code>, <code>duty_cycle_compliant</code>: <code>bool</code>, <code>suite_id</code>: <code>uint32</code>, <code>suite_state</code>: <code>string</code>, <code>contact_window_active</code>: <code>bool</code>, <code>policy_provenance</code>: <code>repeated PolicyProvenanceEvent</code>.</p>
+<h3 id="operationhandle"><code>OperationHandle</code></h3>
+<p>Fields: <code>operation_id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>state</code>: <code>string</code>, <code>progress_permille</code>: <code>uint32</code>, <code>terminal_cause</code>: <code>string</code>.</p>
+<h3 id="pathchurnevent"><code>PathChurnEvent</code></h3>
+<p>Fields: <code>window_ms</code>: <code>uint64</code>, <code>added</code>: <code>uint32</code>, <code>removed</code>: <code>uint32</code>, <code>migrations</code>: <code>uint32</code>.</p>
+<h3 id="peerpathevent"><code>PeerPathEvent</code></h3>
+<p>Fields: <code>peer_id</code>: <code>string</code>, <code>path_id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>rtt_ms</code>: <code>uint64</code>.</p>
+<h3 id="planupdaterequest"><code>PlanUpdateRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>signed_manifest_json</code>: <code>string</code>, <code>manifest_url</code>: <code>string</code>.</p>
+<h3 id="pluginlifecycleevent"><code>PluginLifecycleEvent</code></h3>
+<p>Fields: <code>plugin_id</code>: <code>string</code>, <code>status</code>: <code>string</code>, <code>fuel_used</code>: <code>uint64</code>, <code>memory_bytes</code>: <code>uint64</code>, <code>disk_bytes</code>: <code>uint64</code>, <code>cause</code>: <code>string</code>.</p>
+<h3 id="policyprovenanceevent"><code>PolicyProvenanceEvent</code></h3>
+<p>Fields: <code>key</code>: <code>string</code>, <code>value</code>: <code>string</code>, <code>layers</code>: <code>repeated string</code>.</p>
+<h3 id="preparesupportbundlerequest"><code>PrepareSupportBundleRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
+<h3 id="queuedepthevent"><code>QueueDepthEvent</code></h3>
+<p>Fields: <code>queue</code>: <code>string</code>, <code>depth</code>: <code>uint32</code>, <code>capacity</code>: <code>uint32</code>.</p>
+<h3 id="revokedelegationrequest"><code>RevokeDelegationRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>delegation_id</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
+<h3 id="revokedelegationresponse"><code>RevokeDelegationResponse</code></h3>
+<p>Fields: <code>revoked</code>: <code>bool</code>, <code>delegation_id</code>: <code>string</code>.</p>
+<h3 id="subscriberequest"><code>SubscribeRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>after_sequence</code>: <code>uint64</code>.</p>
+<h3 id="suitestatusevent"><code>SuiteStatusEvent</code></h3>
+<p>Fields: <code>suite_id</code>: <code>uint32</code>, <code>state</code>: <code>string</code>, <code>overlap_until_month</code>: <code>uint64</code>.</p>
+<h3 id="supportbundlepreviewresponse"><code>SupportBundlePreviewResponse</code></h3>
+<p>Fields: <code>artifact_names</code>: <code>repeated string</code>, <code>digest_hex</code>: <code>string</code>, <code>ready_for_approval</code>: <code>bool</code>, <code>redactions</code>: <code>SupportRedactionSummary</code>.</p>
+<h3 id="supportredactioncount"><code>SupportRedactionCount</code></h3>
+<p>Fields: <code>class</code>: <code>string</code>, <code>count</code>: <code>uint64</code>.</p>
+<h3 id="supportredactionsummary"><code>SupportRedactionSummary</code></h3>
+<p>Fields: <code>fields_redacted</code>: <code>uint64</code>, <code>total_occurrences</code>: <code>uint64</code>, <code>by_class</code>: <code>repeated SupportRedactionCount</code>.</p>
+<h3 id="timetocompleteevent"><code>TimeToCompleteEvent</code></h3>
+<p>Fields: <code>transfer_id</code>: <code>string</code>, <code>remaining_bytes</code>: <code>uint64</code>, <code>eta_ms</code>: <code>uint64</code>.</p>
+<h3 id="transferprogressevent"><code>TransferProgressEvent</code></h3>
+<p>Fields: <code>transfer_id</code>: <code>string</code>, <code>bytes_done</code>: <code>uint64</code>, <code>total_bytes</code>: <code>uint64</code>, <code>state</code>: <code>string</code>, <code>time_to_complete_ms</code>: <code>uint64</code>.</p>
+<h3 id="updatediffentry"><code>UpdateDiffEntry</code></h3>
+<p>Fields: <code>field</code>: <code>string</code>, <code>previous</code>: <code>string</code>, <code>next</code>: <code>string</code>.</p>
+<h3 id="updateinstalledrelease"><code>UpdateInstalledRelease</code></h3>
+<p>Fields: <code>slot</code>: <code>string</code>, <code>release_id</code>: <code>string</code>, <code>counter</code>: <code>uint64</code>, <code>full_release_hash_hex</code>: <code>string</code>, <code>artifact_sha384_hex</code>: <code>string</code>.</p>
+<h3 id="updateplanresponse"><code>UpdatePlanResponse</code></h3>
+<p>Fields: <code>release_id</code>: <code>string</code>, <code>channel</code>: <code>string</code>, <code>proposed_counter</code>: <code>uint64</code>, <code>stored_counter</code>: <code>uint64</code>, <code>action</code>: <code>string</code>, <code>current_release</code>: <code>UpdateInstalledRelease</code>, <code>diff</code>: <code>repeated UpdateDiffEntry</code>, <code>health_check_required</code>: <code>bool</code>.</p>
+<h3 id="workloadstatus"><code>WorkloadStatus</code></h3>
+<p>Fields: <code>id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>state</code>: <code>string</code>, <code>cause</code>: <code>string</code>, <code>restart_count</code>: <code>uint32</code>.</p>
+<h3 id="workloadtransitionevent"><code>WorkloadTransitionEvent</code></h3>
+<p>Fields: <code>workload_id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>from_state</code>: <code>string</code>, <code>to_state</code>: <code>string</code>, <code>cause</code>: <code>string</code>.</p>
+<h3 id="writesupportbundlerequest"><code>WriteSupportBundleRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reviewer</code>: <code>string</code>, <code>expected_digest_hex</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
+<h3 id="writesupportbundleresponse"><code>WriteSupportBundleResponse</code></h3>
+<p>Fields: <code>output_dir</code>: <code>string</code>, <code>manifest_path</code>: <code>string</code>, <code>artifact_names</code>: <code>repeated string</code>, <code>digest_hex</code>: <code>string</code>, <code>reviewer</code>: <code>string</code>, <code>redactions</code>: <code>SupportRedactionSummary</code>.</p>
 <h2 id="json-transcoding">JSON transcoding</h2>
 <p>Webview clients use the same proto3 messages with serde JSON field names; <code>session_chain</code> bytes are represented as byte arrays.</p>
 
       </article>
-      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#service-quantlinks-api-v1-nodeapi">Service quantlinks.api.v1.NodeApi</a></li>
+      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#authentication-and-scopes">Authentication and scopes</a></li>
+<li><a class="toc-link" href="#service-quantlinks-api-v1-nodeapi">Service quantlinks.api.v1.NodeApi</a></li>
+<li><a class="toc-link" href="#limits-and-mutation-safety">Limits and mutation safety</a></li>
 <li><a class="toc-link" href="#subscribe-event-classes">Subscribe event classes</a></li>
 <li><a class="toc-link" href="#messages">Messages</a></li>
+<li><a class="toc-link toc-link-sub" href="#airtimeevent">AirtimeEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#apievent">ApiEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#applyconfigresponse">ApplyConfigResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#applyupdaterequest">ApplyUpdateRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#applyupdateresponse">ApplyUpdateResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#configchange">ConfigChange</a></li>
+<li><a class="toc-link toc-link-sub" href="#configexplainentry">ConfigExplainEntry</a></li>
+<li><a class="toc-link toc-link-sub" href="#configplanresponse">ConfigPlanResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#contactwindowevent">ContactWindowEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#delegationdisclosure">DelegationDisclosure</a></li>
+<li><a class="toc-link toc-link-sub" href="#delegationeffect">DelegationEffect</a></li>
+<li><a class="toc-link toc-link-sub" href="#delegationprovenance">DelegationProvenance</a></li>
+<li><a class="toc-link toc-link-sub" href="#delegationrecord">DelegationRecord</a></li>
+<li><a class="toc-link toc-link-sub" href="#diagnosticsmetric">DiagnosticsMetric</a></li>
+<li><a class="toc-link toc-link-sub" href="#diagnosticsmetriclabel">DiagnosticsMetricLabel</a></li>
+<li><a class="toc-link toc-link-sub" href="#diagnosticsservice">DiagnosticsService</a></li>
+<li><a class="toc-link toc-link-sub" href="#diagnosticssnapshot">DiagnosticsSnapshot</a></li>
+<li><a class="toc-link toc-link-sub" href="#diagnosticssubsystem">DiagnosticsSubsystem</a></li>
+<li><a class="toc-link toc-link-sub" href="#diagnosticsupdatesummary">DiagnosticsUpdateSummary</a></li>
+<li><a class="toc-link toc-link-sub" href="#doctorresponse">DoctorResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#dutycycleevent">DutyCycleEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#emergencystopevent">EmergencyStopEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#emergencystopresponse">EmergencyStopResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#getdiagnosticsrequest">GetDiagnosticsRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#getnodestatusrequest">GetNodeStatusRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#leakcheckresult">LeakCheckResult</a></li>
+<li><a class="toc-link toc-link-sub" href="#leaktestrequest">LeakTestRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#leaktestresponse">LeakTestResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#listdelegationsrequest">ListDelegationsRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#listdelegationsresponse">ListDelegationsResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#logline">LogLine</a></li>
+<li><a class="toc-link toc-link-sub" href="#logtailevent">LogTailEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#mediastateevent">MediaStateEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#nodestatus">NodeStatus</a></li>
+<li><a class="toc-link toc-link-sub" href="#operationhandle">OperationHandle</a></li>
+<li><a class="toc-link toc-link-sub" href="#pathchurnevent">PathChurnEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#peerpathevent">PeerPathEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#planupdaterequest">PlanUpdateRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#pluginlifecycleevent">PluginLifecycleEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#policyprovenanceevent">PolicyProvenanceEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#preparesupportbundlerequest">PrepareSupportBundleRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#queuedepthevent">QueueDepthEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#revokedelegationrequest">RevokeDelegationRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#revokedelegationresponse">RevokeDelegationResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#subscriberequest">SubscribeRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#suitestatusevent">SuiteStatusEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#supportbundlepreviewresponse">SupportBundlePreviewResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#supportredactioncount">SupportRedactionCount</a></li>
+<li><a class="toc-link toc-link-sub" href="#supportredactionsummary">SupportRedactionSummary</a></li>
+<li><a class="toc-link toc-link-sub" href="#timetocompleteevent">TimeToCompleteEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#transferprogressevent">TransferProgressEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#updatediffentry">UpdateDiffEntry</a></li>
+<li><a class="toc-link toc-link-sub" href="#updateinstalledrelease">UpdateInstalledRelease</a></li>
+<li><a class="toc-link toc-link-sub" href="#updateplanresponse">UpdatePlanResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#workloadstatus">WorkloadStatus</a></li>
+<li><a class="toc-link toc-link-sub" href="#workloadtransitionevent">WorkloadTransitionEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#writesupportbundlerequest">WriteSupportBundleRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#writesupportbundleresponse">WriteSupportBundleResponse</a></li>
 <li><a class="toc-link" href="#json-transcoding">JSON transcoding</a></li>
 </ul></aside>
     </div>

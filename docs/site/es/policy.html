@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="Documentación localizada y versionada del plano de control">
+<meta name="description" content="Una pila de red y servicios entre pares postcuántica multiplataforma">
 <title>Política y entornos — documentación de quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../es/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">documentación de quantlinks</span><span class="brand-tagline">Documentación localizada y versionada del plano de control</span></span>
+      <span class="brand-copy"><span class="brand-title">documentación de quantlinks</span><span class="brand-tagline">Una pila de red y servicios entre pares postcuántica multiplataforma</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">Empezar</p><ul class="nav-list"><li><a class="nav-link" href="../es/index.html">Inicio</a></li>
 <li><a class="nav-link" href="../es/quickstart.html">Inicio rápido</a></li>
 <li><a class="nav-link" href="../es/install.html">Instalación</a></li>
+<li><a class="nav-link" href="../es/features.html">Catálogo de funciones</a></li>
 <li><a class="nav-link" href="../es/user-guide.html">Guía de usuario</a></li>
 <li><a class="nav-link" href="../es/operator-guide.html">Guía del operador</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guías</p><ul class="nav-list"><li><a class="nav-link" href="../es/ui-guide.html">Guía integrada del plano de control</a></li>
+<li><a class="nav-link" href="../es/programs.html">Programas y herramientas</a></li>
+<li><a class="nav-link" href="../es/identity-guide.html">Identidad, custodia y capacidades</a></li>
+<li><a class="nav-link" href="../es/networking-guide.html">Redes, enrutamiento y VPN</a></li>
+<li><a class="nav-link" href="../es/content-guide.html">Contenido, sincronización y medios</a></li>
+<li><a class="nav-link" href="../es/plugins-guide.html">Complementos</a></li>
+<li><a class="nav-link" href="../es/constrained-guide.html">Operación restringida y tolerante a retrasos</a></li>
+<li><a class="nav-link" href="../es/observability-guide.html">Observabilidad y diagnóstico</a></li>
+<li><a class="nav-link" href="../es/settings-reference.html">Referencia de configuración</a></li>
 <li><a class="nav-link" href="../es/cli-reference.html">Referencia de CLI</a></li>
 <li><a class="nav-link" href="../es/configuration-guide.html">Guía de configuración</a></li>
 <li><a class="nav-link" href="../es/troubleshooting.html">Solución de problemas</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../es/config-reference.html">Referencia de configuración</a></li>
 <li><a class="nav-link" href="../es/roles.html">Roles de nodo</a></li>
 <li><a class="nav-link" href="../es/policy.html" aria-current="page">Política y entornos</a></li>
+<li><a class="nav-link" href="../es/limits.html">Límites y restricciones</a></li>
+<li><a class="nav-link" href="../es/security.html">Política de seguridad</a></li>
+<li><a class="nav-link" href="../es/threat-model.html">Modelo de amenazas</a></li>
+<li><a class="nav-link" href="../es/verification.html">Verificación</a></li>
 <li><a class="nav-link" href="../es/update-signing.html">Firma de actualizaciones</a></li>
 <li><a class="nav-link" href="../es/release-engineering.html">Ingeniería de versiones</a></li>
 <li><a class="nav-link" href="../es/release-process.html">Proceso de publicación</a></li>
-<li><a class="nav-link" href="../es/threat-model.html">Modelo de amenazas</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Manuales operativos</p><ul class="nav-list"><li><a class="nav-link" href="../es/runbooks/relay-operation.html">Operación de retransmisión</a></li>
 <li><a class="nav-link" href="../es/runbooks/identity-rotation.html">Rotación de identidad</a></li>
@@ -89,18 +101,17 @@
     <div class="content-wrap">
       <article class="article">
 <h1>Policy bundles, presets, and envelope cutoffs</h1>
-<p>Licensed under CC BY 4.0.</p>
+<p>Licensed under CC BY 4.0. This page defines operating envelopes, wire-cost budgets, transcript pinning, intent presets, and the signed restrict-only <code>PolicyBundle</code> schema. See <a href="settings-reference.html">settings-reference.md</a> for configuration keys and <a href="constrained-guide.html">constrained-guide.md</a> for E0 spectrum/regulatory behavior.</p>
 <h2 id="envelopes">Envelopes</h2>
 <div class="table-wrap"><table><thead><tr><th>Envelope</th><th>Link rate</th><th>MTU</th><th>RTT</th><th>Transport</th><th>Key establishment</th><th>Discovery</th></tr></thead><tbody>
-<tr><td>E0 Constrained</td><td>5 bps – 10 kbps</td><td>64–255 B</td><td>2–600 s</td><td>Parcel (store-and-forward)</td><td>PSK + off-air PQ bootstrap; symmetric ratchet on air</td><td>DODAG + on-demand path request</td></tr>
-<tr><td>E1 Narrowband</td><td>10 kbps – 1 Mbps</td><td>255–1,200 B</td><td>0.2–5 s</td><td>Parcel + stream</td><td>Session ML-KEM-1024</td><td>DODAG / announce</td></tr>
+<tr><td>E0 Constrained</td><td>5 bps–10 kbps</td><td>64–255 B</td><td>2–600 s</td><td>Parcel (store-and-forward)</td><td>PSK + off-air PQ bootstrap; symmetric ratchet on air</td><td>DODAG + on-demand path request</td></tr>
+<tr><td>E1 Narrowband</td><td>10 kbps–1 Mbps</td><td>255–1,200 B</td><td>0.2–5 s</td><td>Parcel + stream</td><td>Session ML-KEM-1024</td><td>DODAG / announce</td></tr>
 <tr><td>E2 Broadband</td><td>1–100 Mbps</td><td>1,200 B</td><td>20 ms–2 s</td><td>QUIC</td><td>Hybrid PQ</td><td>Announce + DHT</td></tr>
-<tr><td>E3 Fiber</td><td>100 Mbps – 10 Gbps</td><td>1,200 B (64 KB offload)</td><td>&lt;20 ms</td><td>QUIC Multipath</td><td>Hybrid PQ</td><td>DHT + multipath</td></tr>
+<tr><td>E3 Fiber</td><td>100 Mbps–10 Gbps</td><td>1,200 B (64 KB offload)</td><td>&lt;20 ms</td><td>QUIC Multipath</td><td>Hybrid PQ</td><td>DHT + multipath</td></tr>
 </tbody></table></div>
-<p><code>select_path_envelope</code> chooses per path. Hard cutoffs reject instead of degrading: QUIC on E0 or RTT &gt; 5 s; DHT below E2; per-message capability chains below E2; interactive media at E0; plugin runtime and TUN workloads at E0.</p>
-<h2 id="wire-budgets">Wire budgets</h2>
-<p><code>crates/net-envelope/budgets/baseline.json</code> is the committed baseline for E0 per-message and E3 per-flow byte declarations. The <code>check-wire-budgets</code> binary (and <code>./scripts/lint.sh</code>) fails if any compiled declaration increases.</p>
-<h2 id="transcript-pinning">Transcript pinning</h2>
+<p><code>select_path_envelope</code> chooses per path. Hard cutoffs reject rather than degrade: QUIC on E0 or RTT &gt; 5 s; DHT below E2; per-message capability chains below E2; interactive media at E0; plugin runtime and TUN workloads at E0. Links above 10 kbps with RTT &gt; 5 s are rejected.</p>
+<h2 id="wire-budgets-and-transcript-pinning">Wire budgets and transcript pinning</h2>
+<p><code>crates/net-envelope/budgets/baseline.json</code> is the committed baseline for E0 per-message and E3 per-flow byte declarations. The <code>check-wire-budgets</code> binary (and <code>./scripts/lint.sh policy</code>/asset gates) fails if any compiled declaration increases.</p>
 <p><code>NegotiatedTranscript</code> binds the selected envelope, suite, suite floor, allowed suites, and an explicit <code>SecurityState</code> (<code>FullyPostQuantum</code> or <code>ClassicalTransportPqEndToEnd</code>). <code>verify_against</code> rejects envelope/suite floors below policy or disallowed classical transport; there is no silent downgrade.</p>
 <h2 id="intent-presets">Intent presets</h2>
 <div class="table-wrap"><table><thead><tr><th>Preset</th><th>Default envelope</th><th>Default routing</th><th>Default media</th><th>Rejections</th></tr></thead><tbody>
@@ -111,9 +122,9 @@
 <tr><td>Field</td><td>E0</td><td>D: Constrained parcel</td><td>None</td><td>non-parcel profile, E1+, non-async media, handshake below 10 kbps</td></tr>
 <tr><td>Deep space</td><td>E0</td><td>D: Constrained parcel</td><td>Async notes</td><td>non-parcel profile, E2/E3, full-duplex/live video</td></tr>
 </tbody></table></div>
-<p>Each preset exposes a protection statement and an exposure statement through <code>IntentPreset::protects()</code> and <code>IntentPreset::exposes()</code>.</p>
+<p>Each preset exposes a protection statement and exposure statement through <code>IntentPreset::protects()</code> and <code>IntentPreset::exposes()</code> and in the control plane.</p>
 <h2 id="policybundle-schema">PolicyBundle schema</h2>
-<p>A bundle is JSON matching <code>PolicyBundle</code> (<code>crates/net-policy/src/bundle.rs</code>, <code>JsonSchema</code> derived; unknown fields rejected):</p>
+<p>A bundle is JSON matching <code>PolicyBundle</code> (<code>crates/net-policy/src/bundle.rs</code>, JSON Schema derived; unknown fields rejected). Version <code>1</code> and non-empty <code>bundle_id</code> are required; all sections/fields are optional. Maximum serialized bundle size accepted by <code>netd --policy-bundle</code> is 1,048,576 bytes.</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">json</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-json">{
   &quot;version&quot;: 1,
   &quot;bundle_id&quot;: &quot;reference-high-duty-cycle&quot;,
@@ -133,7 +144,7 @@
   &quot;features&quot;: {
     &quot;enabled_features&quot;: [&quot;chat&quot;],
     &quot;disabled_features&quot;: [&quot;plugin_runtime&quot;],
-    &quot;allowed_routing_profiles&quot;: [&quot;direct&quot;]
+    &quot;allowed_routing_profiles&quot;: [&quot;direct-multipath&quot;]
   },
   &quot;distribution&quot;: {
     &quot;update_channels&quot;: [&quot;stable&quot;],
@@ -150,24 +161,56 @@
   &quot;suite_floor&quot;: 1
 }
 </code></pre></div>
-<p>All sections and fields are optional except <code>version</code> (must be <code>1</code>) and <code>bundle_id</code>. <code>suite_floor</code> is the only cryptographic field and may only be raised by child layers. Reference bundles are data files in <code>crates/net-policy/bundles/</code> (named by constraint class, never by country). The shipped reference classes are <code>restricted-egress</code> (restricted network egress and residency), <code>high-duty-cycle</code> (spectrum/duty-cycle limits for constrained links), and <code>deep-space</code> (asynchronous contact-plan and feature constraints).</p>
+<h3 id="field-descriptions-and-restrictions">Field descriptions and restrictions</h3>
+<div class="table-wrap"><table><thead><tr><th>Section</th><th>Field</th><th>Type / restriction</th></tr></thead><tbody>
+<tr><td>root</td><td><code>version</code></td><td>Must be <code>1</code>.</td></tr>
+<tr><td>root</td><td><code>bundle_id</code></td><td>Required non-empty string.</td></tr>
+<tr><td>root</td><td><code>constraint_class</code></td><td>Optional non-empty string; reference classes are <code>restricted-egress</code>, <code>high-duty-cycle</code>, <code>deep-space</code> (never country names).</td></tr>
+<tr><td>root</td><td><code>suite_floor</code></td><td>Optional non-zero u16; may only rise; cryptography is not a loosening dimension.</td></tr>
+<tr><td><code>spectrum</code></td><td><code>allowed_bands</code></td><td>List of non-empty band identifiers; child must be a subset.</td></tr>
+<tr><td><code>spectrum</code></td><td><code>max_duty_cycle_permille</code></td><td><code>0–1000</code> (1000 = 100%); child may only decrease. Zero allowed duty cycle disables transmit and is refused for E0.</td></tr>
+<tr><td><code>spectrum</code></td><td><code>max_dwell_time_ms</code></td><td>Non-zero milliseconds; child may only decrease.</td></tr>
+<tr><td><code>spectrum</code></td><td><code>max_tx_power_dbm</code></td><td>Signed dBm; child may only decrease.</td></tr>
+<tr><td><code>spectrum</code></td><td><code>lbt_required</code></td><td>Boolean; true cannot be disabled by a child.</td></tr>
+<tr><td><code>spectrum</code></td><td><code>max_channel_width_khz</code></td><td>Non-zero kHz; child may only decrease.</td></tr>
+<tr><td><code>residency</code></td><td><code>allowed_regions</code></td><td>Non-empty string list; subset-only.</td></tr>
+<tr><td><code>residency</code></td><td><code>restricted_data_classes</code></td><td>Deny-list; child retains all parent denials.</td></tr>
+<tr><td><code>features</code></td><td><code>enabled_features</code>, <code>disabled_features</code>, <code>allowed_routing_profiles</code></td><td>List entries non-empty; allow-lists subset-only, deny-lists retained. Daemon enforces disabled features over config (plugins, VPN, media, video, PTT, DHT, relay, garlic, deep-space) and allowed routing profiles.</td></tr>
+<tr><td><code>distribution</code></td><td><code>update_channels</code>, <code>mirrors</code>, <code>legal_notices</code></td><td>Non-empty lists; allow-lists subset-only, legal notice denials retained.</td></tr>
+<tr><td><code>locale</code></td><td><code>allowed_languages</code>, <code>default_language</code>, <code>fallback_languages</code>, <code>time_zone</code>, <code>units</code></td><td>Non-empty lists/strings; allow-lists subset-only; defaults cannot override a parent-set value.</td></tr>
+</tbody></table></div>
+<p>Reference bundles are data files in <code>crates/net-policy/bundles/</code>:</p>
+<ul>
+<li><code>restricted-egress</code> — restricts network egress/residency, disables plugin runtime and DHT bootstrap, and pins distribution to stable/mirror-a.</li>
+<li><code>high-duty-cycle</code> — spectrum/duty-cycle bounds for constrained links, disables plugin runtime.</li>
+<li><code>deep-space</code> — asynchronous/constrained contact-plan settings, limited bands, low duty cycle/dwell/channel width, async media features, constrained-parcel routing, and locale/time-zone defaults.</li>
+</ul>
 <h2 id="layer-merge-and-provenance">Layer merge and provenance</h2>
 <p>Layers resolve in order: compiled defaults, system policy, user configuration, session overrides. <code>PolicyBundle::merge_restrictive</code> enforces:</p>
 <ul>
 <li>allow-lists (<code>allowed_bands</code>, <code>allowed_regions</code>, <code>enabled_features</code>, <code>allowed_routing_profiles</code>, <code>update_channels</code>, <code>mirrors</code>, <code>allowed_languages</code>, <code>fallback_languages</code>) must be subsets of the parent;</li>
 <li>deny-lists (<code>disabled_features</code>, <code>restricted_data_classes</code>, <code>legal_notices</code>) must retain every parent denial;</li>
-<li><code>max_duty_cycle_permille</code>, <code>max_dwell_time_ms</code>, <code>max_channel_width_khz</code> may only decrease; <code>lbt_required</code> cannot go from <code>true</code> to <code>false</code>;</li>
+<li><code>max_duty_cycle_permille</code>, <code>max_dwell_time_ms</code>, <code>max_channel_width_khz</code>, <code>max_tx_power_dbm</code> may only decrease; <code>lbt_required</code> cannot go from <code>true</code> to <code>false</code>;</li>
 <li><code>suite_floor</code> may only increase; <code>default_language</code>, <code>time_zone</code>, and <code>units</code> cannot override a parent-set value.</li>
 </ul>
-<p><code>EffectivePolicy</code> records each applied layer as a <code>ProvenanceEntry</code> and exposes <code>ExplainValue</code> outputs (<code>explain_suite_floor</code>, <code>explain_max_duty_cycle</code>).</p>
+<p><code>EffectivePolicy</code> records each applied layer as a <code>ProvenanceEntry</code> and exposes <code>ExplainValue</code> outputs (<code>explain_suite_floor</code>, <code>explain_max_duty_cycle</code>). <code>netctl policy explain</code> and the Policy surface show effective values and the provenance chain. Signature verification, issuer DID checks, validation, and restriction-checks fail closed.</p>
+<h2 id="supplying-and-signing-bundles">Supplying and signing bundles</h2>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"># Field node with a signed spectrum bundle (repeat flag for multiple layers)
+netd --role field-relay --state-dir &quot;$STATE&quot; --policy-bundle spectrum-policy.json
+
+# Inspect effective policy provenance
+netctl --state-dir &quot;$STATE&quot; --role field-relay policy explain --json
+</code></pre></div>
+<p>Sign bundles offline/HSM with the <code>SignedPolicyBundle::sign</code> library API; the daemon verifies signatures and merges only restrictively. Private keys never enter config, logs, or the daemon state directory. For system configuration policy (allowed roles/presets/feature disables/bounds), use signed <code>ConfigPolicy</code> layers; see <a href="configuration-guide.html">configuration-guide.md</a>.</p>
 
       </article>
       <aside class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#envelopes">Envelopes</a></li>
-<li><a class="toc-link" href="#wire-budgets">Wire budgets</a></li>
-<li><a class="toc-link" href="#transcript-pinning">Transcript pinning</a></li>
+<li><a class="toc-link" href="#wire-budgets-and-transcript-pinning">Wire budgets and transcript pinning</a></li>
 <li><a class="toc-link" href="#intent-presets">Intent presets</a></li>
 <li><a class="toc-link" href="#policybundle-schema">PolicyBundle schema</a></li>
+<li><a class="toc-link toc-link-sub" href="#field-descriptions-and-restrictions">Field descriptions and restrictions</a></li>
 <li><a class="toc-link" href="#layer-merge-and-provenance">Layer merge and provenance</a></li>
+<li><a class="toc-link" href="#supplying-and-signing-bundles">Supplying and signing bundles</a></li>
 </ul></aside>
     </div>
   </main>

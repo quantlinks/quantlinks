@@ -24,13 +24,25 @@ capability, and transport substrate. The same system is designed to run from
 ## Documentation and quick start
 
 - **Documentation site (GitHub Pages):** https://quantlinks.github.io/quantlinks/
+- **Feature catalog:** [docs/features.md](docs/features.md)
+- **Programs and tooling:** [docs/programs.md](docs/programs.md)
 - **Quick start:** [docs/quickstart.md](docs/quickstart.md)
 - **Install and upgrade guide:** [docs/install.md](docs/install.md)
 - **User guide:** [docs/user-guide.md](docs/user-guide.md)
 - **Operator guide:** [docs/operator-guide.md](docs/operator-guide.md)
 - **CLI reference:** [docs/cli-reference.md](docs/cli-reference.md)
 - **Configuration guide:** [docs/configuration-guide.md](docs/configuration-guide.md)
+- **Settings reference:** [docs/settings-reference.md](docs/settings-reference.md)
+- **Networking, routing, and VPNs:** [docs/networking-guide.md](docs/networking-guide.md)
+- **Content, sync, and media:** [docs/content-guide.md](docs/content-guide.md)
+- **Plugins:** [docs/plugins-guide.md](docs/plugins-guide.md)
+- **Constrained and DTN operation:** [docs/constrained-guide.md](docs/constrained-guide.md)
+- **Identity and capabilities:** [docs/identity-guide.md](docs/identity-guide.md)
+- **Observability and diagnostics:** [docs/observability-guide.md](docs/observability-guide.md)
 - **Troubleshooting:** [docs/troubleshooting.md](docs/troubleshooting.md)
+- **Limits and restrictions:** [docs/limits.md](docs/limits.md)
+- **Threat model:** [docs/threat-model.md](docs/threat-model.md)
+- **Security policy:** [SECURITY.md](SECURITY.md)
 - **Release process:** [docs/release-process.md](docs/release-process.md)
 
 ## Design goals
@@ -104,6 +116,18 @@ Typst source under `docs/whitepaper/`.
 - [docs/install.md](docs/install.md) — platform installation, services, and source builds
 - [docs/user-guide.md](docs/user-guide.md) — desktop/web UI and CLI workflows
 - [docs/operator-guide.md](docs/operator-guide.md) — roles, services, updates, and recovery
+- [docs/features.md](docs/features.md) — implemented feature catalog and exposure
+- [docs/programs.md](docs/programs.md) — all binaries, defaults, and scripts
+- [docs/settings-reference.md](docs/settings-reference.md) — every setting and validation rule
+- [docs/networking-guide.md](docs/networking-guide.md) — transport, overlay, resolver, and VPN
+- [docs/content-guide.md](docs/content-guide.md) — blobs, sites, sync, and media
+- [docs/plugins-guide.md](docs/plugins-guide.md) — plugin manifests, sandbox, and IPC
+- [docs/constrained-guide.md](docs/constrained-guide.md) — E0 radio, airtime, custody, and DTN
+- [docs/identity-guide.md](docs/identity-guide.md) — custody, capabilities, and sessions
+- [docs/observability-guide.md](docs/observability-guide.md) — telemetry, diagnostics, and bundles
+- [docs/limits.md](docs/limits.md) — consolidated limits and restrictions
+- [docs/threat-model.md](docs/threat-model.md) — residual risks and non-claims
+- [docs/verification.md](docs/verification.md) — continuous verification gates
 - [docs/cli-reference.md](docs/cli-reference.md) — command-line entrypoints
 - [docs/configuration-guide.md](docs/configuration-guide.md) — config/policy/provenance
 - [docs/troubleshooting.md](docs/troubleshooting.md) — diagnostics and common failures

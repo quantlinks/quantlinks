@@ -2,29 +2,41 @@
 
 Generated from `crates/net-api/proto/quantlinks_api.proto`.
 
+## Authentication and scopes
+
+Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`, `session:config`, `session:workload`, or `session:emergency`. The daemon mints a per-launch bearer token and scoped admin/read-only chains in its user-private session file; the loopback web bridge and desktop shell inject them server-side and never expose them to renderer code. Chain verification enforces attenuation, lease time confidence, and revocation; mutating RPCs require the matching scope and write idempotency keys.
+
 ## Service `quantlinks.api.v1.NodeApi`
 
-| RPC | Request | Response |
-| --- | --- | --- |
-| `GetNodeStatus` | `GetNodeStatusRequest` | `NodeStatus` |
-| `Subscribe` | `SubscribeRequest` | `stream ApiEvent` |
-| `PlanConfig` | `PlanConfigRequest` | `ConfigPlanResponse` |
-| `ApplyConfig` | `ApplyConfigRequest` | `ApplyConfigResponse` |
-| `ListWorkloads` | `ListWorkloadsRequest` | `ListWorkloadsResponse` |
-| `WorkloadAction` | `WorkloadActionRequest` | `OperationHandle` |
-| `GetOperation` | `GetOperationRequest` | `GetOperationResponse` |
-| `EmergencyStop` | `EmergencyStopRequest` | `EmergencyStopResponse` |
-| `LogTail` | `LogTailRequest` | `LogTailResponse` |
-| `ExplainConfig` | `ExplainConfigRequest` | `ExplainConfigResponse` |
-| `Doctor` | `DoctorRequest` | `DoctorResponse` |
-| `PlanUpdate` | `PlanUpdateRequest` | `UpdatePlanResponse` |
-| `ApplyUpdate` | `ApplyUpdateRequest` | `ApplyUpdateResponse` |
-| `GetDiagnostics` | `GetDiagnosticsRequest` | `DiagnosticsSnapshot` |
-| `PrepareSupportBundle` | `PrepareSupportBundleRequest` | `SupportBundlePreviewResponse` |
-| `WriteSupportBundle` | `WriteSupportBundleRequest` | `WriteSupportBundleResponse` |
-| `ListDelegations` | `ListDelegationsRequest` | `ListDelegationsResponse` |
-| `RevokeDelegation` | `RevokeDelegationRequest` | `RevokeDelegationResponse` |
-| `LeakTest` | `LeakTestRequest` | `LeakTestResponse` |
+| RPC | Scope | Request | Response | Description |
+| --- | --- | --- | --- | --- |
+| `GetNodeStatus` | `session:read` | `GetNodeStatusRequest` | `NodeStatus` | Read node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, and policy provenance. |
+| `Subscribe` | `session:read` | `SubscribeRequest` | `stream ApiEvent` | Server-stream `ApiEvent` records after a sequence number (one push stream per client). |
+| `PlanConfig` | `session:config` | `PlanConfigRequest` | `ConfigPlanResponse` | Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state. |
+| `ApplyConfig` | `session:config` | `ApplyConfigRequest` | `ApplyConfigResponse` | Apply a reviewed config plan using the expected generation and an idempotency key. |
+| `ListWorkloads` | `session:read` | `ListWorkloadsRequest` | `ListWorkloadsResponse` | List role-scoped supervised workloads with lifecycle state, failure cause, and restart count. |
+| `WorkloadAction` | `session:workload` | `WorkloadActionRequest` | `OperationHandle` | Start, stop, or restart one workload by idempotency key (requires explicit confirmation in netctl). |
+| `GetOperation` | `session:read` | `GetOperationRequest` | `GetOperationResponse` | Fetch the bounded progress handle for a configuration, workload, or update operation. |
+| `EmergencyStop` | `session:emergency` | `EmergencyStopRequest` | `EmergencyStopResponse` | Idempotently abort transfers, tear down tunnels, unannounce, restore host routing/resolver/firewall, and clear the transmit queue. |
+| `LogTail` | `session:read` | `LogTailRequest` | `LogTailResponse` | Return a bounded log tail (clamped to the maximum retained lines). |
+| `ExplainConfig` | `session:read` | `ExplainConfigRequest` | `ExplainConfigResponse` | Explain effective configuration keys with their complete ordered provenance chain. |
+| `Doctor` | `session:config` | `DoctorRequest` | `DoctorResponse` | Inspect or repair journaled host-network state (read-only sessions may inspect; repair requires config scope). |
+| `PlanUpdate` | `session:config` | `PlanUpdateRequest` | `UpdatePlanResponse` | Verify a signed release manifest (inline or checked-in signed manifest JSON) and return the anti-rollback plan and diff without mutating slots. |
+| `ApplyUpdate` | `session:config` | `ApplyUpdateRequest` | `ApplyUpdateResponse` | Apply a reviewed signed release update from inline bytes, a bounded local artifact path, or an allowlisted URL; activates only after health checks and rolls back on failure. |
+| `GetDiagnostics` | `session:read` | `GetDiagnosticsRequest` | `DiagnosticsSnapshot` | Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts. |
+| `PrepareSupportBundle` | `session:config` | `PrepareSupportBundleRequest` | `SupportBundlePreviewResponse` | Assemble and defensively redact support-bundle artifacts and return digest/redaction preview for review. |
+| `WriteSupportBundle` | `session:config` | `WriteSupportBundleRequest` | `WriteSupportBundleResponse` | Write a reviewed support bundle after matching its expected digest, naming the reviewer, and using an idempotency key. |
+| `ListDelegations` | `session:read` | `ListDelegationsRequest` | `ListDelegationsResponse` | List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens). |
+| `RevokeDelegation` | `session:config` | `RevokeDelegationRequest` | `RevokeDelegationResponse` | Revoke one pending delegation by idempotency key; future use is rejected immediately. |
+| `LeakTest` | `session:read` | `LeakTestRequest` | `LeakTestResponse` | Run resolver/route/kill-switch leak checks and return per-check results. |
+
+## Limits and mutation safety
+
+- `LogTail.max_lines` is clamped to `1000` retained lines.
+- Signed update manifests are limited to 1048576 bytes; inline artifacts to 67108864 bytes; artifact paths to 4096 bytes; allowlisted source URLs to 2048 bytes.
+- `ApplyConfig` requires the expected generation and an idempotent request key; stale plans fail instead of overwriting newer state.
+- `Subscribe` events carry monotonically increasing `sequence` values; clients resubscribe from the last seen sequence.
+- Raw bearer tokens, session chains, keys, and plaintext payloads are never returned by status, explain, diagnostics, or support-bundle preview RPCs.
 
 ## Subscribe event classes
 
@@ -48,64 +60,239 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 
 ## Messages
 
-- `AirtimeEvent`
-- `ApiEvent`
-- `ApplyConfigResponse`
-- `ApplyUpdateRequest`
-- `ApplyUpdateResponse`
-- `ConfigChange`
-- `ConfigExplainEntry`
-- `ConfigPlanResponse`
-- `ContactWindowEvent`
-- `DelegationDisclosure`
-- `DelegationEffect`
-- `DelegationProvenance`
-- `DelegationRecord`
-- `DiagnosticsMetric`
-- `DiagnosticsMetricLabel`
-- `DiagnosticsService`
-- `DiagnosticsSnapshot`
-- `DiagnosticsSubsystem`
-- `DiagnosticsUpdateSummary`
-- `DoctorResponse`
-- `DutyCycleEvent`
-- `EmergencyStopEvent`
-- `EmergencyStopResponse`
-- `GetDiagnosticsRequest`
-- `GetNodeStatusRequest`
-- `LeakCheckResult`
-- `LeakTestRequest`
-- `LeakTestResponse`
-- `ListDelegationsRequest`
-- `ListDelegationsResponse`
-- `LogLine`
-- `LogTailEvent`
-- `MediaStateEvent`
-- `NodeStatus`
-- `OperationHandle`
-- `PathChurnEvent`
-- `PeerPathEvent`
-- `PlanUpdateRequest`
-- `PluginLifecycleEvent`
-- `PolicyProvenanceEvent`
-- `PrepareSupportBundleRequest`
-- `QueueDepthEvent`
-- `RevokeDelegationRequest`
-- `RevokeDelegationResponse`
-- `SubscribeRequest`
-- `SuiteStatusEvent`
-- `SupportBundlePreviewResponse`
-- `SupportRedactionCount`
-- `SupportRedactionSummary`
-- `TimeToCompleteEvent`
-- `TransferProgressEvent`
-- `UpdateDiffEntry`
-- `UpdateInstalledRelease`
-- `UpdatePlanResponse`
-- `WorkloadStatus`
-- `WorkloadTransitionEvent`
-- `WriteSupportBundleRequest`
-- `WriteSupportBundleResponse`
+Each message lists its proto3 fields; `bytes session_chain` carries an encoded E1 admin session chain.
+
+### `AirtimeEvent`
+
+Fields: `interface`: `string`, `utilization_permille`: `uint32`, `duty_cycle_permille`: `uint32`, `compliant`: `bool`.
+
+### `ApiEvent`
+
+Fields: `sequence`: `uint64`, `timestamp_ms`: `uint64`, `class`: `EventClass`, `peer_path`: `PeerPathEvent`, `workload`: `WorkloadTransitionEvent`, `transfer`: `TransferProgressEvent`, `media`: `MediaStateEvent`, `plugin`: `PluginLifecycleEvent`, `log_tail`: `LogTailEvent`, `airtime`: `AirtimeEvent`, `duty_cycle`: `DutyCycleEvent`, `queue_depth`: `QueueDepthEvent`, `path_churn`: `PathChurnEvent`, `time_to_complete`: `TimeToCompleteEvent`, `suite`: `SuiteStatusEvent`, `contact_window`: `ContactWindowEvent`, `policy`: `PolicyProvenanceEvent`, `emergency_stop`: `EmergencyStopEvent`.
+
+### `ApplyConfigResponse`
+
+Fields: `operation`: `OperationHandle`, `generation`: `uint64`, `changed_keys`: `repeated string`.
+
+### `ApplyUpdateRequest`
+
+Fields: `session_chain`: `bytes`, `signed_manifest_json`: `string`, `artifact`: `bytes`, `artifact_path`: `string`, `idempotency_key`: `string`, `manifest_url`: `string`, `artifact_url`: `string`.
+
+### `ApplyUpdateResponse`
+
+Fields: `activated`: `bool`, `slot`: `string`, `release`: `UpdateInstalledRelease`, `previous`: `UpdateInstalledRelease`, `cause`: `string`, `stored_counter`: `uint64`.
+
+### `ConfigChange`
+
+Fields: `key`: `string`, `class`: `string`, `kind`: `string`, `old_value`: `string`, `new_value`: `string`.
+
+### `ConfigExplainEntry`
+
+Fields: `key`: `string`, `value`: `string`, `layers`: `repeated string`.
+
+### `ConfigPlanResponse`
+
+Fields: `expected_generation`: `uint64`, `next_generation`: `uint64`, `changes`: `repeated ConfigChange`, `torn_down_sessions`: `repeated string`, `torn_down_tunnels`: `repeated string`, `predicted_airtime_ms_per_day`: `uint64`, `envelopes_affected`: `repeated string`, `suite_policy_implications`: `repeated string`, `contact_plan_implications`: `repeated string`.
+
+### `ContactWindowEvent`
+
+Fields: `peer_id`: `string`, `start_ms`: `uint64`, `end_ms`: `uint64`, `active`: `bool`.
+
+### `DelegationDisclosure`
+
+Fields: `encoding`: `string`, `cid`: `string`, `byte_range`: `string`.
+
+### `DelegationEffect`
+
+Fields: `action`: `string`, `resource`: `string`, `expires_at_ms`: `uint64`.
+
+### `DelegationProvenance`
+
+Fields: `role`: `string`, `signer`: `string`.
+
+### `DelegationRecord`
+
+Fields: `id`: `string`, `requester`: `string`, `gender`: `string`, `effect`: `DelegationEffect`, `provenance`: `repeated DelegationProvenance`, `scopes`: `repeated string`, `disclosure`: `DelegationDisclosure`.
+
+### `DiagnosticsMetric`
+
+Fields: `name`: `string`, `labels`: `repeated DiagnosticsMetricLabel`, `kind`: `string`, `value`: `string`.
+
+### `DiagnosticsMetricLabel`
+
+Fields: `key`: `string`, `value`: `string`.
+
+### `DiagnosticsService`
+
+Fields: `name`: `string`, `version`: `string`, `role`: `string`, `pid`: `uint32`, `target`: `string`, `state_dir`: `string`, `telemetry_enabled`: `bool`, `telemetry_mode`: `string`, `update_configured`: `bool`.
+
+### `DiagnosticsSnapshot`
+
+Fields: `service`: `DiagnosticsService`, `config_generation`: `uint64`, `virtual_time_ms`: `uint64`, `subsystems`: `repeated DiagnosticsSubsystem`, `metrics`: `repeated DiagnosticsMetric`, `logs`: `repeated LogLine`, `qlog_retained_records`: `uint64`, `qlog_retained_bytes`: `uint64`, `qlog_anomaly_records`: `uint64`, `qlog_dropped`: `uint64`, `update`: `DiagnosticsUpdateSummary`, `workload_count`: `uint64`, `subscriber_count`: `uint64`.
+
+### `DiagnosticsSubsystem`
+
+Fields: `name`: `string`, `status`: `string`, `detail`: `string`.
+
+### `DiagnosticsUpdateSummary`
+
+Fields: `configured`: `bool`, `source_configured`: `bool`, `allowed_channel`: `string`, `active_slot`: `string`, `active_release_id`: `string`, `stored_counter`: `uint64`.
+
+### `DoctorResponse`
+
+Fields: `healthy`: `bool`, `restored_from_journal`: `bool`, `restored_generation`: `uint64`, `orphan_routes_removed`: `repeated string`, `resolver_repaired`: `bool`, `firewall_repaired`: `bool`.
+
+### `DutyCycleEvent`
+
+Fields: `interface`: `string`, `used_permille`: `uint32`, `limit_permille`: `uint32`, `compliant`: `bool`.
+
+### `EmergencyStopEvent`
+
+Fields: `reason`: `string`, `completed`: `bool`, `steps`: `repeated string`.
+
+### `EmergencyStopResponse`
+
+Fields: `completed`: `bool`, `steps`: `repeated string`, `identity_preserved`: `bool`, `ledger_preserved`: `bool`.
+
+### `GetDiagnosticsRequest`
+
+Fields: `session_chain`: `bytes`.
+
+### `GetNodeStatusRequest`
+
+Fields: `session_chain`: `bytes`.
+
+### `LeakCheckResult`
+
+Fields: `name`: `string`, `passed`: `bool`, `detail`: `string`.
+
+### `LeakTestRequest`
+
+Fields: `session_chain`: `bytes`.
+
+### `LeakTestResponse`
+
+Fields: `passed`: `bool`, `checks`: `repeated LeakCheckResult`.
+
+### `ListDelegationsRequest`
+
+Fields: `session_chain`: `bytes`.
+
+### `ListDelegationsResponse`
+
+Fields: `delegations`: `repeated DelegationRecord`.
+
+### `LogLine`
+
+Fields: `sequence`: `uint64`, `timestamp_ms`: `uint64`, `level`: `string`, `message`: `string`.
+
+### `LogTailEvent`
+
+Fields: `lines`: `repeated LogLine`, `dropped_lines`: `uint32`.
+
+### `MediaStateEvent`
+
+Fields: `session_id`: `string`, `kind`: `string`, `state`: `string`, `bitrate_bps`: `uint32`, `fps`: `uint32`.
+
+### `NodeStatus`
+
+Fields: `role`: `string`, `envelope`: `string`, `preset`: `string`, `generation`: `uint64`, `active_peers`: `uint32`, `queue_depth`: `uint32`, `airtime_utilization_permille`: `uint32`, `duty_cycle_compliant`: `bool`, `suite_id`: `uint32`, `suite_state`: `string`, `contact_window_active`: `bool`, `policy_provenance`: `repeated PolicyProvenanceEvent`.
+
+### `OperationHandle`
+
+Fields: `operation_id`: `string`, `kind`: `string`, `state`: `string`, `progress_permille`: `uint32`, `terminal_cause`: `string`.
+
+### `PathChurnEvent`
+
+Fields: `window_ms`: `uint64`, `added`: `uint32`, `removed`: `uint32`, `migrations`: `uint32`.
+
+### `PeerPathEvent`
+
+Fields: `peer_id`: `string`, `path_id`: `string`, `kind`: `string`, `rtt_ms`: `uint64`.
+
+### `PlanUpdateRequest`
+
+Fields: `session_chain`: `bytes`, `signed_manifest_json`: `string`, `manifest_url`: `string`.
+
+### `PluginLifecycleEvent`
+
+Fields: `plugin_id`: `string`, `status`: `string`, `fuel_used`: `uint64`, `memory_bytes`: `uint64`, `disk_bytes`: `uint64`, `cause`: `string`.
+
+### `PolicyProvenanceEvent`
+
+Fields: `key`: `string`, `value`: `string`, `layers`: `repeated string`.
+
+### `PrepareSupportBundleRequest`
+
+Fields: `session_chain`: `bytes`.
+
+### `QueueDepthEvent`
+
+Fields: `queue`: `string`, `depth`: `uint32`, `capacity`: `uint32`.
+
+### `RevokeDelegationRequest`
+
+Fields: `session_chain`: `bytes`, `delegation_id`: `string`, `idempotency_key`: `string`.
+
+### `RevokeDelegationResponse`
+
+Fields: `revoked`: `bool`, `delegation_id`: `string`.
+
+### `SubscribeRequest`
+
+Fields: `session_chain`: `bytes`, `after_sequence`: `uint64`.
+
+### `SuiteStatusEvent`
+
+Fields: `suite_id`: `uint32`, `state`: `string`, `overlap_until_month`: `uint64`.
+
+### `SupportBundlePreviewResponse`
+
+Fields: `artifact_names`: `repeated string`, `digest_hex`: `string`, `ready_for_approval`: `bool`, `redactions`: `SupportRedactionSummary`.
+
+### `SupportRedactionCount`
+
+Fields: `class`: `string`, `count`: `uint64`.
+
+### `SupportRedactionSummary`
+
+Fields: `fields_redacted`: `uint64`, `total_occurrences`: `uint64`, `by_class`: `repeated SupportRedactionCount`.
+
+### `TimeToCompleteEvent`
+
+Fields: `transfer_id`: `string`, `remaining_bytes`: `uint64`, `eta_ms`: `uint64`.
+
+### `TransferProgressEvent`
+
+Fields: `transfer_id`: `string`, `bytes_done`: `uint64`, `total_bytes`: `uint64`, `state`: `string`, `time_to_complete_ms`: `uint64`.
+
+### `UpdateDiffEntry`
+
+Fields: `field`: `string`, `previous`: `string`, `next`: `string`.
+
+### `UpdateInstalledRelease`
+
+Fields: `slot`: `string`, `release_id`: `string`, `counter`: `uint64`, `full_release_hash_hex`: `string`, `artifact_sha384_hex`: `string`.
+
+### `UpdatePlanResponse`
+
+Fields: `release_id`: `string`, `channel`: `string`, `proposed_counter`: `uint64`, `stored_counter`: `uint64`, `action`: `string`, `current_release`: `UpdateInstalledRelease`, `diff`: `repeated UpdateDiffEntry`, `health_check_required`: `bool`.
+
+### `WorkloadStatus`
+
+Fields: `id`: `string`, `kind`: `string`, `state`: `string`, `cause`: `string`, `restart_count`: `uint32`.
+
+### `WorkloadTransitionEvent`
+
+Fields: `workload_id`: `string`, `kind`: `string`, `from_state`: `string`, `to_state`: `string`, `cause`: `string`.
+
+### `WriteSupportBundleRequest`
+
+Fields: `session_chain`: `bytes`, `reviewer`: `string`, `expected_digest_hex`: `string`, `idempotency_key`: `string`.
+
+### `WriteSupportBundleResponse`
+
+Fields: `output_dir`: `string`, `manifest_path`: `string`, `artifact_names`: `repeated string`, `digest_hex`: `string`, `reviewer`: `string`, `redactions`: `SupportRedactionSummary`.
 
 ## JSON transcoding
 

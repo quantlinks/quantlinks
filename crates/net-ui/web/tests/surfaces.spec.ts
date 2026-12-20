@@ -52,10 +52,16 @@ test.describe("control-plane surfaces", () => {
     );
   });
 
-  test("connect preset explainers update", async ({ page }) => {
+  test("connect preset explainers update and require plan confirmation before applying", async ({ page }) => {
     await openApp(page, { route: "connect" });
     await expect(page.locator("#preset-explainer")).toContainText(/Maximizes throughput/i);
     await page.locator('button[data-preset="anonymous"]').click();
+    await expect(page.locator("#notice-region")).toContainText(/plan ready for review/i);
+    await expect(page.locator("#connect-plan-result")).toBeVisible();
+    await expect(page.locator("#connect-apply-button")).toBeDisabled();
+    await page.getByRole("checkbox", { name: /I reviewed the plan/i }).check();
+    await expect(page.locator("#connect-apply-button")).toBeEnabled();
+    await page.locator("#connect-apply-button").click();
     await expect(page.locator("#notice-region")).toContainText(/Preset applied:/i);
     await expect(page.locator("#notice-region")).toContainText(/Anonymous/);
   });
@@ -184,13 +190,24 @@ test.describe("control-plane surfaces", () => {
     );
   });
 
-  test("settings are schema-driven and show provenance", async ({ page }) => {
+  test("settings are schema-driven, stage proposals, and show provenance", async ({ page }) => {
     await openApp(page, { route: "settings" });
     await expect(page.locator("#setting-vpn-kill_switch")).toBeChecked();
     await expect(page.locator("#setting-routing-default_profile")).toHaveValue("direct-multipath");
+    await expect(page.locator("#setting-node-role")).toHaveValue("desktop");
+    await expect(page.locator("#setting-network-max_peers")).toHaveValue("64");
+    await expect(page.locator("#setting-secrets-node_key_handle")).toBeVisible();
     await expect(page.locator("#main-content")).toContainText(/compiled defaults → signed policy bundle/);
-    await page.getByRole("button", { name: /Save settings/i }).click();
-    await expect(page.locator("#notice-region")).toContainText(/Settings saved/i);
+    await page.locator("#setting-network-max_peers").fill("32");
+    await page.getByRole("button", { name: /Stage settings preview/i }).click();
+    await expect(page.locator("#network-draft-toml")).toBeVisible();
+    await expect(page.locator("#network-draft-toml")).toHaveValue(/\[network\]\s+max_peers = 32/);
+    await expect(page.locator("#notice-region")).toContainText(/Settings preview staged/i);
+    await page.locator("#network-plan-button").click();
+    await expect(page.locator("#network-plan-result")).toBeVisible();
+    await page.getByRole("checkbox", { name: /I reviewed the plan/i }).check();
+    await page.locator("#network-apply-button").click();
+    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
   });
 
   test("unknown docs hash falls back to the docs surface", async ({ page }) => {

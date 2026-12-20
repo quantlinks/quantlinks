@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="本地化、版本化的控制平面文档">
+<meta name="description" content="跨平台后量子点对点网络与服务栈">
 <title>配置指南 — quantlinks 文档</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../zh-CN/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">本地化、版本化的控制平面文档</span></span>
+      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">跨平台后量子点对点网络与服务栈</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html">首页</a></li>
 <li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
 <li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
+<li><a class="nav-link" href="../zh-CN/features.html">功能目录</a></li>
 <li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
 <li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li><a class="nav-link" href="../zh-CN/programs.html">程序与工具</a></li>
+<li><a class="nav-link" href="../zh-CN/identity-guide.html">身份、密钥保管与能力</a></li>
+<li><a class="nav-link" href="../zh-CN/networking-guide.html">网络、路由与 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/content-guide.html">内容、同步与媒体</a></li>
+<li><a class="nav-link" href="../zh-CN/plugins-guide.html">插件</a></li>
+<li><a class="nav-link" href="../zh-CN/constrained-guide.html">受限与容迟运行</a></li>
+<li><a class="nav-link" href="../zh-CN/observability-guide.html">可观测性与诊断</a></li>
+<li><a class="nav-link" href="../zh-CN/settings-reference.html">设置参考</a></li>
 <li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
 <li><a class="nav-link" href="../zh-CN/configuration-guide.html" aria-current="page">配置指南</a></li>
 <li><a class="nav-link" href="../zh-CN/troubleshooting.html">故障排查</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../zh-CN/config-reference.html">配置参考</a></li>
 <li><a class="nav-link" href="../zh-CN/roles.html">节点角色</a></li>
 <li><a class="nav-link" href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a class="nav-link" href="../zh-CN/limits.html">限制与约束</a></li>
+<li><a class="nav-link" href="../zh-CN/security.html">安全策略</a></li>
+<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a class="nav-link" href="../zh-CN/verification.html">验证</a></li>
 <li><a class="nav-link" href="../zh-CN/update-signing.html">更新签名</a></li>
 <li><a class="nav-link" href="../zh-CN/release-engineering.html">发布工程</a></li>
 <li><a class="nav-link" href="../zh-CN/release-process.html">发布流程</a></li>
-<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">运维手册</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
 <li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
@@ -89,81 +101,121 @@
     <div class="content-wrap">
       <article class="article">
 <h1>Configuration guide</h1>
-<p>quantlinks uses layered declarative TOML configuration, signed restrict-only policy bundles, plan/apply diffs, and clear provenance. The machine-generated <a href="config-reference.html">schema and reference</a> are authoritative for every field.</p>
-<h2 id="layers-and-provenance">Layers and provenance</h2>
-<p>Resolution order:</p>
+<p>quantlinks uses layered declarative TOML configuration, signed restrict-only policy, deterministic provenance, and plan/apply diffs. The machine-generated <a href="config-reference.html">configuration reference</a> and <code>docs/config-schema.json</code> are authoritative for every field and constraint; the human-readable <a href="settings-reference.html">settings reference</a> explains each setting and its effect.</p>
+<h2 id="layers-and-file-locations">Layers and file locations</h2>
+<p>Resolution order (lowest to highest precedence):</p>
 <ol>
-<li>compiled defaults (<code>ConfigDocument::defaults</code>)</li>
-<li>system policy (optionally signed restrict-only policy)</li>
-<li>user configuration (for example <code>config.toml</code> under the state directory)</li>
-<li>session patch (temporary overrides, audited as a layer)</li>
+<li>Compiled defaults (<code>ConfigDocument::defaults()</code>, <code>version = 1</code>).</li>
+<li>System policy layers (<code>&lt;state-dir&gt;/policy.json</code>, optionally signed; may also be supplied as named MDM/GPO layers).</li>
+<li>User configuration patch (<code>&lt;state-dir&gt;/config.toml</code>).</li>
+<li>Session override patch (<code>&lt;state-dir&gt;/session-override.toml</code>).</li>
 </ol>
-<p>Each effective key carries provenance (<code>compiled-default</code>, <code>system-policy</code>, <code>user-config</code>, <code>session-patch</code>). <code>netctl config explain --json</code> prints the complete provenance chain; <code>netctl config plan</code> shows typed diffs, airtime impact, torn-down sessions/tunnels, and envelope/suite/contact-plan effects.</p>
-<h2 id="minimal-config-file">Minimal config file</h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-toml">[network]
-listen_port = 9443
+<p>Each effective key carries ordered provenance (<code>compiled_defaults</code>, <code>system_policy</code>, <code>user_configuration</code>, <code>session_override</code>). A missing optional file differs from a malformed file; malformed or oversized files fail closed. Unknown keys are rejected. Legacy v0 documents using <code>crypto.min_suite</code> and <code>network.dht</code> migrate to <code>crypto.suite_floor</code> and <code>network.enable_dht</code>.</p>
+<p><code>netctl config explain --json</code> prints effective values and complete provenance. <code>netctl config plan</code> produces typed diffs and implications without mutating state. Inspect <code>config-schema.json</code> for types, defaults, enums, ranges, and patterns.</p>
+<h2 id="minimal-configuration">Minimal configuration</h2>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-toml">version = 1
+
+[node]
+role = &quot;desktop&quot;
+preset = &quot;private-browse&quot;
+
+[network]
+listen_port = 4433
 max_peers = 64
 enable_dht = true
+allowed_routing_profiles = [&quot;direct-multipath&quot;]
+
+[routing]
+default_profile = &quot;direct-multipath&quot;
+allow_relay = false
+allow_garlic = false
+max_hop_count = 4
 
 [vpn]
 enabled = false
-routes = [&quot;10.42.0.0/16&quot;, &quot;fd42::/64&quot;]
-dns_mode = &quot;local-split&quot;
+split_tunnel = false
+routes = []
+dns_mode = &quot;disabled&quot;
 kill_switch = false
 
 [media]
-video_enabled = false
 ptt_enabled = false
+video_enabled = false
+max_video_fps = 2
+max_video_bitrate_bps = 500000
 
 [plugins]
 enabled = false
+max_memory_bytes = 16777216
+max_fuel = 10000000
+max_disk_bytes = 67108864
 </code></pre></div>
-<p><code>routes</code> entries must be valid IPv4/IPv6 CIDR prefixes. Host route programming validates them again before invoking platform commands (Linux <code>ip</code>, macOS/BSD <code>route</code>, Windows PowerShell <code>New-NetRoute</code>/<code>Remove-NetRoute</code>). Invalid or whitespace/control-character routes fail closed without running a command.</p>
-<p>See <code>config-schema.json</code> for enum values, ranges, and required fields.</p>
-<h2 id="planning-and-applying-changes">Planning and applying changes</h2>
-<p>Never edit live daemon state blindly. Stage a patch, review the plan, then apply with explicit confirmation:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">netctl config plan --patch desired.toml --json
-netctl config apply --patch desired.toml --confirm
+<p><code>vpn.routes</code> entries must be CIDR-like <code>address/prefix</code> strings; host route programming re-validates strict IPv4/IPv6 CIDRs before invoking platform commands (Linux <code>ip</code>, macOS/BSD <code>route</code>, Windows <code>New-NetRoute</code>/<code>Remove-NetRoute</code>) and fails closed on whitespace, control characters, malformed prefixes, or injection-like strings.</p>
+<p>Secret handles are references only:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-toml">[secrets]
+node_key_handle = &quot;keystore:node&quot;
+user_identity_handle = &quot;keystore:user&quot;
 </code></pre></div>
-<p>Apply requires the expected generation, enforces idempotency keys, and rejects policy-violating or stale plans. The daemon journals intended host-network state before applying routes/resolver/firewall changes and repairs orphans on restart.</p>
-<h2 id="policy-bundles">Policy bundles</h2>
-<p>Policy bundles (<code>PolicyBundle</code>, JSON Schema derived) can only restrict:</p>
+<p>They must match <code>^keystore:[A-Za-z0-9._-]{1,119}$</code> and total length 10–128. Raw keys, seeds, or <code>PRIVATE KEY</code> material are rejected.</p>
+<h2 id="validation-rules">Validation rules</h2>
 <ul>
-<li>allowed bands/regions/features/routing profiles/update channels/mirrors/ languages must be subsets of the parent;</li>
-<li>deny-lists retain parent denials;</li>
-<li>duty cycle, dwell time, channel width, Tx power and feature bounds can only tighten; LBT cannot be disabled; suite floor can only rise;</li>
-<li>locale defaults/time zone/units cannot override a parent-set value.</li>
+<li><code>version</code> must be <code>1</code>; configuration files are limited to 1,048,576 bytes.</li>
+<li><code>network.max_peers</code> is 1–4096; <code>network.allowed_routing_profiles</code> is non-empty and unique; <code>dht_bootstrap</code> entries are 1–255 bytes with no control characters.</li>
+<li><code>crypto.suite_floor</code> must be non-zero; <code>rotation_months</code> is 1–120.</li>
+<li><code>routing.max_hop_count</code> is 1–32; <code>allow_garlic = true</code> requires <code>allow_relay = true</code>.</li>
+<li><code>media.max_video_fps</code> is 1–5; <code>max_video_bitrate_bps</code> is 100,000–2,000,000.</li>
+<li>Plugin limits must be non-zero and bounded (memory ≤ 1 GiB).</li>
+<li><code>resilience.max_rtt_ms</code> is 1–600,000; <code>contact_plan_id</code> is 1–128 printable bytes when set.</li>
+<li><code>node.display_name</code> is 1–64 printable bytes; <code>link_rate_bps</code> is non-zero when set.</li>
+<li>Cross-field and range rules are rendered in the generated configuration reference; update the schema/validation together.</li>
 </ul>
-<p>Reference bundles live in <code>crates/net-policy/bundles/</code> and are named by constraint class (<code>restricted-egress</code>, <code>high-duty-cycle</code>, <code>deep-space</code>) — never by country. <code>netctl policy explain</code> shows effective value and provenance.</p>
-<p>For E0 <code>field-relay</code>, a signed spectrum bundle is required for transmitting; missing or invalid policy fails closed. Sign and verify policy offline/HSM with the <code>SignedPolicyBundle::sign</code> library API; private keys never enter config or logs.</p>
-<h2 id="intent-presets-and-profiles">Intent presets and profiles</h2>
-<p>Presets select an envelope, routing profile, media policy, and rejection rules:</p>
-<div class="table-wrap"><table><thead><tr><th>Preset</th><th>Envelope</th><th>Routing</th><th>Media</th></tr></thead><tbody>
-<tr><td>Fast transfer</td><td>E3</td><td>Direct multipath</td><td>None</td></tr>
-<tr><td>Private browse</td><td>E2</td><td>Direct multipath</td><td>None</td></tr>
-<tr><td>Anonymous</td><td>E2</td><td>Garlic mixnet</td><td>None</td></tr>
-<tr><td>LAN mesh</td><td>E2</td><td>Compact spanning mesh</td><td>None</td></tr>
-<tr><td>Field</td><td>E0</td><td>Constrained parcel</td><td>None</td></tr>
-<tr><td>Deep space</td><td>E0</td><td>Constrained parcel</td><td>Async notes</td></tr>
-</tbody></table></div>
-<p>See <code>policy.md</code> for envelope cutoffs, wire budgets, and transcript pinning.</p>
+<h2 id="planning-and-applying-changes">Planning and applying changes</h2>
+<p>Never edit live daemon state blindly. Stage a patch, review the plan, then apply with an expected generation and explicit confirmation:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop config explain --json
+netctl --state-dir &quot;$STATE&quot; --role desktop config plan \
+  --expected-generation 0 --patch desired.toml --json
+netctl --state-dir &quot;$STATE&quot; --role desktop config apply \
+  --expected-generation 0 --patch desired.toml --confirm
+</code></pre></div>
+<p><code>--desired &#39;INLINE TOML&#39;</code> is accepted instead of <code>--file</code>/<code>--patch PATH</code>. Applying requires the expected generation and an idempotency key, rejects stale or policy-violating plans, and journals intended host-network state before applying routes/resolver/firewall changes. Plans show typed changes, class, blast radius, predicted airtime cost per day, torn-down sessions/tunnels, affected envelopes, and suite/contact-plan implications. The UI enforces the same Plan → diff review → confirmation → Apply flow.</p>
+<h2 id="system-configuration-policy">System configuration policy</h2>
+<p>System configuration policy (<code>ConfigPolicy</code> and signed <code>SignedConfigPolicy</code>) can only restrict:</p>
+<ul>
+<li>allowed roles, presets, and routing profiles must be subsets;</li>
+<li>disable switches (DHT, relay, garlic, VPN, plugins, video, PTT) can only turn features off; <code>require_post_quantum</code> can only require true;</li>
+<li><code>max_peers</code>, <code>max_hop_count</code>, <code>max_video_fps</code>, <code>max_video_bitrate_bps</code>, plugin resource caps, and <code>max_rtt_ms</code> can only tighten; <code>min_suite_floor</code> can only rise;</li>
+<li>loosening a parent layer fails with a policy violation.</li>
+</ul>
+<h2 id="deployment-policy-bundles">Deployment policy bundles</h2>
+<p>Signed <code>PolicyBundle</code> files (JSON, version 1) cover spectrum, residency, features, distribution, locale, and <code>suite_floor</code>; see <a href="policy.html">policy.md</a> for schema and reference bundles. Supply one or more bundles with <code>netd --policy-bundle PATH</code> (repeatable) or a dedicated role binary; each file is bounded to 1,048,576 bytes, parsed strictly, and verified before merge. E0/field operation requires a signed spectrum policy with non-zero allowed duty cycle. Private signing keys stay offline/HSM; sign bundles with <code>SignedPolicyBundle::sign</code> and never place key material in config or logs.</p>
 <h2 id="updates-and-release-configuration">Updates and release configuration</h2>
-<p>Update channels (<code>stable</code>, <code>beta</code>, <code>nightly</code>) and trust roots are operator inputs. The monotonic update counter is stored outside replaceable install slots; A/B slots activate only after health checks. The live daemon control plane is enabled with <code>netd --update-trust-root PATH --update-channel CHANNEL</code> and stores slots, the signed counter, and the local counter-signing seed under <code>&lt;state-dir&gt;/update/</code>; review updates with <code>netctl update plan --manifest PATH</code> and apply them with <code>netctl --confirm update apply --manifest PATH --artifact PATH</code>. Release signing and SBOMs are documented in <code>update-signing.md</code>/<code>release-engineering.md</code>.</p>
+<p>Update channels (<code>stable</code>, <code>beta</code>, <code>nightly</code>) and trust roots are operator inputs:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">netd --role headless-relay --state-dir &quot;$STATE&quot; \
+  --update-trust-root dist/trust-root.json --update-channel stable \
+  --update-source http://127.0.0.1:8080
+netctl --state-dir &quot;$STATE&quot; --role headless-relay update plan \
+  --manifest dist/signed-manifest.json --json
+netctl --state-dir &quot;$STATE&quot; --role headless-relay update apply \
+  --manifest dist/signed-manifest.json --artifact dist/quantlinks.tar.gz --confirm
+</code></pre></div>
+<p>The monotonic update counter is stored outside replaceable slots; A/B slots activate only after health checks and roll back on failure. Remote URLs are fetched only within the configured allowlist. State lives under <code>&lt;state-dir&gt;/update/</code> (<code>slots/slot-a</code>, <code>slots/slot-b</code>, <code>counter.json</code>, user-private <code>state-key.bin</code>). Keep it durable and back it up. Signing keys never enter the daemon. See <a href="update-signing.html">update-signing.md</a>.</p>
 <h2 id="verification-keys-and-files">Verification keys and files</h2>
 <ul>
-<li><code>netctl config explain</code> — effective values + provenance</li>
-<li><code>docs/config-reference.md</code> — generated field reference</li>
-<li><code>docs/config-schema.json</code> — JSON Schema</li>
-<li><code>docs/policy.md</code> — policy/envelope rules</li>
-<li><code>crates/net-config/src/schema.rs</code> — typed source definition</li>
+<li><code>netctl config explain --json</code> — effective values and provenance</li>
+<li><code>docs/settings-reference.md</code> — human-readable settings explanations</li>
+<li><code>docs/config-reference.md</code> — generated field/constraint reference</li>
+<li><code>docs/config-schema.json</code> — JSON Schema used for forms and validation checks</li>
+<li><code>docs/policy.md</code> — policy/envelope rules and schema</li>
+<li><code>crates/net-config/src/schema.rs</code> — typed source definition and validation</li>
 </ul>
 
       </article>
-      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#layers-and-provenance">Layers and provenance</a></li>
-<li><a class="toc-link" href="#minimal-config-file">Minimal config file</a></li>
+      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#layers-and-file-locations">Layers and file locations</a></li>
+<li><a class="toc-link" href="#minimal-configuration">Minimal configuration</a></li>
+<li><a class="toc-link" href="#validation-rules">Validation rules</a></li>
 <li><a class="toc-link" href="#planning-and-applying-changes">Planning and applying changes</a></li>
-<li><a class="toc-link" href="#policy-bundles">Policy bundles</a></li>
-<li><a class="toc-link" href="#intent-presets-and-profiles">Intent presets and profiles</a></li>
+<li><a class="toc-link" href="#system-configuration-policy">System configuration policy</a></li>
+<li><a class="toc-link" href="#deployment-policy-bundles">Deployment policy bundles</a></li>
 <li><a class="toc-link" href="#updates-and-release-configuration">Updates and release configuration</a></li>
 <li><a class="toc-link" href="#verification-keys-and-files">Verification keys and files</a></li>
 </ul></aside>

@@ -341,3 +341,7 @@ diagnostics-support-preview-ready = ⟦Süppört büñdlë prëvïëw prëpårë
 diagnostics-support-preview-required = ⟦Prëpårë å rëdåçtëd şüppört büñdlë bëförë wrïtïñg ït.⟧
 diagnostics-support-written-ready = ⟦Apprövëd şüppört büñdlë wrïttëñ tö thë ştåtë dïrëçtörý.⟧
 settings-kind = ⟦Kïñd⟧
+settings-default = ⟦Dëƒåülţ⟧
+settings-no-changes = ⟦Çħåñĝë åţ ļëåşţ öñë şëţţïñĝ ƀëƒöŕë şţåĝïñĝ.⟧
+settings-invalid-value = ⟦Ïñvåļïd våļüë ƒöŕ⟧ { $key }⟦.⟧
+settings-staged = ⟦Sţåĝëd våļüë:⟧ { $value }

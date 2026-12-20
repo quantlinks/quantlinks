@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="Documentación localizada y versionada del plano de control">
+<meta name="description" content="Una pila de red y servicios entre pares postcuántica multiplataforma">
 <title>Solución de problemas — documentación de quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../es/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">documentación de quantlinks</span><span class="brand-tagline">Documentación localizada y versionada del plano de control</span></span>
+      <span class="brand-copy"><span class="brand-title">documentación de quantlinks</span><span class="brand-tagline">Una pila de red y servicios entre pares postcuántica multiplataforma</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">Empezar</p><ul class="nav-list"><li><a class="nav-link" href="../es/index.html">Inicio</a></li>
 <li><a class="nav-link" href="../es/quickstart.html">Inicio rápido</a></li>
 <li><a class="nav-link" href="../es/install.html">Instalación</a></li>
+<li><a class="nav-link" href="../es/features.html">Catálogo de funciones</a></li>
 <li><a class="nav-link" href="../es/user-guide.html">Guía de usuario</a></li>
 <li><a class="nav-link" href="../es/operator-guide.html">Guía del operador</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guías</p><ul class="nav-list"><li><a class="nav-link" href="../es/ui-guide.html">Guía integrada del plano de control</a></li>
+<li><a class="nav-link" href="../es/programs.html">Programas y herramientas</a></li>
+<li><a class="nav-link" href="../es/identity-guide.html">Identidad, custodia y capacidades</a></li>
+<li><a class="nav-link" href="../es/networking-guide.html">Redes, enrutamiento y VPN</a></li>
+<li><a class="nav-link" href="../es/content-guide.html">Contenido, sincronización y medios</a></li>
+<li><a class="nav-link" href="../es/plugins-guide.html">Complementos</a></li>
+<li><a class="nav-link" href="../es/constrained-guide.html">Operación restringida y tolerante a retrasos</a></li>
+<li><a class="nav-link" href="../es/observability-guide.html">Observabilidad y diagnóstico</a></li>
+<li><a class="nav-link" href="../es/settings-reference.html">Referencia de configuración</a></li>
 <li><a class="nav-link" href="../es/cli-reference.html">Referencia de CLI</a></li>
 <li><a class="nav-link" href="../es/configuration-guide.html">Guía de configuración</a></li>
 <li><a class="nav-link" href="../es/troubleshooting.html" aria-current="page">Solución de problemas</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../es/config-reference.html">Referencia de configuración</a></li>
 <li><a class="nav-link" href="../es/roles.html">Roles de nodo</a></li>
 <li><a class="nav-link" href="../es/policy.html">Política y entornos</a></li>
+<li><a class="nav-link" href="../es/limits.html">Límites y restricciones</a></li>
+<li><a class="nav-link" href="../es/security.html">Política de seguridad</a></li>
+<li><a class="nav-link" href="../es/threat-model.html">Modelo de amenazas</a></li>
+<li><a class="nav-link" href="../es/verification.html">Verificación</a></li>
 <li><a class="nav-link" href="../es/update-signing.html">Firma de actualizaciones</a></li>
 <li><a class="nav-link" href="../es/release-engineering.html">Ingeniería de versiones</a></li>
 <li><a class="nav-link" href="../es/release-process.html">Proceso de publicación</a></li>
-<li><a class="nav-link" href="../es/threat-model.html">Modelo de amenazas</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Manuales operativos</p><ul class="nav-list"><li><a class="nav-link" href="../es/runbooks/relay-operation.html">Operación de retransmisión</a></li>
 <li><a class="nav-link" href="../es/runbooks/identity-rotation.html">Rotación de identidad</a></li>
@@ -89,41 +101,53 @@
     <div class="content-wrap">
       <article class="article">
 <h1>Troubleshooting</h1>
-<p>Start with read-only diagnostics before changing host state.</p>
+<p>Start with read-only diagnostics before changing host state. See <a href="cli-reference.html">cli-reference.md</a> for exact flags and <a href="observability-guide.html">observability-guide.md</a> for telemetry/support workflow.</p>
 <h2 id="first-line-diagnostics">First-line diagnostics</h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">netd --help
 netctl help
 netctl --state-dir &quot;$STATE&quot; --role desktop status --json
 netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
 netctl --state-dir &quot;$STATE&quot; --role desktop logs --max-lines 200
+netctl --state-dir &quot;$STATE&quot; --role desktop events --after-sequence 0
 netctl --state-dir &quot;$STATE&quot; --role desktop config explain --json
 netctl --state-dir &quot;$STATE&quot; --role desktop policy explain
 netctl --state-dir &quot;$STATE&quot; --role desktop crypto status
+netctl --state-dir &quot;$STATE&quot; --role desktop diagnostics --json
 </code></pre></div>
 <p>Support bundles are redacted by default and must be reviewed before export. Never paste session files, raw tokens, private keys, or plaintext payloads into issues/tickets. The session file is user-private (<code>0600</code>) and authenticates local clients; the UI never displays raw tokens.</p>
 <h2 id="daemon-does-not-start-or-clients-get-auth-errors">Daemon does not start or clients get auth errors</h2>
 <ul>
-<li>Confirm <code>netd</code> is running and using the expected <code>--state-dir</code>, <code>--role</code>, <code>--socket</code>, and <code>--session-file</code>.</li>
-<li><code>netctl</code> loads the user-private session file; mismatched state directories or stale session files cause authorization failures. Restart <code>netd</code> to issue a fresh per-launch token.</li>
-<li><code>--web</code> is disabled by default; when enabled it binds loopback only and rejects missing/forged Host/Origin/token values.</li>
-<li>Check instance lock conflicts (<code>netd.lock</code>) or another process using the same state directory.</li>
+<li>Confirm <code>netd</code> is running with the expected <code>--state-dir</code>, <code>--role</code>, <code>--socket</code>, and <code>--session-file</code>. Mismatched state directories or stale session files cause authorization failures; restart <code>netd</code> to issue a fresh per-launch token.</li>
+<li>Stale <code>netd.lock</code> files from crashes/SIGTERM are recovered using OS advisory locks; stale Unix IPC sockets with no live listener are removed on bind. A duplicate process against a live daemon is still rejected with <code>AlreadyRunning</code>; stop the live instance instead of deleting files manually.</li>
+<li><code>--web</code> is disabled by default; when enabled it binds loopback only and rejects missing/forged Host/Origin/token values and rejects cookies. Ensure the browser URL is the loopback origin matching <code>--web-port</code> and includes the per-launch token fragment from the printed/dev URL.</li>
+<li><code>ci</code> role persists no identity; core roles require a node key. Keystore fallback under <code>&lt;state-dir&gt;/keystore-fallback/</code> may be in use when the OS keystore backend is unavailable. Check permissions on the state directory.</li>
+<li>Field/E0 nodes require a signed spectrum <code>PolicyBundle</code>; startup or transmit without one fails closed. Pass <code>--policy-bundle PATH</code> to <code>netd</code> or the role binary and confirm the JSON signature/version.</li>
 </ul>
 <h2 id="host-route-resolver-or-firewall-problems">Host route, resolver, or firewall problems</h2>
-<p><code>netd</code> journals intended host state before applying it and reconciles on start. Inspect first:</p>
+<p><code>netd</code> journals intended host state before applying and reconciles on start. Inspect first:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">netd --doctor
-netctl doctor --json
+netctl --state-dir &quot;$STATE&quot; --role headless-relay doctor --json
 </code></pre></div>
 <p>Then repair only after review:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">netd --doctor --repair
-netctl doctor --repair --confirm
+netctl --state-dir &quot;$STATE&quot; --role headless-relay doctor --repair --confirm
 </code></pre></div>
-<p>Follow <code>runbooks/orphaned-route-recovery.md</code>. On Linux the service needs <code>CAP_NET_ADMIN</code> (not full root); on Windows verify the architecture-matched <code>wintun.dll</code> and <code>quantlinks-netd</code> SCM service; on macOS use the LaunchDaemon through <code>SMAppService</code>. Route prefixes must be valid IPv4/IPv6 CIDRs; malformed or injection-like strings fail before any OS command runs.</p>
+<p>Follow <a href="runbooks/orphaned-route-recovery.html">runbooks/orphaned-route-recovery.md</a>. On Linux the service needs <code>CAP_NET_ADMIN</code> (not full root); on Windows verify the architecture-matched <code>wintun.dll</code> and <code>quantlinks-netd</code> SCM service; on macOS use the LaunchDaemon through <code>SMAppService</code>. Route prefixes must be valid IPv4/IPv6 CIDRs; malformed, whitespace, control-character, or injection-like strings fail before any OS command runs.</p>
 <h2 id="policy-or-config-apply-fails">Policy or config apply fails</h2>
 <ul>
-<li><code>config apply</code> requires <code>--confirm</code>, matching <code>expected_generation</code>, and a fresh plan; re-run <code>config plan --json</code>.</li>
+<li><code>config apply</code> requires <code>--confirm</code>, matching <code>--expected-generation</code>, and a fresh plan; re-run <code>config plan --expected-generation N --patch file.toml --json</code> (<code>--desired</code> inline TOML also accepted; <code>--patch</code> aliases <code>--file</code>).</li>
+<li>Unknown keys and invalid bounds fail validation; check <a href="settings-reference.html">settings-reference.md</a> and the generated <a href="config-reference.html">config-reference.md</a> for allowed values/ranges.</li>
 <li>Child policy/config layers cannot loosen parent restrictions; check the error for the loosened key and <code>config explain --json</code> provenance.</li>
-<li><code>field-relay</code> refuses to transmit without a signed spectrum policy bundle.</li>
-<li><code>emergency-stop</code> is idempotent; use it to abort transfers/tunnels/plugins and restore host network state while preserving identity and ledgers.</li>
+<li>In the UI, editing the Network draft after planning invalidates the plan; click <strong>Plan configuration</strong> again before checking confirmation and applying. Settings only stages proposals to Network and never applies directly.</li>
+<li><code>field-relay</code> refuses to transmit without a signed spectrum policy bundle; E0/constrained routing also requires non-zero spectrum duty cycle.</li>
+<li><code>emergency-stop</code> is idempotent and completes even with an empty transmit queue; it aborts transfers/tunnels/plugins and restores host network state while preserving identity and regulatory ledgers.</li>
+</ul>
+<h2 id="control-plane-ui-issues">Control-plane UI issues</h2>
+<ul>
+<li>Settings forms come from <code>docs/config-schema.json</code>; if the UI build reports a missing schema or stale generated content, run <code>cargo run --locked -p net-release --bin quantlinks-docs -- references --root . --write</code> then rebuild the frontend (<code>cd crates/net-ui/web &amp;&amp; npm ci &amp;&amp; npm run build</code>).</li>
+<li>Connect preset apply and Network kill-switch changes require Plan, review, confirmation checkbox, and Apply; a missing apply button means no fresh plan is present.</li>
+<li>Support-bundle write requires prepare preview, reviewer id, matching digest, and confirmation; update apply requires a fresh plan and explicit confirm.</li>
+<li>Raw tokens/key material are never displayed; developer disclosure only shows encodings/CIDs/byte ranges.</li>
 </ul>
 <h2 id="conformance-or-release-verification-fails">Conformance or release verification fails</h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">quantlinks-verify conformance --vectors docs/vectors
@@ -132,32 +156,33 @@ netctl doctor --repair --confirm
 </code></pre></div>
 <ul>
 <li>Vector failures print the role/id expectation mismatch; ensure schema/spec <code>quantlinks-conformance-v2</code> includes <code>schema-v2.json</code> and CC-BY-4.0 license.</li>
-<li><code>verify-reproducible.sh</code> requires <code>crates/net-ui/web/dist/index.html</code> when desktop is included; run <code>cd crates/net-ui/web &amp;&amp; npm ci &amp;&amp; npm run build</code> first. Failed builds now print their captured log.</li>
-<li>Long-fuzz builds use workspace lints plus fuzz debug flags; run <code>./scripts/verify/fuzz-smoke.sh</code>, which checks both debug and release-profile fuzz bins.</li>
+<li><code>verify-reproducible.sh</code> requires <code>crates/net-ui/web/dist/index.html</code> when desktop is included; build the frontend first. Desktop reproducibility also requires Linux Tauri dependencies (<code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, <code>patchelf</code>); the scheduled reproducible job installs them before verification, and workflow preflight checks this prerequisite. Failed builds print captured logs.</li>
+<li>Long-fuzz builds use workspace lints plus fuzz debug flags; run <code>./scripts/verify/fuzz-smoke.sh</code>, which checks debug and release-profile fuzz bins.</li>
 </ul>
 <h2 id="release-signing-and-update-issues">Release signing and update issues</h2>
 <ul>
 <li><code>net-release verify</code> failures indicate signature, channel, counter, artifact hash, delta base/target, or SBOM mismatch; never bypass them.</li>
-<li><code>netctl update plan</code>/<code>update apply</code> use the same verifier: replay/rollback counters are rejected, wrong channels or tampered manifests fail before any slot write, and artifact digests must match the signed manifest. Configure the daemon with <code>--update-trust-root PATH --update-channel CHANNEL</code>; without it the update RPCs return <code>update control plane is not configured</code>.</li>
-<li>Keep <code>&lt;state-dir&gt;/update/</code> persistent (<code>slots/</code>, <code>counter.json</code>, and user-private <code>state-key.bin</code>). Deleting or replacing the counter/key breaks anti-rollback continuity; restore from backup or re-enroll deliberately.</li>
-<li><code>update apply</code> requires <code>--confirm</code> and an admin session; artifacts are bounded regular files (64 MiB maximum) readable by the daemon, allowlisted source URLs, or small inline API payloads. Review <code>update plan --json</code> before confirming.</li>
-<li><code>netctl diagnostics --json</code> reports unified metrics/subsystems/OS host metrics; in the Tauri/web panel the Diagnostics surface aggregates daemon, shell, and optional service probes. <code>quantlinks-update-server</code> and <code>quantlinks-telemetry-collector</code> expose <code>/healthz</code> and <code>/metrics</code>.</li>
+<li><code>netctl update plan</code>/<code>update apply</code> use the same verifier: replay/rollback counters are rejected, wrong channels or tampered manifests fail before any slot write, and artifact digests must match the signed manifest. Configure the daemon with <code>--update-trust-root PATH --update-channel CHANNEL</code>; without it update RPCs return <code>update control plane is not configured</code>.</li>
+<li>Keep <code>&lt;state-dir&gt;/update/</code> persistent (<code>slots/</code>, <code>counter.json</code>, user-private <code>state-key.bin</code>). Deleting or replacing the counter/key breaks anti-rollback continuity; restore from backup or re-enroll deliberately.</li>
+<li><code>update apply</code> requires <code>--confirm</code> and an admin session; artifacts are bounded regular files (64 MiB maximum) readable by the daemon, allowlisted source URLs, or small inline API payloads. Review <code>update plan --json</code> first.</li>
+<li><code>netctl diagnostics --json</code> reports unified metrics/subsystems/OS host metrics; the Diagnostics surface aggregates daemon, shell, and optional service probes. <code>quantlinks-update-server</code> and <code>quantlinks-telemetry-collector</code> expose <code>/healthz</code> and <code>/metrics</code>.</li>
 <li>Support bundles require <code>support-bundle prepare</code>, digest verification via <code>support-bundle write --expected-digest</code>, a reviewer, and <code>--confirm</code>; output lands under <code>&lt;state-dir&gt;/support-bundles/</code>.</li>
 <li>Full-suite app interoperability runs locally with <code>./scripts/verify/system-integration.sh</code> and in CI on the Linux PR gate plus scheduled Ubuntu/macOS/Windows matrix; failure artifacts capture logs, diagnostics JSON, and the support bundle.</li>
-<li>Stateful LMS/XMSS indexes are one-time; crashes burn rather than reuse leaves. Keep offline key-index state durable and backed up per <code>update-signing.md</code>.</li>
+<li>Stateful LMS/XMSS indexes are one-time; crashes burn rather than reuse leaves. Keep offline key-index state durable and backed up per <a href="update-signing.html">update-signing.md</a>.</li>
 <li>The reference <code>quantlinks-update-server</code> serves local HTTP/static files only; use an operator TLS reverse proxy for HTTPS and never place signing keys on it.</li>
 </ul>
 <h2 id="telemetry-and-privacy">Telemetry and privacy</h2>
 <ul>
 <li>Telemetry is disabled by default. If enabled, check the configured OTLP endpoint and collector; the reference collector unit only starts when <code>/etc/quantlinks/telemetry-enabled</code> exists and defensively redacts payloads.</li>
-<li>If a support bundle or log contains unexpected secret material, stop export, rotate affected credentials per <code>runbooks/identity-rotation.md</code>, and follow <code>runbooks/incident-response.md</code>.</li>
+<li>If a support bundle or log contains unexpected secret material, stop export, rotate affected credentials per <a href="runbooks/identity-rotation.html">runbooks/identity-rotation.md</a>, and follow <a href="runbooks/incident-response.html">runbooks/incident-response.md</a>.</li>
+<li>See <a href="limits.html">limits.md</a> for hard caps and <a href="threat-model.html">threat-model.md</a> for residual risks; vulnerability reporting is in the <a href="security.html">security policy</a>.</li>
 </ul>
 <h2 id="platform-packaging-issues">Platform packaging issues</h2>
 <ul>
 <li>Linux <code>.deb</code>/<code>.rpm</code> builds require <code>dpkg-deb</code>/<code>rpmbuild</code>; release builds set <code>REQUIRE_NATIVE_PACKAGES=1</code> so missing tools fail closed.</li>
 <li>macOS notarization requires <code>.app</code>/<code>.zip</code>/<code>.dmg</code>/<code>.pkg</code> containers (raw <code>.tar.gz</code> is rejected) and operator signing credentials; unsigned smoke builds are ad-hoc signed only.</li>
 <li>Windows builds need MSVC, NASM (aws-lc-rs), NSIS, and a Wintun DLL whose PE machine matches <code>netd.exe</code>; the release builder validates both.</li>
-<li>GitHub Pages/docs: regenerate with <code>cargo run --locked -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write</code> and validate with <code>./scripts/lint.sh docs</code>. Workflow preflight (<code>python3 scripts/verify/check-workflows.py</code>) checks local workflow scripts, frontend prerequisites, and Pages deployment configuration.</li>
+<li>GitHub Pages/docs: regenerate with <code>cargo run --locked -p net-release --bin quantlinks-docs -- references --root . --write</code> and <code>... quantlinks-docs -- build --root . --output docs/site --write</code>, then validate with <code>./scripts/lint.sh docs</code>. Workflow preflight (<code>python3 scripts/verify/check-workflows.py</code>) checks local workflow scripts, frontend prerequisites, Tauri Linux dependencies for desktop reproducibility, and Pages deployment configuration.</li>
 </ul>
 
       </article>
@@ -165,6 +190,7 @@ netctl doctor --repair --confirm
 <li><a class="toc-link" href="#daemon-does-not-start-or-clients-get-auth-errors">Daemon does not start or clients get auth errors</a></li>
 <li><a class="toc-link" href="#host-route-resolver-or-firewall-problems">Host route, resolver, or firewall problems</a></li>
 <li><a class="toc-link" href="#policy-or-config-apply-fails">Policy or config apply fails</a></li>
+<li><a class="toc-link" href="#control-plane-ui-issues">Control-plane UI issues</a></li>
 <li><a class="toc-link" href="#conformance-or-release-verification-fails">Conformance or release verification fails</a></li>
 <li><a class="toc-link" href="#release-signing-and-update-issues">Release signing and update issues</a></li>
 <li><a class="toc-link" href="#telemetry-and-privacy">Telemetry and privacy</a></li>

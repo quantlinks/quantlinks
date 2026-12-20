@@ -1,0 +1,157 @@
+# Networking, routing, and VPN guide
+
+This guide describes how quantlinks selects envelopes, transports packets over
+broadband and constrained paths, discovers peers, resolves names, and manages
+VPN tunnels and fail-closed network safety.
+
+## Envelopes and hard cutoffs
+
+| Envelope | Link rate | MTU | RTT | Transport | Key establishment | Discovery |
+| --- | --- | --- | --- | --- | --- | --- |
+| E0 Constrained | 5 bps–10 kbps | 64–255 B | 2–600 s | Parcel store-and-forward | Off-air ML-KEM/PSK ceremony + symmetric ratchet | DODAG/constrained discovery |
+| E1 Narrowband | 10 kbps–1 Mbps | 255–1200 B | 0.2–5 s | Parcel + stream | Session ML-KEM-1024 | DODAG/announce |
+| E2 Broadband | 1–100 Mbps | 1200 B | 20 ms–2 s | QUIC | Hybrid PQ | Announce + DHT |
+| E3 Fiber | 100 Mbps–10 Gbps | 1200 B (64 KB offload) | <20 ms | QUIC Multipath | Hybrid PQ | DHT + multipath |
+
+Envelope selection happens per path. Hard cutoffs reject impossible
+combinations instead of silently degrading:
+
+- QUIC on E0, or links with RTT above 5 s, fail.
+- DHT discovery below E2 fails.
+- Per-message capability chains below E2 are rejected.
+- Interactive/live media and plugin/TUN workloads are rejected at E0.
+- Watch and inspect the connected path through `netctl network` or the Network
+  surface; transcript pinning binds envelope, suite, suite floor, allowed
+  suites, and explicit security state (`FullyPostQuantum` or
+  `ClassicalTransportPqEndToEnd`) and rejects silent downgrades.
+- Wire budgets for E0 per-message and E3 per-flow costs are committed in
+  `crates/net-envelope/budgets/baseline.json` and checked by
+  `check-wire-budgets` in CI.
+
+## Transport engine
+
+`net-transport-proto` provides a deterministic sans-io session engine over
+`noq-proto`:
+
+- Six application planes are separated by ALPN: control, chat, blobs, web,
+  media, and VPN datagrams.
+- Authentication modes include raw ML-DSA-87 public keys, self-signed X.509
+  wrapper, and application-level `did:key` control-stream auth.
+- Large PQ flights obey RFC 9000 anti-amplification budgets; constrained
+  profiles reduce chain caps and prefer resumption.
+- Capability invocations are bound to the TLS exporter and active path.
+  Resumption or path migration clears the bound capability so path-A authority
+  never persists onto path B without re-evaluation.
+- 0-RTT is restricted to idempotent blob range requests only, E2+ only, when
+  enabled, never on Profile C/anonymous sessions, with a nonce replay cache.
+  Other operations (capability, CRDT, chat, resolver, control) are rejected in
+  0-RTT.
+- Tuning supports BBR3 with CUBIC fallback, ECN, multipath path counts,
+  datagram buffers, and 8–16 MiB constrained/high-BDP stream windows.
+
+### Platform UDP datapaths
+
+`net-transport-io` wraps small documented `unsafe` socket operations:
+
+| Platform | Datapath | Batching/offload | Fallback |
+| --- | --- | --- | --- |
+| Linux | `sendmsg`/`recvmsg` | `sendmmsg`/`recvmmsg`, UDP GSO/GRO; optional compio `io_uring` capability under feature `compio` | Per-packet syscalls when batching/offload unavailable or rejected |
+| Windows | Overlapped `WSASendMsg`/`WSARecvMsg` resolved through `WSAIoctl`, IOCP completion | URO/USO explicitly disabled | Per-packet completion fallback on older Windows |
+| macOS/BSD | `sendmsg`/`recvmsg` | Conservative (none) | N/A |
+
+`BulkFlowSet` stripes deterministic chunks across independent sockets/worker
+slots; `BufferPool` provides reusable fixed-size buffers; `WorkerPool` provides
+per-worker OS threads. Socket buffer tiers are 8 MiB standard, 16 MiB high-BDP,
+and 1 MiB constrained. `TokenBucketPacer`, constrained-path window shrinking
+(to 64 KiB), sharding, and UDP reactor batches are bounded and deterministic.
+`LiveDoqClient` provides DNS-over-QUIC streams with explicit root certificates
+and ALPN `doq`.
+
+## Routing profiles and discovery
+
+- **Profile A — Direct/multipath:** direct E2+ paths scored by RTT, loss,
+  bandwidth, ECN, and path limits, with relay fallback when direct paths are
+  unavailable. Rendezvous uses targeted DHT when E2+, LAN multicast/IBSS for
+  LAN mesh, and rejects flat global flooding.
+- **Profile B — Compact spanning mesh:** signed soft-state mesh beacons and a
+  CRDT/LWW spanning tree with generation high-water marks, expiry pruning,
+  cycle-avoiding parent choice, greedy routing, receiver-driven LAN multicast,
+  and symmetric-CGNAT parent relay fallback.
+- **Profile C — Garlic/onion mixnet:** unidirectional 3-hop tunnels, garlic
+  bundling for multiplexed cloves (up to 32 cloves and 256 streams per session),
+  ordered per-hop acknowledgements, guard isolation, randomized build delays,
+  F2F allowlist darknet mode, and no metadata-leaking fallback (dropped hops
+  lose cells instead of leaking metadata). Requires E2+, disables 0-RTT/DHT
+  persistence/LAN announce/flat flooding, and makes no cover-traffic or global
+  passive-observer resistance claim. Latency policy is telemetry/policy, not an
+  SLA.
+- **Profile D — Constrained parcel:** hub/leaf DODAG with Trickle timer and PoW
+  path requests; see [constrained-guide.md](constrained-guide.md).
+
+DHT records are E2+ only. Mutable records are signed with ML-DSA-87 and strict
+monotonic sequence numbers; immutable records are content-addressed. Record
+limits: 48-byte keys, 16 KiB DHT values, 128 KiB records, default k=20, find
+limit 64, and 32 KiB mesh beacons. Unannounce is a single non-blocking attempt
+with timeout (no retry loop), so suspend/standby transitions are never blocked
+by in-flight unannounce. F2F darknet sessions authorize only explicit trusted
+DIDs.
+
+## Split-DNS resolver
+
+- Local per-peer zones hold canonicalized `A`, `AAAA`, and `TXT` records.
+- Per-tunnel scoped resolvers and search domains bind suffix/tunnel ids to
+  explicit DoQ upstreams. Tunnel queries never inherit another tunnel's
+  resolver and fail closed with no upstream.
+- Clearnet resolution uses explicitly configured DoQ upstreams only; there is
+  no host-DNS fallback path.
+- The local cache is populated only from an off-air ceremony or E1+ sources;
+  E0-air cache population is rejected. Default cache TTL is 300 s and honors
+  virtual-time expiry.
+- `/etc/resolv.conf` (Linux), macOS scoped resolver, or Windows NRPT is owned
+  during tunnel lifetime: original content is saved, rendered config writes
+  search domains and a local stub nameserver plus DoQ comments, and restore or
+  crash repair returns the original.
+- `netctl leak-test` or Diagnostics checks kill-switch, route-isolation, and
+  resolver scoping, returning per-check results.
+
+## VPN, routes, and kill switch
+
+- TUN platforms: Linux `/dev/net/tun` (requires `CAP_NET_ADMIN`/privilege),
+  macOS utun with a 4-byte protocol-family header, and Windows Wintun loaded at
+  runtime. Windows requires an architecture-matched `wintun.dll`; native
+  packaging validates the PE machine type.
+- VPN datagrams use RFC 9221 QUIC datagrams over the `VpnDatagrams` ALPN plane
+  with raw ML-DSA-87 auth on E1+, MTU clamped to 576–1400 bytes, and pacing/
+  congestion hooks.
+- Self-certifying prefixes: IPv6 `0200::/7` derived from public keys, DN42-style
+  `172.20.0.0/14` `/27` segments, and `fd00::/8` `/48`–`/64` segments. Prefix
+  forwarding requires a verified pq-UCAN `vpn/forward` chain to the group root
+  and honors revocation gossip.
+- Route isolation rejects default-route overrides/clearing, non-tunnel routes,
+  and prefixes outside allowed overlay ranges. Only tunnel/overlay routes may
+  be installed; the host default route is preserved.
+- Kill switch semantics: when enabled and tunnel liveness is up, only tunnel,
+  overlay, and loopback traffic is allowed; when down/degraded, only loopback
+  is allowed; when disabled, traffic is permitted. State is snapshotted in the
+  journal and reconciled after restart.
+- Split tunneling is capability-reported honestly: Linux `split-tunnel` build
+  feature policy routing, macOS requires Network Extension system-extension
+  entitlement/notarization, Windows requires a signed WFP callout driver, and
+  unsupported builds report `Unavailable`. Do not assume split tunneling is
+  active.
+- VPN and TUN workloads are unavailable on E0/field-relay roles.
+
+## Ports, NAT, and troubleshooting
+
+- Node UDP listen port: `network.listen_port` (default `4433`; `0` ephemeral).
+- Loopback web admin: `netd --web --web-port 9443` binds `127.0.0.1:9443`.
+- Gateway HTTP/3 role: `--gateway-port` default `9443` (UDP).
+- Reference update server: `127.0.0.1:8080` (HTTP; put behind TLS proxy).
+- Telemetry collector: `127.0.0.1:4318`.
+
+Symmetric CGNAT environments select Profile B mesh CGNAT fallback or Profile A
+relay fallback instead of leaking metadata through direct broadcasts. Check
+`netctl network`, `netctl peers`, `netctl diagnostics`, and
+[troubleshooting.md](troubleshooting.md) for path, auth, and leak failures.
+Residual privacy risks and non-goals are recorded in
+[threat-model.md](threat-model.md).

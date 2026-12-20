@@ -1,8 +1,12 @@
 # quantlinks threat model notes
 
-This document records explicit residual risks and non-claims for the
-implemented routing/privacy foundations. It is updated alongside privacy
-features; see the architecture whitepaper for the full system model.
+This document records explicit residual risks, non-claims, and security
+boundaries for the implemented routing/privacy foundations. It is updated
+alongside privacy features; see the architecture whitepaper for the full system
+model, the [security policy](../SECURITY.md) for vulnerability reporting and
+disclosure, [limits.md](limits.md) for hard limits/cutoffs, and
+[observability-guide.md](observability-guide.md) for redaction and support
+bundle handling.
 
 ## Profile C garlic/onion routing
 

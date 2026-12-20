@@ -1334,3 +1334,30 @@ fn headless_binary_workflow_json_and_confirmation_codes() {
     drop(server);
     cleanup(&dir);
 }
+
+#[test]
+fn config_patch_flag_aliases_file_patch() {
+    let dir = temp_dir("patch-alias");
+    let patch = dir.join("change.toml");
+    std::fs::write(&patch, "[network]\nmax_peers = 16\n").unwrap();
+    let parsed = parse_args(vec![
+        String::from("config"),
+        String::from("plan"),
+        String::from("--expected-generation"),
+        String::from("3"),
+        String::from("--patch"),
+        patch.display().to_string(),
+    ])
+    .unwrap();
+    match parsed.command {
+        Command::ConfigPlan {
+            expected_generation,
+            desired_toml,
+        } => {
+            assert_eq!(expected_generation, 3);
+            assert_eq!(desired_toml, "[network]\nmax_peers = 16\n");
+        }
+        other => panic!("unexpected command {other:?}"),
+    }
+    cleanup(&dir);
+}

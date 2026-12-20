@@ -1,0 +1,127 @@
+# Observability and diagnostics
+
+This guide covers logging, qlog, metrics, opt-in OTLP export, the reference
+collector, diagnostics snapshots, support bundles, doctor repair, and failure
+recovery. Telemetry is disabled by default and never required for core use.
+
+## Telemetry and OTLP export
+
+- By default no OTLP endpoint is configured and no telemetry leaves the host.
+- Enable export explicitly with `netd --otlp-endpoint http://host:port/...`
+  (or `ObservabilityConfig` in code). The pipeline records structured redacted
+  logs and metrics and exports OTLP/HTTP JSON with bounded request sizes.
+- The reference collector is opt-in:
+
+```sh
+quantlinks-telemetry-collector --listen 127.0.0.1:4318 --smoke
+```
+
+It enforces header/body bounds (`--max-body-bytes`), defensively redacts
+received payloads, and never enables telemetry by itself. On systemd installs
+the unit only starts when `/etc/quantlinks/telemetry-enabled` exists. Both
+reference services expose `/healthz` and `/metrics`.
+
+## Structured logs and qlog
+
+- `net-obs` provides structured records (`timestamp_ms`, level, target,
+  message, fields) and a redaction pipeline with classes `key_material`,
+  `session_token`, `plaintext_payload`, and `peer_address`. Redaction markers
+  replace matching PEM blocks, bearer tokens, sensitive key names, and peer
+  addresses with counted summaries.
+- qlog sampling and byte-budgeted rotation keep a bounded in-memory store with
+  retention counters, dropped-record counts, and anomaly detection. The
+  Diagnostics surface renders the bounded log/qlog table and retention
+  counters; `netctl logs --max-lines N` returns a bounded tail (clamped to the
+  API maximum), with `--follow` polling for new sequence numbers.
+- Redaction is best-effort for arbitrary operator-supplied data; review before
+  export and never paste secrets into tickets.
+
+## Metrics and diagnostics snapshot
+
+- The metrics registry records service/runtime/update/host OS metrics. Host
+  collection covers CPU usage, memory, disk availability, process, and network
+  counters with explicit labels; returned metrics are bounded.
+- `netctl diagnostics --json` and the Diagnostics dashboard return:
+  - active service metadata (name, version, role, pid, target, state dir,
+    telemetry mode, update configured);
+  - config generation, virtual time, workload count, subscriber count;
+  - subsystem status/details (daemon, update, and role subsystems);
+  - metrics with labels, kind, and value;
+  - logs, qlog retained records/bytes, anomalies, dropped records;
+  - update summary (configured, source configured, allowed channel, active
+    slot/release, stored counter).
+- The desktop shell adds optional service probes configured with repeatable
+  `--diagnostics-url name=http://host:port/path` (HTTP only, 2 s timeout,
+  bounded payload) and reports shell metadata in the diagnostics dashboard.
+  The tray tooltip summarizes connection state and host CPU/memory.
+
+## Support bundles
+
+Support bundles are assembled locally, redacted, and require explicit review
+before writing:
+
+1. **Prepare** (`netctl support-bundle prepare --json` or Diagnostics **Prepare
+   redacted bundle**) builds a redacted preview with artifact names, aggregate
+   redaction counts, SHA-384 digest, and whether it is ready for approval. Each
+   artifact is limited to 4 MiB and fails if residual sensitive data remains
+   after redaction.
+2. **Review** the preview and artifacts locally. Raw key material, session
+   tokens, plaintext payloads, and peer addresses are redacted by default.
+3. **Write** (`netctl --confirm support-bundle write --reviewer NAME
+   --expected-digest HEX --json` or Diagnostics) requires a reviewer id,
+   matching expected digest, idempotency key, and explicit confirmation. Output
+   lands under `<state-dir>/support-bundles/` with a `bundle-manifest.json`
+   recording reviewer, approval time, digest, redaction summary, and artifact
+   metadata.
+
+Never include session files, keys, raw tokens, or plaintext payloads in
+support bundles or public reports. If a bundle/log unexpectedly contains secret
+material, stop export, rotate affected credentials (see
+[runbooks/identity-rotation.md](runbooks/identity-rotation.md)), and follow
+[runbooks/incident-response.md](runbooks/incident-response.md).
+
+## Doctor, journals, and crash recovery
+
+- `netd` journals intended host-network state in
+  `<state-dir>/network-journal.json` before applying route, resolver, or
+  firewall changes and reconciles on restart.
+- `netd --doctor` / `netctl doctor --json` inspects health,
+  restored-from-journal state, restored generation, orphan routes, and resolver
+  or firewall repair flags without mutating the host. `--repair` (with
+  `--confirm` in `netctl`/UI) repairs journaled leftovers and orphan routes.
+- Stale `netd.lock` files from crashes/SIGTERM are recovered using an OS
+  advisory lock; a live daemon still rejects a duplicate instance. Stale Unix
+  IPC sockets left by a dead listener are removed on bind, while a live
+  listener path is preserved.
+- State files and directories: `netd-session.json` (user-only credentials),
+  `netd.lock`, `network-journal.json`, config/policy files, keystore fallback,
+  update slots/counters/key, support bundles, and workload stores.
+- The journaled recovery is tested by restart soaks; mutable host network
+  configuration can still be changed by other privileged software outside the
+  daemon.
+
+## Emergency stop
+
+`netctl --confirm emergency-stop` or the Network surface triggers an
+idempotent emergency stop in deterministic hook order:
+
+1. abort active transfers;
+2. tear down tunnels;
+3. unannounce services/addresses;
+4. restore host routing;
+5. restore resolver configuration;
+6. restore firewall rules;
+7. clear the transmit queue.
+
+Identity keys and airtime/regulatory ledgers are preserved. An empty transmit
+queue is treated as already clear so production emergency stop completes all
+steps rather than reporting incomplete. Repeated triggers return the cached
+report and are idempotent. See [runbooks/orphaned-route-recovery.md](runbooks/orphaned-route-recovery.md)
+and [troubleshooting.md](troubleshooting.md) for recovery workflows.
+
+## Verification evidence
+
+qlog retention/rotation and redaction soak tests, embedded diagnostics updates,
+and system-integration smoke tests (including live loopback web and stale-state
+restart behavior) run in local and scheduled gates. See
+[verification.md](verification.md) and [threat-model.md](threat-model.md).

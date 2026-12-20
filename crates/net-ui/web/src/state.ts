@@ -58,10 +58,13 @@ export interface AppState {
   supportReviewer: string;
   logs: LogLine[];
   plan: ConfigPlanResponse | null;
+  plannedToml: string;
+  planSource: "network" | "connect" | null;
   lastOperation: OperationHandle | null;
   selectedPreset: string;
   killSwitch: boolean;
   draftToml: string;
+  settingsDraft: Record<string, string>;
   delegations: DelegationRequest[];
   revokedIds: string[];
   leakTest: "not-run" | "clean" | "leaking";
@@ -112,10 +115,13 @@ export function createState(): AppState {
     supportReviewer: "",
     logs: [],
     plan: null,
+    plannedToml: "",
+    planSource: null,
     lastOperation: null,
     selectedPreset: "fast-transfer",
     killSwitch: true,
     draftToml: DEFAULT_DRAFT_TOML,
+    settingsDraft: {},
     delegations: [],
     revokedIds: [],
     leakTest: "not-run",
@@ -148,7 +154,13 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     }
     state.killSwitch = status.value.role !== "field-relay";
   }
-  if (explain.status === "fulfilled") state.explain = explain.value;
+  if (explain.status === "fulfilled") {
+    state.explain = explain.value;
+    if (state.settingsDraft["vpn.kill_switch"] === undefined) {
+      const killSwitchEntry = explain.value.entries.find((entry) => entry.key === "vpn.kill_switch");
+      if (killSwitchEntry) state.killSwitch = killSwitchEntry.value === "true";
+    }
+  }
   if (workloads.status === "fulfilled") state.workloads = workloads.value.workloads;
   if (events.status === "fulfilled") state.events = events.value;
   if (logs.status === "fulfilled") state.logs = logs.value.lines;

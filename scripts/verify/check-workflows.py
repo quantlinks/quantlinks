@@ -71,6 +71,10 @@ def main() -> int:
             errors.append("continuous-verification reproducible job must install Node for the embedded frontend")
         if "crates/net-ui/web" not in reproducible or "npm run build" not in reproducible:
             errors.append("continuous-verification reproducible job must build crates/net-ui/web bundle")
+        if "libwebkit2gtk-4.1-dev" not in reproducible or "libgtk-3-dev" not in reproducible:
+            errors.append(
+                "continuous-verification reproducible job must install Linux Tauri dependencies for desktop reproducibility"
+            )
         if reproducible.find("npm run build") > reproducible.find("verify-reproducible.sh"):
             errors.append("continuous-verification reproducible job must build frontend before verify-reproducible.sh")
         long_fuzz = jobs.get("long-fuzz", "")

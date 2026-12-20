@@ -4,6 +4,9 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
+use std::fs;
+use std::io::Read;
+use std::path::Path;
 
 use net_air::RegulatoryProfile;
 use net_api::PolicyProvenanceEvent;
@@ -12,6 +15,62 @@ use net_policy::{PolicyBundle, SignedPolicyBundle};
 
 use crate::error::DaemonError;
 use crate::role::{NodeRole, RoleProfile};
+
+/// Maximum serialized signed policy bundle size in bytes.
+pub const MAX_SIGNED_POLICY_BUNDLE_BYTES: u64 = 1_048_576;
+
+/// Reads, parses, and verifies one signed policy bundle from a bounded file.
+///
+/// # Errors
+///
+/// Returns [`DaemonError::Io`] for unreadable files, or
+/// [`DaemonError::InvalidConfig`] / [`DaemonError::PolicyRefused`] for
+/// non-regular, oversized, malformed, or invalidly signed bundles.
+pub fn load_signed_policy_bundle(path: &Path) -> Result<SignedPolicyBundle, DaemonError> {
+    let file = fs::File::open(path).map_err(|error| {
+        DaemonError::Io(format!(
+            "cannot open policy bundle {}: {error}",
+            path.display()
+        ))
+    })?;
+    let metadata = file.metadata().map_err(|error| {
+        DaemonError::Io(format!(
+            "cannot inspect policy bundle {}: {error}",
+            path.display()
+        ))
+    })?;
+    if !metadata.is_file() {
+        return Err(DaemonError::InvalidConfig(format!(
+            "policy bundle {} must be a regular file",
+            path.display()
+        )));
+    }
+    if metadata.len() > MAX_SIGNED_POLICY_BUNDLE_BYTES {
+        return Err(DaemonError::InvalidConfig(format!(
+            "policy bundle {} exceeds {MAX_SIGNED_POLICY_BUNDLE_BYTES} bytes",
+            path.display()
+        )));
+    }
+    let mut bytes = Vec::new();
+    let mut bounded = file.take(MAX_SIGNED_POLICY_BUNDLE_BYTES.saturating_add(1));
+    bounded.read_to_end(&mut bytes).map_err(|error| {
+        DaemonError::Io(format!(
+            "cannot read policy bundle {}: {error}",
+            path.display()
+        ))
+    })?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_SIGNED_POLICY_BUNDLE_BYTES {
+        return Err(DaemonError::InvalidConfig(format!(
+            "policy bundle {} exceeds {MAX_SIGNED_POLICY_BUNDLE_BYTES} bytes",
+            path.display()
+        )));
+    }
+    let bundle: SignedPolicyBundle = serde_json::from_slice(&bytes).map_err(|error| {
+        DaemonError::InvalidConfig(format!("policy bundle JSON {}: {error}", path.display()))
+    })?;
+    bundle.verify().map_err(DaemonError::from)?;
+    Ok(bundle)
+}
 
 /// Result of enforcing signed policy bundles on a configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]

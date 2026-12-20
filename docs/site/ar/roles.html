@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="وثائق لوحة التحكم المحلية والمؤرخة">
+<meta name="description" content="حزمة شبكة وخدمات ند-للند لاحقة الكم ومتعددة المنصات">
 <title>أدوار العقد — وثائق quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../ar/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">وثائق quantlinks</span><span class="brand-tagline">وثائق لوحة التحكم المحلية والمؤرخة</span></span>
+      <span class="brand-copy"><span class="brand-title">وثائق quantlinks</span><span class="brand-tagline">حزمة شبكة وخدمات ند-للند لاحقة الكم ومتعددة المنصات</span></span>
     </a>
     <span class="alpha-pill">ألفا</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">البدء</p><ul class="nav-list"><li><a class="nav-link" href="../ar/index.html">الرئيسية</a></li>
 <li><a class="nav-link" href="../ar/quickstart.html">البدء السريع</a></li>
 <li><a class="nav-link" href="../ar/install.html">التثبيت</a></li>
+<li><a class="nav-link" href="../ar/features.html">فهرس الميزات</a></li>
 <li><a class="nav-link" href="../ar/user-guide.html">دليل المستخدم</a></li>
 <li><a class="nav-link" href="../ar/operator-guide.html">دليل المشغّل</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">الأدلة</p><ul class="nav-list"><li><a class="nav-link" href="../ar/ui-guide.html">دليل لوحة التحكم المدمج</a></li>
+<li><a class="nav-link" href="../ar/programs.html">البرامج والأدوات</a></li>
+<li><a class="nav-link" href="../ar/identity-guide.html">الهوية وحفظ المفاتيح والصلاحيات</a></li>
+<li><a class="nav-link" href="../ar/networking-guide.html">الشبكات والتوجيه والشبكات الخاصة الافتراضية</a></li>
+<li><a class="nav-link" href="../ar/content-guide.html">المحتوى والمزامنة والوسائط</a></li>
+<li><a class="nav-link" href="../ar/plugins-guide.html">الإضافات</a></li>
+<li><a class="nav-link" href="../ar/constrained-guide.html">التشغيل المقيّد والمتسامح مع التأخير</a></li>
+<li><a class="nav-link" href="../ar/observability-guide.html">القابلية للمراقبة والتشخيص</a></li>
+<li><a class="nav-link" href="../ar/settings-reference.html">مرجع الإعدادات</a></li>
 <li><a class="nav-link" href="../ar/cli-reference.html">مرجع سطر الأوامر</a></li>
 <li><a class="nav-link" href="../ar/configuration-guide.html">دليل الإعداد</a></li>
 <li><a class="nav-link" href="../ar/troubleshooting.html">استكشاف الأخطاء وإصلاحها</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../ar/config-reference.html">مرجع الإعدادات</a></li>
 <li><a class="nav-link" href="../ar/roles.html" aria-current="page">أدوار العقد</a></li>
 <li><a class="nav-link" href="../ar/policy.html">السياسة والنطاقات</a></li>
+<li><a class="nav-link" href="../ar/limits.html">الحدود والقيود</a></li>
+<li><a class="nav-link" href="../ar/security.html">سياسة الأمان</a></li>
+<li><a class="nav-link" href="../ar/threat-model.html">نموذج التهديد</a></li>
+<li><a class="nav-link" href="../ar/verification.html">التحقق</a></li>
 <li><a class="nav-link" href="../ar/update-signing.html">توقيع التحديثات</a></li>
 <li><a class="nav-link" href="../ar/release-engineering.html">هندسة الإصدارات</a></li>
 <li><a class="nav-link" href="../ar/release-process.html">عملية الإصدار</a></li>
-<li><a class="nav-link" href="../ar/threat-model.html">نموذج التهديد</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">أدلة التشغيل</p><ul class="nav-list"><li><a class="nav-link" href="../ar/runbooks/relay-operation.html">تشغيل المرحّل</a></li>
 <li><a class="nav-link" href="../ar/runbooks/identity-rotation.html">تدوير الهوية</a></li>
@@ -89,15 +101,23 @@
     <div class="content-wrap">
       <article class="article">
 <h1>Node roles and self-hostable network roles</h1>
-<h2 id="node-roles">Node roles</h2>
-<p><code>netd</code> advertises one role and exposes only the authority and surface valid for it.</p>
-<div class="table-wrap"><table><thead><tr><th>Role</th><th>Purpose</th><th>Identity keys</th><th>Surface</th></tr></thead><tbody>
-<tr><td><strong>Desktop</strong></td><td>Workstation / personal node</td><td>Node key + user identity key</td><td>Full workloads, UI, plugins</td></tr>
-<tr><td><strong>HeadlessRelay</strong></td><td>Server or relay appliance</td><td>Node key</td><td>Control plane, relay, no desktop UI</td></tr>
-<tr><td><strong>FieldRelay</strong></td><td>E0 constrained-site relay</td><td>Node key only</td><td>E0 parcel/radio only; no TUN, VPN, plugin runtime, site backend, or user identity</td></tr>
-<tr><td><strong>Appliance</strong></td><td>Fixed-function managed node</td><td>Node key</td><td>Role-appropriate control plane</td></tr>
-<tr><td><strong>CI</strong></td><td>Ephemeral test node</td><td>None persisted</td><td>Test workloads only</td></tr>
+<h2 id="node-roles-and-surface-matrix">Node roles and surface matrix</h2>
+<p><code>netd</code> advertises one role and exposes only the authority and surfaces valid for that role. Requests for disallowed surfaces or workloads fail closed.</p>
+<div class="table-wrap"><table><thead><tr><th>Role</th><th>Purpose</th><th>Identity keys</th><th>Local API / Web admin</th><th>TUN VPN</th><th>Plugins</th><th>Site backend</th><th>Media</th><th>Relay</th><th>E0 parcel</th><th>Broadband</th></tr></thead><tbody>
+<tr><td><code>desktop</code></td><td>Workstation / personal node</td><td>Node + user identity</td><td>Yes / Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td><code>headless-relay</code></td><td>Server or relay appliance</td><td>Node only</td><td>Yes / Yes</td><td>Yes</td><td>No</td><td>No</td><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td><code>appliance</code></td><td>Fixed-function managed node</td><td>Node only</td><td>Yes / Yes</td><td>Yes</td><td>No</td><td>No</td><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td><code>field-relay</code></td><td>E0 constrained-site relay</td><td>Node only</td><td>Yes / No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>Yes</td><td>No</td></tr>
+<tr><td><code>ci</code></td><td>Ephemeral test node</td><td>None persisted</td><td>Yes / No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
 </tbody></table></div>
+<p>Registered workloads by role:</p>
+<ul>
+<li><code>desktop</code>: <code>control-plane</code>, <code>site-gateway</code>, <code>blob-store</code>, <code>sync-room</code>, <code>media-engine</code>, <code>plugin-host</code>, <code>dtn-custody</code>, <code>relay-core</code>, <code>tun-vpn</code>.</li>
+<li><code>headless-relay</code> and <code>appliance</code>: <code>control-plane</code>, <code>dtn-custody</code>, <code>relay-core</code>, <code>tun-vpn</code>.</li>
+<li><code>field-relay</code>: <code>control-plane</code>, <code>dtn-custody</code>.</li>
+<li><code>ci</code>: <code>control-plane</code>.</li>
+</ul>
+<p>Field/E0 and constrained-parcel operation requires a signed spectrum <code>PolicyBundle</code> with non-zero allowed duty cycle; supply it with <code>netd --policy-bundle PATH</code> or a dedicated role binary. Without it, startup or transmit fails closed. Web admin is disabled by default and only available on roles with the web-admin surface when explicitly enabled on loopback.</p>
 <h2 id="self-hostable-network-roles">Self-hostable network roles</h2>
 <p>Every role below has a published reference implementation under AGPL-3.0-only in this repository. A role that exists only as a hosted service is a design defect.</p>
 <ul>
@@ -121,7 +141,7 @@
 <li>Support bundles are assembled locally, redacted, and reviewed before export.</li>
 </ul>
 <h2 id="runnable-role-entrypoints-and-service-assets">Runnable role entrypoints and service assets</h2>
-<p>Every self-hostable role ships a dedicated entrypoint and a service or helper asset. <code>./scripts/lint.sh assets</code> validates the units/Tauri/installer assets, and <code>./scripts/lint.sh rust</code> runs the zero-account role smoke tests.</p>
+<p>Every self-hostable role ships a dedicated entrypoint and a service or helper asset. <code>./scripts/lint.sh assets</code> validates units/Tauri/installer assets, and <code>./scripts/lint.sh rust</code> runs zero-account role smoke tests.</p>
 <div class="table-wrap"><table><thead><tr><th>Role</th><th>Entrypoint</th><th>Service / helper asset</th><th>Smoke command</th></tr></thead><tbody>
 <tr><td>Transport node</td><td><code>quantlinks-transport</code></td><td><code>packaging/systemd/quantlinks-transport.service</code></td><td><code>quantlinks-transport --smoke</code></td></tr>
 <tr><td>Relay / forwarding</td><td><code>quantlinks-relay</code></td><td><code>packaging/systemd/quantlinks-relay.service</code></td><td><code>quantlinks-relay --smoke</code></td></tr>
@@ -132,13 +152,14 @@
 <tr><td>Update server</td><td><code>quantlinks-update-server</code></td><td><code>packaging/systemd/quantlinks-update-server.service</code></td><td><code>quantlinks-update-server --smoke</code></td></tr>
 <tr><td>Telemetry collector</td><td><code>quantlinks-telemetry-collector</code></td><td><code>packaging/systemd/quantlinks-telemetry-collector.service</code> (gated by <code>/etc/quantlinks/telemetry-enabled</code>)</td><td><code>quantlinks-telemetry-collector --smoke</code></td></tr>
 </tbody></table></div>
-<p>Role binaries are built from the clean checkout with no account or vendor service. Daemon-backed roles expose only their role profile surfaces; the propagation role opens the E0 custody/DTN service and requires an operator signed spectrum policy for transmitting on air. <code>quantlinks-update-server</code> serves signed manifests/artifacts from a local directory over HTTP/static files (run behind an operator TLS reverse proxy for HTTPS publication), and <code>quantlinks-telemetry-collector</code> receives opt-in OTLP/HTTP JSON posts and defensively redacts stored payloads. Telemetry remains disabled by default.</p>
+<p>Role binaries are built from the clean checkout with no account or vendor service. Daemon-backed roles expose only their role profile surfaces; <code>quantlinks-propagation</code> opens the E0 custody/DTN service and requires an operator-signed spectrum policy for transmitting on air. <code>quantlinks-update-server</code> serves signed manifests/artifacts from a local directory over HTTP/static files (behind an operator TLS reverse proxy for HTTPS publication), and <code>quantlinks-telemetry-collector</code> receives opt-in OTLP/HTTP JSON posts and defensively redacts stored payloads. Telemetry remains disabled by default.</p>
+<p>Role entrypoints share flags: <code>--state-dir</code>, <code>--socket</code>, <code>--session-file</code>, <code>--web-port</code>, <code>--gateway-port</code>, <code>--policy-bundle</code> (repeatable), <code>--otlp-endpoint</code>, <code>--time-unix</code>, <code>--update-trust-root</code>, <code>--update-channel</code>, <code>--update-source</code>, <code>--smoke</code>/<code>--check</code>, and <code>--help</code>. The default gateway port is <code>9443</code> UDP. See <a href="programs.html">programs.md</a> and <a href="cli-reference.html">cli-reference.md</a>.</p>
 <p>The desktop shell is packaged as a signed Tauri app/bundle on macOS, an NSIS installer on Windows, and <code>.deb</code>/<code>.rpm</code>/tarball packages on Linux. See <code>packaging/README.md</code> and <code>docs/release-engineering.md</code>.</p>
 <h2 id="verification-and-conformance-coverage">Verification and conformance coverage</h2>
-<p>Every self-hostable role also has adversarial and conformance coverage: role wire decoders are fuzzed (including real <code>noq-proto</code> packet/UDP mutation), property/formal gates cover E0/DTN/air/policy/auth/update state machines, and <code>docs/vectors/services-v2.json</code> publishes CC BY 4.0 live-service boundary vectors for gateway HTTP/3 headers, QUIC 0-RTT/control-auth, ceremony, DTN custody/replay, media bundles, updates, and plugin resources. Reference update server and telemetry collector paths remain local/opt-in with no vendor account, and hardware energy/timing runs are explicit author-run measurements rather than universal thresholds. See <code>docs/verification.md</code> and <code>docs/threat-model.md</code>.</p>
+<p>Every self-hostable role also has adversarial and conformance coverage: role wire decoders are fuzzed (including <code>noq-proto</code> packet/UDP mutation), property/formal gates cover E0/DTN/air/policy/auth/update state machines, and <code>docs/vectors/services-v2.json</code> publishes CC BY 4.0 live-service boundary vectors for gateway HTTP/3 headers, QUIC 0-RTT/control-auth, ceremony, DTN custody/replay, media bundles, updates, and plugin resources. Reference update server and telemetry collector paths remain local/opt-in with no vendor account, and hardware energy/timing runs are explicit author-run measurements rather than universal thresholds. See <a href="verification.html">verification.md</a>, <a href="limits.html">limits.md</a>, and <a href="threat-model.html">threat-model.md</a>.</p>
 
       </article>
-      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#node-roles">Node roles</a></li>
+      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#node-roles-and-surface-matrix">Node roles and surface matrix</a></li>
 <li><a class="toc-link" href="#self-hostable-network-roles">Self-hostable network roles</a></li>
 <li><a class="toc-link" href="#commons-invariants">Commons invariants</a></li>
 <li><a class="toc-link" href="#runnable-role-entrypoints-and-service-assets">Runnable role entrypoints and service assets</a></li>

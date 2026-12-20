@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="وثائق لوحة التحكم المحلية والمؤرخة">
+<meta name="description" content="حزمة شبكة وخدمات ند-للند لاحقة الكم ومتعددة المنصات">
 <title>دليل المستخدم — وثائق quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../ar/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">وثائق quantlinks</span><span class="brand-tagline">وثائق لوحة التحكم المحلية والمؤرخة</span></span>
+      <span class="brand-copy"><span class="brand-title">وثائق quantlinks</span><span class="brand-tagline">حزمة شبكة وخدمات ند-للند لاحقة الكم ومتعددة المنصات</span></span>
     </a>
     <span class="alpha-pill">ألفا</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">البدء</p><ul class="nav-list"><li><a class="nav-link" href="../ar/index.html">الرئيسية</a></li>
 <li><a class="nav-link" href="../ar/quickstart.html">البدء السريع</a></li>
 <li><a class="nav-link" href="../ar/install.html">التثبيت</a></li>
+<li><a class="nav-link" href="../ar/features.html">فهرس الميزات</a></li>
 <li><a class="nav-link" href="../ar/user-guide.html" aria-current="page">دليل المستخدم</a></li>
 <li><a class="nav-link" href="../ar/operator-guide.html">دليل المشغّل</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">الأدلة</p><ul class="nav-list"><li><a class="nav-link" href="../ar/ui-guide.html">دليل لوحة التحكم المدمج</a></li>
+<li><a class="nav-link" href="../ar/programs.html">البرامج والأدوات</a></li>
+<li><a class="nav-link" href="../ar/identity-guide.html">الهوية وحفظ المفاتيح والصلاحيات</a></li>
+<li><a class="nav-link" href="../ar/networking-guide.html">الشبكات والتوجيه والشبكات الخاصة الافتراضية</a></li>
+<li><a class="nav-link" href="../ar/content-guide.html">المحتوى والمزامنة والوسائط</a></li>
+<li><a class="nav-link" href="../ar/plugins-guide.html">الإضافات</a></li>
+<li><a class="nav-link" href="../ar/constrained-guide.html">التشغيل المقيّد والمتسامح مع التأخير</a></li>
+<li><a class="nav-link" href="../ar/observability-guide.html">القابلية للمراقبة والتشخيص</a></li>
+<li><a class="nav-link" href="../ar/settings-reference.html">مرجع الإعدادات</a></li>
 <li><a class="nav-link" href="../ar/cli-reference.html">مرجع سطر الأوامر</a></li>
 <li><a class="nav-link" href="../ar/configuration-guide.html">دليل الإعداد</a></li>
 <li><a class="nav-link" href="../ar/troubleshooting.html">استكشاف الأخطاء وإصلاحها</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../ar/config-reference.html">مرجع الإعدادات</a></li>
 <li><a class="nav-link" href="../ar/roles.html">أدوار العقد</a></li>
 <li><a class="nav-link" href="../ar/policy.html">السياسة والنطاقات</a></li>
+<li><a class="nav-link" href="../ar/limits.html">الحدود والقيود</a></li>
+<li><a class="nav-link" href="../ar/security.html">سياسة الأمان</a></li>
+<li><a class="nav-link" href="../ar/threat-model.html">نموذج التهديد</a></li>
+<li><a class="nav-link" href="../ar/verification.html">التحقق</a></li>
 <li><a class="nav-link" href="../ar/update-signing.html">توقيع التحديثات</a></li>
 <li><a class="nav-link" href="../ar/release-engineering.html">هندسة الإصدارات</a></li>
 <li><a class="nav-link" href="../ar/release-process.html">عملية الإصدار</a></li>
-<li><a class="nav-link" href="../ar/threat-model.html">نموذج التهديد</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">أدلة التشغيل</p><ul class="nav-list"><li><a class="nav-link" href="../ar/runbooks/relay-operation.html">تشغيل المرحّل</a></li>
 <li><a class="nav-link" href="../ar/runbooks/identity-rotation.html">تدوير الهوية</a></li>
@@ -89,82 +101,103 @@
     <div class="content-wrap">
       <article class="article">
 <h1>User guide</h1>
-<p>This guide covers day-to-day use of a quantlinks node through the desktop/web control plane and <code>netctl</code>. For installation see <a href="install.html">install.md</a>; for service and recovery operations see <a href="operator-guide.html">operator-guide.md</a>.</p>
-<h2 id="identity-and-roles">Identity and roles</h2>
-<p>A node has one post-quantum identity (<code>did:key</code>, ML-DSA-87) with suite- v1 ML-KEM-1024 session establishment. Node roles select the exposed surface:</p>
-<div class="table-wrap"><table><thead><tr><th>Role</th><th>Use</th></tr></thead><tbody>
-<tr><td><code>desktop</code></td><td>Workstation control plane with UI and full local workloads</td></tr>
-<tr><td><code>headless-relay</code></td><td>Server/relay appliance without desktop UI</td></tr>
-<tr><td><code>field-relay</code></td><td>E0 constrained parcel/radio surface; requires signed spectrum policy to transmit</td></tr>
-<tr><td><code>appliance</code></td><td>Fixed-function managed node</td></tr>
-<tr><td><code>ci</code></td><td>Ephemeral test node with no persisted identity</td></tr>
+<p>This guide covers day-to-day use through the shared desktop/web control plane and <code>netctl</code>. For installation see <a href="install.html">install.md</a>; for services and recovery see <a href="operator-guide.html">operator-guide.md</a>. Every feature area has a dedicated guide in the navigation.</p>
+<h2 id="identity-roles-and-restrictions">Identity, roles, and restrictions</h2>
+<p>A node has one post-quantum identity (<code>did:key</code>, ML-DSA-87) and uses suite v1 (ML-KEM-1024 session establishment, AES-256-GCM, SHA-384/512, HKDF-SHA384).</p>
+<div class="table-wrap"><table><thead><tr><th>Role</th><th>Use</th><th>Key and surface restrictions</th></tr></thead><tbody>
+<tr><td><code>desktop</code></td><td>Workstation control plane</td><td>Node + optional user identity key; all surfaces and workloads</td></tr>
+<tr><td><code>headless-relay</code></td><td>Server/relay appliance</td><td>Node key only; no desktop UI, plugins, media, or site backend</td></tr>
+<tr><td><code>appliance</code></td><td>Fixed-function managed node</td><td>Same surface set as headless-relay</td></tr>
+<tr><td><code>field-relay</code></td><td>E0 constrained-site relay</td><td>Node key only; E0 parcel surface only; requires signed spectrum policy to transmit</td></tr>
+<tr><td><code>ci</code></td><td>Ephemeral test node</td><td>No persisted identity; control-plane API only</td></tr>
 </tbody></table></div>
-<p>Dedicated role entrypoints (<code>quantlinks-transport</code>, <code>-relay</code>, <code>-gateway</code>, <code>-bootstrap</code>, <code>-propagation</code>, <code>-identity</code>, <code>-update-server</code>, <code>-telemetry-collector</code>) are described in <code>roles.md</code>.</p>
-<h2 id="connecting-the-ui">Connecting the UI</h2>
-<p>Launch the desktop app or start the local loopback web admin:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netd --role desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; --web --web-port 9443
+<p>See <a href="roles.html">roles.md</a> for the full role/surface/workload matrix and <a href="identity-guide.html">identity-guide.md</a> for keys, recovery, and delegation.</p>
+<h2 id="start-and-connect">Start and connect</h2>
+<p>Launch the desktop app, or start a local loopback web admin:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netd --role desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; \
+  --web --web-port 9443
 </code></pre></div>
-<p>The web admin binds loopback only and requires the per-launch token from the user-private session file. The renderer never holds keys and talks only to the local <code>net-api</code> bridge.</p>
-<h3 id="ui-surfaces">UI surfaces</h3>
+<p>The web admin binds loopback only, is disabled by default, and writes a user-private session file (<code>netd-session.json</code>) containing the per-launch bearer token and scoped admin/read-only chains. The renderer never holds keys or tokens; all calls use the local <code>net-api</code> boundary with Host/Origin/token checks and no cookie sessions. <code>scripts/dev.sh</code> launches the development build and opens an authenticated URL for convenience.</p>
+<h2 id="ui-surfaces-and-workflows">UI surfaces and workflows</h2>
 <ul>
-<li><strong>Overview:</strong> role, active preset, generation, peer paths, airtime/duty-cycle, suite status, and qlog-backed telemetry.</li>
-<li><strong>Connect:</strong> choose an intent preset (Fast transfer, Private browse, Anonymous, LAN mesh, Field, Deep space) and review protection/exposure before planning.</li>
-<li><strong>Peers &amp; Requests:</strong> delegation requests appear as effect previews with provenance and scoped revocation; raw tokens are never displayed by default.</li>
-<li><strong>Transfers:</strong> active and recent work, workload state, progress, and queue.</li>
-<li><strong>Sites:</strong> <code>p2p://</code> gateway/site configuration and asset provenance.</li>
-<li><strong>Media:</strong> push-to-talk, one-way video, and async media session status.</li>
-<li><strong>Plugins:</strong> scoped plugin tokens plus memory, disk, and fuel accounting.</li>
-<li><strong>Network:</strong> effective network/VPN keys with provenance, route/kill-switch state, config plan/apply diff, and explicit confirmation.</li>
-<li><strong>Policy:</strong> effective policy provenance and suite status.</li>
-<li><strong>Resilience:</strong> contact-plan state and delivery estimates on constrained links.</li>
-<li><strong>Diagnostics:</strong> qlog viewer, link budget, resolver leak test, unified service/host metrics dashboard, applications/source probes, redacted support bundle prepare/review/write, doctor inspect/repair, and signed release update plan/apply from local files or allowlisted URLs with verified diff, explicit confirmation, and activation/rollback results.</li>
-<li><strong>Settings:</strong> schema-driven forms with complete provenance; changes are staged as previews and applied only through Network plan/apply.</li>
-<li><strong>Docs:</strong> versioned in-app documentation anchored to this build.</li>
+<li><strong>Overview:</strong> role, active preset, configuration generation, envelope, connection state, peers, queue depth, airtime utilization, suite state, contact window, per-path paths/RTT, and policy provenance. Refresh reloads live state.</li>
+<li><strong>Connect:</strong> choose Fast transfer, Private browse, Anonymous, LAN mesh, Field, or Deep space and review its protection and exposure statement. Selecting a preset produces a typed plan; applying requires reviewing the diff and explicit confirmation.</li>
+<li><strong>Peers &amp; Requests:</strong> pending capability delegations show the requester, effect preview (action, resource scope, expiry), provenance chain, scoped capabilities, and a developer disclosure for encodings/CIDs/byte ranges. Revoking a delegation affects future use immediately. Raw tokens are never displayed.</li>
+<li><strong>Transfers:</strong> supervised transfer workloads with lifecycle state, terminal cause, and restart count. See <a href="content-guide.html">content-guide.md</a> for blob verification, resume, quotas, and tickets.</li>
+<li><strong>Sites:</strong> site/site-gateway workloads and alias provenance; <code>p2p://</code> site resolution/manifests/gateway details are in <a href="content-guide.html">content-guide.md</a>.</li>
+<li><strong>Media:</strong> media workloads plus PTT/video/async-note session events and bitrate. Live media is refused at E0; deep space uses asynchronous notes. See <a href="content-guide.html">content-guide.md</a>.</li>
+<li><strong>Plugins:</strong> plugin workloads, token scope, and fuel/memory/disk accounting. Plugin runtime is disabled by default and unavailable on headless/field surfaces. See <a href="plugins-guide.html">plugins-guide.md</a>.</li>
+<li><strong>Network:</strong> effective network/routing/resolver/VPN keys with provenance; a kill switch control that stages <code>vpn.kill_switch</code> into the desired TOML; emergency stop (explicit confirmation); and Plan/Apply for the desired TOML patch. Kill-switch changes require Plan → confirmation → Apply. Applying a plan updates the configuration generation; emergency stop is idempotent and completes even when the transmit queue is empty.</li>
+<li><strong>Policy:</strong> suite status and effective policy provenance. Policy layers may restrict lower layers only. See <a href="policy.html">policy.md</a>.</li>
+<li><strong>Resilience:</strong> effective resilience/contact-plan settings, contact-window and airtime state, and transfer delivery estimates. See <a href="constrained-guide.html">constrained-guide.md</a>.</li>
+<li><strong>Diagnostics:</strong> bounded qlog/log viewer, link budget, resolver leak test, redacted support-bundle prepare/review/write, doctor inspect/repair, signed update plan/apply (local file or allowlisted URL), unified service metrics, and optional service probes. See <a href="observability-guide.html">observability-guide.md</a> and <a href="update-signing.html">update-signing.md</a>.</li>
+<li><strong>Settings:</strong> schema-driven forms for every configuration field, showing description, default, constraints, effective value, and provenance chain. Editing stages a proposal in memory. <strong>Stage settings preview</strong> writes a typed TOML patch and opens Network with that draft; nothing is applied until Network Plan, diff review, and confirmation. See <a href="settings-reference.html">settings-reference.md</a>.</li>
+<li><strong>Docs:</strong> versioned in-app documentation pinned to build anchors with contextual help links on every control.</li>
 </ul>
+<h3 id="plan-confirm-and-apply">Plan, confirm, and apply</h3>
+<p>Every configuration mutation in the UI uses the same safety flow:</p>
+<ol>
+<li>Stage or edit desired TOML (Connect preset, Settings, kill switch, or canvas).</li>
+<li>Select <strong>Plan configuration</strong> to fetch a typed diff, predicted airtime impact, affected envelopes, torn-down sessions/tunnels, and suite/contact-plan implications.</li>
+<li>Review the diff and check the explicit confirmation box.</li>
+<li>Apply with the expected generation and an idempotency key; stale plans fail rather than overwriting newer configuration.</li>
+</ol>
+<p>Editing desired TOML after planning invalidates the displayed plan; plan again and confirm.</p>
 <h2 id="common-cli-workflows">Common CLI workflows</h2>
-<p><code>netctl</code> reads defaults from <code>--state-dir</code>, <code>--role</code>, <code>--socket</code>, and <code>--session-file</code>; <code>--json</code> gives machine-readable output. Destructive actions require <code>--confirm</code>/<code>--yes</code>.</p>
+<p><code>netctl</code> reads defaults from <code>--state-dir</code>, <code>--role</code>, <code>--socket</code>, and <code>--session-file</code>; <code>--json</code> emits machine-readable output. Destructive actions require <code>--confirm</code>/<code>--yes</code>.</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"># Status and diagnostics
 netctl --state-dir &quot;$STATE&quot; --role desktop status --json
 netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
 netctl --state-dir &quot;$STATE&quot; --role desktop logs --max-lines 200
+netctl --state-dir &quot;$STATE&quot; --role desktop events --after-sequence 0
 
 # Config/policy provenance and plan/apply
 netctl --state-dir &quot;$STATE&quot; --role desktop config explain --json
 netctl --state-dir &quot;$STATE&quot; --role desktop policy explain
 netctl --state-dir &quot;$STATE&quot; --role desktop crypto status
-netctl --state-dir &quot;$STATE&quot; --role desktop config plan --patch patch.toml --json
-netctl --state-dir &quot;$STATE&quot; --role desktop config apply --patch patch.toml --confirm
+netctl --state-dir &quot;$STATE&quot; --role desktop resilience explain
+netctl --state-dir &quot;$STATE&quot; --role desktop config plan --expected-generation 0 \
+  --patch patch.toml --json
+netctl --state-dir &quot;$STATE&quot; --role desktop config apply --expected-generation 0 \
+  --patch patch.toml --confirm
+
+# Workloads, peers, requests, and network
+netctl --state-dir &quot;$STATE&quot; --role desktop workloads --json
+netctl --state-dir &quot;$STATE&quot; --role desktop peers --json
+netctl --state-dir &quot;$STATE&quot; --role desktop requests --json
+netctl --state-dir &quot;$STATE&quot; --role desktop network --json
+netctl --state-dir &quot;$STATE&quot; --role desktop leak-test --json
+netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --reason &quot;operator&quot; --confirm
 
 # Signed update plan/apply
 netctl --state-dir &quot;$STATE&quot; --role desktop update plan --manifest signed-manifest.json --json
-netctl --state-dir &quot;$STATE&quot; --role desktop update apply --manifest signed-manifest.json --artifact quantlinks.tar.gz --confirm
-
-# Workloads and network
-netctl --state-dir &quot;$STATE&quot; --role desktop workloads --json
-netctl --state-dir &quot;$STATE&quot; --role desktop workload-action --id control-plane --action restart --confirm
-netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --confirm
+netctl --state-dir &quot;$STATE&quot; --role desktop update apply --manifest signed-manifest.json \
+  --artifact quantlinks.tar.gz --confirm
 </code></pre></div>
-<p>Use <code>netctl help</code> or <code>netctl &lt;command&gt; --help</code> for exact flags; see <a href="cli-reference.html">cli-reference.md</a>.</p>
+<p>Use <code>netctl help</code> or <code>netctl &lt;command&gt; --help</code> for exact flags; see <a href="cli-reference.html">cli-reference.md</a> and <a href="programs.html">programs.md</a>.</p>
 <h2 id="privacy-and-safety-defaults">Privacy and safety defaults</h2>
 <ul>
-<li>Telemetry is disabled by default and only exports to an operator-selected OTLP endpoint when explicitly configured; the reference collector is opt-in.</li>
-<li>The desktop/Tauri renderer is unprivileged and never sees raw keys/tokens.</li>
-<li>Support bundles are redacted locally and require review before export.</li>
-<li>Relay/gateway/DHT/bootstrap are optional self-hosted roles; zero-gateway direct operation is supported and tested.</li>
-<li>Emergency stop aborts workloads, tears down tunnels, restores host network state, and preserves identity and airtime/regulatory ledgers.</li>
+<li>Telemetry is disabled by default; optional OTLP export only sends to an explicitly configured endpoint and is redacted.</li>
+<li>The renderer is unprivileged and never sees raw keys, token values, or session chains. Web admin is loopback-only and off by default.</li>
+<li>Support bundles are redacted locally, previewed with a digest and redaction counts, and written only after reviewer + digest + explicit confirmation.</li>
+<li>Relay, gateway, DHT, bootstrap, update-server, and telemetry-collector roles are optional self-hosted roles; direct zero-gateway operation is supported.</li>
+<li>Emergency stop aborts transfers, tears down tunnels, unannounces, restores host routing/resolver/firewall, clears the transmit queue, and preserves identity and airtime/regulatory ledgers.</li>
+<li>Raw session files, tokens, private keys, and plaintext payloads must never be exported or shared. See <a href="security.html">security policy</a>, <a href="threat-model.html">threat-model.md</a>, and <a href="limits.html">limits.md</a>.</li>
 </ul>
 <h2 id="where-to-go-next">Where to go next</h2>
 <ul>
-<li><a href="configuration-guide.html">configuration-guide.md</a> — config files, policy, and generated references.</li>
-<li><a href="operator-guide.html">operator-guide.md</a> — headless roles, services, updates, and recovery.</li>
-<li><a href="troubleshooting.html">troubleshooting.md</a> — diagnostics and common fixes.</li>
-<li><code>vectors/README.md</code> — conformance vector instructions.</li>
+<li><a href="configuration-guide.html">configuration-guide.md</a> — config layers, policy, and references</li>
+<li><a href="settings-reference.html">settings-reference.md</a> — every setting and restriction</li>
+<li><a href="features.html">features.md</a> — feature catalog and status</li>
+<li><a href="operator-guide.html">operator-guide.md</a> — headless roles, services, updates, recovery</li>
+<li><a href="troubleshooting.html">troubleshooting.md</a> — diagnostics and common failures</li>
 </ul>
 
       </article>
-      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#identity-and-roles">Identity and roles</a></li>
-<li><a class="toc-link" href="#connecting-the-ui">Connecting the UI</a></li>
-<li><a class="toc-link toc-link-sub" href="#ui-surfaces">UI surfaces</a></li>
+      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#identity-roles-and-restrictions">Identity, roles, and restrictions</a></li>
+<li><a class="toc-link" href="#start-and-connect">Start and connect</a></li>
+<li><a class="toc-link" href="#ui-surfaces-and-workflows">UI surfaces and workflows</a></li>
+<li><a class="toc-link toc-link-sub" href="#plan-confirm-and-apply">Plan, confirm, and apply</a></li>
 <li><a class="toc-link" href="#common-cli-workflows">Common CLI workflows</a></li>
 <li><a class="toc-link" href="#privacy-and-safety-defaults">Privacy and safety defaults</a></li>
 <li><a class="toc-link" href="#where-to-go-next">Where to go next</a></li>

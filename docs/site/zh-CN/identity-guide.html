@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="跨平台后量子点对点网络与服务栈">
+<title>身份、密钥保管与能力 — quantlinks 文档</title>
+<link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../zh-CN/search-index.js"></script>
+<script defer src="../site.js"></script>
+</head>
+<body class="ql-docs" data-page="identity-guide" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。">
+<a class="skip" href="#content">跳到内容</a>
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="菜单" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../zh-CN/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">跨平台后量子点对点网络与服务栈</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">搜索文档</label>
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="切换颜色主题" title="切换颜色主题" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="GitHub 仓库" title="GitHub 仓库">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="文档导航">
+<section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html">首页</a></li>
+<li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
+<li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
+<li><a class="nav-link" href="../zh-CN/features.html">功能目录</a></li>
+<li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
+<li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li><a class="nav-link" href="../zh-CN/programs.html">程序与工具</a></li>
+<li><a class="nav-link" href="../zh-CN/identity-guide.html" aria-current="page">身份、密钥保管与能力</a></li>
+<li><a class="nav-link" href="../zh-CN/networking-guide.html">网络、路由与 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/content-guide.html">内容、同步与媒体</a></li>
+<li><a class="nav-link" href="../zh-CN/plugins-guide.html">插件</a></li>
+<li><a class="nav-link" href="../zh-CN/constrained-guide.html">受限与容迟运行</a></li>
+<li><a class="nav-link" href="../zh-CN/observability-guide.html">可观测性与诊断</a></li>
+<li><a class="nav-link" href="../zh-CN/settings-reference.html">设置参考</a></li>
+<li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/configuration-guide.html">配置指南</a></li>
+<li><a class="nav-link" href="../zh-CN/troubleshooting.html">故障排查</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">参考</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/api-reference.html">API 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/config-reference.html">配置参考</a></li>
+<li><a class="nav-link" href="../zh-CN/roles.html">节点角色</a></li>
+<li><a class="nav-link" href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a class="nav-link" href="../zh-CN/limits.html">限制与约束</a></li>
+<li><a class="nav-link" href="../zh-CN/security.html">安全策略</a></li>
+<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a class="nav-link" href="../zh-CN/verification.html">验证</a></li>
+<li><a class="nav-link" href="../zh-CN/update-signing.html">更新签名</a></li>
+<li><a class="nav-link" href="../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a class="nav-link" href="../zh-CN/release-process.html">发布流程</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">运维手册</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">文档</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/documentation-guide.html">文档指南</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="语言">
+        <p class="section-label">语言</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/identity-guide.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/identity-guide.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../zh-CN/identity-guide.html" lang="zh-CN" aria-current="true">简体中文</a></li>
+<li><a class="language-link" href="../ar/identity-guide.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/identity-guide.html" lang="es">Español</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article">
+<h1>Identity, custody, and capabilities</h1>
+<p>quantlinks uses one post-quantum identity and authorization substrate across networks, roles, transports, plugins, and releases. This guide explains <code>did:key</code> principals, key custody, suite/identity lifecycle, pq-UCAN capabilities, and admin sessions.</p>
+<h2 id="principals-and-cryptography">Principals and cryptography</h2>
+<ul>
+<li>Principals are <code>did:key</code> identifiers encoding an ML-DSA-87 verification key with multicodec <code>0x1212</code> and base58btc. Suite v1 is strict CNSA 2.0: ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384/SHA-512, HKDF-SHA384. There is no classical-only wire fallback.</li>
+<li><code>ShortHandle</code> is an 8-byte SHA-384 prefix of the stable root key for compact references and survives per-suite key migration.</li>
+<li>Suite lifecycle states are <code>Active</code>, <code>Deprecated</code>, <code>Disabled</code>, and <code>Removed</code>, with a default 24-month overlap window. <code>select_at</code> rejects disabled/removed and expired-deprecated suites; emergency <code>disable</code> immediately removes a suite from selection. Policy <code>suite_floor</code> / <code>min_suite_floor</code> may only rise.</li>
+<li>Identity documents (<code>DidDocument</code> plus signed verification methods) bind per-suite keys to a root. <code>SuccessorRecord</code> chains are signed with monotonic versions and overlap windows; branching, rollback, invalid signatures, and use after a terminal compromise record are rejected.</li>
+</ul>
+<h2 id="key-custody">Key custody</h2>
+<p><code>net-keystore</code> stores node and user identity keys with explicit unlock policy:</p>
+<ul>
+<li>Node keys are unattended and unlocked from an OS keystore binding (Keychain, Secret Service, DPAPI) with a user-private encrypted file fallback when the OS backend is unavailable. User identity keys require explicit passphrase unlock (minimum 8 characters), have a bounded session (default 15 minutes), and idle re-lock (default 5 minutes).</li>
+<li>Software ML-DSA-87 keys are derived from a seed and wrapped by a DEK. The DEK is protected by the OS keystore binding or an Argon2id-derived fallback key. This is honest software custody: it does not claim hardware-backed post-quantum signing, and keys are extractable while unlocked.</li>
+<li>Secret material uses zeroizing buffers, redacted <code>Debug</code>, and is never serialized into config, logs, UI, diagnostics, or support bundles.</li>
+<li>Memory-protection plans attempt locking/dump exclusion best-effort; failures are reported but do not silently substitute a weaker mode.</li>
+<li>Role identity requirements: desktop creates node + user keys; headless-relay, field-relay, and appliance create node keys only; <code>ci</code> persists no identity.</li>
+</ul>
+<h3 id="recovery-ceremony-and-rotation">Recovery, ceremony, and rotation</h3>
+<ul>
+<li>GF(256) Shamir secret sharing (<code>split_secret</code>/<code>combine_shares</code>) validates threshold/count, rejects duplicate shares, zeroizes shares, and redacts debug output. <code>RecoveryPolicy</code>/<code>SignedRecoveryPolicy</code> delegate recovery to a named principal with threshold metadata.</li>
+<li>Off-air <code>CeremonyBundle</code> carries a DID document, ML-KEM-1024 public key, and optional recovery policy; <code>accept_ceremony</code>/<code>finish_ceremony</code> perform ML-KEM + PSK agreement via HKDF-SHA384 over a caller transcript. A skipped ceremony downgrades trust to TOFU (UI surfaces this state; it is an explicit field usability limitation).</li>
+<li>Rotation and incident procedures are in <a href="runbooks/identity-rotation.html">runbooks/identity-rotation.md</a> and <a href="runbooks/incident-response.html">runbooks/incident-response.md</a>.</li>
+<li><code>SigningPool</code> runs bounded ML-DSA sign/verify work queues with backpressure, panic containment, and worker joins on drop.</li>
+</ul>
+<h2 id="pq-ucan-capabilities-and-delegation">pq-UCAN capabilities and delegation</h2>
+<p>Capabilities are signed ML-DSA-87 delegation tokens linked by token ids (SHA-384, 48 bytes; token version 1; max chain depth 8):</p>
+<ul>
+<li>A delegation carries issuer, audience, subject, capability set, lease, optional parent token id, nonce (16 bytes), and signature. A root chain must have issuer == subject; each hop must attenuate its parent capability set and lease, keep the subject unchanged, and form a linear proof link.</li>
+<li>Capabilities include message send/moderation, media send/receive, VPN forwarding, blob byte ranges (with root hash 48 bytes), site write paths, plugin invocation, and admin session scopes.</li>
+<li>Lease evaluation uses injected <code>TimeConfidence</code>, never ambient clocks; uncertainty spanning a lease boundary fails closed.</li>
+<li><code>InvocationBinding</code> (nonce 16 bytes, session/TLS exporter binding 48 bytes) binds invocations to a capability and active session. Revocation bundles are signed, carry a monotonic epoch and revoked token ids, reject untrusted issuers/bad signatures/stale or future epochs/replay, and have a maximum bundle age of 90 days.</li>
+<li>Envelope carriage rules: E0 uses <code>E0Grant</code> (8-byte handle + 8-byte HMAC-SHA384 tag; MAC key ≥32 bytes); E1 uses a per-session chain encoding; E2+ binds <code>InvocationBinding</code> to the TLS exporter/session hash. Per-message chains are allowed only at E2+. Migration/resumption clears path-bound authority until re-evaluated.</li>
+</ul>
+<h2 id="admin-sessions-and-the-local-api">Admin sessions and the local API</h2>
+<p><code>netd</code> mints a per-launch random bearer token and attenuated session chains at startup and writes them to a user-private session file (<code>0600</code> on Unix, normally <code>&lt;state-dir&gt;/netd-session.json</code>):</p>
+<ul>
+<li>Admin scopes: <code>session:read</code>, <code>session:config</code>, <code>session:workload</code>, and <code>session:emergency</code>; the root admin chain covers <code>session:*</code> and a read-only child is attenuated to <code>session:read</code>.</li>
+<li>The CLI, desktop shell, and loopback web bridge use these credentials server-side; the renderer never sees raw tokens or chains. Web mode requires the token on every API call and checks Host/Origin, rejecting cookies.</li>
+<li>Capability delegation inbox surfaces requests as effect previews with provenance chains, scopes, expiry, and scoped one-click revocation; raw tokens and encodings are never displayed (encodings/CIDs/byte ranges live behind a developer disclosure). Revocation takes effect for future use immediately.</li>
+<li>Local IPC uses user-scoped Unix sockets/Named Pipes with peer credential validation; same-user processes remain in the local trust boundary.</li>
+</ul>
+<p>See <a href="user-guide.html">user-guide.md</a>, <a href="settings-reference.html">settings-reference.md</a> for the <code>keystore:</code> handle syntax, and <a href="threat-model.html">threat-model.md</a> for custody and local-boundary residual risks.</p>
+
+      </article>
+      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#principals-and-cryptography">Principals and cryptography</a></li>
+<li><a class="toc-link" href="#key-custody">Key custody</a></li>
+<li><a class="toc-link toc-link-sub" href="#recovery-ceremony-and-rotation">Recovery, ceremony, and rotation</a></li>
+<li><a class="toc-link" href="#pq-ucan-capabilities-and-delegation">pq-UCAN capabilities and delegation</a></li>
+<li><a class="toc-link" href="#admin-sessions-and-the-local-api">Admin sessions and the local API</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../zh-CN/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>quantlinks 文档</span></a>
+      <p>quantlinks 文档版本 0.1.0</p>
+    </div>
+    <p class="translation-note">机器生成翻译；待人工审核。</p>
+  </div>
+</footer>
+</body>
+</html>

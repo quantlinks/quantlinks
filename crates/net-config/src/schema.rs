@@ -147,10 +147,10 @@ pub enum DnsMode {
     Remote,
 }
 
-/// Keystore handle reference; config never carries key material.
+/// Keystore handle reference (`keystore:<handle>`); config never carries key material.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
-#[schemars(transparent)]
+#[schemars(transparent, extend("pattern" = "^keystore:[A-Za-z0-9._-]{1,119}$", "minLength" = 10, "maxLength" = 128))]
 pub struct SecretRef(String);
 
 impl SecretRef {
@@ -193,9 +193,11 @@ pub struct NodeConfig {
     pub role: NodeRoleName,
     /// Intent preset.
     pub preset: PresetName,
-    /// Optional display name.
+    /// Optional display name (1-64 printable bytes, no control characters).
+    #[schemars(length(min = 1, max = 64))]
     pub display_name: Option<String>,
-    /// Optional measured link rate for preset validation.
+    /// Optional measured link rate in bits per second for preset validation (must be non-zero when set).
+    #[schemars(range(min = 1))]
     pub link_rate_bps: Option<u64>,
 }
 
@@ -216,13 +218,16 @@ impl Default for NodeConfig {
 pub struct NetworkConfig {
     /// Local listen port (0 = ephemeral).
     pub listen_port: u16,
-    /// Maximum connected peers.
+    /// Maximum connected peers (1-4096).
+    #[schemars(range(min = 1, max = 4096))]
     pub max_peers: u32,
-    /// Enable DHT discovery.
+    /// Enable DHT discovery (E2+ only).
     pub enable_dht: bool,
-    /// DHT bootstrap endpoints.
+    /// DHT bootstrap endpoints (each 1-255 bytes, no control characters).
+    #[schemars(inner(length(min = 1, max = 255)))]
     pub dht_bootstrap: Vec<String>,
-    /// Allowed routing profiles.
+    /// Allowed routing profiles (non-empty, unique).
+    #[schemars(extend("minItems" = 1, "uniqueItems" = true))]
     pub allowed_routing_profiles: Vec<RoutingProfileName>,
 }
 
@@ -242,11 +247,13 @@ impl Default for NetworkConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct CryptoConfig {
-    /// Minimum suite ID.
+    /// Minimum suite ID (non-zero; policy bundles may raise but never lower it).
+    #[schemars(range(min = 1))]
     pub suite_floor: u16,
     /// Require post-quantum primitives.
     pub require_post_quantum: bool,
-    /// Key rotation interval in months.
+    /// Key rotation interval in months (1-120).
+    #[schemars(range(min = 1, max = 120))]
     pub rotation_months: u32,
 }
 
@@ -268,9 +275,10 @@ pub struct RoutingConfig {
     pub default_profile: RoutingProfileName,
     /// Permit relay paths.
     pub allow_relay: bool,
-    /// Permit garlic mixnet paths.
+    /// Permit garlic mixnet paths (requires `allow_relay = true`).
     pub allow_garlic: bool,
-    /// Maximum hop count.
+    /// Maximum hop count (1-32).
+    #[schemars(range(min = 1, max = 32))]
     pub max_hop_count: u8,
 }
 
@@ -289,15 +297,16 @@ impl Default for RoutingConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct VpnConfig {
-    /// Enable VPN workload.
+    /// Enable VPN workload (not available on E0/field-relay).
     pub enabled: bool,
-    /// Enable split tunneling.
+    /// Enable split tunneling (platform capability-dependent).
     pub split_tunnel: bool,
-    /// VPN route prefixes.
+    /// VPN route prefixes (each CIDR-like `address/prefix`, 1-64 bytes, no control characters).
+    #[schemars(inner(length(min = 1, max = 64)))]
     pub routes: Vec<String>,
     /// DNS mode.
     pub dns_mode: DnsMode,
-    /// Enable kill switch.
+    /// Enable kill switch (bound to tunnel liveness).
     pub kill_switch: bool,
 }
 
@@ -321,9 +330,11 @@ pub struct MediaConfig {
     pub ptt_enabled: bool,
     /// Enable one-way live video.
     pub video_enabled: bool,
-    /// Maximum video frames per second.
+    /// Maximum video frames per second (1-5).
+    #[schemars(range(min = 1, max = 5))]
     pub max_video_fps: u8,
-    /// Maximum video bitrate in bits per second.
+    /// Maximum video bitrate in bits per second (100,000-2,000,000).
+    #[schemars(range(min = 100_000, max = 2_000_000))]
     pub max_video_bitrate_bps: u32,
 }
 
@@ -342,13 +353,16 @@ impl Default for MediaConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct PluginsConfig {
-    /// Enable plugin runtime.
+    /// Enable plugin runtime (not available on E0/field-relay).
     pub enabled: bool,
-    /// Maximum plugin memory bytes.
+    /// Maximum plugin memory bytes (1 byte to 1,073,741,824 bytes).
+    #[schemars(range(min = 1, max = 1_073_741_824))]
     pub max_memory_bytes: u64,
-    /// Maximum plugin fuel.
+    /// Maximum plugin fuel (non-zero).
+    #[schemars(range(min = 1))]
     pub max_fuel: u64,
-    /// Maximum plugin disk bytes.
+    /// Maximum plugin disk bytes (non-zero).
+    #[schemars(range(min = 1))]
     pub max_disk_bytes: u64,
 }
 
@@ -369,9 +383,11 @@ impl Default for PluginsConfig {
 pub struct ResilienceConfig {
     /// Deep-space/blackout operation mode.
     pub deep_space_mode: bool,
-    /// Active contact-plan identifier.
+    /// Active contact-plan identifier (1-128 printable bytes, no control characters).
+    #[schemars(length(min = 1, max = 128))]
     pub contact_plan_id: Option<String>,
-    /// Maximum tolerated RTT in milliseconds.
+    /// Maximum tolerated RTT in milliseconds (1-600,000).
+    #[schemars(range(min = 1, max = 600_000))]
     pub max_rtt_ms: u64,
 }
 
@@ -396,10 +412,11 @@ pub struct SecretsConfig {
 }
 
 /// Complete declarative configuration document.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct ConfigDocument {
-    /// Schema version.
+    /// Schema version (must be `1`).
+    #[schemars(extend("const" = 1))]
     pub version: u32,
     /// Node settings.
     pub node: NodeConfig,
@@ -421,14 +438,28 @@ pub struct ConfigDocument {
     pub secrets: SecretsConfig,
 }
 
+impl Default for ConfigDocument {
+    fn default() -> Self {
+        Self {
+            version: CONFIG_SCHEMA_VERSION,
+            node: NodeConfig::default(),
+            network: NetworkConfig::default(),
+            crypto: CryptoConfig::default(),
+            routing: RoutingConfig::default(),
+            vpn: VpnConfig::default(),
+            media: MediaConfig::default(),
+            plugins: PluginsConfig::default(),
+            resilience: ResilienceConfig::default(),
+            secrets: SecretsConfig::default(),
+        }
+    }
+}
+
 impl ConfigDocument {
     /// Creates a valid default v1 document.
     #[must_use]
     pub fn defaults() -> Self {
-        Self {
-            version: CONFIG_SCHEMA_VERSION,
-            ..Self::default()
-        }
+        Self::default()
     }
 
     /// Parses a TOML config document, applying schema migrations and validation.

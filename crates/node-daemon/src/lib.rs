@@ -58,7 +58,9 @@ pub use obs::{
     NoopObservability, ObservabilityBridge, ObservabilityEvent, ObservabilityHook,
     default_observability_pipeline, observability_config_disabled, observability_config_otlp,
 };
-pub use policy::{PolicyEnforcer, PolicyEvaluation};
+pub use policy::{
+    MAX_SIGNED_POLICY_BUNDLE_BYTES, PolicyEnforcer, PolicyEvaluation, load_signed_policy_bundle,
+};
 pub use role::{IdentityRequirement, NodeRole, RoleProfile, Surface};
 pub use role_entry::{SelfHostRole, check_role_surfaces, role_table, run_cli};
 pub use service::{DaemonState, MAX_RETAINED_LOG_LINES};

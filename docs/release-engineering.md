@@ -400,10 +400,15 @@ metadata-only form and never enforces flaky wall-clock thresholds. See
 - `scripts/verify/check-workflows.py` preflights all workflows for existing local
   script references, pinned action SHAs, scheduled reproducible frontend build
   ordering, fuzz corpus/artifact retention, and GitHub Pages deployment config.
-- The scheduled reproducible job builds `crates/net-ui/web` (`npm ci && npm run
-  build && npm run typecheck`) before `verify-reproducible.sh`; the script fails
-  fast with a clear message if `crates/net-ui/web/dist/index.html` is missing
-  and prints captured logs when a build fails.
+- The scheduled reproducible job installs Linux Tauri build dependencies
+  (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`,
+  `librsvg2-dev`, `patchelf`) because `verify-reproducible.sh` also builds the
+  embedded desktop shell by default; without them `glib-sys`/GTK pkg-config
+  lookup fails. The job builds `crates/net-ui/web` (`npm ci && npm run build &&
+  npm run typecheck`) before `verify-reproducible.sh`; the script fails fast
+  with a clear message if `crates/net-ui/web/dist/index.html` is missing and
+  prints captured logs when a build fails. Workflow preflight asserts the
+  Linux Tauri dependency installation and frontend ordering.
 - `fuzz-smoke.sh` additionally checks release-profile compilation of all fuzz
   binaries so fuzz-only dependency/lint differences fail PR CI.
 - Windows host route programming is implemented through validated PowerShell
