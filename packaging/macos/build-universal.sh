@@ -93,6 +93,11 @@ cp -R docs/site "$dist/share/quantlinks/docs/site"
 cp crates/net-ui/web/dist/index.html "$dist/share/quantlinks/docs/ui-index.html"
 
 if [[ -n "${MACOS_SIGN_IDENTITY:-}" ]]; then
+  for nested in "$app/Contents/MacOS/"* "$app/Contents/Helpers/quantlinks-daemon-registrar"; do
+    [[ -f "$nested" ]] || continue
+    codesign --force --options runtime --timestamp \
+      --sign "$MACOS_SIGN_IDENTITY" "$nested"
+  done
   codesign --force --options runtime --timestamp \
     --entitlements packaging/macos/quantlinks.entitlements \
     --sign "$MACOS_SIGN_IDENTITY" "$app"

@@ -59,20 +59,78 @@ check_portable_endpoints() {
 import pathlib
 import sys
 
+def rust_code(line: str) -> str:
+    out = []
+    in_str = False
+    i = 0
+    while i < len(line):
+        char = line[i]
+        if in_str:
+            if char == "\\" and i + 1 < len(line):
+                i += 2
+                continue
+            if char == '"':
+                in_str = False
+            i += 1
+            continue
+        if char == '"':
+            in_str = True
+            i += 1
+            continue
+        if char == "/" and i + 1 < len(line) and line[i + 1] == "/":
+            break
+        out.append(char)
+        i += 1
+    return "".join(out)
+
+
+def sock_literal_guarded(lines: list[str], index: int) -> bool:
+    if "cfg(unix)" in lines[index]:
+        return True
+    pending_unix = False
+    stack: list[bool] = []
+    for i, raw in enumerate(lines):
+        stripped = raw.strip()
+        if stripped.startswith("#["):
+            if "cfg(unix)" in stripped:
+                pending_unix = True
+            if i == index:
+                return pending_unix or any(stack)
+            continue
+        if stripped == "":
+            if i == index:
+                return pending_unix or any(stack)
+            continue
+        guarded = pending_unix or any(stack)
+        if i == index:
+            return guarded
+        code = rust_code(raw)
+        opened = False
+        for char in code:
+            if char == "{":
+                stack.append(guarded)
+                opened = True
+            elif char == "}" and stack:
+                stack.pop()
+        if opened or ";" in code or not pending_unix:
+            pending_unix = False
+    return False
+
+
 bad = []
 exempt = pathlib.Path("crates") / "net-local-ipc" / "src" / "lib.rs"
 for path in sorted(pathlib.Path("crates").rglob("*.rs")):
     if path == exempt:
         continue
     text = path.read_text(encoding="utf-8")
-    has_unix_guard = "#[cfg(unix)]" in text
-    for lineno, line in enumerate(text.splitlines(), 1):
+    lines = text.splitlines()
+    for lineno, line in enumerate(lines, 1):
         unix_endpoint_literal = '"quantlinks-state/netd-' in line and '.sock"' in line
         if unix_endpoint_literal or '"quantlinks-netd-' in line:
             bad.append(
                 f"{path}:{lineno}: hard-coded netd endpoint/platform name; derive it via LocalEndpoint::for_state_dir: {line.strip()}"
             )
-        if '.sock"' in line and not has_unix_guard:
+        if '.sock"' in line and not sock_literal_guarded(lines, lineno - 1):
             bad.append(
                 f"{path}:{lineno}: Unix socket path literal must be guarded by #[cfg(unix)] or use a platform endpoint abstraction: {line.strip()}"
             )
@@ -88,7 +146,7 @@ PY
 }
 
 check_workspace_lints() {
-  cargo metadata --no-deps --format-version 1 |
+  cargo metadata --locked --no-deps --format-version 1 |
     python3 -c '
 import json
 import pathlib
@@ -168,8 +226,11 @@ run_platform_lints() {
     if [[ -d "$sysroot/lib/rustlib/$target/lib" ]]; then
       for package in net-local-ipc net-air-iface; do
         echo "platform-lints: clippy $package for $target"
-        cargo clippy -p "$package" --all-targets --all-features --target "$target" -- -D warnings
+        cargo clippy --locked -p "$package" --all-targets --all-features --target "$target" -- -D warnings
       done
+    elif [[ "${CI:-}" == "true" || "${GITHUB_ACTIONS:-}" == "true" ]]; then
+      echo "error: required rust target $target is not installed" >&2
+      exit 1
     else
       echo "platform-lints: skipping $target (target std not installed locally)" >&2
     fi
@@ -179,23 +240,23 @@ run_platform_lints() {
 run_rust() {
   require cargo
   require python3
-  cargo metadata --no-deps --format-version 1 >/dev/null
+  cargo metadata --locked --no-deps --format-version 1 >/dev/null
   check_workspace_lints
   check_test_mutations
   check_portable_endpoints
   check_ui_assets
   bash scripts/verify/unsafe-boundaries.sh
   cargo fmt --all -- --check
-  cargo clippy --workspace --all-targets --all-features -- -D warnings
+  cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
   # Feature-gated crates must also compile and test with default features so
   # cfg(not(feature = ...)) test paths are covered before CI sanitizer jobs.
-  cargo clippy -p net-air-iface --all-targets -- -D warnings
-  cargo test -p net-air-iface --all-targets
+  cargo clippy --locked -p net-air-iface --all-targets -- -D warnings
+  cargo test --locked -p net-air-iface --all-targets
   run_platform_lints
-  RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
-  cargo test --workspace --all-targets --all-features
-  cargo run --quiet -p net-envelope --bin check-wire-budgets
-  cargo run --quiet -p net-air --bin check-airtime-gate
+  RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
+  cargo test --locked --workspace --all-targets --all-features
+  cargo run --locked --quiet -p net-envelope --bin check-wire-budgets
+  cargo run --locked --quiet -p net-air --bin check-airtime-gate
 }
 
 run_ast_grep() {

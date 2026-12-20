@@ -44,6 +44,9 @@ Section "quantlinks (required)" SecMain
   ; Install the architecture-matched SCM service and Wintun driver at install time.
   nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\Install-NetdService.ps1" -InstallDir "$INSTDIR" -WintunDllPath "$INSTDIR\wintun.dll" -NetdExePath "$INSTDIR\netd.exe" -NetctlExePath "$INSTDIR\netctl.exe" -DesktopExePath "$INSTDIR\quantlinks-desktop.exe"'
   Pop $0
+  StrCmp $0 "0" netd_service_ok
+  Abort "Install-NetdService.ps1 failed with exit code $0"
+  netd_service_ok:
 SectionEnd
 
 Section "Uninstall"
