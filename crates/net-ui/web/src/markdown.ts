@@ -22,9 +22,35 @@ export function parseDocSections(markdown: string): DocSection[] {
   return sections;
 }
 
+function safeHref(href: string): string | null {
+  const trimmed = href.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed.startsWith("#")) return trimmed;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) || trimmed.startsWith("//")) return null;
+  return trimmed;
+}
+
+function appendLink(nodes: Node[], href: string, label: string): void {
+  const safe = safeHref(href);
+  if (!safe) {
+    nodes.push(document.createTextNode(label));
+    return;
+  }
+  const anchor = document.createElement("a");
+  anchor.href = safe;
+  anchor.textContent = label;
+  if (/^https?:\/\//i.test(safe)) {
+    anchor.rel = "noopener noreferrer";
+  }
+  nodes.push(anchor);
+}
+
 function renderInline(text: string): Node[] {
   const nodes: Node[] = [];
-  const pattern = /(`[^`]+`|\*\*[^*]+\*\*)/g;
+  const pattern =
+    /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\)|<https?:\/\/[^>\s]+>|https?:\/\/[^\s<]+)/g;
   let cursor = 0;
   for (const match of text.matchAll(pattern)) {
     const index = match.index ?? 0;
@@ -34,10 +60,22 @@ function renderInline(text: string): Node[] {
       const code = document.createElement("code");
       code.textContent = token.slice(1, -1);
       nodes.push(code);
-    } else {
+    } else if (token.startsWith("**")) {
       const strong = document.createElement("strong");
       strong.textContent = token.slice(2, -2);
       nodes.push(strong);
+    } else if (token.startsWith("[")) {
+      const close = token.indexOf("](");
+      appendLink(nodes, token.slice(close + 2, -1), token.slice(1, close));
+    } else if (token.startsWith("<")) {
+      const href = token.slice(1, -1);
+      appendLink(nodes, href, href);
+    } else {
+      const href = token.replace(/[),.;:]+$/g, "");
+      appendLink(nodes, href, href);
+      if (href.length < token.length) {
+        nodes.push(document.createTextNode(token.slice(href.length)));
+      }
     }
     cursor = index + token.length;
   }

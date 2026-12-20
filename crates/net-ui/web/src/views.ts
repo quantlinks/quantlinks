@@ -252,6 +252,7 @@ function renderApplyControls(ctx: ViewContext, source: "network" | "connect"): H
     void runAction(ctx, async () => {
       if (!confirm.checked) throw new Error(i18n.t("confirm-required"));
       const response = await applyConfigPlan(ctx, source);
+      const reloadError = state.error;
       if (source === "network") {
         ctx.setNotice(
           i18n.t("network-applied", {
@@ -265,6 +266,7 @@ function renderApplyControls(ctx: ViewContext, source: "network" | "connect"): H
           }),
         );
       }
+      if (reloadError) ctx.setError(reloadError);
     });
   });
   refresh();
@@ -429,6 +431,7 @@ function renderOverview(ctx: ViewContext): HTMLElement {
   actions.firstElementChild?.addEventListener("click", () => {
     void runAction(ctx, async () => {
       await loadState(ctx.client, ctx.state);
+      if (ctx.state.error) throw new Error(ctx.state.error);
       ctx.setNotice(i18n.t("refreshed"));
     });
   });
@@ -1151,6 +1154,7 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
             ? i18n.t("diagnostics-leak-leaking")
             : i18n.t("diagnostics-leak-not-run"),
       ]),
+      state.leakDetail ? el("p", { class: "leak-detail" }, [state.leakDetail]) : null,
       el("div", { class: "action-row" }, [
         leakButton,
         helpLink(i18n, "diagnostics-run-leak-test", "diagnostics"),

@@ -1,8 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
+import { BASE_URL } from "./tests/helpers";
 
-const PORT = 4173;
-export const BASE_URL = `http://127.0.0.1:${PORT}`;
-export const E2E_TOKEN = "e2e-launch-token-7f3a9c2e5b1d";
+export { BASE_URL, E2E_TOKEN } from "./tests/helpers";
 
 export default defineConfig({
   testDir: "./tests",

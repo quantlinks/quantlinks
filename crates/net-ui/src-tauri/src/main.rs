@@ -281,6 +281,25 @@ impl WebApiBackend for ShellBackend {
     }
 }
 
+fn probe_connect_host(authority: &str) -> String {
+    if let Some(rest) = authority.strip_prefix('[') {
+        if let Some((addr, port)) = rest.split_once("]:") {
+            return format!("[{addr}]:{port}");
+        }
+        if let Some(addr) = rest.strip_suffix(']') {
+            return format!("[{addr}]:80");
+        }
+    }
+    if authority
+        .rsplit_once(':')
+        .is_some_and(|(_, port)| !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        String::from(authority)
+    } else {
+        format!("{authority}:80")
+    }
+}
+
 /// Probes one bounded local HTTP diagnostics endpoint.
 fn probe_url(name: &str, url: &str) -> DiagnosticProbe {
     let Some(rest) = url.strip_prefix("http://") else {
@@ -297,11 +316,7 @@ fn probe_url(name: &str, url: &str) -> DiagnosticProbe {
     if authority.is_empty() {
         return DiagnosticProbe::new(name, url, false, 0, "", "missing probe host");
     }
-    let host = if authority.contains(':') {
-        String::from(authority)
-    } else {
-        format!("{authority}:80")
-    };
+    let host = probe_connect_host(authority);
     let request_path = if path.is_empty() {
         String::from("/")
     } else {
@@ -376,7 +391,7 @@ fn shell_diagnostics(state: tauri::State<'_, Arc<ShellBackend>>) -> Result<serde
 }
 
 /// Derives connection state for the tray/menu-bar icon from node status.
-fn connection_state_from_status(status: &serde_json::Value) -> &'static str {
+fn connection_state_from_status(status: &serde_json::Value, has_live_path: bool) -> &'static str {
     let compliant = status
         .get("duty_cycle_compliant")
         .and_then(serde_json::Value::as_bool)
@@ -389,9 +404,46 @@ fn connection_state_from_status(status: &serde_json::Value) -> &'static str {
         "degraded"
     } else if peers == 0 {
         "blocked"
+    } else if has_live_path {
+        "direct"
     } else {
         "relay"
     }
+}
+
+fn has_live_path(events: &serde_json::Value) -> bool {
+    let Some(items) = events.as_array() else {
+        return false;
+    };
+    let mut live = std::collections::BTreeSet::new();
+    for event in items {
+        let Some(peer_path) = event.get("peer_path") else {
+            continue;
+        };
+        let peer = peer_path
+            .get("peer_id")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        let path = peer_path
+            .get("path_id")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        let kind = peer_path
+            .get("kind")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        let key = format!("{peer}:{path}");
+        match kind {
+            "removed" => {
+                live.remove(&key);
+            }
+            "added" | "migrated" => {
+                live.insert(key);
+            }
+            _ => {}
+        }
+    }
+    !live.is_empty()
 }
 
 /// Updates the tray connection-state icon and tooltip after status calls.
@@ -437,34 +489,68 @@ fn update_tray_diagnostics(app: &tauri::AppHandle, snapshot: &serde_json::Value)
 
 /// Narrow IPC command: the renderer speaks only `net-api` methods through the
 /// shell bridge and never receives the bearer token or session chain.
+#[derive(Debug)]
+struct TrayConnection {
+    state: String,
+    status: Option<serde_json::Value>,
+    has_live_path: bool,
+}
+
+fn refresh_tray_connection(app: &tauri::AppHandle, tray_state: &Mutex<TrayConnection>) {
+    let next = {
+        let Ok(current) = tray_state.lock() else {
+            return;
+        };
+        let Some(status) = current.status.as_ref() else {
+            return;
+        };
+        String::from(connection_state_from_status(status, current.has_live_path))
+    };
+    let changed = match tray_state.lock() {
+        Ok(mut current) => {
+            let changed = current.state != next;
+            current.state = next.clone();
+            changed
+        }
+        Err(_poisoned) => false,
+    };
+    update_tray_connection(app, &next);
+    if changed && (next == "degraded" || next == "blocked") {
+        let _shown = app
+            .notification()
+            .builder()
+            .title("quantlinks")
+            .body(format!("Connection state changed: {next}"))
+            .show();
+    }
+}
+
 #[tauri::command]
-fn net_api_call(
+async fn net_api_call(
     app: tauri::AppHandle,
     state: tauri::State<'_, Arc<ShellBackend>>,
-    tray_state: tauri::State<'_, Arc<Mutex<String>>>,
+    tray_state: tauri::State<'_, Arc<Mutex<TrayConnection>>>,
     method: String,
     params: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
-    let result = dispatch_backend_call(state.inner().as_ref(), &method, &params)?;
+    let backend = Arc::clone(state.inner());
+    let method_for_call = method.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        dispatch_backend_call(backend.as_ref(), &method_for_call, &params)
+    })
+    .await
+    .map_err(|error| error.to_string())??;
     if method == "status" {
-        let next = connection_state_from_status(&result);
-        let changed = match tray_state.lock() {
-            Ok(mut current) => {
-                let changed = current.as_str() != next;
-                *current = String::from(next);
-                changed
-            }
-            Err(_poisoned) => false,
-        };
-        update_tray_connection(&app, next);
-        if changed && (next == "degraded" || next == "blocked") {
-            let _shown = app
-                .notification()
-                .builder()
-                .title("quantlinks")
-                .body(format!("Connection state changed: {next}"))
-                .show();
+        if let Ok(mut current) = tray_state.lock() {
+            current.status = Some(result.clone());
         }
+        refresh_tray_connection(&app, tray_state.inner());
+    }
+    if method == "subscribe" {
+        if let Ok(mut current) = tray_state.lock() {
+            current.has_live_path = has_live_path(&result);
+        }
+        refresh_tray_connection(&app, tray_state.inner());
     }
     if method == "diagnostics" {
         update_tray_diagnostics(&app, &result);
@@ -503,6 +589,7 @@ fn net_api_call(
 
 fn tray_image(state: &str) -> Option<tauri::image::Image<'static>> {
     let bytes: &'static [u8] = match state {
+        "direct" => include_bytes!("../icons/tray-direct.png"),
         "degraded" => include_bytes!("../icons/tray-degraded.png"),
         "blocked" => include_bytes!("../icons/tray-blocked.png"),
         _ => include_bytes!("../icons/tray-relay.png"),
@@ -577,7 +664,11 @@ fn main() {
 
     tauri::Builder::default()
         .manage(Arc::clone(&backend))
-        .manage(Arc::new(Mutex::new(String::from("relay"))))
+        .manage(Arc::new(Mutex::new(TrayConnection {
+            state: String::from("relay"),
+            status: None,
+            has_live_path: false,
+        })))
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             show_main_window(app);
         }))

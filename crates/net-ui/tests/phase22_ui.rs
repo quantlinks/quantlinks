@@ -363,7 +363,7 @@ impl WebApiBackend for MockBackend {
                 terminal_cause: String::new(),
             }),
             generation: expected_generation + 1,
-            changed_keys: vec![String::from("network.kill_switch")],
+            changed_keys: vec![String::from("vpn.kill_switch")],
         })
     }
 
@@ -778,7 +778,7 @@ fn web_bridge_requires_token_and_origin_and_dispatches_api_calls() {
             ("Origin", origin),
             ("Authorization", auth),
         ],
-        r#"{"expected_generation":4,"desired_toml":"[network]\nkill_switch=true\n"}"#,
+        r#"{"expected_generation":4,"desired_toml":"[vpn]\nkill_switch=true\n"}"#,
     ));
     let plan_json: Value = serde_json::from_slice(&plan.body).unwrap();
     assert_eq!(plan_json["ok"], Value::Bool(true));

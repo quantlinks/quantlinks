@@ -1,7 +1,36 @@
 import { expect, type Page } from "@playwright/test";
+import { request as httpRequest } from "node:http";
 
 export const BASE_URL = "http://127.0.0.1:4173";
 export const E2E_TOKEN = "e2e-launch-token-7f3a9c2e5b1d";
+
+export async function requestWithHost(
+  url: string,
+  options: { method: string; host: string; headers?: Record<string, string>; body?: string },
+): Promise<{ status: number; body: string }> {
+  const parsed = new URL(url);
+  return await new Promise((resolve, reject) => {
+    const req = httpRequest(
+      {
+        hostname: parsed.hostname,
+        port: parsed.port,
+        path: `${parsed.pathname}${parsed.search}`,
+        method: options.method,
+        headers: { Host: options.host, ...(options.headers ?? {}) },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk) => chunks.push(chunk as Buffer));
+        res.on("end", () => {
+          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") });
+        });
+      },
+    );
+    req.on("error", reject);
+    if (options.body) req.write(options.body);
+    req.end();
+  });
+}
 
 export async function openApp(
   page: Page,

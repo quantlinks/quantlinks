@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { BASE_URL, E2E_TOKEN, openApp, stripIsolation } from "./helpers";
+import { BASE_URL, E2E_TOKEN, openApp, requestWithHost, stripIsolation } from "./helpers";
 
 test.describe("security boundary", () => {
   test("CSP is strict and no inline script executes", async ({ page }) => {
@@ -109,6 +109,26 @@ test.describe("security boundary", () => {
     });
     expect(good.status()).toBe(200);
     expect((await good.json()).ok).toBe(true);
+
+    const badApiHost = await requestWithHost(`${base}/api/status`, {
+      method: "POST",
+      host: "evil.example:4173",
+      headers: {
+        Origin: base,
+        Authorization: `Bearer ${E2E_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    expect(badApiHost.status).toBe(403);
+    expect(badApiHost.body).toContain("Host header must match the loopback authority");
+
+    const badStaticHost = await requestWithHost(`${base}/`, {
+      method: "GET",
+      host: "evil.example:4173",
+    });
+    expect(badStaticHost.status).toBe(403);
+    expect(badStaticHost.body).toContain("Host header must match the loopback authority");
   });
 
   test("renderer never displays token or chain material", async ({ page }) => {

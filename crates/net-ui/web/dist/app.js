@@ -93,10 +93,18 @@ function httpCall(token) {
       },
       body: JSON.stringify(params)
     });
-    if (!response.ok) {
-      throw new Error(`local API returned HTTP ${response.status}`);
+    let envelope = null;
+    try {
+      envelope = await response.json();
+    } catch {
+      envelope = null;
     }
-    const envelope = await response.json();
+    if (!response.ok) {
+      throw new Error(envelope?.error ?? `local API returned HTTP ${response.status}`);
+    }
+    if (!envelope) {
+      throw new Error("local API returned an invalid JSON envelope");
+    }
     if (!envelope.ok) {
       throw new Error(envelope.error ?? "local API call failed");
     }
@@ -172,7 +180,7 @@ function clear(node) {
   while (node.firstChild) node.removeChild(node.firstChild);
 }
 
-// ../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/types.js
+// node_modules/@fluent/bundle/esm/types.js
 var FluentType = class {
   /**
    * Create a `FluentType` instance.
@@ -308,7 +316,7 @@ var FluentDateTime = class _FluentDateTime extends FluentType {
   }
 };
 
-// ../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/resolver.js
+// node_modules/@fluent/bundle/esm/resolver.js
 var MAX_PLACEABLES = 100;
 var FSI = "\u2068";
 var PDI = "\u2069";
@@ -510,7 +518,7 @@ function resolvePattern(scope, value) {
   return resolveComplexPattern(scope, value);
 }
 
-// ../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/scope.js
+// node_modules/@fluent/bundle/esm/scope.js
 var Scope = class {
   constructor(bundle, errors, args) {
     this.dirty = /* @__PURE__ */ new WeakSet();
@@ -540,7 +548,7 @@ var Scope = class {
   }
 };
 
-// ../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/builtins.js
+// node_modules/@fluent/bundle/esm/builtins.js
 function values(opts, allowed) {
   const unwrapped = /* @__PURE__ */ Object.create(null);
   for (const [name, opt] of Object.entries(opts)) {
@@ -605,7 +613,7 @@ function DATETIME(args, opts) {
   throw new TypeError("Invalid argument to DATETIME");
 }
 
-// ../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/memoizer.js
+// node_modules/@fluent/bundle/esm/memoizer.js
 var cache = /* @__PURE__ */ new Map();
 function getMemoizerForLocale(locales) {
   const stringLocale = Array.isArray(locales) ? locales.join(" ") : locales;
@@ -617,7 +625,7 @@ function getMemoizerForLocale(locales) {
   return memoizer;
 }
 
-// ../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/bundle.js
+// node_modules/@fluent/bundle/esm/bundle.js
 var FluentBundle = class {
   /**
    * Create an instance of `FluentBundle`.
@@ -754,7 +762,7 @@ var FluentBundle = class {
   }
 };
 
-// ../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/resource.js
+// node_modules/@fluent/bundle/esm/resource.js
 var RE_MESSAGE_START = /^(-?[a-zA-Z][\w-]*) *= */gm;
 var RE_ATTRIBUTE_START = /\.([a-zA-Z][\w-]*) *= */y;
 var RE_VARIANT_START = /\*?\[/y;
@@ -1604,9 +1612,10 @@ async function loadState(client2, state2) {
     client2.shellDiagnostics()
   ]);
   const [status, explain, workloads, events, logs, delegations, diagnostics, probes, shell] = results;
+  const initialLoad = state2.status === null;
   if (status.status === "fulfilled") {
     state2.status = status.value;
-    if (!state2.selectedPreset || state2.selectedPreset === "fast-transfer") {
+    if (initialLoad) {
       state2.selectedPreset = status.value.preset || state2.selectedPreset;
     }
     state2.killSwitch = status.value.role !== "field-relay";
@@ -1627,12 +1636,13 @@ async function loadState(client2, state2) {
   if (diagnostics.status === "fulfilled") state2.diagnostics = diagnostics.value;
   if (probes.status === "fulfilled") state2.diagnosticProbes = probes.value;
   if (shell.status === "fulfilled") state2.shellDiagnostics = shell.value;
-  state2.draftToml = setTomlKillSwitch(state2.draftToml, state2.killSwitch);
+  if (initialLoad) {
+    state2.draftToml = setTomlKillSwitch(state2.draftToml, state2.killSwitch);
+  }
   const failures = results.filter((result) => result.status === "rejected");
   if (failures.length > 0) {
     const messages = new Set(failures.map((failure) => String(failure.reason)));
     state2.error = Array.from(messages).join("; ");
-    throw new Error(state2.error);
   }
 }
 function delegationFromApi(record) {
@@ -1722,9 +1732,32 @@ function parseDocSections(markdown) {
   }
   return sections;
 }
+function safeHref(href) {
+  const trimmed = href.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed.startsWith("#")) return trimmed;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) || trimmed.startsWith("//")) return null;
+  return trimmed;
+}
+function appendLink(nodes, href, label) {
+  const safe = safeHref(href);
+  if (!safe) {
+    nodes.push(document.createTextNode(label));
+    return;
+  }
+  const anchor = document.createElement("a");
+  anchor.href = safe;
+  anchor.textContent = label;
+  if (/^https?:\/\//i.test(safe)) {
+    anchor.rel = "noopener noreferrer";
+  }
+  nodes.push(anchor);
+}
 function renderInline(text) {
   const nodes = [];
-  const pattern = /(`[^`]+`|\*\*[^*]+\*\*)/g;
+  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\)|<https?:\/\/[^>\s]+>|https?:\/\/[^\s<]+)/g;
   let cursor = 0;
   for (const match2 of text.matchAll(pattern)) {
     const index = match2.index ?? 0;
@@ -1734,10 +1767,22 @@ function renderInline(text) {
       const code = document.createElement("code");
       code.textContent = token.slice(1, -1);
       nodes.push(code);
-    } else {
+    } else if (token.startsWith("**")) {
       const strong = document.createElement("strong");
       strong.textContent = token.slice(2, -2);
       nodes.push(strong);
+    } else if (token.startsWith("[")) {
+      const close = token.indexOf("](");
+      appendLink(nodes, token.slice(close + 2, -1), token.slice(1, close));
+    } else if (token.startsWith("<")) {
+      const href = token.slice(1, -1);
+      appendLink(nodes, href, href);
+    } else {
+      const href = token.replace(/[),.;:]+$/g, "");
+      appendLink(nodes, href, href);
+      if (href.length < token.length) {
+        nodes.push(document.createTextNode(token.slice(href.length)));
+      }
     }
     cursor = index + token.length;
   }
@@ -1987,6 +2032,7 @@ function renderApplyControls(ctx, source) {
     void runAction(ctx, async () => {
       if (!confirm.checked) throw new Error(i18n2.t("confirm-required"));
       const response = await applyConfigPlan(ctx, source);
+      const reloadError = state2.error;
       if (source === "network") {
         ctx.setNotice(
           i18n2.t("network-applied", {
@@ -2000,6 +2046,7 @@ function renderApplyControls(ctx, source) {
           })
         );
       }
+      if (reloadError) ctx.setError(reloadError);
     });
   });
   refresh();
@@ -2145,6 +2192,7 @@ function renderOverview(ctx) {
   actions.firstElementChild?.addEventListener("click", () => {
     void runAction(ctx, async () => {
       await loadState(ctx.client, ctx.state);
+      if (ctx.state.error) throw new Error(ctx.state.error);
       ctx.setNotice(i18n2.t("refreshed"));
     });
   });
@@ -2794,6 +2842,7 @@ function renderDiagnostics(ctx) {
       el("p", {}, [
         state2.leakTest === "clean" ? i18n2.t("diagnostics-leak-clean") : state2.leakTest === "leaking" ? i18n2.t("diagnostics-leak-leaking") : i18n2.t("diagnostics-leak-not-run")
       ]),
+      state2.leakDetail ? el("p", { class: "leak-detail" }, [state2.leakDetail]) : null,
       el("div", { class: "action-row" }, [
         leakButton,
         helpLink(i18n2, "diagnostics-run-leak-test", "diagnostics")
@@ -3839,7 +3888,9 @@ async function boot() {
   try {
     await loadState(client, state);
   } catch (error) {
-    state.error = error instanceof Error ? error.message : String(error);
+    if (!state.error) {
+      state.error = error instanceof Error ? error.message : String(error);
+    }
   }
   loaded = true;
   render();

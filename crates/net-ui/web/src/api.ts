@@ -496,10 +496,18 @@ function httpCall(token: string | null): ApiCall {
       },
       body: JSON.stringify(params),
     });
-    if (!response.ok) {
-      throw new Error(`local API returned HTTP ${response.status}`);
+    let envelope: BridgeEnvelope | null = null;
+    try {
+      envelope = (await response.json()) as BridgeEnvelope;
+    } catch {
+      envelope = null;
     }
-    const envelope = (await response.json()) as BridgeEnvelope;
+    if (!response.ok) {
+      throw new Error(envelope?.error ?? `local API returned HTTP ${response.status}`);
+    }
+    if (!envelope) {
+      throw new Error("local API returned an invalid JSON envelope");
+    }
     if (!envelope.ok) {
       throw new Error(envelope.error ?? "local API call failed");
     }
