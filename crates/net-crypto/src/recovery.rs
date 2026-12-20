@@ -145,7 +145,7 @@ pub fn split_secret(
         .map(|index| ShamirShare::new(index, &zero_payload))
         .collect::<Result<Vec<_>, _>>()?;
     for (position, secret_byte) in secret.iter().copied().enumerate() {
-        let mut coefficients = Vec::with_capacity(usize::from(threshold));
+        let mut coefficients = Zeroizing::new(Vec::with_capacity(usize::from(threshold)));
         coefficients.push(secret_byte);
         coefficients.extend(random_bytes(coefficient_count)?);
         for share_number in 1..=share_total {
