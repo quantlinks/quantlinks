@@ -15,10 +15,12 @@ max_fuel = 10000000           # fuel per instance, hard cap 10,000,000,000
 max_disk_bytes = 67108864     # 64 MiB default
 ```
 
-Enable through a staged plan on the Network surface or
-`netctl config plan --patch` then `netctl --confirm config apply`. Plugin
-runtime requires `Plugins` surface authority and the `plugin-host` workload
-(desktop roles; rejected on field-relay/headless-relay).
+Enable through a staged plan on the Network surface or `netctl config plan`
+with `--expected-generation N` and one of `--desired TOML`, `--file PATH`, or
+`--patch PATH`, then `netctl --confirm config apply` with the same generation
+and desired/file/patch flags. Plugin runtime requires `Plugins` surface
+authority and the `plugin-host` workload (desktop roles; rejected on
+field-relay/headless-relay).
 
 ## Signed plugin manifests
 
@@ -86,6 +88,6 @@ refusals. Plugin processes never receive host keys or raw session tokens.
 Use `netctl plugins` or `netctl workloads --json` for workload status, and the
 Plugins surface for token scope, fuel, memory, and disk accounting. Missing
 accounting is shown as unavailable rather than fabricated. `netctl workload-action
---id plugin-<id> --action start|stop|restart --confirm` performs supervised
+plugin-<id> start|stop|restart --confirm` performs supervised
 lifecycle actions where authorized. See [programs.md](programs.md) for the CLI
 and [limits.md](limits.md) for the consolidated numeric limits.

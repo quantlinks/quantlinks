@@ -149,7 +149,7 @@
 <li>The journaled recovery is tested by restart soaks; mutable host network configuration can still be changed by other privileged software outside the daemon.</li>
 </ul>
 <h2 id="emergency-stop">Emergency stop</h2>
-<p><code>netctl --confirm emergency-stop</code> or the Network surface triggers an idempotent emergency stop in deterministic hook order:</p>
+<p><code>netctl --confirm emergency-stop --reason TEXT</code> or the Network surface triggers an idempotent emergency stop in deterministic hook order:</p>
 <ol>
 <li>abort active transfers;</li>
 <li>tear down tunnels;</li>

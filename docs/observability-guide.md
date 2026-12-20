@@ -102,7 +102,7 @@ material, stop export, rotate affected credentials (see
 
 ## Emergency stop
 
-`netctl --confirm emergency-stop` or the Network surface triggers an
+`netctl --confirm emergency-stop --reason TEXT` or the Network surface triggers an
 idempotent emergency stop in deterministic hook order:
 
 1. abort active transfers;

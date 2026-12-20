@@ -11,7 +11,7 @@ LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 HREF_RE = re.compile(r'(?:href|src)="([^"]+)"')
 PHASE_RE = re.compile(r"(?i)\bphases?\b")
 INLINE_SCRIPT_RE = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>", re.I)
-SEARCH_HREF_RE = re.compile(r"^(?:index\.html|[a-z0-9-]+\.html|runbooks/[a-z0-9-]+\.html)$")
+DOC_PAGE_SLUG_RE = re.compile(r'slug:\s*"([^"]+)"')
 UNSAFE_DOM_SINKS = [
     "innerHTML",
     "outerHTML",
@@ -30,6 +30,23 @@ def local_target(raw: str) -> str | None:
     if target.startswith("/"):
         return None
     return target.split("#", 1)[0]
+
+
+def markdown_source_link(raw: str) -> bool:
+    target = local_target(raw)
+    return target is not None and target.endswith(".md")
+
+
+def required_site_slugs(root: pathlib.Path) -> list[str]:
+    source = (root / "crates/net-release/src/docsgen.rs").read_text(encoding="utf-8")
+    start = source.find("pub const DOC_PAGES")
+    if start < 0:
+        raise SystemExit("docs-links: DOC_PAGES not found in crates/net-release/src/docsgen.rs")
+    end = source.find("];", start)
+    slugs = DOC_PAGE_SLUG_RE.findall(source[start:end])
+    if not slugs:
+        raise SystemExit("docs-links: DOC_PAGES slugs not found")
+    return ["index.html" if slug == "home" else f"{slug}.html" for slug in slugs]
 
 
 def main() -> int:
@@ -65,13 +82,10 @@ def main() -> int:
         checked_site = 0
         if (site / "pseudo").exists():
             errors.append("docs/site/pseudo must not exist (docs pseudo locale removed)")
+        required_slugs = required_site_slugs(root)
+        allowed_search_hrefs = set(required_slugs)
         for locale in ["en", "fr", "zh-CN", "ar", "es"]:
-            for slug in ["index.html", "quickstart.html", "install.html", "user-guide.html",
-                         "operator-guide.html", "cli-reference.html", "configuration-guide.html",
-                         "troubleshooting.html", "roles.html", "policy.html", "release-process.html", "threat-model.html", "documentation-guide.html",
-                         "features.html", "programs.html", "settings-reference.html", "networking-guide.html",
-                         "content-guide.html", "plugins-guide.html", "constrained-guide.html", "identity-guide.html",
-                         "observability-guide.html", "limits.html", "security.html", "verification.html"]:
+            for slug in required_slugs:
                 if not (site / locale / slug).is_file():
                     errors.append(f"docs/site/{locale}/{slug} missing")
         for required in ["site.css", "site.js", ".nojekyll", "assets/logo.svg"]:
@@ -101,7 +115,7 @@ def main() -> int:
                     errors.append(f"docs/site/{locale}/search-index.js entry is not an object")
                     continue
                 href = entry.get("href")
-                if not isinstance(href, str) or not SEARCH_HREF_RE.match(href):
+                if not isinstance(href, str) or href not in allowed_search_hrefs:
                     errors.append(f"docs/site/{locale}/search-index.js unsafe href {href!r}")
                 if not isinstance(entry.get("title"), str) or not isinstance(entry.get("text"), str):
                     errors.append(f"docs/site/{locale}/search-index.js entry missing title/text strings")
@@ -141,7 +155,7 @@ def main() -> int:
                     continue
                 if not resolved.is_file():
                     errors.append(f"{path.relative_to(root)}: broken site link {raw}")
-                if raw.endswith(".md"):
+                if markdown_source_link(raw):
                     errors.append(f"{path.relative_to(root)}: generated site still links Markdown source {raw}")
         print(f"docs-links: checked {checked_md} Markdown links and {checked_site} site links")
     if errors:

@@ -1737,11 +1737,16 @@ fn rewrite_doc_link(value: &str, current: &DocPageSpec) -> Option<String> {
         || value.starts_with("https://")
         || value.starts_with("mailto:")
         || value.starts_with('#')
-        || !value.ends_with(".md")
     {
         return None;
     }
-    let without_suffix = value.trim_end_matches(".md");
+    let (path, anchor) = value
+        .split_once('#')
+        .map_or((value, None), |(path, anchor)| (path, Some(anchor)));
+    if !path.ends_with(".md") {
+        return None;
+    }
+    let without_suffix = path.trim_end_matches(".md");
     let normalized = without_suffix.trim_start_matches("./");
     let basename = normalized.rsplit('/').next().unwrap_or(normalized);
     let target = if basename.eq_ignore_ascii_case("security") {
@@ -1766,15 +1771,20 @@ fn rewrite_doc_link(value: &str, current: &DocPageSpec) -> Option<String> {
     } else {
         format!("{}.html", target.slug)
     };
-    if current.slug == target.slug {
-        return Some(target_file);
-    }
-    let depth = current.slug.matches('/').count();
-    if depth == 0 {
-        Some(target_file)
+    let rewritten = if current.slug == target.slug {
+        target_file
     } else {
-        Some(format!("{}{target_file}", "../".repeat(depth)))
-    }
+        let depth = current.slug.matches('/').count();
+        if depth == 0 {
+            target_file
+        } else {
+            format!("{}{target_file}", "../".repeat(depth))
+        }
+    };
+    Some(match anchor {
+        Some(anchor) if !anchor.is_empty() => format!("{rewritten}#{anchor}"),
+        _ => rewritten,
+    })
 }
 
 /// Renders a practical safe subset of Markdown into HTML.
@@ -2321,7 +2331,10 @@ pub fn escape_html(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{heading_plain_text, markdown_to_html, render_markdown, search_fields};
+    use super::{
+        DocPageSpec, heading_plain_text, markdown_to_html, render_markdown, rewrite_doc_link,
+        search_fields,
+    };
 
     #[test]
     fn heading_anchor_suffixes_are_stripped_from_titles_but_keep_ids() {
@@ -2348,5 +2361,31 @@ mod tests {
         );
         let (headings, _text) = search_fields("## Overview {#overview}\n");
         assert_eq!(headings, ["Overview"]);
+    }
+
+    #[test]
+    fn rewrite_doc_link_preserves_anchors_when_mapping_markdown_to_html() {
+        let current = DocPageSpec {
+            slug: "quickstart",
+            title_key: "page-quickstart",
+            runbook: false,
+        };
+        assert_eq!(
+            rewrite_doc_link("install.md#packages", &current).as_deref(),
+            Some("install.html#packages")
+        );
+        assert_eq!(
+            rewrite_doc_link("install.md", &current).as_deref(),
+            Some("install.html")
+        );
+        let runbook = DocPageSpec {
+            slug: "runbooks/relay-operation",
+            title_key: "page-runbook-relay-operation",
+            runbook: true,
+        };
+        assert_eq!(
+            rewrite_doc_link("../cli-reference.md#netctl", &runbook).as_deref(),
+            Some("../cli-reference.html#netctl")
+        );
     }
 }

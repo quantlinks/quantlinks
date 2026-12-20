@@ -125,11 +125,11 @@
 <p>Commands: <code>status</code>, <code>config explain|plan|apply</code>, <code>update plan|apply</code>, <code>diagnostics</code>, <code>support-bundle prepare|write</code>, <code>policy explain</code>, <code>crypto status</code>, <code>resilience explain</code>, <code>doctor [--repair]</code>, <code>peers</code>, <code>requests</code>, <code>revoke-delegation</code>, <code>leak-test</code>, <code>transfers</code>, <code>sites</code>, <code>media</code>, <code>plugins</code>, <code>network</code>, <code>workloads</code>, <code>workload-action</code>, <code>operation</code>, <code>emergency-stop</code>, <code>logs [--follow]</code>, <code>events</code>, <code>completion bash|zsh|fish|powershell</code>, and <code>help</code>.</p>
 <ul>
 <li>Mutating commands (<code>config apply</code>, <code>update apply</code>, <code>support-bundle write</code>, <code>workload-action</code>, <code>emergency-stop</code>, <code>doctor --repair</code>, <code>revoke-delegation</code>) require <code>--confirm</code> or <code>--yes</code>.</li>
-<li>Structured errors use exit codes: usage/confirmation <code>2</code>, connection or credentials <code>3</code>, API errors <code>4</code>, authorization <code>5</code>.</li>
+<li>Structured errors use exit codes: internal <code>1</code>, usage/confirmation <code>2</code>, connection or credentials <code>3</code>, API errors <code>4</code>, authorization <code>5</code>.</li>
 <li>Raw tokens, chains, and keys are never printed. <code>netctl</code> never elevates privileges.</li>
 </ul>
 <h2 id="dedicated-role-binaries">Dedicated role binaries</h2>
-<p>All accept <code>--state-dir DIR</code>, <code>--socket NAME</code>, <code>--session-file PATH</code>, <code>--web-port N</code>, <code>--gateway-port N</code>, <code>--policy-bundle PATH</code> (repeatable), <code>--otlp-endpoint URL</code>, <code>--time-unix SECS</code>, <code>--update-trust-root PATH</code>, <code>--update-channel CHANNEL</code>, <code>--update-source URL</code>, <code>--smoke</code> (alias <code>--check</code>), and <code>--help</code>.</p>
+<p>All accept <code>--state-dir DIR</code> (default <code>quantlinks-role-state</code>), <code>--socket NAME</code>, <code>--session-file PATH</code>, <code>--web-port N</code>, <code>--gateway-port N</code>, <code>--policy-bundle PATH</code> (repeatable), <code>--otlp-endpoint URL</code>, <code>--time-unix SECS</code>, <code>--update-trust-root PATH</code>, <code>--update-channel CHANNEL</code>, <code>--update-source URL</code>, <code>--smoke</code> (alias <code>--check</code>), and <code>--help</code>.</p>
 <div class="table-wrap"><table><thead><tr><th>Binary</th><th>Role</th><th>Notes</th></tr></thead><tbody>
 <tr><td><code>quantlinks-transport</code></td><td>Transport peer (<code>headless-relay</code>)</td><td>Peer transport smoke/start</td></tr>
 <tr><td><code>quantlinks-relay</code></td><td>Relay/forwarding (<code>headless-relay</code>)</td><td>NAT traversal/forwarding role</td></tr>
@@ -143,7 +143,7 @@
 <p><code>--smoke</code> runs a bounded zero-account readiness check and exits. Role service assets are listed in <a href="roles.html">roles.md</a>.</p>
 <h2 id="net-release"><code>net-release</code></h2>
 <p>Release tooling for reproducible manifests and verification. It accepts only public keys; private signing keys stay offline/HSM.</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">net-release sbom --output PATH [--metadata PATH] [--cargo-metadata]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">net-release sbom [--output PATH] [--metadata PATH]
 net-release manifest --artifact PATH --sbom PATH --release-id ID \
   --counter N --channel CHANNEL --output PATH
 net-release signing-bytes --manifest PATH --output PATH
@@ -167,7 +167,7 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
 </code></pre></div>
 <p>Validates published v1 role and v2 service-boundary vectors and prints a JSON report. Default vector directory is <code>docs/vectors</code>; mismatches exit non-zero.</p>
 <h2 id="quantlinks-desktop"><code>quantlinks-desktop</code></h2>
-<p>Tauri v2 desktop shell embedding the shared frontend. It accepts <code>--state-dir</code>, <code>--role</code> (default <code>desktop</code>), <code>--session-file</code>, and repeatable <code>--diagnostics-url name=http://host:port/path</code> for optional service probes. It registers <code>p2p://</code> links, tray connection-state icons and tooltips, and system notifications; the renderer holds no keys or tokens. The shell&#39;s only data bridge is the local <code>netctl</code> API client.</p>
+<p>Tauri v2 desktop shell embedding the shared frontend. It accepts <code>--state-dir</code>, <code>--role</code> (default <code>desktop</code>), <code>--session-file</code>, repeatable <code>--diagnostics-url name=http://host:port/path</code> for optional service probes, and <code>--diagnostics-smoke</code> for a headless diagnostics check. It registers <code>p2p://</code> links, tray connection-state icons and tooltips, and system notifications; the renderer holds no keys or tokens. The shell&#39;s only data bridge is the local <code>netctl</code> API client.</p>
 <h2 id="development-release-and-verification-scripts">Development, release, and verification scripts</h2>
 <ul>
 <li><code>scripts/dev.sh</code> — build/run current branch with isolated <code>.dev/</code> state; commands <code>build</code>, <code>run</code>, <code>desktop</code>, <code>stop</code>, <code>clean</code> (<code>--dry-run</code>, <code>--all</code>); default builds frontend + workspace and launches desktop web with an authenticated browser URL.</li>

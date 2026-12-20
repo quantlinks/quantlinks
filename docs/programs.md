@@ -60,16 +60,16 @@ and `help`.
 - Mutating commands (`config apply`, `update apply`, `support-bundle write`,
   `workload-action`, `emergency-stop`, `doctor --repair`, `revoke-delegation`)
   require `--confirm` or `--yes`.
-- Structured errors use exit codes: usage/confirmation `2`, connection or
+- Structured errors use exit codes: internal `1`, usage/confirmation `2`, connection or
   credentials `3`, API errors `4`, authorization `5`.
 - Raw tokens, chains, and keys are never printed. `netctl` never elevates
   privileges.
 
 ## Dedicated role binaries
 
-All accept `--state-dir DIR`, `--socket NAME`, `--session-file PATH`,
-`--web-port N`, `--gateway-port N`, `--policy-bundle PATH` (repeatable),
-`--otlp-endpoint URL`, `--time-unix SECS`, `--update-trust-root PATH`,
+All accept `--state-dir DIR` (default `quantlinks-role-state`), `--socket NAME`,
+`--session-file PATH`, `--web-port N`, `--gateway-port N`, `--policy-bundle PATH`
+(repeatable), `--otlp-endpoint URL`, `--time-unix SECS`, `--update-trust-root PATH`,
 `--update-channel CHANNEL`, `--update-source URL`, `--smoke` (alias
 `--check`), and `--help`.
 
@@ -93,7 +93,7 @@ Release tooling for reproducible manifests and verification. It accepts only
 public keys; private signing keys stay offline/HSM.
 
 ```sh
-net-release sbom --output PATH [--metadata PATH] [--cargo-metadata]
+net-release sbom [--output PATH] [--metadata PATH]
 net-release manifest --artifact PATH --sbom PATH --release-id ID \
   --counter N --channel CHANNEL --output PATH
 net-release signing-bytes --manifest PATH --output PATH
@@ -136,8 +136,9 @@ report. Default vector directory is `docs/vectors`; mismatches exit non-zero.
 ## `quantlinks-desktop`
 
 Tauri v2 desktop shell embedding the shared frontend. It accepts `--state-dir`,
-`--role` (default `desktop`), `--session-file`, and repeatable
-`--diagnostics-url name=http://host:port/path` for optional service probes.
+`--role` (default `desktop`), `--session-file`, repeatable
+`--diagnostics-url name=http://host:port/path` for optional service probes, and
+`--diagnostics-smoke` for a headless diagnostics check.
 It registers `p2p://` links, tray connection-state icons and tooltips, and
 system notifications; the renderer holds no keys or tokens. The shell's only
 data bridge is the local `netctl` API client.

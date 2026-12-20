@@ -127,6 +127,7 @@
 <li><code>troubleshooting.md</code> — diagnostics, host-state repair, packaging, and Pages checks.</li>
 <li><code>policy.md</code> — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.</li>
 <li><code>roles.md</code> — node roles and self-hostable network roles.</li>
+<li><code>api-reference.md</code> — generated proto3 management API reference.</li>
 <li><code>config-reference.md</code> / <code>config-schema.json</code> — generated from the <code>net-config</code> JSON Schema.</li>
 <li><code>update-signing.md</code> — offline/HSM release-signing and one-time key-index policy.</li>
 <li><code>release-process.md</code> — cutting releases from Actions or locally, draft release review, release notes, and publishing checklist.</li>
@@ -147,7 +148,7 @@
 docs/whitepaper/build.sh /tmp/check.pdf     # writes to another path
 ./scripts/lint.sh whitepaper                # builds and checks PDF matches source
 </code></pre></div>
-<p>CI runs the same check and fails if the committed PDF drifts from the Typst source. Edit <code>whitepaper/quantlinks-whitepaper.typ</code>, rebuild, inspect the rendered pages, and commit both source and PDF together.</p>
+<p>CI runs the same check and fails if the committed PDF drifts from the Typst source. Edit <code>docs/whitepaper/quantlinks-whitepaper.typ</code>, rebuild, inspect the rendered pages, and commit both source and PDF together.</p>
 <h2 id="documentation-style">Documentation style</h2>
 <ul>
 <li>Treat the whitepaper as the source of truth; keep section numbering and references stable when editing.</li>
