@@ -31,12 +31,18 @@ Commands:
       [--web-port PORT] [--no-web] [-- <netd args>]
       Build (unless --no-build) and run netd in the foreground from this branch.
       Defaults to role desktop with loopback web admin on port 9443 and state
-      directory .dev/state-<role>. Pass netd-specific flags after --.
+      directory .dev/state-<role>. For web mode, waits for the launch session
+      and prints the authenticated per-launch URL to open. Pass netd-specific
+      flags after --.
 
   desktop [--release] [--no-build] [--role ROLE] [--state-dir DIR]
       [-- <desktop args>]
       Build and run the Tauri desktop shell against a local netd state directory.
       Defaults to role desktop and state directory .dev/state-<role>.
+
+  stop
+      Stop a netd process started by "dev.sh run" in web mode and clear its
+      stale dev lock/socket files.
 
   clean [--dry-run] [--all]
       Remove local/runtime artifacts that should not be committed. Defaults to
@@ -204,10 +210,71 @@ cmd_run() {
     args+=("${passthrough[@]}")
   fi
   echo "dev: branch=$(branch_name) binary=$binary role=$role state=$state_dir"
-  if [[ "$web" == "1" ]]; then
-    echo "dev: web admin http://127.0.0.1:$web_port/ (session file: $state_dir/netd-session.json)"
+  if [[ "$web" != "1" ]]; then
+    exec "$binary" "${args[@]}"
   fi
-  exec "$binary" "${args[@]}"
+  require_command python3
+  local session_file="$state_dir/netd-session.json"
+  local lock_file="$state_dir/netd.lock"
+  local pidfile="$root/.dev/netd.pid"
+  mkdir -p "$root/.dev"
+  if [[ -f "$lock_file" ]]; then
+    local lock_pid
+    lock_pid="$(cat "$lock_file" 2>/dev/null || true)"
+    if [[ "$lock_pid" =~ ^[0-9]+$ ]] && kill -0 "$lock_pid" >/dev/null 2>&1; then
+      printf 'error: netd already running for %s (pid %s); run ./scripts/dev.sh stop first\n' "$state_dir" "$lock_pid" >&2
+      exit 1
+    fi
+    rm -f "$lock_file"
+  fi
+  rm -f "$session_file" "$pidfile" "$state_dir"/netd-*.sock
+  "$binary" "${args[@]}" &
+  local child=$!
+  local interrupted=0
+  printf '%s\n%s\n' "$child" "$state_dir" > "$pidfile"
+  trap 'interrupted=1; kill "$child" >/dev/null 2>&1 || true' INT TERM
+  trap 'kill "$child" >/dev/null 2>&1 || true; rm -f "$pidfile"' EXIT
+  local token=""
+  for _attempt in $(seq 1 150); do
+    if [[ -s "$session_file" ]]; then
+      if token="$(python3 - "$session_file" <<'EOPY'
+import json
+import sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        token = json.load(handle).get("bearer_token", "")
+except (OSError, ValueError):
+    token = ""
+if not token:
+    raise SystemExit(1)
+print(token, end="")
+EOPY
+      )"; then
+        break
+      fi
+    fi
+    if ! kill -0 "$child" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+  if [[ -n "$token" ]]; then
+    echo "dev: web UI http://127.0.0.1:$web_port/#token=$token"
+    echo "dev: per-launch authenticated URL; open it in your browser (Ctrl-C or ./scripts/dev.sh stop exits)"
+    echo "dev: session file: $session_file"
+  fi
+  local status=0
+  if wait "$child"; then
+    status=0
+  else
+    status=$?
+  fi
+  trap - INT TERM EXIT
+  rm -f "$pidfile"
+  if [[ "$interrupted" == "1" && "$status" == "0" ]]; then
+    status=130
+  fi
+  exit "$status"
 }
 
 cmd_desktop() {
@@ -339,6 +406,48 @@ cmd_clean() {
   fi
 }
 
+cmd_stop() {
+  local pidfile="$root/.dev/netd.pid"
+  if [[ ! -f "$pidfile" ]]; then
+    echo "dev: no running netd pidfile at $pidfile"
+    return 0
+  fi
+  local pid="" state_dir=""
+  {
+    IFS= read -r pid || true
+    IFS= read -r state_dir || true
+  } < "$pidfile"
+  if [[ ! "$pid" =~ ^[0-9]+$ ]]; then
+    rm -f "$pidfile"
+    printf 'error: invalid dev pidfile %s\n' "$pidfile" >&2
+    exit 1
+  fi
+  if kill -0 "$pid" >/dev/null 2>&1; then
+    local command
+    command="$(ps -p "$pid" -o command= 2>/dev/null || true)"
+    if [[ "$command" != *netd* ]]; then
+      rm -f "$pidfile"
+      printf 'error: pid %s is not netd; refusing to kill\n' "$pid" >&2
+      exit 1
+    fi
+    kill "$pid" >/dev/null 2>&1 || true
+    for _attempt in $(seq 1 50); do
+      if ! kill -0 "$pid" >/dev/null 2>&1; then
+        break
+      fi
+      sleep 0.1
+    done
+    if kill -0 "$pid" >/dev/null 2>&1; then
+      kill -9 "$pid" >/dev/null 2>&1 || true
+    fi
+  fi
+  rm -f "$pidfile"
+  if [[ -n "$state_dir" ]]; then
+    rm -f "$state_dir/netd.lock" "$state_dir"/netd-*.sock "$state_dir/netd-session.json"
+  fi
+  echo "dev: stopped netd"
+}
+
 if [[ $# -eq 0 ]]; then
   set -- run
 fi
@@ -348,6 +457,7 @@ case "$command" in
   build) cmd_build "$@" ;;
   run) cmd_run "$@" ;;
   desktop) cmd_desktop "$@" ;;
+  stop) cmd_stop "$@" ;;
   clean) cmd_clean "$@" ;;
   -h | --help | help)
     usage

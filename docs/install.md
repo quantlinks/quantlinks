@@ -122,9 +122,10 @@ For day-to-day development from the current branch, `scripts/dev.sh` wraps the
 frontend/workspace/desktop builds, isolated `.dev/` runtime state, and cleanup:
 
 ```sh
-./scripts/dev.sh                   # build everything and run netd --role desktop --web --web-port 9443
+./scripts/dev.sh                   # build everything and run netd desktop web with authenticated URL
 ./scripts/dev.sh build
 ./scripts/dev.sh run
+./scripts/dev.sh stop
 ./scripts/dev.sh desktop
 ./scripts/dev.sh clean --dry-run
 ./scripts/dev.sh clean --all

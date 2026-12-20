@@ -153,6 +153,7 @@ git):
 ./scripts/dev.sh build --release        # optimized binaries
 ./scripts/dev.sh build --desktop        # also build the Tauri desktop shell
 ./scripts/dev.sh run --no-build -- --once
+./scripts/dev.sh stop                   # stop a dev web netd and clear stale lock/socket
 ./scripts/dev.sh desktop                # build and run the Tauri desktop shell
 ./scripts/dev.sh clean --dry-run        # preview generated artifacts to remove
 ./scripts/dev.sh clean                  # remove .dev/, test output, fuzz corpus, caches
@@ -161,10 +162,11 @@ git):
 
 With no command, `dev.sh` builds the frontend and every workspace binary, prints
 the absolute `netd` path, and runs `netd --role desktop --web --web-port 9443
---state-dir .dev/state-desktop` in the foreground. `run` accepts
-`--role`, `--web-port`, `--no-web`, `--state-dir`, or netd flags after `--`.
-`clean` only removes known generated/local paths and prints the remaining git
-status so untracked source changes are never deleted implicitly.
+--state-dir .dev/state-desktop`, printing the authenticated per-launch web URL
+with its `#token=...` fragment so the browser session can call the local API.
+`run` accepts `--role`, `--web-port`, `--no-web`, `--state-dir`, or netd flags
+after `--`. `clean` only removes known generated/local paths and prints the
+remaining git status so untracked source changes are never deleted implicitly.
 
 ## Development checks
 
