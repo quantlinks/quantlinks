@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="Documentation du plan de contrôle localisée et versionnée">
+<meta name="description" content="Une pile réseau et de services pair-à-pair post-quantique multiplateforme">
 <title>Rôles des nœuds — documentation quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../fr/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Documentation du plan de contrôle localisée et versionnée</span></span>
+      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">Commencer</p><ul class="nav-list"><li><a class="nav-link" href="../fr/index.html">Accueil</a></li>
 <li><a class="nav-link" href="../fr/quickstart.html">Démarrage rapide</a></li>
 <li><a class="nav-link" href="../fr/install.html">Installation</a></li>
+<li><a class="nav-link" href="../fr/features.html">Catalogue des fonctionnalités</a></li>
 <li><a class="nav-link" href="../fr/user-guide.html">Guide utilisateur</a></li>
 <li><a class="nav-link" href="../fr/operator-guide.html">Guide de l’opérateur</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
+<li><a class="nav-link" href="../fr/programs.html">Programmes et outils</a></li>
+<li><a class="nav-link" href="../fr/identity-guide.html">Identité, garde des clés et capacités</a></li>
+<li><a class="nav-link" href="../fr/networking-guide.html">Réseau, routage et VPN</a></li>
+<li><a class="nav-link" href="../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
+<li><a class="nav-link" href="../fr/plugins-guide.html">Greffons</a></li>
+<li><a class="nav-link" href="../fr/constrained-guide.html">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../fr/observability-guide.html">Observabilité et diagnostics</a></li>
+<li><a class="nav-link" href="../fr/settings-reference.html">Référence des paramètres</a></li>
 <li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
 <li><a class="nav-link" href="../fr/configuration-guide.html">Guide de configuration</a></li>
 <li><a class="nav-link" href="../fr/troubleshooting.html">Dépannage</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../fr/config-reference.html">Référence de configuration</a></li>
 <li><a class="nav-link" href="../fr/roles.html" aria-current="page">Rôles des nœuds</a></li>
 <li><a class="nav-link" href="../fr/policy.html">Politique et enveloppes</a></li>
+<li><a class="nav-link" href="../fr/limits.html">Limites et restrictions</a></li>
+<li><a class="nav-link" href="../fr/security.html">Politique de sécurité</a></li>
+<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
+<li><a class="nav-link" href="../fr/verification.html">Vérification</a></li>
 <li><a class="nav-link" href="../fr/update-signing.html">Signature des mises à jour</a></li>
 <li><a class="nav-link" href="../fr/release-engineering.html">Ingénierie des versions</a></li>
 <li><a class="nav-link" href="../fr/release-process.html">Processus de version</a></li>
-<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides opérationnels</p><ul class="nav-list"><li><a class="nav-link" href="../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
 <li><a class="nav-link" href="../fr/runbooks/identity-rotation.html">Rotation d’identité</a></li>
@@ -89,15 +101,23 @@
     <div class="content-wrap">
       <article class="article">
 <h1>Node roles and self-hostable network roles</h1>
-<h2 id="node-roles">Node roles</h2>
-<p><code>netd</code> advertises one role and exposes only the authority and surface valid for it.</p>
-<div class="table-wrap"><table><thead><tr><th>Role</th><th>Purpose</th><th>Identity keys</th><th>Surface</th></tr></thead><tbody>
-<tr><td><strong>Desktop</strong></td><td>Workstation / personal node</td><td>Node key + user identity key</td><td>Full workloads, UI, plugins</td></tr>
-<tr><td><strong>HeadlessRelay</strong></td><td>Server or relay appliance</td><td>Node key</td><td>Control plane, relay, no desktop UI</td></tr>
-<tr><td><strong>FieldRelay</strong></td><td>E0 constrained-site relay</td><td>Node key only</td><td>E0 parcel/radio only; no TUN, VPN, plugin runtime, site backend, or user identity</td></tr>
-<tr><td><strong>Appliance</strong></td><td>Fixed-function managed node</td><td>Node key</td><td>Role-appropriate control plane</td></tr>
-<tr><td><strong>CI</strong></td><td>Ephemeral test node</td><td>None persisted</td><td>Test workloads only</td></tr>
+<h2 id="node-roles-and-surface-matrix">Node roles and surface matrix</h2>
+<p><code>netd</code> advertises one role and exposes only the authority and surfaces valid for that role. Requests for disallowed surfaces or workloads fail closed.</p>
+<div class="table-wrap"><table><thead><tr><th>Role</th><th>Purpose</th><th>Identity keys</th><th>Local API / Web admin</th><th>TUN VPN</th><th>Plugins</th><th>Site backend</th><th>Media</th><th>Relay</th><th>E0 parcel</th><th>Broadband</th></tr></thead><tbody>
+<tr><td><code>desktop</code></td><td>Workstation / personal node</td><td>Node + user identity</td><td>Yes / Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td><code>headless-relay</code></td><td>Server or relay appliance</td><td>Node only</td><td>Yes / Yes</td><td>Yes</td><td>No</td><td>No</td><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td><code>appliance</code></td><td>Fixed-function managed node</td><td>Node only</td><td>Yes / Yes</td><td>Yes</td><td>No</td><td>No</td><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td><code>field-relay</code></td><td>E0 constrained-site relay</td><td>Node only</td><td>Yes / No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>Yes</td><td>No</td></tr>
+<tr><td><code>ci</code></td><td>Ephemeral test node</td><td>None persisted</td><td>Yes / No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
 </tbody></table></div>
+<p>Registered workloads by role:</p>
+<ul>
+<li><code>desktop</code>: <code>control-plane</code>, <code>site-gateway</code>, <code>blob-store</code>, <code>sync-room</code>, <code>media-engine</code>, <code>plugin-host</code>, <code>dtn-custody</code>, <code>relay-core</code>, <code>tun-vpn</code>.</li>
+<li><code>headless-relay</code> and <code>appliance</code>: <code>control-plane</code>, <code>dtn-custody</code>, <code>relay-core</code>, <code>tun-vpn</code>.</li>
+<li><code>field-relay</code>: <code>control-plane</code>, <code>dtn-custody</code>.</li>
+<li><code>ci</code>: <code>control-plane</code>.</li>
+</ul>
+<p>Field/E0 and constrained-parcel operation requires a signed spectrum <code>PolicyBundle</code> with non-zero allowed duty cycle; supply it with <code>netd --policy-bundle PATH</code> or a dedicated role binary. Without it, startup or transmit fails closed. Web admin is disabled by default and only available on roles with the web-admin surface when explicitly enabled on loopback.</p>
 <h2 id="self-hostable-network-roles">Self-hostable network roles</h2>
 <p>Every role below has a published reference implementation under AGPL-3.0-only in this repository. A role that exists only as a hosted service is a design defect.</p>
 <ul>
@@ -121,7 +141,7 @@
 <li>Support bundles are assembled locally, redacted, and reviewed before export.</li>
 </ul>
 <h2 id="runnable-role-entrypoints-and-service-assets">Runnable role entrypoints and service assets</h2>
-<p>Every self-hostable role ships a dedicated entrypoint and a service or helper asset. <code>./scripts/lint.sh assets</code> validates the units/Tauri/installer assets, and <code>./scripts/lint.sh rust</code> runs the zero-account role smoke tests.</p>
+<p>Every self-hostable role ships a dedicated entrypoint and a service or helper asset. <code>./scripts/lint.sh assets</code> validates units/Tauri/installer assets, and <code>./scripts/lint.sh rust</code> runs zero-account role smoke tests.</p>
 <div class="table-wrap"><table><thead><tr><th>Role</th><th>Entrypoint</th><th>Service / helper asset</th><th>Smoke command</th></tr></thead><tbody>
 <tr><td>Transport node</td><td><code>quantlinks-transport</code></td><td><code>packaging/systemd/quantlinks-transport.service</code></td><td><code>quantlinks-transport --smoke</code></td></tr>
 <tr><td>Relay / forwarding</td><td><code>quantlinks-relay</code></td><td><code>packaging/systemd/quantlinks-relay.service</code></td><td><code>quantlinks-relay --smoke</code></td></tr>
@@ -132,13 +152,14 @@
 <tr><td>Update server</td><td><code>quantlinks-update-server</code></td><td><code>packaging/systemd/quantlinks-update-server.service</code></td><td><code>quantlinks-update-server --smoke</code></td></tr>
 <tr><td>Telemetry collector</td><td><code>quantlinks-telemetry-collector</code></td><td><code>packaging/systemd/quantlinks-telemetry-collector.service</code> (gated by <code>/etc/quantlinks/telemetry-enabled</code>)</td><td><code>quantlinks-telemetry-collector --smoke</code></td></tr>
 </tbody></table></div>
-<p>Role binaries are built from the clean checkout with no account or vendor service. Daemon-backed roles expose only their role profile surfaces; the propagation role opens the E0 custody/DTN service and requires an operator signed spectrum policy for transmitting on air. <code>quantlinks-update-server</code> serves signed manifests/artifacts from a local directory over HTTP/static files (run behind an operator TLS reverse proxy for HTTPS publication), and <code>quantlinks-telemetry-collector</code> receives opt-in OTLP/HTTP JSON posts and defensively redacts stored payloads. Telemetry remains disabled by default.</p>
+<p>Role binaries are built from the clean checkout with no account or vendor service. Daemon-backed roles expose only their role profile surfaces; <code>quantlinks-propagation</code> opens the E0 custody/DTN service and requires an operator-signed spectrum policy for transmitting on air. <code>quantlinks-update-server</code> serves signed manifests/artifacts from a local directory over HTTP/static files (behind an operator TLS reverse proxy for HTTPS publication), and <code>quantlinks-telemetry-collector</code> receives opt-in OTLP/HTTP JSON posts and defensively redacts stored payloads. Telemetry remains disabled by default.</p>
+<p>Role entrypoints share flags: <code>--state-dir</code>, <code>--socket</code>, <code>--session-file</code>, <code>--web-port</code>, <code>--gateway-port</code>, <code>--policy-bundle</code> (repeatable), <code>--otlp-endpoint</code>, <code>--time-unix</code>, <code>--update-trust-root</code>, <code>--update-channel</code>, <code>--update-source</code>, <code>--smoke</code>/<code>--check</code>, and <code>--help</code>. The default gateway port is <code>9443</code> UDP. See <a href="programs.html">programs.md</a> and <a href="cli-reference.html">cli-reference.md</a>.</p>
 <p>The desktop shell is packaged as a signed Tauri app/bundle on macOS, an NSIS installer on Windows, and <code>.deb</code>/<code>.rpm</code>/tarball packages on Linux. See <code>packaging/README.md</code> and <code>docs/release-engineering.md</code>.</p>
 <h2 id="verification-and-conformance-coverage">Verification and conformance coverage</h2>
-<p>Every self-hostable role also has adversarial and conformance coverage: role wire decoders are fuzzed (including real <code>noq-proto</code> packet/UDP mutation), property/formal gates cover E0/DTN/air/policy/auth/update state machines, and <code>docs/vectors/services-v2.json</code> publishes CC BY 4.0 live-service boundary vectors for gateway HTTP/3 headers, QUIC 0-RTT/control-auth, ceremony, DTN custody/replay, media bundles, updates, and plugin resources. Reference update server and telemetry collector paths remain local/opt-in with no vendor account, and hardware energy/timing runs are explicit author-run measurements rather than universal thresholds. See <code>docs/verification.md</code> and <code>docs/threat-model.md</code>.</p>
+<p>Every self-hostable role also has adversarial and conformance coverage: role wire decoders are fuzzed (including <code>noq-proto</code> packet/UDP mutation), property/formal gates cover E0/DTN/air/policy/auth/update state machines, and <code>docs/vectors/services-v2.json</code> publishes CC BY 4.0 live-service boundary vectors for gateway HTTP/3 headers, QUIC 0-RTT/control-auth, ceremony, DTN custody/replay, media bundles, updates, and plugin resources. Reference update server and telemetry collector paths remain local/opt-in with no vendor account, and hardware energy/timing runs are explicit author-run measurements rather than universal thresholds. See <a href="verification.html">verification.md</a>, <a href="limits.html">limits.md</a>, and <a href="threat-model.html">threat-model.md</a>.</p>
 
       </article>
-      <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#node-roles">Node roles</a></li>
+      <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#node-roles-and-surface-matrix">Node roles and surface matrix</a></li>
 <li><a class="toc-link" href="#self-hostable-network-roles">Self-hostable network roles</a></li>
 <li><a class="toc-link" href="#commons-invariants">Commons invariants</a></li>
 <li><a class="toc-link" href="#runnable-role-entrypoints-and-service-assets">Runnable role entrypoints and service assets</a></li>

@@ -1,17 +1,32 @@
 # Node roles and self-hostable network roles
 
-## Node roles
+## Node roles and surface matrix
 
-`netd` advertises one role and exposes only the authority and surface valid for
-it.
+`netd` advertises one role and exposes only the authority and surfaces valid
+for that role. Requests for disallowed surfaces or workloads fail closed.
 
-| Role | Purpose | Identity keys | Surface |
-| --- | --- | --- | --- |
-| **Desktop** | Workstation / personal node | Node key + user identity key | Full workloads, UI, plugins |
-| **HeadlessRelay** | Server or relay appliance | Node key | Control plane, relay, no desktop UI |
-| **FieldRelay** | E0 constrained-site relay | Node key only | E0 parcel/radio only; no TUN, VPN, plugin runtime, site backend, or user identity |
-| **Appliance** | Fixed-function managed node | Node key | Role-appropriate control plane |
-| **CI** | Ephemeral test node | None persisted | Test workloads only |
+| Role | Purpose | Identity keys | Local API / Web admin | TUN VPN | Plugins | Site backend | Media | Relay | E0 parcel | Broadband |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `desktop` | Workstation / personal node | Node + user identity | Yes / Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `headless-relay` | Server or relay appliance | Node only | Yes / Yes | Yes | No | No | No | Yes | Yes | Yes |
+| `appliance` | Fixed-function managed node | Node only | Yes / Yes | Yes | No | No | No | Yes | Yes | Yes |
+| `field-relay` | E0 constrained-site relay | Node only | Yes / No | No | No | No | No | No | Yes | No |
+| `ci` | Ephemeral test node | None persisted | Yes / No | No | No | No | No | No | No | No |
+
+Registered workloads by role:
+
+- `desktop`: `control-plane`, `site-gateway`, `blob-store`, `sync-room`,
+  `media-engine`, `plugin-host`, `dtn-custody`, `relay-core`, `tun-vpn`.
+- `headless-relay` and `appliance`: `control-plane`, `dtn-custody`,
+  `relay-core`, `tun-vpn`.
+- `field-relay`: `control-plane`, `dtn-custody`.
+- `ci`: `control-plane`.
+
+Field/E0 and constrained-parcel operation requires a signed spectrum
+`PolicyBundle` with non-zero allowed duty cycle; supply it with
+`netd --policy-bundle PATH` or a dedicated role binary. Without it, startup or
+transmit fails closed. Web admin is disabled by default and only available on
+roles with the web-admin surface when explicitly enabled on loopback.
 
 ## Self-hostable network roles
 
@@ -43,8 +58,8 @@ defect.
 ## Runnable role entrypoints and service assets
 
 Every self-hostable role ships a dedicated entrypoint and a service or helper
-asset. `./scripts/lint.sh assets` validates the units/Tauri/installer assets,
-and `./scripts/lint.sh rust` runs the zero-account role smoke tests.
+asset. `./scripts/lint.sh assets` validates units/Tauri/installer assets, and
+`./scripts/lint.sh rust` runs zero-account role smoke tests.
 
 | Role | Entrypoint | Service / helper asset | Smoke command |
 | --- | --- | --- | --- |
@@ -58,13 +73,21 @@ and `./scripts/lint.sh rust` runs the zero-account role smoke tests.
 | Telemetry collector | `quantlinks-telemetry-collector` | `packaging/systemd/quantlinks-telemetry-collector.service` (gated by `/etc/quantlinks/telemetry-enabled`) | `quantlinks-telemetry-collector --smoke` |
 
 Role binaries are built from the clean checkout with no account or vendor
-service. Daemon-backed roles expose only their role profile surfaces; the
-propagation role opens the E0 custody/DTN service and requires an operator
-signed spectrum policy for transmitting on air. `quantlinks-update-server`
-serves signed manifests/artifacts from a local directory over HTTP/static files
-(run behind an operator TLS reverse proxy for HTTPS publication), and
-`quantlinks-telemetry-collector` receives opt-in OTLP/HTTP JSON posts and
-defensively redacts stored payloads. Telemetry remains disabled by default.
+service. Daemon-backed roles expose only their role profile surfaces;
+`quantlinks-propagation` opens the E0 custody/DTN service and requires an
+operator-signed spectrum policy for transmitting on air.
+`quantlinks-update-server` serves signed manifests/artifacts from a local
+directory over HTTP/static files (behind an operator TLS reverse proxy for
+HTTPS publication), and `quantlinks-telemetry-collector` receives opt-in
+OTLP/HTTP JSON posts and defensively redacts stored payloads. Telemetry remains
+disabled by default.
+
+Role entrypoints share flags: `--state-dir`, `--socket`, `--session-file`,
+`--web-port`, `--gateway-port`, `--policy-bundle` (repeatable),
+`--otlp-endpoint`, `--time-unix`, `--update-trust-root`,
+`--update-channel`, `--update-source`, `--smoke`/`--check`, and `--help`. The
+default gateway port is `9443` UDP. See [programs.md](programs.md) and
+[cli-reference.md](cli-reference.md).
 
 The desktop shell is packaged as a signed Tauri app/bundle on macOS, an NSIS
 installer on Windows, and `.deb`/`.rpm`/tarball packages on Linux. See
@@ -73,12 +96,12 @@ installer on Windows, and `.deb`/`.rpm`/tarball packages on Linux. See
 ## Verification and conformance coverage
 
 Every self-hostable role also has adversarial and conformance coverage: role
-wire decoders are fuzzed (including real `noq-proto` packet/UDP mutation),
+wire decoders are fuzzed (including `noq-proto` packet/UDP mutation),
 property/formal gates cover E0/DTN/air/policy/auth/update state machines, and
 `docs/vectors/services-v2.json` publishes CC BY 4.0 live-service boundary
 vectors for gateway HTTP/3 headers, QUIC 0-RTT/control-auth, ceremony, DTN
 custody/replay, media bundles, updates, and plugin resources. Reference update
 server and telemetry collector paths remain local/opt-in with no vendor account,
 and hardware energy/timing runs are explicit author-run measurements rather
-than universal thresholds. See `docs/verification.md` and
-`docs/threat-model.md`.
+than universal thresholds. See [verification.md](verification.md),
+[limits.md](limits.md), and [threat-model.md](threat-model.md).

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="本地化、版本化的控制平面文档">
+<meta name="description" content="跨平台后量子点对点网络与服务栈">
 <title>文档指南 — quantlinks 文档</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../zh-CN/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">本地化、版本化的控制平面文档</span></span>
+      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">跨平台后量子点对点网络与服务栈</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html">首页</a></li>
 <li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
 <li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
+<li><a class="nav-link" href="../zh-CN/features.html">功能目录</a></li>
 <li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
 <li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li><a class="nav-link" href="../zh-CN/programs.html">程序与工具</a></li>
+<li><a class="nav-link" href="../zh-CN/identity-guide.html">身份、密钥保管与能力</a></li>
+<li><a class="nav-link" href="../zh-CN/networking-guide.html">网络、路由与 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/content-guide.html">内容、同步与媒体</a></li>
+<li><a class="nav-link" href="../zh-CN/plugins-guide.html">插件</a></li>
+<li><a class="nav-link" href="../zh-CN/constrained-guide.html">受限与容迟运行</a></li>
+<li><a class="nav-link" href="../zh-CN/observability-guide.html">可观测性与诊断</a></li>
+<li><a class="nav-link" href="../zh-CN/settings-reference.html">设置参考</a></li>
 <li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
 <li><a class="nav-link" href="../zh-CN/configuration-guide.html">配置指南</a></li>
 <li><a class="nav-link" href="../zh-CN/troubleshooting.html">故障排查</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../zh-CN/config-reference.html">配置参考</a></li>
 <li><a class="nav-link" href="../zh-CN/roles.html">节点角色</a></li>
 <li><a class="nav-link" href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a class="nav-link" href="../zh-CN/limits.html">限制与约束</a></li>
+<li><a class="nav-link" href="../zh-CN/security.html">安全策略</a></li>
+<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a class="nav-link" href="../zh-CN/verification.html">验证</a></li>
 <li><a class="nav-link" href="../zh-CN/update-signing.html">更新签名</a></li>
 <li><a class="nav-link" href="../zh-CN/release-engineering.html">发布工程</a></li>
 <li><a class="nav-link" href="../zh-CN/release-process.html">发布流程</a></li>
-<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">运维手册</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
 <li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
@@ -102,6 +114,16 @@
 <li><code>operator-guide.md</code> — roles, services, updates, telemetry, recovery, and release ops.</li>
 <li><code>cli-reference.md</code> — <code>netctl</code>, <code>netd</code>, role binaries, and tooling flags.</li>
 <li><code>configuration-guide.md</code> — layered config, policy bundles, provenance, and plan/apply.</li>
+<li><code>settings-reference.md</code> — every setting with defaults, allowed values, restrictions, and UI behavior.</li>
+<li><code>features.md</code> — implemented feature catalog, exposure, and restrictions.</li>
+<li><code>programs.md</code> — every binary/script, purpose, defaults, and restrictions.</li>
+<li><code>networking-guide.md</code> — envelopes, transport, routing profiles, resolver, VPN, and kill switch.</li>
+<li><code>content-guide.md</code> — blobs/transfers, <code>p2p://</code> sites, CRDT sync, and media.</li>
+<li><code>plugins-guide.md</code> — plugin manifests, tokens, sandbox, limits, and IPC.</li>
+<li><code>constrained-guide.md</code> — E0 radio framing, airtime/regulatory, custody, DTN, and resilience.</li>
+<li><code>identity-guide.md</code> — custody, suite lifecycle, pq-UCAN capabilities, and admin sessions.</li>
+<li><code>observability-guide.md</code> — telemetry, qlog/metrics, support bundles, doctor, and emergency stop.</li>
+<li><code>limits.md</code> — consolidated numeric limits, cutoffs, and non-goals.</li>
 <li><code>troubleshooting.md</code> — diagnostics, host-state repair, packaging, and Pages checks.</li>
 <li><code>policy.md</code> — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.</li>
 <li><code>roles.md</code> — node roles and self-hostable network roles.</li>
@@ -113,6 +135,7 @@
 <li><code>vectors/</code> — published CC BY 4.0 role conformance vectors and third-party verification instructions.</li>
 <li><code>runbooks/</code> — relay operation, identity rotation, orphaned-route recovery, and incident response.</li>
 <li><code>threat-model.md</code> — residual risks and non-claims (including Profile C garlic routing).</li>
+<li><code>../SECURITY.md</code> — vulnerability reporting, disclosure policy, scope, and supported versions (built into the site as the Security policy page).</li>
 <li><code>measurements/</code> — author-run hardware measurement harness notes and metadata template.</li>
 <li><code>i18n/</code> — localized documentation site strings for the five launch locales plus <code>review-status.json</code> human-review ledger validated by docsgen.</li>
 <li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by <code>.github/workflows/pages.yml</code>. Theme source assets live under <code>crates/net-release/assets/docs/</code>.</li>

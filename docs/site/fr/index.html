@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="Documentation du plan de contrôle localisée et versionnée">
+<meta name="description" content="Une pile réseau et de services pair-à-pair post-quantique multiplateforme">
 <title>Accueil — documentation quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../fr/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Documentation du plan de contrôle localisée et versionnée</span></span>
+      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">Commencer</p><ul class="nav-list"><li><a class="nav-link" href="../fr/index.html" aria-current="page">Accueil</a></li>
 <li><a class="nav-link" href="../fr/quickstart.html">Démarrage rapide</a></li>
 <li><a class="nav-link" href="../fr/install.html">Installation</a></li>
+<li><a class="nav-link" href="../fr/features.html">Catalogue des fonctionnalités</a></li>
 <li><a class="nav-link" href="../fr/user-guide.html">Guide utilisateur</a></li>
 <li><a class="nav-link" href="../fr/operator-guide.html">Guide de l’opérateur</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
+<li><a class="nav-link" href="../fr/programs.html">Programmes et outils</a></li>
+<li><a class="nav-link" href="../fr/identity-guide.html">Identité, garde des clés et capacités</a></li>
+<li><a class="nav-link" href="../fr/networking-guide.html">Réseau, routage et VPN</a></li>
+<li><a class="nav-link" href="../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
+<li><a class="nav-link" href="../fr/plugins-guide.html">Greffons</a></li>
+<li><a class="nav-link" href="../fr/constrained-guide.html">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../fr/observability-guide.html">Observabilité et diagnostics</a></li>
+<li><a class="nav-link" href="../fr/settings-reference.html">Référence des paramètres</a></li>
 <li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
 <li><a class="nav-link" href="../fr/configuration-guide.html">Guide de configuration</a></li>
 <li><a class="nav-link" href="../fr/troubleshooting.html">Dépannage</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../fr/config-reference.html">Référence de configuration</a></li>
 <li><a class="nav-link" href="../fr/roles.html">Rôles des nœuds</a></li>
 <li><a class="nav-link" href="../fr/policy.html">Politique et enveloppes</a></li>
+<li><a class="nav-link" href="../fr/limits.html">Limites et restrictions</a></li>
+<li><a class="nav-link" href="../fr/security.html">Politique de sécurité</a></li>
+<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
+<li><a class="nav-link" href="../fr/verification.html">Vérification</a></li>
 <li><a class="nav-link" href="../fr/update-signing.html">Signature des mises à jour</a></li>
 <li><a class="nav-link" href="../fr/release-engineering.html">Ingénierie des versions</a></li>
 <li><a class="nav-link" href="../fr/release-process.html">Processus de version</a></li>
-<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides opérationnels</p><ul class="nav-list"><li><a class="nav-link" href="../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
 <li><a class="nav-link" href="../fr/runbooks/identity-rotation.html">Rotation d’identité</a></li>
@@ -92,7 +104,7 @@
 <div class="hero-mark"><img src="../assets/logo.svg" alt="" width="72" height="72"></div>
 <div class="hero-kicker"><span class="alpha-pill">Alpha</span></div>
 <h1>documentation quantlinks</h1>
-<p class="hero-lede">Documentation du plan de contrôle localisée et versionnée</p>
+<p class="hero-lede">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</p>
 <div class="hero-actions"><a class="btn btn-primary" href="../fr/quickstart.html">Démarrage rapide</a><a class="btn" href="../fr/install.html">Installation</a><a class="btn" href="https://github.com/quantlinks/quantlinks">Dépôt GitHub</a></div>
 <div class="hero-grid">
 <a class="hero-card" href="../fr/quickstart.html"><span class="card-index">01</span><span class="card-title">Démarrage rapide</span><span class="card-desc">Installez, démarrez un nœud local et vérifiez votre configuration.</span></a>
@@ -101,28 +113,46 @@
 <a class="hero-card" href="../fr/cli-reference.html"><span class="card-index">04</span><span class="card-title">Référence CLI</span><span class="card-desc">Commandes, options et points d’entrée des outils en un coup d’œil.</span></a>
 </div>
 </section>
-<p>quantlinks is a cross-platform, post-quantum peer-to-peer network and service stack. It unifies encrypted chat, direct file transfer, decentralized web hosting, private and group VPNs, sandboxed services, and real-time or asynchronous voice and video over one post-quantum identity, capability, and transport substrate.</p>
+<p>quantlinks is a cross-platform, post-quantum peer-to-peer network and service stack in Rust. It unifies encrypted chat, direct file transfer, decentralized web hosting, private and group VPNs, sandboxed services, and real-time or asynchronous voice and video over one post-quantum identity, capability, and transport substrate.</p>
 <p>The same system is designed to run from broadband and fiber links down to constrained 5 bps radio, optical, and store-and-forward links. Every path, workload, capability, and policy decision is explicit about its envelope, routing profile, wire cost, and authority.</p>
-<h2 id="what-you-can-do">What you can do</h2>
+<h2 id="explore-the-stack">Explore the stack</h2>
 <ul>
-<li><strong>Connect and collaborate:</strong> direct peer messaging, file transfer, shared sites, group rooms, and media sessions with capability-scoped access.</li>
-<li><strong>Route by envelope:</strong> QUIC multipath on broadband and fiber, compact mesh and garlic/onion routing for privacy, and asynchronous parcels on constrained or deep-space links.</li>
-<li><strong>Host services:</strong> publish signed sites, run sandboxed plugins, persist CRDT rooms, and operate self-hostable relay, gateway, bootstrap, propagation, update, and telemetry roles.</li>
-<li><strong>Operate safely:</strong> verify signed releases and updates, review redacted support bundles, inspect live diagnostics and OS metrics, and keep telemetry opt-in and disabled by default.</li>
+<li><strong>[Feature catalog](features.md):</strong> every implemented feature area, where it is exposed, and its restrictions.</li>
+<li><strong>[Programs and tooling](programs.md):</strong> <code>netd</code>, <code>netctl</code>, role binaries, release/verification tools, and development scripts.</li>
+<li><strong>[User guide](user-guide.md):</strong> start a node, use the shared UI and CLI, and review capabilities and plan/apply safety.</li>
+<li><strong>[Operator guide](operator-guide.md):</strong> roles, services, state layout, updates, telemetry, recovery, and emergency stop.</li>
+<li><strong>[Settings reference](settings-reference.md):</strong> every configuration field with defaults, allowed values, validation, and UI behavior.</li>
+<li><strong>[Networking, routing, and VPNs](networking-guide.md):</strong> envelopes, transport, overlay profiles, resolver, VPN, and leak protection.</li>
+<li><strong>[Content, sync, and media](content-guide.md):</strong> verified blobs, <code>p2p://</code> sites, CRDT rooms, and voice/video media.</li>
+<li><strong>[Plugins](plugins-guide.md):</strong> signed manifests, tokens, sandboxing, resource limits, and IPC.</li>
+<li><strong>[Constrained operation](constrained-guide.md):</strong> E0 radio drivers, airtime, custody, DTN contact plans, and resilience.</li>
+<li><strong>[Identity and capabilities](identity-guide.md):</strong> keys, custody, recovery, pq-UCAN delegation, and admin sessions.</li>
+<li><strong>[Observability and diagnostics](observability-guide.md):</strong> qlog, metrics, OTLP telemetry, support bundles, doctor, and emergency stop.</li>
+<li><strong>[Limits and restrictions](limits.md):</strong> hard limits, cutoffs, and explicit non-goals in one place.</li>
 </ul>
-<h2 id="design-principles">Design principles</h2>
+<h2 id="quick-paths">Quick paths</h2>
 <ul>
-<li><strong>Post-quantum by default:</strong> the strict CNSA 2.0 suite (ML-KEM-1024, ML-DSA-87, AES-256-GCM, SHA-384/SHA-512, LMS/XMSS release signing) with no classical-only wire fallback.</li>
-<li><strong>One identity and authority model:</strong> capabilities, delegation, revocation, configuration, and policy share one provenance chain across roles and transports.</li>
-<li><strong>Explicit management plane:</strong> one privileged daemon owns identity keys, TUN devices, sockets, and host routing while CLI, desktop, web, and plugins stay unprivileged clients behind the versioned local API.</li>
-<li><strong>Self-hostable commons:</strong> every role ships in this repository with no vendor account, paid tier, mandatory relay, or open-core split.</li>
+<li><a href="quickstart.html">Quick start</a> — install, run a local node, and verify setup.</li>
+<li><a href="install.html">Install and upgrade</a> — packages, platform integration, source builds, and reproducibility prerequisites.</li>
+<li><a href="cli-reference.html">CLI reference</a> — commands, flags, defaults, and exit codes.</li>
+<li><a href="configuration-guide.html">Configuration guide</a> — layered TOML, policy, and plan/apply semantics.</li>
+<li><a href="policy.html">Policy and envelopes</a> — cutoffs, wire budgets, presets, and <code>PolicyBundle</code> schema.</li>
+<li><a href="ui-guide.html">In-app control-plane guide</a> — every UI surface and control.</li>
+<li><a href="troubleshooting.html">Troubleshooting</a> — diagnostics and common failures.</li>
 </ul>
-<p>Start with <a href="quickstart.html">Quick start</a>, review <a href="install.html">Install</a>, or read the <a href="user-guide.html">User guide</a> and <a href="operator-guide.html">Operator guide</a>. The architecture specification and contributor documentation are linked from the navigation.</p>
-<blockquote><p><strong>Prototype notice:</strong> builds are under active development and have not undergone an independent external security review.</p></blockquote>
+<h2 id="security-and-limitations">Security and limitations</h2>
+<ul>
+<li><strong>[Security policy](../SECURITY.md)</strong> — private vulnerability reporting, disclosure timelines, and scope boundaries.</li>
+<li><strong>[Threat model](threat-model.md)</strong> — residual risks, non-claims, Profile C privacy caveats, operational hardening, and retention coverage.</li>
+<li><strong>[Limits and restrictions](limits.md)</strong> — numeric caps and fail-closed restrictions.</li>
+<li><strong>[Verification](verification.md)</strong> — continuous verification gates, conformance vectors, and hardware measurement caveats.</li>
+</ul>
+<blockquote><p><strong>Prototype notice:</strong> quantlinks is early-alpha software. It has not undergone an independent external security review and must not be treated as production-hardened or security-audited.</p></blockquote>
 
       </article>
-      <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#what-you-can-do">What you can do</a></li>
-<li><a class="toc-link" href="#design-principles">Design principles</a></li>
+      <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#explore-the-stack">Explore the stack</a></li>
+<li><a class="toc-link" href="#quick-paths">Quick paths</a></li>
+<li><a class="toc-link" href="#security-and-limitations">Security and limitations</a></li>
 </ul></aside>
     </div>
   </main>

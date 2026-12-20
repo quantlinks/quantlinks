@@ -972,6 +972,68 @@ fn plan_apply_generation_policy_regulatory_time_and_observability() {
 }
 
 #[test]
+fn field_relay_binary_accepts_repeatable_policy_bundles_and_rejects_tampering() {
+    let seq = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+    #[cfg(unix)]
+    let dir = PathBuf::from(format!("/tmp/quantlinks-p19-{}-{seq}", std::process::id()));
+    #[cfg(not(unix))]
+    let dir = temp_dir("policy");
+    std::fs::create_dir_all(&dir).unwrap();
+    let bundle_path = dir.join("spectrum-policy.json");
+    let bundle = spectrum_bundle();
+    std::fs::write(&bundle_path, serde_json::to_string_pretty(&bundle).unwrap()).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_netd"))
+        .arg("--role")
+        .arg("field-relay")
+        .arg("--state-dir")
+        .arg(&dir)
+        .arg("--policy-bundle")
+        .arg(&bundle_path)
+        .arg("--policy-bundle")
+        .arg(&bundle_path)
+        .arg("--once")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("field-relay"));
+
+    let tampered_path = dir.join("tampered-policy.json");
+    let mut tampered_text = serde_json::to_string_pretty(&bundle).unwrap();
+    let replacement = if tampered_text.contains("\"signature_hex\": \"0") {
+        "1"
+    } else {
+        "0"
+    };
+    if let Some(index) = tampered_text.find("\"signature_hex\": \"") {
+        let start = index + "\"signature_hex\": \"".len();
+        tampered_text.replace_range(start..=start, replacement);
+    }
+    std::fs::write(&tampered_path, tampered_text).unwrap();
+    let rejected = Command::new(env!("CARGO_BIN_EXE_netd"))
+        .arg("--role")
+        .arg("field-relay")
+        .arg("--state-dir")
+        .arg(&dir)
+        .arg("--policy-bundle")
+        .arg(&tampered_path)
+        .arg("--once")
+        .output()
+        .unwrap();
+    assert!(!rejected.status.success());
+    let stderr = String::from_utf8_lossy(&rejected.stderr);
+    assert!(
+        stderr.contains("policy") || stderr.contains("signature"),
+        "stderr: {stderr}"
+    );
+    cleanup(&dir);
+}
+
+#[test]
 fn headless_daemon_binary_starts_and_runs_local_smoke_and_doctor() {
     let dir = temp_dir("binary");
     let output = Command::new(env!("CARGO_BIN_EXE_netd"))

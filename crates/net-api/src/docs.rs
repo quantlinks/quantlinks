@@ -4,8 +4,13 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use crate::auth::{SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_WORKLOAD};
 use crate::error::ApiError;
 use crate::messages::EventClass;
+use crate::service::{
+    MAX_LOG_TAIL_LINES, MAX_UPDATE_ARTIFACT_BYTES, MAX_UPDATE_ARTIFACT_PATH_BYTES,
+    MAX_UPDATE_MANIFEST_BYTES, MAX_UPDATE_SOURCE_URL_BYTES,
+};
 
 /// Required RPC names in the proto schema.
 pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
@@ -64,6 +69,105 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "RevokeDelegationResponse",
     ),
     ("LeakTest", "LeakTestRequest", "LeakTestResponse"),
+];
+
+/// RPC documentation metadata: name, required admin scope, and summary.
+const RPC_METADATA: &[(&str, &str, &str)] = &[
+    (
+        "GetNodeStatus",
+        SCOPE_READ,
+        "Read node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, and policy provenance.",
+    ),
+    (
+        "Subscribe",
+        SCOPE_READ,
+        "Server-stream `ApiEvent` records after a sequence number (one push stream per client).",
+    ),
+    (
+        "PlanConfig",
+        SCOPE_CONFIG,
+        "Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state.",
+    ),
+    (
+        "ApplyConfig",
+        SCOPE_CONFIG,
+        "Apply a reviewed config plan using the expected generation and an idempotency key.",
+    ),
+    (
+        "ListWorkloads",
+        SCOPE_READ,
+        "List role-scoped supervised workloads with lifecycle state, failure cause, and restart count.",
+    ),
+    (
+        "WorkloadAction",
+        SCOPE_WORKLOAD,
+        "Start, stop, or restart one workload by idempotency key (requires explicit confirmation in netctl).",
+    ),
+    (
+        "GetOperation",
+        SCOPE_READ,
+        "Fetch the bounded progress handle for a configuration, workload, or update operation.",
+    ),
+    (
+        "EmergencyStop",
+        SCOPE_EMERGENCY,
+        "Idempotently abort transfers, tear down tunnels, unannounce, restore host routing/resolver/firewall, and clear the transmit queue.",
+    ),
+    (
+        "LogTail",
+        SCOPE_READ,
+        "Return a bounded log tail (clamped to the maximum retained lines).",
+    ),
+    (
+        "ExplainConfig",
+        SCOPE_READ,
+        "Explain effective configuration keys with their complete ordered provenance chain.",
+    ),
+    (
+        "Doctor",
+        SCOPE_CONFIG,
+        "Inspect or repair journaled host-network state (read-only sessions may inspect; repair requires config scope).",
+    ),
+    (
+        "PlanUpdate",
+        SCOPE_CONFIG,
+        "Verify a signed release manifest (inline or checked-in signed manifest JSON) and return the anti-rollback plan and diff without mutating slots.",
+    ),
+    (
+        "ApplyUpdate",
+        SCOPE_CONFIG,
+        "Apply a reviewed signed release update from inline bytes, a bounded local artifact path, or an allowlisted URL; activates only after health checks and rolls back on failure.",
+    ),
+    (
+        "GetDiagnostics",
+        SCOPE_READ,
+        "Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts.",
+    ),
+    (
+        "PrepareSupportBundle",
+        SCOPE_CONFIG,
+        "Assemble and defensively redact support-bundle artifacts and return digest/redaction preview for review.",
+    ),
+    (
+        "WriteSupportBundle",
+        SCOPE_CONFIG,
+        "Write a reviewed support bundle after matching its expected digest, naming the reviewer, and using an idempotency key.",
+    ),
+    (
+        "ListDelegations",
+        SCOPE_READ,
+        "List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens).",
+    ),
+    (
+        "RevokeDelegation",
+        SCOPE_CONFIG,
+        "Revoke one pending delegation by idempotency key; future use is rejected immediately.",
+    ),
+    (
+        "LeakTest",
+        SCOPE_READ,
+        "Run resolver/route/kill-switch leak checks and return per-check results.",
+    ),
 ];
 
 /// Required message names in the proto schema.
@@ -192,6 +296,59 @@ pub fn check_proto_schema(proto: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Returns required scope and summary documentation for an RPC.
+fn rpc_metadata(rpc: &str) -> (&'static str, &'static str) {
+    RPC_METADATA
+        .iter()
+        .find(|(name, _scope, _summary)| *name == rpc)
+        .map_or(("—", ""), |(_name, scope, summary)| (*scope, *summary))
+}
+
+/// Extracts proto3 field declarations for one message as `name: type` strings.
+fn proto_message_fields(proto: &str, message: &str) -> Vec<String> {
+    let header = format!("message {message} {{");
+    let mut fields = Vec::new();
+    let mut inside = false;
+    for line in proto.lines() {
+        let trimmed = line.trim();
+        if !inside {
+            if trimmed == header {
+                inside = true;
+            }
+            continue;
+        }
+        if trimmed == "}" {
+            break;
+        }
+        if trimmed.is_empty() || trimmed.starts_with("//") {
+            continue;
+        }
+        let Some((left, _right)) = trimmed.split_once('=') else {
+            continue;
+        };
+        let mut tokens = left.split_whitespace();
+        let Some(first) = tokens.next() else {
+            continue;
+        };
+        if first == "reserved" {
+            continue;
+        }
+        let field_type = if first == "repeated" {
+            let Some(inner) = tokens.next() else {
+                continue;
+            };
+            format!("repeated {inner}")
+        } else {
+            String::from(first)
+        };
+        let Some(name) = tokens.next_back() else {
+            continue;
+        };
+        fields.push(format!("`{name}`: `{field_type}`"));
+    }
+    fields
+}
+
 /// Renders the API reference markdown from the checked-in schema metadata.
 #[must_use]
 #[allow(
@@ -202,12 +359,36 @@ pub fn reference_markdown() -> String {
     let mut out = String::new();
     out.push_str("# quantlinks API reference\n\n");
     out.push_str("Generated from `crates/net-api/proto/quantlinks_api.proto`.\n\n");
+    out.push_str("## Authentication and scopes\n\n");
+    out.push_str(
+        "Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to \
+         `session:read`, `session:config`, `session:workload`, or \
+         `session:emergency`. The daemon mints a per-launch bearer token and \
+         scoped admin/read-only chains in its user-private session file; the \
+         loopback web bridge and desktop shell inject them server-side and \
+         never expose them to renderer code. Chain verification enforces \
+         attenuation, lease time confidence, and revocation; mutating RPCs \
+         require the matching scope and write idempotency keys.\n\n",
+    );
     out.push_str("## Service `quantlinks.api.v1.NodeApi`\n\n");
-    out.push_str("| RPC | Request | Response |\n| --- | --- | --- |\n");
+    out.push_str(
+        "| RPC | Scope | Request | Response | Description |\n| --- | --- | --- | --- | --- |\n",
+    );
     for (rpc, request, response) in REQUIRED_RPCS {
-        out.push_str(&format!("| `{rpc}` | `{request}` | `{response}` |\n"));
+        let (scope, summary) = rpc_metadata(rpc);
+        out.push_str(&format!(
+            "| `{rpc}` | `{scope}` | `{request}` | `{response}` | {summary} |\n"
+        ));
     }
-    out.push_str("\n## Subscribe event classes\n\n");
+    out.push_str("\n## Limits and mutation safety\n\n");
+    out.push_str(&format!(
+        "- `LogTail.max_lines` is clamped to `{MAX_LOG_TAIL_LINES}` retained lines.\n\
+         - Signed update manifests are limited to {MAX_UPDATE_MANIFEST_BYTES} bytes; inline artifacts to {MAX_UPDATE_ARTIFACT_BYTES} bytes; artifact paths to {MAX_UPDATE_ARTIFACT_PATH_BYTES} bytes; allowlisted source URLs to {MAX_UPDATE_SOURCE_URL_BYTES} bytes.\n\
+         - `ApplyConfig` requires the expected generation and an idempotent request key; stale plans fail instead of overwriting newer state.\n\
+         - `Subscribe` events carry monotonically increasing `sequence` values; clients resubscribe from the last seen sequence.\n\
+         - Raw bearer tokens, session chains, keys, and plaintext payloads are never returned by status, explain, diagnostics, or support-bundle preview RPCs.\n\n"
+    ));
+    out.push_str("## Subscribe event classes\n\n");
     out.push_str(
         "`Subscribe` is the single server-streaming push RPC. `ApiEvent.class` covers:\n\n",
     );
@@ -219,12 +400,22 @@ pub fn reference_markdown() -> String {
         ));
     }
     out.push_str("\n## Messages\n\n");
+    out.push_str("Each message lists its proto3 fields; `bytes session_chain` carries an encoded E1 admin session chain.\n\n");
+    let proto = proto_text();
     let mut messages: Vec<&str> = REQUIRED_MESSAGES.to_vec();
     messages.sort_unstable();
     for message in messages {
-        out.push_str(&format!("- `{message}`\n"));
+        let fields = proto_message_fields(proto, message);
+        out.push_str(&format!("### `{message}`\n\n"));
+        if fields.is_empty() {
+            out.push_str("_No fields._\n\n");
+        } else {
+            out.push_str("Fields: ");
+            out.push_str(&fields.join(", "));
+            out.push_str(".\n\n");
+        }
     }
-    out.push_str("\n## JSON transcoding\n\n");
+    out.push_str("## JSON transcoding\n\n");
     out.push_str(
         "Webview clients use the same proto3 messages with serde JSON field names; \
          `session_chain` bytes are represented as byte arrays.\n",

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="跨平台后量子点对点网络与服务栈">
+<title>可观测性与诊断 — quantlinks 文档</title>
+<link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../zh-CN/search-index.js"></script>
+<script defer src="../site.js"></script>
+</head>
+<body class="ql-docs" data-page="observability-guide" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。">
+<a class="skip" href="#content">跳到内容</a>
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="菜单" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../zh-CN/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">跨平台后量子点对点网络与服务栈</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">搜索文档</label>
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="切换颜色主题" title="切换颜色主题" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="GitHub 仓库" title="GitHub 仓库">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="文档导航">
+<section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html">首页</a></li>
+<li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
+<li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
+<li><a class="nav-link" href="../zh-CN/features.html">功能目录</a></li>
+<li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
+<li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li><a class="nav-link" href="../zh-CN/programs.html">程序与工具</a></li>
+<li><a class="nav-link" href="../zh-CN/identity-guide.html">身份、密钥保管与能力</a></li>
+<li><a class="nav-link" href="../zh-CN/networking-guide.html">网络、路由与 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/content-guide.html">内容、同步与媒体</a></li>
+<li><a class="nav-link" href="../zh-CN/plugins-guide.html">插件</a></li>
+<li><a class="nav-link" href="../zh-CN/constrained-guide.html">受限与容迟运行</a></li>
+<li><a class="nav-link" href="../zh-CN/observability-guide.html" aria-current="page">可观测性与诊断</a></li>
+<li><a class="nav-link" href="../zh-CN/settings-reference.html">设置参考</a></li>
+<li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/configuration-guide.html">配置指南</a></li>
+<li><a class="nav-link" href="../zh-CN/troubleshooting.html">故障排查</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">参考</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/api-reference.html">API 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/config-reference.html">配置参考</a></li>
+<li><a class="nav-link" href="../zh-CN/roles.html">节点角色</a></li>
+<li><a class="nav-link" href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a class="nav-link" href="../zh-CN/limits.html">限制与约束</a></li>
+<li><a class="nav-link" href="../zh-CN/security.html">安全策略</a></li>
+<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a class="nav-link" href="../zh-CN/verification.html">验证</a></li>
+<li><a class="nav-link" href="../zh-CN/update-signing.html">更新签名</a></li>
+<li><a class="nav-link" href="../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a class="nav-link" href="../zh-CN/release-process.html">发布流程</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">运维手册</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">文档</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/documentation-guide.html">文档指南</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="语言">
+        <p class="section-label">语言</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/observability-guide.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/observability-guide.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../zh-CN/observability-guide.html" lang="zh-CN" aria-current="true">简体中文</a></li>
+<li><a class="language-link" href="../ar/observability-guide.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/observability-guide.html" lang="es">Español</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article">
+<h1>Observability and diagnostics</h1>
+<p>This guide covers logging, qlog, metrics, opt-in OTLP export, the reference collector, diagnostics snapshots, support bundles, doctor repair, and failure recovery. Telemetry is disabled by default and never required for core use.</p>
+<h2 id="telemetry-and-otlp-export">Telemetry and OTLP export</h2>
+<ul>
+<li>By default no OTLP endpoint is configured and no telemetry leaves the host.</li>
+<li>Enable export explicitly with <code>netd --otlp-endpoint http://host:port/...</code> (or <code>ObservabilityConfig</code> in code). The pipeline records structured redacted logs and metrics and exports OTLP/HTTP JSON with bounded request sizes.</li>
+<li>The reference collector is opt-in:</li>
+</ul>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">quantlinks-telemetry-collector --listen 127.0.0.1:4318 --smoke
+</code></pre></div>
+<p>It enforces header/body bounds (<code>--max-body-bytes</code>), defensively redacts received payloads, and never enables telemetry by itself. On systemd installs the unit only starts when <code>/etc/quantlinks/telemetry-enabled</code> exists. Both reference services expose <code>/healthz</code> and <code>/metrics</code>.</p>
+<h2 id="structured-logs-and-qlog">Structured logs and qlog</h2>
+<ul>
+<li><code>net-obs</code> provides structured records (<code>timestamp_ms</code>, level, target, message, fields) and a redaction pipeline with classes <code>key_material</code>, <code>session_token</code>, <code>plaintext_payload</code>, and <code>peer_address</code>. Redaction markers replace matching PEM blocks, bearer tokens, sensitive key names, and peer addresses with counted summaries.</li>
+<li>qlog sampling and byte-budgeted rotation keep a bounded in-memory store with retention counters, dropped-record counts, and anomaly detection. The Diagnostics surface renders the bounded log/qlog table and retention counters; <code>netctl logs --max-lines N</code> returns a bounded tail (clamped to the API maximum), with <code>--follow</code> polling for new sequence numbers.</li>
+<li>Redaction is best-effort for arbitrary operator-supplied data; review before export and never paste secrets into tickets.</li>
+</ul>
+<h2 id="metrics-and-diagnostics-snapshot">Metrics and diagnostics snapshot</h2>
+<ul>
+<li>The metrics registry records service/runtime/update/host OS metrics. Host collection covers CPU usage, memory, disk availability, process, and network counters with explicit labels; returned metrics are bounded.</li>
+<li><code>netctl diagnostics --json</code> and the Diagnostics dashboard return:
+<ul>
+<li>active service metadata (name, version, role, pid, target, state dir, telemetry mode, update configured);</li>
+<li>config generation, virtual time, workload count, subscriber count;</li>
+<li>subsystem status/details (daemon, update, and role subsystems);</li>
+<li>metrics with labels, kind, and value;</li>
+<li>logs, qlog retained records/bytes, anomalies, dropped records;</li>
+<li>update summary (configured, source configured, allowed channel, active slot/release, stored counter).</li>
+</ul>
+</li>
+<li>The desktop shell adds optional service probes configured with repeatable <code>--diagnostics-url name=http://host:port/path</code> (HTTP only, 2 s timeout, bounded payload) and reports shell metadata in the diagnostics dashboard. The tray tooltip summarizes connection state and host CPU/memory.</li>
+</ul>
+<h2 id="support-bundles">Support bundles</h2>
+<p>Support bundles are assembled locally, redacted, and require explicit review before writing:</p>
+<ol>
+<li><strong>Prepare</strong> (<code>netctl support-bundle prepare --json</code> or Diagnostics <strong>Prepare redacted bundle</strong>) builds a redacted preview with artifact names, aggregate redaction counts, SHA-384 digest, and whether it is ready for approval. Each artifact is limited to 4 MiB and fails if residual sensitive data remains after redaction.</li>
+<li><strong>Review</strong> the preview and artifacts locally. Raw key material, session tokens, plaintext payloads, and peer addresses are redacted by default.</li>
+<li><strong>Write</strong> (<code>netctl --confirm support-bundle write --reviewer NAME --expected-digest HEX --json</code> or Diagnostics) requires a reviewer id, matching expected digest, idempotency key, and explicit confirmation. Output lands under <code>&lt;state-dir&gt;/support-bundles/</code> with a <code>bundle-manifest.json</code> recording reviewer, approval time, digest, redaction summary, and artifact metadata.</li>
+</ol>
+<p>Never include session files, keys, raw tokens, or plaintext payloads in support bundles or public reports. If a bundle/log unexpectedly contains secret material, stop export, rotate affected credentials (see <a href="runbooks/identity-rotation.html">runbooks/identity-rotation.md</a>), and follow <a href="runbooks/incident-response.html">runbooks/incident-response.md</a>.</p>
+<h2 id="doctor-journals-and-crash-recovery">Doctor, journals, and crash recovery</h2>
+<ul>
+<li><code>netd</code> journals intended host-network state in <code>&lt;state-dir&gt;/network-journal.json</code> before applying route, resolver, or firewall changes and reconciles on restart.</li>
+<li><code>netd --doctor</code> / <code>netctl doctor --json</code> inspects health, restored-from-journal state, restored generation, orphan routes, and resolver or firewall repair flags without mutating the host. <code>--repair</code> (with <code>--confirm</code> in <code>netctl</code>/UI) repairs journaled leftovers and orphan routes.</li>
+<li>Stale <code>netd.lock</code> files from crashes/SIGTERM are recovered using an OS advisory lock; a live daemon still rejects a duplicate instance. Stale Unix IPC sockets left by a dead listener are removed on bind, while a live listener path is preserved.</li>
+<li>State files and directories: <code>netd-session.json</code> (user-only credentials), <code>netd.lock</code>, <code>network-journal.json</code>, config/policy files, keystore fallback, update slots/counters/key, support bundles, and workload stores.</li>
+<li>The journaled recovery is tested by restart soaks; mutable host network configuration can still be changed by other privileged software outside the daemon.</li>
+</ul>
+<h2 id="emergency-stop">Emergency stop</h2>
+<p><code>netctl --confirm emergency-stop</code> or the Network surface triggers an idempotent emergency stop in deterministic hook order:</p>
+<ol>
+<li>abort active transfers;</li>
+<li>tear down tunnels;</li>
+<li>unannounce services/addresses;</li>
+<li>restore host routing;</li>
+<li>restore resolver configuration;</li>
+<li>restore firewall rules;</li>
+<li>clear the transmit queue.</li>
+</ol>
+<p>Identity keys and airtime/regulatory ledgers are preserved. An empty transmit queue is treated as already clear so production emergency stop completes all steps rather than reporting incomplete. Repeated triggers return the cached report and are idempotent. See <a href="runbooks/orphaned-route-recovery.html">runbooks/orphaned-route-recovery.md</a> and <a href="troubleshooting.html">troubleshooting.md</a> for recovery workflows.</p>
+<h2 id="verification-evidence">Verification evidence</h2>
+<p>qlog retention/rotation and redaction soak tests, embedded diagnostics updates, and system-integration smoke tests (including live loopback web and stale-state restart behavior) run in local and scheduled gates. See <a href="verification.html">verification.md</a> and <a href="threat-model.html">threat-model.md</a>.</p>
+
+      </article>
+      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#telemetry-and-otlp-export">Telemetry and OTLP export</a></li>
+<li><a class="toc-link" href="#structured-logs-and-qlog">Structured logs and qlog</a></li>
+<li><a class="toc-link" href="#metrics-and-diagnostics-snapshot">Metrics and diagnostics snapshot</a></li>
+<li><a class="toc-link" href="#support-bundles">Support bundles</a></li>
+<li><a class="toc-link" href="#doctor-journals-and-crash-recovery">Doctor, journals, and crash recovery</a></li>
+<li><a class="toc-link" href="#emergency-stop">Emergency stop</a></li>
+<li><a class="toc-link" href="#verification-evidence">Verification evidence</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../zh-CN/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>quantlinks 文档</span></a>
+      <p>quantlinks 文档版本 0.1.0</p>
+    </div>
+    <p class="translation-note">机器生成翻译；待人工审核。</p>
+  </div>
+</footer>
+</body>
+</html>

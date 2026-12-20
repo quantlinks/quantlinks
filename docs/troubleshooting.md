@@ -1,6 +1,9 @@
 # Troubleshooting
 
-Start with read-only diagnostics before changing host state.
+Start with read-only diagnostics before changing host state. See
+[cli-reference.md](cli-reference.md) for exact flags and
+[observability-guide.md](observability-guide.md) for telemetry/support
+workflow.
 
 ## First-line diagnostics
 
@@ -10,9 +13,11 @@ netctl help
 netctl --state-dir "$STATE" --role desktop status --json
 netctl --state-dir "$STATE" --role desktop doctor --json
 netctl --state-dir "$STATE" --role desktop logs --max-lines 200
+netctl --state-dir "$STATE" --role desktop events --after-sequence 0
 netctl --state-dir "$STATE" --role desktop config explain --json
 netctl --state-dir "$STATE" --role desktop policy explain
 netctl --state-dir "$STATE" --role desktop crypto status
+netctl --state-dir "$STATE" --role desktop diagnostics --json
 ```
 
 Support bundles are redacted by default and must be reviewed before export.
@@ -22,48 +27,81 @@ clients; the UI never displays raw tokens.
 
 ## Daemon does not start or clients get auth errors
 
-- Confirm `netd` is running and using the expected `--state-dir`, `--role`,
-  `--socket`, and `--session-file`.
-- `netctl` loads the user-private session file; mismatched state directories or
-  stale session files cause authorization failures. Restart `netd` to issue a
-  fresh per-launch token.
+- Confirm `netd` is running with the expected `--state-dir`, `--role`,
+  `--socket`, and `--session-file`. Mismatched state directories or stale
+  session files cause authorization failures; restart `netd` to issue a fresh
+  per-launch token.
+- Stale `netd.lock` files from crashes/SIGTERM are recovered using OS advisory
+  locks; stale Unix IPC sockets with no live listener are removed on bind.
+  A duplicate process against a live daemon is still rejected with
+  `AlreadyRunning`; stop the live instance instead of deleting files manually.
 - `--web` is disabled by default; when enabled it binds loopback only and
-  rejects missing/forged Host/Origin/token values.
-- Check instance lock conflicts (`netd.lock`) or another process using the same
-  state directory.
+  rejects missing/forged Host/Origin/token values and rejects cookies. Ensure
+  the browser URL is the loopback origin matching `--web-port` and includes the
+  per-launch token fragment from the printed/dev URL.
+- `ci` role persists no identity; core roles require a node key. Keystore
+  fallback under `<state-dir>/keystore-fallback/` may be in use when the OS
+  keystore backend is unavailable. Check permissions on the state directory.
+- Field/E0 nodes require a signed spectrum `PolicyBundle`; startup or transmit
+  without one fails closed. Pass `--policy-bundle PATH` to `netd` or the role
+  binary and confirm the JSON signature/version.
 
 ## Host route, resolver, or firewall problems
 
-`netd` journals intended host state before applying it and reconciles on start.
+`netd` journals intended host state before applying and reconciles on start.
 Inspect first:
 
 ```sh
 netd --doctor
-netctl doctor --json
+netctl --state-dir "$STATE" --role headless-relay doctor --json
 ```
 
 Then repair only after review:
 
 ```sh
 netd --doctor --repair
-netctl doctor --repair --confirm
+netctl --state-dir "$STATE" --role headless-relay doctor --repair --confirm
 ```
 
-Follow `runbooks/orphaned-route-recovery.md`. On Linux the service needs
-`CAP_NET_ADMIN` (not full root); on Windows verify the architecture-matched
-`wintun.dll` and `quantlinks-netd` SCM service; on macOS use the LaunchDaemon
-through `SMAppService`. Route prefixes must be valid IPv4/IPv6 CIDRs; malformed
-or injection-like strings fail before any OS command runs.
+Follow [runbooks/orphaned-route-recovery.md](runbooks/orphaned-route-recovery.md).
+On Linux the service needs `CAP_NET_ADMIN` (not full root); on Windows verify
+the architecture-matched `wintun.dll` and `quantlinks-netd` SCM service; on
+macOS use the LaunchDaemon through `SMAppService`. Route prefixes must be valid
+IPv4/IPv6 CIDRs; malformed, whitespace, control-character, or injection-like
+strings fail before any OS command runs.
 
 ## Policy or config apply fails
 
-- `config apply` requires `--confirm`, matching `expected_generation`, and a
-  fresh plan; re-run `config plan --json`.
-- Child policy/config layers cannot loosen parent restrictions; check the
-  error for the loosened key and `config explain --json` provenance.
-- `field-relay` refuses to transmit without a signed spectrum policy bundle.
-- `emergency-stop` is idempotent; use it to abort transfers/tunnels/plugins and
-  restore host network state while preserving identity and ledgers.
+- `config apply` requires `--confirm`, matching `--expected-generation`, and a
+  fresh plan; re-run `config plan --expected-generation N --patch file.toml
+  --json` (`--desired` inline TOML also accepted; `--patch` aliases `--file`).
+- Unknown keys and invalid bounds fail validation; check
+  [settings-reference.md](settings-reference.md) and the generated
+  [config-reference.md](config-reference.md) for allowed values/ranges.
+- Child policy/config layers cannot loosen parent restrictions; check the error
+  for the loosened key and `config explain --json` provenance.
+- In the UI, editing the Network draft after planning invalidates the plan;
+  click **Plan configuration** again before checking confirmation and applying.
+  Settings only stages proposals to Network and never applies directly.
+- `field-relay` refuses to transmit without a signed spectrum policy bundle;
+  E0/constrained routing also requires non-zero spectrum duty cycle.
+- `emergency-stop` is idempotent and completes even with an empty transmit
+  queue; it aborts transfers/tunnels/plugins and restores host network state
+  while preserving identity and regulatory ledgers.
+
+## Control-plane UI issues
+
+- Settings forms come from `docs/config-schema.json`; if the UI build reports a
+  missing schema or stale generated content, run
+  `cargo run --locked -p net-release --bin quantlinks-docs -- references --root . --write`
+  then rebuild the frontend (`cd crates/net-ui/web && npm ci && npm run build`).
+- Connect preset apply and Network kill-switch changes require Plan, review,
+  confirmation checkbox, and Apply; a missing apply button means no fresh plan
+  is present.
+- Support-bundle write requires prepare preview, reviewer id, matching digest,
+  and confirmation; update apply requires a fresh plan and explicit confirm.
+- Raw tokens/key material are never displayed; developer disclosure only shows
+  encodings/CIDs/byte ranges.
 
 ## Conformance or release verification fails
 
@@ -76,11 +114,14 @@ quantlinks-verify conformance --vectors docs/vectors
 - Vector failures print the role/id expectation mismatch; ensure schema/spec
   `quantlinks-conformance-v2` includes `schema-v2.json` and CC-BY-4.0 license.
 - `verify-reproducible.sh` requires `crates/net-ui/web/dist/index.html` when
-  desktop is included; run `cd crates/net-ui/web && npm ci && npm run build`
-  first. Failed builds now print their captured log.
+  desktop is included; build the frontend first. Desktop reproducibility also
+  requires Linux Tauri dependencies (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
+  `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`); the scheduled
+  reproducible job installs them before verification, and workflow preflight
+  checks this prerequisite. Failed builds print captured logs.
 - Long-fuzz builds use workspace lints plus fuzz debug flags; run
-  `./scripts/verify/fuzz-smoke.sh`, which checks both debug and release-profile
-  fuzz bins.
+  `./scripts/verify/fuzz-smoke.sh`, which checks debug and release-profile fuzz
+  bins.
 
 ## Release signing and update issues
 
@@ -90,17 +131,16 @@ quantlinks-verify conformance --vectors docs/vectors
   counters are rejected, wrong channels or tampered manifests fail before any
   slot write, and artifact digests must match the signed manifest. Configure
   the daemon with `--update-trust-root PATH --update-channel CHANNEL`; without
-  it the update RPCs return `update control plane is not configured`.
-- Keep `<state-dir>/update/` persistent (`slots/`, `counter.json`, and
-  user-private `state-key.bin`). Deleting or replacing the counter/key breaks
-  anti-rollback continuity; restore from backup or re-enroll deliberately.
+  it update RPCs return `update control plane is not configured`.
+- Keep `<state-dir>/update/` persistent (`slots/`, `counter.json`, user-private
+  `state-key.bin`). Deleting or replacing the counter/key breaks anti-rollback
+  continuity; restore from backup or re-enroll deliberately.
 - `update apply` requires `--confirm` and an admin session; artifacts are
   bounded regular files (64 MiB maximum) readable by the daemon, allowlisted
-  source URLs, or small inline API payloads. Review `update plan --json` before
-  confirming.
+  source URLs, or small inline API payloads. Review `update plan --json` first.
 - `netctl diagnostics --json` reports unified metrics/subsystems/OS host
-  metrics; in the Tauri/web panel the Diagnostics surface aggregates daemon,
-  shell, and optional service probes. `quantlinks-update-server` and
+  metrics; the Diagnostics surface aggregates daemon, shell, and optional
+  service probes. `quantlinks-update-server` and
   `quantlinks-telemetry-collector` expose `/healthz` and `/metrics`.
 - Support bundles require `support-bundle prepare`, digest verification via
   `support-bundle write --expected-digest`, a reviewer, and `--confirm`; output
@@ -110,7 +150,8 @@ quantlinks-verify conformance --vectors docs/vectors
   scheduled Ubuntu/macOS/Windows matrix; failure artifacts capture logs,
   diagnostics JSON, and the support bundle.
 - Stateful LMS/XMSS indexes are one-time; crashes burn rather than reuse leaves.
-  Keep offline key-index state durable and backed up per `update-signing.md`.
+  Keep offline key-index state durable and backed up per
+  [update-signing.md](update-signing.md).
 - The reference `quantlinks-update-server` serves local HTTP/static files only;
   use an operator TLS reverse proxy for HTTPS and never place signing keys on it.
 
@@ -120,8 +161,11 @@ quantlinks-verify conformance --vectors docs/vectors
   endpoint and collector; the reference collector unit only starts when
   `/etc/quantlinks/telemetry-enabled` exists and defensively redacts payloads.
 - If a support bundle or log contains unexpected secret material, stop export,
-  rotate affected credentials per `runbooks/identity-rotation.md`, and follow
-  `runbooks/incident-response.md`.
+  rotate affected credentials per [runbooks/identity-rotation.md](runbooks/identity-rotation.md),
+  and follow [runbooks/incident-response.md](runbooks/incident-response.md).
+- See [limits.md](limits.md) for hard caps and [threat-model.md](threat-model.md)
+  for residual risks; vulnerability reporting is in the
+  [security policy](../SECURITY.md).
 
 ## Platform packaging issues
 
@@ -133,7 +177,9 @@ quantlinks-verify conformance --vectors docs/vectors
 - Windows builds need MSVC, NASM (aws-lc-rs), NSIS, and a Wintun DLL whose PE
   machine matches `netd.exe`; the release builder validates both.
 - GitHub Pages/docs: regenerate with
-  `cargo run --locked -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write`
-  and validate with `./scripts/lint.sh docs`. Workflow preflight
+  `cargo run --locked -p net-release --bin quantlinks-docs -- references --root . --write`
+  and `... quantlinks-docs -- build --root . --output docs/site --write`, then
+  validate with `./scripts/lint.sh docs`. Workflow preflight
   (`python3 scripts/verify/check-workflows.py`) checks local workflow scripts,
-  frontend prerequisites, and Pages deployment configuration.
+  frontend prerequisites, Tauri Linux dependencies for desktop reproducibility,
+  and Pages deployment configuration.

@@ -594,7 +594,7 @@ fn docs_site_builds_all_locales_and_generated_references() {
     assert!(english.contains("quantlinks documentation version 0.1.0"));
     assert!(english.contains("<script defer src=\"../en/search-index.js\"></script>"));
     assert!(english.contains("<script defer src=\"../site.js\"></script>"));
-    assert!(english.contains("What you can do"));
+    assert!(english.contains("Explore the stack"));
     assert!(!english.contains("Building the whitepaper"));
     assert!(!english.contains("id=\"layout\""));
     let docs_guide = String::from_utf8(files["en/documentation-guide.html"].clone()).unwrap();
@@ -608,6 +608,30 @@ fn docs_site_builds_all_locales_and_generated_references() {
     assert!(api_page.contains("GetNodeStatus"));
     let config_page = String::from_utf8(files["en/config-reference.html"].clone()).unwrap();
     assert!(config_page.contains("ConfigDocument"));
+    assert!(config_page.contains("range 1-4096"));
+    assert!(config_page.contains("Validation and cross-field rules"));
+    assert!(api_page.contains("Authentication and scopes"));
+    assert!(api_page.contains("Limits and mutation safety"));
+    assert!(api_page.contains("session:config"));
+    for page in [
+        "programs.html",
+        "features.html",
+        "settings-reference.html",
+        "networking-guide.html",
+        "content-guide.html",
+        "plugins-guide.html",
+        "constrained-guide.html",
+        "identity-guide.html",
+        "observability-guide.html",
+        "limits.html",
+        "security.html",
+        "verification.html",
+    ] {
+        assert!(
+            files.contains_key(&format!("en/{page}")),
+            "missing new documentation page {page}"
+        );
+    }
     let ui_page = String::from_utf8(files["en/ui-guide.html"].clone()).unwrap();
     assert!(ui_page.contains("pinned to the running UI build"));
     check_docs_site(&root, &root.join("docs/site")).unwrap();

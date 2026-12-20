@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="fr" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="Une pile réseau et de services pair-à-pair post-quantique multiplateforme">
+<title>Réseau, routage et VPN — documentation quantlinks</title>
+<link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../fr/search-index.js"></script>
+<script defer src="../site.js"></script>
+</head>
+<body class="ql-docs" data-page="networking-guide" data-copy="Copier" data-copied="Copié !" data-search-empty="Aucune page correspondante.">
+<a class="skip" href="#content">Aller au contenu</a>
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../fr/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">Rechercher dans la documentation</label>
+        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="Changer le thème" title="Changer le thème" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="Dépôt GitHub" title="Dépôt GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="Navigation de la documentation">
+<section class="nav-section"><p class="section-label">Commencer</p><ul class="nav-list"><li><a class="nav-link" href="../fr/index.html">Accueil</a></li>
+<li><a class="nav-link" href="../fr/quickstart.html">Démarrage rapide</a></li>
+<li><a class="nav-link" href="../fr/install.html">Installation</a></li>
+<li><a class="nav-link" href="../fr/features.html">Catalogue des fonctionnalités</a></li>
+<li><a class="nav-link" href="../fr/user-guide.html">Guide utilisateur</a></li>
+<li><a class="nav-link" href="../fr/operator-guide.html">Guide de l’opérateur</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
+<li><a class="nav-link" href="../fr/programs.html">Programmes et outils</a></li>
+<li><a class="nav-link" href="../fr/identity-guide.html">Identité, garde des clés et capacités</a></li>
+<li><a class="nav-link" href="../fr/networking-guide.html" aria-current="page">Réseau, routage et VPN</a></li>
+<li><a class="nav-link" href="../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
+<li><a class="nav-link" href="../fr/plugins-guide.html">Greffons</a></li>
+<li><a class="nav-link" href="../fr/constrained-guide.html">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../fr/observability-guide.html">Observabilité et diagnostics</a></li>
+<li><a class="nav-link" href="../fr/settings-reference.html">Référence des paramètres</a></li>
+<li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
+<li><a class="nav-link" href="../fr/configuration-guide.html">Guide de configuration</a></li>
+<li><a class="nav-link" href="../fr/troubleshooting.html">Dépannage</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Référence</p><ul class="nav-list"><li><a class="nav-link" href="../fr/api-reference.html">Référence API</a></li>
+<li><a class="nav-link" href="../fr/config-reference.html">Référence de configuration</a></li>
+<li><a class="nav-link" href="../fr/roles.html">Rôles des nœuds</a></li>
+<li><a class="nav-link" href="../fr/policy.html">Politique et enveloppes</a></li>
+<li><a class="nav-link" href="../fr/limits.html">Limites et restrictions</a></li>
+<li><a class="nav-link" href="../fr/security.html">Politique de sécurité</a></li>
+<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
+<li><a class="nav-link" href="../fr/verification.html">Vérification</a></li>
+<li><a class="nav-link" href="../fr/update-signing.html">Signature des mises à jour</a></li>
+<li><a class="nav-link" href="../fr/release-engineering.html">Ingénierie des versions</a></li>
+<li><a class="nav-link" href="../fr/release-process.html">Processus de version</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guides opérationnels</p><ul class="nav-list"><li><a class="nav-link" href="../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
+<li><a class="nav-link" href="../fr/runbooks/identity-rotation.html">Rotation d’identité</a></li>
+<li><a class="nav-link" href="../fr/runbooks/orphaned-route-recovery.html">Récupération des routes orphelines</a></li>
+<li><a class="nav-link" href="../fr/runbooks/incident-response.html">Réponse aux incidents</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Documentation</p><ul class="nav-list"><li><a class="nav-link" href="../fr/documentation-guide.html">Guide de la documentation</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="Langue">
+        <p class="section-label">Langue</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/networking-guide.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/networking-guide.html" lang="fr" aria-current="true">Français</a></li>
+<li><a class="language-link" href="../zh-CN/networking-guide.html" lang="zh-CN">简体中文</a></li>
+<li><a class="language-link" href="../ar/networking-guide.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/networking-guide.html" lang="es">Español</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article">
+<h1>Networking, routing, and VPN guide</h1>
+<p>This guide describes how quantlinks selects envelopes, transports packets over broadband and constrained paths, discovers peers, resolves names, and manages VPN tunnels and fail-closed network safety.</p>
+<h2 id="envelopes-and-hard-cutoffs">Envelopes and hard cutoffs</h2>
+<div class="table-wrap"><table><thead><tr><th>Envelope</th><th>Link rate</th><th>MTU</th><th>RTT</th><th>Transport</th><th>Key establishment</th><th>Discovery</th></tr></thead><tbody>
+<tr><td>E0 Constrained</td><td>5 bps–10 kbps</td><td>64–255 B</td><td>2–600 s</td><td>Parcel store-and-forward</td><td>Off-air ML-KEM/PSK ceremony + symmetric ratchet</td><td>DODAG/constrained discovery</td></tr>
+<tr><td>E1 Narrowband</td><td>10 kbps–1 Mbps</td><td>255–1200 B</td><td>0.2–5 s</td><td>Parcel + stream</td><td>Session ML-KEM-1024</td><td>DODAG/announce</td></tr>
+<tr><td>E2 Broadband</td><td>1–100 Mbps</td><td>1200 B</td><td>20 ms–2 s</td><td>QUIC</td><td>Hybrid PQ</td><td>Announce + DHT</td></tr>
+<tr><td>E3 Fiber</td><td>100 Mbps–10 Gbps</td><td>1200 B (64 KB offload)</td><td>&lt;20 ms</td><td>QUIC Multipath</td><td>Hybrid PQ</td><td>DHT + multipath</td></tr>
+</tbody></table></div>
+<p>Envelope selection happens per path. Hard cutoffs reject impossible combinations instead of silently degrading:</p>
+<ul>
+<li>QUIC on E0, or links with RTT above 5 s, fail.</li>
+<li>DHT discovery below E2 fails.</li>
+<li>Per-message capability chains below E2 are rejected.</li>
+<li>Interactive/live media and plugin/TUN workloads are rejected at E0.</li>
+<li>Watch and inspect the connected path through <code>netctl network</code> or the Network surface; transcript pinning binds envelope, suite, suite floor, allowed suites, and explicit security state (<code>FullyPostQuantum</code> or <code>ClassicalTransportPqEndToEnd</code>) and rejects silent downgrades.</li>
+<li>Wire budgets for E0 per-message and E3 per-flow costs are committed in <code>crates/net-envelope/budgets/baseline.json</code> and checked by <code>check-wire-budgets</code> in CI.</li>
+</ul>
+<h2 id="transport-engine">Transport engine</h2>
+<p><code>net-transport-proto</code> provides a deterministic sans-io session engine over <code>noq-proto</code>:</p>
+<ul>
+<li>Six application planes are separated by ALPN: control, chat, blobs, web, media, and VPN datagrams.</li>
+<li>Authentication modes include raw ML-DSA-87 public keys, self-signed X.509 wrapper, and application-level <code>did:key</code> control-stream auth.</li>
+<li>Large PQ flights obey RFC 9000 anti-amplification budgets; constrained profiles reduce chain caps and prefer resumption.</li>
+<li>Capability invocations are bound to the TLS exporter and active path. Resumption or path migration clears the bound capability so path-A authority never persists onto path B without re-evaluation.</li>
+<li>0-RTT is restricted to idempotent blob range requests only, E2+ only, when enabled, never on Profile C/anonymous sessions, with a nonce replay cache. Other operations (capability, CRDT, chat, resolver, control) are rejected in 0-RTT.</li>
+<li>Tuning supports BBR3 with CUBIC fallback, ECN, multipath path counts, datagram buffers, and 8–16 MiB constrained/high-BDP stream windows.</li>
+</ul>
+<h3 id="platform-udp-datapaths">Platform UDP datapaths</h3>
+<p><code>net-transport-io</code> wraps small documented <code>unsafe</code> socket operations:</p>
+<div class="table-wrap"><table><thead><tr><th>Platform</th><th>Datapath</th><th>Batching/offload</th><th>Fallback</th></tr></thead><tbody>
+<tr><td>Linux</td><td><code>sendmsg</code>/<code>recvmsg</code></td><td><code>sendmmsg</code>/<code>recvmmsg</code>, UDP GSO/GRO; optional compio <code>io_uring</code> capability under feature <code>compio</code></td><td>Per-packet syscalls when batching/offload unavailable or rejected</td></tr>
+<tr><td>Windows</td><td>Overlapped <code>WSASendMsg</code>/<code>WSARecvMsg</code> resolved through <code>WSAIoctl</code>, IOCP completion</td><td>URO/USO explicitly disabled</td><td>Per-packet completion fallback on older Windows</td></tr>
+<tr><td>macOS/BSD</td><td><code>sendmsg</code>/<code>recvmsg</code></td><td>Conservative (none)</td><td>N/A</td></tr>
+</tbody></table></div>
+<p><code>BulkFlowSet</code> stripes deterministic chunks across independent sockets/worker slots; <code>BufferPool</code> provides reusable fixed-size buffers; <code>WorkerPool</code> provides per-worker OS threads. Socket buffer tiers are 8 MiB standard, 16 MiB high-BDP, and 1 MiB constrained. <code>TokenBucketPacer</code>, constrained-path window shrinking (to 64 KiB), sharding, and UDP reactor batches are bounded and deterministic. <code>LiveDoqClient</code> provides DNS-over-QUIC streams with explicit root certificates and ALPN <code>doq</code>.</p>
+<h2 id="routing-profiles-and-discovery">Routing profiles and discovery</h2>
+<ul>
+<li><strong>Profile A — Direct/multipath:</strong> direct E2+ paths scored by RTT, loss, bandwidth, ECN, and path limits, with relay fallback when direct paths are unavailable. Rendezvous uses targeted DHT when E2+, LAN multicast/IBSS for LAN mesh, and rejects flat global flooding.</li>
+<li><strong>Profile B — Compact spanning mesh:</strong> signed soft-state mesh beacons and a CRDT/LWW spanning tree with generation high-water marks, expiry pruning, cycle-avoiding parent choice, greedy routing, receiver-driven LAN multicast, and symmetric-CGNAT parent relay fallback.</li>
+<li><strong>Profile C — Garlic/onion mixnet:</strong> unidirectional 3-hop tunnels, garlic bundling for multiplexed cloves (up to 32 cloves and 256 streams per session), ordered per-hop acknowledgements, guard isolation, randomized build delays, F2F allowlist darknet mode, and no metadata-leaking fallback (dropped hops lose cells instead of leaking metadata). Requires E2+, disables 0-RTT/DHT persistence/LAN announce/flat flooding, and makes no cover-traffic or global passive-observer resistance claim. Latency policy is telemetry/policy, not an SLA.</li>
+<li><strong>Profile D — Constrained parcel:</strong> hub/leaf DODAG with Trickle timer and PoW path requests; see <a href="constrained-guide.html">constrained-guide.md</a>.</li>
+</ul>
+<p>DHT records are E2+ only. Mutable records are signed with ML-DSA-87 and strict monotonic sequence numbers; immutable records are content-addressed. Record limits: 48-byte keys, 16 KiB DHT values, 128 KiB records, default k=20, find limit 64, and 32 KiB mesh beacons. Unannounce is a single non-blocking attempt with timeout (no retry loop), so suspend/standby transitions are never blocked by in-flight unannounce. F2F darknet sessions authorize only explicit trusted DIDs.</p>
+<h2 id="split-dns-resolver">Split-DNS resolver</h2>
+<ul>
+<li>Local per-peer zones hold canonicalized <code>A</code>, <code>AAAA</code>, and <code>TXT</code> records.</li>
+<li>Per-tunnel scoped resolvers and search domains bind suffix/tunnel ids to explicit DoQ upstreams. Tunnel queries never inherit another tunnel&#39;s resolver and fail closed with no upstream.</li>
+<li>Clearnet resolution uses explicitly configured DoQ upstreams only; there is no host-DNS fallback path.</li>
+<li>The local cache is populated only from an off-air ceremony or E1+ sources; E0-air cache population is rejected. Default cache TTL is 300 s and honors virtual-time expiry.</li>
+<li><code>/etc/resolv.conf</code> (Linux), macOS scoped resolver, or Windows NRPT is owned during tunnel lifetime: original content is saved, rendered config writes search domains and a local stub nameserver plus DoQ comments, and restore or crash repair returns the original.</li>
+<li><code>netctl leak-test</code> or Diagnostics checks kill-switch, route-isolation, and resolver scoping, returning per-check results.</li>
+</ul>
+<h2 id="vpn-routes-and-kill-switch">VPN, routes, and kill switch</h2>
+<ul>
+<li>TUN platforms: Linux <code>/dev/net/tun</code> (requires <code>CAP_NET_ADMIN</code>/privilege), macOS utun with a 4-byte protocol-family header, and Windows Wintun loaded at runtime. Windows requires an architecture-matched <code>wintun.dll</code>; native packaging validates the PE machine type.</li>
+<li>VPN datagrams use RFC 9221 QUIC datagrams over the <code>VpnDatagrams</code> ALPN plane with raw ML-DSA-87 auth on E1+, MTU clamped to 576–1400 bytes, and pacing/ congestion hooks.</li>
+<li>Self-certifying prefixes: IPv6 <code>0200::/7</code> derived from public keys, DN42-style <code>172.20.0.0/14</code> <code>/27</code> segments, and <code>fd00::/8</code> <code>/48</code>–<code>/64</code> segments. Prefix forwarding requires a verified pq-UCAN <code>vpn/forward</code> chain to the group root and honors revocation gossip.</li>
+<li>Route isolation rejects default-route overrides/clearing, non-tunnel routes, and prefixes outside allowed overlay ranges. Only tunnel/overlay routes may be installed; the host default route is preserved.</li>
+<li>Kill switch semantics: when enabled and tunnel liveness is up, only tunnel, overlay, and loopback traffic is allowed; when down/degraded, only loopback is allowed; when disabled, traffic is permitted. State is snapshotted in the journal and reconciled after restart.</li>
+<li>Split tunneling is capability-reported honestly: Linux <code>split-tunnel</code> build feature policy routing, macOS requires Network Extension system-extension entitlement/notarization, Windows requires a signed WFP callout driver, and unsupported builds report <code>Unavailable</code>. Do not assume split tunneling is active.</li>
+<li>VPN and TUN workloads are unavailable on E0/field-relay roles.</li>
+</ul>
+<h2 id="ports-nat-and-troubleshooting">Ports, NAT, and troubleshooting</h2>
+<ul>
+<li>Node UDP listen port: <code>network.listen_port</code> (default <code>4433</code>; <code>0</code> ephemeral).</li>
+<li>Loopback web admin: <code>netd --web --web-port 9443</code> binds <code>127.0.0.1:9443</code>.</li>
+<li>Gateway HTTP/3 role: <code>--gateway-port</code> default <code>9443</code> (UDP).</li>
+<li>Reference update server: <code>127.0.0.1:8080</code> (HTTP; put behind TLS proxy).</li>
+<li>Telemetry collector: <code>127.0.0.1:4318</code>.</li>
+</ul>
+<p>Symmetric CGNAT environments select Profile B mesh CGNAT fallback or Profile A relay fallback instead of leaking metadata through direct broadcasts. Check <code>netctl network</code>, <code>netctl peers</code>, <code>netctl diagnostics</code>, and <a href="troubleshooting.html">troubleshooting.md</a> for path, auth, and leak failures. Residual privacy risks and non-goals are recorded in <a href="threat-model.html">threat-model.md</a>.</p>
+
+      </article>
+      <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#envelopes-and-hard-cutoffs">Envelopes and hard cutoffs</a></li>
+<li><a class="toc-link" href="#transport-engine">Transport engine</a></li>
+<li><a class="toc-link toc-link-sub" href="#platform-udp-datapaths">Platform UDP datapaths</a></li>
+<li><a class="toc-link" href="#routing-profiles-and-discovery">Routing profiles and discovery</a></li>
+<li><a class="toc-link" href="#split-dns-resolver">Split-DNS resolver</a></li>
+<li><a class="toc-link" href="#vpn-routes-and-kill-switch">VPN, routes, and kill switch</a></li>
+<li><a class="toc-link" href="#ports-nat-and-troubleshooting">Ports, NAT, and troubleshooting</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../fr/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>documentation quantlinks</span></a>
+      <p>Documentation quantlinks version 0.1.0</p>
+    </div>
+    <p class="translation-note">Traduction générée automatiquement ; en attente de relecture humaine.</p>
+  </div>
+</footer>
+</body>
+</html>

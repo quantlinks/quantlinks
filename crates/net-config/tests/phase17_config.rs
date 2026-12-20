@@ -53,6 +53,29 @@ fn toml_schema_migration_validation_and_secret_handles() {
     assert!(schema.get("properties").is_some());
     assert!(schema["properties"].get("network").is_some());
     assert!(schema["properties"].get("secrets").is_some());
+    assert_eq!(schema["properties"]["version"]["default"], 1);
+    assert_eq!(schema["properties"]["version"]["const"], 1);
+    assert_eq!(
+        schema["$defs"]["NetworkConfig"]["properties"]["max_peers"]["minimum"],
+        1
+    );
+    assert_eq!(
+        schema["$defs"]["NetworkConfig"]["properties"]["max_peers"]["maximum"],
+        4096
+    );
+    assert_eq!(
+        schema["$defs"]["NodeConfig"]["properties"]["display_name"]["maxLength"],
+        64
+    );
+    assert_eq!(
+        schema["$defs"]["MediaConfig"]["properties"]["max_video_fps"]["maximum"],
+        5
+    );
+    assert!(
+        schema["$defs"]["SecretRef"]["pattern"]
+            .as_str()
+            .is_some_and(|pattern| pattern.starts_with("^keystore:"))
+    );
 
     let unknown = "[network]\nunknown_key = 1\n";
     assert!(matches!(

@@ -6,7 +6,11 @@ signature verification instructions in `release-engineering.md` and
 `update-signing.md`) before deploying an artifact to an untrusted machine.
 
 > Prototype notice: builds are not production-hardened or independently
-> security-audited. Verify release signatures and review `docs/threat-model.md`.
+> security-audited. Verify release signatures and review
+> [threat-model.md](threat-model.md), [limits.md](limits.md), and the
+> [security policy](../SECURITY.md). For an overview of every program and
+> feature see [programs.md](programs.md), [features.md](features.md), and
+> [settings-reference.md](settings-reference.md).
 
 ## Supported platforms
 
@@ -78,6 +82,24 @@ Run the installer from an elevated prompt. It:
 Silent install/uninstall smoke commands in CI use `/S`. The installer checks
 PE machine type for `netd.exe` and `wintun.dll` before installing.
 
+## Platform capabilities and restrictions
+
+- **Linux:** TUN via `/dev/net/tun` requires `CAP_NET_ADMIN` or root; full
+  systemd role units, `.deb`/`.rpm`/tarball packaging, optional compio/io_uring
+  transport feature, and optional split-tunneling policy-routing feature.
+- **macOS 13+:** universal app (`x86_64` + `arm64`), utun 4-byte header,
+  LaunchDaemon via `SMAppService`; split tunneling requires Network Extension
+  entitlement/notarization and is reported unavailable otherwise.
+- **Windows x86_64/arm64 MSVC:** NSIS installer with SCM service and
+  architecture-matched `wintun.dll`; URO/USO offload options are disabled;
+  split tunneling requires a signed WFP callout driver and is reported
+  unavailable otherwise.
+- Optional build features: `net-air-iface/hardware` (live serial radio),
+  `net-transport-io/compio` (Linux io_uring), `net-vpn/split-tunnel`,
+  `net-vpn/wintun-embed`, and secondary crypto provider features
+  (`net-crypto/providers-libcrux`, `providers-rustcrypto`). Default builds stay
+  strict CNSA 2.0 Suite v1.
+
 ## Build from source
 
 Prerequisites:
@@ -86,7 +108,8 @@ Prerequisites:
 - Node.js 24 + npm for the shared frontend/Tauri desktop bundle.
 - Linux Tauri deps: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
   `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`; optional
-  `rpm`, `dpkg-dev`, `npm`.
+  `rpm`, `dpkg-dev`, `npm`. These dependencies are also required by
+  `verify-reproducible.sh` when it builds the embedded desktop shell.
 - Windows: MSVC build tools, NASM (`aws-lc-sys`), NSIS for the installer, and a
   provisioned `wintun.dll` for release packaging.
 - Optional verification tools: `cargo-deny`, `gitleaks`, `semgrep`, `ast-grep`,

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="Documentation du plan de contrôle localisée et versionnée">
+<meta name="description" content="Une pile réseau et de services pair-à-pair post-quantique multiplateforme">
 <title>Référence de configuration — documentation quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../fr/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Documentation du plan de contrôle localisée et versionnée</span></span>
+      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">Commencer</p><ul class="nav-list"><li><a class="nav-link" href="../fr/index.html">Accueil</a></li>
 <li><a class="nav-link" href="../fr/quickstart.html">Démarrage rapide</a></li>
 <li><a class="nav-link" href="../fr/install.html">Installation</a></li>
+<li><a class="nav-link" href="../fr/features.html">Catalogue des fonctionnalités</a></li>
 <li><a class="nav-link" href="../fr/user-guide.html">Guide utilisateur</a></li>
 <li><a class="nav-link" href="../fr/operator-guide.html">Guide de l’opérateur</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
+<li><a class="nav-link" href="../fr/programs.html">Programmes et outils</a></li>
+<li><a class="nav-link" href="../fr/identity-guide.html">Identité, garde des clés et capacités</a></li>
+<li><a class="nav-link" href="../fr/networking-guide.html">Réseau, routage et VPN</a></li>
+<li><a class="nav-link" href="../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
+<li><a class="nav-link" href="../fr/plugins-guide.html">Greffons</a></li>
+<li><a class="nav-link" href="../fr/constrained-guide.html">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../fr/observability-guide.html">Observabilité et diagnostics</a></li>
+<li><a class="nav-link" href="../fr/settings-reference.html">Référence des paramètres</a></li>
 <li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
 <li><a class="nav-link" href="../fr/configuration-guide.html">Guide de configuration</a></li>
 <li><a class="nav-link" href="../fr/troubleshooting.html">Dépannage</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../fr/config-reference.html" aria-current="page">Référence de configuration</a></li>
 <li><a class="nav-link" href="../fr/roles.html">Rôles des nœuds</a></li>
 <li><a class="nav-link" href="../fr/policy.html">Politique et enveloppes</a></li>
+<li><a class="nav-link" href="../fr/limits.html">Limites et restrictions</a></li>
+<li><a class="nav-link" href="../fr/security.html">Politique de sécurité</a></li>
+<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
+<li><a class="nav-link" href="../fr/verification.html">Vérification</a></li>
 <li><a class="nav-link" href="../fr/update-signing.html">Signature des mises à jour</a></li>
 <li><a class="nav-link" href="../fr/release-engineering.html">Ingénierie des versions</a></li>
 <li><a class="nav-link" href="../fr/release-process.html">Processus de version</a></li>
-<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides opérationnels</p><ul class="nav-list"><li><a class="nav-link" href="../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
 <li><a class="nav-link" href="../fr/runbooks/identity-rotation.html">Rotation d’identité</a></li>
@@ -94,99 +106,134 @@
 <p>Root type: <code>ConfigDocument</code>.</p>
 <p>Complete declarative configuration document.</p>
 <h2 id="top-level-fields">Top-level fields</h2>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Default</th></tr></thead><tbody>
-<tr><td><code>crypto</code></td><td><code>CryptoConfig</code></td><td>Crypto settings.</td><td><code>{&quot;require_post_quantum&quot;:true,&quot;rotation_months&quot;:12,&quot;suite_floor&quot;:1}</code></td></tr>
-<tr><td><code>media</code></td><td><code>MediaConfig</code></td><td>Media settings.</td><td><code>{&quot;max_video_bitrate_bps&quot;:500000,&quot;max_video_fps&quot;:2,&quot;ptt_enabled&quot;:false,&quot;video_enabled&quot;:false}</code></td></tr>
-<tr><td><code>network</code></td><td><code>NetworkConfig</code></td><td>Network settings.</td><td><code>{&quot;allowed_routing_profiles&quot;:[&quot;direct-multipath&quot;],&quot;dht_bootstrap&quot;:[],&quot;enable_dht&quot;:false,&quot;listen_port&quot;:4433,&quot;max_peers&quot;:64}</code></td></tr>
-<tr><td><code>node</code></td><td><code>NodeConfig</code></td><td>Node settings.</td><td><code>{&quot;display_name&quot;:null,&quot;link_rate_bps&quot;:null,&quot;preset&quot;:&quot;fast-transfer&quot;,&quot;role&quot;:&quot;desktop&quot;}</code></td></tr>
-<tr><td><code>plugins</code></td><td><code>PluginsConfig</code></td><td>Plugin settings.</td><td><code>{&quot;enabled&quot;:false,&quot;max_disk_bytes&quot;:67108864,&quot;max_fuel&quot;:10000000,&quot;max_memory_bytes&quot;:16777216}</code></td></tr>
-<tr><td><code>resilience</code></td><td><code>ResilienceConfig</code></td><td>Resilience settings.</td><td><code>{&quot;contact_plan_id&quot;:null,&quot;deep_space_mode&quot;:false,&quot;max_rtt_ms&quot;:2000}</code></td></tr>
-<tr><td><code>routing</code></td><td><code>RoutingConfig</code></td><td>Routing settings.</td><td><code>{&quot;allow_garlic&quot;:false,&quot;allow_relay&quot;:false,&quot;default_profile&quot;:&quot;direct-multipath&quot;,&quot;max_hop_count&quot;:4}</code></td></tr>
-<tr><td><code>secrets</code></td><td><code>SecretsConfig</code></td><td>Secret handle references.</td><td><code>{&quot;node_key_handle&quot;:null,&quot;user_identity_handle&quot;:null}</code></td></tr>
-<tr><td><code>version</code></td><td><code>integer</code></td><td>Schema version.</td><td><code>0</code></td></tr>
-<tr><td><code>vpn</code></td><td><code>VpnConfig</code></td><td>VPN settings.</td><td><code>{&quot;dns_mode&quot;:&quot;disabled&quot;,&quot;enabled&quot;:false,&quot;kill_switch&quot;:false,&quot;routes&quot;:[],&quot;split_tunnel&quot;:false}</code></td></tr>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>crypto</code></td><td><code>CryptoConfig</code></td><td>Crypto settings.</td><td></td><td><code>{&quot;require_post_quantum&quot;:true,&quot;rotation_months&quot;:12,&quot;suite_floor&quot;:1}</code></td></tr>
+<tr><td><code>media</code></td><td><code>MediaConfig</code></td><td>Media settings.</td><td></td><td><code>{&quot;max_video_bitrate_bps&quot;:500000,&quot;max_video_fps&quot;:2,&quot;ptt_enabled&quot;:false,&quot;video_enabled&quot;:false}</code></td></tr>
+<tr><td><code>network</code></td><td><code>NetworkConfig</code></td><td>Network settings.</td><td></td><td><code>{&quot;allowed_routing_profiles&quot;:[&quot;direct-multipath&quot;],&quot;dht_bootstrap&quot;:[],&quot;enable_dht&quot;:false,&quot;listen_port&quot;:4433,&quot;max_peers&quot;:64}</code></td></tr>
+<tr><td><code>node</code></td><td><code>NodeConfig</code></td><td>Node settings.</td><td></td><td><code>{&quot;display_name&quot;:null,&quot;link_rate_bps&quot;:null,&quot;preset&quot;:&quot;fast-transfer&quot;,&quot;role&quot;:&quot;desktop&quot;}</code></td></tr>
+<tr><td><code>plugins</code></td><td><code>PluginsConfig</code></td><td>Plugin settings.</td><td></td><td><code>{&quot;enabled&quot;:false,&quot;max_disk_bytes&quot;:67108864,&quot;max_fuel&quot;:10000000,&quot;max_memory_bytes&quot;:16777216}</code></td></tr>
+<tr><td><code>resilience</code></td><td><code>ResilienceConfig</code></td><td>Resilience settings.</td><td></td><td><code>{&quot;contact_plan_id&quot;:null,&quot;deep_space_mode&quot;:false,&quot;max_rtt_ms&quot;:2000}</code></td></tr>
+<tr><td><code>routing</code></td><td><code>RoutingConfig</code></td><td>Routing settings.</td><td></td><td><code>{&quot;allow_garlic&quot;:false,&quot;allow_relay&quot;:false,&quot;default_profile&quot;:&quot;direct-multipath&quot;,&quot;max_hop_count&quot;:4}</code></td></tr>
+<tr><td><code>secrets</code></td><td><code>SecretsConfig</code></td><td>Secret handle references.</td><td></td><td><code>{&quot;node_key_handle&quot;:null,&quot;user_identity_handle&quot;:null}</code></td></tr>
+<tr><td><code>version</code></td><td><code>integer</code></td><td>Schema version (must be <code>1</code>).</td><td>must be <code>1</code>; minimum 0</td><td><code>1</code></td></tr>
+<tr><td><code>vpn</code></td><td><code>VpnConfig</code></td><td>VPN settings.</td><td></td><td><code>{&quot;dns_mode&quot;:&quot;disabled&quot;,&quot;enabled&quot;:false,&quot;kill_switch&quot;:false,&quot;routes&quot;:[],&quot;split_tunnel&quot;:false}</code></td></tr>
 </tbody></table></div>
 <h2 id="defined-types">Defined types</h2>
 <h3 id="cryptoconfig"><code>CryptoConfig</code></h3>
 <p>Cryptography policy settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Default</th></tr></thead><tbody>
-<tr><td><code>require_post_quantum</code></td><td><code>boolean</code></td><td>Require post-quantum primitives.</td><td><code>true</code></td></tr>
-<tr><td><code>rotation_months</code></td><td><code>integer</code></td><td>Key rotation interval in months.</td><td><code>12</code></td></tr>
-<tr><td><code>suite_floor</code></td><td><code>integer</code></td><td>Minimum suite ID.</td><td><code>1</code></td></tr>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>require_post_quantum</code></td><td><code>boolean</code></td><td>Require post-quantum primitives.</td><td></td><td><code>true</code></td></tr>
+<tr><td><code>rotation_months</code></td><td><code>integer</code></td><td>Key rotation interval in months (1-120).</td><td>range 1-120</td><td><code>12</code></td></tr>
+<tr><td><code>suite_floor</code></td><td><code>integer</code></td><td>Minimum suite ID (non-zero; policy bundles may raise but never lower it).</td><td>range 1-65535</td><td><code>1</code></td></tr>
 </tbody></table></div>
 <h3 id="dnsmode"><code>DnsMode</code></h3>
 <p>DNS mode for VPN sessions.</p>
+<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<tr><td><code>disabled</code></td><td>No tunnel DNS.</td></tr>
+<tr><td><code>local-split</code></td><td>Local split DNS only.</td></tr>
+<tr><td><code>remote</code></td><td>Remote tunnel DNS.</td></tr>
+</tbody></table></div>
 <h3 id="mediaconfig"><code>MediaConfig</code></h3>
 <p>Media workload settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Default</th></tr></thead><tbody>
-<tr><td><code>max_video_bitrate_bps</code></td><td><code>integer</code></td><td>Maximum video bitrate in bits per second.</td><td><code>500000</code></td></tr>
-<tr><td><code>max_video_fps</code></td><td><code>integer</code></td><td>Maximum video frames per second.</td><td><code>2</code></td></tr>
-<tr><td><code>ptt_enabled</code></td><td><code>boolean</code></td><td>Enable push-to-talk voice.</td><td><code>false</code></td></tr>
-<tr><td><code>video_enabled</code></td><td><code>boolean</code></td><td>Enable one-way live video.</td><td><code>false</code></td></tr>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>max_video_bitrate_bps</code></td><td><code>integer</code></td><td>Maximum video bitrate in bits per second (100,000-2,000,000).</td><td>range 100000-2000000</td><td><code>500000</code></td></tr>
+<tr><td><code>max_video_fps</code></td><td><code>integer</code></td><td>Maximum video frames per second (1-5).</td><td>range 1-5</td><td><code>2</code></td></tr>
+<tr><td><code>ptt_enabled</code></td><td><code>boolean</code></td><td>Enable push-to-talk voice.</td><td></td><td><code>false</code></td></tr>
+<tr><td><code>video_enabled</code></td><td><code>boolean</code></td><td>Enable one-way live video.</td><td></td><td><code>false</code></td></tr>
 </tbody></table></div>
 <h3 id="networkconfig"><code>NetworkConfig</code></h3>
 <p>Network and discovery settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Default</th></tr></thead><tbody>
-<tr><td><code>allowed_routing_profiles</code></td><td><code>array</code></td><td>Allowed routing profiles.</td><td><code>[&quot;direct-multipath&quot;]</code></td></tr>
-<tr><td><code>dht_bootstrap</code></td><td><code>array</code></td><td>DHT bootstrap endpoints.</td><td><code>[]</code></td></tr>
-<tr><td><code>enable_dht</code></td><td><code>boolean</code></td><td>Enable DHT discovery.</td><td><code>false</code></td></tr>
-<tr><td><code>listen_port</code></td><td><code>integer</code></td><td>Local listen port (0 = ephemeral).</td><td><code>4433</code></td></tr>
-<tr><td><code>max_peers</code></td><td><code>integer</code></td><td>Maximum connected peers.</td><td><code>64</code></td></tr>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>allowed_routing_profiles</code></td><td><code>array</code></td><td>Allowed routing profiles (non-empty, unique).</td><td>at least 1 item(s); unique items; each item: one of: <code>direct-multipath</code>, <code>compact-spanning-mesh</code>, <code>garlic-mixnet</code>, <code>constrained-parcel</code></td><td><code>[&quot;direct-multipath&quot;]</code></td></tr>
+<tr><td><code>dht_bootstrap</code></td><td><code>array</code></td><td>DHT bootstrap endpoints (each 1-255 bytes, no control characters).</td><td>each item: length 1-255</td><td><code>[]</code></td></tr>
+<tr><td><code>enable_dht</code></td><td><code>boolean</code></td><td>Enable DHT discovery (E2+ only).</td><td></td><td><code>false</code></td></tr>
+<tr><td><code>listen_port</code></td><td><code>integer</code></td><td>Local listen port (0 = ephemeral).</td><td>range 0-65535</td><td><code>4433</code></td></tr>
+<tr><td><code>max_peers</code></td><td><code>integer</code></td><td>Maximum connected peers (1-4096).</td><td>range 1-4096</td><td><code>64</code></td></tr>
 </tbody></table></div>
 <h3 id="nodeconfig"><code>NodeConfig</code></h3>
 <p>Node identity and intent preset settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Default</th></tr></thead><tbody>
-<tr><td><code>display_name</code></td><td><code>string</code> or <code>null</code></td><td>Optional display name.</td><td><code>null</code></td></tr>
-<tr><td><code>link_rate_bps</code></td><td><code>integer</code> or <code>null</code></td><td>Optional measured link rate for preset validation.</td><td><code>null</code></td></tr>
-<tr><td><code>preset</code></td><td><code>PresetName</code></td><td>Intent preset.</td><td><code>fast-transfer</code></td></tr>
-<tr><td><code>role</code></td><td><code>NodeRoleName</code></td><td>Node role.</td><td><code>desktop</code></td></tr>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>display_name</code></td><td><code>string</code> or <code>null</code></td><td>Optional display name (1-64 printable bytes, no control characters).</td><td>length 1-64</td><td><code>null</code></td></tr>
+<tr><td><code>link_rate_bps</code></td><td><code>integer</code> or <code>null</code></td><td>Optional measured link rate in bits per second for preset validation (must be non-zero when set).</td><td>minimum 1</td><td><code>null</code></td></tr>
+<tr><td><code>preset</code></td><td><code>PresetName</code></td><td>Intent preset.</td><td>one of: <code>fast-transfer</code>, <code>private-browse</code>, <code>anonymous</code>, <code>lan-mesh</code>, <code>field</code>, <code>deep-space</code></td><td><code>fast-transfer</code></td></tr>
+<tr><td><code>role</code></td><td><code>NodeRoleName</code></td><td>Node role.</td><td>one of: <code>desktop</code>, <code>headless-relay</code>, <code>field-relay</code>, <code>appliance</code>, <code>ci</code></td><td><code>desktop</code></td></tr>
 </tbody></table></div>
 <h3 id="noderolename"><code>NodeRoleName</code></h3>
 <p>Node role name serialized in TOML.</p>
+<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<tr><td><code>desktop</code></td><td>Workstation/personal node.</td></tr>
+<tr><td><code>headless-relay</code></td><td>Server/relay appliance.</td></tr>
+<tr><td><code>field-relay</code></td><td>E0 constrained-site relay.</td></tr>
+<tr><td><code>appliance</code></td><td>Fixed-function managed node.</td></tr>
+<tr><td><code>ci</code></td><td>Ephemeral test node.</td></tr>
+</tbody></table></div>
 <h3 id="pluginsconfig"><code>PluginsConfig</code></h3>
 <p>Plugin runtime settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Default</th></tr></thead><tbody>
-<tr><td><code>enabled</code></td><td><code>boolean</code></td><td>Enable plugin runtime.</td><td><code>false</code></td></tr>
-<tr><td><code>max_disk_bytes</code></td><td><code>integer</code></td><td>Maximum plugin disk bytes.</td><td><code>67108864</code></td></tr>
-<tr><td><code>max_fuel</code></td><td><code>integer</code></td><td>Maximum plugin fuel.</td><td><code>10000000</code></td></tr>
-<tr><td><code>max_memory_bytes</code></td><td><code>integer</code></td><td>Maximum plugin memory bytes.</td><td><code>16777216</code></td></tr>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>enabled</code></td><td><code>boolean</code></td><td>Enable plugin runtime (not available on E0/field-relay).</td><td></td><td><code>false</code></td></tr>
+<tr><td><code>max_disk_bytes</code></td><td><code>integer</code></td><td>Maximum plugin disk bytes (non-zero).</td><td>minimum 1</td><td><code>67108864</code></td></tr>
+<tr><td><code>max_fuel</code></td><td><code>integer</code></td><td>Maximum plugin fuel (non-zero).</td><td>minimum 1</td><td><code>10000000</code></td></tr>
+<tr><td><code>max_memory_bytes</code></td><td><code>integer</code></td><td>Maximum plugin memory bytes (1 byte to 1,073,741,824 bytes).</td><td>range 1-1073741824</td><td><code>16777216</code></td></tr>
 </tbody></table></div>
 <h3 id="presetname"><code>PresetName</code></h3>
 <p>Intent preset name serialized in TOML.</p>
+<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<tr><td><code>fast-transfer</code></td><td>Fast transfer.</td></tr>
+<tr><td><code>private-browse</code></td><td>Private browse.</td></tr>
+<tr><td><code>anonymous</code></td><td>Anonymous.</td></tr>
+<tr><td><code>lan-mesh</code></td><td>LAN mesh.</td></tr>
+<tr><td><code>field</code></td><td>Field E0 preset.</td></tr>
+<tr><td><code>deep-space</code></td><td>Deep-space preset.</td></tr>
+</tbody></table></div>
 <h3 id="resilienceconfig"><code>ResilienceConfig</code></h3>
 <p>Resilience and contact-plan settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Default</th></tr></thead><tbody>
-<tr><td><code>contact_plan_id</code></td><td><code>string</code> or <code>null</code></td><td>Active contact-plan identifier.</td><td><code>null</code></td></tr>
-<tr><td><code>deep_space_mode</code></td><td><code>boolean</code></td><td>Deep-space/blackout operation mode.</td><td><code>false</code></td></tr>
-<tr><td><code>max_rtt_ms</code></td><td><code>integer</code></td><td>Maximum tolerated RTT in milliseconds.</td><td><code>2000</code></td></tr>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>contact_plan_id</code></td><td><code>string</code> or <code>null</code></td><td>Active contact-plan identifier (1-128 printable bytes, no control characters).</td><td>length 1-128</td><td><code>null</code></td></tr>
+<tr><td><code>deep_space_mode</code></td><td><code>boolean</code></td><td>Deep-space/blackout operation mode.</td><td></td><td><code>false</code></td></tr>
+<tr><td><code>max_rtt_ms</code></td><td><code>integer</code></td><td>Maximum tolerated RTT in milliseconds (1-600,000).</td><td>range 1-600000</td><td><code>2000</code></td></tr>
 </tbody></table></div>
 <h3 id="routingconfig"><code>RoutingConfig</code></h3>
 <p>Routing policy settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Default</th></tr></thead><tbody>
-<tr><td><code>allow_garlic</code></td><td><code>boolean</code></td><td>Permit garlic mixnet paths.</td><td><code>false</code></td></tr>
-<tr><td><code>allow_relay</code></td><td><code>boolean</code></td><td>Permit relay paths.</td><td><code>false</code></td></tr>
-<tr><td><code>default_profile</code></td><td><code>RoutingProfileName</code></td><td>Default routing profile.</td><td><code>direct-multipath</code></td></tr>
-<tr><td><code>max_hop_count</code></td><td><code>integer</code></td><td>Maximum hop count.</td><td><code>4</code></td></tr>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>allow_garlic</code></td><td><code>boolean</code></td><td>Permit garlic mixnet paths (requires <code>allow_relay = true</code>).</td><td></td><td><code>false</code></td></tr>
+<tr><td><code>allow_relay</code></td><td><code>boolean</code></td><td>Permit relay paths.</td><td></td><td><code>false</code></td></tr>
+<tr><td><code>default_profile</code></td><td><code>RoutingProfileName</code></td><td>Default routing profile.</td><td>one of: <code>direct-multipath</code>, <code>compact-spanning-mesh</code>, <code>garlic-mixnet</code>, <code>constrained-parcel</code></td><td><code>direct-multipath</code></td></tr>
+<tr><td><code>max_hop_count</code></td><td><code>integer</code></td><td>Maximum hop count (1-32).</td><td>range 1-32</td><td><code>4</code></td></tr>
 </tbody></table></div>
 <h3 id="routingprofilename"><code>RoutingProfileName</code></h3>
 <p>Routing profile name serialized in TOML.</p>
+<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<tr><td><code>direct-multipath</code></td><td>Direct multipath (Profile A).</td></tr>
+<tr><td><code>compact-spanning-mesh</code></td><td>Compact spanning mesh (Profile B).</td></tr>
+<tr><td><code>garlic-mixnet</code></td><td>Garlic mixnet (Profile C).</td></tr>
+<tr><td><code>constrained-parcel</code></td><td>Constrained parcel (Profile D).</td></tr>
+</tbody></table></div>
 <h3 id="secretref"><code>SecretRef</code></h3>
-<p>Keystore handle reference; config never carries key material.</p>
+<p>Keystore handle reference (<code>keystore:&lt;handle&gt;</code>); config never carries key material.</p>
 <h3 id="secretsconfig"><code>SecretsConfig</code></h3>
 <p>Secret handle references (never key material).</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Default</th></tr></thead><tbody>
-<tr><td><code>node_key_handle</code></td><td><code>SecretRef</code> or <code>null</code></td><td>Node key keystore handle.</td><td><code>null</code></td></tr>
-<tr><td><code>user_identity_handle</code></td><td><code>SecretRef</code> or <code>null</code></td><td>User identity key keystore handle.</td><td><code>null</code></td></tr>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>node_key_handle</code></td><td><code>SecretRef</code> or <code>null</code></td><td>Node key keystore handle.</td><td>length 10-128; pattern <code>^keystore:[A-Za-z0-9._-]{1,119}$</code></td><td><code>null</code></td></tr>
+<tr><td><code>user_identity_handle</code></td><td><code>SecretRef</code> or <code>null</code></td><td>User identity key keystore handle.</td><td>length 10-128; pattern <code>^keystore:[A-Za-z0-9._-]{1,119}$</code></td><td><code>null</code></td></tr>
 </tbody></table></div>
 <h3 id="vpnconfig"><code>VpnConfig</code></h3>
 <p>VPN and tunnel settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Default</th></tr></thead><tbody>
-<tr><td><code>dns_mode</code></td><td><code>DnsMode</code></td><td>DNS mode.</td><td><code>disabled</code></td></tr>
-<tr><td><code>enabled</code></td><td><code>boolean</code></td><td>Enable VPN workload.</td><td><code>false</code></td></tr>
-<tr><td><code>kill_switch</code></td><td><code>boolean</code></td><td>Enable kill switch.</td><td><code>false</code></td></tr>
-<tr><td><code>routes</code></td><td><code>array</code></td><td>VPN route prefixes.</td><td><code>[]</code></td></tr>
-<tr><td><code>split_tunnel</code></td><td><code>boolean</code></td><td>Enable split tunneling.</td><td><code>false</code></td></tr>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>dns_mode</code></td><td><code>DnsMode</code></td><td>DNS mode.</td><td>one of: <code>disabled</code>, <code>local-split</code>, <code>remote</code></td><td><code>disabled</code></td></tr>
+<tr><td><code>enabled</code></td><td><code>boolean</code></td><td>Enable VPN workload (not available on E0/field-relay).</td><td></td><td><code>false</code></td></tr>
+<tr><td><code>kill_switch</code></td><td><code>boolean</code></td><td>Enable kill switch (bound to tunnel liveness).</td><td></td><td><code>false</code></td></tr>
+<tr><td><code>routes</code></td><td><code>array</code></td><td>VPN route prefixes (each CIDR-like <code>address/prefix</code>, 1-64 bytes, no control characters).</td><td>each item: length 1-64</td><td><code>[]</code></td></tr>
+<tr><td><code>split_tunnel</code></td><td><code>boolean</code></td><td>Enable split tunneling (platform capability-dependent).</td><td></td><td><code>false</code></td></tr>
 </tbody></table></div>
+<h2 id="validation-and-cross-field-rules">Validation and cross-field rules</h2>
+<ul>
+<li><code>version</code> must be <code>1</code>; legacy v0 documents using <code>crypto.min_suite</code> or <code>network.dht</code> are migrated.</li>
+<li><code>routing.allow_garlic = true</code> requires <code>routing.allow_relay = true</code>.</li>
+<li><code>vpn.routes</code> entries must be non-empty CIDR-like <code>address/prefix</code> strings; host route programming re-validates them as IPv4/IPv6 CIDRs before running OS commands.</li>
+<li><code>secrets.node_key_handle</code> and <code>secrets.user_identity_handle</code> must be <code>keystore:&lt;handle&gt;</code> references (1-119 handle characters from <code>A-Z</code>, <code>a-z</code>, <code>0-9</code>, <code>.</code>, <code>_</code>, <code>-</code>; total at most 128 bytes). Raw key material is rejected.</li>
+<li>Configuration documents are limited to 1,048,576 bytes and reject unknown keys.</li>
+<li>System config policy layers may only restrict these values (allow-lists, deny-lists, maximum bounds, minimum suite floor).</li>
+</ul>
 
       </article>
       <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#top-level-fields">Top-level fields</a></li>
@@ -205,6 +252,7 @@
 <li><a class="toc-link toc-link-sub" href="#secretref">SecretRef</a></li>
 <li><a class="toc-link toc-link-sub" href="#secretsconfig">SecretsConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#vpnconfig">VpnConfig</a></li>
+<li><a class="toc-link" href="#validation-and-cross-field-rules">Validation and cross-field rules</a></li>
 </ul></aside>
     </div>
   </main>

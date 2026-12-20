@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="Documentation du plan de contrôle localisée et versionnée">
+<meta name="description" content="Une pile réseau et de services pair-à-pair post-quantique multiplateforme">
 <title>Installation — documentation quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../fr/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Documentation du plan de contrôle localisée et versionnée</span></span>
+      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">Commencer</p><ul class="nav-list"><li><a class="nav-link" href="../fr/index.html">Accueil</a></li>
 <li><a class="nav-link" href="../fr/quickstart.html">Démarrage rapide</a></li>
 <li><a class="nav-link" href="../fr/install.html" aria-current="page">Installation</a></li>
+<li><a class="nav-link" href="../fr/features.html">Catalogue des fonctionnalités</a></li>
 <li><a class="nav-link" href="../fr/user-guide.html">Guide utilisateur</a></li>
 <li><a class="nav-link" href="../fr/operator-guide.html">Guide de l’opérateur</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
+<li><a class="nav-link" href="../fr/programs.html">Programmes et outils</a></li>
+<li><a class="nav-link" href="../fr/identity-guide.html">Identité, garde des clés et capacités</a></li>
+<li><a class="nav-link" href="../fr/networking-guide.html">Réseau, routage et VPN</a></li>
+<li><a class="nav-link" href="../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
+<li><a class="nav-link" href="../fr/plugins-guide.html">Greffons</a></li>
+<li><a class="nav-link" href="../fr/constrained-guide.html">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../fr/observability-guide.html">Observabilité et diagnostics</a></li>
+<li><a class="nav-link" href="../fr/settings-reference.html">Référence des paramètres</a></li>
 <li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
 <li><a class="nav-link" href="../fr/configuration-guide.html">Guide de configuration</a></li>
 <li><a class="nav-link" href="../fr/troubleshooting.html">Dépannage</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../fr/config-reference.html">Référence de configuration</a></li>
 <li><a class="nav-link" href="../fr/roles.html">Rôles des nœuds</a></li>
 <li><a class="nav-link" href="../fr/policy.html">Politique et enveloppes</a></li>
+<li><a class="nav-link" href="../fr/limits.html">Limites et restrictions</a></li>
+<li><a class="nav-link" href="../fr/security.html">Politique de sécurité</a></li>
+<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
+<li><a class="nav-link" href="../fr/verification.html">Vérification</a></li>
 <li><a class="nav-link" href="../fr/update-signing.html">Signature des mises à jour</a></li>
 <li><a class="nav-link" href="../fr/release-engineering.html">Ingénierie des versions</a></li>
 <li><a class="nav-link" href="../fr/release-process.html">Processus de version</a></li>
-<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides opérationnels</p><ul class="nav-list"><li><a class="nav-link" href="../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
 <li><a class="nav-link" href="../fr/runbooks/identity-rotation.html">Rotation d’identité</a></li>
@@ -90,7 +102,7 @@
       <article class="article">
 <h1>Install and upgrade</h1>
 <p>quantlinks ships reproducible source code and platform artifacts for Linux, macOS, and Windows. Check the release evidence (<code>SBOM</code>, provenance, and signature verification instructions in <code>release-engineering.md</code> and <code>update-signing.md</code>) before deploying an artifact to an untrusted machine.</p>
-<blockquote><p>Prototype notice: builds are not production-hardened or independently security-audited. Verify release signatures and review <code>docs/threat-model.md</code>.</p></blockquote>
+<blockquote><p>Prototype notice: builds are not production-hardened or independently security-audited. Verify release signatures and review <a href="threat-model.html">threat-model.md</a>, <a href="limits.html">limits.md</a>, and the <a href="security.html">security policy</a>. For an overview of every program and feature see <a href="programs.html">programs.md</a>, <a href="features.html">features.md</a>, and <a href="settings-reference.html">settings-reference.md</a>.</p></blockquote>
 <h2 id="supported-platforms">Supported platforms</h2>
 <div class="table-wrap"><table><thead><tr><th>Platform</th><th>Release artifacts</th><th>Service / desktop integration</th></tr></thead><tbody>
 <tr><td>Linux x86_64</td><td><code>.deb</code>, <code>.rpm</code> (when <code>rpmbuild</code> is available), <code>.tar.gz</code></td><td>systemd units + <code>quantlinks.desktop</code> + <code>p2p://</code> MIME handler</td></tr>
@@ -125,12 +137,19 @@ netctl --role headless-relay status --json
 <li>creates the <code>quantlinks-netd</code> SCM service with crash recovery and Wintun provisioning at install time.</li>
 </ul>
 <p>Silent install/uninstall smoke commands in CI use <code>/S</code>. The installer checks PE machine type for <code>netd.exe</code> and <code>wintun.dll</code> before installing.</p>
+<h2 id="platform-capabilities-and-restrictions">Platform capabilities and restrictions</h2>
+<ul>
+<li><strong>Linux:</strong> TUN via <code>/dev/net/tun</code> requires <code>CAP_NET_ADMIN</code> or root; full systemd role units, <code>.deb</code>/<code>.rpm</code>/tarball packaging, optional compio/io_uring transport feature, and optional split-tunneling policy-routing feature.</li>
+<li><strong>macOS 13+:</strong> universal app (<code>x86_64</code> + <code>arm64</code>), utun 4-byte header, LaunchDaemon via <code>SMAppService</code>; split tunneling requires Network Extension entitlement/notarization and is reported unavailable otherwise.</li>
+<li><strong>Windows x86_64/arm64 MSVC:</strong> NSIS installer with SCM service and architecture-matched <code>wintun.dll</code>; URO/USO offload options are disabled; split tunneling requires a signed WFP callout driver and is reported unavailable otherwise.</li>
+<li>Optional build features: <code>net-air-iface/hardware</code> (live serial radio), <code>net-transport-io/compio</code> (Linux io_uring), <code>net-vpn/split-tunnel</code>, <code>net-vpn/wintun-embed</code>, and secondary crypto provider features (<code>net-crypto/providers-libcrux</code>, <code>providers-rustcrypto</code>). Default builds stay strict CNSA 2.0 Suite v1.</li>
+</ul>
 <h2 id="build-from-source">Build from source</h2>
 <p>Prerequisites:</p>
 <ul>
 <li>Rust toolchain pinned by <code>rust-toolchain.toml</code> (<code>rustup show</code> installs it).</li>
 <li>Node.js 24 + npm for the shared frontend/Tauri desktop bundle.</li>
-<li>Linux Tauri deps: <code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, <code>patchelf</code>; optional <code>rpm</code>, <code>dpkg-dev</code>, <code>npm</code>.</li>
+<li>Linux Tauri deps: <code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, <code>patchelf</code>; optional <code>rpm</code>, <code>dpkg-dev</code>, <code>npm</code>. These dependencies are also required by <code>verify-reproducible.sh</code> when it builds the embedded desktop shell.</li>
 <li>Windows: MSVC build tools, NASM (<code>aws-lc-sys</code>), NSIS for the installer, and a provisioned <code>wintun.dll</code> for release packaging.</li>
 <li>Optional verification tools: <code>cargo-deny</code>, <code>gitleaks</code>, <code>semgrep</code>, <code>ast-grep</code>, <code>shellcheck</code>, <code>typst</code>, Kani 0.68.0, nightly Rust for fuzz/sanitizers/Miri.</li>
 </ul>
@@ -169,6 +188,7 @@ pwsh ./packaging/windows/build-release.ps1 -WintunDllPath C:\path\to\wintun.dll 
 <li><a class="toc-link" href="#linux-packages">Linux packages</a></li>
 <li><a class="toc-link" href="#macos-app-bundle">macOS app bundle</a></li>
 <li><a class="toc-link" href="#windows-nsis-installer">Windows NSIS installer</a></li>
+<li><a class="toc-link" href="#platform-capabilities-and-restrictions">Platform capabilities and restrictions</a></li>
 <li><a class="toc-link" href="#build-from-source">Build from source</a></li>
 <li><a class="toc-link" href="#verify-release-artifacts">Verify release artifacts</a></li>
 </ul></aside>

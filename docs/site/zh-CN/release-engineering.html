@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="本地化、版本化的控制平面文档">
+<meta name="description" content="跨平台后量子点对点网络与服务栈">
 <title>发布工程 — quantlinks 文档</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../zh-CN/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">本地化、版本化的控制平面文档</span></span>
+      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">跨平台后量子点对点网络与服务栈</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html">首页</a></li>
 <li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
 <li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
+<li><a class="nav-link" href="../zh-CN/features.html">功能目录</a></li>
 <li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
 <li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li><a class="nav-link" href="../zh-CN/programs.html">程序与工具</a></li>
+<li><a class="nav-link" href="../zh-CN/identity-guide.html">身份、密钥保管与能力</a></li>
+<li><a class="nav-link" href="../zh-CN/networking-guide.html">网络、路由与 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/content-guide.html">内容、同步与媒体</a></li>
+<li><a class="nav-link" href="../zh-CN/plugins-guide.html">插件</a></li>
+<li><a class="nav-link" href="../zh-CN/constrained-guide.html">受限与容迟运行</a></li>
+<li><a class="nav-link" href="../zh-CN/observability-guide.html">可观测性与诊断</a></li>
+<li><a class="nav-link" href="../zh-CN/settings-reference.html">设置参考</a></li>
 <li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
 <li><a class="nav-link" href="../zh-CN/configuration-guide.html">配置指南</a></li>
 <li><a class="nav-link" href="../zh-CN/troubleshooting.html">故障排查</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../zh-CN/config-reference.html">配置参考</a></li>
 <li><a class="nav-link" href="../zh-CN/roles.html">节点角色</a></li>
 <li><a class="nav-link" href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a class="nav-link" href="../zh-CN/limits.html">限制与约束</a></li>
+<li><a class="nav-link" href="../zh-CN/security.html">安全策略</a></li>
+<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a class="nav-link" href="../zh-CN/verification.html">验证</a></li>
 <li><a class="nav-link" href="../zh-CN/update-signing.html">更新签名</a></li>
 <li><a class="nav-link" href="../zh-CN/release-engineering.html" aria-current="page">发布工程</a></li>
 <li><a class="nav-link" href="../zh-CN/release-process.html">发布流程</a></li>
-<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">运维手册</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
 <li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
@@ -204,7 +216,7 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
 <h2 id="ci-host-command-and-pages-delivery">CI, host-command, and Pages delivery</h2>
 <ul>
 <li><code>scripts/verify/check-workflows.py</code> preflights all workflows for existing local script references, pinned action SHAs, scheduled reproducible frontend build ordering, fuzz corpus/artifact retention, and GitHub Pages deployment config.</li>
-<li>The scheduled reproducible job builds <code>crates/net-ui/web</code> (<code>npm ci &amp;&amp; npm run build &amp;&amp; npm run typecheck</code>) before <code>verify-reproducible.sh</code>; the script fails fast with a clear message if <code>crates/net-ui/web/dist/index.html</code> is missing and prints captured logs when a build fails.</li>
+<li>The scheduled reproducible job installs Linux Tauri build dependencies (<code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, <code>patchelf</code>) because <code>verify-reproducible.sh</code> also builds the embedded desktop shell by default; without them <code>glib-sys</code>/GTK pkg-config lookup fails. The job builds <code>crates/net-ui/web</code> (<code>npm ci &amp;&amp; npm run build &amp;&amp; npm run typecheck</code>) before <code>verify-reproducible.sh</code>; the script fails fast with a clear message if <code>crates/net-ui/web/dist/index.html</code> is missing and prints captured logs when a build fails. Workflow preflight asserts the Linux Tauri dependency installation and frontend ordering.</li>
 <li><code>fuzz-smoke.sh</code> additionally checks release-profile compilation of all fuzz binaries so fuzz-only dependency/lint differences fail PR CI.</li>
 <li>Windows host route programming is implemented through validated PowerShell <code>New-NetRoute</code>/<code>Remove-NetRoute</code> command plans; Linux/macOS/BSD plans are validated and unit-tested, and injection-like route strings fail before spawn.</li>
 <li><code>scripts/verify/upstream-upgrade-plan.py</code> emits an executable upgrade plan for every pinned crate/tool into <code>target/supply-chain/upgrade-plan.md</code> during supply-chain review.</li>

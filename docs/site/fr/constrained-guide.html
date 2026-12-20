@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="fr" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="Une pile réseau et de services pair-à-pair post-quantique multiplateforme">
+<title>Fonctionnement contraint et tolérant aux délais — documentation quantlinks</title>
+<link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../fr/search-index.js"></script>
+<script defer src="../site.js"></script>
+</head>
+<body class="ql-docs" data-page="constrained-guide" data-copy="Copier" data-copied="Copié !" data-search-empty="Aucune page correspondante.">
+<a class="skip" href="#content">Aller au contenu</a>
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../fr/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">Rechercher dans la documentation</label>
+        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="Changer le thème" title="Changer le thème" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="Dépôt GitHub" title="Dépôt GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="Navigation de la documentation">
+<section class="nav-section"><p class="section-label">Commencer</p><ul class="nav-list"><li><a class="nav-link" href="../fr/index.html">Accueil</a></li>
+<li><a class="nav-link" href="../fr/quickstart.html">Démarrage rapide</a></li>
+<li><a class="nav-link" href="../fr/install.html">Installation</a></li>
+<li><a class="nav-link" href="../fr/features.html">Catalogue des fonctionnalités</a></li>
+<li><a class="nav-link" href="../fr/user-guide.html">Guide utilisateur</a></li>
+<li><a class="nav-link" href="../fr/operator-guide.html">Guide de l’opérateur</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
+<li><a class="nav-link" href="../fr/programs.html">Programmes et outils</a></li>
+<li><a class="nav-link" href="../fr/identity-guide.html">Identité, garde des clés et capacités</a></li>
+<li><a class="nav-link" href="../fr/networking-guide.html">Réseau, routage et VPN</a></li>
+<li><a class="nav-link" href="../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
+<li><a class="nav-link" href="../fr/plugins-guide.html">Greffons</a></li>
+<li><a class="nav-link" href="../fr/constrained-guide.html" aria-current="page">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../fr/observability-guide.html">Observabilité et diagnostics</a></li>
+<li><a class="nav-link" href="../fr/settings-reference.html">Référence des paramètres</a></li>
+<li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
+<li><a class="nav-link" href="../fr/configuration-guide.html">Guide de configuration</a></li>
+<li><a class="nav-link" href="../fr/troubleshooting.html">Dépannage</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Référence</p><ul class="nav-list"><li><a class="nav-link" href="../fr/api-reference.html">Référence API</a></li>
+<li><a class="nav-link" href="../fr/config-reference.html">Référence de configuration</a></li>
+<li><a class="nav-link" href="../fr/roles.html">Rôles des nœuds</a></li>
+<li><a class="nav-link" href="../fr/policy.html">Politique et enveloppes</a></li>
+<li><a class="nav-link" href="../fr/limits.html">Limites et restrictions</a></li>
+<li><a class="nav-link" href="../fr/security.html">Politique de sécurité</a></li>
+<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
+<li><a class="nav-link" href="../fr/verification.html">Vérification</a></li>
+<li><a class="nav-link" href="../fr/update-signing.html">Signature des mises à jour</a></li>
+<li><a class="nav-link" href="../fr/release-engineering.html">Ingénierie des versions</a></li>
+<li><a class="nav-link" href="../fr/release-process.html">Processus de version</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guides opérationnels</p><ul class="nav-list"><li><a class="nav-link" href="../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
+<li><a class="nav-link" href="../fr/runbooks/identity-rotation.html">Rotation d’identité</a></li>
+<li><a class="nav-link" href="../fr/runbooks/orphaned-route-recovery.html">Récupération des routes orphelines</a></li>
+<li><a class="nav-link" href="../fr/runbooks/incident-response.html">Réponse aux incidents</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Documentation</p><ul class="nav-list"><li><a class="nav-link" href="../fr/documentation-guide.html">Guide de la documentation</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="Langue">
+        <p class="section-label">Langue</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/constrained-guide.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/constrained-guide.html" lang="fr" aria-current="true">Français</a></li>
+<li><a class="language-link" href="../zh-CN/constrained-guide.html" lang="zh-CN">简体中文</a></li>
+<li><a class="language-link" href="../ar/constrained-guide.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/constrained-guide.html" lang="es">Español</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article">
+<h1>Constrained and delay-tolerant operation</h1>
+<p>The E0 constrained plane runs from 5 bps to 10 kbps over parcel, store-and-forward, and radio paths. This guide covers parcel framing, off-air trust setup, radio interfaces, airtime/regulatory control, custody, delay- tolerant contact plans, and resilience modes.</p>
+<h2 id="e0-framing-and-addressing">E0 framing and addressing</h2>
+<ul>
+<li>Maximum E0 MTU is 255 bytes. Parcel framing adds a 6-byte metadata header, 2-byte ratchet counter, and fixed 16-byte AES-256-GCM tag (24-byte overhead); unstable links may use a 6-byte SCHC-style compressed header. There is no truncated-tag mode. Long identity keys/DIDs never appear in over-the-air addresses.</li>
+<li>Addresses use an 8-byte global handle, 4-byte DAG node id, and 2-byte service id. Handle bindings are verified and rotates through signed <code>HandleRotation</code> records at ceremony/E1+.</li>
+<li>Off-air ceremony: ML-KEM-1024 plus PSK exchange with ML-DSA-87 identity document import/export. The air path uses only the symmetric HKDF-SHA384 ratchet and AES-256-GCM per parcel, with per-parcel forward-secret advance and explicit rekey interval (default 1,024 parcels, max 65,535). Tests assert no asymmetric operation is referenced by air modules.</li>
+<li>Parcel envelopes carry message id, source/destination handles, expiry, priority, custody flag, and sequence. Per-source sliding sequence window is 128 entries with message-id deduplication and persisted <code>SequenceVector</code> synchronization (no Bloom filters).</li>
+<li>E0 fountain-profile symbols (non-RFC-6330) use 4-byte ids and 128–256 byte payloads with deterministic GF(256) Cauchy MDS decoding and final SHA-384 object-hash verification. The legacy API name <code>E0RaptorQObject</code> is retained; it does not claim RFC 6330 compatibility.</li>
+</ul>
+<h2 id="radio-interfaces-and-hardware">Radio interfaces and hardware</h2>
+<p><code>net-air-iface</code> supports RNode, KISS, AX.25, serial, BLE, and Pipe transports with deterministic mock/loopback drivers:</p>
+<ul>
+<li>KISS FEND/FESC/TFEND/TFESC escaping; HDLC flag/escape framing with CRC-16/CCITT; RNode command framing; AX.25 addressing/UI/PID/FCS; 2-byte little-endian BLE frames; 4-byte big-endian length-prefixed Pipe frames.</li>
+<li><code>InterfaceDriver</code> defines open/close/send/recv/fail/poll/last-wire; hotplug tracker records attach/detach/failure events. <code>PipeDriver::pair</code> provides a deterministic connected pair.</li>
+<li>Live serial hardware requires the optional <code>hardware</code> Cargo feature (<code>serial2</code>); otherwise hardware operations return explicit hardware-unavailable errors. Hardware-dependent tests are ignored unless hardware/PTY is present. The crate forbids <code>unsafe</code> code.</li>
+</ul>
+<h2 id="discovery-dodag-and-airtime-regulation">Discovery, DODAG, and airtime regulation</h2>
+<ul>
+<li>DODAG/Trickle topology uses ETX × airtime metrics, Trickle suppression, local DIO broadcasts, and PoW-gated on-demand path requests with cached responses (max PoW attempts 1,000,000; default path cache TTL 300,000 ms). <code>ensure_constrained_discovery</code> rejects flat flooding and DHT below E2.</li>
+<li><code>net-air</code> tracks per-node/interface/channel airtime in a rolling window (default 3,600,000 ms) and predicts transmissions before commit. Refusals: band not allowed, channel width exceeded, TX power exceeded, LBT required, dwell time exceeded, duty cycle exceeded, TX budget exceeded, frame too large. Ledger snapshots preserve regulatory audit history; emergency stop clears the transmit queue while preserving the ledger.</li>
+<li>CSMA/LBT provides deterministic listen-before-talk evaluation and exponential backoff; fragmentation supports up to 1,024 fragments and 1 MiB reassembled payload with an FEC hook.</li>
+<li>Regulatory profiles are derived only from signed deployment <code>PolicyBundle</code> spectrum fields (<code>allowed_bands</code>, <code>max_tx_power_dbm</code>, <code>max_duty_cycle_permille</code>, <code>max_dwell_time_ms</code>, <code>lbt_required</code>, <code>max_channel_width_khz</code>); there are no hardcoded country tables. E0, field-relay, Field preset, or constrained-parcel routing requires a signed spectrum policy; zero allowed duty cycle is refused. Supply it via <code>netd --policy-bundle PATH</code> or a role binary; see <a href="programs.html">programs.md</a> and <a href="policy.html">policy.md</a>.</li>
+</ul>
+<h2 id="custody-and-sneakernet">Custody and sneakernet</h2>
+<ul>
+<li>Durable E0 custody storage (<code>net-parcel</code>) persists custody records with TTL/priority scheduling, quota accounting, GC, per-source sequence vectors, and sneakernet bundles (4-byte id? stored keyed by 16-byte bundle id) in crash-safe single-transaction redb writes.</li>
+<li><code>CustodyQueue</code> supports quota/rate-limited enqueue, TTL/priority ordering, sleeping-leaf store-and-forward drain, and signed/encrypted <code>SneakernetBundle</code> export/import with preserved message id/expiry.</li>
+<li>The daemon <code>dtn-custody</code> workload runs only on roles with <code>ParcelE0</code> surface (desktop, appliance, headless-relay, field-relay; not CI). Desktop E0 data can be persisted under the state directory; inspect queue counts and ledger sequence through diagnostics/workload status.</li>
+</ul>
+<h2 id="delay-tolerant-networking-contact-plans">Delay-tolerant networking (contact plans)</h2>
+<ul>
+<li><code>ContactPlan</code> is versioned and ML-DSA-87 signed by its issuer with <code>PlanProvenance</code> (source, authority, import TAI). Contacts carry peer DID, start/end TAI, uplink/downlink rates, delay, jitter, cost, reliability, and guard time. Validation covers signature, version, provenance, and contact reconciliation tolerances.</li>
+<li>Time is TAI-based (<code>TaiTime</code>, <code>UtcTime</code>, <code>MissionClock</code>) with injected TAI-UTC offsets and mission-time conversion. DSN/LunaNet JSON schedule import is supported (<code>import_dsn_lunanet_contacts</code>/<code>import_dsn_lunanet_plan</code>).</li>
+<li>Bundles carry id, source/destination DIDs, creation/expiry, priority, custody flag, sequence, and bounded payload (≤64 KiB). <code>CustodyLedger</code> records receipts and rejects expired bundles or missing custody flags. Routing uses earliest feasible guarded contact before expiry.</li>
+<li>Deep-space reference profile (<code>moon_reference</code>): 2.56 s RTT, 1–10 Mbps down, 256 kbps–1 Mbps up, 8–12 contact hours/day, 14-day blackout, 1e-3 BER. Virtual-time simulation covers blackout clipping, BER corruption, lease/authority checks, expiry, and delivery/non-expiry semantics.</li>
+<li>Partition authority combines leases with clock-skew confidence, offline revocation epoch bundles, and a large replay window; lease/revocation checks fail closed.</li>
+</ul>
+<h2 id="resilience-modes-and-link-adaptation">Resilience modes and link adaptation</h2>
+<ul>
+<li><code>LinkAdapter</code> adapts spreading factor, bandwidth, coding rate, frame size, and TX power from SNR/BER observations within policy bounds.</li>
+<li>FEC policy chooses LDPC for moderate links and fountain/erasure coding for high-loss/large payloads; <code>ResilienceFecHook</code> provides bounded parity bytes. Erasure symbols use the E0 fountain-profile codec, and <code>simulate_contact_erasure</code> models completion across failed contacts.</li>
+<li>Contact-aware and deep-space modes use NACK-only ARQ with retransmit limits and explicitly disable keepalive/RTT-bound timers. <code>MakeBeforeBreakQueue</code> prepares a new path, queues frames in order, and drains them on switch.</li>
+<li><code>ResilienceModePolicy</code> reports FEC preference, ARQ mode, control-frame duplication, and reordering window. Delivery estimates are available before bulk fetches; UI Resilience shows mode, contact window, airtime, and ETAs.</li>
+</ul>
+<h2 id="hardware-caveats">Hardware caveats</h2>
+<p>Deterministic virtual-time simulations cover protocol behavior; real radio energy-per-delivered-byte and ML-DSA-87 timing variance require target hardware measurement. Hardware-dependent integration tests skip cleanly when hardware is absent. Optional author-run harness metadata lives under <code>docs/measurements/</code>; it is not a universal SLA. See <a href="verification.html">verification.md</a>, <a href="limits.html">limits.md</a>, and <a href="threat-model.html">threat-model.md</a>.</p>
+
+      </article>
+      <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#e0-framing-and-addressing">E0 framing and addressing</a></li>
+<li><a class="toc-link" href="#radio-interfaces-and-hardware">Radio interfaces and hardware</a></li>
+<li><a class="toc-link" href="#discovery-dodag-and-airtime-regulation">Discovery, DODAG, and airtime regulation</a></li>
+<li><a class="toc-link" href="#custody-and-sneakernet">Custody and sneakernet</a></li>
+<li><a class="toc-link" href="#delay-tolerant-networking-contact-plans">Delay-tolerant networking (contact plans)</a></li>
+<li><a class="toc-link" href="#resilience-modes-and-link-adaptation">Resilience modes and link adaptation</a></li>
+<li><a class="toc-link" href="#hardware-caveats">Hardware caveats</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../fr/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>documentation quantlinks</span></a>
+      <p>Documentation quantlinks version 0.1.0</p>
+    </div>
+    <p class="translation-note">Traduction générée automatiquement ; en attente de relecture humaine.</p>
+  </div>
+</footer>
+</body>
+</html>

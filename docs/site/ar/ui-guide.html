@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="وثائق لوحة التحكم المحلية والمؤرخة">
+<meta name="description" content="حزمة شبكة وخدمات ند-للند لاحقة الكم ومتعددة المنصات">
 <title>دليل لوحة التحكم المدمج — وثائق quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../ar/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">وثائق quantlinks</span><span class="brand-tagline">وثائق لوحة التحكم المحلية والمؤرخة</span></span>
+      <span class="brand-copy"><span class="brand-title">وثائق quantlinks</span><span class="brand-tagline">حزمة شبكة وخدمات ند-للند لاحقة الكم ومتعددة المنصات</span></span>
     </a>
     <span class="alpha-pill">ألفا</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">البدء</p><ul class="nav-list"><li><a class="nav-link" href="../ar/index.html">الرئيسية</a></li>
 <li><a class="nav-link" href="../ar/quickstart.html">البدء السريع</a></li>
 <li><a class="nav-link" href="../ar/install.html">التثبيت</a></li>
+<li><a class="nav-link" href="../ar/features.html">فهرس الميزات</a></li>
 <li><a class="nav-link" href="../ar/user-guide.html">دليل المستخدم</a></li>
 <li><a class="nav-link" href="../ar/operator-guide.html">دليل المشغّل</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">الأدلة</p><ul class="nav-list"><li><a class="nav-link" href="../ar/ui-guide.html" aria-current="page">دليل لوحة التحكم المدمج</a></li>
+<li><a class="nav-link" href="../ar/programs.html">البرامج والأدوات</a></li>
+<li><a class="nav-link" href="../ar/identity-guide.html">الهوية وحفظ المفاتيح والصلاحيات</a></li>
+<li><a class="nav-link" href="../ar/networking-guide.html">الشبكات والتوجيه والشبكات الخاصة الافتراضية</a></li>
+<li><a class="nav-link" href="../ar/content-guide.html">المحتوى والمزامنة والوسائط</a></li>
+<li><a class="nav-link" href="../ar/plugins-guide.html">الإضافات</a></li>
+<li><a class="nav-link" href="../ar/constrained-guide.html">التشغيل المقيّد والمتسامح مع التأخير</a></li>
+<li><a class="nav-link" href="../ar/observability-guide.html">القابلية للمراقبة والتشخيص</a></li>
+<li><a class="nav-link" href="../ar/settings-reference.html">مرجع الإعدادات</a></li>
 <li><a class="nav-link" href="../ar/cli-reference.html">مرجع سطر الأوامر</a></li>
 <li><a class="nav-link" href="../ar/configuration-guide.html">دليل الإعداد</a></li>
 <li><a class="nav-link" href="../ar/troubleshooting.html">استكشاف الأخطاء وإصلاحها</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../ar/config-reference.html">مرجع الإعدادات</a></li>
 <li><a class="nav-link" href="../ar/roles.html">أدوار العقد</a></li>
 <li><a class="nav-link" href="../ar/policy.html">السياسة والنطاقات</a></li>
+<li><a class="nav-link" href="../ar/limits.html">الحدود والقيود</a></li>
+<li><a class="nav-link" href="../ar/security.html">سياسة الأمان</a></li>
+<li><a class="nav-link" href="../ar/threat-model.html">نموذج التهديد</a></li>
+<li><a class="nav-link" href="../ar/verification.html">التحقق</a></li>
 <li><a class="nav-link" href="../ar/update-signing.html">توقيع التحديثات</a></li>
 <li><a class="nav-link" href="../ar/release-engineering.html">هندسة الإصدارات</a></li>
 <li><a class="nav-link" href="../ar/release-process.html">عملية الإصدار</a></li>
-<li><a class="nav-link" href="../ar/threat-model.html">نموذج التهديد</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">أدلة التشغيل</p><ul class="nav-list"><li><a class="nav-link" href="../ar/runbooks/relay-operation.html">تشغيل المرحّل</a></li>
 <li><a class="nav-link" href="../ar/runbooks/identity-rotation.html">تدوير الهوية</a></li>
@@ -91,31 +103,38 @@
 <h1>quantlinks control plane guide</h1>
 <p>This guide is pinned to the running UI build. Every control links to the section that describes its effect and authority.</p>
 <h2 id="overview">Overview</h2>
-<p>The Overview shows the advertised node role, active preset, configuration generation, envelope, queue depth, airtime utilization, suite state, and the active contact window. Per-path throughput and RTT are derived from the push event stream. The daemon role controls which surfaces are valid: <code>HeadlessRelay</code> and <code>Appliance</code> nodes expose relay administration without a user identity, and <code>FieldRelay</code> nodes are restricted to the E0 parcel plane.</p>
+<p>The Overview shows the advertised node role, active preset, configuration generation, envelope, queue depth, airtime utilization, suite state, active contact window, per-path throughput/RTT derived from the push event stream, and policy provenance. Refresh reloads live state from the local API. Daemon roles restrict which surfaces are valid; see the roles table in the website documentation. <code>HeadlessRelay</code> and <code>Appliance</code> nodes expose relay administration without a user identity, and <code>FieldRelay</code> nodes are restricted to the E0 parcel plane.</p>
 <h2 id="connect">Connect</h2>
-<p>Presets are intent-level profiles. Each preset explains what it protects and what it exposes before a configuration plan is generated. Fast transfer favors throughput, Private browse isolates overlay traffic, Anonymous routes through overlay guards, LAN mesh keeps traffic local, Field selects the E0 parcel plane, and Deep space selects asynchronous contact-window delivery. The UI never applies a plan silently; the Network surface produces a typed diff first.</p>
+<p>Presets are intent-level profiles: Fast transfer, Private browse, Anonymous, LAN mesh, Field, and Deep space. Each selection updates its protection and exposure explainer. Selecting a preset only plans the change and shows a typed diff with generations, predicted airtime, affected envelopes, torn-down sessions/tunnels, and suite/contact-plan implications. Nothing is applied until the operator checks the confirmation box and applies; the apply request carries the expected generation and an idempotency key.</p>
 <h2 id="delegation">Capability delegation</h2>
-<p>Every capability delegation is presented as an effect preview, not as a token. The preview states what the grantee may do, which resource is in scope, and when the authority expires. The provenance chain names each delegation step from the root session to the requesting plugin or device. Revoking a delegation is scoped to that request and takes effect immediately for future use.</p>
+<p>Every pending capability delegation is presented as an effect preview, not as a token: it states what the grantee may do, the resource scope, and when the authority expires. The provenance chain names each step from the root session to the requesting device or plugin. Revoking a delegation is scoped to that request and takes effect immediately for future use.</p>
 <p>Raw encodings, CIDs, byte ranges, and capability encodings stay behind the Developer disclosure. Raw bearer tokens and key material are never displayed in any surface, log view, or support bundle preview.</p>
 <h2 id="workloads">Workloads</h2>
-<p>Transfers, sites, media sessions, and plugins are supervised workloads. The tables report lifecycle state, terminal cause, restart count, token scope, and plugin fuel, memory, and disk accounting. A failed workload keeps its cause so that an operator can distinguish a crash loop from a policy refusal.</p>
+<p>Transfers, sites, media sessions, and plugins are supervised workloads. Tables report lifecycle state, terminal cause, restart count, token scope, and plugin fuel, memory, and disk accounting. Failed workloads retain their cause so an operator can distinguish a crash loop from a policy refusal.</p>
 <h2 id="network">Network and plan/apply</h2>
-<p>The Network surface shows effective network, routing, resolver, and VPN keys with their complete provenance chain. The kill switch is bound to tunnel liveness rather than to a daemon-local refusal to forward. Editing the desired TOML and selecting Plan produces a typed diff, the predicted airtime cost per day, affected envelopes, torn-down sessions and tunnels, and suite or contact plan implications. Apply requires an explicit confirmation checkbox and sends the expected generation and an idempotency key so that a stale plan fails instead of overwriting newer state.</p>
+<p>The Network surface shows effective network, routing, resolver, and VPN keys with their complete provenance chain. The kill switch control stages <code>vpn.kill_switch</code> into the desired TOML draft and never applies immediately. The kill switch is bound to tunnel liveness rather than a daemon-local refusal to forward. Editing desired TOML and selecting <strong>Plan configuration</strong> produces a typed diff, predicted airtime cost per day, affected envelopes, torn-down sessions/tunnels, and suite or contact-plan implications.</p>
+<p>Editing the draft after planning invalidates the plan so a stale diff cannot be applied. Apply requires an explicit confirmation checkbox and sends the expected generation and an idempotency key; stale plans fail instead of overwriting newer state. Emergency stop requires a separate confirmation checkbox and clears the transmit queue (including an already-empty queue), tears down tunnels, restores host network state, and preserves identity and regulatory ledgers.</p>
 <h2 id="policy">Policy and suite status</h2>
-<p>Policy provenance reports the effective signed policy bundle and the layer chain that produced each value. Suite status distinguishes active, deprecated, and disabled suites. A policy layer may restrict a lower layer but never loosen it; the Plan view surfaces any suite or policy implication before apply.</p>
+<p>Policy provenance reports effective signed policy bundles and the layer chain that produced each value. Suite status distinguishes active, deprecated, and disabled suites. A policy layer may restrict a lower layer but never loosen it; the Plan view surfaces any suite or policy implication before apply.</p>
 <h2 id="resilience">Resilience</h2>
 <p>Resilience shows the selected mode, contact plan, contact-window state, airtime utilization, and delivery estimates derived from transfer events. Deep-space mode offers asynchronous media and parcels instead of full-duplex sessions. Delivery estimates are shown before a bulk fetch begins so a slow link does not begin work that exceeds the airtime budget.</p>
 <h2 id="diagnostics">Diagnostics</h2>
-<p>Diagnostics contains the bounded qlog viewer, link-budget view, resolver leak test, support-bundle review/write, doctor inspection or repair, the signed release update workflow, the unified service diagnostics dashboard, and aggregated application/source probes. A support bundle must first be prepared as a redacted preview, showing its digest, artifacts, and redaction counts; writing an approved bundle requires a reviewer identifier, matching expected digest, and explicit confirmation. The redaction pipeline excludes key material, tokens, plaintext payloads, and peer addresses by default. Doctor repair is a destructive mutation and requires explicit confirmation. The update workflow accepts signed manifest JSON or an allowlisted manifest URL and a daemon-local artifact path or artifact URL, shows the verified release/channel/action, counters, current release, and diff, and only enables apply after the operator confirms slot activation or rollback. The renderer never holds release keys or counter-signing state; the daemon verifies signatures, channel, anti-rollback counter, and artifact digests before touching A/B slots. The dashboard reports service metadata, subsystem status, qlog counters, update state, collected runtime/update/OS metrics, desktop shell metadata, and optional configured service probes; the desktop tray tooltip summarizes connection and host CPU/memory diagnostics.</p>
+<p>Diagnostics contains the bounded qlog/log viewer, link-budget view, resolver leak test, support-bundle review/write, doctor inspection or repair, the signed release update workflow, the unified service diagnostics dashboard, collected metrics, and aggregated application/source probes.</p>
+<ul>
+<li>A support bundle must first be prepared as a redacted preview showing its digest, artifacts, and redaction counts. Writing requires a reviewer identifier, matching expected digest, and explicit confirmation. Redaction excludes key material, tokens, plaintext payloads, and peer addresses by default.</li>
+<li>Doctor repair is a destructive mutation and requires explicit confirmation.</li>
+<li>The update workflow accepts signed manifest JSON or an allowlisted manifest URL and a daemon-local artifact path or artifact URL, shows the verified release/channel/action, counters, current release, and diff, and enables apply only after explicit confirmation of slot activation or rollback. The renderer never holds release keys or counter-signing state; the daemon verifies signatures, channel, anti-rollback counter, and artifact digests before touching A/B slots.</li>
+<li>The dashboard reports service metadata, subsystem status, qlog counters, update state, runtime/update/OS metrics, desktop shell metadata, and optional configured service probes. The tray tooltip summarizes connection and host CPU/memory diagnostics.</li>
+</ul>
 <h2 id="settings">Settings and provenance</h2>
-<p>Settings forms are generated from the schema and populated from the effective configuration explanation. Each field shows the value and the ordered layer chain that produced it. Changing a field only prepares a proposal; applying it still goes through plan-then-apply on the Network surface.</p>
+<p>Settings renders every leaf configuration field from the generated JSON Schema with its description, default, constraints, effective value, and ordered provenance layer chain. Editing a field only stages a proposal in memory. <strong>Stage settings preview</strong> generates a typed TOML patch and opens the Network surface with that draft; applying still requires Network Plan → diff review → explicit confirmation. Fields include booleans, enum selects, bounded numeric inputs, nullable strings/secret handles, and JSON string lists. No settings are applied directly from this surface.</p>
 <h2 id="localization">Localization and accessibility</h2>
 <p>Launch locales are English, French, Simplified Chinese, Arabic, Spanish, and a pseudo-locale for layout testing. Text is externalized as Fluent messages with named placeholders and CLDR plural and gender selectors. Dates, numbers, bytes, RTT, and throughput use locale-aware formatting, while canonicalization and locale-aware collation use ICU4X. Arabic switches the document to right-to-left with bidirectional isolation, Simplified Chinese applies strict CJK line breaking, and the launch fonts are bundled with the application.</p>
 <p>Every control is reachable by keyboard and has an accessible name. The skip link moves focus directly to the main surface, navigation marks the current page, and contextual help links jump to the pinned documentation anchor for the control.</p>
 <h2 id="security">Security boundary</h2>
-<p>The renderer is an unprivileged client. It holds no identity keys and speaks only the <code>net-api</code> management interface through the desktop shell bridge or the loopback web bridge. The web bridge is disabled by default, checks Host and Origin on every request to block DNS rebinding and CSRF, never uses cookie sessions, and requires the per-launch bearer token on every API call. The strict Content Security Policy forbids remote code, inline script, and external network connections. System webviews differ in rendering and accessibility and are not treated as a memory-safety boundary.</p>
+<p>The renderer is an unprivileged client. It holds no identity keys and speaks only the <code>net-api</code> management interface through the desktop shell bridge or the loopback web bridge. The web bridge is disabled by default, checks Host and Origin on every request to block DNS rebinding and CSRF, never uses cookie sessions, and requires the per-launch bearer token on every API call. The strict Content Security Policy forbids remote code, inline script, and external network connections. System webviews differ in rendering and accessibility and are not treated as a memory-safety boundary. Raw tokens are consumed from the launch URL fragment into memory, never stored or displayed.</p>
 <h2 id="docs">In-app documentation</h2>
-<p>Documentation ships inside the application from versioned markdown pinned to this build. Every control carries a contextual help link with a deep link to its anchor, so a released interface cannot point at documentation for a different version.</p>
+<p>Documentation ships inside the application from versioned markdown pinned to this build. Every control carries a contextual help link with a deep link to its anchor, so a released interface cannot point at documentation for a different version. The full website documentation adds feature, program, setting, networking, content, plugin, constrained, identity, observability, and limits guides.</p>
 
       </article>
       <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#overview">Overview</a></li>

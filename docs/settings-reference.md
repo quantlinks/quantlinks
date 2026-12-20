@@ -1,0 +1,158 @@
+# Settings reference
+
+The machine-generated [configuration reference](config-reference.md) and
+`docs/config-schema.json` are authoritative for field types, defaults,
+and constraints. This page explains every setting, where it lives, and how it is
+validated and surfaced in the control plane.
+
+## Where settings live
+
+`netd` resolves configuration in four layers (lowest to highest priority):
+
+1. Compiled defaults (`ConfigDocument::defaults()`, schema version `1`).
+2. Signed, restrict-only system policy layers.
+3. User configuration patch at `<state-dir>/config.toml`.
+4. Session override patch at `<state-dir>/session-override.toml`.
+
+`<state-dir>/policy.json` is the optional signed system configuration policy.
+A patch may be partial TOML; unknown keys are rejected. Legacy v0 documents are
+migrated automatically (`crypto.min_suite` becomes `crypto.suite_floor`,
+`network.dht` becomes `network.enable_dht`). Configuration files are limited to
+1,048,576 bytes. Each effective key carries ordered provenance from compiled
+defaults through system policy, user configuration, and session override.
+
+## Top-level fields
+
+| Key | Type | Default | Description and restrictions |
+| --- | --- | --- | --- |
+| `version` | integer | `1` | Must be `1`. v0 is migrated; other versions fail closed. Read-only in the UI. |
+
+## Node (`[node]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `node.role` | enum | `desktop` | `desktop`, `headless-relay`, `field-relay`, `appliance`, `ci`. Role controls exposed surfaces, identity keys, and workloads. |
+| `node.preset` | enum | `fast-transfer` | `fast-transfer`, `private-browse`, `anonymous`, `lan-mesh`, `field`, `deep-space`. Selects envelope, routing, media, and rejection rules. |
+| `node.display_name` | string or null | `null` | 1–64 printable bytes, no control characters. |
+| `node.link_rate_bps` | integer or null | `null` | Optional measured link rate in bits/second; when set must be non-zero. Used for preset validation. |
+
+## Network and discovery (`[network]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `network.listen_port` | integer | `4433` | Local listen port `0–65535`; `0` requests an ephemeral port. |
+| `network.max_peers` | integer | `64` | `1–4096` maximum connected peers. Policy may only reduce it. |
+| `network.enable_dht` | boolean | `false` | Enable Kademlia DHT discovery; DHT is an E2+ capability. |
+| `network.dht_bootstrap` | array of strings | `[]` | Bootstrap endpoints, each 1–255 bytes with no control characters. |
+| `network.allowed_routing_profiles` | array of enum | `["direct-multipath"]` | Non-empty, unique subset of `direct-multipath`, `compact-spanning-mesh`, `garlic-mixnet`, `constrained-parcel`. |
+
+## Cryptography (`[crypto]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `crypto.suite_floor` | integer | `1` | Minimum suite ID; must be non-zero. Policy may only raise it. Suite v1 is CNSA 2.0. |
+| `crypto.require_post_quantum` | boolean | `true` | Require post-quantum primitives; policy may enforce true. |
+| `crypto.rotation_months` | integer | `12` | Key rotation interval `1–120` months. |
+
+## Routing (`[routing]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `routing.default_profile` | enum | `direct-multipath` | One of `direct-multipath`, `compact-spanning-mesh`, `garlic-mixnet`, `constrained-parcel`. Must be permitted by policy and the configured allowed profiles. |
+| `routing.allow_relay` | boolean | `false` | Permit relay-assisted paths. |
+| `routing.allow_garlic` | boolean | `false` | Permit Profile C garlic mixnet paths. Requires `routing.allow_relay = true`. |
+| `routing.max_hop_count` | integer | `4` | `1–32` maximum overlay hop count. Policy may only reduce it. |
+
+## VPN and tunnels (`[vpn]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `vpn.enabled` | boolean | `false` | Enable VPN workload; unavailable on E0/field-relay roles. |
+| `vpn.split_tunnel` | boolean | `false` | Enable split tunneling where the platform capability is actually available (see [networking-guide.md](networking-guide.md)). |
+| `vpn.routes` | array of strings | `[]` | CIDR-like `address/prefix` route entries, each 1–64 bytes with no control characters; host programming re-validates strict IPv4/IPv6 CIDRs before running OS commands. |
+| `vpn.dns_mode` | enum | `disabled` | `disabled`, `local-split`, or `remote`. |
+| `vpn.kill_switch` | boolean | `false` | Enable tunnel-liveness-bound kill switch. In the control-plane profile, kill-switch policy defaults on and blocks non-tunnel traffic while the tunnel is up and all non-loopback traffic while down/degraded. |
+
+## Media (`[media]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `media.ptt_enabled` | boolean | `false` | Enable push-to-talk half-duplex audio. |
+| `media.video_enabled` | boolean | `false` | Enable one-way live video (rejected at E0). |
+| `media.max_video_fps` | integer | `2` | `1–5` maximum frames per second; policy may reduce. |
+| `media.max_video_bitrate_bps` | integer | `500000` | `100000–2000000` (100 kbps–2 Mbps); policy may reduce. |
+
+## Plugins (`[plugins]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `plugins.enabled` | boolean | `false` | Enable plugin runtime; unavailable on E0/field-relay and headless-relay surfaces. |
+| `plugins.max_memory_bytes` | integer | `16777216` (16 MiB) | `1` byte–`1073741824` (1 GiB) hard cap. |
+| `plugins.max_fuel` | integer | `10000000` | Non-zero Wasmtime fuel limit per instance; hard cap in plugin limits is 10,000,000,000. |
+| `plugins.max_disk_bytes` | integer | `67108864` (64 MiB) | Non-zero plugin disk quota. |
+
+## Resilience and contact plans (`[resilience]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `resilience.deep_space_mode` | boolean | `false` | Select asynchronous/contact-window operation and reject interactive assumptions. |
+| `resilience.contact_plan_id` | string or null | `null` | Optional active contact-plan identifier, 1–128 printable bytes with no control characters. |
+| `resilience.max_rtt_ms` | integer | `2000` | Maximum tolerated RTT `1–600000` ms. |
+
+## Secrets (`[secrets]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `secrets.node_key_handle` | string or null | `null` | Optional `keystore:<handle>` reference, total length 10–128, pattern `^keystore:[A-Za-z0-9._-]{1,119}$`. Never raw key material. |
+| `secrets.user_identity_handle` | string or null | `null` | Optional user identity `keystore:<handle>` reference with the same syntax. |
+
+Secret references are validated against `keystore:` handles; raw keys, seeds,
+multiline values, or `PRIVATE KEY` markers are rejected. Key material belongs
+only in the OS keystore/file custody backend.
+
+## Validation and cross-field rules
+
+- Configuration layers and signed system policy may only restrict values;
+  loosening attempts fail closed.
+- `routing.allow_garlic = true` requires `routing.allow_relay = true`.
+- `vpn.routes` entries must be CIDR-like and are strictly re-validated before
+  host route commands.
+- `network.dht_bootstrap` entries and all identifier string fields reject
+  empty/oversized or control-character values.
+- System policy layers can restrict allowed roles, presets, routing profiles,
+  disable features, cap numeric bounds, and raise the suite floor; see
+  [policy.md](policy.md) and the generated reference for the policy schema.
+- E0/field operation and constrained-parcel routing require a signed spectrum
+  policy with non-zero allowed duty cycle, supplied to `netd --policy-bundle`
+  or a dedicated role binary.
+
+## Signed policy bundle settings
+
+`PolicyBundle` JSON uses version `1`, required `bundle_id`, optional
+`constraint_class`, `spectrum`, `residency`, `features`, `distribution`,
+`locale`, and `suite_floor`. All list entries must be non-empty; duty cycle is
+in permille `0–1000`; dwell time/channel width must be non-zero; `suite_floor`
+may only rise. Full tables and merge rules are in [policy.md](policy.md).
+
+## UI settings behavior
+
+The Settings surface renders every leaf configuration field above from the
+generated JSON Schema with its description, default, constraint summary,
+effective value, and provenance chain. Editing a field only stages a proposed
+value in memory. Selecting **Stage settings preview** produces a typed TOML
+patch and opens the Network surface with that draft; the change is applied only
+after **Plan configuration**, reviewing the typed diff, and checking the
+explicit confirmation box. No settings or preset change is applied silently.
+
+## Service and platform settings not in TOML
+
+- `netd --otlp-endpoint URL` enables telemetry export; omitted means disabled.
+- `netd --update-trust-root PATH`, `--update-channel`, and `--update-source`
+  configure signed updates.
+- `netd --web --web-port N`, `--socket`, and `--session-file` control local
+  administration; web mode is loopback-only and disabled by default.
+- `quantlinks-desktop --diagnostics-url name=url` adds optional local HTTP
+  probes to the Diagnostics surface.
+- Platform TUN/driver, split-tunnel, and keystore capabilities are detected at
+  runtime; see [networking-guide.md](networking-guide.md) and
+  [identity-guide.md](identity-guide.md).

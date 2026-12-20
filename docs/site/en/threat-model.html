@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="Localized, versioned control-plane documentation">
+<meta name="description" content="A cross-platform, post-quantum peer-to-peer network and service stack">
 <title>Threat model — quantlinks documentation</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../en/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">quantlinks documentation</span><span class="brand-tagline">Localized, versioned control-plane documentation</span></span>
+      <span class="brand-copy"><span class="brand-title">quantlinks documentation</span><span class="brand-tagline">A cross-platform, post-quantum peer-to-peer network and service stack</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">Get started</p><ul class="nav-list"><li><a class="nav-link" href="../en/index.html">Home</a></li>
 <li><a class="nav-link" href="../en/quickstart.html">Quick start</a></li>
 <li><a class="nav-link" href="../en/install.html">Install</a></li>
+<li><a class="nav-link" href="../en/features.html">Feature catalog</a></li>
 <li><a class="nav-link" href="../en/user-guide.html">User guide</a></li>
 <li><a class="nav-link" href="../en/operator-guide.html">Operator guide</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../en/ui-guide.html">In-app control-plane guide</a></li>
+<li><a class="nav-link" href="../en/programs.html">Programs and tooling</a></li>
+<li><a class="nav-link" href="../en/identity-guide.html">Identity, custody, and capabilities</a></li>
+<li><a class="nav-link" href="../en/networking-guide.html">Networking, routing, and VPNs</a></li>
+<li><a class="nav-link" href="../en/content-guide.html">Content, sync, and media</a></li>
+<li><a class="nav-link" href="../en/plugins-guide.html">Plugins</a></li>
+<li><a class="nav-link" href="../en/constrained-guide.html">Constrained and delay-tolerant operation</a></li>
+<li><a class="nav-link" href="../en/observability-guide.html">Observability and diagnostics</a></li>
+<li><a class="nav-link" href="../en/settings-reference.html">Settings reference</a></li>
 <li><a class="nav-link" href="../en/cli-reference.html">CLI reference</a></li>
 <li><a class="nav-link" href="../en/configuration-guide.html">Configuration guide</a></li>
 <li><a class="nav-link" href="../en/troubleshooting.html">Troubleshooting</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../en/config-reference.html">Configuration reference</a></li>
 <li><a class="nav-link" href="../en/roles.html">Node roles</a></li>
 <li><a class="nav-link" href="../en/policy.html">Policy and envelopes</a></li>
+<li><a class="nav-link" href="../en/limits.html">Limits and restrictions</a></li>
+<li><a class="nav-link" href="../en/security.html">Security policy</a></li>
+<li><a class="nav-link" href="../en/threat-model.html" aria-current="page">Threat model</a></li>
+<li><a class="nav-link" href="../en/verification.html">Verification</a></li>
 <li><a class="nav-link" href="../en/update-signing.html">Update signing</a></li>
 <li><a class="nav-link" href="../en/release-engineering.html">Release engineering</a></li>
 <li><a class="nav-link" href="../en/release-process.html">Release process</a></li>
-<li><a class="nav-link" href="../en/threat-model.html" aria-current="page">Threat model</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Runbooks</p><ul class="nav-list"><li><a class="nav-link" href="../en/runbooks/relay-operation.html">Relay operation</a></li>
 <li><a class="nav-link" href="../en/runbooks/identity-rotation.html">Identity rotation</a></li>
@@ -89,7 +101,7 @@
     <div class="content-wrap">
       <article class="article">
 <h1>quantlinks threat model notes</h1>
-<p>This document records explicit residual risks and non-claims for the implemented routing/privacy foundations. It is updated alongside privacy features; see the architecture whitepaper for the full system model.</p>
+<p>This document records explicit residual risks, non-claims, and security boundaries for the implemented routing/privacy foundations. It is updated alongside privacy features; see the architecture whitepaper for the full system model, the <a href="security.html">security policy</a> for vulnerability reporting and disclosure, <a href="limits.html">limits.md</a> for hard limits/cutoffs, and <a href="observability-guide.html">observability-guide.md</a> for redaction and support bundle handling.</p>
 <h2 id="profile-c-garlic-onion-routing">Profile C garlic/onion routing</h2>
 <ul>
 <li><strong>Model:</strong> Profile C uses unidirectional 3-hop tunnels (separate outbound and inbound paths), garlic bundling for multiplexed stream cloves, and session multiplexing over tunnels. Tunnel build/teardown is a sans-io state machine with ordered per-hop acknowledgements.</li>

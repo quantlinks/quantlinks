@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="fr" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="Une pile réseau et de services pair-à-pair post-quantique multiplateforme">
+<title>Limites et restrictions — documentation quantlinks</title>
+<link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../fr/search-index.js"></script>
+<script defer src="../site.js"></script>
+</head>
+<body class="ql-docs" data-page="limits" data-copy="Copier" data-copied="Copié !" data-search-empty="Aucune page correspondante.">
+<a class="skip" href="#content">Aller au contenu</a>
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../fr/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">Rechercher dans la documentation</label>
+        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="Changer le thème" title="Changer le thème" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="Dépôt GitHub" title="Dépôt GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="Navigation de la documentation">
+<section class="nav-section"><p class="section-label">Commencer</p><ul class="nav-list"><li><a class="nav-link" href="../fr/index.html">Accueil</a></li>
+<li><a class="nav-link" href="../fr/quickstart.html">Démarrage rapide</a></li>
+<li><a class="nav-link" href="../fr/install.html">Installation</a></li>
+<li><a class="nav-link" href="../fr/features.html">Catalogue des fonctionnalités</a></li>
+<li><a class="nav-link" href="../fr/user-guide.html">Guide utilisateur</a></li>
+<li><a class="nav-link" href="../fr/operator-guide.html">Guide de l’opérateur</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
+<li><a class="nav-link" href="../fr/programs.html">Programmes et outils</a></li>
+<li><a class="nav-link" href="../fr/identity-guide.html">Identité, garde des clés et capacités</a></li>
+<li><a class="nav-link" href="../fr/networking-guide.html">Réseau, routage et VPN</a></li>
+<li><a class="nav-link" href="../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
+<li><a class="nav-link" href="../fr/plugins-guide.html">Greffons</a></li>
+<li><a class="nav-link" href="../fr/constrained-guide.html">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../fr/observability-guide.html">Observabilité et diagnostics</a></li>
+<li><a class="nav-link" href="../fr/settings-reference.html">Référence des paramètres</a></li>
+<li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
+<li><a class="nav-link" href="../fr/configuration-guide.html">Guide de configuration</a></li>
+<li><a class="nav-link" href="../fr/troubleshooting.html">Dépannage</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Référence</p><ul class="nav-list"><li><a class="nav-link" href="../fr/api-reference.html">Référence API</a></li>
+<li><a class="nav-link" href="../fr/config-reference.html">Référence de configuration</a></li>
+<li><a class="nav-link" href="../fr/roles.html">Rôles des nœuds</a></li>
+<li><a class="nav-link" href="../fr/policy.html">Politique et enveloppes</a></li>
+<li><a class="nav-link" href="../fr/limits.html" aria-current="page">Limites et restrictions</a></li>
+<li><a class="nav-link" href="../fr/security.html">Politique de sécurité</a></li>
+<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
+<li><a class="nav-link" href="../fr/verification.html">Vérification</a></li>
+<li><a class="nav-link" href="../fr/update-signing.html">Signature des mises à jour</a></li>
+<li><a class="nav-link" href="../fr/release-engineering.html">Ingénierie des versions</a></li>
+<li><a class="nav-link" href="../fr/release-process.html">Processus de version</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guides opérationnels</p><ul class="nav-list"><li><a class="nav-link" href="../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
+<li><a class="nav-link" href="../fr/runbooks/identity-rotation.html">Rotation d’identité</a></li>
+<li><a class="nav-link" href="../fr/runbooks/orphaned-route-recovery.html">Récupération des routes orphelines</a></li>
+<li><a class="nav-link" href="../fr/runbooks/incident-response.html">Réponse aux incidents</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Documentation</p><ul class="nav-list"><li><a class="nav-link" href="../fr/documentation-guide.html">Guide de la documentation</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="Langue">
+        <p class="section-label">Langue</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/limits.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/limits.html" lang="fr" aria-current="true">Français</a></li>
+<li><a class="language-link" href="../zh-CN/limits.html" lang="zh-CN">简体中文</a></li>
+<li><a class="language-link" href="../ar/limits.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/limits.html" lang="es">Español</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article">
+<h1>Limits and restrictions</h1>
+<p>This page consolidates hard limits, cutoffs, and explicit non-goals across the stack. Values marked configurable are in the <a href="settings-reference.html">Settings reference</a> and generated <a href="config-reference.html">configuration reference</a>.</p>
+<h2 id="role-and-surface-restrictions">Role and surface restrictions</h2>
+<div class="table-wrap"><table><thead><tr><th>Role</th><th>Allowed surfaces</th><th>Identity</th><th>Workloads</th></tr></thead><tbody>
+<tr><td><code>desktop</code></td><td>Local API, web admin, user identity, TUN/VPN, plugins, site backend, media, relay, E0 parcel, broadband, persistent identity</td><td>Node key + user key</td><td>control-plane, site-gateway, blob-store, sync-room, media-engine, plugin-host, dtn-custody, relay-core, tun-vpn</td></tr>
+<tr><td><code>headless-relay</code></td><td>Local API, web admin, TUN/VPN, relay, E0 parcel, broadband, persistent identity</td><td>Node key</td><td>control-plane, dtn-custody, relay-core, tun-vpn</td></tr>
+<tr><td><code>appliance</code></td><td>Same surface set as headless-relay</td><td>Node key</td><td>Same registered role set as headless-relay</td></tr>
+<tr><td><code>field-relay</code></td><td>Local API, E0 parcel, persistent identity</td><td>Node key</td><td>control-plane, dtn-custody</td></tr>
+<tr><td><code>ci</code></td><td>Local API</td><td>None persisted</td><td>control-plane</td></tr>
+</tbody></table></div>
+<ul>
+<li>Field relay/E0/constrained-parcel requires a signed spectrum policy with non-zero allowed duty cycle; missing/invalid policy fails closed.</li>
+<li>Plugins, media, site backend, and user identity are refused on field-relay; headless-relay/appliance refuse plugin, media, and site-backend surfaces.</li>
+<li>Web admin is disabled by default; when enabled it binds loopback only with strict CSP, Host/Origin checks, no cookies, and a per-launch bearer token.</li>
+<li>Local IPC endpoints are user-scoped sockets/Named Pipes with peer credential validation. The renderer and plugins never receive raw keys or tokens.</li>
+</ul>
+<h2 id="envelope-media-and-operations-cutoffs">Envelope, media, and operations cutoffs</h2>
+<ul>
+<li>QUIC on E0 is rejected; links with RTT &gt; 5 s are rejected; DHT below E2 is rejected; per-message capability chains below E2 are rejected.</li>
+<li>Live interactive media and plugin/TUN workloads are rejected at E0; async parcel-budgeted media notes are accepted at E0.</li>
+<li>Profile C requires E2+, disables 0-RTT, DHT persistence, LAN announce, targeted DHT announce, and flat flooding. No cover traffic, mixing, or padding schedule is implemented; global passive-observer resistance and latency/throughput SLAs are not claimed.</li>
+<li>F2F darknet authorizes only explicit trusted DIDs; trust between friends is out of scope for anonymity guarantees.</li>
+<li>0-RTT is limited to idempotent blob range requests on E2+ when enabled, never on Profile C/anonymous sessions, with replay nonces.</li>
+<li>Emergency stop on an empty transmit queue completes successfully; identity and regulatory ledgers are preserved.</li>
+<li>Hardware radio availability is required for live interfaces (optional <code>hardware</code> feature); hardware tests/measurements are not universal thresholds.</li>
+<li>Mobile UI, cover-traffic/mix research, relay deployment tooling, and full-duplex conversation at lunar RTT are out of scope.</li>
+</ul>
+<h2 id="configuration-and-policy-limits">Configuration and policy limits</h2>
+<ul>
+<li>Max configuration document size: 1,048,576 bytes. Unknown keys rejected.</li>
+<li>Max config policy document size: 1,048,576 bytes.</li>
+<li><code>version</code> must be <code>1</code>; legacy v0 migration supports <code>crypto.min_suite</code> and <code>network.dht</code>.</li>
+<li><code>node.display_name</code>: 1–64 printable bytes, no control chars.</li>
+<li><code>node.link_rate_bps</code>: non-zero when set.</li>
+<li><code>network.max_peers</code>: 1–4096. <code>network.listen_port</code>: u16 (<code>0</code> ephemeral).</li>
+<li><code>network.dht_bootstrap</code> entries: 1–255 bytes, no control chars.</li>
+<li><code>network.allowed_routing_profiles</code>: non-empty, unique.</li>
+<li><code>crypto.suite_floor</code>: non-zero; <code>crypto.rotation_months</code>: 1–120.</li>
+<li><code>routing.max_hop_count</code>: 1–32; <code>routing.allow_garlic</code> requires <code>allow_relay</code>.</li>
+<li><code>vpn.routes</code>: entries 1–64 bytes, CIDR-like; host command programming re-validates strict IPv4/IPv6 CIDR prefixes and rejects whitespace/control characters before spawning commands.</li>
+<li><code>media.max_video_fps</code>: 1–5; <code>media.max_video_bitrate_bps</code>: 100,000–2,000,000.</li>
+<li><code>plugins.max_memory_bytes</code>: 1 byte–1 GiB; <code>max_fuel</code> and <code>max_disk_bytes</code> non-zero (plugin API hard cap fuel 10,000,000,000).</li>
+<li><code>resilience.contact_plan_id</code>: 1–128 printable bytes; <code>max_rtt_ms</code>: 1–600,000.</li>
+<li><code>secrets.*</code>: <code>keystore:&lt;handle&gt;</code>, total 10–128 chars, handle 1–119 chars from <code>A-Z a-z 0-9 . _ -</code>; raw key material rejected.</li>
+<li>Signed policy bundle max size: 1,048,576 bytes; <code>version = 1</code>, non-empty <code>bundle_id</code>, non-empty list entries, duty cycle ≤1000 permille, non-zero dwell time/channel width, <code>suite_floor</code> non-zero. Child policy may only restrict.</li>
+</ul>
+<h2 id="api-state-and-update-limits">API, state, and update limits</h2>
+<ul>
+<li>API log tail max lines: 1,000 (daemon retains up to 4,096 in-memory log lines).</li>
+<li>Signed update manifest JSON: ≤1,048,576 bytes; inline/local artifact: ≤64 MiB; artifact path string ≤4,096 bytes; allowlisted source URL ≤2,048 bytes.</li>
+<li>Update source URLs are restricted to the configured allowlist base; traversal, query/fragment tricks, and oversized payloads fail closed. Slots activate only after health checks and roll back on failure; monotonic counter and state-key live outside replaceable slots and must be durable/backed up.</li>
+<li>Support bundle artifacts: ≤4 MiB each; prepare preview must reach <code>ready_for_approval</code>; write requires reviewer, matching digest, idempotency key, confirmation; output under <code>&lt;state-dir&gt;/support-bundles/</code>.</li>
+<li>Update server default root <code>dist/update</code>, listen <code>127.0.0.1:8080</code>; telemetry collector default listen <code>127.0.0.1:4318</code>, body limit default 1 MiB, headers ≤16 KiB. Update server is HTTP/static-only (use TLS reverse proxy).</li>
+</ul>
+<h2 id="identity-capabilities-and-custody-limits">Identity, capabilities, and custody limits</h2>
+<ul>
+<li>Max pq-UCAN chain depth: 8; token id 48 bytes; invocation nonce 16 bytes; session/TLS binding 48 bytes; revocation bundles max age 90 days; E0 grant handle 8 bytes + 8-byte HMAC tag (key ≥32 bytes).</li>
+<li>System suite overlap window default: 24 months.</li>
+<li>Keystore: user passphrase minimum 8 chars; default user session TTL 15 min; default idle re-lock 5 min. Software keys are not hardware-protected.</li>
+<li>Admin session scopes: <code>session:read</code>, <code>session:config</code>, <code>session:workload</code>, <code>session:emergency</code>; bearer token 32 random bytes (64 hex chars), session file mode 0600.</li>
+<li>Identity/recovery tooling never prints key material.</li>
+</ul>
+<h2 id="storage-content-and-media-limits">Storage, content, and media limits</h2>
+<ul>
+<li>Blob chunks: 16 KiB; groups: 16 chunks (256 KiB); max 1,048,576 chunks. Range requests must be chunk-aligned; minimum request is one chunk.</li>
+<li>Compression: manifest ≤1 MiB; decompressed size ≤256 MiB; default frame size 256 KiB.</li>
+<li>Site manifest: ≤1 MiB; ≤4,096 assets; ≤256 codecs; ≤256 tables. Site bundle ≤16 MiB (compressed also ≤16 MiB). P2P site hash 48 bytes.</li>
+<li>Media frame payload ≤1,200 bytes; frame overhead 25 bytes (9-byte header + 16-byte tag); media bundle ≤256 KiB; ≤256 symbols; transcript ≤4,096 bytes; thumbnail ≤16 KiB; codec id/language ≤32 bytes; capture samples ≤4,096; portable codec input ≤1 MiB.</li>
+<li>Plugin manifest ≤1 MiB; resources 1–64; host channel queue 64; host chat message ≤4,096 bytes.</li>
+</ul>
+<h2 id="constrained-airtime-and-dtn-limits">Constrained, airtime, and DTN limits</h2>
+<ul>
+<li>E0 MTU 255 bytes; parcel overhead 24 bytes (6-byte header, 2-byte counter, 16-byte tag) or 6-byte SCHC header; no truncated tag. Parcel payload cap is bounded by MTU/overhead (≤231 bytes on standard framing); parcel message payload API limit 4,096 bytes; sequence window 128.</li>
+<li>Air ratchet default rekey interval 1,024 parcels (max 65,535).</li>
+<li>Fountain symbols: payload 128–256 bytes, max 256 source symbols; message id 16 bytes; max PoW attempts 1,000,000; path cache TTL default 300,000 ms.</li>
+<li>Airtime ledger rolling window default 3,600,000 ms; default max frame 255 bytes; max snapshot records 65,536; fragmentation max 1,024 fragments, fragment payload ≤4,096 bytes, reassembled ≤1 MiB.</li>
+<li>DTN bundle payload ≤64 KiB; deep-space lunar reference max down 10 Mbps, up 1 Mbps, contact hours ≤12, 14-day blackout; replay window bounded.</li>
+<li>Wire budgets baseline <code>crates/net-envelope/budgets/baseline.json</code>; CI fails on declared cost increases.</li>
+</ul>
+<h2 id="threat-model-and-reporting">Threat model and reporting</h2>
+<p>Residual risks, non-claims, and attack-surface notes are in <a href="threat-model.html">threat-model.md</a>. Vulnerability reporting and disclosure policy are in the <a href="security.html">security policy</a>. The project is alpha and has not undergone an independent external security review.</p>
+
+      </article>
+      <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#role-and-surface-restrictions">Role and surface restrictions</a></li>
+<li><a class="toc-link" href="#envelope-media-and-operations-cutoffs">Envelope, media, and operations cutoffs</a></li>
+<li><a class="toc-link" href="#configuration-and-policy-limits">Configuration and policy limits</a></li>
+<li><a class="toc-link" href="#api-state-and-update-limits">API, state, and update limits</a></li>
+<li><a class="toc-link" href="#identity-capabilities-and-custody-limits">Identity, capabilities, and custody limits</a></li>
+<li><a class="toc-link" href="#storage-content-and-media-limits">Storage, content, and media limits</a></li>
+<li><a class="toc-link" href="#constrained-airtime-and-dtn-limits">Constrained, airtime, and DTN limits</a></li>
+<li><a class="toc-link" href="#threat-model-and-reporting">Threat model and reporting</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../fr/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>documentation quantlinks</span></a>
+      <p>Documentation quantlinks version 0.1.0</p>
+    </div>
+    <p class="translation-note">Traduction générée automatiquement ; en attente de relecture humaine.</p>
+  </div>
+</footer>
+</body>
+</html>

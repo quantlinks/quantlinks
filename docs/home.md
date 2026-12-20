@@ -1,8 +1,8 @@
 # quantlinks documentation
 
 quantlinks is a cross-platform, post-quantum peer-to-peer network and service
-stack. It unifies encrypted chat, direct file transfer, decentralized web
-hosting, private and group VPNs, sandboxed services, and real-time or
+stack in Rust. It unifies encrypted chat, direct file transfer, decentralized
+web hosting, private and group VPNs, sandboxed services, and real-time or
 asynchronous voice and video over one post-quantum identity, capability, and
 transport substrate.
 
@@ -11,38 +11,57 @@ constrained 5 bps radio, optical, and store-and-forward links. Every path,
 workload, capability, and policy decision is explicit about its envelope,
 routing profile, wire cost, and authority.
 
-## What you can do
+## Explore the stack
 
-- **Connect and collaborate:** direct peer messaging, file transfer, shared
-  sites, group rooms, and media sessions with capability-scoped access.
-- **Route by envelope:** QUIC multipath on broadband and fiber, compact mesh
-  and garlic/onion routing for privacy, and asynchronous parcels on constrained
-  or deep-space links.
-- **Host services:** publish signed sites, run sandboxed plugins, persist CRDT
-  rooms, and operate self-hostable relay, gateway, bootstrap, propagation,
-  update, and telemetry roles.
-- **Operate safely:** verify signed releases and updates, review redacted
-  support bundles, inspect live diagnostics and OS metrics, and keep telemetry
-  opt-in and disabled by default.
+- **[Feature catalog](features.md):** every implemented feature area, where it
+  is exposed, and its restrictions.
+- **[Programs and tooling](programs.md):** `netd`, `netctl`, role binaries,
+  release/verification tools, and development scripts.
+- **[User guide](user-guide.md):** start a node, use the shared UI and CLI, and
+  review capabilities and plan/apply safety.
+- **[Operator guide](operator-guide.md):** roles, services, state layout,
+  updates, telemetry, recovery, and emergency stop.
+- **[Settings reference](settings-reference.md):** every configuration field
+  with defaults, allowed values, validation, and UI behavior.
+- **[Networking, routing, and VPNs](networking-guide.md):** envelopes,
+  transport, overlay profiles, resolver, VPN, and leak protection.
+- **[Content, sync, and media](content-guide.md):** verified blobs, `p2p://`
+  sites, CRDT rooms, and voice/video media.
+- **[Plugins](plugins-guide.md):** signed manifests, tokens, sandboxing,
+  resource limits, and IPC.
+- **[Constrained operation](constrained-guide.md):** E0 radio drivers, airtime,
+  custody, DTN contact plans, and resilience.
+- **[Identity and capabilities](identity-guide.md):** keys, custody, recovery,
+  pq-UCAN delegation, and admin sessions.
+- **[Observability and diagnostics](observability-guide.md):** qlog, metrics,
+  OTLP telemetry, support bundles, doctor, and emergency stop.
+- **[Limits and restrictions](limits.md):** hard limits, cutoffs, and explicit
+  non-goals in one place.
 
-## Design principles
+## Quick paths
 
-- **Post-quantum by default:** the strict CNSA 2.0 suite (ML-KEM-1024,
-  ML-DSA-87, AES-256-GCM, SHA-384/SHA-512, LMS/XMSS release signing) with no
-  classical-only wire fallback.
-- **One identity and authority model:** capabilities, delegation, revocation,
-  configuration, and policy share one provenance chain across roles and
-  transports.
-- **Explicit management plane:** one privileged daemon owns identity keys, TUN
-  devices, sockets, and host routing while CLI, desktop, web, and plugins stay
-  unprivileged clients behind the versioned local API.
-- **Self-hostable commons:** every role ships in this repository with no vendor
-  account, paid tier, mandatory relay, or open-core split.
+- [Quick start](quickstart.md) — install, run a local node, and verify setup.
+- [Install and upgrade](install.md) — packages, platform integration, source
+  builds, and reproducibility prerequisites.
+- [CLI reference](cli-reference.md) — commands, flags, defaults, and exit codes.
+- [Configuration guide](configuration-guide.md) — layered TOML, policy, and
+  plan/apply semantics.
+- [Policy and envelopes](policy.md) — cutoffs, wire budgets, presets, and
+  `PolicyBundle` schema.
+- [In-app control-plane guide](../crates/net-ui/web/docs/ui-guide.md) — every UI surface and control.
+- [Troubleshooting](troubleshooting.md) — diagnostics and common failures.
 
-Start with [Quick start](quickstart.md), review [Install](install.md), or read
-the [User guide](user-guide.md) and [Operator guide](operator-guide.md). The
-architecture specification and contributor documentation are linked from the
-navigation.
+## Security and limitations
 
-> **Prototype notice:** builds are under active development and have not
-> undergone an independent external security review.
+- **[Security policy](../SECURITY.md)** — private vulnerability reporting,
+  disclosure timelines, and scope boundaries.
+- **[Threat model](threat-model.md)** — residual risks, non-claims, Profile C
+  privacy caveats, operational hardening, and retention coverage.
+- **[Limits and restrictions](limits.md)** — numeric caps and fail-closed
+  restrictions.
+- **[Verification](verification.md)** — continuous verification gates,
+  conformance vectors, and hardware measurement caveats.
+
+> **Prototype notice:** quantlinks is early-alpha software. It has not
+> undergone an independent external security review and must not be treated as
+> production-hardened or security-audited.

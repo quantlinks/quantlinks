@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="Documentación localizada y versionada del plano de control">
+<meta name="description" content="Una pila de red y servicios entre pares postcuántica multiplataforma">
 <title>Ingeniería de versiones — documentación de quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../es/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">documentación de quantlinks</span><span class="brand-tagline">Documentación localizada y versionada del plano de control</span></span>
+      <span class="brand-copy"><span class="brand-title">documentación de quantlinks</span><span class="brand-tagline">Una pila de red y servicios entre pares postcuántica multiplataforma</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">Empezar</p><ul class="nav-list"><li><a class="nav-link" href="../es/index.html">Inicio</a></li>
 <li><a class="nav-link" href="../es/quickstart.html">Inicio rápido</a></li>
 <li><a class="nav-link" href="../es/install.html">Instalación</a></li>
+<li><a class="nav-link" href="../es/features.html">Catálogo de funciones</a></li>
 <li><a class="nav-link" href="../es/user-guide.html">Guía de usuario</a></li>
 <li><a class="nav-link" href="../es/operator-guide.html">Guía del operador</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guías</p><ul class="nav-list"><li><a class="nav-link" href="../es/ui-guide.html">Guía integrada del plano de control</a></li>
+<li><a class="nav-link" href="../es/programs.html">Programas y herramientas</a></li>
+<li><a class="nav-link" href="../es/identity-guide.html">Identidad, custodia y capacidades</a></li>
+<li><a class="nav-link" href="../es/networking-guide.html">Redes, enrutamiento y VPN</a></li>
+<li><a class="nav-link" href="../es/content-guide.html">Contenido, sincronización y medios</a></li>
+<li><a class="nav-link" href="../es/plugins-guide.html">Complementos</a></li>
+<li><a class="nav-link" href="../es/constrained-guide.html">Operación restringida y tolerante a retrasos</a></li>
+<li><a class="nav-link" href="../es/observability-guide.html">Observabilidad y diagnóstico</a></li>
+<li><a class="nav-link" href="../es/settings-reference.html">Referencia de configuración</a></li>
 <li><a class="nav-link" href="../es/cli-reference.html">Referencia de CLI</a></li>
 <li><a class="nav-link" href="../es/configuration-guide.html">Guía de configuración</a></li>
 <li><a class="nav-link" href="../es/troubleshooting.html">Solución de problemas</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../es/config-reference.html">Referencia de configuración</a></li>
 <li><a class="nav-link" href="../es/roles.html">Roles de nodo</a></li>
 <li><a class="nav-link" href="../es/policy.html">Política y entornos</a></li>
+<li><a class="nav-link" href="../es/limits.html">Límites y restricciones</a></li>
+<li><a class="nav-link" href="../es/security.html">Política de seguridad</a></li>
+<li><a class="nav-link" href="../es/threat-model.html">Modelo de amenazas</a></li>
+<li><a class="nav-link" href="../es/verification.html">Verificación</a></li>
 <li><a class="nav-link" href="../es/update-signing.html">Firma de actualizaciones</a></li>
 <li><a class="nav-link" href="../es/release-engineering.html" aria-current="page">Ingeniería de versiones</a></li>
 <li><a class="nav-link" href="../es/release-process.html">Proceso de publicación</a></li>
-<li><a class="nav-link" href="../es/threat-model.html">Modelo de amenazas</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Manuales operativos</p><ul class="nav-list"><li><a class="nav-link" href="../es/runbooks/relay-operation.html">Operación de retransmisión</a></li>
 <li><a class="nav-link" href="../es/runbooks/identity-rotation.html">Rotación de identidad</a></li>
@@ -204,7 +216,7 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
 <h2 id="ci-host-command-and-pages-delivery">CI, host-command, and Pages delivery</h2>
 <ul>
 <li><code>scripts/verify/check-workflows.py</code> preflights all workflows for existing local script references, pinned action SHAs, scheduled reproducible frontend build ordering, fuzz corpus/artifact retention, and GitHub Pages deployment config.</li>
-<li>The scheduled reproducible job builds <code>crates/net-ui/web</code> (<code>npm ci &amp;&amp; npm run build &amp;&amp; npm run typecheck</code>) before <code>verify-reproducible.sh</code>; the script fails fast with a clear message if <code>crates/net-ui/web/dist/index.html</code> is missing and prints captured logs when a build fails.</li>
+<li>The scheduled reproducible job installs Linux Tauri build dependencies (<code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, <code>patchelf</code>) because <code>verify-reproducible.sh</code> also builds the embedded desktop shell by default; without them <code>glib-sys</code>/GTK pkg-config lookup fails. The job builds <code>crates/net-ui/web</code> (<code>npm ci &amp;&amp; npm run build &amp;&amp; npm run typecheck</code>) before <code>verify-reproducible.sh</code>; the script fails fast with a clear message if <code>crates/net-ui/web/dist/index.html</code> is missing and prints captured logs when a build fails. Workflow preflight asserts the Linux Tauri dependency installation and frontend ordering.</li>
 <li><code>fuzz-smoke.sh</code> additionally checks release-profile compilation of all fuzz binaries so fuzz-only dependency/lint differences fail PR CI.</li>
 <li>Windows host route programming is implemented through validated PowerShell <code>New-NetRoute</code>/<code>Remove-NetRoute</code> command plans; Linux/macOS/BSD plans are validated and unit-tested, and injection-like route strings fail before spawn.</li>
 <li><code>scripts/verify/upstream-upgrade-plan.py</code> emits an executable upgrade plan for every pinned crate/tool into <code>target/supply-chain/upgrade-plan.md</code> during supply-chain review.</li>

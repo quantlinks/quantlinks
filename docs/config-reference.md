@@ -10,18 +10,18 @@ Complete declarative configuration document.
 
 ## Top-level fields
 
-| Field | Type | Description | Default |
-| --- | --- | --- | --- |
-| `crypto` | `CryptoConfig` | Crypto settings. | `{"require_post_quantum":true,"rotation_months":12,"suite_floor":1}` |
-| `media` | `MediaConfig` | Media settings. | `{"max_video_bitrate_bps":500000,"max_video_fps":2,"ptt_enabled":false,"video_enabled":false}` |
-| `network` | `NetworkConfig` | Network settings. | `{"allowed_routing_profiles":["direct-multipath"],"dht_bootstrap":[],"enable_dht":false,"listen_port":4433,"max_peers":64}` |
-| `node` | `NodeConfig` | Node settings. | `{"display_name":null,"link_rate_bps":null,"preset":"fast-transfer","role":"desktop"}` |
-| `plugins` | `PluginsConfig` | Plugin settings. | `{"enabled":false,"max_disk_bytes":67108864,"max_fuel":10000000,"max_memory_bytes":16777216}` |
-| `resilience` | `ResilienceConfig` | Resilience settings. | `{"contact_plan_id":null,"deep_space_mode":false,"max_rtt_ms":2000}` |
-| `routing` | `RoutingConfig` | Routing settings. | `{"allow_garlic":false,"allow_relay":false,"default_profile":"direct-multipath","max_hop_count":4}` |
-| `secrets` | `SecretsConfig` | Secret handle references. | `{"node_key_handle":null,"user_identity_handle":null}` |
-| `version` | `integer` | Schema version. | `0` |
-| `vpn` | `VpnConfig` | VPN settings. | `{"dns_mode":"disabled","enabled":false,"kill_switch":false,"routes":[],"split_tunnel":false}` |
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `crypto` | `CryptoConfig` | Crypto settings. |  | `{"require_post_quantum":true,"rotation_months":12,"suite_floor":1}` |
+| `media` | `MediaConfig` | Media settings. |  | `{"max_video_bitrate_bps":500000,"max_video_fps":2,"ptt_enabled":false,"video_enabled":false}` |
+| `network` | `NetworkConfig` | Network settings. |  | `{"allowed_routing_profiles":["direct-multipath"],"dht_bootstrap":[],"enable_dht":false,"listen_port":4433,"max_peers":64}` |
+| `node` | `NodeConfig` | Node settings. |  | `{"display_name":null,"link_rate_bps":null,"preset":"fast-transfer","role":"desktop"}` |
+| `plugins` | `PluginsConfig` | Plugin settings. |  | `{"enabled":false,"max_disk_bytes":67108864,"max_fuel":10000000,"max_memory_bytes":16777216}` |
+| `resilience` | `ResilienceConfig` | Resilience settings. |  | `{"contact_plan_id":null,"deep_space_mode":false,"max_rtt_ms":2000}` |
+| `routing` | `RoutingConfig` | Routing settings. |  | `{"allow_garlic":false,"allow_relay":false,"default_profile":"direct-multipath","max_hop_count":4}` |
+| `secrets` | `SecretsConfig` | Secret handle references. |  | `{"node_key_handle":null,"user_identity_handle":null}` |
+| `version` | `integer` | Schema version (must be `1`). | must be `1`; minimum 0 | `1` |
+| `vpn` | `VpnConfig` | VPN settings. |  | `{"dns_mode":"disabled","enabled":false,"kill_switch":false,"routes":[],"split_tunnel":false}` |
 
 ## Defined types
 
@@ -29,116 +29,155 @@ Complete declarative configuration document.
 
 Cryptography policy settings.
 
-| Field | Type | Description | Default |
-| --- | --- | --- | --- |
-| `require_post_quantum` | `boolean` | Require post-quantum primitives. | `true` |
-| `rotation_months` | `integer` | Key rotation interval in months. | `12` |
-| `suite_floor` | `integer` | Minimum suite ID. | `1` |
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `require_post_quantum` | `boolean` | Require post-quantum primitives. |  | `true` |
+| `rotation_months` | `integer` | Key rotation interval in months (1-120). | range 1-120 | `12` |
+| `suite_floor` | `integer` | Minimum suite ID (non-zero; policy bundles may raise but never lower it). | range 1-65535 | `1` |
 
 ### `DnsMode`
 
 DNS mode for VPN sessions.
 
+| Value | Description |
+| --- | --- |
+| `disabled` | No tunnel DNS. |
+| `local-split` | Local split DNS only. |
+| `remote` | Remote tunnel DNS. |
+
 ### `MediaConfig`
 
 Media workload settings.
 
-| Field | Type | Description | Default |
-| --- | --- | --- | --- |
-| `max_video_bitrate_bps` | `integer` | Maximum video bitrate in bits per second. | `500000` |
-| `max_video_fps` | `integer` | Maximum video frames per second. | `2` |
-| `ptt_enabled` | `boolean` | Enable push-to-talk voice. | `false` |
-| `video_enabled` | `boolean` | Enable one-way live video. | `false` |
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `max_video_bitrate_bps` | `integer` | Maximum video bitrate in bits per second (100,000-2,000,000). | range 100000-2000000 | `500000` |
+| `max_video_fps` | `integer` | Maximum video frames per second (1-5). | range 1-5 | `2` |
+| `ptt_enabled` | `boolean` | Enable push-to-talk voice. |  | `false` |
+| `video_enabled` | `boolean` | Enable one-way live video. |  | `false` |
 
 ### `NetworkConfig`
 
 Network and discovery settings.
 
-| Field | Type | Description | Default |
-| --- | --- | --- | --- |
-| `allowed_routing_profiles` | `array` | Allowed routing profiles. | `["direct-multipath"]` |
-| `dht_bootstrap` | `array` | DHT bootstrap endpoints. | `[]` |
-| `enable_dht` | `boolean` | Enable DHT discovery. | `false` |
-| `listen_port` | `integer` | Local listen port (0 = ephemeral). | `4433` |
-| `max_peers` | `integer` | Maximum connected peers. | `64` |
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `allowed_routing_profiles` | `array` | Allowed routing profiles (non-empty, unique). | at least 1 item(s); unique items; each item: one of: `direct-multipath`, `compact-spanning-mesh`, `garlic-mixnet`, `constrained-parcel` | `["direct-multipath"]` |
+| `dht_bootstrap` | `array` | DHT bootstrap endpoints (each 1-255 bytes, no control characters). | each item: length 1-255 | `[]` |
+| `enable_dht` | `boolean` | Enable DHT discovery (E2+ only). |  | `false` |
+| `listen_port` | `integer` | Local listen port (0 = ephemeral). | range 0-65535 | `4433` |
+| `max_peers` | `integer` | Maximum connected peers (1-4096). | range 1-4096 | `64` |
 
 ### `NodeConfig`
 
 Node identity and intent preset settings.
 
-| Field | Type | Description | Default |
-| --- | --- | --- | --- |
-| `display_name` | `string` or `null` | Optional display name. | `null` |
-| `link_rate_bps` | `integer` or `null` | Optional measured link rate for preset validation. | `null` |
-| `preset` | `PresetName` | Intent preset. | `fast-transfer` |
-| `role` | `NodeRoleName` | Node role. | `desktop` |
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `display_name` | `string` or `null` | Optional display name (1-64 printable bytes, no control characters). | length 1-64 | `null` |
+| `link_rate_bps` | `integer` or `null` | Optional measured link rate in bits per second for preset validation (must be non-zero when set). | minimum 1 | `null` |
+| `preset` | `PresetName` | Intent preset. | one of: `fast-transfer`, `private-browse`, `anonymous`, `lan-mesh`, `field`, `deep-space` | `fast-transfer` |
+| `role` | `NodeRoleName` | Node role. | one of: `desktop`, `headless-relay`, `field-relay`, `appliance`, `ci` | `desktop` |
 
 ### `NodeRoleName`
 
 Node role name serialized in TOML.
 
+| Value | Description |
+| --- | --- |
+| `desktop` | Workstation/personal node. |
+| `headless-relay` | Server/relay appliance. |
+| `field-relay` | E0 constrained-site relay. |
+| `appliance` | Fixed-function managed node. |
+| `ci` | Ephemeral test node. |
+
 ### `PluginsConfig`
 
 Plugin runtime settings.
 
-| Field | Type | Description | Default |
-| --- | --- | --- | --- |
-| `enabled` | `boolean` | Enable plugin runtime. | `false` |
-| `max_disk_bytes` | `integer` | Maximum plugin disk bytes. | `67108864` |
-| `max_fuel` | `integer` | Maximum plugin fuel. | `10000000` |
-| `max_memory_bytes` | `integer` | Maximum plugin memory bytes. | `16777216` |
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `enabled` | `boolean` | Enable plugin runtime (not available on E0/field-relay). |  | `false` |
+| `max_disk_bytes` | `integer` | Maximum plugin disk bytes (non-zero). | minimum 1 | `67108864` |
+| `max_fuel` | `integer` | Maximum plugin fuel (non-zero). | minimum 1 | `10000000` |
+| `max_memory_bytes` | `integer` | Maximum plugin memory bytes (1 byte to 1,073,741,824 bytes). | range 1-1073741824 | `16777216` |
 
 ### `PresetName`
 
 Intent preset name serialized in TOML.
 
+| Value | Description |
+| --- | --- |
+| `fast-transfer` | Fast transfer. |
+| `private-browse` | Private browse. |
+| `anonymous` | Anonymous. |
+| `lan-mesh` | LAN mesh. |
+| `field` | Field E0 preset. |
+| `deep-space` | Deep-space preset. |
+
 ### `ResilienceConfig`
 
 Resilience and contact-plan settings.
 
-| Field | Type | Description | Default |
-| --- | --- | --- | --- |
-| `contact_plan_id` | `string` or `null` | Active contact-plan identifier. | `null` |
-| `deep_space_mode` | `boolean` | Deep-space/blackout operation mode. | `false` |
-| `max_rtt_ms` | `integer` | Maximum tolerated RTT in milliseconds. | `2000` |
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `contact_plan_id` | `string` or `null` | Active contact-plan identifier (1-128 printable bytes, no control characters). | length 1-128 | `null` |
+| `deep_space_mode` | `boolean` | Deep-space/blackout operation mode. |  | `false` |
+| `max_rtt_ms` | `integer` | Maximum tolerated RTT in milliseconds (1-600,000). | range 1-600000 | `2000` |
 
 ### `RoutingConfig`
 
 Routing policy settings.
 
-| Field | Type | Description | Default |
-| --- | --- | --- | --- |
-| `allow_garlic` | `boolean` | Permit garlic mixnet paths. | `false` |
-| `allow_relay` | `boolean` | Permit relay paths. | `false` |
-| `default_profile` | `RoutingProfileName` | Default routing profile. | `direct-multipath` |
-| `max_hop_count` | `integer` | Maximum hop count. | `4` |
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `allow_garlic` | `boolean` | Permit garlic mixnet paths (requires `allow_relay = true`). |  | `false` |
+| `allow_relay` | `boolean` | Permit relay paths. |  | `false` |
+| `default_profile` | `RoutingProfileName` | Default routing profile. | one of: `direct-multipath`, `compact-spanning-mesh`, `garlic-mixnet`, `constrained-parcel` | `direct-multipath` |
+| `max_hop_count` | `integer` | Maximum hop count (1-32). | range 1-32 | `4` |
 
 ### `RoutingProfileName`
 
 Routing profile name serialized in TOML.
 
+| Value | Description |
+| --- | --- |
+| `direct-multipath` | Direct multipath (Profile A). |
+| `compact-spanning-mesh` | Compact spanning mesh (Profile B). |
+| `garlic-mixnet` | Garlic mixnet (Profile C). |
+| `constrained-parcel` | Constrained parcel (Profile D). |
+
 ### `SecretRef`
 
-Keystore handle reference; config never carries key material.
+Keystore handle reference (`keystore:<handle>`); config never carries key material.
 
 ### `SecretsConfig`
 
 Secret handle references (never key material).
 
-| Field | Type | Description | Default |
-| --- | --- | --- | --- |
-| `node_key_handle` | `SecretRef` or `null` | Node key keystore handle. | `null` |
-| `user_identity_handle` | `SecretRef` or `null` | User identity key keystore handle. | `null` |
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `node_key_handle` | `SecretRef` or `null` | Node key keystore handle. | length 10-128; pattern `^keystore:[A-Za-z0-9._-]{1,119}$` | `null` |
+| `user_identity_handle` | `SecretRef` or `null` | User identity key keystore handle. | length 10-128; pattern `^keystore:[A-Za-z0-9._-]{1,119}$` | `null` |
 
 ### `VpnConfig`
 
 VPN and tunnel settings.
 
-| Field | Type | Description | Default |
-| --- | --- | --- | --- |
-| `dns_mode` | `DnsMode` | DNS mode. | `disabled` |
-| `enabled` | `boolean` | Enable VPN workload. | `false` |
-| `kill_switch` | `boolean` | Enable kill switch. | `false` |
-| `routes` | `array` | VPN route prefixes. | `[]` |
-| `split_tunnel` | `boolean` | Enable split tunneling. | `false` |
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `dns_mode` | `DnsMode` | DNS mode. | one of: `disabled`, `local-split`, `remote` | `disabled` |
+| `enabled` | `boolean` | Enable VPN workload (not available on E0/field-relay). |  | `false` |
+| `kill_switch` | `boolean` | Enable kill switch (bound to tunnel liveness). |  | `false` |
+| `routes` | `array` | VPN route prefixes (each CIDR-like `address/prefix`, 1-64 bytes, no control characters). | each item: length 1-64 | `[]` |
+| `split_tunnel` | `boolean` | Enable split tunneling (platform capability-dependent). |  | `false` |
+
+## Validation and cross-field rules
+
+- `version` must be `1`; legacy v0 documents using `crypto.min_suite` or `network.dht` are migrated.
+- `routing.allow_garlic = true` requires `routing.allow_relay = true`.
+- `vpn.routes` entries must be non-empty CIDR-like `address/prefix` strings; host route programming re-validates them as IPv4/IPv6 CIDRs before running OS commands.
+- `secrets.node_key_handle` and `secrets.user_identity_handle` must be `keystore:<handle>` references (1-119 handle characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `-`; total at most 128 bytes). Raw key material is rejected.
+- Configuration documents are limited to 1,048,576 bytes and reject unknown keys.
+- System config policy layers may only restrict these values (allow-lists, deny-lists, maximum bounds, minimum suite floor).
 

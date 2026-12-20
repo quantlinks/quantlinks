@@ -341,3 +341,7 @@ diagnostics-support-preview-ready = Aperçu du paquet d’assistance prêt pour 
 diagnostics-support-preview-required = Préparez un paquet d’assistance caviardé avant de l’écrire.
 diagnostics-support-written-ready = Paquet d’assistance approuvé écrit dans le répertoire d’état.
 settings-kind = Type
+settings-default = Valeur par défaut
+settings-no-changes = Modifiez au moins un paramètre avant de le préparer.
+settings-invalid-value = Valeur non valide pour { $key }.
+settings-staged = Valeur préparée : { $value }

@@ -716,9 +716,10 @@ fn parse_config(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<C
                         let _consumed = cursor.take();
                         desired = Some(cursor.value("--desired")?);
                     }
-                    "--file" => {
+                    "--file" | "--patch" => {
+                        let flag = token.clone();
                         let _consumed = cursor.take();
-                        let path = cursor.value("--file")?;
+                        let path = cursor.value(&flag)?;
                         file = Some(PathBuf::from(path));
                     }
                     "--idempotency-key" => {

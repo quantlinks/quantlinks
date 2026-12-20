@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="Documentation du plan de contrôle localisée et versionnée">
+<meta name="description" content="Une pile réseau et de services pair-à-pair post-quantique multiplateforme">
 <title>Guide de la documentation — documentation quantlinks</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../fr/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Documentation du plan de contrôle localisée et versionnée</span></span>
+      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">Commencer</p><ul class="nav-list"><li><a class="nav-link" href="../fr/index.html">Accueil</a></li>
 <li><a class="nav-link" href="../fr/quickstart.html">Démarrage rapide</a></li>
 <li><a class="nav-link" href="../fr/install.html">Installation</a></li>
+<li><a class="nav-link" href="../fr/features.html">Catalogue des fonctionnalités</a></li>
 <li><a class="nav-link" href="../fr/user-guide.html">Guide utilisateur</a></li>
 <li><a class="nav-link" href="../fr/operator-guide.html">Guide de l’opérateur</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
+<li><a class="nav-link" href="../fr/programs.html">Programmes et outils</a></li>
+<li><a class="nav-link" href="../fr/identity-guide.html">Identité, garde des clés et capacités</a></li>
+<li><a class="nav-link" href="../fr/networking-guide.html">Réseau, routage et VPN</a></li>
+<li><a class="nav-link" href="../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
+<li><a class="nav-link" href="../fr/plugins-guide.html">Greffons</a></li>
+<li><a class="nav-link" href="../fr/constrained-guide.html">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../fr/observability-guide.html">Observabilité et diagnostics</a></li>
+<li><a class="nav-link" href="../fr/settings-reference.html">Référence des paramètres</a></li>
 <li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
 <li><a class="nav-link" href="../fr/configuration-guide.html">Guide de configuration</a></li>
 <li><a class="nav-link" href="../fr/troubleshooting.html">Dépannage</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../fr/config-reference.html">Référence de configuration</a></li>
 <li><a class="nav-link" href="../fr/roles.html">Rôles des nœuds</a></li>
 <li><a class="nav-link" href="../fr/policy.html">Politique et enveloppes</a></li>
+<li><a class="nav-link" href="../fr/limits.html">Limites et restrictions</a></li>
+<li><a class="nav-link" href="../fr/security.html">Politique de sécurité</a></li>
+<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
+<li><a class="nav-link" href="../fr/verification.html">Vérification</a></li>
 <li><a class="nav-link" href="../fr/update-signing.html">Signature des mises à jour</a></li>
 <li><a class="nav-link" href="../fr/release-engineering.html">Ingénierie des versions</a></li>
 <li><a class="nav-link" href="../fr/release-process.html">Processus de version</a></li>
-<li><a class="nav-link" href="../fr/threat-model.html">Modèle de menace</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Guides opérationnels</p><ul class="nav-list"><li><a class="nav-link" href="../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
 <li><a class="nav-link" href="../fr/runbooks/identity-rotation.html">Rotation d’identité</a></li>
@@ -102,6 +114,16 @@
 <li><code>operator-guide.md</code> — roles, services, updates, telemetry, recovery, and release ops.</li>
 <li><code>cli-reference.md</code> — <code>netctl</code>, <code>netd</code>, role binaries, and tooling flags.</li>
 <li><code>configuration-guide.md</code> — layered config, policy bundles, provenance, and plan/apply.</li>
+<li><code>settings-reference.md</code> — every setting with defaults, allowed values, restrictions, and UI behavior.</li>
+<li><code>features.md</code> — implemented feature catalog, exposure, and restrictions.</li>
+<li><code>programs.md</code> — every binary/script, purpose, defaults, and restrictions.</li>
+<li><code>networking-guide.md</code> — envelopes, transport, routing profiles, resolver, VPN, and kill switch.</li>
+<li><code>content-guide.md</code> — blobs/transfers, <code>p2p://</code> sites, CRDT sync, and media.</li>
+<li><code>plugins-guide.md</code> — plugin manifests, tokens, sandbox, limits, and IPC.</li>
+<li><code>constrained-guide.md</code> — E0 radio framing, airtime/regulatory, custody, DTN, and resilience.</li>
+<li><code>identity-guide.md</code> — custody, suite lifecycle, pq-UCAN capabilities, and admin sessions.</li>
+<li><code>observability-guide.md</code> — telemetry, qlog/metrics, support bundles, doctor, and emergency stop.</li>
+<li><code>limits.md</code> — consolidated numeric limits, cutoffs, and non-goals.</li>
 <li><code>troubleshooting.md</code> — diagnostics, host-state repair, packaging, and Pages checks.</li>
 <li><code>policy.md</code> — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.</li>
 <li><code>roles.md</code> — node roles and self-hostable network roles.</li>
@@ -113,6 +135,7 @@
 <li><code>vectors/</code> — published CC BY 4.0 role conformance vectors and third-party verification instructions.</li>
 <li><code>runbooks/</code> — relay operation, identity rotation, orphaned-route recovery, and incident response.</li>
 <li><code>threat-model.md</code> — residual risks and non-claims (including Profile C garlic routing).</li>
+<li><code>../SECURITY.md</code> — vulnerability reporting, disclosure policy, scope, and supported versions (built into the site as the Security policy page).</li>
 <li><code>measurements/</code> — author-run hardware measurement harness notes and metadata template.</li>
 <li><code>i18n/</code> — localized documentation site strings for the five launch locales plus <code>review-status.json</code> human-review ledger validated by docsgen.</li>
 <li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by <code>.github/workflows/pages.yml</code>. Theme source assets live under <code>crates/net-release/assets/docs/</code>.</li>

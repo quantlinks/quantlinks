@@ -353,3 +353,7 @@ diagnostics-support-preview-ready = تم تحضير معاينة حزمة الد
 diagnostics-support-preview-required = حضّر حزمة دعم منقّحة قبل كتابتها.
 diagnostics-support-written-ready = تمت كتابة حزمة الدعم المعتمدة في دليل الحالة.
 settings-kind = النوع
+settings-default = الافتراضي
+settings-no-changes = غيّر إعدادًا واحدًا على الأقل قبل التجهيز.
+settings-invalid-value = قيمة غير صالحة لـ { $key }.
+settings-staged = القيمة المجهزة: { $value }

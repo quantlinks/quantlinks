@@ -16,7 +16,7 @@ use crate::error::ReleaseError;
 pub const DOCS_SITE_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 48] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 60] = [
     "site_title",
     "site_tagline",
     "skip_content",
@@ -49,6 +49,18 @@ pub const REQUIRED_SITE_STRINGS: [&str; 48] = [
     "page-configuration-guide",
     "page-troubleshooting",
     "page-documentation-guide",
+    "page-programs",
+    "page-features",
+    "page-settings-reference",
+    "page-networking-guide",
+    "page-content-guide",
+    "page-plugins-guide",
+    "page-constrained-guide",
+    "page-identity-guide",
+    "page-observability-guide",
+    "page-limits",
+    "page-security",
+    "page-verification",
     "ui_menu",
     "ui_theme",
     "ui_search",
@@ -118,7 +130,7 @@ pub struct DocPageSpec {
 }
 
 /// Pages emitted into every localized docs site.
-pub const DOC_PAGES: [DocPageSpec; 22] = [
+pub const DOC_PAGES: [DocPageSpec; 34] = [
     DocPageSpec {
         slug: "home",
         title_key: "page-home",
@@ -229,6 +241,66 @@ pub const DOC_PAGES: [DocPageSpec; 22] = [
         title_key: "page-documentation-guide",
         runbook: false,
     },
+    DocPageSpec {
+        slug: "programs",
+        title_key: "page-programs",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "features",
+        title_key: "page-features",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "settings-reference",
+        title_key: "page-settings-reference",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "networking-guide",
+        title_key: "page-networking-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "content-guide",
+        title_key: "page-content-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "plugins-guide",
+        title_key: "page-plugins-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "constrained-guide",
+        title_key: "page-constrained-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "identity-guide",
+        title_key: "page-identity-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "observability-guide",
+        title_key: "page-observability-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "limits",
+        title_key: "page-limits",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "security",
+        title_key: "page-security",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "verification",
+        title_key: "page-verification",
+        runbook: false,
+    },
 ];
 
 /// Returns the generated API reference markdown from the proto3 IDL.
@@ -288,13 +360,15 @@ pub fn config_reference_from_schema(schema: &serde_json::Value) -> String {
         .and_then(serde_json::Value::as_object)
     {
         out.push_str("## Top-level fields\n\n");
-        out.push_str("| Field | Type | Description | Default |\n| --- | --- | --- | --- |\n");
+        out.push_str(
+            "| Field | Type | Description | Constraints | Default |\n| --- | --- | --- | --- | --- |\n",
+        );
         let mut keys: Vec<&String> = properties.keys().collect();
         keys.sort_unstable();
         for key in keys {
             if let Some(property) = properties.get(key) {
                 out.push_str(&format!(
-                    "| `{}` | {} | {} | {} |\n",
+                    "| `{}` | {} | {} | {} | {} |\n",
                     escape_markdown_cell(key),
                     escape_markdown_cell(&schema_type(property)),
                     escape_markdown_cell(
@@ -303,6 +377,7 @@ pub fn config_reference_from_schema(schema: &serde_json::Value) -> String {
                             .and_then(serde_json::Value::as_str)
                             .unwrap_or("")
                     ),
+                    escape_markdown_cell(&schema_constraints(property, schema)),
                     escape_markdown_cell(&schema_default(property)),
                 ));
             }
@@ -325,19 +400,31 @@ pub fn config_reference_from_schema(schema: &serde_json::Value) -> String {
                 out.push_str(description);
                 out.push_str("\n\n");
             }
+            let choices = schema_enum_choices(definition);
+            if !choices.is_empty() {
+                out.push_str("| Value | Description |\n| --- | --- |\n");
+                for (value, description) in choices {
+                    out.push_str(&format!(
+                        "| `{}` | {} |\n",
+                        escape_markdown_cell(&value),
+                        escape_markdown_cell(&description)
+                    ));
+                }
+                out.push('\n');
+            }
             if let Some(properties) = definition
                 .get("properties")
                 .and_then(serde_json::Value::as_object)
             {
                 out.push_str(
-                    "| Field | Type | Description | Default |\n| --- | --- | --- | --- |\n",
+                    "| Field | Type | Description | Constraints | Default |\n| --- | --- | --- | --- | --- |\n",
                 );
                 let mut fields: Vec<&String> = properties.keys().collect();
                 fields.sort_unstable();
                 for field in fields {
                     if let Some(property) = properties.get(field) {
                         out.push_str(&format!(
-                            "| `{}` | {} | {} | {} |\n",
+                            "| `{}` | {} | {} | {} | {} |\n",
                             escape_markdown_cell(field),
                             escape_markdown_cell(&schema_type(property)),
                             escape_markdown_cell(
@@ -346,6 +433,7 @@ pub fn config_reference_from_schema(schema: &serde_json::Value) -> String {
                                     .and_then(serde_json::Value::as_str)
                                     .unwrap_or("")
                             ),
+                            escape_markdown_cell(&schema_constraints(property, schema)),
                             escape_markdown_cell(&schema_default(property)),
                         ));
                     }
@@ -354,7 +442,172 @@ pub fn config_reference_from_schema(schema: &serde_json::Value) -> String {
             }
         }
     }
+    out.push_str(&validation_rules_markdown());
     out
+}
+
+/// Renders cross-field validation rules not expressible per field.
+fn validation_rules_markdown() -> String {
+    let mut out = String::from("## Validation and cross-field rules\n\n");
+    for rule in [
+        "`version` must be `1`; legacy v0 documents using `crypto.min_suite` or `network.dht` are migrated.",
+        "`routing.allow_garlic = true` requires `routing.allow_relay = true`.",
+        "`vpn.routes` entries must be non-empty CIDR-like `address/prefix` strings; host route programming re-validates them as IPv4/IPv6 CIDRs before running OS commands.",
+        "`secrets.node_key_handle` and `secrets.user_identity_handle` must be `keystore:<handle>` references (1-119 handle characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `-`; total at most 128 bytes). Raw key material is rejected.",
+        "Configuration documents are limited to 1,048,576 bytes and reject unknown keys.",
+        "System config policy layers may only restrict these values (allow-lists, deny-lists, maximum bounds, minimum suite floor).",
+    ] {
+        out.push_str(&format!("- {rule}\n"));
+    }
+    out.push('\n');
+    out
+}
+
+fn schema_enum_choices(definition: &serde_json::Value) -> Vec<(String, String)> {
+    let mut choices = Vec::new();
+    if let Some(values) = definition
+        .get("oneOf")
+        .and_then(serde_json::Value::as_array)
+    {
+        for item in values {
+            if let Some(value) = item.get("const").and_then(serde_json::Value::as_str) {
+                let description = item
+                    .get("description")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
+                choices.push((String::from(value), String::from(description)));
+            }
+        }
+    }
+    choices
+}
+
+fn resolve_schema_ref<'a>(
+    value: &'a serde_json::Value,
+    root: &'a serde_json::Value,
+) -> &'a serde_json::Value {
+    value
+        .get("$ref")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|reference| reference.rsplit('/').next())
+        .and_then(|name| root.get("$defs").and_then(|defs| defs.get(name)))
+        .unwrap_or(value)
+}
+
+fn scalar_text(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::String(text) => Some(text.clone()),
+        serde_json::Value::Number(number) => Some(number.to_string()),
+        serde_json::Value::Bool(flag) => Some(flag.to_string()),
+        _ => None,
+    }
+}
+
+fn schema_constraints(value: &serde_json::Value, root: &serde_json::Value) -> String {
+    let resolved = resolve_schema_ref(value, root);
+    let any_of_branch = value
+        .get("anyOf")
+        .or_else(|| resolved.get("anyOf"))
+        .and_then(serde_json::Value::as_array)
+        .and_then(|variants| {
+            variants.iter().find(|variant| {
+                variant.get("type").and_then(serde_json::Value::as_str) != Some("null")
+            })
+        });
+    if let Some(branch) = any_of_branch {
+        return schema_constraints(branch, root);
+    }
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(constant) = value
+        .get("const")
+        .or_else(|| resolved.get("const"))
+        .and_then(scalar_text)
+    {
+        parts.push(format!("must be `{constant}`"));
+    }
+    if let Some(choices) = enum_choice_names(resolved)
+        && !choices.is_empty()
+    {
+        parts.push(format!("one of: {}", choices.join(", ")));
+    }
+    if let Some(choices) = enum_choice_names(value)
+        && !choices.is_empty()
+        && parts.is_empty()
+    {
+        parts.push(format!("one of: {}", choices.join(", ")));
+    }
+    let minimum = value
+        .get("minimum")
+        .or_else(|| resolved.get("minimum"))
+        .and_then(serde_json::Value::as_u64);
+    let maximum = value
+        .get("maximum")
+        .or_else(|| resolved.get("maximum"))
+        .and_then(serde_json::Value::as_u64);
+    match (minimum, maximum) {
+        (Some(min), Some(max)) => parts.push(format!("range {min}-{max}")),
+        (Some(min), None) => parts.push(format!("minimum {min}")),
+        (None, Some(max)) => parts.push(format!("maximum {max}")),
+        (None, None) => {}
+    }
+    let min_length = value
+        .get("minLength")
+        .or_else(|| resolved.get("minLength"))
+        .and_then(serde_json::Value::as_u64);
+    let max_length = value
+        .get("maxLength")
+        .or_else(|| resolved.get("maxLength"))
+        .and_then(serde_json::Value::as_u64);
+    match (min_length, max_length) {
+        (Some(min), Some(max)) => parts.push(format!("length {min}-{max}")),
+        (Some(min), None) => parts.push(format!("minimum length {min}")),
+        (None, Some(max)) => parts.push(format!("maximum length {max}")),
+        (None, None) => {}
+    }
+    if let Some(pattern) = value
+        .get("pattern")
+        .or_else(|| resolved.get("pattern"))
+        .and_then(serde_json::Value::as_str)
+    {
+        parts.push(format!("pattern `{pattern}`"));
+    }
+    if let Some(min_items) = value.get("minItems").and_then(serde_json::Value::as_u64) {
+        parts.push(format!("at least {min_items} item(s)"));
+    }
+    if value
+        .get("uniqueItems")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true)
+    {
+        parts.push(String::from("unique items"));
+    }
+    if let Some(items) = value.get("items") {
+        let item_rules = schema_constraints(items, root);
+        if !item_rules.is_empty() {
+            parts.push(format!("each item: {item_rules}"));
+        }
+    }
+    parts.join("; ")
+}
+
+fn enum_choice_names(value: &serde_json::Value) -> Option<Vec<String>> {
+    if let Some(enum_values) = value.get("enum").and_then(serde_json::Value::as_array) {
+        let names: Vec<String> = enum_values
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+            .map(|name| format!("`{name}`"))
+            .collect();
+        if !names.is_empty() {
+            return Some(names);
+        }
+    }
+    let one_of = value.get("oneOf").and_then(serde_json::Value::as_array)?;
+    let names: Vec<String> = one_of
+        .iter()
+        .filter_map(|item| item.get("const").and_then(serde_json::Value::as_str))
+        .map(|name| format!("`{name}`"))
+        .collect();
+    if names.is_empty() { None } else { Some(names) }
 }
 
 fn schema_type(value: &serde_json::Value) -> String {
@@ -634,6 +887,18 @@ pub fn validate_docs_assets(root: &Path) -> Result<(), ReleaseError> {
         ("cli-reference", "docs/cli-reference.md"),
         ("configuration-guide", "docs/configuration-guide.md"),
         ("troubleshooting", "docs/troubleshooting.md"),
+        ("programs", "docs/programs.md"),
+        ("features", "docs/features.md"),
+        ("settings-reference", "docs/settings-reference.md"),
+        ("networking-guide", "docs/networking-guide.md"),
+        ("content-guide", "docs/content-guide.md"),
+        ("plugins-guide", "docs/plugins-guide.md"),
+        ("constrained-guide", "docs/constrained-guide.md"),
+        ("identity-guide", "docs/identity-guide.md"),
+        ("observability-guide", "docs/observability-guide.md"),
+        ("limits", "docs/limits.md"),
+        ("security", "SECURITY.md"),
+        ("verification", "docs/verification.md"),
     ] {
         let path = root.join(relative);
         if !path.is_file() {
@@ -846,6 +1111,30 @@ fn page_markdown(root: &Path) -> Result<BTreeMap<&'static str, String>, ReleaseE
         "troubleshooting",
         read_doc(root, "docs/troubleshooting.md")?,
     ));
+    drop(pages.insert("programs", read_doc(root, "docs/programs.md")?));
+    drop(pages.insert("features", read_doc(root, "docs/features.md")?));
+    drop(pages.insert(
+        "settings-reference",
+        read_doc(root, "docs/settings-reference.md")?,
+    ));
+    drop(pages.insert(
+        "networking-guide",
+        read_doc(root, "docs/networking-guide.md")?,
+    ));
+    drop(pages.insert("content-guide", read_doc(root, "docs/content-guide.md")?));
+    drop(pages.insert("plugins-guide", read_doc(root, "docs/plugins-guide.md")?));
+    drop(pages.insert(
+        "constrained-guide",
+        read_doc(root, "docs/constrained-guide.md")?,
+    ));
+    drop(pages.insert("identity-guide", read_doc(root, "docs/identity-guide.md")?));
+    drop(pages.insert(
+        "observability-guide",
+        read_doc(root, "docs/observability-guide.md")?,
+    ));
+    drop(pages.insert("limits", read_doc(root, "docs/limits.md")?));
+    drop(pages.insert("security", read_doc(root, "SECURITY.md")?));
+    drop(pages.insert("verification", read_doc(root, "docs/verification.md")?));
     Ok(pages)
 }
 
@@ -864,6 +1153,7 @@ const NAV_GROUPS: [(&str, &[&str]); 5] = [
             "home",
             "quickstart",
             "install",
+            "features",
             "user-guide",
             "operator-guide",
         ],
@@ -872,6 +1162,14 @@ const NAV_GROUPS: [(&str, &[&str]); 5] = [
         "nav_guides",
         &[
             "ui-guide",
+            "programs",
+            "identity-guide",
+            "networking-guide",
+            "content-guide",
+            "plugins-guide",
+            "constrained-guide",
+            "observability-guide",
+            "settings-reference",
             "cli-reference",
             "configuration-guide",
             "troubleshooting",
@@ -884,10 +1182,13 @@ const NAV_GROUPS: [(&str, &[&str]); 5] = [
             "config-reference",
             "roles",
             "policy",
+            "limits",
+            "security",
+            "threat-model",
+            "verification",
             "update-signing",
             "release-engineering",
             "release-process",
-            "threat-model",
         ],
     ),
     (
@@ -1437,20 +1738,23 @@ fn rewrite_doc_link(value: &str, current: &DocPageSpec) -> Option<String> {
     let without_suffix = value.trim_end_matches(".md");
     let normalized = without_suffix.trim_start_matches("./");
     let basename = normalized.rsplit('/').next().unwrap_or(normalized);
-    let target = if let Some(runbook) = DOC_PAGES
+    let target = if basename.eq_ignore_ascii_case("security") {
+        DOC_PAGES.iter().find(|page| page.slug == "security")
+    } else if let Some(runbook) = DOC_PAGES
         .iter()
         .find(|page| page.slug == format!("runbooks/{basename}"))
     {
-        runbook
+        Some(runbook)
     } else if let Some(page) = DOC_PAGES.iter().find(|page| page.slug == basename) {
-        page
+        Some(page)
     } else if normalized.starts_with("docs/")
         && let Some(page) = DOC_PAGES.iter().find(|page| page.slug == basename)
     {
-        page
+        Some(page)
     } else {
-        return None;
+        None
     };
+    let target = target?;
     let target_file = if target.slug == "home" {
         String::from("index.html")
     } else {

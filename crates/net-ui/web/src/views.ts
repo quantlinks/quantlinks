@@ -1,5 +1,5 @@
-import type { NetApiClient, WorkloadStatus } from "./api";
-import { el, replace } from "./dom";
+import type { ApplyConfigResponse, ConfigPlanResponse, NetApiClient, WorkloadStatus } from "./api";
+import { el } from "./dom";
 import type { I18n } from "./i18n";
 import { parseDocSections, renderMarkdownBody } from "./markdown";
 import type { AppState, DelegationRequest } from "./state";
@@ -12,6 +12,12 @@ import {
   revokeDelegation,
   workloadsOfKind,
 } from "./state";
+import {
+  SETTING_FIELDS,
+  renderSettingsPatch,
+  setTomlKillSwitch,
+  settingDisplayValue,
+} from "./settings";
 import { DOCS_MARKDOWN, DOCS_VERSION } from "../.generated/content";
 
 export interface ViewContext {
@@ -130,16 +136,148 @@ function emptyMessage(i18n: I18n, key = "no-data"): HTMLElement {
   return el("p", { class: "empty" }, [i18n.t(key)]);
 }
 
-async function clientPlanApply(ctx: ViewContext, desiredToml: string): Promise<void> {
-  if (!ctx.state.status) throw new Error(ctx.i18n.t("loading"));
-  await ctx.client.planConfig(ctx.state.status.generation, desiredToml);
-  const response = await ctx.client.applyConfig(
-    ctx.state.status.generation,
-    desiredToml,
-    `ui-${ctx.state.status.generation}-${Date.now()}`,
+function invalidatePlan(state: AppState, source?: "network" | "connect"): void {
+  if (source && state.planSource !== source) return;
+  state.plan = null;
+  state.plannedToml = "";
+  state.planSource = null;
+}
+
+async function applyConfigPlan(
+  ctx: ViewContext,
+  source: "network" | "connect",
+): Promise<ApplyConfigResponse> {
+  const { state, client, i18n } = ctx;
+  if (!state.status || !state.plan || state.planSource !== source) {
+    throw new Error(i18n.t("network-plan-missing"));
+  }
+  const expectedGeneration = state.plan.expected_generation;
+  const response = await client.applyConfig(
+    expectedGeneration,
+    state.plannedToml,
+    `ui-${source}-${expectedGeneration}-${Date.now()}`,
   );
-  ctx.state.lastOperation = response.operation;
-  await loadState(ctx.client, ctx.state);
+  state.lastOperation = response.operation;
+  state.plan = null;
+  state.plannedToml = "";
+  state.planSource = null;
+  state.settingsDraft = {};
+  await loadState(client, state);
+  if (state.status) state.status.generation = response.generation;
+  return response;
+}
+
+function renderPlanDetails(
+  ctx: ViewContext,
+  plan: ConfigPlanResponse,
+  elementId: string,
+): HTMLElement {
+  const { i18n } = ctx;
+  const planBody = el("div", { class: "plan-result", id: elementId, ariaLive: "polite" });
+  planBody.append(
+    definitionList([
+      [
+        i18n.t("network-plan-generations"),
+        `${i18n.richNumber(plan.expected_generation)} → ${i18n.richNumber(plan.next_generation)}`,
+      ],
+      [
+        i18n.t("network-plan-airtime"),
+        i18n.t("network-airtime-ms", {
+          value: i18n.richNumber(plan.predicted_airtime_ms_per_day),
+        }),
+      ],
+      [i18n.t("network-plan-torn-sessions"), plan.torn_down_sessions.join(", ") || "—"],
+      [i18n.t("network-plan-torn-tunnels"), plan.torn_down_tunnels.join(", ") || "—"],
+      [i18n.t("network-plan-envelopes"), plan.envelopes_affected.join(", ") || "—"],
+      [i18n.t("network-plan-suite"), plan.suite_policy_implications.join("; ") || "—"],
+      [i18n.t("network-plan-contact"), plan.contact_plan_implications.join("; ") || "—"],
+    ]),
+  );
+  if (plan.changes.length > 0) {
+    planBody.append(
+      table(
+        i18n.t("network-plan-changes"),
+        [
+          i18n.t("settings-key"),
+          i18n.t("network-plan-class"),
+          i18n.t("network-plan-kind"),
+          i18n.t("network-plan-old"),
+          i18n.t("network-plan-new"),
+        ],
+        plan.changes.map((change) => [
+          change.key,
+          change.class,
+          change.kind,
+          change.old_value,
+          change.new_value,
+        ]),
+      ),
+    );
+  }
+  return planBody;
+}
+
+function renderApplyControls(ctx: ViewContext, source: "network" | "connect"): HTMLElement {
+  const { i18n, state } = ctx;
+  const prefix = source === "network" ? "network" : "connect";
+  const confirmId = `${prefix}-confirm-apply`;
+  const applyId = `${prefix}-apply-button`;
+  const confirm = el("input", {
+    id: confirmId,
+    type: "checkbox",
+    name: "confirm_apply",
+    ariaLabel: i18n.t("network-confirm-apply"),
+  });
+  const applyButton = el(
+    "button",
+    {
+      type: "button",
+      id: applyId,
+      class: "danger-button",
+      ariaLabel: i18n.t("network-apply-button"),
+      disabled: true,
+      data: { helpAnchor: "network" },
+    },
+    [i18n.t("network-apply-button")],
+  );
+  const refresh = (): void => {
+    applyButton.disabled = !(
+      confirm.checked &&
+      state.plan !== null &&
+      state.planSource === source
+    );
+  };
+  confirm.addEventListener("change", refresh);
+  applyButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (!confirm.checked) throw new Error(i18n.t("confirm-required"));
+      const response = await applyConfigPlan(ctx, source);
+      if (source === "network") {
+        ctx.setNotice(
+          i18n.t("network-applied", {
+            generation: i18n.richNumber(response.generation),
+          }),
+        );
+      } else {
+        ctx.setNotice(
+          i18n.t("connect-preset-applied", {
+            preset: i18n.t(`connect-preset-${state.selectedPreset}`),
+          }),
+        );
+      }
+    });
+  });
+  refresh();
+  return el("div", { class: "plan-apply-controls" }, [
+    el("div", { class: "form-row" }, [
+      confirm,
+      el("label", { class: "field-label", for: confirmId }, [i18n.t("network-confirm-apply")]),
+    ]),
+    el("div", { class: "action-row" }, [
+      applyButton,
+      helpLink(i18n, "network-apply-button", "network"),
+    ]),
+  ]);
 }
 
 async function runAction(
@@ -299,7 +437,7 @@ function renderOverview(ctx: ViewContext): HTMLElement {
 }
 
 function renderConnect(ctx: ViewContext): HTMLElement {
-  const { i18n, state } = ctx;
+  const { i18n, state, client } = ctx;
   const section = el("section", { class: "surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "connect-title", "connect"));
@@ -323,7 +461,8 @@ function renderConnect(ctx: ViewContext): HTMLElement {
   ]);
   select.addEventListener("change", () => {
     state.selectedPreset = select.value;
-    replace(explainer, [i18n.t(`connect-protection-${state.selectedPreset}`)]);
+    if (state.planSource === "connect") invalidatePlan(state, "connect");
+    ctx.rerender();
   });
   section.append(
     el("div", { class: "form-row" }, [
@@ -353,8 +492,10 @@ function renderConnect(ctx: ViewContext): HTMLElement {
         if (!state.status) throw new Error(i18n.t("loading"));
         state.selectedPreset = preset;
         const desired = `[node]\npreset = "${preset}"\n`;
-        await clientPlanApply(ctx, desired);
-        ctx.setNotice(i18n.t("connect-preset-applied", { preset: i18n.t(`connect-preset-${preset}`) }));
+        state.plan = await client.planConfig(state.status.generation, desired);
+        state.plannedToml = desired;
+        state.planSource = "connect";
+        ctx.setNotice(i18n.t("network-plan-ready"));
       });
     });
     list.append(
@@ -368,6 +509,11 @@ function renderConnect(ctx: ViewContext): HTMLElement {
     );
   }
   section.append(card(i18n.t("connect-presets-card"), [list]));
+  if (state.plan && state.planSource === "connect") {
+    const planBody = renderPlanDetails(ctx, state.plan, "connect-plan-result");
+    planBody.append(renderApplyControls(ctx, "connect"));
+    section.append(card(i18n.t("network-plan-card"), [planBody]));
+  }
   return section;
 }
 
@@ -664,14 +810,14 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
   });
   kill.checked = state.killSwitch;
   kill.addEventListener("change", () => {
-    void runAction(ctx, async () => {
-      if (!state.status) throw new Error(i18n.t("loading"));
-      state.killSwitch = kill.checked;
-      await clientPlanApply(ctx, `[vpn]\nkill_switch = ${kill.checked}\n`);
-      ctx.setNotice(
-        kill.checked ? i18n.t("network-kill-switch-on") : i18n.t("network-kill-switch-off"),
-      );
-    });
+    state.killSwitch = kill.checked;
+    state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
+    state.settingsDraft["vpn.kill_switch"] = kill.checked ? "true" : "false";
+    invalidatePlan(state, "network");
+    ctx.setNotice(
+      kill.checked ? i18n.t("network-kill-switch-on") : i18n.t("network-kill-switch-off"),
+    );
+    ctx.rerender();
   });
   section.append(
     card(i18n.t("network-kill-switch-card"), [
@@ -743,6 +889,10 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
   textarea.value = state.draftToml;
   textarea.addEventListener("input", () => {
     state.draftToml = textarea.value;
+    if (state.planSource === "network") {
+      invalidatePlan(state, "network");
+      document.getElementById("network-plan-result")?.remove();
+    }
   });
   const planButton = el(
     "button",
@@ -757,49 +907,11 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
   planButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
       if (!state.status) throw new Error(i18n.t("loading"));
-      state.plan = await client.planConfig(state.status.generation, state.draftToml);
+      const desired = state.draftToml;
+      state.plan = await client.planConfig(state.status.generation, desired);
+      state.plannedToml = desired;
+      state.planSource = "network";
       ctx.setNotice(i18n.t("network-plan-ready"));
-    });
-  });
-
-  const confirmId = "network-confirm-apply";
-  const confirm = el("input", {
-    id: confirmId,
-    type: "checkbox",
-    name: "confirm_apply",
-    ariaLabel: i18n.t("network-confirm-apply"),
-  });
-  const applyButton = el(
-    "button",
-    {
-      type: "button",
-      id: "network-apply-button",
-      class: "danger-button",
-      ariaLabel: i18n.t("network-apply-button"),
-      disabled: true,
-      data: { helpAnchor: "network" },
-    },
-    [i18n.t("network-apply-button")],
-  );
-  confirm.addEventListener("change", () => {
-    applyButton.disabled = !(confirm.checked && state.plan && state.status);
-  });
-  applyButton.addEventListener("click", () => {
-    void runAction(ctx, async () => {
-      if (!state.status || !state.plan) throw new Error(i18n.t("network-plan-missing"));
-      if (!confirm.checked) throw new Error(i18n.t("confirm-required"));
-      const response = await client.applyConfig(
-        state.status.generation,
-        state.draftToml,
-        `ui-${state.status.generation}-${Date.now()}`,
-      );
-      state.lastOperation = response.operation;
-      state.notice = i18n.t("network-applied", {
-        generation: i18n.richNumber(response.generation),
-      });
-      state.plan = null;
-      await loadState(ctx.client, state);
-      if (state.status) state.status.generation = response.generation;
     });
   });
 
@@ -813,59 +925,9 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
     ]),
   ]);
 
-  if (state.plan) {
-    const plan = state.plan;
-    const planBody = el("div", { class: "plan-result", id: "network-plan-result", ariaLive: "polite" });
-    planBody.append(
-      definitionList([
-        [
-          i18n.t("network-plan-generations"),
-          `${i18n.richNumber(plan.expected_generation)} → ${i18n.richNumber(plan.next_generation)}`,
-        ],
-        [
-          i18n.t("network-plan-airtime"),
-          i18n.t("network-airtime-ms", {
-            value: i18n.richNumber(plan.predicted_airtime_ms_per_day),
-          }),
-        ],
-        [i18n.t("network-plan-torn-sessions"), plan.torn_down_sessions.join(", ") || "—"],
-        [i18n.t("network-plan-torn-tunnels"), plan.torn_down_tunnels.join(", ") || "—"],
-        [i18n.t("network-plan-envelopes"), plan.envelopes_affected.join(", ") || "—"],
-        [i18n.t("network-plan-suite"), plan.suite_policy_implications.join("; ") || "—"],
-        [i18n.t("network-plan-contact"), plan.contact_plan_implications.join("; ") || "—"],
-      ]),
-    );
-    if (plan.changes.length > 0) {
-      planBody.append(
-        table(
-          i18n.t("network-plan-changes"),
-          [
-            i18n.t("settings-key"),
-            i18n.t("network-plan-class"),
-            i18n.t("network-plan-kind"),
-            i18n.t("network-plan-old"),
-            i18n.t("network-plan-new"),
-          ],
-          plan.changes.map((change) => [
-            change.key,
-            change.class,
-            change.kind,
-            change.old_value,
-            change.new_value,
-          ]),
-        ),
-      );
-    }
-    planBody.append(
-      el("div", { class: "form-row" }, [
-        confirm,
-        el("label", { class: "field-label", for: confirmId }, [i18n.t("network-confirm-apply")]),
-      ]),
-      el("div", { class: "action-row" }, [
-        applyButton,
-        helpLink(i18n, "network-apply-button", "network"),
-      ]),
-    );
+  if (state.plan && state.planSource === "network") {
+    const planBody = renderPlanDetails(ctx, state.plan, "network-plan-result");
+    planBody.append(renderApplyControls(ctx, "network"));
     planSection.append(planBody);
   }
   section.append(planSection);
@@ -1735,34 +1797,44 @@ function renderSettings(ctx: ViewContext): HTMLElement {
   section.append(heading(i18n, "surface-heading", "settings-title", "settings"));
   section.append(el("p", { class: "intro" }, [i18n.t("settings-intro")]));
 
-  const schema: Array<{ key: string; kind: "boolean" | "select"; options?: string[] }> = [
-    { key: "vpn.kill_switch", kind: "boolean" },
-    {
-      key: "routing.default_profile",
-      kind: "select",
-      options: ["direct-multipath", "compact-spanning-mesh", "garlic-mixnet", "constrained-parcel"],
-    },
-    { key: "node.preset", kind: "select", options: [...PRESETS] },
-  ];
   const form = el("form", { class: "settings-form", id: "settings-form" });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     void runAction(ctx, async () => {
       if (!state.status) throw new Error(i18n.t("loading"));
-      const kill = form.querySelector("#setting-vpn-kill_switch") as HTMLInputElement | null;
-      const profile = form.querySelector("#setting-routing-default_profile") as HTMLSelectElement | null;
-      const preset = form.querySelector("#setting-node-preset") as HTMLSelectElement | null;
-      const desired = `[vpn]\nkill_switch = ${Boolean(kill?.checked)}\n\n[routing]\ndefault_profile = "${profile?.value ?? "direct-multipath"}"\n\n[node]\npreset = "${preset?.value ?? "fast-transfer"}"\n`;
-      await clientPlanApply(ctx, desired);
-      ctx.setNotice(i18n.t("settings-saved"));
+      const hasStaged = SETTING_FIELDS.some((field) => {
+        const value = state.settingsDraft[field.key];
+        if (value === undefined) return false;
+        return !(field.nullable && value.trim() === "");
+      });
+      if (!hasStaged) throw new Error(i18n.t("settings-no-changes"));
+      let patch: string;
+      try {
+        patch = renderSettingsPatch(state.settingsDraft);
+      } catch (error) {
+        const key = error instanceof Error ? error.message : String(error);
+        throw new Error(i18n.t("settings-invalid-value", { key }));
+      }
+      state.draftToml = patch;
+      invalidatePlan(state);
+      if (state.settingsDraft["vpn.kill_switch"] !== undefined) {
+        state.killSwitch = state.settingsDraft["vpn.kill_switch"] === "true";
+      }
+      ctx.setNotice(i18n.t("settings-saved-preview"));
+      window.location.hash = "#/network";
     });
   });
 
-  for (const field of schema) {
+  for (const field of SETTING_FIELDS) {
     const entry = explainEntry(state, field.key);
     const inputId = `setting-${field.key.replaceAll(".", "-")}`;
     const label = el("label", { class: "field-label", for: inputId }, [field.key]);
-    let control: HTMLInputElement | HTMLSelectElement;
+    const stagedValue = state.settingsDraft[field.key];
+    const initialValue = settingDisplayValue(field, stagedValue ?? entry?.value);
+    const markStaged = (value: string): void => {
+      state.settingsDraft[field.key] = value;
+    };
+    let control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
     if (field.kind === "boolean") {
       const input = el("input", {
         id: inputId,
@@ -1771,22 +1843,88 @@ function renderSettings(ctx: ViewContext): HTMLElement {
         ariaLabel: field.key,
         data: { helpAnchor: "settings" },
       });
-      input.checked = entry ? entry.value === "true" : state.killSwitch;
+      input.checked = initialValue === "true";
+      input.addEventListener("change", () => {
+        markStaged(input.checked ? "true" : "false");
+      });
       control = input;
-    } else {
+    } else if (field.kind === "select") {
       const select = el("select", {
         id: inputId,
         name: field.key,
         ariaLabel: field.key,
         data: { helpAnchor: "settings" },
       });
-      for (const optionValue of field.options ?? []) {
+      for (const optionValue of field.options) {
         const option = el("option", { value: optionValue }, [optionValue]);
-        if (entry?.value === optionValue) option.selected = true;
+        if (initialValue === optionValue) option.selected = true;
         select.append(option);
       }
+      select.value = initialValue;
+      select.addEventListener("change", () => {
+        markStaged(select.value);
+      });
       control = select;
+    } else if (field.kind === "number") {
+      const input = el("input", {
+        id: inputId,
+        type: "number",
+        name: field.key,
+        ariaLabel: field.key,
+        value: initialValue,
+        data: { helpAnchor: "settings" },
+      });
+      if (field.minimum !== undefined) input.min = String(field.minimum);
+      if (field.maximum !== undefined) input.max = String(field.maximum);
+      input.step = "1";
+      input.addEventListener("input", () => {
+        markStaged(input.value);
+      });
+      control = input;
+    } else if (field.kind === "list") {
+      const textarea = el("textarea", {
+        id: inputId,
+        name: field.key,
+        ariaLabel: field.key,
+        data: { helpAnchor: "settings" },
+      });
+      textarea.rows = 2;
+      textarea.value = initialValue;
+      textarea.addEventListener("input", () => {
+        markStaged(textarea.value);
+      });
+      control = textarea;
+    } else if (field.kind === "readonly") {
+      const input = el("input", {
+        id: inputId,
+        type: "text",
+        name: field.key,
+        ariaLabel: field.key,
+        value: field.defaultValue,
+        disabled: true,
+        data: { helpAnchor: "settings" },
+      });
+      input.readOnly = true;
+      control = input;
+    } else {
+      const input = el("input", {
+        id: inputId,
+        type: "text",
+        name: field.key,
+        ariaLabel: field.key,
+        value: initialValue,
+        data: { helpAnchor: "settings" },
+      });
+      if (field.nullable) input.placeholder = "null";
+      input.addEventListener("input", () => {
+        markStaged(input.value);
+      });
+      control = input;
     }
+    const detailParts: string[] = [];
+    if (field.description) detailParts.push(field.description);
+    detailParts.push(`${i18n.t("settings-default")}: ${field.defaultValue || "—"}`);
+    if (field.constraints.length > 0) detailParts.push(field.constraints.join("; "));
     const level = el("div", { class: "provenance-entry" }, [
       entry
         ? table(
@@ -1796,21 +1934,28 @@ function renderSettings(ctx: ViewContext): HTMLElement {
           )
         : el("p", { class: "empty" }, [i18n.t("settings-no-provenance")]),
     ]);
-    form.append(
-      el("fieldset", { class: "setting-field" }, [
-        el("legend", {}, [field.key, " ", helpLink(i18n, field.key, "settings")]),
-        label,
-        control,
-        level,
-      ]),
-    );
+    const children: Array<Node | string | null | undefined> = [
+      el("legend", {}, [field.key, " ", helpLink(i18n, field.key, "settings")]),
+      label,
+      control,
+      el("p", { class: "explainer" }, [detailParts.join(" · ")]),
+    ];
+    if (stagedValue !== undefined) {
+      children.push(
+        el("p", { class: "provenance-note" }, [
+          i18n.t("settings-staged", { value: stagedValue || "null" }),
+        ]),
+      );
+    }
+    children.push(level);
+    form.append(el("fieldset", { class: "setting-field" }, children));
   }
   form.append(
     el("div", { class: "action-row" }, [
-      el("button", { type: "submit", ariaLabel: i18n.t("settings-save") }, [
-        i18n.t("settings-save"),
+      el("button", { type: "submit", ariaLabel: i18n.t("settings-save-preview") }, [
+        i18n.t("settings-save-preview"),
       ]),
-      helpLink(i18n, "settings-save", "settings"),
+      helpLink(i18n, "settings-save-preview", "settings"),
     ]),
   );
   section.append(card(i18n.t("settings-schema-form"), [form]));

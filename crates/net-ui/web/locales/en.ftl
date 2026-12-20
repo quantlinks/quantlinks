@@ -340,3 +340,7 @@ diagnostics-support-preview-ready = Support bundle preview prepared for review.
 diagnostics-support-preview-required = Prepare a redacted support bundle before writing it.
 diagnostics-support-written-ready = Approved support bundle written to the state directory.
 settings-kind = Kind
+settings-default = Default
+settings-no-changes = Change at least one setting before staging.
+settings-invalid-value = Invalid value for { $key }.
+settings-staged = Staged value: { $value }

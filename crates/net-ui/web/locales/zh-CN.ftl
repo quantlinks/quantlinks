@@ -336,3 +336,7 @@ diagnostics-support-preview-ready = 支持包预览已准备供审核。
 diagnostics-support-preview-required = 写入前请先准备脱敏支持包。
 diagnostics-support-written-ready = 已批准支持包已写入状态目录。
 settings-kind = 类型
+settings-default = 默认值
+settings-no-changes = 请至少修改一项设置后再暂存。
+settings-invalid-value = { $key } 的值无效。
+settings-staged = 暂存值：{ $value }

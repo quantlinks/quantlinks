@@ -21,7 +21,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use net_config::ConfigLayerPaths;
-use net_policy::SignedPolicyBundle;
 use serde_json::json;
 
 use crate::daemon::{Daemon, DaemonConfig};
@@ -30,6 +29,7 @@ use crate::host_platform::PlatformHostNetwork;
 use crate::identity::{IdentityBackend, IdentityCustody};
 use crate::journal::{FileJournal, JournalStore, MemoryJournal};
 use crate::local::LocalEndpoint;
+use crate::policy::load_signed_policy_bundle;
 use crate::role::{NodeRole, Surface};
 use crate::service::DaemonState;
 use crate::time_source::{TimeConfig, TimeSample, TimeSourceKind};
@@ -178,8 +178,8 @@ struct RoleOptions {
     web_port: Option<u16>,
     /// Gateway HTTP/3 UDP port.
     gateway_port: u16,
-    /// Optional signed policy bundle JSON file.
-    policy_bundle: Option<PathBuf>,
+    /// Repeatable signed policy bundle JSON files.
+    policy_bundles: Vec<PathBuf>,
     /// Optional opt-in OTLP endpoint.
     otlp_endpoint: Option<String>,
     /// Optional injected virtual time seconds.
@@ -274,7 +274,7 @@ pub fn run_with_args(role: SelfHostRole, args: &[String]) -> Result<String, Daem
 
 fn usage(role: SelfHostRole) -> String {
     format!(
-        "Usage: {} [--state-dir DIR] [--socket NAME] [--session-file PATH] [--web-port N] [--gateway-port N] [--policy-bundle PATH] [--otlp-endpoint URL] [--time-unix SECS] [--update-trust-root PATH] [--update-channel stable|beta|nightly] [--update-source URL] [--smoke] [--help]\nrole: {}\nnode_role: {}\nservice_asset: {}\n",
+        "Usage: {} [--state-dir DIR] [--socket NAME] [--session-file PATH] [--web-port N] [--gateway-port N] [--policy-bundle PATH]... [--otlp-endpoint URL] [--time-unix SECS] [--update-trust-root PATH] [--update-channel stable|beta|nightly] [--update-source URL] [--smoke] [--help]\nrole: {}\nnode_role: {}\nservice_asset: {}\n",
         role.entrypoint(),
         role.key(),
         role.node_role().map_or("utility", NodeRole::key),
@@ -313,7 +313,7 @@ fn parse_options(args: &[String]) -> Result<RoleOptions, DaemonError> {
                 })?;
             }
             "--policy-bundle" => {
-                options.policy_bundle = Some(PathBuf::from(next_value(
+                options.policy_bundles.push(PathBuf::from(next_value(
                     args,
                     &mut index,
                     "--policy-bundle",
@@ -537,12 +537,12 @@ fn run_daemon_role(role: SelfHostRole, options: &RoleOptions) -> Result<String, 
     if let Some(port) = options.web_port {
         config = config.with_web_port(port);
     }
-    if let Some(policy_path) = &options.policy_bundle {
-        let bytes = fs::read(policy_path).map_err(|error| DaemonError::Io(error.to_string()))?;
-        let bundle: SignedPolicyBundle = serde_json::from_slice(&bytes)
-            .map_err(|error| DaemonError::InvalidConfig(format!("policy bundle JSON: {error}")))?;
-        bundle.verify().map_err(DaemonError::from)?;
-        config = config.with_policy_bundles(vec![bundle]);
+    if !options.policy_bundles.is_empty() {
+        let mut bundles = Vec::with_capacity(options.policy_bundles.len());
+        for policy_path in &options.policy_bundles {
+            bundles.push(load_signed_policy_bundle(policy_path)?);
+        }
+        config = config.with_policy_bundles(bundles);
     }
     let observability_config = match &options.otlp_endpoint {
         Some(endpoint) => crate::obs::observability_config_otlp(endpoint)?,

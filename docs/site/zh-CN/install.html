@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="本地化、版本化的控制平面文档">
+<meta name="description" content="跨平台后量子点对点网络与服务栈">
 <title>安装 — quantlinks 文档</title>
 <link rel="stylesheet" href="../site.css">
 <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
     </button>
     <a class="brand" href="../zh-CN/index.html">
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
-      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">本地化、版本化的控制平面文档</span></span>
+      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">跨平台后量子点对点网络与服务栈</span></span>
     </a>
     <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
@@ -47,10 +47,19 @@
 <section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html">首页</a></li>
 <li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
 <li><a class="nav-link" href="../zh-CN/install.html" aria-current="page">安装</a></li>
+<li><a class="nav-link" href="../zh-CN/features.html">功能目录</a></li>
 <li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
 <li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li><a class="nav-link" href="../zh-CN/programs.html">程序与工具</a></li>
+<li><a class="nav-link" href="../zh-CN/identity-guide.html">身份、密钥保管与能力</a></li>
+<li><a class="nav-link" href="../zh-CN/networking-guide.html">网络、路由与 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/content-guide.html">内容、同步与媒体</a></li>
+<li><a class="nav-link" href="../zh-CN/plugins-guide.html">插件</a></li>
+<li><a class="nav-link" href="../zh-CN/constrained-guide.html">受限与容迟运行</a></li>
+<li><a class="nav-link" href="../zh-CN/observability-guide.html">可观测性与诊断</a></li>
+<li><a class="nav-link" href="../zh-CN/settings-reference.html">设置参考</a></li>
 <li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
 <li><a class="nav-link" href="../zh-CN/configuration-guide.html">配置指南</a></li>
 <li><a class="nav-link" href="../zh-CN/troubleshooting.html">故障排查</a></li>
@@ -59,10 +68,13 @@
 <li><a class="nav-link" href="../zh-CN/config-reference.html">配置参考</a></li>
 <li><a class="nav-link" href="../zh-CN/roles.html">节点角色</a></li>
 <li><a class="nav-link" href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a class="nav-link" href="../zh-CN/limits.html">限制与约束</a></li>
+<li><a class="nav-link" href="../zh-CN/security.html">安全策略</a></li>
+<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a class="nav-link" href="../zh-CN/verification.html">验证</a></li>
 <li><a class="nav-link" href="../zh-CN/update-signing.html">更新签名</a></li>
 <li><a class="nav-link" href="../zh-CN/release-engineering.html">发布工程</a></li>
 <li><a class="nav-link" href="../zh-CN/release-process.html">发布流程</a></li>
-<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">运维手册</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
 <li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
@@ -90,7 +102,7 @@
       <article class="article">
 <h1>Install and upgrade</h1>
 <p>quantlinks ships reproducible source code and platform artifacts for Linux, macOS, and Windows. Check the release evidence (<code>SBOM</code>, provenance, and signature verification instructions in <code>release-engineering.md</code> and <code>update-signing.md</code>) before deploying an artifact to an untrusted machine.</p>
-<blockquote><p>Prototype notice: builds are not production-hardened or independently security-audited. Verify release signatures and review <code>docs/threat-model.md</code>.</p></blockquote>
+<blockquote><p>Prototype notice: builds are not production-hardened or independently security-audited. Verify release signatures and review <a href="threat-model.html">threat-model.md</a>, <a href="limits.html">limits.md</a>, and the <a href="security.html">security policy</a>. For an overview of every program and feature see <a href="programs.html">programs.md</a>, <a href="features.html">features.md</a>, and <a href="settings-reference.html">settings-reference.md</a>.</p></blockquote>
 <h2 id="supported-platforms">Supported platforms</h2>
 <div class="table-wrap"><table><thead><tr><th>Platform</th><th>Release artifacts</th><th>Service / desktop integration</th></tr></thead><tbody>
 <tr><td>Linux x86_64</td><td><code>.deb</code>, <code>.rpm</code> (when <code>rpmbuild</code> is available), <code>.tar.gz</code></td><td>systemd units + <code>quantlinks.desktop</code> + <code>p2p://</code> MIME handler</td></tr>
@@ -125,12 +137,19 @@ netctl --role headless-relay status --json
 <li>creates the <code>quantlinks-netd</code> SCM service with crash recovery and Wintun provisioning at install time.</li>
 </ul>
 <p>Silent install/uninstall smoke commands in CI use <code>/S</code>. The installer checks PE machine type for <code>netd.exe</code> and <code>wintun.dll</code> before installing.</p>
+<h2 id="platform-capabilities-and-restrictions">Platform capabilities and restrictions</h2>
+<ul>
+<li><strong>Linux:</strong> TUN via <code>/dev/net/tun</code> requires <code>CAP_NET_ADMIN</code> or root; full systemd role units, <code>.deb</code>/<code>.rpm</code>/tarball packaging, optional compio/io_uring transport feature, and optional split-tunneling policy-routing feature.</li>
+<li><strong>macOS 13+:</strong> universal app (<code>x86_64</code> + <code>arm64</code>), utun 4-byte header, LaunchDaemon via <code>SMAppService</code>; split tunneling requires Network Extension entitlement/notarization and is reported unavailable otherwise.</li>
+<li><strong>Windows x86_64/arm64 MSVC:</strong> NSIS installer with SCM service and architecture-matched <code>wintun.dll</code>; URO/USO offload options are disabled; split tunneling requires a signed WFP callout driver and is reported unavailable otherwise.</li>
+<li>Optional build features: <code>net-air-iface/hardware</code> (live serial radio), <code>net-transport-io/compio</code> (Linux io_uring), <code>net-vpn/split-tunnel</code>, <code>net-vpn/wintun-embed</code>, and secondary crypto provider features (<code>net-crypto/providers-libcrux</code>, <code>providers-rustcrypto</code>). Default builds stay strict CNSA 2.0 Suite v1.</li>
+</ul>
 <h2 id="build-from-source">Build from source</h2>
 <p>Prerequisites:</p>
 <ul>
 <li>Rust toolchain pinned by <code>rust-toolchain.toml</code> (<code>rustup show</code> installs it).</li>
 <li>Node.js 24 + npm for the shared frontend/Tauri desktop bundle.</li>
-<li>Linux Tauri deps: <code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, <code>patchelf</code>; optional <code>rpm</code>, <code>dpkg-dev</code>, <code>npm</code>.</li>
+<li>Linux Tauri deps: <code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, <code>patchelf</code>; optional <code>rpm</code>, <code>dpkg-dev</code>, <code>npm</code>. These dependencies are also required by <code>verify-reproducible.sh</code> when it builds the embedded desktop shell.</li>
 <li>Windows: MSVC build tools, NASM (<code>aws-lc-sys</code>), NSIS for the installer, and a provisioned <code>wintun.dll</code> for release packaging.</li>
 <li>Optional verification tools: <code>cargo-deny</code>, <code>gitleaks</code>, <code>semgrep</code>, <code>ast-grep</code>, <code>shellcheck</code>, <code>typst</code>, Kani 0.68.0, nightly Rust for fuzz/sanitizers/Miri.</li>
 </ul>
@@ -169,6 +188,7 @@ pwsh ./packaging/windows/build-release.ps1 -WintunDllPath C:\path\to\wintun.dll 
 <li><a class="toc-link" href="#linux-packages">Linux packages</a></li>
 <li><a class="toc-link" href="#macos-app-bundle">macOS app bundle</a></li>
 <li><a class="toc-link" href="#windows-nsis-installer">Windows NSIS installer</a></li>
+<li><a class="toc-link" href="#platform-capabilities-and-restrictions">Platform capabilities and restrictions</a></li>
 <li><a class="toc-link" href="#build-from-source">Build from source</a></li>
 <li><a class="toc-link" href="#verify-release-artifacts">Verify release artifacts</a></li>
 </ul></aside>

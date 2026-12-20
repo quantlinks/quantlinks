@@ -16,7 +16,8 @@ use net_config::ConfigLayerPaths;
 use node_daemon::{
     Daemon, DaemonConfig, DaemonError, FileJournal, IdentityBackend, LocalCall, LocalClient,
     LocalEndpoint, LocalRequest, NodeRole, PlatformHostNetwork, TimeConfig, TimeSample,
-    TimeSourceKind, UpdateControlConfig, load_trust_root_json, parse_update_channel,
+    TimeSourceKind, UpdateControlConfig, load_signed_policy_bundle, load_trust_root_json,
+    parse_update_channel,
 };
 
 /// Parsed CLI options.
@@ -49,6 +50,8 @@ struct Options {
     update_channel: String,
     /// Optional allowlisted HTTP update-source base URL.
     update_source: Option<String>,
+    /// Repeatable signed deployment policy bundle files.
+    policy_bundles: Vec<PathBuf>,
     /// Print usage.
     help: bool,
 }
@@ -70,6 +73,7 @@ impl Default for Options {
             update_trust_root: None,
             update_channel: String::from("stable"),
             update_source: None,
+            policy_bundles: Vec::new(),
             help: false,
         }
     }
@@ -129,6 +133,11 @@ fn parse_args() -> Result<Options, DaemonError> {
             "--update-source" => {
                 options.update_source = Some(next_value(&mut args, "--update-source")?);
             }
+            "--policy-bundle" => {
+                options
+                    .policy_bundles
+                    .push(PathBuf::from(next_value(&mut args, "--policy-bundle")?));
+            }
             other => {
                 return Err(DaemonError::InvalidConfig(format!(
                     "unknown argument {other}"
@@ -159,7 +168,7 @@ fn state_dir_hash(path: &std::path::Path) -> u64 {
 fn run(options: &Options) -> Result<String, DaemonError> {
     if options.help {
         return Ok(String::from(
-            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--time-unix SECS] [--otlp-endpoint URL] [--update-trust-root PATH --update-channel stable|beta|nightly] [--update-source URL]\n",
+            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--time-unix SECS] [--otlp-endpoint URL] [--policy-bundle PATH]... [--update-trust-root PATH --update-channel stable|beta|nightly] [--update-source URL]\n",
         ));
     }
     std::fs::create_dir_all(&options.state_dir)
@@ -194,6 +203,13 @@ fn run(options: &Options) -> Result<String, DaemonError> {
     .with_instance_lock(options.state_dir.join("netd.lock"));
     if options.web {
         config = config.with_web_port(options.web_port);
+    }
+    if !options.policy_bundles.is_empty() {
+        let mut bundles = Vec::with_capacity(options.policy_bundles.len());
+        for path in &options.policy_bundles {
+            bundles.push(load_signed_policy_bundle(path)?);
+        }
+        config = config.with_policy_bundles(bundles);
     }
     let observability_config = match &options.otlp_endpoint {
         Some(endpoint) => node_daemon::observability_config_otlp(endpoint)?,
