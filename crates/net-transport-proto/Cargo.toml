@@ -1,6 +1,6 @@
 [package]
 name = "net-transport-proto"
-version = "1.0.1"
+version = "1.1.0"
 description = "Sans-io transport session engine, ALPN planes, auth binding, 0-RTT guards, qlog, and noq-proto tuning"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,9 +9,9 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-net-auth = { path = "../net-auth", version = "1.0.1" }
-net-crypto = { path = "../net-crypto", version = "1.0.1" }
-net-envelope = { path = "../net-envelope", version = "1.0.1" }
+net-auth = { path = "../net-auth", version = "1.1.0" }
+net-crypto = { path = "../net-crypto", version = "1.1.0" }
+net-envelope = { path = "../net-envelope", version = "1.1.0" }
 noq-proto = { version = "=1.7.0", default-features = false, features = ["rustls-aws-lc-rs"] }
 serde = { version = "1.0.230", features = ["derive"] }
 

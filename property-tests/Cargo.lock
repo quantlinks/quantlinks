@@ -1379,7 +1379,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "net-air"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "net-constrained",
  "net-envelope",
@@ -1390,7 +1390,7 @@ dependencies = [
 
 [[package]]
 name = "net-auth"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "bs58",
  "net-crypto",
@@ -1398,7 +1398,7 @@ dependencies = [
 
 [[package]]
 name = "net-blobs"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "brotli",
  "net-auth",
@@ -1410,7 +1410,7 @@ dependencies = [
 
 [[package]]
 name = "net-constrained"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "net-crypto",
  "net-envelope",
@@ -1419,7 +1419,7 @@ dependencies = [
 
 [[package]]
 name = "net-crypto"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "aws-lc-rs",
  "hbs-lms",
@@ -1430,7 +1430,7 @@ dependencies = [
 
 [[package]]
 name = "net-dtn"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "net-auth",
  "net-constrained",
@@ -1441,7 +1441,7 @@ dependencies = [
 
 [[package]]
 name = "net-envelope"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "net-crypto",
  "serde",
@@ -1450,7 +1450,7 @@ dependencies = [
 
 [[package]]
 name = "net-policy"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "net-auth",
  "net-crypto",
@@ -1461,7 +1461,7 @@ dependencies = [
 
 [[package]]
 name = "net-sync"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "automerge",
  "loro",
@@ -1476,7 +1476,7 @@ dependencies = [
 
 [[package]]
 name = "net-transport-proto"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "net-auth",
  "net-crypto",
@@ -1487,7 +1487,7 @@ dependencies = [
 
 [[package]]
 name = "net-update"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "net-crypto",
  "serde",
