@@ -243,6 +243,44 @@ const logs = {
   dropped_lines: 0,
 };
 
+function parseTomlPatch(toml) {
+  const changes = [];
+  let section = "";
+  for (const raw of String(toml ?? "").split(/\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const header = /^\[([^\]]+)\]$/.exec(line);
+    if (header) {
+      section = header[1] ?? "";
+      continue;
+    }
+    const kv = /^([A-Za-z0-9_.-]+)\s*=\s*(.+)$/.exec(line);
+    if (!kv) continue;
+    const name = kv[1] ?? "";
+    const key = section ? `${section}.${name}` : name;
+    let newValue = (kv[2] ?? "").trim();
+    if (
+      (newValue.startsWith('"') && newValue.endsWith('"')) ||
+      (newValue.startsWith("'") && newValue.endsWith("'"))
+    ) {
+      newValue = newValue.slice(1, -1);
+    }
+    const previous = explain.entries.find((entry) => entry.key === key);
+    changes.push({
+      key,
+      class: key.split(".")[0] ?? "config",
+      kind: "replace",
+      old_value: previous?.value ?? "",
+      new_value: newValue,
+    });
+  }
+  return changes;
+}
+
+function hostAllowed(req) {
+  return (req.headers.host ?? "") === `${HOST}:${PORT}`;
+}
+
 function jsonBody(response, statusCode, payload) {
   const body = JSON.stringify(payload);
   response.writeHead(statusCode, {
@@ -311,26 +349,12 @@ function handleApi(req, res) {
           firewall_repaired: Boolean(params.repair),
         };
         break;
-      case "plan_config":
+      case "plan_config": {
+        const changes = parseTomlPatch(params.desired_toml);
         result = {
           expected_generation: Number(params.expected_generation ?? 0),
           next_generation: Number(params.expected_generation ?? 0) + 1,
-          changes: [
-            {
-              key: "routing.default_profile",
-              class: "routing",
-              kind: "replace",
-              old_value: "fast-transfer",
-              new_value: "private-browse",
-            },
-            {
-              key: "network.kill_switch",
-              class: "network",
-              kind: "replace",
-              old_value: "false",
-              new_value: "true",
-            },
-          ],
+          changes,
           torn_down_sessions: ["session-relay-old"],
           torn_down_tunnels: ["tun0"],
           predicted_airtime_ms_per_day: 4200,
@@ -339,7 +363,11 @@ function handleApi(req, res) {
           contact_plan_implications: ["contact window 02:00-04:00"],
         };
         break;
-      case "apply_config":
+      }
+      case "apply_config": {
+        const changes = parseTomlPatch(params.desired_toml);
+        const generation = Number(params.expected_generation ?? status.generation) + 1;
+        status.generation = generation;
         result = {
           operation: {
             operation_id: "op-apply-1",
@@ -348,10 +376,11 @@ function handleApi(req, res) {
             progress_permille: 1000,
             terminal_cause: "",
           },
-          generation: Number(params.expected_generation ?? 0) + 1,
-          changed_keys: ["routing.default_profile", "network.kill_switch"],
+          generation,
+          changed_keys: changes.map((change) => change.key),
         };
         break;
+      }
       case "diagnostics":
         result = {
           service: {
@@ -555,6 +584,10 @@ function handleApi(req, res) {
 }
 
 function serveStatic(req, res) {
+  if (!hostAllowed(req)) {
+    jsonBody(res, 403, { ok: false, error: "Host header must match the loopback authority" });
+    return;
+  }
   if (req.headers.cookie) {
     jsonBody(res, 403, { ok: false, error: "cookie-based sessions are not accepted" });
     return;
@@ -587,6 +620,10 @@ function serveStatic(req, res) {
 }
 
 const server = createServer((req, res) => {
+  if (!hostAllowed(req)) {
+    jsonBody(res, 403, { ok: false, error: "Host header must match the loopback authority" });
+    return;
+  }
   const urlPath = (req.url ?? "/").split("?")[0];
   if (urlPath.startsWith("/api/")) {
     if (req.method !== "POST") {

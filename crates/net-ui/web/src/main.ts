@@ -222,7 +222,9 @@ async function boot(): Promise<void> {
   try {
     await loadState(client, state);
   } catch (error) {
-    state.error = error instanceof Error ? error.message : String(error);
+    if (!state.error) {
+      state.error = error instanceof Error ? error.message : String(error);
+    }
   }
   loaded = true;
   render();

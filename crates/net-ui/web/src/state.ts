@@ -145,9 +145,10 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     client.shellDiagnostics(),
   ]);
   const [status, explain, workloads, events, logs, delegations, diagnostics, probes, shell] = results;
+  const initialLoad = state.status === null;
   if (status.status === "fulfilled") {
     state.status = status.value;
-    if (!state.selectedPreset || state.selectedPreset === "fast-transfer") {
+    if (initialLoad) {
       state.selectedPreset = status.value.preset || state.selectedPreset;
     }
     state.killSwitch = status.value.role !== "field-relay";
@@ -168,12 +169,13 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (diagnostics.status === "fulfilled") state.diagnostics = diagnostics.value;
   if (probes.status === "fulfilled") state.diagnosticProbes = probes.value;
   if (shell.status === "fulfilled") state.shellDiagnostics = shell.value;
-  state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
+  if (initialLoad) {
+    state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
+  }
   const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (failures.length > 0) {
     const messages = new Set(failures.map((failure) => String(failure.reason)));
     state.error = Array.from(messages).join("; ");
-    throw new Error(state.error);
   }
 }
 

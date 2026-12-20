@@ -78,8 +78,8 @@ test.describe("control-plane surfaces", () => {
     await expect(apply).toBeEnabled();
     await apply.click();
     await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
-    expect(stripIsolation(await page.locator("#notice-region").innerText())).toContain(
-      "Configuration applied at generation 8",
+    expect(stripIsolation(await page.locator("#notice-region").innerText())).toMatch(
+      /Configuration applied at generation [1-9]\d*/,
     );
     await expect(page.getByRole("heading", { name: /Latest operation/i })).toBeVisible();
     await expect(page.locator("#notice-region")).not.toContainText(/Bearer|e2e-launch-token/);
@@ -90,6 +90,7 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#main-content")).toContainText(/daemon started/);
     await page.getByRole("button", { name: /Run leak test/i }).click();
     await expect(page.locator("#notice-region")).toContainText(/Leak test passed/i);
+    await expect(page.locator(".leak-detail")).toContainText(/kill_switch_firewall/);
 
     await page.locator("#doctor-inspect").click();
     await expect(page.locator("#notice-region")).toContainText(/Doctor result updated/i);

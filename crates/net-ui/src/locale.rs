@@ -6,7 +6,7 @@ use core::fmt;
 use core::str::FromStr;
 
 use icu_collator::options::CollatorOptions;
-use icu_collator::{Collator, CollatorPreferences};
+use icu_collator::{Collator, CollatorBorrowed, CollatorPreferences};
 use icu_locale_core::Locale;
 use icu_normalizer::ComposingNormalizer;
 
@@ -167,13 +167,7 @@ pub fn normalize_for_display(text: &str) -> String {
     normalizer.normalize(text).into_owned()
 }
 
-/// Compares two labels using ICU4X locale-aware collation.
-///
-/// # Errors
-///
-/// Returns [`LocaleError::UnsupportedLocale`] for unknown locales or
-/// [`LocaleError::CollationData`] if ICU4X data cannot be constructed.
-pub fn collate(locale_id: &str, left: &str, right: &str) -> Result<Ordering, LocaleError> {
+fn collator_for(locale_id: &str) -> Result<CollatorBorrowed<'static>, LocaleError> {
     let descriptor = find_locale(locale_id)
         .ok_or_else(|| LocaleError::UnsupportedLocale(String::from(locale_id)))?;
     // The pseudo-locale uses English collation while its strings test layout.
@@ -185,9 +179,18 @@ pub fn collate(locale_id: &str, left: &str, right: &str) -> Result<Ordering, Loc
     let locale = Locale::from_str(lang)
         .map_err(|error| LocaleError::CollationData(format!("invalid locale {lang}: {error}")))?;
     let preferences: CollatorPreferences = locale.into();
-    let collator = Collator::try_new(preferences, CollatorOptions::default())
-        .map_err(|error| LocaleError::CollationData(error.to_string()))?;
-    Ok(collator.compare(left, right))
+    Collator::try_new(preferences, CollatorOptions::default())
+        .map_err(|error| LocaleError::CollationData(error.to_string()))
+}
+
+/// Compares two labels using ICU4X locale-aware collation.
+///
+/// # Errors
+///
+/// Returns [`LocaleError::UnsupportedLocale`] for unknown locales or
+/// [`LocaleError::CollationData`] if ICU4X data cannot be constructed.
+pub fn collate(locale_id: &str, left: &str, right: &str) -> Result<Ordering, LocaleError> {
+    Ok(collator_for(locale_id)?.compare(left, right))
 }
 
 /// Sorts labels in place using ICU4X locale-aware collation.
@@ -196,18 +199,7 @@ pub fn collate(locale_id: &str, left: &str, right: &str) -> Result<Ordering, Loc
 ///
 /// Returns [`LocaleError`] from [`collate`].
 pub fn sort_labels(locale_id: &str, labels: &mut [String]) -> Result<(), LocaleError> {
-    let descriptor = find_locale(locale_id)
-        .ok_or_else(|| LocaleError::UnsupportedLocale(String::from(locale_id)))?;
-    let lang = if descriptor.intl_locale.is_empty() {
-        "en"
-    } else {
-        descriptor.intl_locale
-    };
-    let locale = Locale::from_str(lang)
-        .map_err(|error| LocaleError::CollationData(format!("invalid locale {lang}: {error}")))?;
-    let preferences: CollatorPreferences = locale.into();
-    let collator = Collator::try_new(preferences, CollatorOptions::default())
-        .map_err(|error| LocaleError::CollationData(error.to_string()))?;
+    let collator = collator_for(locale_id)?;
     labels.sort_by(|left, right| collator.compare(left, right));
     Ok(())
 }

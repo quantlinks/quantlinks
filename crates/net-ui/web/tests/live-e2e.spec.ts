@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { requestWithHost } from "./helpers";
 
 const BASE = process.env.QUANTLINKS_LIVE_URL ?? "http://127.0.0.1:19443";
 const LIVE_CONFIGURED = Boolean(process.env.QUANTLINKS_LIVE_URL && process.env.QUANTLINKS_LIVE_TOKEN);
@@ -115,6 +116,23 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
       data: {},
     });
     expect(wrongCookie.status()).toBe(403);
+    const badHost = `evil.example:${new URL(BASE).port || "80"}`;
+    const badApiHost = await requestWithHost(`${BASE}/api/list_workloads`, {
+      method: "POST",
+      host: badHost,
+      headers: {
+        Origin: origin,
+        Authorization: `Bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    expect(badApiHost.status).toBe(403);
+    const badStaticHost = await requestWithHost(`${BASE}/`, {
+      method: "GET",
+      host: badHost,
+    });
+    expect(badStaticHost.status).toBe(403);
     const good = await request.post(`${BASE}/api/list_workloads`, {
       headers: {
         Origin: origin,
