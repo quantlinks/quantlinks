@@ -62,6 +62,35 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     }
   });
 
+  test("network plan/apply refreshes generation and emergency stop completes", async ({ page }) => {
+    const errors = await openLive(page, "en", "network");
+    expect(errors).toEqual([]);
+    await page.locator("#network-plan-button").click();
+    await expect(page.locator("#network-plan-result")).toBeVisible();
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+
+    await page.locator("#network-draft-toml").fill("[network]\nmax_peers = 40\n");
+    await page.locator("#network-plan-button").click();
+    await expect(page.locator("#network-plan-result")).toBeVisible();
+    await page.getByRole("checkbox", { name: /I reviewed the plan/i }).check();
+    await page.locator("#network-apply-button").click();
+    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+
+    await page.locator('.app-nav a[data-route="settings"]').click();
+    await expect(page.locator("#main-content .surface")).toBeVisible();
+    await page.getByRole("button", { name: /Save settings/i }).click();
+    await expect(page.locator("#notice-region")).toContainText(/Settings saved/i);
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+
+    await page.locator('.app-nav a[data-route="network"]').click();
+    await expect(page.locator("#main-content .surface")).toBeVisible();
+    await page.getByRole("checkbox", { name: /I confirm emergency stop/i }).check();
+    await page.locator("#network-emergency-stop").click();
+    await expect(page.locator("#notice-region")).toContainText(/Emergency stop completed/i);
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+  });
+
   test("live API enforces Host/Origin/token and returns real daemon workloads", async ({ request }) => {
     const origin = BASE;
     const noToken = await request.post(`${BASE}/api/list_workloads`, {

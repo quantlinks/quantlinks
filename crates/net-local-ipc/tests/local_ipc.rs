@@ -119,6 +119,30 @@ fn endpoint_for_state_dir_includes_role_and_listener_round_trips() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn listener_recovers_stale_socket_path_and_rejects_live_listener() {
+    let (endpoint, cleanup_dir) = test_endpoint("stale");
+    let path = endpoint.name().to_string();
+    {
+        let stale = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        drop(stale);
+    }
+    assert!(std::path::Path::new(&path).exists());
+    let live = LocalListener::bind(endpoint.clone()).unwrap();
+    assert!(matches!(
+        LocalListener::bind(endpoint),
+        Err(LocalIpcError::Io(_))
+    ));
+    drop(live);
+    if let Some(dir) = cleanup_dir {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => {}
+            Err(_error) => {}
+        }
+    }
+}
+
 #[test]
 fn listener_accepts_sequential_connections_on_one_instance() {
     let (endpoint, cleanup_dir) = test_endpoint("sequential");

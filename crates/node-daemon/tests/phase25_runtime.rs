@@ -418,6 +418,13 @@ fn system_host_ops_reports_unsupported_transmit_queue_clear() {
 }
 
 #[test]
+fn production_platform_host_clears_empty_transmit_queue() {
+    let mut host = PlatformHostNetwork::new();
+    host.clear_transmit_queue().unwrap();
+    assert_eq!(host.snapshot().unwrap().transmit_queue_depth, 0);
+}
+
+#[test]
 fn daemon_start_succeeds_when_memory_protection_is_restricted() {
     let host = MockHostNetwork::new();
     let daemon = Daemon::start(DaemonConfig::new(

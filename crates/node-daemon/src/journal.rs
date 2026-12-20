@@ -4,7 +4,7 @@
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -252,25 +252,32 @@ impl InstanceLock {
     ///
     /// # Errors
     ///
-    /// Returns [`DaemonError::AlreadyRunning`] when the lock exists, or
-    /// [`DaemonError::Io`] for filesystem failures.
+    /// Returns [`DaemonError::AlreadyRunning`] when the lock is held by another
+    /// process, or [`DaemonError::Io`] for filesystem failures.
     pub fn acquire(path: impl Into<PathBuf>) -> Result<Self, DaemonError> {
         let lock_path = path.into();
         if let Some(parent) = lock_path.parent() {
             fs::create_dir_all(parent).map_err(|error| DaemonError::Io(error.to_string()))?;
         }
-        let mut file = match OpenOptions::new()
+        let mut file = OpenOptions::new()
+            .read(true)
             .write(true)
-            .create_new(true)
+            .create(true)
+            .truncate(false)
             .open(&lock_path)
-        {
-            Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            .map_err(|error| DaemonError::Io(error.to_string()))?;
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
                 return Err(DaemonError::AlreadyRunning(lock_path.display().to_string()));
             }
-            Err(error) => return Err(DaemonError::Io(error.to_string())),
-        };
+            Err(TryLockError::Error(error)) => {
+                return Err(DaemonError::Io(error.to_string()));
+            }
+        }
         let pid = alloc::format!("{}\n", std::process::id());
+        file.set_len(0)
+            .map_err(|error| DaemonError::Io(error.to_string()))?;
         file.write_all(pid.as_bytes())
             .map_err(|error| DaemonError::Io(error.to_string()))?;
         file.sync_all()
