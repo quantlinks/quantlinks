@@ -148,10 +148,10 @@ installing release artifacts. Development state lives under `.dev/` (ignored by
 git):
 
 ```sh
-./scripts/dev.sh build                  # frontend + workspace binaries (debug)
+./scripts/dev.sh                        # build everything, then run netd desktop web on :9443
+./scripts/dev.sh build                  # frontend + all workspace binaries (debug)
 ./scripts/dev.sh build --release        # optimized binaries
 ./scripts/dev.sh build --desktop        # also build the Tauri desktop shell
-./scripts/dev.sh run                    # build, then run netd --web on :9443
 ./scripts/dev.sh run --no-build -- --once
 ./scripts/dev.sh desktop                # build and run the Tauri desktop shell
 ./scripts/dev.sh clean --dry-run        # preview generated artifacts to remove
@@ -159,11 +159,12 @@ git):
 ./scripts/dev.sh clean --all            # also remove target/ and node_modules/
 ```
 
-`run` defaults to role `desktop`, state directory `.dev/state-<role>`, and
-loopback web admin on `http://127.0.0.1:9443/`; pass `--role`, `--web-port`,
-`--no-web`, `--state-dir`, or netd flags after `--` as needed. `clean` only
-removes known generated/local paths and prints the remaining git status so
-untracked source changes are never deleted implicitly.
+With no command, `dev.sh` builds the frontend and every workspace binary, prints
+the absolute `netd` path, and runs `netd --role desktop --web --web-port 9443
+--state-dir .dev/state-desktop` in the foreground. `run` accepts
+`--role`, `--web-port`, `--no-web`, `--state-dir`, or netd flags after `--`.
+`clean` only removes known generated/local paths and prints the remaining git
+status so untracked source changes are never deleted implicitly.
 
 ## Development checks
 

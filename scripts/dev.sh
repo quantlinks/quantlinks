@@ -13,15 +13,19 @@ esac
 
 usage() {
   cat <<'EOF'
-Usage: scripts/dev.sh <command> [options]
+Usage: scripts/dev.sh [command] [options]
 
 Build and run the current development branch without installing release assets,
-using isolated state under .dev/ (ignored by git).
+using isolated state under .dev/ (ignored by git). With no command, dev.sh
+builds the frontend and every workspace binary, then runs:
+
+  netd --role desktop --web --web-port 9443 --state-dir .dev/state-desktop
 
 Commands:
   build [--release] [--desktop] [--no-frontend]
-      Build the shared frontend bundle and workspace binaries. --desktop also
-      builds the Tauri desktop shell into target/desktop/.
+      Build the shared frontend bundle and all workspace binaries (including
+      netd, netctl, and every role binary). --desktop also builds the Tauri
+      desktop shell into target/desktop/.
 
   run [--release] [--no-build] [--role ROLE] [--state-dir DIR]
       [--web-port PORT] [--no-web] [-- <netd args>]
@@ -53,6 +57,10 @@ branch_name() {
   git rev-parse --abbrev-ref HEAD 2>/dev/null || printf 'detached'
 }
 
+workspace_target_dir() {
+  printf '%s' "${CARGO_TARGET_DIR:-$root/target}"
+}
+
 build_frontend() {
   require_command node
   require_command npm
@@ -73,7 +81,7 @@ build_workspace() {
   if [[ "$release" == "1" ]]; then
     args+=(--release)
   fi
-  cargo "${args[@]}"
+  CARGO_TARGET_DIR="$(workspace_target_dir)" cargo "${args[@]}"
 }
 
 build_desktop() {
@@ -120,11 +128,17 @@ cmd_build() {
   if [[ "$desktop" == "1" ]]; then
     build_desktop "$release"
   fi
-  local profile
+  local profile target
   profile="$(profile_dir "$release")"
-  echo "dev: built target/$profile/netd$exe_suffix and target/$profile/netctl$exe_suffix"
+  target="$(workspace_target_dir)"
+  if [[ ! -x "$target/$profile/netd$exe_suffix" ]]; then
+    printf 'error: expected %s/%s/netd%s after build\n' "$target" "$profile" "$exe_suffix" >&2
+    exit 1
+  fi
+  echo "dev: built $target/$profile/netd$exe_suffix"
+  echo "dev: built $target/$profile/netctl$exe_suffix"
   if [[ "$desktop" == "1" ]]; then
-    echo "dev: built target/desktop/$profile/quantlinks-desktop$exe_suffix"
+    echo "dev: built ${CARGO_TARGET_DIR:-$root/target/desktop}/$profile/quantlinks-desktop$exe_suffix"
   fi
 }
 
@@ -172,22 +186,24 @@ cmd_run() {
     build_frontend
     build_workspace "$release"
   fi
-  local profile binary
+  local profile binary target
   profile="$(profile_dir "$release")"
-  binary="$root/target/$profile/netd$exe_suffix"
+  target="$(workspace_target_dir)"
+  binary="$target/$profile/netd$exe_suffix"
   if [[ ! -x "$binary" ]]; then
     printf 'error: %s is missing; run ./scripts/dev.sh build first\n' "$binary" >&2
     exit 1
   fi
   mkdir -p "$state_dir"
-  local -a args=(--role "$role" --state-dir "$state_dir")
+  local -a args=(--role "$role")
   if [[ "$web" == "1" ]]; then
     args+=(--web --web-port "$web_port")
   fi
+  args+=(--state-dir "$state_dir")
   if [[ "${#passthrough[@]}" -gt 0 ]]; then
     args+=("${passthrough[@]}")
   fi
-  echo "dev: branch=$(branch_name) role=$role state=$state_dir"
+  echo "dev: branch=$(branch_name) binary=$binary role=$role state=$state_dir"
   if [[ "$web" == "1" ]]; then
     echo "dev: web admin http://127.0.0.1:$web_port/ (session file: $state_dir/netd-session.json)"
   fi
@@ -324,8 +340,7 @@ cmd_clean() {
 }
 
 if [[ $# -eq 0 ]]; then
-  usage >&2
-  exit 2
+  set -- run
 fi
 command="$1"
 shift
