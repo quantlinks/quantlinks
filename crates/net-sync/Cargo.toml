@@ -14,7 +14,7 @@ net-blobs = { path = "../net-blobs", version = "0.1.0" }
 net-crypto = { path = "../net-crypto", version = "0.1.0" }
 net-envelope = { path = "../net-envelope", version = "0.1.0" }
 automerge = { version = "=0.12.0", default-features = false }
-loro = { version = "=1.21.1", default-features = false }
+loro = { version = "=1.21.2", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 yrs = { version = "=0.28.2", default-features = false }

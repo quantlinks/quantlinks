@@ -55,6 +55,8 @@ skip = [
   { crate = "rand_core", reason = "rand 0.8/0.9/0.10 transitive graph uses three rand_core versions" },
   { crate = "thiserror", reason = "Loro uses thiserror 1 and automerge/noq-proto use thiserror 2" },
   { crate = "thiserror-impl", reason = "matching thiserror 1/2 proc-macro derives" },
+  { crate = "windows-link", reason = "windows-sys 0.61 transitive parking_lot_core uses windows-link 0.2 while windows-sys 0.101 uses windows-link 0.101" },
+  { crate = "windows-sys", reason = "direct Windows APIs use windows-sys 0.101 while pinned wasmtime/rustix/mio/interprocess require 0.61" },
 ]
 # chacha20 is allowed only as a transitive RNG dependency of noq-proto rand; chacha20poly1305 remains banned.
 wildcards = "deny"
