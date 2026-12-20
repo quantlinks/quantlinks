@@ -5,7 +5,7 @@ use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use net_auth::{InvocationBinding, TimeConfidence};
+use net_auth::{Delegation, InvocationBinding, TimeConfidence};
 use net_crypto::{SuiteId, VerifyingKey};
 use net_envelope::{Envelope, HardCutoff, NegotiatedTranscript, TranscriptPolicy, enforce_cutoff};
 
@@ -537,11 +537,13 @@ impl SessionEngine {
     ///
     /// # Errors
     ///
-    /// Rejects invalid state/time, wrong path/exporter, or invalid invocation.
+    /// Rejects invalid state/time, wrong path/exporter, peer mismatch, or
+    /// invalid invocation/delegation.
     pub fn bind_capability(
         &mut self,
         time: &TimeConfidence,
         invocation: InvocationBinding,
+        leaf: &Delegation,
         path_id: PathId,
         exporter_binding: &[u8; 48],
     ) -> Result<(), TransportError> {
@@ -564,8 +566,17 @@ impl SessionEngine {
                 "exporter binding mismatch",
             ));
         }
+        let peer = self
+            .peer
+            .as_ref()
+            .ok_or(TransportError::InvalidState("no authenticated peer"))?;
+        if invocation.invoker().verifying_key() != peer {
+            return Err(TransportError::CapabilityRejected(
+                "invocation invoker is not the session peer",
+            ));
+        }
         invocation
-            .verify(exporter_binding, time)
+            .verify(leaf, exporter_binding, time)
             .map_err(|_| TransportError::CapabilityRejected("invocation verification failed"))?;
         let encoded = invocation
             .encode()
