@@ -456,6 +456,10 @@ impl E0LogBatch {
                 "checkpoint event count mismatch",
             ));
         }
+        let head = verify_event_chain(&self.events, &self.room_id)?;
+        if checkpoint.checkpoint.head_hash != head {
+            return Err(SyncError::SnapshotInvalid("checkpoint head hash mismatch"));
+        }
         self.checkpoint = Some(checkpoint);
         Ok(self)
     }
@@ -921,7 +925,7 @@ impl SyncRoom {
 }
 
 /// Hashes all document snapshots deterministically.
-fn snapshot_root_hash(
+pub(crate) fn snapshot_root_hash(
     room_id: &str,
     snapshots: &[DocumentSnapshot],
 ) -> Result<[u8; 48], SyncError> {

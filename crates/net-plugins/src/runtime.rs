@@ -241,6 +241,24 @@ impl SandboxedInstance {
         &mut self.store.data_mut().resources
     }
 
+    /// Refreshes the plugin's host authorization with the current time and
+    /// revocation state before a guest call.
+    ///
+    /// # Errors
+    ///
+    /// Returns manifest, token, lease, or revocation errors when the current
+    /// context is no longer valid for this plugin instance.
+    pub fn refresh_authorization(
+        &mut self,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
+    ) -> Result<(), PluginError> {
+        self.store
+            .data_mut()
+            .authorization
+            .refresh(time, revocations)
+    }
+
     /// Charges disk bytes against the plugin's disk quota.
     ///
     /// # Errors

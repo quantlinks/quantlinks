@@ -91,18 +91,7 @@ impl<S: ApiStateSource + 'static> LocalServer<S> {
     pub fn serve_forever(&self) -> Result<(), DaemonError> {
         loop {
             let connection = self.listener.accept()?;
-            let outcome = self.handle_connection(connection);
-            if let Err(error) = outcome {
-                if matches!(
-                    error,
-                    DaemonError::UnauthenticatedPeer
-                        | DaemonError::UnauthorizedPeer(_)
-                        | DaemonError::UnauthorizedSession(_)
-                ) {
-                    continue;
-                }
-                return Err(error);
-            }
+            let _outcome = self.handle_connection(connection);
         }
     }
 

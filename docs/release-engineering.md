@@ -372,11 +372,11 @@ host run.
   verification;
 - `scripts/verify/cargo-policy.py` (banned crates/policies);
 - `cargo deny check advisories bans licenses sources` and records the output;
-- an optional unified diff against a retained baseline artifact
-  (`SUPPLY_CHAIN_BASELINE` / scheduled workflow baseline).
+- an optional unified diff when a baseline artifact is supplied via
+  `SUPPLY_CHAIN_BASELINE` (not produced by the scheduled workflow).
 
-The scheduled continuous-verification workflow caches/uploads
-`target/supply-chain` artifacts. `cargo-vet` is not enabled because the project
+The scheduled continuous-verification workflow uploads `target/supply-chain`
+artifacts. `cargo-vet` is not enabled because the project
 does not yet maintain an external audit set; the documented equivalent is the
 pinned-upstream checklist above plus `cargo-deny` advisory/license/ban/source
 checks, `cargo-policy.py`, reproducible builds, `cargo-auditable` metadata,

@@ -39,7 +39,7 @@ under `/usr/share/quantlinks`, and enables the hardened
 sudo systemctl daemon-reload
 sudo systemctl enable --now quantlinks-netd
 systemctl status quantlinks-netd
-netctl --role headless-relay status --json
+sudo -u quantlinks netctl --state-dir /var/lib/quantlinks --role headless-relay status --json
 ```
 
 Role units (`quantlinks-transport`, `-relay`, `-gateway`, `-bootstrap`,

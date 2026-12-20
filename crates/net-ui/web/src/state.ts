@@ -18,6 +18,7 @@ import type {
   WorkloadStatus,
   WriteSupportBundleResponse,
 } from "./api";
+import { setTomlKillSwitch } from "./settings";
 
 export interface DelegationRequest {
   id: string;
@@ -75,10 +76,7 @@ export interface AppState {
   error: string;
 }
 
-export const DEFAULT_DRAFT_TOML = `[vpn]
-kill_switch = true
-
-[routing]
+export const DEFAULT_DRAFT_TOML = `[routing]
 default_profile = "direct-multipath"
 `;
 
@@ -119,7 +117,7 @@ export function createState(): AppState {
     planSource: null,
     lastOperation: null,
     selectedPreset: "fast-transfer",
-    killSwitch: true,
+    killSwitch: false,
     draftToml: DEFAULT_DRAFT_TOML,
     settingsDraft: {},
     delegations: [],
@@ -170,10 +168,12 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (diagnostics.status === "fulfilled") state.diagnostics = diagnostics.value;
   if (probes.status === "fulfilled") state.diagnosticProbes = probes.value;
   if (shell.status === "fulfilled") state.shellDiagnostics = shell.value;
+  state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
   const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (failures.length > 0) {
     const messages = new Set(failures.map((failure) => String(failure.reason)));
     state.error = Array.from(messages).join("; ");
+    throw new Error(state.error);
   }
 }
 

@@ -99,7 +99,7 @@
   </aside>
   <main class="main" id="content">
     <div class="content-wrap">
-      <article class="article">
+      <article class="article" lang="en" dir="ltr">
 <h1>Release engineering, reproducible builds, and supply chain</h1>
 <p>This document describes the quantlinks release pipeline: how installable artifacts are built for Linux, macOS, and Windows, how they are signed offline with CNSA 2.0 algorithms, how update manifests are produced for the updater, and how supply-chain evidence and documentation are generated.</p>
 <h2 id="reproducible-builds">Reproducible builds</h2>
@@ -195,9 +195,9 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
 <li><strong>noq / noq-proto (QUIC):</strong> read the upstream release notes/advisories, keep the exact Cargo pin, rerun the dedicated fuzz decoder and real packet/UDP mutation targets (<code>decode_network_wire</code>, <code>mutate_quic_packets</code>, <code>mutate_udp_datagrams</code>), the transport property tests, Kani control-frame/version proofs, and live loopback QUIC/HTTP/3/resolver tests.</li>
 <li><strong>wasmtime / wasmtime-wasi (plugin runtime):</strong> read advisories and compatibility notes, keep the exact pin, rerun plugin WIT/manifest/resource fuzz smoke and quota soak tests, plugin lifecycle/negative fixtures, and confirm the plugin host remains deny-by-default with no ambient WASI access.</li>
 <li><strong>libcrux-ml-kem / libcrux-ml-dsa (PQ provider):</strong> read upstream notes, keep exact pins, rerun ACVP/KAT vectors, provider parity tests, ML-DSA-87 timing harness, ceremony/fuzz targets, and update conformance vectors.</li>
-<li><strong>wire/codec stack (`h3`, `prost`, `tonic`, media/reference codecs):</strong> keep exact pins where required, rerun conformance v1/v2 vectors, malformed frame fuzz targets, media bundle tests, and cross-role service smoke tests; do not add unreviewed codec or token/key handling.</li>
+<li><strong>wire/codec stack (<code>h3</code>, <code>prost</code>, <code>tonic</code>, media/reference codecs):</strong> keep exact pins where required, rerun conformance v1/v2 vectors, malformed frame fuzz targets, media bundle tests, and cross-role service smoke tests; do not add unreviewed codec or token/key handling.</li>
 <li><strong>Typst / Kani / CI tool versions:</strong> update <code>docs/supply-chain-pins.json</code>, <code>docs/whitepaper/build.sh</code>, <code>scripts/verify/kani.sh</code>, and pinned workflow installs together; rebuild the whitepaper PDF, rerun <code>check-kani-compat.py</code>, and run the Kani proof suite plus <code>./scripts/lint.sh all</code>.</li>
-<li><strong>Tauri desktop stack (`tauri`, `tauri-build`, `wry`, `tao`, GTK/GLib):</strong> update the exact pins in <code>crates/net-ui/src-tauri/Cargo.toml</code> and regenerate its standalone <code>Cargo.lock</code>; keep <code>glib &gt;= 0.20.0</code> (GHSA-wrw7-89jp-8q8g / RUSTSEC-2024-0429) enforced by <code>docs/supply-chain-pins.json</code> and <code>scripts/verify/check-lockfiles.py</code>; run Tauri clippy/builds plus the docs-site Playwright smoke. Dependabot must cover the nested Tauri, fuzz, property-test, and frontend lockfiles.</li>
+<li><strong>Tauri desktop stack (<code>tauri</code>, <code>tauri-build</code>, <code>wry</code>, <code>tao</code>, GTK/GLib):</strong> update the exact pins in <code>crates/net-ui/src-tauri/Cargo.toml</code> and regenerate its standalone <code>Cargo.lock</code>; keep <code>glib &gt;= 0.20.0</code> (GHSA-wrw7-89jp-8q8g / RUSTSEC-2024-0429) enforced by <code>docs/supply-chain-pins.json</code> and <code>scripts/verify/check-lockfiles.py</code>; run Tauri clippy/builds plus the docs-site Playwright smoke. Dependabot must cover the nested Tauri, fuzz, property-test, and frontend lockfiles.</li>
 </ol>
 <p>Any upgrade PR must regenerate the docs site and the CycloneDX SBOM/SLSA provenance path, record residual upstream risks in <code>docs/threat-model.md</code>, and never claim universal throughput, latency, or energy thresholds from a single host run.</p>
 <h3 id="supply-chain-review-and-cargo-vet-equivalent">Supply-chain review and cargo-vet equivalent</h3>
@@ -208,9 +208,9 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
 <li><code>scripts/verify/check-release-signing.py</code> for macOS signing credential fail-closed behavior and release evidence checksum/provenance/SBOM/manifest verification;</li>
 <li><code>scripts/verify/cargo-policy.py</code> (banned crates/policies);</li>
 <li><code>cargo deny check advisories bans licenses sources</code> and records the output;</li>
-<li>an optional unified diff against a retained baseline artifact (<code>SUPPLY_CHAIN_BASELINE</code> / scheduled workflow baseline).</li>
+<li>an optional unified diff when a baseline artifact is supplied via <code>SUPPLY_CHAIN_BASELINE</code> (not produced by the scheduled workflow).</li>
 </ul>
-<p>The scheduled continuous-verification workflow caches/uploads <code>target/supply-chain</code> artifacts. <code>cargo-vet</code> is not enabled because the project does not yet maintain an external audit set; the documented equivalent is the pinned-upstream checklist above plus <code>cargo-deny</code> advisory/license/ban/source checks, <code>cargo-policy.py</code>, reproducible builds, <code>cargo-auditable</code> metadata, CycloneDX SBOMs, and SLSA provenance. Adopt <code>cargo-vet</code> when an audit set with reviewed third-party certifications exists, and keep the same policy gates.</p>
+<p>The scheduled continuous-verification workflow uploads <code>target/supply-chain</code> artifacts. <code>cargo-vet</code> is not enabled because the project does not yet maintain an external audit set; the documented equivalent is the pinned-upstream checklist above plus <code>cargo-deny</code> advisory/license/ban/source checks, <code>cargo-policy.py</code>, reproducible builds, <code>cargo-auditable</code> metadata, CycloneDX SBOMs, and SLSA provenance. Adopt <code>cargo-vet</code> when an audit set with reviewed third-party certifications exists, and keep the same policy gates.</p>
 <h3 id="author-run-hardware-measurements">Author-run hardware measurements</h3>
 <p><code>scripts/verify/hardware-measurements.sh</code> records host/board/commit metadata and can run the feature-gated serial/BLE attachment test, ML-DSA-87 timing variance harness (<code>crates/net-crypto/examples/ml_dsa_timing.rs</code>), and energy-per-delivered-byte model harness (<code>crates/net-release/examples/energy_harness.rs</code>) when <code>QUANTLINKS_HARDWARE=1</code> and optional <code>QUANTLINKS_SERIAL_DEVICE</code> / <code>QUANTLINKS_BLE_DEVICE</code> values are supplied. Reports are explicitly labeled <code>author_run: true</code> and <code>threshold_enforced: false</code>; default CI runs the metadata-only form and never enforces flaky wall-clock thresholds. See <code>docs/measurements/README.md</code>.</p>
 <h2 id="ci-host-command-and-pages-delivery">CI, host-command, and Pages delivery</h2>
@@ -220,7 +220,7 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
 <li><code>fuzz-smoke.sh</code> additionally checks release-profile compilation of all fuzz binaries so fuzz-only dependency/lint differences fail PR CI.</li>
 <li>Windows host route programming is implemented through validated PowerShell <code>New-NetRoute</code>/<code>Remove-NetRoute</code> command plans; Linux/macOS/BSD plans are validated and unit-tested, and injection-like route strings fail before spawn.</li>
 <li><code>scripts/verify/upstream-upgrade-plan.py</code> emits an executable upgrade plan for every pinned crate/tool into <code>target/supply-chain/upgrade-plan.md</code> during supply-chain review.</li>
-<li>GitHub Pages workflow <code>.github/workflows/pages.yml</code> validates the localized docs site and deploys <code>docs/site</code> with pinned actions to https://quantlinks.github.io/quantlinks/. The repository Pages source must be set to GitHub Actions.</li>
+<li>GitHub Pages workflow <code>.github/workflows/pages.yml</code> validates the localized docs site and deploys <code>docs/site</code> with pinned actions to <a href="https://quantlinks.github.io/quantlinks/">https://quantlinks.github.io/quantlinks/</a>. The repository Pages source must be set to GitHub Actions.</li>
 </ul>
 
       </article>
@@ -256,7 +256,7 @@ cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/s
       <a class="footer-brand" href="../es/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>documentación de quantlinks</span></a>
       <p>Documentación de quantlinks versión 0.1.0</p>
     </div>
-    <p class="translation-note">Traducción generada automáticamente; pendiente de revisión humana.</p>
+    <p class="translation-note">Traducción de interfaz generada automáticamente; el texto de los artículos permanece en inglés pendiente de revisión humana.</p>
   </div>
 </footer>
 </body>

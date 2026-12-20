@@ -143,6 +143,9 @@ fn write_error(error: &CliError, json: bool, err: &mut dyn Write) {
     if let Err(_write_error) = err.write_all(&bytes) {}
 }
 
+/// Maximum retained sequence window for follow-mode deduplication.
+const MAX_FOLLOW_SEEN: usize = 1_024;
+
 fn stream_logs(
     client: &LocalApiClient,
     max_lines: u32,
@@ -158,6 +161,12 @@ fn stream_logs(
             .filter(|line| seen.insert(line.sequence))
             .cloned()
             .collect();
+        while seen.len() > MAX_FOLLOW_SEEN {
+            let Some(oldest) = seen.iter().next().copied() else {
+                break;
+            };
+            let _removed = seen.remove(&oldest);
+        }
         if globals.json {
             let payload = serde_json::json!({
                 "lines": new_lines,

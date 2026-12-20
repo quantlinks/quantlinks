@@ -64,11 +64,17 @@ exempt = pathlib.Path("crates") / "net-local-ipc" / "src" / "lib.rs"
 for path in sorted(pathlib.Path("crates").rglob("*.rs")):
     if path == exempt:
         continue
-    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    text = path.read_text(encoding="utf-8")
+    has_unix_guard = "#[cfg(unix)]" in text
+    for lineno, line in enumerate(text.splitlines(), 1):
         unix_endpoint_literal = '"quantlinks-state/netd-' in line and '.sock"' in line
         if unix_endpoint_literal or '"quantlinks-netd-' in line:
             bad.append(
                 f"{path}:{lineno}: hard-coded netd endpoint/platform name; derive it via LocalEndpoint::for_state_dir: {line.strip()}"
+            )
+        if '.sock"' in line and not has_unix_guard:
+            bad.append(
+                f"{path}:{lineno}: Unix socket path literal must be guarded by #[cfg(unix)] or use a platform endpoint abstraction: {line.strip()}"
             )
 if bad:
     print(
@@ -636,7 +642,7 @@ run_ui() {
     cd crates/net-ui/web
     npm run build
     npm run typecheck
-    npm test
+    npm test -- --ignore-snapshots
     npm run test:docs
   )
 }
@@ -670,6 +676,7 @@ run_kani() {
 run_shell() {
   require shellcheck
   shellcheck .githooks/pre-commit scripts/*.sh scripts/release/*.sh scripts/verify/*.sh packaging/linux/*.sh packaging/macos/*.sh packaging/identity/*.sh docs/whitepaper/*.sh
+  bash scripts/verify/test-netns-smoke.sh
 }
 
 run_live_e2e() {

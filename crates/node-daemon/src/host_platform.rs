@@ -270,6 +270,12 @@ impl<R: CommandRunner> SystemHostOps<R> {
         self.runner.run(program, &owned).map_err(DaemonError::Io)
     }
 
+    /// Runs one best-effort cleanup command, ignoring expected missing state.
+    fn run_best_effort(&mut self, program: &str, args: &[&str]) {
+        let owned: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
+        let _result = self.runner.run(program, &owned);
+    }
+
     /// Runs one validated host command plan.
     fn run_planned(&mut self, command: &PlannedCommand) -> Result<(), DaemonError> {
         self.runner
@@ -310,110 +316,128 @@ impl<R: CommandRunner> PlatformHostOps for SystemHostOps<R> {
         reason = "platform firewall command matrix enumerates each supported OS"
     )]
     fn apply_firewall(&mut self, enabled: bool) -> Result<(), DaemonError> {
-        if enabled {
-            if !self.firewall_installed {
-                #[cfg(target_os = "linux")]
-                {
+        #[cfg(target_os = "linux")]
+        {
+            for table in ["iptables", "ip6tables"] {
+                self.run_best_effort(table, &["-D", "OUTPUT", "-j", "QUANTLINKS_KS"]);
+                self.run_best_effort(table, &["-D", "FORWARD", "-j", "QUANTLINKS_KS"]);
+                self.run_best_effort(table, &["-F", "QUANTLINKS_KS"]);
+                self.run_best_effort(table, &["-X", "QUANTLINKS_KS"]);
+                if enabled {
+                    self.run(table, &["-N", "QUANTLINKS_KS"])?;
+                    self.run(table, &["-A", "QUANTLINKS_KS", "-i", "lo", "-j", "ACCEPT"])?;
+                    self.run(table, &["-A", "QUANTLINKS_KS", "-o", "lo", "-j", "ACCEPT"])?;
                     self.run(
-                        "iptables",
+                        table,
+                        &["-A", "QUANTLINKS_KS", "-i", "tun+", "-j", "ACCEPT"],
+                    )?;
+                    self.run(
+                        table,
+                        &["-A", "QUANTLINKS_KS", "-o", "tun+", "-j", "ACCEPT"],
+                    )?;
+                    self.run(
+                        table,
                         &[
-                            "-I",
-                            "FORWARD",
-                            "1",
-                            "-j",
-                            "DROP",
+                            "-A",
+                            "QUANTLINKS_KS",
                             "-m",
-                            "comment",
-                            "--comment",
-                            "quantlinks-killswitch",
-                        ],
-                    )?;
-                    self.run(
-                        "ip6tables",
-                        &[
-                            "-I",
-                            "FORWARD",
-                            "1",
+                            "state",
+                            "--state",
+                            "ESTABLISHED,RELATED",
                             "-j",
-                            "DROP",
-                            "-m",
-                            "comment",
-                            "--comment",
-                            "quantlinks-killswitch",
+                            "ACCEPT",
                         ],
                     )?;
+                    self.run(table, &["-A", "QUANTLINKS_KS", "-j", "DROP"])?;
+                    self.run(table, &["-I", "OUTPUT", "1", "-j", "QUANTLINKS_KS"])?;
+                    self.run(table, &["-I", "FORWARD", "1", "-j", "QUANTLINKS_KS"])?;
                 }
-                #[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd"))]
-                {
-                    self.run("pfctl", &["-E"])?;
-                }
-                #[cfg(windows)]
-                {
-                    self.run(
-                        "netsh",
-                        &[
-                            "advfirewall",
-                            "firewall",
-                            "add",
-                            "rule",
-                            "name=quantlinks-killswitch",
-                            "dir=out",
-                            "action=block",
-                            "enable=yes",
-                        ],
-                    )?;
-                }
-                self.firewall_installed = true;
             }
-        } else if self.firewall_installed {
-            #[cfg(target_os = "linux")]
-            {
-                self.run(
-                    "iptables",
-                    &[
-                        "-D",
-                        "FORWARD",
-                        "-j",
-                        "DROP",
-                        "-m",
-                        "comment",
-                        "--comment",
-                        "quantlinks-killswitch",
-                    ],
-                )?;
-                self.run(
-                    "ip6tables",
-                    &[
-                        "-D",
-                        "FORWARD",
-                        "-j",
-                        "DROP",
-                        "-m",
-                        "comment",
-                        "--comment",
-                        "quantlinks-killswitch",
-                    ],
-                )?;
+        }
+        #[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd"))]
+        {
+            let rules_path = std::env::temp_dir().join(format!(
+                "quantlinks-pf-killswitch-{}.conf",
+                std::process::id()
+            ));
+            if enabled {
+                let rules = "block drop all\npass quick on lo0 all\npass quick on utun all\n";
+                std::fs::write(&rules_path, rules).map_err(|error| {
+                    DaemonError::Io(format!("cannot write pf kill-switch rules: {error}"))
+                })?;
+                let path_text = rules_path.display().to_string();
+                self.run("pfctl", &["-a", "quantlinks", "-f", &path_text])?;
+                self.run("pfctl", &["-E"])?;
+            } else {
+                self.run_best_effort("pfctl", &["-a", "quantlinks", "-F", "rules"]);
+                self.run_best_effort("pfctl", &["-d"]);
             }
-            #[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd"))]
-            {
-                self.run("pfctl", &["-d"])?;
-            }
-            #[cfg(windows)]
-            {
-                self.run(
+            let _removed = std::fs::remove_file(&rules_path);
+        }
+        #[cfg(windows)]
+        {
+            let rule_names = [
+                "quantlinks-killswitch-allow-loopback",
+                "quantlinks-killswitch-allow-tunnel",
+                "quantlinks-killswitch",
+            ];
+            for name in rule_names {
+                self.run_best_effort(
                     "netsh",
                     &[
                         "advfirewall",
                         "firewall",
                         "delete",
                         "rule",
+                        &format!("name={name}"),
+                    ],
+                );
+            }
+            if enabled {
+                self.run(
+                    "netsh",
+                    &[
+                        "advfirewall",
+                        "firewall",
+                        "add",
+                        "rule",
+                        "name=quantlinks-killswitch-allow-loopback",
+                        "dir=out",
+                        "action=allow",
+                        "remoteip=127.0.0.1,::1",
+                        "enable=yes",
+                    ],
+                )?;
+                self.run(
+                    "netsh",
+                    &[
+                        "advfirewall",
+                        "firewall",
+                        "add",
+                        "rule",
+                        "name=quantlinks-killswitch-allow-tunnel",
+                        "dir=out",
+                        "action=allow",
+                        "interface=any",
+                        "enable=yes",
+                    ],
+                )?;
+                self.run(
+                    "netsh",
+                    &[
+                        "advfirewall",
+                        "firewall",
+                        "add",
+                        "rule",
                         "name=quantlinks-killswitch",
+                        "dir=out",
+                        "action=block",
+                        "enable=yes",
                     ],
                 )?;
             }
-            self.firewall_installed = false;
         }
+        self.firewall_installed = enabled;
         Ok(())
     }
 
@@ -578,7 +602,21 @@ impl HostNetwork for PlatformHostNetwork {
     }
 
     fn restore_firewall(&mut self) -> Result<(), String> {
-        self.set_firewall(false).map_err(|error| error.to_string())
+        // Always issue the disable/cleanup path: a new daemon process cannot
+        // trust its in-memory flag to know whether stale rules exist on the host.
+        self.ops
+            .apply_firewall(false)
+            .map_err(|error| error.to_string())?;
+        self.firewall_enabled = false;
+        Ok(())
+    }
+
+    fn cleanup_orphan_host_state(&mut self, firewall_desired: bool) -> Result<(), DaemonError> {
+        if !firewall_desired {
+            self.ops.apply_firewall(false)?;
+            self.firewall_enabled = false;
+        }
+        Ok(())
     }
 
     fn clear_transmit_queue(&mut self) -> Result<(), String> {

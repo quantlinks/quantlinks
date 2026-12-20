@@ -61,6 +61,26 @@ impl HostAuthorization {
         }
     }
 
+    /// Refreshes the time and revocation context before a guest call.
+    ///
+    /// # Errors
+    ///
+    /// Returns token, lease, or revocation errors when the current context is
+    /// no longer valid for this plugin instance.
+    pub(crate) fn refresh(
+        &mut self,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
+    ) -> Result<(), PluginError> {
+        self.manifest.verify()?;
+        let _verified = self
+            .token
+            .authorize_start(&self.manifest, time, revocations)?;
+        self.time = *time;
+        self.revocations = revocations.clone();
+        Ok(())
+    }
+
     /// Authorizes a specific host resource access with the attenuated token.
     pub(crate) fn authorize(&self, resource: &str) -> Result<(), PluginError> {
         let _verified = self.token.authorize_resource(

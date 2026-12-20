@@ -9,6 +9,9 @@ use net_auth::{InvocationBinding, TimeConfidence};
 use net_crypto::{SuiteId, VerifyingKey};
 use net_envelope::{Envelope, HardCutoff, NegotiatedTranscript, TranscriptPolicy, enforce_cutoff};
 
+/// Maximum retained 0-RTT replay nonces per session.
+const MAX_REPLAY_NONCES: usize = 1_024;
+
 use crate::alpn::Plane;
 use crate::auth::{BoundCapability, SessionAuthMode};
 use crate::config::SessionConfig;
@@ -674,12 +677,19 @@ impl SessionEngine {
                 return Err(TransportError::ZeroRttForbidden("operation not idempotent"));
             }
         };
-        if !self.replay_cache.insert(nonce) {
+        if self.replay_cache.contains(&nonce) {
             self.events.push(QlogEvent::ZeroRttRejected {
                 reason: "replay nonce".into(),
             });
             return Err(TransportError::ReplayDetected);
         }
+        if self.replay_cache.len() >= MAX_REPLAY_NONCES {
+            self.events.push(QlogEvent::ZeroRttRejected {
+                reason: "replay cache full".into(),
+            });
+            return Err(TransportError::ZeroRttForbidden("0-RTT replay cache full"));
+        }
+        let _inserted = self.replay_cache.insert(nonce);
         self.events.push(QlogEvent::ZeroRttAccepted {
             nonce: hex16(nonce),
             offset,

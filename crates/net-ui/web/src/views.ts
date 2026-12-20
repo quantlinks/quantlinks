@@ -83,7 +83,7 @@ function helpLink(i18n: I18n, controlKey: string, anchor: string, controlText?: 
       class: "help-link",
       href: `#/docs/${anchor}`,
       ariaLabel: i18n.t("help-link-aria", { control }),
-      data: { helpAnchor: anchor },
+      data: { helpAnchor: anchor, focusKey: `help:${anchor}:${controlKey}` },
     },
     ["?"],
   );
@@ -483,7 +483,7 @@ function renderConnect(ctx: ViewContext): HTMLElement {
         ariaLabel: i18n.t("connect-select-preset", {
           preset: i18n.t(`connect-preset-${preset}`),
         }),
-        data: { preset, helpAnchor: "connect" },
+        data: { preset, helpAnchor: "connect", focusKey: `preset:${preset}` },
       },
       [i18n.t(`connect-preset-${preset}`)],
     );
@@ -492,7 +492,11 @@ function renderConnect(ctx: ViewContext): HTMLElement {
         if (!state.status) throw new Error(i18n.t("loading"));
         state.selectedPreset = preset;
         const desired = `[node]\npreset = "${preset}"\n`;
-        state.plan = await client.planConfig(state.status.generation, desired);
+        const plan = await client.planConfig(state.status.generation, desired);
+        if (state.selectedPreset !== preset) {
+          throw new Error(i18n.t("plan-stale"));
+        }
+        state.plan = plan;
         state.plannedToml = desired;
         state.planSource = "connect";
         ctx.setNotice(i18n.t("network-plan-ready"));
@@ -578,7 +582,7 @@ function renderDelegation(i18n: I18n, request: DelegationRequest, ctx: ViewConte
       type: "button",
       class: "danger-button",
       ariaLabel: `${i18n.t("delegation-revoke")} — ${request.requester}`,
-      data: { action: "revoke", revokeFor: request.id },
+      data: { action: "revoke", revokeFor: request.id, focusKey: `revoke:${request.id}` },
     },
     [i18n.t("delegation-revoke")],
   );
@@ -744,7 +748,7 @@ function renderPlugins(ctx: ViewContext): HTMLElement {
           [
             i18n.t("workload-id"),
             i18n.t("workload-state"),
-            i18n.t("plugin-token-scope"),
+            i18n.t("plugin-fuel-header"),
             i18n.t("plugin-memory"),
             i18n.t("plugin-disk"),
           ],
@@ -908,7 +912,11 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
     void runAction(ctx, async () => {
       if (!state.status) throw new Error(i18n.t("loading"));
       const desired = state.draftToml;
-      state.plan = await client.planConfig(state.status.generation, desired);
+      const plan = await client.planConfig(state.status.generation, desired);
+      if (state.draftToml !== desired) {
+        throw new Error(i18n.t("plan-stale"));
+      }
+      state.plan = plan;
       state.plannedToml = desired;
       state.planSource = "network";
       ctx.setNotice(i18n.t("network-plan-ready"));
@@ -1542,8 +1550,7 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
   const currentManifestSource = (): string => {
     const json = manifestInput.value.trim();
     const url = manifestUrlInput.value.trim();
-    if (url) return `url:${url}`;
-    return `json:${json}`;
+    return `json:${json}\nurl:${url}`;
   };
 
   const confirmId = "update-confirm-apply";
@@ -1620,9 +1627,13 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
       state.updateManifestUrl = manifestUrl;
       state.updateArtifactPath = artifactInput.value.trim();
       state.updateArtifactUrl = artifactUrlInput.value.trim();
+      const manifestSource = currentManifestSource();
       const plan = await client.planUpdate(manifest, manifestUrl);
+      if (currentManifestSource() !== manifestSource) {
+        throw new Error(i18n.t("diagnostics-update-plan-stale"));
+      }
       state.updatePlan = plan;
-      state.updatePlannedManifest = currentManifestSource();
+      state.updatePlannedManifest = manifestSource;
       state.updateResult = null;
       ctx.setNotice(i18n.t("diagnostics-update-plan-ready", { release: plan.release_id }));
     });
@@ -1636,6 +1647,12 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
       }
       const manifest = manifestInput.value.trim();
       const manifestUrl = manifestUrlInput.value.trim();
+      if (manifest && manifestUrl) {
+        throw new Error(i18n.t("diagnostics-update-source-exclusive"));
+      }
+      if (!manifest && !manifestUrl) {
+        throw new Error(i18n.t("diagnostics-update-manifest-required"));
+      }
       const artifactPath = artifactInput.value.trim();
       const artifactUrl = artifactUrlInput.value.trim();
       if (artifactPath && artifactUrl) {

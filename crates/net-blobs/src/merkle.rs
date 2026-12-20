@@ -164,6 +164,12 @@ impl MerkleTree {
         }
         let hash_count = usize::try_from(chunk_count)
             .map_err(|_| BlobError::InvalidEncoding("chunk count overflow"))?;
+        let required_hash_bytes = hash_count
+            .checked_mul(48)
+            .ok_or(BlobError::InvalidEncoding("outboard hash bytes overflow"))?;
+        if reader.remaining() < required_hash_bytes {
+            return Err(BlobError::InvalidEncoding("truncated outboard hashes"));
+        }
         let mut chunk_hashes = Vec::with_capacity(hash_count);
         for _ in 0..hash_count {
             chunk_hashes.push(reader.hash()?);

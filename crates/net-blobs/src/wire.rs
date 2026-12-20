@@ -63,6 +63,12 @@ impl<'a> WireReader<'a> {
         self.bytes.is_empty()
     }
 
+    /// Returns the number of unread input bytes.
+    #[must_use]
+    pub const fn remaining(&self) -> usize {
+        self.bytes.len()
+    }
+
     /// Reads exactly `len` bytes.
     ///
     /// # Errors

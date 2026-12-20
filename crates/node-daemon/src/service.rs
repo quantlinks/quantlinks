@@ -1095,13 +1095,14 @@ impl ApiStateSource for DaemonState {
             config: Some(prepared.document.clone()),
         };
         inner
-            .journal
-            .write(&journal_entry)
-            .map_err(ApiError::from)?;
-        inner
             .host
             .apply_network_state(&prepared.intent)
             .map_err(ApiError::from)?;
+        if let Err(error) = inner.journal.write(&journal_entry) {
+            let previous = NetworkIntent::from_document(&inner.config);
+            let _rollback = inner.host.apply_network_state(&previous);
+            return Err(ApiError::from(error));
+        }
         inner.config = prepared.document;
         inner.generation = applied.generation;
         inner.policy_provenance = prepared.policy.provenance;

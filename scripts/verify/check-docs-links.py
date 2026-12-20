@@ -37,7 +37,8 @@ def main() -> int:
     errors: list[str] = []
     markdown_files = [root / "README.md", root / "CONTRIBUTING.md", root / "SECURITY.md", root / "GOVERNANCE.md"]
     for path in sorted((root / "docs").rglob("*.md")):
-        if "site" not in path.parts:
+        relative = path.relative_to(root)
+        if "site" not in relative.parts:
             markdown_files.append(path)
     checked_md = 0
     for path in markdown_files:

@@ -137,7 +137,7 @@ fn signed_manifest_files_load_start_dispatch_and_contain_guest_errors() {
     );
     // Typed manifest-world dispatch invokes handle-chat; the fixture lacks that
     // export, so the failure is contained and marks the plugin failed.
-    let outcome = supervisor.call_entry("file-bot", "hello");
+    let outcome = supervisor.call_entry("file-bot", "hello", &time(), &revocations);
     assert!(outcome.is_err());
     assert_eq!(
         supervisor.health("file-bot").unwrap().status,

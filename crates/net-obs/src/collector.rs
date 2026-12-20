@@ -40,6 +40,11 @@ impl Default for CollectorConfig {
     }
 }
 
+/// Maximum number of retained redacted OTLP payloads.
+const MAX_RETAINED_PAYLOADS: usize = 256;
+/// Maximum total retained payload bytes.
+const MAX_RETAINED_BYTES: usize = 16 * 1024 * 1024;
+
 /// One redacted OTLP payload received by the reference collector.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReceivedOtlp {
@@ -221,11 +226,30 @@ impl TelemetryCollector {
             return;
         }
         let redacted = Redactor::new().redact_text(text);
-        if let Ok(mut items) = self.received.lock() {
-            items.push(ReceivedOtlp {
-                path: request.path,
-                payload: redacted.into_bytes(),
-            });
+        let payload = redacted.into_bytes();
+        let retention_full = if let Ok(mut items) = self.received.lock() {
+            let retained_bytes: usize = items.iter().map(|item| item.payload.len()).sum();
+            if items.len() >= MAX_RETAINED_PAYLOADS
+                || retained_bytes.saturating_add(payload.len()) > MAX_RETAINED_BYTES
+            {
+                true
+            } else {
+                items.push(ReceivedOtlp {
+                    path: request.path,
+                    payload,
+                });
+                false
+            }
+        } else {
+            true
+        };
+        if retention_full {
+            let _busy = write_json_response(
+                &mut stream,
+                503,
+                b"{\"error\":\"collector retention limit reached\"}",
+            );
+            return;
         }
         // The request is fully handled and recorded before the response is sent.
         // A client may close early (for example after reading only part of the
@@ -334,6 +358,7 @@ fn write_json_response(
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Payload Too Large",
+        503 => "Service Unavailable",
         _ => "Error",
     };
     let head = format!(

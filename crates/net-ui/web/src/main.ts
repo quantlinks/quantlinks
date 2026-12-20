@@ -33,6 +33,7 @@ i18n.setLocale(i18n.locale.id);
 const state = createState();
 const client = createClient();
 let loaded = false;
+let lastRenderedRoute = "";
 
 function currentRoute(): { route: string; docAnchor: string | null } {
   const hash = window.location.hash.replace(/^#/, "");
@@ -46,8 +47,11 @@ function currentRoute(): { route: string; docAnchor: string | null } {
 }
 
 function render(): void {
-  const activeId = document.activeElement instanceof HTMLElement ? document.activeElement.id : "";
+  const activeElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const activeId = activeElement?.id ?? "";
+  const activeFocusKey = activeElement?.dataset.focusKey ?? "";
   const { route, docAnchor: requestedDocAnchor } = currentRoute();
+  const routeChanged = route !== lastRenderedRoute;
   const docAnchor = requestedDocAnchor ? ensureSurfaceHelpAnchor(requestedDocAnchor) : null;
 
   const context: ViewContext = {
@@ -127,7 +131,7 @@ function render(): void {
         class: "help-link",
         href: "#/docs/localization",
         ariaLabel: i18n.t("help-link-aria", { control: i18n.t("locale-label") }),
-        data: { helpAnchor: "localization" },
+        data: { helpAnchor: "localization", focusKey: "help:localization:locale-label" },
       },
       ["?"],
     ),
@@ -148,7 +152,7 @@ function render(): void {
         href: `#/${surface.route}`,
         ariaCurrent: isActive ? "page" : undefined,
         class: isActive ? "nav-link active" : "nav-link",
-        data: { route: surface.route },
+        data: { route: surface.route, focusKey: `nav:${surface.route}` },
       },
       [i18n.t(surface.navKey)],
     );
@@ -184,10 +188,27 @@ function render(): void {
   clear(rootNode);
   rootNode.append(skip, header, nav, notice, error, main, footer);
 
+  let restored = false;
   if (activeId) {
     const target = document.getElementById(activeId);
-    if (target instanceof HTMLElement) target.focus();
+    if (target instanceof HTMLElement) {
+      target.focus();
+      restored = true;
+    }
   }
+  if (!restored && activeFocusKey) {
+    const target = Array.from(document.querySelectorAll<HTMLElement>("[data-focus-key]")).find(
+      (node) => node.dataset.focusKey === activeFocusKey,
+    );
+    if (target) {
+      target.focus();
+      restored = true;
+    }
+  }
+  if (!restored && (routeChanged || activeId || activeFocusKey)) {
+    main.focus();
+  }
+  lastRenderedRoute = route;
   if (route === "docs" && docAnchor) {
     const target = document.getElementById(`doc-${docAnchor}`);
     target?.scrollIntoView({ block: "start" });

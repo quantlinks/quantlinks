@@ -14,13 +14,18 @@ fi
 
 ns_a=ql-io-a
 ns_b=ql-io-b
+tmpdir=""
 cleanup() {
   ip netns del "$ns_a" 2>/dev/null || true
   ip netns del "$ns_b" 2>/dev/null || true
+  if [[ -n "$tmpdir" ]]; then
+    rm -rf -- "$tmpdir"
+  fi
 }
 trap cleanup EXIT
 
 cleanup
+tmpdir="$(mktemp -d)"
 ip netns add "$ns_a"
 ip netns add "$ns_b"
 ip link add veth-a netns "$ns_a" type veth peer name veth-b netns "$ns_b"
@@ -35,10 +40,10 @@ tc -n "$ns_a" qdisc add dev veth-a root netem delay 20ms loss 2%
 cargo build --quiet --release -p net-transport-io --example netns_probe
 bin="$PWD/target/release/examples/netns_probe"
 
-ip netns exec "$ns_b" "$bin" server 10.99.0.2:9999 > /tmp/quantlinks-netns-server.log 2>&1 &
+ip netns exec "$ns_b" "$bin" server 10.99.0.2:9999 > "$tmpdir/server.log" 2>&1 &
 server_pid=$!
 sleep 0.5
 ip netns exec "$ns_a" "$bin" client 10.99.0.2:9999
 wait "$server_pid"
-cat /tmp/quantlinks-netns-server.log
+cat "$tmpdir/server.log"
 echo "netns-smoke: loss/latency profile transfer passed"

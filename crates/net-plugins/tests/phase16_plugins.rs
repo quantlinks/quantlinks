@@ -667,7 +667,7 @@ fn role_guards_lifecycle_hooks_restart_and_failure_containment() {
     ));
     let mut result = [Val::U32(0)];
     supervisor
-        .call_export("chat-bot", "run", &[], &mut result)
+        .call_export("chat-bot", "run", &[], &mut result, &time, &revocations)
         .unwrap();
     assert_eq!(result[0], Val::U32(7));
     supervisor
@@ -739,7 +739,14 @@ fn role_guards_lifecycle_hooks_restart_and_failure_containment() {
         .unwrap();
     let mut loop_result = [Val::U32(0)];
     assert_eq!(
-        supervisor.call_export("loop-bot", "run", &[], &mut loop_result),
+        supervisor.call_export(
+            "loop-bot",
+            "run",
+            &[],
+            &mut loop_result,
+            &time,
+            &revocations
+        ),
         Err(PluginError::FuelExhausted)
     );
     let health = supervisor.health("loop-bot").unwrap();

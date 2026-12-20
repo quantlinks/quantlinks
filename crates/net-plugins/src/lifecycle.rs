@@ -305,6 +305,8 @@ impl PluginSupervisor {
         name: &str,
         params: &[Val],
         results: &mut [Val],
+        time: &TimeConfidence,
+        revocations: &RevocationState,
     ) -> Result<(), PluginError> {
         let entry = self
             .plugins
@@ -314,6 +316,14 @@ impl PluginSupervisor {
             .instance
             .as_mut()
             .ok_or(PluginError::Lifecycle("plugin is not running"))?;
+        if let Err(error) = instance.refresh_authorization(time, revocations) {
+            entry.accounting = instance.accounting();
+            entry.instance = None;
+            entry.status = PluginStatus::Failed;
+            entry.last_error = Some(error.to_string());
+            self.hooks.on_failure(plugin_id, &error.to_string());
+            return Err(error);
+        }
         match instance.call_export(name, params, results) {
             Ok(()) => {
                 entry.accounting = instance.accounting();
@@ -340,6 +350,8 @@ impl PluginSupervisor {
         &mut self,
         plugin_id: &str,
         request: &str,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
     ) -> Result<Result<String, String>, PluginError> {
         let entry = self
             .plugins
@@ -350,6 +362,14 @@ impl PluginSupervisor {
             .instance
             .as_mut()
             .ok_or(PluginError::Lifecycle("plugin is not running"))?;
+        if let Err(error) = instance.refresh_authorization(time, revocations) {
+            entry.accounting = instance.accounting();
+            entry.instance = None;
+            entry.status = PluginStatus::Failed;
+            entry.last_error = Some(error.to_string());
+            self.hooks.on_failure(plugin_id, &error.to_string());
+            return Err(error);
+        }
         let outcome = match world {
             PluginWorld::Chat => instance.call_handle_chat(request),
             PluginWorld::Blobs => instance.call_handle_blobs(request),

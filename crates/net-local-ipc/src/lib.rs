@@ -90,7 +90,10 @@ impl LocalEndpoint {
                 .file_name()
                 .and_then(|name| name.to_str())
                 .unwrap_or("default");
-            Self::new(alloc::format!("quantlinks-netd-{role}-{state_hint}"))
+            let hash = windows_user_namespace_hash();
+            Self::new(alloc::format!(
+                "quantlinks-netd-{role}-{state_hint}-{hash:016x}"
+            ))
         }
     }
 
@@ -271,6 +274,24 @@ impl PeerValidator {
         }
         Ok(())
     }
+}
+
+/// Hashes the current Windows user identity for a user-scoped pipe name.
+#[cfg(not(unix))]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "Windows named-pipe isolation needs the current user identity; this crate has no net-config dependency"
+)]
+fn windows_user_namespace_hash() -> u64 {
+    let domain = std::env::var("USERDOMAIN").unwrap_or_default();
+    let name = std::env::var("USERNAME").unwrap_or_default();
+    let identity = alloc::format!("{domain}\\{name}");
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in identity.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
 }
 
 /// Removes a stale Unix socket file left behind by a crashed or signaled

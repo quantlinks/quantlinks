@@ -248,7 +248,12 @@ pub const fn enforce_cutoff(envelope: Envelope, cutoff: HardCutoff) -> Result<()
             Envelope::E0 => Err(EnvelopeError::HardCutoff("workload requires E1 or above")),
             _ => Ok(()),
         },
-        HardCutoff::DeepSpaceFullDuplexMedia => Ok(()),
+        HardCutoff::DeepSpaceFullDuplexMedia => match envelope {
+            Envelope::E0 => Err(EnvelopeError::HardCutoff(
+                "full-duplex media is not offered in deep-space mode",
+            )),
+            _ => Ok(()),
+        },
     }
 }
 

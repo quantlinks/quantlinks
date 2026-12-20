@@ -659,6 +659,14 @@ fn expect_subcommand(
     expected: &str,
     group: &str,
 ) -> Result<(), CliError> {
+    while cursor.try_global(globals)? {
+        if globals.help {
+            return Ok(());
+        }
+    }
+    if globals.help {
+        return Ok(());
+    }
     let Some(next) = cursor.peek().map(String::from) else {
         return Err(CliError::usage(format!("{group} requires `{expected}`")));
     };
@@ -702,6 +710,9 @@ fn parse_config(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<C
             let mut idempotency_key: Option<String> = None;
             while let Some(token) = cursor.peek().map(String::from) {
                 if cursor.try_global(globals)? {
+                    if globals.help {
+                        return Ok(Command::Help);
+                    }
                     continue;
                 }
                 match token.as_str() {
@@ -813,6 +824,9 @@ fn parse_update(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<C
     let mut idempotency_key: Option<String> = None;
     while let Some(token) = cursor.peek().map(String::from) {
         if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
             continue;
         }
         match token.as_str() {
@@ -959,6 +973,9 @@ fn parse_support_bundle(
             let mut idempotency_key: Option<String> = None;
             while let Some(token) = cursor.peek().map(String::from) {
                 if cursor.try_global(globals)? {
+                    if globals.help {
+                        return Ok(Command::Help);
+                    }
                     continue;
                 }
                 match token.as_str() {
@@ -1051,6 +1068,9 @@ fn parse_doctor(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<C
     let mut repair = false;
     while let Some(token) = cursor.peek().map(String::from) {
         if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
             continue;
         }
         if token == "--repair" {
@@ -1071,6 +1091,9 @@ fn parse_workload_action(
     let mut idempotency_key: Option<String> = None;
     while let Some(token) = cursor.peek().map(String::from) {
         if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
             continue;
         }
         if token == "--idempotency-key" {
@@ -1110,6 +1133,9 @@ fn parse_revoke_delegation(
     let mut idempotency_key: Option<String> = None;
     while let Some(token) = cursor.peek().map(String::from) {
         if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
             continue;
         }
         if token == "--idempotency-key" {
@@ -1148,6 +1174,9 @@ fn parse_operation(
     let mut operation_id: Option<String> = None;
     while let Some(token) = cursor.peek().map(String::from) {
         if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
             continue;
         }
         if token.starts_with('-') {
@@ -1171,6 +1200,9 @@ fn parse_emergency_stop(
     let mut idempotency_key: Option<String> = None;
     while let Some(token) = cursor.peek().map(String::from) {
         if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
             continue;
         }
         match token.as_str() {
@@ -1202,6 +1234,9 @@ fn parse_logs(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Com
     let mut follow_polls: Option<u32> = None;
     while let Some(token) = cursor.peek().map(String::from) {
         if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
             continue;
         }
         match token.as_str() {
@@ -1245,6 +1280,9 @@ fn parse_events(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<C
     let mut after_sequence = 0_u64;
     while let Some(token) = cursor.peek().map(String::from) {
         if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
             continue;
         }
         if token == "--after-sequence" {
@@ -1267,6 +1305,9 @@ fn parse_completion(
     let mut shell: Option<Shell> = None;
     while let Some(token) = cursor.peek().map(String::from) {
         if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
             continue;
         }
         if token.starts_with('-') {

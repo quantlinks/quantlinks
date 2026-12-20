@@ -196,8 +196,18 @@ pub fn collate(locale_id: &str, left: &str, right: &str) -> Result<Ordering, Loc
 ///
 /// Returns [`LocaleError`] from [`collate`].
 pub fn sort_labels(locale_id: &str, labels: &mut [String]) -> Result<(), LocaleError> {
-    labels.sort_by(|left, right| {
-        collate(locale_id, left, right).unwrap_or_else(|_error| left.cmp(right))
-    });
+    let descriptor = find_locale(locale_id)
+        .ok_or_else(|| LocaleError::UnsupportedLocale(String::from(locale_id)))?;
+    let lang = if descriptor.intl_locale.is_empty() {
+        "en"
+    } else {
+        descriptor.intl_locale
+    };
+    let locale = Locale::from_str(lang)
+        .map_err(|error| LocaleError::CollationData(format!("invalid locale {lang}: {error}")))?;
+    let preferences: CollatorPreferences = locale.into();
+    let collator = Collator::try_new(preferences, CollatorOptions::default())
+        .map_err(|error| LocaleError::CollationData(error.to_string()))?;
+    labels.sort_by(|left, right| collator.compare(left, right));
     Ok(())
 }

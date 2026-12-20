@@ -608,6 +608,8 @@ pub struct Dodag {
     trickle_config: TrickleConfig,
     /// Path cache TTL in milliseconds.
     path_cache_ttl_ms: u64,
+    /// Receiver-enforced minimum path-request proof-of-work difficulty.
+    minimum_request_difficulty: u8,
     /// Current virtual time.
     now_ms: u64,
     /// Control/path statistics.
@@ -652,6 +654,7 @@ impl Dodag {
             path_cache: BTreeMap::new(),
             trickle_config,
             path_cache_ttl_ms,
+            minimum_request_difficulty: 4,
             now_ms: 0,
             stats: DodagStats::default(),
         })
@@ -679,6 +682,24 @@ impl Dodag {
     #[must_use]
     pub const fn version(&self) -> u8 {
         self.version
+    }
+
+    /// Sets the receiver-enforced minimum path-request proof-of-work difficulty.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConstrainedError::InvalidConfig`] when difficulty exceeds 32.
+    pub const fn set_minimum_request_difficulty(
+        &mut self,
+        bits: u8,
+    ) -> Result<(), ConstrainedError> {
+        if bits > 32 {
+            return Err(ConstrainedError::InvalidConfig(
+                "minimum path request difficulty exceeds 32 bits",
+            ));
+        }
+        self.minimum_request_difficulty = bits;
+        Ok(())
     }
 
     /// Returns the number of nodes.
@@ -1003,6 +1024,11 @@ impl Dodag {
         request: &PathRequest,
         now_ms: u64,
     ) -> Result<PathResponse, ConstrainedError> {
+        if request.difficulty_bits < self.minimum_request_difficulty {
+            return Err(ConstrainedError::PolicyRejected(
+                "path request proof-of-work difficulty below receiver minimum",
+            ));
+        }
         request.verify_pow()?;
         if !self.nodes.contains_key(&request.requester) || !self.nodes.contains_key(&request.target)
         {

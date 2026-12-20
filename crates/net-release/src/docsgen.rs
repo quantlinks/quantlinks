@@ -1444,11 +1444,17 @@ fn render_page(
         ));
     }
 
-    let translation_notice = if locale.machine_generated {
+    let translation_notice = if locale.locale == "en" {
+        localized(
+            strings,
+            "footer_human_translation",
+            "Source language (English).",
+        )
+    } else if locale.machine_generated {
         localized(
             strings,
             "footer_machine_translation",
-            "Machine-generated translation; pending human review.",
+            "Machine-generated UI translation; article text remains in English pending human review.",
         )
     } else {
         localized(strings, "footer_human_translation", "Reviewed translation.")
@@ -1553,7 +1559,7 @@ fn render_page(
   </aside>
   <main class="main" id="content">
     <div class="{content_class}">
-      <article class="article">
+      <article class="article" lang="en" dir="ltr">
 {hero}{body}
       </article>
       {toc_aside}
@@ -2179,11 +2185,50 @@ fn inline_markdown(text: &str) -> String {
                 if let Some(end) = find_pair(&chars, index.saturating_add(2), '*') {
                     let strong: String = chars[index.saturating_add(2)..end].iter().collect();
                     out.push_str("<strong>");
-                    out.push_str(&escape_html(&strong));
+                    out.push_str(&inline_markdown(&strong));
                     out.push_str("</strong>");
                     index = end.saturating_add(2);
                 } else {
                     out.push_str("*");
+                    index = index.saturating_add(1);
+                }
+            }
+            '<' => {
+                if let Some(end) = find_char(&chars, index.saturating_add(1), '>') {
+                    let inner: String = chars[index.saturating_add(1)..end].iter().collect();
+                    if inner.starts_with("http://") || inner.starts_with("https://") {
+                        let escaped = escape_html(&inner);
+                        out.push_str(&format!("<a href=\"{escaped}\">{escaped}</a>"));
+                        index = end.saturating_add(1);
+                    } else {
+                        out.push_str("&lt;");
+                        index = index.saturating_add(1);
+                    }
+                } else {
+                    out.push_str("&lt;");
+                    index = index.saturating_add(1);
+                }
+            }
+            'h' => {
+                if starts_with_url(&chars, index) {
+                    let mut cursor = index;
+                    let mut url = String::new();
+                    while let Some(ch) = chars.get(cursor).copied() {
+                        if ch.is_whitespace() || matches!(ch, '<' | '>' | '"' | '\'' | '`') {
+                            break;
+                        }
+                        url.push(ch);
+                        cursor = cursor.saturating_add(1);
+                    }
+                    let trimmed = url.trim_end_matches(|ch: char| {
+                        matches!(ch, '.' | ',' | ';' | ':' | '!' | '?' | ')')
+                    });
+                    let consumed = trimmed.chars().count();
+                    let escaped = escape_html(trimmed);
+                    out.push_str(&format!("<a href=\"{escaped}\">{escaped}</a>"));
+                    index = index.saturating_add(consumed);
+                } else {
+                    out.push_str("h");
                     index = index.saturating_add(1);
                 }
             }
@@ -2215,6 +2260,24 @@ fn inline_markdown(text: &str) -> String {
         }
     }
     out
+}
+
+fn starts_with_url(chars: &[char], start: usize) -> bool {
+    for prefix in ["https://", "http://"] {
+        let mut index = start;
+        let mut matched = true;
+        for needle in prefix.chars() {
+            if chars.get(index) != Some(&needle) {
+                matched = false;
+                break;
+            }
+            index = index.saturating_add(1);
+        }
+        if matched {
+            return true;
+        }
+    }
+    false
 }
 
 fn find_char(chars: &[char], start: usize, needle: char) -> Option<usize> {

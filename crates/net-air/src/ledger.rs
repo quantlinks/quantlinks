@@ -624,29 +624,44 @@ impl AirtimeLedger {
         if plan.frame_bytes == 0 || plan.frame_bytes > self.config.max_frame_bytes {
             return Err(AirError::FrameTooLarge);
         }
-        let _duty =
-            self.check_projected_budget(&plan.key, plan.frame_bytes, plan.airtime_ms, now_ms)?;
-        let bytes = u64::try_from(plan.frame_bytes)
+        let airtime_ms = self.airtime.airtime_ms(plan.frame_bytes)?;
+        if airtime_ms > u64::from(self.profile.max_dwell_time_ms()) {
+            return Err(AirError::DwellTimeExceeded);
+        }
+        let energy_uj = self.energy.tx_energy_uj(airtime_ms)?;
+        let duty_cycle_after_permille =
+            self.check_projected_budget(&plan.key, plan.frame_bytes, airtime_ms, now_ms)?;
+        let normalized = TransmitPlan {
+            key: plan.key,
+            frame_bytes: plan.frame_bytes,
+            airtime_ms,
+            energy_uj,
+            duty_cycle_after_permille,
+        };
+        let bytes = u64::try_from(normalized.frame_bytes)
             .map_err(|_| AirError::InvalidConfig("frame byte count overflow"))?;
-        let records = self.channels.entry(plan.key).or_default();
+        let records = self.channels.entry(normalized.key).or_default();
         records.retain(|record| record.at_ms.saturating_add(self.config.window_ms) > now_ms);
         records.push(LedgerRecord {
-            key: plan.key,
+            key: normalized.key,
             at_ms: now_ms,
-            airtime_ms: plan.airtime_ms,
+            airtime_ms: normalized.airtime_ms,
             bytes,
-            energy_uj: plan.energy_uj,
+            energy_uj: normalized.energy_uj,
         });
         self.sequence = self.sequence.saturating_add(1);
         self.metrics.transmitted_bytes = self.metrics.transmitted_bytes.saturating_add(bytes);
         self.metrics.transmitted_airtime_ms = self
             .metrics
             .transmitted_airtime_ms
-            .saturating_add(plan.airtime_ms);
-        self.metrics.tx_energy_uj = self.metrics.tx_energy_uj.saturating_add(plan.energy_uj);
+            .saturating_add(normalized.airtime_ms);
+        self.metrics.tx_energy_uj = self
+            .metrics
+            .tx_energy_uj
+            .saturating_add(normalized.energy_uj);
         Ok(TxReceipt {
             sequence: self.sequence,
-            plan: plan.clone(),
+            plan: normalized,
             at_ms: now_ms,
         })
     }

@@ -8,8 +8,12 @@ use alloc::vec::Vec;
 use core::fmt;
 use core::net::Ipv4Addr;
 use core::net::SocketAddr;
+use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use std::net::TcpListener;
+
+/// Maximum concurrent loopback web connections accepted by netd.
+const MAX_WEB_CONNECTIONS: usize = 64;
 
 use net_api::{
     ApplyConfigRequest, ApplyUpdateRequest, DoctorRequest, EmergencyStopRequest,
@@ -601,6 +605,8 @@ pub struct WebServer {
     listener: TcpListener,
     /// Shared HTTP handler.
     handler: Arc<WebHandler<NodeWebAuthorizer, NodeWebBackend>>,
+    /// Active connection counter enforcing a bounded worker budget.
+    active_connections: Arc<AtomicUsize>,
 }
 
 impl fmt::Debug for WebServer {
@@ -633,7 +639,11 @@ impl WebServer {
         let authorizer = NodeWebAuthorizer::new(policy);
         let backend = Arc::new(NodeWebBackend::new(api, read_only_chain, admin_chain));
         let handler = Arc::new(WebHandler::new(authorizer, backend));
-        Ok(Self { listener, handler })
+        Ok(Self {
+            listener,
+            handler,
+            active_connections: Arc::new(AtomicUsize::new(0)),
+        })
     }
 
     /// Returns the bound socket address.
@@ -667,9 +677,16 @@ impl WebServer {
             {
                 continue;
             }
+            let previous = self.active_connections.fetch_add(1, Ordering::Relaxed);
+            if previous >= MAX_WEB_CONNECTIONS {
+                let _rejected = self.active_connections.fetch_sub(1, Ordering::Relaxed);
+                continue;
+            }
             let handler = Arc::clone(&self.handler);
+            let active = Arc::clone(&self.active_connections);
             let _worker = std::thread::spawn(move || {
                 let _outcome = net_ui::serve_connection(&handler, stream);
+                let _finished = active.fetch_sub(1, Ordering::Relaxed);
             });
         }
         Ok(())

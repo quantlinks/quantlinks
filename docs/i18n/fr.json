@@ -63,6 +63,6 @@
     "hero_cli_reference": "Commandes, options et points d’entrée des outils en un coup d’œil.",
     "footer_version": "Documentation quantlinks version {version}",
     "footer_human_translation": "Traduction relue.",
-    "footer_machine_translation": "Traduction générée automatiquement ; en attente de relecture humaine."
+    "footer_machine_translation": "Traduction d’interface générée automatiquement ; le texte des articles reste en anglais en attente de relecture humaine."
   }
 }

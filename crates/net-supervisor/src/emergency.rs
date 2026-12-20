@@ -157,15 +157,27 @@ impl EmergencyStopController {
         self.report.is_some()
     }
 
-    /// Executes all hooks in deterministic order; repeated calls return cached report.
+    /// Executes all hooks in deterministic order; repeated calls replay a fully
+    /// successful report and retry only previously failed steps.
     pub fn trigger(&mut self, hooks: &mut dyn EmergencyStopHooks) -> EmergencyStopReport {
-        if let Some(report) = &self.report {
+        if let Some(report) = &self.report
+            && report.all_ok()
+        {
             let mut replay = report.clone();
             replay.executed = false;
             return replay;
         }
+        let previous = self.report.clone();
         let mut steps = Vec::with_capacity(EmergencyStep::ordered().len());
         for step in EmergencyStep::ordered() {
+            if let Some(prior) = previous
+                .as_ref()
+                .and_then(|report| report.steps.iter().find(|result| result.step == step))
+                && prior.ok
+            {
+                steps.push(prior.clone());
+                continue;
+            }
             let result = match step {
                 EmergencyStep::AbortTransfers => hooks.abort_transfers(),
                 EmergencyStep::TeardownTunnels => hooks.teardown_tunnels(),

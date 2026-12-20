@@ -278,6 +278,10 @@ impl ResumableDownload {
         if self.bitfield.contains(index)? {
             return Ok(false);
         }
+        if self.buffer.contains_key(&index) {
+            self.drain(writer)?;
+            return Ok(false);
+        }
         let expected_len = self
             .tree
             .chunk_len(index)
@@ -300,8 +304,7 @@ impl ResumableDownload {
         {
             return Err(BlobError::DownloadWindowFull);
         }
-        let _changed = self.bitfield.set(index)?;
-        self.buffer.insert(index, data.to_vec());
+        let _inserted = self.buffer.insert(index, data.to_vec());
         self.drain(writer)?;
         Ok(true)
     }
@@ -310,10 +313,12 @@ impl ResumableDownload {
     fn drain(&mut self, writer: &mut impl ChunkWriter) -> Result<(), BlobError> {
         let total_chunks = self.tree.chunk_count();
         while self.drain_cursor < total_chunks {
-            let Some(chunk) = self.buffer.remove(&self.drain_cursor) else {
+            let Some(chunk) = self.buffer.get(&self.drain_cursor) else {
                 break;
             };
-            writer.write_chunk(self.drain_cursor, &chunk)?;
+            writer.write_chunk(self.drain_cursor, chunk)?;
+            let _changed = self.bitfield.set(self.drain_cursor)?;
+            let _removed = self.buffer.remove(&self.drain_cursor);
             self.drain_cursor = self.drain_cursor.saturating_add(1);
         }
         Ok(())
