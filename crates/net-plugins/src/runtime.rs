@@ -590,6 +590,8 @@ mod host_tests {
             .map_or_else(Vec::new, <[u8]>::to_vec);
         assert!(BlobsHost::open_blob(&mut state, invalid_root, 0, None).is_err());
         assert!(BlobsHost::open_blob(&mut state, root.to_vec(), 4_000, Some(200)).is_err());
+        let unknown = [0x66_u8; 48];
+        assert!(BlobsHost::open_blob(&mut state, unknown.to_vec(), 0, None).is_err());
         HostBlobHandle::drop(&mut state, Resource::new_own(handle.rep())).unwrap();
         assert!(
             state

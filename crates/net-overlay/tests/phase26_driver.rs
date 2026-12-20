@@ -130,6 +130,15 @@ fn overlay_driver_enforces_cutoffs_and_live_dht_flows() {
     let unannounce = OverlayPacket::decode(&a.drain_outbound()[0].encode().unwrap()).unwrap();
     assert!(b.handle_packet(unannounce, 100).unwrap().is_empty());
     assert!(b.binding(&binding.dht_key()).is_none());
+
+    let binding_again = SignedPeerBinding::mint(&node_a, 4, vec![direct], vec![relay]).unwrap();
+    a.queue_announcement(&binding_again).unwrap();
+    let announce_again = OverlayPacket::decode(&a.drain_outbound()[0].encode().unwrap()).unwrap();
+    assert!(b.handle_packet(announce_again, 100).unwrap().is_empty());
+    assert!(b.binding(&binding_again.dht_key()).is_some());
+    let unsigned = OverlayPacket::Unannounce(binding_again.dht_key().as_bytes().to_vec());
+    assert!(b.handle_packet(unsigned, 100).is_err());
+    assert!(b.binding(&binding_again.dht_key()).is_some());
 }
 
 #[test]

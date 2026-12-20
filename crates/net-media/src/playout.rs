@@ -35,6 +35,9 @@ pub struct PlayoutStats {
     pub late: u64,
 }
 
+/// Sliding replay window for duplicate/late sequence suppression.
+pub const PLAYOUT_REPLAY_WINDOW: u32 = 128;
+
 /// Adaptive playout buffer sized from RTT + jitter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlayoutBuffer {
@@ -42,8 +45,10 @@ pub struct PlayoutBuffer {
     target_delay_ms: u64,
     /// Pending packets keyed by sequence.
     packets: BTreeMap<u32, PlayoutPacket>,
-    /// All seen sequences for duplicate suppression.
+    /// Seen sequences inside the replay window.
     seen: BTreeSet<u32>,
+    /// Highest accepted sequence, if any.
+    highest_seq: Option<u32>,
     /// Stats.
     stats: PlayoutStats,
 }
@@ -56,6 +61,7 @@ impl PlayoutBuffer {
             target_delay_ms: rtt_ms.saturating_add(jitter_ms),
             packets: BTreeMap::new(),
             seen: BTreeSet::new(),
+            highest_seq: None,
             stats: PlayoutStats::default(),
         }
     }
@@ -100,10 +106,23 @@ impl PlayoutBuffer {
         if payload.is_empty() {
             return Err(MediaError::Playout("empty media packet"));
         }
+        if let Some(highest) = self.highest_seq
+            && sequence < highest
+            && highest.saturating_sub(sequence) >= PLAYOUT_REPLAY_WINDOW
+        {
+            self.stats.duplicates = self.stats.duplicates.saturating_add(1);
+            return Ok(false);
+        }
         if !self.seen.insert(sequence) {
             self.stats.duplicates = self.stats.duplicates.saturating_add(1);
             return Ok(false);
         }
+        let highest = self
+            .highest_seq
+            .map_or(sequence, |current| current.max(sequence));
+        self.highest_seq = Some(highest);
+        self.seen
+            .retain(|seen| highest.saturating_sub(*seen) < PLAYOUT_REPLAY_WINDOW);
         let playout_at_ms = arrival_ms.saturating_add(self.target_delay_ms);
         let _previous = self.packets.insert(
             sequence,

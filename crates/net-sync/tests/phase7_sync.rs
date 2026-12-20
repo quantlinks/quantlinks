@@ -154,6 +154,14 @@ fn signed_log_chain_projection_and_attachment_offload() {
         .add_document("doc", DocumentType::Structured, 2)
         .unwrap();
 
+    assert!(
+        room_a
+            .apply_local_op("doc", insert(4, "nope"), &author)
+            .is_err()
+    );
+    assert_eq!(room_a.log().events(), []);
+    assert_eq!(room_a.document_text("doc").unwrap(), "");
+
     let event1 = room_a
         .apply_local_op("doc", insert(0, "hello"), &author)
         .unwrap();

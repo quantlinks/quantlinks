@@ -12,6 +12,25 @@ use alloc::vec::Vec;
 
 use crate::error::VpnError;
 
+/// Parses a macOS `utunN` name into the kernel `sc_unit` value (`N + 1`).
+///
+/// # Errors
+///
+/// Returns [`VpnError::InvalidConfig`] when the name is not `utun` plus digits.
+pub fn macos_utun_sc_unit(name: &str) -> Result<u32, VpnError> {
+    let digits = name
+        .strip_prefix("utun")
+        .ok_or(VpnError::InvalidConfig("TUN name must be utunN"))?;
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(VpnError::InvalidConfig("TUN name must be utunN"));
+    }
+    let unit = digits
+        .parse::<u32>()
+        .map_err(|_| VpnError::InvalidConfig("TUN name must be utunN"))?;
+    unit.checked_add(1)
+        .ok_or(VpnError::InvalidConfig("TUN unit overflow"))
+}
+
 /// Detected host platform.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -540,16 +559,20 @@ mod macos_tun {
             let _closed = unsafe { libc::close(fd) };
             return Err(error);
         }
-        let unit = name
-            .strip_prefix("utun")
-            .and_then(|value| value.parse::<u32>().ok())
-            .unwrap_or(0);
+        let sc_unit = match crate::platform::macos_utun_sc_unit(name) {
+            Ok(unit) => unit,
+            Err(error) => {
+                // SAFETY: `fd` was created above and is not used after close.
+                let _closed = unsafe { libc::close(fd) };
+                return Err(error);
+            }
+        };
         let address = SockaddrCtl {
             sc_len: u8::try_from(size_of::<SockaddrCtl>()).unwrap_or(0),
             sc_family: u8::try_from(PF_SYSTEM).unwrap_or(0),
             ss_sysaddr: 2,
             sc_id: info.ctl_id,
-            sc_unit: unit,
+            sc_unit,
             sc_reserved: [0; 5],
         };
         // SAFETY: `fd` is a valid socket and `address` is a valid sockaddr_ctl
@@ -567,11 +590,38 @@ mod macos_tun {
             let _closed = unsafe { libc::close(fd) };
             return Err(error);
         }
-        let actual_name = if unit == 0 {
-            String::from("utun0")
-        } else {
-            alloc::format!("utun{unit}")
+        let mut ifname = [0 as c_char; 16];
+        let mut ifname_len =
+            libc::socklen_t::try_from(ifname.len()).unwrap_or(libc::socklen_t::MAX);
+        // SAFETY: `fd` is a connected utun control socket and `ifname` is a
+        // writable IFNAMSIZ-sized buffer whose length is passed by pointer.
+        let name_result = unsafe {
+            libc::getsockopt(
+                fd,
+                SYSPROTO_CONTROL,
+                libc::UTUN_OPT_IFNAME,
+                ifname.as_mut_ptr().cast(),
+                &mut ifname_len,
+            )
         };
+        if name_result < 0 {
+            let error = map_errno();
+            // SAFETY: `fd` was created above and is not used after close.
+            let _closed = unsafe { libc::close(fd) };
+            return Err(error);
+        }
+        let actual_name = ifname
+            .iter()
+            .take_while(|byte| **byte != 0)
+            .map(|byte| char::from(byte.cast_unsigned()))
+            .collect::<String>();
+        if actual_name.is_empty() {
+            // SAFETY: `fd` was created above and is not used after close.
+            let _closed = unsafe { libc::close(fd) };
+            return Err(VpnError::PlatformUnavailable(
+                "macOS utun interface name unavailable",
+            ));
+        }
         Ok(PlatformTun {
             fd,
             name: actual_name,

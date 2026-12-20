@@ -327,7 +327,7 @@ impl BlobStore {
         let paths = self.paths(&root_hash);
         let write_result = write_triple(&paths, data, &outboard, &bitfield_bytes);
         if write_result.is_err() {
-            remove_files(&paths);
+            let _ignored = remove_files(&paths);
             return Err(BlobError::Backend("failed to write blob triple"));
         }
         self.tick = self.tick.saturating_add(1);
@@ -446,8 +446,9 @@ impl BlobStore {
     /// Returns [`BlobError::BlobNotFound`] when missing.
     pub fn remove(&mut self, root_hash: &Hash) -> Result<GcReport, BlobError> {
         let paths = self.require_paths(root_hash)?;
-        let accounting = file_accounting(&paths).unwrap_or_default();
-        remove_files(&paths);
+        let accounting =
+            file_accounting(&paths).ok_or(BlobError::Backend("stored blob files unavailable"))?;
+        remove_files(&paths)?;
         let _removed = self.entries.remove(root_hash);
         self.persist_metadata()?;
         Ok(GcReport {
@@ -495,7 +496,7 @@ impl BlobStore {
             let indexed = self.entries.contains_key(&hash);
             if !complete || !indexed {
                 let accounting = file_accounting(&paths).unwrap_or_default();
-                remove_files(&paths);
+                remove_files(&paths)?;
                 let _removed = self.entries.remove(&hash);
                 report.removed.push(hash);
                 report.reclaimed_bytes = report
@@ -513,7 +514,7 @@ impl BlobStore {
         for hash in stale {
             let paths = self.paths(&hash);
             let accounting = file_accounting(&paths).unwrap_or_default();
-            remove_files(&paths);
+            remove_files(&paths)?;
             let _removed = self.entries.remove(&hash);
             report.removed.push(hash);
             report.reclaimed_bytes = report
@@ -521,8 +522,9 @@ impl BlobStore {
                 .saturating_add(accounting.total_bytes);
         }
         for path in stray_paths {
-            remove_one(&path);
+            remove_one(&path)?;
         }
+        self.persist_metadata()?;
         Ok(report)
     }
 
@@ -547,7 +549,8 @@ impl BlobStore {
     pub fn total_accounting(&self) -> Result<BlobAccounting, BlobError> {
         let mut total = BlobAccounting::default();
         for hash in self.entries.keys() {
-            let acc = file_accounting(&self.paths(hash)).unwrap_or_default();
+            let acc = file_accounting(&self.paths(hash))
+                .ok_or(BlobError::Backend("stored blob files unavailable"))?;
             total.data_bytes = total.data_bytes.saturating_add(acc.data_bytes);
             total.outboard_bytes = total.outboard_bytes.saturating_add(acc.outboard_bytes);
             total.bitfield_bytes = total.bitfield_bytes.saturating_add(acc.bitfield_bytes);
@@ -742,31 +745,31 @@ fn write_triple(
 ) -> Result<(), ()> {
     fs::write(&paths.data, data).map_err(|_| ())?;
     if fs::write(&paths.outboard, outboard).is_err() {
-        remove_one(&paths.data);
+        let _ignored = remove_one(&paths.data);
         return Err(());
     }
     if fs::write(&paths.bitfield, bitfield).is_err() {
-        remove_one(&paths.data);
-        remove_one(&paths.outboard);
+        let _ignored = remove_one(&paths.data);
+        let _ignored = remove_one(&paths.outboard);
         return Err(());
     }
     Ok(())
 }
 
 /// Removes all three companion files.
-fn remove_files(paths: &BlobPaths) {
-    remove_one(&paths.data);
-    remove_one(&paths.outboard);
-    remove_one(&paths.bitfield);
+fn remove_files(paths: &BlobPaths) -> Result<(), BlobError> {
+    remove_one(&paths.data)?;
+    remove_one(&paths.outboard)?;
+    remove_one(&paths.bitfield)?;
+    Ok(())
 }
 
 /// Removes one file, ignoring missing-file errors.
-fn remove_one(path: &Path) {
-    if let Err(error) = fs::remove_file(path)
-        && error.kind() != std::io::ErrorKind::NotFound
-    {
-        // GC/removal is best-effort for already-missing files; other errors are
-        // retried by the next consistency scan.
+fn remove_one(path: &Path) -> Result<(), BlobError> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(BlobError::Backend("cannot delete blob file")),
     }
 }
 

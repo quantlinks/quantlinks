@@ -43,7 +43,7 @@ pub use leak::{LeakCheck, LeakProbeInputs, LeakTestProbe, LeakTestReport};
 pub use platform::{
     MACOS_AF_INET, MACOS_AF_INET6, MacOsUtunCodec, MockTun, PlatformCapabilities, PlatformOs,
     PlatformTun, SplitTunnelCapability, SplitTunnelTier, TunDevice, TunPlatform,
-    platform_capabilities,
+    macos_utun_sc_unit, platform_capabilities,
 };
 pub use prefix::{
     DN42_V4_AGGREGATE_LEN, DN42_V4_BASE, DN42_V4_SUBNET_LEN, DN42_V6_AGGREGATE_LEN, DN42_V6_BASE,

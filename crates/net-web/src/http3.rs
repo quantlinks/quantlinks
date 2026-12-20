@@ -35,6 +35,10 @@ pub const P2P_PATH_PREFIX: &str = "/p2p/";
 pub const P2P_URL_HEADER: &str = "x-quantlinks-p2p-url";
 /// TLS ALPN protocol identifier for HTTP/3.
 const HTTP3_ALPN: &[u8] = b"h3";
+/// Maximum concurrent in-flight HTTP/3 connection tasks.
+pub const MAX_HTTP3_INFLIGHT_CONNECTIONS: usize = 64;
+/// Maximum HTTP/3 client response body bytes.
+pub const MAX_HTTP3_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
 /// Synchronous handler invoked for each verified HTTP/3 gateway request.
 pub trait HttpGatewayHandler: Send + Sync {
@@ -229,12 +233,18 @@ impl Http3Gateway {
     where
         H: HttpGatewayHandler + 'static,
     {
+        let permits = Arc::new(tokio::sync::Semaphore::new(MAX_HTTP3_INFLIGHT_CONNECTIONS));
         loop {
             let connection = self.accept().await?;
+            let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
+                connection.close(noq::VarInt::from_u32(0), b"busy");
+                continue;
+            };
             let task_handler = Arc::clone(&handler);
             let connection_errors = Arc::clone(&self.connection_errors);
             let last_connection_error = Arc::clone(&self.last_connection_error);
             let _task = tokio::spawn(async move {
+                let _permit = permit;
                 if let Err(error) = Self::serve_connection(connection, task_handler).await {
                     let _previous: u64 = connection_errors.fetch_add(1, Ordering::Relaxed);
                     if let Ok(mut last) = last_connection_error.lock() {
@@ -384,6 +394,11 @@ impl Http3GatewayClient {
         {
             while chunk.has_remaining() {
                 let slice = chunk.chunk();
+                if body.len().saturating_add(slice.len()) > MAX_HTTP3_RESPONSE_BYTES {
+                    return Err(WebError::Transport(String::from(
+                        "HTTP/3 response body exceeds limit",
+                    )));
+                }
                 body.extend_from_slice(slice);
                 let len = slice.len();
                 chunk.advance(len);

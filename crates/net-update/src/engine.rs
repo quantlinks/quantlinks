@@ -298,7 +298,7 @@ impl UpdateEngine {
         }
         let signed_counter = issue_signed_counter(&self.state_key, manifest.counter)?;
         if let Err(error) = self.counter_store.store(&signed_counter) {
-            let _rollback = self.slots.rollback();
+            self.slots.rollback()?;
             return Err(error);
         }
         let release = self.slots.active_release()?.ok_or_else(|| {

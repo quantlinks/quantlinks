@@ -112,6 +112,9 @@ fn disk_site_store_persists_manifests_aliases_and_gc_cleans_corruption() {
     let third = signed_site(&key(3), b"third site");
     reopened.store_manifest(second).unwrap();
     assert!(reopened.store_manifest(third).is_err());
+    drop(reopened);
+    let tight = SiteStoreConfig::new(1, 1_048_576, 2).unwrap();
+    assert!(DiskSiteStore::open(dir.path(), tight).is_err());
 
     // Byte quota rejects oversized manifests even with manifest slots left.
     let tiny_dir = tempfile::tempdir().unwrap();

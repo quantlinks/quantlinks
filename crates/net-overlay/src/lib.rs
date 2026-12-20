@@ -32,8 +32,8 @@ pub(crate) mod wire;
 
 pub use dht::{
     DEFAULT_K, DHT_KEY_LEN, DhtKey, DhtNode, DhtRecord, ImmutableRecord, MAX_DHT_RECORD_BYTES,
-    MAX_DHT_VALUE_BYTES, MutableRecord, PeerContact, PutOutcome, RoutingTable, ensure_dht_envelope,
-    immutable_key_for, mutable_key_for, xor_distance,
+    MAX_DHT_RECORDS, MAX_DHT_VALUE_BYTES, MutableRecord, PeerContact, PutOutcome, RoutingTable,
+    ensure_dht_envelope, immutable_key_for, mutable_key_for, xor_distance,
 };
 pub use driver::{
     MAX_INBOUND_REVOCATIONS, MAX_INBOUND_TUNNEL_CELLS, MAX_OVERLAY_PACKET_BYTES, OverlayDriver,

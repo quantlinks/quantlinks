@@ -37,8 +37,8 @@ use net_vpn::{
     RevocationGossip, RouteClass, RouteEntry, RouteIsolationGuard, SplitTunnelTier, StateJournal,
     TokenBucketPacing, TunDevice, TunPlatform, TunnelLiveness, VpnDatagram, VpnError, VpnPath,
     VpnPrefix, VpnRuntimeState, VpnTransport, VpnTransportConfig, authorize_prefix_chain,
-    clamp_mtu, platform_capabilities, select_vpn_path, self_certifying_overlay_string,
-    self_certifying_v6,
+    clamp_mtu, macos_utun_sc_unit, platform_capabilities, select_vpn_path,
+    self_certifying_overlay_string, self_certifying_v6,
 };
 
 fn key(seed: u8) -> SignatureKeyPair {
@@ -153,6 +153,11 @@ fn platform_capabilities_mock_tun_and_utun_codec() {
         PlatformTun::open("utun0", 0).unwrap_err(),
         VpnError::InvalidConfig("TUN MTU must be non-zero")
     );
+    assert_eq!(macos_utun_sc_unit("utun0").unwrap(), 1);
+    assert_eq!(macos_utun_sc_unit("utun7").unwrap(), 8);
+    assert!(macos_utun_sc_unit("utun").is_err());
+    assert!(macos_utun_sc_unit("tun0").is_err());
+    assert!(macos_utun_sc_unit("utunX").is_err());
 }
 
 #[test]

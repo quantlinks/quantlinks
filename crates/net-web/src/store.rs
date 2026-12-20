@@ -175,7 +175,9 @@ impl DiskSiteStore {
                 }
                 let bytes = value.value();
                 if bytes.len() > self.config.max_bytes {
-                    continue;
+                    return Err(WebError::InvalidConfig(
+                        "site manifest exceeds configured byte quota",
+                    ));
                 }
                 let Ok(manifest) = SignedSiteManifest::decode(bytes) else {
                     continue;
@@ -189,11 +191,13 @@ impl DiskSiteStore {
                 if !self.manifests.contains_key(&digest)
                     && self.manifests.len() >= self.config.max_manifests
                 {
-                    continue;
+                    return Err(WebError::InvalidConfig(
+                        "site manifest count quota exceeded",
+                    ));
                 }
                 let new_total = self.total_bytes.saturating_add(bytes.len());
                 if new_total > self.config.max_bytes {
-                    continue;
+                    return Err(WebError::InvalidConfig("site manifest byte quota exceeded"));
                 }
                 self.total_bytes = new_total;
                 let _sized = self.sizes.insert(digest, bytes.len());
