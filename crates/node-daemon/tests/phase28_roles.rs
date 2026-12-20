@@ -129,6 +129,7 @@ fn role_binaries_help_and_zero_account_smoke() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn role_binary_listens_on_node_role_endpoint_for_netctl_clients() {
     let dir = std::env::temp_dir().join(format!("quantlinks-role-endpoint-{}", std::process::id()));
