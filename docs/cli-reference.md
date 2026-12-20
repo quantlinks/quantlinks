@@ -23,7 +23,7 @@ netctl [GLOBAL OPTIONS] <COMMAND> [OPTIONS]
 
 Connection/session defaults are derived from `--state-dir` and `--role`; the
 default session file is `<state-dir>/netd-session.json` and the default role is
-`headless-relay`. Exit codes: `2` usage/confirmation, `3` connection or
+`headless-relay`. Exit codes: `1` internal, `2` usage/confirmation, `3` connection or
 credentials, `4` API error, `5` authorization.
 
 ### Commands
@@ -126,9 +126,9 @@ netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
 
 ## Dedicated role entrypoints
 
-All accept `--state-dir DIR`, `--socket NAME`, `--session-file PATH`,
-`--web-port N`, `--gateway-port N`, `--policy-bundle PATH` (repeatable),
-`--otlp-endpoint URL`, `--time-unix SECS`, `--update-trust-root PATH`,
+All accept `--state-dir DIR` (default `quantlinks-role-state`), `--socket NAME`,
+`--session-file PATH`, `--web-port N`, `--gateway-port N`, `--policy-bundle PATH`
+(repeatable), `--otlp-endpoint URL`, `--time-unix SECS`, `--update-trust-root PATH`,
 `--update-channel stable|beta|nightly`, `--update-source URL`, `--smoke`
 (alias `--check`), and `--help`. `--gateway-port` defaults to `9443` (UDP).
 
@@ -150,7 +150,7 @@ transmit. Identity tooling never prints private key material.
 ## `net-release`
 
 ```text
-net-release sbom --output PATH [--metadata PATH] [--cargo-metadata]
+net-release sbom [--output PATH] [--metadata PATH]
 net-release manifest --artifact PATH --sbom PATH --release-id ID \
   --counter N --channel CHANNEL --output PATH
 net-release signing-bytes --manifest PATH --output PATH
@@ -211,8 +211,8 @@ Exposes `/healthz` and `/metrics`.
 ## Desktop and packaging helpers
 
 - `quantlinks-desktop` — Tauri v2 shell; `--state-dir`, `--role`, `--session-file`,
-  repeatable `--diagnostics-url NAME=URL`; `--help`/`--version` work without a
-  window.
+  repeatable `--diagnostics-url NAME=URL`, `--diagnostics-smoke`; `--help`/`--version`
+  work without a window.
 - `scripts/release/build-desktop.sh` — locked Tauri build against the shipped
   frontend bundle.
 - `scripts/release/live-e2e.sh` — Playwright Chromium E2E against real loopback

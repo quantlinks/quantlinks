@@ -114,7 +114,7 @@
 --confirm | --yes        explicitly confirm destructive actions
 -h, --help               show help
 </code></pre></div>
-<p>Connection/session defaults are derived from <code>--state-dir</code> and <code>--role</code>; the default session file is <code>&lt;state-dir&gt;/netd-session.json</code> and the default role is <code>headless-relay</code>. Exit codes: <code>2</code> usage/confirmation, <code>3</code> connection or credentials, <code>4</code> API error, <code>5</code> authorization.</p>
+<p>Connection/session defaults are derived from <code>--state-dir</code> and <code>--role</code>; the default session file is <code>&lt;state-dir&gt;/netd-session.json</code> and the default role is <code>headless-relay</code>. Exit codes: <code>1</code> internal, <code>2</code> usage/confirmation, <code>3</code> connection or credentials, <code>4</code> API error, <code>5</code> authorization.</p>
 <h3 id="commands">Commands</h3>
 <div class="table-wrap"><table><thead><tr><th>Command</th><th>Flags / arguments</th><th>Confirmation</th><th>Purpose</th></tr></thead><tbody>
 <tr><td><code>status</code></td><td>—</td><td>—</td><td>Node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, policy provenance</td></tr>
@@ -195,7 +195,7 @@ netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --reason &qu
 <li><code>--time-unix SECS</code>: inject deterministic Unix time for tests.</li>
 </ul>
 <h2 id="dedicated-role-entrypoints">Dedicated role entrypoints</h2>
-<p>All accept <code>--state-dir DIR</code>, <code>--socket NAME</code>, <code>--session-file PATH</code>, <code>--web-port N</code>, <code>--gateway-port N</code>, <code>--policy-bundle PATH</code> (repeatable), <code>--otlp-endpoint URL</code>, <code>--time-unix SECS</code>, <code>--update-trust-root PATH</code>, <code>--update-channel stable|beta|nightly</code>, <code>--update-source URL</code>, <code>--smoke</code> (alias <code>--check</code>), and <code>--help</code>. <code>--gateway-port</code> defaults to <code>9443</code> (UDP).</p>
+<p>All accept <code>--state-dir DIR</code> (default <code>quantlinks-role-state</code>), <code>--socket NAME</code>, <code>--session-file PATH</code>, <code>--web-port N</code>, <code>--gateway-port N</code>, <code>--policy-bundle PATH</code> (repeatable), <code>--otlp-endpoint URL</code>, <code>--time-unix SECS</code>, <code>--update-trust-root PATH</code>, <code>--update-channel stable|beta|nightly</code>, <code>--update-source URL</code>, <code>--smoke</code> (alias <code>--check</code>), and <code>--help</code>. <code>--gateway-port</code> defaults to <code>9443</code> (UDP).</p>
 <div class="table-wrap"><table><thead><tr><th>Binary</th><th>Node role</th><th>Service asset</th></tr></thead><tbody>
 <tr><td><code>quantlinks-transport</code></td><td><code>headless-relay</code> (peer transport)</td><td><code>packaging/systemd/quantlinks-transport.service</code></td></tr>
 <tr><td><code>quantlinks-relay</code></td><td><code>headless-relay</code> (relay/forwarding)</td><td><code>packaging/systemd/quantlinks-relay.service</code></td></tr>
@@ -208,7 +208,7 @@ netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --reason &qu
 </tbody></table></div>
 <p><code>--smoke</code> performs a bounded zero-account readiness check and prints JSON. Field relay / E0 operation requires a signed spectrum policy bundle to transmit. Identity tooling never prints private key material.</p>
 <h2 id="net-release"><code>net-release</code></h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-text">net-release sbom --output PATH [--metadata PATH] [--cargo-metadata]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-text">net-release sbom [--output PATH] [--metadata PATH]
 net-release manifest --artifact PATH --sbom PATH --release-id ID \
   --counter N --channel CHANNEL --output PATH
 net-release signing-bytes --manifest PATH --output PATH
@@ -241,7 +241,7 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
 <p>Defaults: listen <code>127.0.0.1:4318</code>, body limit 1 MiB. Accepts opt-in OTLP/HTTP JSON, defensively redacts payloads, and never enables telemetry itself. Exposes <code>/healthz</code> and <code>/metrics</code>.</p>
 <h2 id="desktop-and-packaging-helpers">Desktop and packaging helpers</h2>
 <ul>
-<li><code>quantlinks-desktop</code> — Tauri v2 shell; <code>--state-dir</code>, <code>--role</code>, <code>--session-file</code>, repeatable <code>--diagnostics-url NAME=URL</code>; <code>--help</code>/<code>--version</code> work without a window.</li>
+<li><code>quantlinks-desktop</code> — Tauri v2 shell; <code>--state-dir</code>, <code>--role</code>, <code>--session-file</code>, repeatable <code>--diagnostics-url NAME=URL</code>, <code>--diagnostics-smoke</code>; <code>--help</code>/<code>--version</code> work without a window.</li>
 <li><code>scripts/release/build-desktop.sh</code> — locked Tauri build against the shipped frontend bundle.</li>
 <li><code>scripts/release/live-e2e.sh</code> — Playwright Chromium E2E against real loopback <code>netd --web</code>.</li>
 <li><code>scripts/dev.sh</code> — build/run the current development branch using isolated <code>.dev/</code> state; commands <code>build</code>, <code>run</code>, <code>desktop</code>, <code>stop</code>, <code>clean</code> (<code>--dry-run</code>, <code>--all</code>).</li>

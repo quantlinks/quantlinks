@@ -82,15 +82,19 @@ HTTPS publication), and `quantlinks-telemetry-collector` receives opt-in
 OTLP/HTTP JSON posts and defensively redacts stored payloads. Telemetry remains
 disabled by default.
 
-Role entrypoints share flags: `--state-dir`, `--socket`, `--session-file`,
-`--web-port`, `--gateway-port`, `--policy-bundle` (repeatable),
-`--otlp-endpoint`, `--time-unix`, `--update-trust-root`,
+Role entrypoints share flags: `--state-dir` (default `quantlinks-role-state`),
+`--socket`, `--session-file`, `--web-port`, `--gateway-port`, `--policy-bundle`
+(repeatable), `--otlp-endpoint`, `--time-unix`, `--update-trust-root`,
 `--update-channel`, `--update-source`, `--smoke`/`--check`, and `--help`. The
-default gateway port is `9443` UDP. See [programs.md](programs.md) and
+default gateway port is `9443` UDP. `netctl` exit codes are internal `1`,
+usage/confirmation `2`, connection or credentials `3`, API error `4`, and
+authorization `5`. See [programs.md](programs.md) and
 [cli-reference.md](cli-reference.md).
 
-The desktop shell is packaged as a signed Tauri app/bundle on macOS, an NSIS
-installer on Windows, and `.deb`/`.rpm`/tarball packages on Linux. See
+The desktop shell (`quantlinks-desktop`) accepts `--state-dir`, `--role`,
+`--session-file`, repeatable `--diagnostics-url NAME=URL`, and
+`--diagnostics-smoke`. It is packaged as a signed Tauri app/bundle on macOS, an
+NSIS installer on Windows, and `.deb`/`.rpm`/tarball packages on Linux. See
 `packaging/README.md` and `docs/release-engineering.md`.
 
 ## Verification and conformance coverage

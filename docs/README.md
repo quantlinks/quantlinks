@@ -29,6 +29,7 @@ in-app documentation, whitepaper, and localized static site.
 - `troubleshooting.md` — diagnostics, host-state repair, packaging, and Pages checks.
 - `policy.md` — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.
 - `roles.md` — node roles and self-hostable network roles.
+- `api-reference.md` — generated proto3 management API reference.
 - `config-reference.md` / `config-schema.json` — generated from the `net-config` JSON Schema.
 - `update-signing.md` — offline/HSM release-signing and one-time key-index policy.
 - `release-process.md` — cutting releases from Actions or locally, draft release review, release notes, and publishing checklist.
@@ -57,7 +58,7 @@ docs/whitepaper/build.sh /tmp/check.pdf     # writes to another path
 ```
 
 CI runs the same check and fails if the committed PDF drifts from the Typst
-source. Edit `whitepaper/quantlinks-whitepaper.typ`, rebuild, inspect the
+source. Edit `docs/whitepaper/quantlinks-whitepaper.typ`, rebuild, inspect the
 rendered pages, and commit both source and PDF together.
 
 ## Documentation style

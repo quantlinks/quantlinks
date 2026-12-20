@@ -18,9 +18,9 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `WorkloadAction` | `session:workload` | `WorkloadActionRequest` | `OperationHandle` | Start, stop, or restart one workload by idempotency key (requires explicit confirmation in netctl). |
 | `GetOperation` | `session:read` | `GetOperationRequest` | `GetOperationResponse` | Fetch the bounded progress handle for a configuration, workload, or update operation. |
 | `EmergencyStop` | `session:emergency` | `EmergencyStopRequest` | `EmergencyStopResponse` | Idempotently abort transfers, tear down tunnels, unannounce, restore host routing/resolver/firewall, and clear the transmit queue. |
-| `LogTail` | `session:read` | `LogTailRequest` | `LogTailResponse` | Return a bounded log tail (clamped to the maximum retained lines). |
+| `LogTail` | `session:read` | `LogTailRequest` | `LogTailResponse` | Return a bounded log tail (clamped to 1000 response lines). |
 | `ExplainConfig` | `session:read` | `ExplainConfigRequest` | `ExplainConfigResponse` | Explain effective configuration keys with their complete ordered provenance chain. |
-| `Doctor` | `session:config` | `DoctorRequest` | `DoctorResponse` | Inspect or repair journaled host-network state (read-only sessions may inspect; repair requires config scope). |
+| `Doctor` | `session:read / session:config` | `DoctorRequest` | `DoctorResponse` | Inspect or repair journaled host-network state (`session:read` for inspect, `session:config` for repair). |
 | `PlanUpdate` | `session:config` | `PlanUpdateRequest` | `UpdatePlanResponse` | Verify a signed release manifest (inline or checked-in signed manifest JSON) and return the anti-rollback plan and diff without mutating slots. |
 | `ApplyUpdate` | `session:config` | `ApplyUpdateRequest` | `ApplyUpdateResponse` | Apply a reviewed signed release update from inline bytes, a bounded local artifact path, or an allowlisted URL; activates only after health checks and rolls back on failure. |
 | `GetDiagnostics` | `session:read` | `GetDiagnosticsRequest` | `DiagnosticsSnapshot` | Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts. |
@@ -32,7 +32,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 
 ## Limits and mutation safety
 
-- `LogTail.max_lines` is clamped to `1000` retained lines.
+- `LogTail.max_lines` is clamped to `1000` response lines.
 - Signed update manifests are limited to 1048576 bytes; inline artifacts to 67108864 bytes; artifact paths to 4096 bytes; allowlisted source URLs to 2048 bytes.
 - `ApplyConfig` requires the expected generation and an idempotent request key; stale plans fail instead of overwriting newer state.
 - `Subscribe` events carry monotonically increasing `sequence` values; clients resubscribe from the last seen sequence.

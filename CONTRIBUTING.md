@@ -50,9 +50,10 @@ Run the full local gate suite:
 ./scripts/lint.sh
 ```
 
-Individual gates are available (`rust`, `ast-grep`, `semgrep`, `deny`, `typos`,
-`secrets`, `whitepaper`, `shell`). CI runs the same gates plus a DCO check and
-must be green on Linux, macOS, and Windows.
+`./scripts/lint.sh all` runs `rust`, `ast-grep`, `semgrep`, `deny`, `typos`,
+`secrets`, `assets`, `whitepaper`, `docs`, `policy`, `kani`, and `shell`.
+`ui` and `live-e2e` are separate gates and are not included in `all`. CI runs
+the `all` gates plus a DCO check and must be green on Linux, macOS, and Windows.
 
 ## Code requirements
 

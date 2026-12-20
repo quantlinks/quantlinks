@@ -116,7 +116,7 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
     (
         "LogTail",
         SCOPE_READ,
-        "Return a bounded log tail (clamped to the maximum retained lines).",
+        "Return a bounded log tail (clamped to 1000 response lines).",
     ),
     (
         "ExplainConfig",
@@ -125,8 +125,8 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
     ),
     (
         "Doctor",
-        SCOPE_CONFIG,
-        "Inspect or repair journaled host-network state (read-only sessions may inspect; repair requires config scope).",
+        "session:read / session:config",
+        "Inspect or repair journaled host-network state (`session:read` for inspect, `session:config` for repair).",
     ),
     (
         "PlanUpdate",
@@ -382,7 +382,7 @@ pub fn reference_markdown() -> String {
     }
     out.push_str("\n## Limits and mutation safety\n\n");
     out.push_str(&format!(
-        "- `LogTail.max_lines` is clamped to `{MAX_LOG_TAIL_LINES}` retained lines.\n\
+        "- `LogTail.max_lines` is clamped to `{MAX_LOG_TAIL_LINES}` response lines.\n\
          - Signed update manifests are limited to {MAX_UPDATE_MANIFEST_BYTES} bytes; inline artifacts to {MAX_UPDATE_ARTIFACT_BYTES} bytes; artifact paths to {MAX_UPDATE_ARTIFACT_PATH_BYTES} bytes; allowlisted source URLs to {MAX_UPDATE_SOURCE_URL_BYTES} bytes.\n\
          - `ApplyConfig` requires the expected generation and an idempotent request key; stale plans fail instead of overwriting newer state.\n\
          - `Subscribe` events carry monotonically increasing `sequence` values; clients resubscribe from the last seen sequence.\n\

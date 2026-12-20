@@ -114,9 +114,9 @@
 <tr><td><code>WorkloadAction</code></td><td><code>session:workload</code></td><td><code>WorkloadActionRequest</code></td><td><code>OperationHandle</code></td><td>Start, stop, or restart one workload by idempotency key (requires explicit confirmation in netctl).</td></tr>
 <tr><td><code>GetOperation</code></td><td><code>session:read</code></td><td><code>GetOperationRequest</code></td><td><code>GetOperationResponse</code></td><td>Fetch the bounded progress handle for a configuration, workload, or update operation.</td></tr>
 <tr><td><code>EmergencyStop</code></td><td><code>session:emergency</code></td><td><code>EmergencyStopRequest</code></td><td><code>EmergencyStopResponse</code></td><td>Idempotently abort transfers, tear down tunnels, unannounce, restore host routing/resolver/firewall, and clear the transmit queue.</td></tr>
-<tr><td><code>LogTail</code></td><td><code>session:read</code></td><td><code>LogTailRequest</code></td><td><code>LogTailResponse</code></td><td>Return a bounded log tail (clamped to the maximum retained lines).</td></tr>
+<tr><td><code>LogTail</code></td><td><code>session:read</code></td><td><code>LogTailRequest</code></td><td><code>LogTailResponse</code></td><td>Return a bounded log tail (clamped to 1000 response lines).</td></tr>
 <tr><td><code>ExplainConfig</code></td><td><code>session:read</code></td><td><code>ExplainConfigRequest</code></td><td><code>ExplainConfigResponse</code></td><td>Explain effective configuration keys with their complete ordered provenance chain.</td></tr>
-<tr><td><code>Doctor</code></td><td><code>session:config</code></td><td><code>DoctorRequest</code></td><td><code>DoctorResponse</code></td><td>Inspect or repair journaled host-network state (read-only sessions may inspect; repair requires config scope).</td></tr>
+<tr><td><code>Doctor</code></td><td><code>session:read / session:config</code></td><td><code>DoctorRequest</code></td><td><code>DoctorResponse</code></td><td>Inspect or repair journaled host-network state (<code>session:read</code> for inspect, <code>session:config</code> for repair).</td></tr>
 <tr><td><code>PlanUpdate</code></td><td><code>session:config</code></td><td><code>PlanUpdateRequest</code></td><td><code>UpdatePlanResponse</code></td><td>Verify a signed release manifest (inline or checked-in signed manifest JSON) and return the anti-rollback plan and diff without mutating slots.</td></tr>
 <tr><td><code>ApplyUpdate</code></td><td><code>session:config</code></td><td><code>ApplyUpdateRequest</code></td><td><code>ApplyUpdateResponse</code></td><td>Apply a reviewed signed release update from inline bytes, a bounded local artifact path, or an allowlisted URL; activates only after health checks and rolls back on failure.</td></tr>
 <tr><td><code>GetDiagnostics</code></td><td><code>session:read</code></td><td><code>GetDiagnosticsRequest</code></td><td><code>DiagnosticsSnapshot</code></td><td>Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts.</td></tr>
@@ -128,7 +128,7 @@
 </tbody></table></div>
 <h2 id="limits-and-mutation-safety">Limits and mutation safety</h2>
 <ul>
-<li><code>LogTail.max_lines</code> is clamped to <code>1000</code> retained lines.</li>
+<li><code>LogTail.max_lines</code> is clamped to <code>1000</code> response lines.</li>
 <li>Signed update manifests are limited to 1048576 bytes; inline artifacts to 67108864 bytes; artifact paths to 4096 bytes; allowlisted source URLs to 2048 bytes.</li>
 <li><code>ApplyConfig</code> requires the expected generation and an idempotent request key; stale plans fail instead of overwriting newer state.</li>
 <li><code>Subscribe</code> events carry monotonically increasing <code>sequence</code> values; clients resubscribe from the last seen sequence.</li>

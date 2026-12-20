@@ -127,7 +127,6 @@ Typst source under `docs/whitepaper/`.
 - [docs/observability-guide.md](docs/observability-guide.md) — telemetry, diagnostics, and bundles
 - [docs/limits.md](docs/limits.md) — consolidated limits and restrictions
 - [docs/threat-model.md](docs/threat-model.md) — residual risks and non-claims
-- [docs/verification.md](docs/verification.md) — continuous verification gates
 - [docs/cli-reference.md](docs/cli-reference.md) — command-line entrypoints
 - [docs/configuration-guide.md](docs/configuration-guide.md) — config/policy/provenance
 - [docs/troubleshooting.md](docs/troubleshooting.md) — diagnostics and common failures
@@ -198,7 +197,7 @@ remaining git status so untracked source changes are never deleted implicitly.
 All lint and security gates run locally through one script:
 
 ```sh
-./scripts/lint.sh          # everything
+./scripts/lint.sh          # all gates except ui and live-e2e
 ./scripts/lint.sh rust     # fmt, clippy, rustdoc, tests
 ./scripts/lint.sh ast-grep # structural Rust policy rules
 ./scripts/lint.sh semgrep  # supply-chain, workflow, secret-logging rules
@@ -208,7 +207,10 @@ All lint and security gates run locally through one script:
 ./scripts/lint.sh whitepaper # rebuild PDF and verify it matches source
 ./scripts/lint.sh assets   # service-manager and release packaging assets
 ./scripts/lint.sh docs     # localized docs site, generated references, policy/runbooks
+./scripts/lint.sh policy   # dependency-policy, country-branch, and policy/vector checks
+./scripts/lint.sh kani     # Kani/MSRV compatibility and proofs if installed
 ./scripts/lint.sh ui       # frontend build, typecheck, Playwright/axe/CSP suites
+./scripts/lint.sh live-e2e # Playwright against a live loopback netd --web server
 ./scripts/lint.sh shell    # shellcheck
 ```
 
@@ -244,10 +246,13 @@ and Windows desktop/installer/distribution details.
 The localized, versioned static documentation site is checked into `docs/site/`
 and deployed to GitHub Pages at
 https://quantlinks.github.io/quantlinks/ whenever `main` updates. It contains
-the quick start, install guide, user guide, operator guide, CLI reference,
-configuration guide, troubleshooting guide, API/config references, roles,
-policy, update signing, release engineering, threat model, runbooks, and the
-in-app UI guide in English, French, Simplified Chinese, Arabic, and Spanish.
+the home page, quick start, install guide, user guide, operator guide, CLI
+reference, configuration guide, troubleshooting guide, API/config references,
+features, programs, settings, networking, content, plugins, constrained
+operation, identity, observability, limits, roles, policy, update signing,
+release process, release engineering, threat model, verification, security
+policy, documentation guide, runbooks, and the in-app UI guide in English,
+French, Simplified Chinese, Arabic, and Spanish.
 The site is generated locally with:
 
 ```sh

@@ -74,7 +74,7 @@ fn usage() -> String {
     String::from(
         "net-release: reproducible release manifest and SBOM tooling\n\n\
          Usage:\n\
-           net-release sbom --output PATH [--metadata PATH] [--cargo-metadata]\n\
+           net-release sbom [--output PATH] [--metadata PATH]\n\
            net-release manifest --artifact PATH --sbom PATH --release-id ID --counter N --channel CHANNEL --output PATH\n\
            net-release signing-bytes --manifest PATH --output PATH\n\
            net-release assemble-signed --manifest PATH --ml-dsa-signature PATH --stateful-scheme lms_sha256|xmss_sha256_h10 --stateful-signature PATH --output PATH [--trust-root PATH]\n\
