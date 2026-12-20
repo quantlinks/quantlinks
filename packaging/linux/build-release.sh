@@ -93,6 +93,7 @@ Priority: optional
 Architecture: ${arch}
 Maintainer: quantlinks maintainers <maintainers@quantlinks.invalid>
 License: AGPL-3.0-only
+Depends: libgtk-3-0 | libgtk-3-0t64, libwebkit2gtk-4.1-0
 Description: post-quantum peer-to-peer network node, role tools, and desktop control plane
 CONTROL
 cat > "$pkgroot/DEBIAN/postinst" <<'POSTINST'

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate all lockfiles: Dependabot coverage, banned crates, and Tauri pins."""
+"""Validate all lockfiles: Dependabot coverage, Tauri exact pins, and advisory floors."""
 
 import json
 import pathlib
