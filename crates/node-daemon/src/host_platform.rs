@@ -418,7 +418,7 @@ impl<R: CommandRunner> PlatformHostOps for SystemHostOps<R> {
                         "name=quantlinks-killswitch-allow-tunnel",
                         "dir=out",
                         "action=allow",
-                        "interface=any",
+                        "interface=Quantlinks",
                         "enable=yes",
                     ],
                 )?;

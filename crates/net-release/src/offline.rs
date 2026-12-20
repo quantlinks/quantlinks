@@ -8,7 +8,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::fmt;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, OpenOptions, TryLockError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -117,8 +117,10 @@ impl FileKeyIndex {
             })?;
         }
         let lock = OpenOptions::new()
+            .read(true)
             .write(true)
-            .create_new(true)
+            .create(true)
+            .truncate(false)
             .open(&lock_path)
             .map_err(|error| {
                 ReleaseError::KeyIndex(format!(
@@ -126,9 +128,23 @@ impl FileKeyIndex {
                     lock_path.display()
                 ))
             })?;
-        drop(lock);
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                return Err(ReleaseError::KeyIndex(format!(
+                    "key-index lock {} is held by another process",
+                    lock_path.display()
+                )));
+            }
+            Err(TryLockError::Error(error)) => {
+                return Err(ReleaseError::Io(format!(
+                    "cannot acquire key-index lock {}: {error}",
+                    lock_path.display()
+                )));
+            }
+        }
         let result = self.reserve_locked();
-        let _removed = fs::remove_file(&lock_path);
+        drop(lock);
         result
     }
 

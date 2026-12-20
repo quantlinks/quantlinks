@@ -321,6 +321,16 @@ fn web_mode_hardening_blocks_dns_rebinding_csrf_cookies_and_bad_tokens() {
     policy.authorize(&good_post).unwrap();
     let good_get = WebRequest::new("GET", Some("127.0.0.1:8443"), None, None, Some(&bearer));
     policy.authorize(&good_get).unwrap();
+    let localhost_get = WebRequest::new(
+        "GET",
+        Some("localhost:8443"),
+        Some("http://localhost:8443"),
+        None,
+        Some(&bearer),
+    );
+    policy.authorize(&localhost_get).unwrap();
+    let ipv6_get = WebRequest::new("GET", Some("[::1]:8443"), None, None, Some(&bearer));
+    policy.authorize(&ipv6_get).unwrap();
 
     // DNS rebinding: wrong Host denied even with good token/origin.
     let bad_host = WebRequest::new(

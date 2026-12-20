@@ -7,7 +7,8 @@
 
 use alloc::format;
 use alloc::string::String;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::error::ConfigError;
@@ -169,22 +170,26 @@ pub fn write_config_document_file(
         })?;
     }
     let temp = path.with_extension("toml.tmp");
-    fs::write(&temp, text.as_bytes()).map_err(|error| {
+    let mut file = File::create(&temp).map_err(|error| {
         ConfigError::Io(format!(
             "cannot write config temp {}: {error}",
             temp.display()
         ))
     })?;
-    if let Err(first) = fs::rename(&temp, path) {
-        if fs::remove_file(path).is_err() {
-            return Err(ConfigError::Io(format!(
-                "cannot replace config {}: {first}",
-                path.display()
-            )));
-        }
-        fs::rename(&temp, path).map_err(|error| {
-            ConfigError::Io(format!("cannot replace config {}: {error}", path.display()))
-        })?;
-    }
+    file.write_all(text.as_bytes()).map_err(|error| {
+        ConfigError::Io(format!(
+            "cannot write config temp {}: {error}",
+            temp.display()
+        ))
+    })?;
+    file.sync_all().map_err(|error| {
+        ConfigError::Io(format!(
+            "cannot sync config temp {}: {error}",
+            temp.display()
+        ))
+    })?;
+    fs::rename(&temp, path).map_err(|error| {
+        ConfigError::Io(format!("cannot replace config {}: {error}", path.display()))
+    })?;
     Ok(())
 }
