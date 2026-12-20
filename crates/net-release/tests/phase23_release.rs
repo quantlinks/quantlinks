@@ -603,7 +603,10 @@ fn docs_site_builds_all_locales_and_generated_references() {
         "docs pseudo-locale must not be generated"
     );
     let english = String::from_utf8(files["en/index.html"].clone()).unwrap();
-    assert!(english.contains("quantlinks documentation version 0.1.0"));
+    assert!(english.contains(&format!(
+        "quantlinks documentation version {}",
+        env!("CARGO_PKG_VERSION")
+    )));
     assert!(english.contains("<script defer src=\"../en/search-index.js\"></script>"));
     assert!(english.contains("<script defer src=\"../site.js\"></script>"));
     assert!(english.contains("Explore the stack"));
