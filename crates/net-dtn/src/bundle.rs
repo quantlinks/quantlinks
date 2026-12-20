@@ -423,7 +423,7 @@ pub fn route_earliest(
         .saturating_mul(8);
     let mut best: Option<RouteDecision> = None;
     for (index, contact) in plan.contacts().iter().enumerate() {
-        if contact.peer == bundle.source {
+        if contact.peer != bundle.destination {
             continue;
         }
         let Some((guarded_start, guarded_end)) = contact.guarded_window() else {

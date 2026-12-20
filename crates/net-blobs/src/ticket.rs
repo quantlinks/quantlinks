@@ -86,14 +86,16 @@ impl BlobTicket {
         self.binding.token_id()
     }
 
-    /// Verifies the ticket signature/lease/session binding and checks that a
-    /// requested root hash and byte range are covered by the ticket capability.
+    /// Verifies the ticket against the leaf delegation, session binding, and
+    /// checks that a requested root hash and byte range are covered by the
+    /// ticket capability.
     ///
     /// # Errors
     ///
     /// Returns authorization, range, or time-confidence errors.
     pub fn verify(
         &self,
+        leaf: &Delegation,
         expected_root: &Hash,
         requested_offset: u64,
         requested_length: u64,
@@ -101,7 +103,7 @@ impl BlobTicket {
         time: &TimeConfidence,
     ) -> Result<(), BlobError> {
         self.binding
-            .verify(session_binding, time)
+            .verify(leaf, session_binding, time)
             .map_err(|error| map_auth_error(&error))?;
         let (root, offset, length) = blob_capability(&self.binding)?;
         if &root != expected_root {

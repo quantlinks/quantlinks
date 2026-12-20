@@ -640,25 +640,56 @@ fn blob_ticket_ucan_attenuation_and_e0_raptorq_compat() {
     assert_eq!(ticket.root_hash().unwrap(), root_hash);
     assert_eq!(ticket.range().unwrap(), (50, Some(100)));
     ticket
-        .verify(&root_hash, 50, 100, &session_binding, &time)
+        .verify(&child, &root_hash, 50, 100, &session_binding, &time)
         .unwrap();
     assert_eq!(
-        ticket.verify(&root_hash, 50, 101, &session_binding, &time),
+        ticket.verify(&child, &root_hash, 50, 101, &session_binding, &time),
         Err(BlobError::TicketRangeDenied)
     );
     let mut wrong_root = root_hash;
     wrong_root[0] ^= 0x2a;
     assert!(matches!(
-        ticket.verify(&wrong_root, 50, 50, &session_binding, &time),
+        ticket.verify(&child, &wrong_root, 50, 50, &session_binding, &time),
         Err(BlobError::TicketUnauthorized(_))
     ));
     assert!(matches!(
-        ticket.verify(&root_hash, 50, 50, &[8_u8; 48], &time),
+        ticket.verify(&child, &root_hash, 50, 50, &[8_u8; 48], &time),
         Err(BlobError::TicketUnauthorized(_))
     ));
     let expired = TimeConfidence::new(1_200, 10).unwrap();
     assert!(matches!(
-        ticket.verify(&root_hash, 50, 50, &session_binding, &expired),
+        ticket.verify(&child, &root_hash, 50, 50, &session_binding, &expired),
+        Err(BlobError::TicketUnauthorized(_))
+    ));
+    let attacker_key = key(99);
+    let attacker_did = net_auth::DidKey::from_verifying_key(attacker_key.public_key().clone());
+    let attacker_leaf = Delegation::issue(
+        &attacker_key,
+        attacker_did,
+        net_auth::DidKey::from_verifying_key(attacker_key.public_key().clone()),
+        vec![Capability::BlobRead {
+            root_hash,
+            offset: 0,
+            length: Some(200),
+        }],
+        lease,
+        None,
+    )
+    .unwrap();
+    let forged = BlobTicket::mint(
+        &attacker_leaf,
+        &attacker_key,
+        Capability::BlobRead {
+            root_hash,
+            offset: 50,
+            length: Some(100),
+        },
+        session_binding,
+        narrowed_lease,
+    )
+    .unwrap();
+    assert!(matches!(
+        forged.verify(&child, &root_hash, 50, 50, &session_binding, &time),
         Err(BlobError::TicketUnauthorized(_))
     ));
     let encoded = ticket.encode().unwrap();

@@ -202,6 +202,15 @@ fn nack_only_arq_repairs_gaps_without_retransmit_first() {
     // No missing sequences yet.
     let empty = NackOnlyArq::new(1, 1).unwrap();
     assert!(empty.build_nack().is_none());
+
+    let mut bounded = NackOnlyArq::new(1, 1).unwrap();
+    bounded.observe(u64::MAX);
+    assert!(!bounded.is_received(u64::MAX));
+    assert!(bounded.build_nack().is_none());
+    bounded.observe(1);
+    bounded.observe(3);
+    let bounded_nack = bounded.build_nack().unwrap();
+    assert_eq!(bounded_nack.ranges, vec![NackRange { start: 2, len: 1 }]);
 }
 
 #[test]

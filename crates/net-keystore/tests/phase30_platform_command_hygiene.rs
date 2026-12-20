@@ -58,5 +58,9 @@ fn platform_cli_implementation_never_passes_raw_secret_in_arguments() {
             source.contains("/dev/tty"),
             "macOS Keychain store must avoid the security /dev/tty prompt"
         );
+        assert!(
+            !source.contains("let _removed = platform_delete(service, key_id)"),
+            "macOS Keychain interactive fallback must not delete an existing secret"
+        );
     }
 }

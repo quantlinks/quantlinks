@@ -777,15 +777,17 @@ impl Provider for AwsLcProvider {
         let unbound = UnboundKey::new(&AES_256_GCM, key.as_bytes())
             .map_err(|_| Error::CryptographicFailure)?;
         let opening_key = LessSafeKey::new(unbound);
-        let mut in_out = ciphertext.as_bytes().to_vec();
-        let opened = opening_key
+        let mut in_out = Zeroizing::new(ciphertext.as_bytes().to_vec());
+        let plaintext_len = opening_key
             .open_in_place(
                 AwsNonce::assume_unique_for_key(*nonce.as_bytes()),
                 Aad::from(aad),
                 &mut in_out,
             )
-            .map_err(|_| Error::AuthenticationFailed)?;
-        Ok(Zeroizing::new(opened.to_vec()))
+            .map_err(|_| Error::AuthenticationFailed)?
+            .len();
+        in_out.truncate(plaintext_len);
+        Ok(in_out)
     }
 
     fn hash(&self, algorithm: HashAlgorithm, data: &[u8]) -> Result<Vec<u8>, Error> {

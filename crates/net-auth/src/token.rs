@@ -515,16 +515,34 @@ impl InvocationBinding {
         &self.invoker
     }
 
-    /// Verifies signature, session binding, and lease time confidence.
+    /// Verifies the invocation against the leaf delegation, session binding,
+    /// and lease time confidence.
     ///
     /// # Errors
     ///
-    /// Returns signature, binding, lease, or time-confidence errors.
+    /// Returns signature, binding, attenuation, lease, or time-confidence errors.
     pub fn verify(
         &self,
+        leaf: &Delegation,
         expected_session_binding: &[u8; 48],
         time: &TimeConfidence,
     ) -> Result<(), AuthError> {
+        leaf.verify_signature()?;
+        leaf.lease().check_time(time)?;
+        if self.token_id != leaf.id()? {
+            return Err(AuthError::InvalidProofLink);
+        }
+        if self.invoker != *leaf.audience() {
+            return Err(AuthError::InvalidProofLink);
+        }
+        self.capability.validate()?;
+        crate::capability::verify_attenuation(
+            leaf.capabilities(),
+            core::slice::from_ref(&self.capability),
+        )?;
+        if !leaf.lease().contains(&self.lease) {
+            return Err(AuthError::LeaseExpansion);
+        }
         if self.session_binding != *expected_session_binding {
             return Err(AuthError::InvalidProofLink);
         }

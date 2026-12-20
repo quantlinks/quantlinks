@@ -142,6 +142,8 @@ fn secret_redaction_and_node_key_unlock_lock_sign() {
         Err(net_keystore::KeystoreError::KeyExists)
     );
     assert!(store.create_node_key("bad key!", 0).is_err());
+    assert!(store.create_node_key("__ql_keystore_meta", 0).is_err());
+    assert!(store.create_node_key("__ql_other", 0).is_err());
     let debug_store = format!("{store:?}");
     assert!(!debug_store.contains("super-secret"));
     assert!(debug_store.contains("node-key"));
@@ -408,6 +410,77 @@ fn hex_decode(value: &str) -> Result<Vec<u8>, ()> {
             u8::from_str_radix(text, 16).map_err(|_| ())
         })
         .collect()
+}
+
+#[derive(Clone)]
+struct FailMetaStore {
+    inner: MemoryOsStore,
+    fail_meta_store: bool,
+}
+
+impl OsKeystoreBackend for FailMetaStore {
+    fn backend_name(&self) -> &'static str {
+        "fail-meta-store"
+    }
+
+    fn store_secret(
+        &mut self,
+        key_id: &str,
+        secret: &[u8],
+    ) -> Result<(), net_keystore::KeystoreError> {
+        if self.fail_meta_store && key_id == "__ql_keystore_meta" {
+            return Err(net_keystore::KeystoreError::Backend(
+                "injected metadata persist failure".into(),
+            ));
+        }
+        self.inner.store_secret(key_id, secret)
+    }
+
+    fn load_secret(&mut self, key_id: &str) -> Result<Vec<u8>, net_keystore::KeystoreError> {
+        self.inner.load_secret(key_id)
+    }
+
+    fn delete_secret(&mut self, key_id: &str) -> Result<(), net_keystore::KeystoreError> {
+        self.inner.delete_secret(key_id)
+    }
+}
+
+#[test]
+fn reserved_key_ids_invalid_argon_and_persist_failure_do_not_diverge() {
+    let mut store = KeyStore::new(
+        FailMetaStore {
+            inner: MemoryOsStore::new(),
+            fail_meta_store: false,
+        },
+        UnlockPolicy::default(),
+    );
+    store.create_node_key("node-a", 1).unwrap();
+    store.backend_mut().fail_meta_store = true;
+    assert!(store.create_node_key("node-b", 2).is_err());
+    assert!(store.key_metadata("node-b").is_none());
+    assert!(!store.backend().inner.contains("node-b"));
+    store.backend_mut().fail_meta_store = false;
+    store.unlock_node_key("node-a", 3).unwrap();
+    let before = store.key_metadata("node-a").unwrap();
+    store.backend_mut().fail_meta_store = true;
+    assert!(store.rotate_key("node-a", 4).is_err());
+    store.backend_mut().fail_meta_store = false;
+    assert_eq!(store.key_metadata("node-a").unwrap(), before);
+    let signature = store.sign("node-a", b"still-original", 5).unwrap();
+    let public =
+        net_crypto::VerifyingKey::from_bytes(&hex_decode(&before.public_key_hex).unwrap()).unwrap();
+    verify(&public, b"still-original", &signature).unwrap();
+
+    let mut persist = KeyStore::new(MemoryOsStore::new(), UnlockPolicy::default());
+    persist.create_user_key("user-a", &passphrase(), 1).unwrap();
+    let mut backend = persist.into_backend();
+    let encoded = backend.load_secret("__ql_keystore_meta").unwrap();
+    let mut records: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
+    records[0]["params"]["memory_kib"] = serde_json::json!(0);
+    backend
+        .store_secret("__ql_keystore_meta", &serde_json::to_vec(&records).unwrap())
+        .unwrap();
+    assert!(KeyStore::open(backend, UnlockPolicy::default()).is_err());
 }
 
 #[test]

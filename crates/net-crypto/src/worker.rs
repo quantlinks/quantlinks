@@ -130,10 +130,12 @@ impl SigningPool {
         for index in 0..worker_count {
             let shared_clone = Arc::clone(&shared);
             let builder = thread::Builder::new().name(format!("net-crypto-signer-{index}"));
-            let handle = builder
-                .spawn(move || worker_loop(&shared_clone))
-                .map_err(|_| Error::WorkerPoolClosed)?;
-            workers.push(handle);
+            if let Ok(handle) = builder.spawn(move || worker_loop(&shared_clone)) {
+                workers.push(handle);
+            } else {
+                shutdown_workers(&shared, &mut workers);
+                return Err(Error::WorkerPoolClosed);
+            }
         }
         Ok(Self {
             shared,
@@ -225,15 +227,20 @@ impl SigningPool {
 
 impl Drop for SigningPool {
     fn drop(&mut self) {
-        {
-            let mut state = self.shared.lock();
-            state.closed = true;
-            self.shared.not_empty.notify_all();
-            self.shared.not_full.notify_all();
-            drop(state);
-        }
-        for handle in self.workers.drain(..) {
-            drop(handle.join());
-        }
+        shutdown_workers(&self.shared, &mut self.workers);
+    }
+}
+
+/// Closes the shared queue and joins every started worker thread.
+fn shutdown_workers(shared: &Arc<SharedQueue>, workers: &mut Vec<JoinHandle<()>>) {
+    {
+        let mut state = shared.lock();
+        state.closed = true;
+        shared.not_empty.notify_all();
+        shared.not_full.notify_all();
+        drop(state);
+    }
+    for handle in workers.drain(..) {
+        drop(handle.join());
     }
 }

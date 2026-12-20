@@ -684,14 +684,51 @@ fn invocation_binding_and_envelope_carriage() {
     )
     .unwrap();
     assert_eq!(invocation.token_id(), leaf.id().unwrap());
-    invocation.verify(&session_binding, &time(500, 10)).unwrap();
+    invocation
+        .verify(&leaf, &session_binding, &time(500, 10))
+        .unwrap();
     assert_eq!(
-        invocation.verify(&[0x45_u8; 48], &time(500, 10)),
+        invocation.verify(&leaf, &[0x45_u8; 48], &time(500, 10)),
         Err(AuthError::InvalidProofLink)
     );
     assert_eq!(
-        invocation.verify(&session_binding, &time(9000, 0)),
+        invocation.verify(&leaf, &session_binding, &time(9000, 0)),
         Err(AuthError::TokenExpired)
+    );
+
+    // A self-signed invocation that is not bound to the leaf audience is rejected.
+    let attacker = identity(99);
+    let attacker_did = did(&attacker);
+    let attacker_leaf = Delegation::issue(
+        &attacker,
+        attacker_did,
+        did(&attacker),
+        vec![Capability::MsgSend {
+            room: "lobby".into(),
+        }],
+        Lease::new(Some(100), 9000).unwrap(),
+        None,
+    )
+    .unwrap();
+    let forged = InvocationBinding::sign(
+        &attacker_leaf,
+        &attacker,
+        Capability::MsgSend {
+            room: "lobby".into(),
+        },
+        session_binding,
+        Lease::new(Some(100), 8000).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        forged
+            .verify(&leaf, &session_binding, &time(500, 10))
+            .is_err()
+    );
+    assert!(
+        invocation
+            .verify(&attacker_leaf, &session_binding, &time(500, 10))
+            .is_err()
     );
     let encoded = invocation.encode().unwrap();
     let decoded = InvocationBinding::decode(&encoded).unwrap();

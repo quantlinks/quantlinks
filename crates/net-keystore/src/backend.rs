@@ -390,10 +390,9 @@ fn platform_store(service: &str, key_id: &str, secret: &[u8]) -> Result<(), Keys
         )));
     }
     // `security add-generic-password -w` reads from /dev/tty if one exists,
-    // ignoring piped stdin. Remove any stale item and fail over to the private
-    // file fallback so interactive development runs never hang on a prompt.
+    // ignoring piped stdin. Fail over to the private file fallback without
+    // deleting an existing Keychain secret so interactive runs never hang.
     if macos_has_controlling_tty() {
-        let _removed = platform_delete(service, key_id);
         return Err(KeystoreError::Backend(String::from(
             "macOS Keychain store requires a non-interactive terminal; using private file fallback",
         )));

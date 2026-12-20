@@ -87,7 +87,7 @@ fn make_invocation(
     session: &SignatureKeyPair,
     exporter: [u8; 48],
     _now: &TimeConfidence,
-) -> InvocationBinding {
+) -> (InvocationBinding, Delegation) {
     let owner = identity(1);
     let lease = Lease::new(Some(100), 2_000).unwrap();
     let root = Delegation::issue(
@@ -111,7 +111,7 @@ fn make_invocation(
             Lease::new(Some(100), 1_500).unwrap(),
         )
         .unwrap();
-    InvocationBinding::sign(
+    let invocation = InvocationBinding::sign(
         &leaf,
         session,
         Capability::MsgSend {
@@ -120,7 +120,8 @@ fn make_invocation(
         exporter,
         Lease::new(Some(100), 1_000).unwrap(),
     )
-    .unwrap()
+    .unwrap();
+    (invocation, leaf)
 }
 
 #[test]
@@ -349,9 +350,9 @@ fn constrained_capability_chain_cap_is_enforced() {
             false,
         )
         .unwrap();
-    let invocation = make_invocation(&session, EXPORTER, &time());
+    let (invocation, leaf) = make_invocation(&session, EXPORTER, &time());
     assert_eq!(
-        engine.bind_capability(&time(), invocation, PathId::new(1), &EXPORTER),
+        engine.bind_capability(&time(), invocation, &leaf, PathId::new(1), &EXPORTER),
         Err(TransportError::ChainCapExceeded)
     );
     engine.enforce_max_chain_bytes(8).unwrap();
@@ -379,33 +380,84 @@ fn resumption_and_migration_re_evaluate_capabilities() {
         .unwrap();
     assert_eq!(resumed.phase(), SessionPhase::Resumed);
     assert!(resumed.capability_for_path(PathId::new(7)).is_none());
-    let invocation = make_invocation(&session, new_exporter, &time());
+    let (invocation, leaf) = make_invocation(&session, new_exporter, &time());
     resumed
-        .bind_capability(&time(), invocation, PathId::new(7), &new_exporter)
+        .bind_capability(&time(), invocation, &leaf, PathId::new(7), &new_exporter)
         .unwrap();
     assert!(resumed.capability_for_path(PathId::new(7)).is_some());
     assert!(resumed.capability_for_path(PathId::new(1)).is_none());
 
     // Wrong exporter binding is rejected.
-    let invocation_bad = make_invocation(&session, EXPORTER, &time());
+    let (invocation_bad, leaf_bad) = make_invocation(&session, EXPORTER, &time());
     assert!(matches!(
-        resumed.bind_capability(&time(), invocation_bad, PathId::new(7), &EXPORTER),
+        resumed.bind_capability(
+            &time(),
+            invocation_bad,
+            &leaf_bad,
+            PathId::new(7),
+            &EXPORTER
+        ),
         Err(TransportError::CapabilityRejected(_))
     ));
     // Wrong path/state/time is rejected.
-    let invocation_path = make_invocation(&session, new_exporter, &time());
+    let (invocation_path, leaf_path) = make_invocation(&session, new_exporter, &time());
     assert_eq!(
-        resumed.bind_capability(&time(), invocation_path, PathId::new(99), &new_exporter),
+        resumed.bind_capability(
+            &time(),
+            invocation_path,
+            &leaf_path,
+            PathId::new(99),
+            &new_exporter
+        ),
         Err(TransportError::CapabilityNotBound)
     );
+    // Self-signed invocation from a non-peer is rejected.
+    let attacker = identity(9);
+    let attacker_leaf = Delegation::issue(
+        &attacker,
+        did(&attacker),
+        did(&attacker),
+        vec![Capability::MsgSend {
+            room: "lobby".into(),
+        }],
+        Lease::new(Some(100), 1_500).unwrap(),
+        None,
+    )
+    .unwrap();
+    let forged = InvocationBinding::sign(
+        &attacker_leaf,
+        &attacker,
+        Capability::MsgSend {
+            room: "lobby".into(),
+        },
+        new_exporter,
+        Lease::new(Some(100), 1_000).unwrap(),
+    )
+    .unwrap();
+    assert!(matches!(
+        resumed.bind_capability(
+            &time(),
+            forged,
+            &attacker_leaf,
+            PathId::new(7),
+            &new_exporter
+        ),
+        Err(TransportError::CapabilityRejected(_))
+    ));
     // Migration clears bound capability and requires re-evaluation on path B.
     resumed.add_path(PathId::new(8)).unwrap();
     resumed.migrate_path(&time(), PathId::new(8)).unwrap();
     assert!(resumed.capability_for_path(PathId::new(7)).is_none());
     assert!(resumed.capability_for_path(PathId::new(8)).is_none());
-    let invocation_migrated = make_invocation(&session, new_exporter, &time());
+    let (invocation_migrated, leaf_migrated) = make_invocation(&session, new_exporter, &time());
     resumed
-        .bind_capability(&time(), invocation_migrated, PathId::new(8), &new_exporter)
+        .bind_capability(
+            &time(),
+            invocation_migrated,
+            &leaf_migrated,
+            PathId::new(8),
+            &new_exporter,
+        )
         .unwrap();
     assert!(resumed.capability_for_path(PathId::new(8)).is_some());
 
@@ -601,7 +653,7 @@ fn control_frames_and_transport_tuning() {
         Err(TransportError::InvalidEncoding(_))
     ));
     let session = identity(2);
-    let invocation = make_invocation(&session, EXPORTER, &time());
+    let (invocation, _) = make_invocation(&session, EXPORTER, &time());
     let frame = ControlFrame::CapabilityInvocation {
         binding: Box::new(invocation.clone()),
     };
@@ -649,9 +701,9 @@ fn qlog_snapshot_matches_committed_events() {
             false,
         )
         .unwrap();
-    let invocation = make_invocation(&session, EXPORTER, &time());
+    let (invocation, leaf) = make_invocation(&session, EXPORTER, &time());
     engine
-        .bind_capability(&time(), invocation, PathId::new(1), &EXPORTER)
+        .bind_capability(&time(), invocation, &leaf, PathId::new(1), &EXPORTER)
         .unwrap();
     engine
         .check_0rtt(

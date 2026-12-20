@@ -376,19 +376,17 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             .map_err(|_| KeystoreError::Crypto("random salt generation failed"))?;
         let params = Argon2Params::default();
         let wrapped_seed = seal_secret(&dek[..], &seed_aad(key_id, class), &seed[..])?;
-        match class {
-            KeyClass::Node => {
-                self.backend.store_secret(key_id, &dek[..])?;
-            }
+        let stored_secret = match class {
+            KeyClass::Node => Zeroizing::new(dek[..].to_vec()),
             KeyClass::UserIdentity => {
                 let passphrase_bytes = passphrase.ok_or(KeystoreError::InvalidConfig(
                     "user key requires a passphrase",
                 ))?;
                 let kek = derive_kek(passphrase_bytes, &salt, params)?;
-                let wrapped_dek = seal_secret(&kek[..], &dek_aad(key_id, class), &dek[..])?;
-                self.backend.store_secret(key_id, &wrapped_dek)?;
+                seal_secret(&kek[..], &dek_aad(key_id, class), &dek[..]).map(Zeroizing::new)?
             }
-        }
+        };
+        self.backend.store_secret(key_id, &stored_secret)?;
         let record = KeyRecord {
             key_id: String::from(key_id),
             class,
@@ -401,7 +399,15 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
         };
         let metadata = record.metadata();
         let _previous = self.records.insert(String::from(key_id), record);
-        self.persist_metadata()?;
+        if let Err(error) = self.persist_metadata() {
+            let _removed = self.records.remove(key_id);
+            if let Err(delete_error) = self.backend.delete_secret(key_id)
+                && delete_error != KeystoreError::KeyNotFound
+            {
+                return Err(delete_error);
+            }
+            return Err(error);
+        }
         Ok(metadata)
     }
 
@@ -608,47 +614,54 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
         let new_public_key = new_keypair.public_key().as_bytes().to_vec();
         let wrapped_seed =
             seal_secret(&new_dek[..], &seed_aad(key_id, record.class), &new_seed[..])?;
-        match record.class {
-            KeyClass::Node => {
-                self.backend.store_secret(key_id, &new_dek[..])?;
-            }
+        let previous_secret = Zeroizing::new(self.backend.load_secret(key_id)?);
+        let stored_secret = match record.class {
+            KeyClass::Node => Zeroizing::new(new_dek[..].to_vec()),
             KeyClass::UserIdentity => {
                 let session_kek = kek.ok_or(KeystoreError::Locked)?;
-                let wrapped_dek = seal_secret(
+                seal_secret(
                     &session_kek[..],
                     &dek_aad(key_id, record.class),
                     &new_dek[..],
-                )?;
-                self.backend.store_secret(key_id, &wrapped_dek)?;
+                )
+                .map(Zeroizing::new)?
             }
-        }
+        };
         let new_epoch = record.rotation_epoch.saturating_add(1);
+        let expires_at_ms = match record.class {
+            KeyClass::Node => match self.policy.node_session_ttl_ms {
+                Some(ttl) => Some(
+                    now_ms
+                        .checked_add(ttl)
+                        .ok_or(KeystoreError::InvalidConfig("session time overflow"))?,
+                ),
+                None => None,
+            },
+            KeyClass::UserIdentity => Some(
+                now_ms
+                    .checked_add(self.policy.user_session_ttl_ms)
+                    .ok_or(KeystoreError::InvalidConfig("session time overflow"))?,
+            ),
+        };
+        self.backend.store_secret(key_id, &stored_secret)?;
         if let Some(entry) = self.records.get_mut(key_id) {
             entry.public_key.clone_from(&new_public_key);
-            entry.wrapped_seed = wrapped_seed;
+            entry.wrapped_seed.clone_from(&wrapped_seed);
             entry.rotation_epoch = new_epoch;
+        }
+        if let Err(error) = self.persist_metadata() {
+            if let Some(entry) = self.records.get_mut(key_id) {
+                entry.clone_from(&record);
+            }
+            self.backend.store_secret(key_id, &previous_secret)?;
+            return Err(error);
         }
         if let Some(entry) = self.sessions.get_mut(key_id) {
             entry.keypair = new_keypair;
             entry.seed = new_seed;
             entry.last_used_ms = now_ms;
-            entry.expires_at_ms = match record.class {
-                KeyClass::Node => match self.policy.node_session_ttl_ms {
-                    Some(ttl) => Some(
-                        now_ms
-                            .checked_add(ttl)
-                            .ok_or(KeystoreError::InvalidConfig("session time overflow"))?,
-                    ),
-                    None => None,
-                },
-                KeyClass::UserIdentity => Some(
-                    now_ms
-                        .checked_add(self.policy.user_session_ttl_ms)
-                        .ok_or(KeystoreError::InvalidConfig("session time overflow"))?,
-                ),
-            };
+            entry.expires_at_ms = expires_at_ms;
         }
-        self.persist_metadata()?;
         Ok(KeyRotation {
             key_id: String::from(key_id),
             previous_public_key_hex,
@@ -710,6 +723,9 @@ fn parse_records(bytes: &[u8]) -> Result<BTreeMap<String, KeyRecord>, KeystoreEr
     let mut map = BTreeMap::new();
     for record in records {
         validate_key_id(&record.key_id)?;
+        record.params.validate().map_err(|_| {
+            KeystoreError::InvalidBackendData("invalid argon2 parameters in key metadata")
+        })?;
         if map.insert(record.key_id.clone(), record).is_some() {
             return Err(KeystoreError::InvalidBackendData(
                 "duplicate key metadata record",
@@ -758,6 +774,11 @@ fn validate_key_id(key_id: &str) -> Result<(), KeystoreError> {
     {
         return Err(KeystoreError::InvalidKeyId(
             "key id must be 1-64 alphanumeric/-/_/. characters",
+        ));
+    }
+    if key_id.starts_with("__ql_") {
+        return Err(KeystoreError::InvalidKeyId(
+            "key id must not use the reserved __ql_ prefix",
         ));
     }
     Ok(())

@@ -153,7 +153,7 @@ pub struct CeremonyInitiator {
     /// Ephemeral ML-KEM-1024 keypair.
     ephemeral: KemKeyPair,
     /// SHA-384 digest of the pre-shared key, used as HKDF salt.
-    psk_salt: Vec<u8>,
+    psk_salt: Zeroizing<Vec<u8>>,
 }
 
 impl core::fmt::Debug for CeremonyInitiator {
@@ -179,7 +179,7 @@ impl CeremonyInitiator {
             });
         }
         let ephemeral = generate_ceremony_kem_keypair()?;
-        let psk_salt = sha384(psk)?.to_vec();
+        let psk_salt = Zeroizing::new(sha384(psk)?.to_vec());
         Ok(Self {
             ephemeral,
             psk_salt,
@@ -210,7 +210,7 @@ pub fn accept_ceremony(
             actual: psk.len(),
         });
     }
-    let psk_salt = sha384(psk)?.to_vec();
+    let psk_salt = Zeroizing::new(sha384(psk)?.to_vec());
     let (ciphertext, shared) =
         AwsLcProvider::new().kem_encapsulate(&Suite::V1, initiator_kem_public_key)?;
     let key = hkdf_sha384(
