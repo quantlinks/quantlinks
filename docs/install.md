@@ -119,10 +119,11 @@ The script requires `crates/net-ui/web/dist/index.html` because the desktop
 binary embeds the frontend bundle. Build the frontend first.
 
 For day-to-day development from the current branch, `scripts/dev.sh` wraps the
-frontend/workspace/desktop builds, isolated `.dev/` runtime state, and cleanup:
+frontend/workspace/desktop builds, isolated `.dev/` runtime state, authenticated
+web launch URL, stop/cleanup controls, and cleanup:
 
 ```sh
-./scripts/dev.sh                   # build everything and run netd desktop web with authenticated URL
+./scripts/dev.sh                   # build everything, run netd desktop web, open authenticated URL
 ./scripts/dev.sh build
 ./scripts/dev.sh run
 ./scripts/dev.sh stop

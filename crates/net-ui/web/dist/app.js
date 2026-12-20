@@ -1366,7 +1366,8 @@ async function loadState(client2, state2) {
   if (shell.status === "fulfilled") state2.shellDiagnostics = shell.value;
   const failures = results.filter((result) => result.status === "rejected");
   if (failures.length > 0) {
-    state2.error = failures.map((failure) => String(failure.reason)).join("; ");
+    const messages = new Set(failures.map((failure) => String(failure.reason)));
+    state2.error = Array.from(messages).join("; ");
   }
 }
 function delegationFromApi(record) {
@@ -3413,7 +3414,11 @@ function render() {
 window.addEventListener("hashchange", () => render());
 async function boot() {
   render();
-  await loadState(client, state);
+  try {
+    await loadState(client, state);
+  } catch (error) {
+    state.error = error instanceof Error ? error.message : String(error);
+  }
   loaded = true;
   render();
 }

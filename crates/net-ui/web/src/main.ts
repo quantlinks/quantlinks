@@ -198,7 +198,11 @@ window.addEventListener("hashchange", () => render());
 
 async function boot(): Promise<void> {
   render();
-  await loadState(client, state);
+  try {
+    await loadState(client, state);
+  } catch (error) {
+    state.error = error instanceof Error ? error.message : String(error);
+  }
   loaded = true;
   render();
 }

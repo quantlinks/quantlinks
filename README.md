@@ -148,7 +148,7 @@ installing release artifacts. Development state lives under `.dev/` (ignored by
 git):
 
 ```sh
-./scripts/dev.sh                        # build everything, then run netd desktop web on :9443
+./scripts/dev.sh                        # build everything, run netd desktop web, open browser
 ./scripts/dev.sh build                  # frontend + all workspace binaries (debug)
 ./scripts/dev.sh build --release        # optimized binaries
 ./scripts/dev.sh build --desktop        # also build the Tauri desktop shell
@@ -162,8 +162,9 @@ git):
 
 With no command, `dev.sh` builds the frontend and every workspace binary, prints
 the absolute `netd` path, and runs `netd --role desktop --web --web-port 9443
---state-dir .dev/state-desktop`, printing the authenticated per-launch web URL
-with its `#token=...` fragment so the browser session can call the local API.
+--state-dir .dev/state-desktop`, prints the authenticated per-launch web URL
+with its `#token=...` fragment, and opens it in the default browser. Use
+`--no-open` to print only; Ctrl-C or `./scripts/dev.sh stop` exits.
 `run` accepts `--role`, `--web-port`, `--no-web`, `--state-dir`, or netd flags
 after `--`. `clean` only removes known generated/local paths and prints the
 remaining git status so untracked source changes are never deleted implicitly.

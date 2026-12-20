@@ -161,7 +161,8 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (shell.status === "fulfilled") state.shellDiagnostics = shell.value;
   const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (failures.length > 0) {
-    state.error = failures.map((failure) => String(failure.reason)).join("; ");
+    const messages = new Set(failures.map((failure) => String(failure.reason)));
+    state.error = Array.from(messages).join("; ");
   }
 }
 

@@ -28,12 +28,12 @@ Commands:
       desktop shell into target/desktop/.
 
   run [--release] [--no-build] [--role ROLE] [--state-dir DIR]
-      [--web-port PORT] [--no-web] [-- <netd args>]
+      [--web-port PORT] [--no-web] [--no-open] [-- <netd args>]
       Build (unless --no-build) and run netd in the foreground from this branch.
       Defaults to role desktop with loopback web admin on port 9443 and state
-      directory .dev/state-<role>. For web mode, waits for the launch session
-      and prints the authenticated per-launch URL to open. Pass netd-specific
-      flags after --.
+      directory .dev/state-<role>. For web mode, waits for the launch session,
+      prints the authenticated per-launch URL, and opens it in the default
+      browser unless --no-open is passed. Pass netd-specific flags after --.
 
   desktop [--release] [--no-build] [--role ROLE] [--state-dir DIR]
       [-- <desktop args>]
@@ -149,13 +149,14 @@ cmd_build() {
 }
 
 cmd_run() {
-  local release=0 no_build=0 web=1 web_port=9443 role=desktop state_dir=""
+  local release=0 no_build=0 web=1 open_browser=1 web_port=9443 role=desktop state_dir=""
   local -a passthrough=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --release) release=1 ;;
       --no-build) no_build=1 ;;
       --no-web) web=0 ;;
+      --no-open) open_browser=0 ;;
       --role)
         shift
         role="${1:?--role requires a value}"
@@ -259,9 +260,27 @@ EOPY
     sleep 0.1
   done
   if [[ -n "$token" ]]; then
-    echo "dev: web UI http://127.0.0.1:$web_port/#token=$token"
-    echo "dev: per-launch authenticated URL; open it in your browser (Ctrl-C or ./scripts/dev.sh stop exits)"
+    local web_url="http://127.0.0.1:$web_port/#token=$token"
+    echo "dev: authenticated web UI $web_url"
+    echo "dev: the URL includes the per-launch token; do not share it"
     echo "dev: session file: $session_file"
+    local opened=0
+    if [[ "$open_browser" == "1" ]]; then
+      if command -v open >/dev/null 2>&1; then
+        if open "$web_url" >/dev/null 2>&1; then
+          opened=1
+        fi
+      elif command -v xdg-open >/dev/null 2>&1; then
+        if xdg-open "$web_url" >/dev/null 2>&1; then
+          opened=1
+        fi
+      fi
+    fi
+    if [[ "$opened" == "1" ]]; then
+      echo "dev: opened the authenticated UI in your default browser (Ctrl-C or ./scripts/dev.sh stop exits)"
+    else
+      echo "dev: open the authenticated URL above in your browser (Ctrl-C or ./scripts/dev.sh stop exits)"
+    fi
   fi
   local status=0
   if wait "$child"; then
