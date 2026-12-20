@@ -448,6 +448,30 @@ fn storage_quota_lru_pinning_gc_and_accounting() {
     assert_eq!(reopened.len(), 1);
     assert_no_orphans(&root);
 
+    // Pins and workload attribution survive process restart.
+    let persist_root = temp_root("reopen-pins");
+    drop(std::fs::remove_dir_all(&persist_root));
+    let mut persist_store = BlobStore::open(
+        &persist_root,
+        QuotaConfig::new(size_a + size_b + 100, BTreeMap::default()),
+    )
+    .unwrap();
+    let persisted = persist_store.put(&data_a, "chat").unwrap();
+    persist_store.pin(&persisted.root_hash, "owner-a").unwrap();
+    drop(persist_store);
+    let mut reopened_pins = BlobStore::open(
+        &persist_root,
+        QuotaConfig::new(size_a + size_b + 100, BTreeMap::default()),
+    )
+    .unwrap();
+    let described = reopened_pins.describe(&persisted.root_hash).unwrap();
+    assert_eq!(described.workload, "chat");
+    assert!(described.pinned);
+    let explain = reopened_pins.explain().unwrap();
+    assert_eq!(explain[0].pin_owners, vec![String::from("owner-a")]);
+    assert_eq!(reopened_pins.workload_usage("chat"), size_a);
+    drop(std::fs::remove_dir_all(&persist_root));
+
     drop(std::fs::remove_dir_all(&root));
     drop(std::fs::remove_dir_all(&root_quota));
 }

@@ -43,11 +43,7 @@ pub fn fetch_http_url(url: &str, max_bytes: usize) -> Result<Vec<u8>, UpdateErro
             "invalid remote update host",
         )));
     }
-    let host = if authority.contains(':') {
-        authority.to_string()
-    } else {
-        format!("{authority}:80")
-    };
+    let host = http_connect_host(authority)?;
     let request_path = if path.is_empty() {
         String::from("/")
     } else {
@@ -110,7 +106,7 @@ pub fn fetch_http_url(url: &str, max_bytes: usize) -> Result<Vec<u8>, UpdateErro
         .lines()
         .next()
         .ok_or_else(|| UpdateError::Remote(String::from("missing status line")))?;
-    if !status_line.contains(" 200") {
+    if http_status_code(status_line) != Some(200) {
         return Err(UpdateError::Remote(format!(
             "remote update endpoint returned {status_line}"
         )));
@@ -125,6 +121,59 @@ pub fn fetch_http_url(url: &str, max_bytes: usize) -> Result<Vec<u8>, UpdateErro
         )));
     }
     Ok(body)
+}
+
+/// Builds a `host:port` connect target, adding port 80 for bare hosts and `[ipv6]`.
+fn http_connect_host(authority: &str) -> Result<String, UpdateError> {
+    if let Some(rest) = authority.strip_prefix('[') {
+        let (inside, after) = rest
+            .split_once(']')
+            .ok_or_else(|| UpdateError::Remote(String::from("invalid remote update host")))?;
+        if inside.is_empty() {
+            return Err(UpdateError::Remote(String::from(
+                "invalid remote update host",
+            )));
+        }
+        if after.is_empty() {
+            return Ok(format!("[{inside}]:80"));
+        }
+        let port = after
+            .strip_prefix(':')
+            .ok_or_else(|| UpdateError::Remote(String::from("invalid remote update host")))?;
+        if port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(UpdateError::Remote(String::from(
+                "invalid remote update host",
+            )));
+        }
+        return Ok(format!("[{inside}]:{port}"));
+    }
+    if let Some((host, port)) = authority.rsplit_once(':') {
+        if host.is_empty()
+            || port.is_empty()
+            || host.contains(':')
+            || !port.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return Err(UpdateError::Remote(String::from(
+                "invalid remote update host",
+            )));
+        }
+        return Ok(authority.to_string());
+    }
+    Ok(format!("{authority}:80"))
+}
+
+/// Parses the numeric HTTP status code from a status line.
+fn http_status_code(status_line: &str) -> Option<u16> {
+    let mut parts = status_line.split_whitespace();
+    let version = parts.next()?;
+    if version != "HTTP/1.1" && version != "HTTP/1.0" {
+        return None;
+    }
+    let code = parts.next()?;
+    if code.len() != 3 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    code.parse().ok()
 }
 
 /// Fetches a signed manifest and artifact from a reference update server.
@@ -145,4 +194,20 @@ pub fn fetch_release_files(
     let manifest = fetch_http_url(&manifest_url, max_manifest_bytes)?;
     let artifact = fetch_http_url(&artifact_url, max_artifact_bytes)?;
     Ok((manifest, artifact))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{http_connect_host, http_status_code};
+
+    #[test]
+    fn parses_ipv6_default_port_and_strict_status() {
+        assert_eq!(http_connect_host("[::1]").unwrap(), "[::1]:80");
+        assert_eq!(http_connect_host("[::1]:8080").unwrap(), "[::1]:8080");
+        assert_eq!(http_connect_host("127.0.0.1").unwrap(), "127.0.0.1:80");
+        assert_eq!(http_status_code("HTTP/1.1 200 OK"), Some(200));
+        assert_eq!(http_status_code("HTTP/1.1 2000 OK"), None);
+        assert_ne!(http_status_code("HTTP/1.1 404 Not Found"), Some(200));
+        assert_eq!(http_status_code("not-http 200"), None);
+    }
 }

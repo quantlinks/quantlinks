@@ -8,7 +8,8 @@
 )]
 
 use alloc::vec::Vec;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use net_crypto::SignatureKeyPair;
@@ -315,13 +316,36 @@ impl PersistentSyncRoom {
                 .map_err(|_| SyncError::Io("cannot create sync room directory"))?;
         }
         let temp = self.path.with_extension("tmp");
-        fs::write(&temp, &bytes).map_err(|_| SyncError::Io("cannot write sync room temp file"))?;
-        if fs::rename(&temp, &self.path).is_err() {
-            let _ignored = fs::remove_file(&self.path);
-            fs::rename(&temp, &self.path)
-                .map_err(|_| SyncError::Io("cannot replace sync room file"))?;
+        {
+            let mut file = File::create(&temp)
+                .map_err(|_| SyncError::Io("cannot write sync room temp file"))?;
+            file.write_all(&bytes)
+                .map_err(|_| SyncError::Io("cannot write sync room temp file"))?;
+            file.sync_all()
+                .map_err(|_| SyncError::Io("cannot sync sync room temp file"))?;
         }
+        replace_file(&temp, &self.path)?;
         Ok(())
+    }
+}
+
+/// Replaces `dest` with `temp` without deleting the live file first.
+fn replace_file(temp: &Path, dest: &Path) -> Result<(), SyncError> {
+    match fs::rename(temp, dest) {
+        Ok(()) => Ok(()),
+        Err(_) if dest.exists() => {
+            let backup = dest.with_extension("bak");
+            fs::rename(dest, &backup)
+                .map_err(|_| SyncError::Io("cannot stage sync room replacement"))?;
+            if fs::rename(temp, dest).is_ok() {
+                let _ignored = fs::remove_file(&backup);
+                Ok(())
+            } else {
+                let _ignored = fs::rename(&backup, dest);
+                Err(SyncError::Io("cannot replace sync room file"))
+            }
+        }
+        Err(_) => Err(SyncError::Io("cannot replace sync room file")),
     }
 }
 

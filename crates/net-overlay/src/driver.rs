@@ -436,13 +436,12 @@ impl OverlayDriver {
             }
             OverlayPacket::Unannounce(bytes) => {
                 ensure_dht_envelope(self.envelope)?;
-                let record = DhtRecord::decode(&bytes)?;
+                let record = DhtRecord::decode_verified(&bytes)?;
                 let DhtRecord::Mutable(tombstone) = record else {
                     return Err(OverlayError::InvalidEncoding(
                         "unannounce must be a signed mutable tombstone",
                     ));
                 };
-                tombstone.verify()?;
                 if tombstone.value() != UNANNOUNCE_TOMBSTONE_VALUE {
                     return Err(OverlayError::InvalidEncoding(
                         "invalid unannounce tombstone value",

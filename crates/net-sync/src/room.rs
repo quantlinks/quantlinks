@@ -698,11 +698,29 @@ impl SyncRoom {
         if !self.documents.contains_key(document_id) {
             return Err(SyncError::InvalidConfig("document not found"));
         }
-        let signed = self.log.append(document_id, op, author_key)?;
+        let (snapshot, document_type, backend_kind) = {
+            let doc = self
+                .documents
+                .get_mut(document_id)
+                .ok_or(SyncError::InvalidConfig("document not found"))?;
+            (doc.snapshot()?, doc.document_type(), doc.backend_kind())
+        };
         self.documents
             .get_mut(document_id)
             .ok_or(SyncError::InvalidConfig("document not found"))?
-            .apply(&signed.event.op)?;
+            .apply(&op)?;
+        let signed = match self.log.append(document_id, op, author_key) {
+            Ok(signed) => signed,
+            Err(error) => {
+                self.restore_document_snapshot(
+                    document_id,
+                    document_type,
+                    backend_kind,
+                    &snapshot,
+                )?;
+                return Err(error);
+            }
+        };
         self.projection.apply_event(&signed)?;
         Ok(signed)
     }
@@ -718,15 +736,51 @@ impl SyncRoom {
     )]
     pub fn apply_remote_event(&mut self, signed: SignedEvent) -> Result<(), SyncError> {
         signed.verify_signature()?;
+        if signed.event.room_id != self.room_id {
+            return Err(SyncError::InvalidChain("event room does not match log"));
+        }
+        let expected_seq = u64::try_from(self.log.events().len())
+            .map_err(|_| SyncError::InvalidChain("sequence overflow"))?;
+        if signed.event.seq != expected_seq {
+            return Err(SyncError::InvalidChain("non-contiguous event sequence"));
+        }
+        if signed.event.prev_hash != self.log.head_hash().unwrap_or([0_u8; 48]) {
+            return Err(SyncError::InvalidChain("event prev_hash mismatch"));
+        }
         if !self.documents.contains_key(&signed.event.document_id) {
             return Err(SyncError::InvalidConfig("document not found"));
         }
-        self.log.append_signed(signed.clone())?;
+        let document_id = signed.event.document_id.clone();
+        let (snapshot, document_type, backend_kind) = {
+            let doc = self
+                .documents
+                .get_mut(&document_id)
+                .ok_or(SyncError::InvalidConfig("document not found"))?;
+            (doc.snapshot()?, doc.document_type(), doc.backend_kind())
+        };
         self.documents
-            .get_mut(&signed.event.document_id)
+            .get_mut(&document_id)
             .ok_or(SyncError::InvalidConfig("document not found"))?
             .apply(&signed.event.op)?;
+        if let Err(error) = self.log.append_signed(signed.clone()) {
+            self.restore_document_snapshot(&document_id, document_type, backend_kind, &snapshot)?;
+            return Err(error);
+        }
         self.projection.apply_event(&signed)?;
+        Ok(())
+    }
+
+    /// Restores a document from a previously captured backend snapshot.
+    fn restore_document_snapshot(
+        &mut self,
+        document_id: &str,
+        document_type: DocumentType,
+        backend_kind: CrdtBackendKind,
+        snapshot: &[u8],
+    ) -> Result<(), SyncError> {
+        let restored =
+            SyncDocument::from_snapshot(document_id, document_type, backend_kind, snapshot)?;
+        let _previous = self.documents.insert(String::from(document_id), restored);
         Ok(())
     }
 

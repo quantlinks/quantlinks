@@ -223,15 +223,18 @@ impl BlobsHost for PluginStoreState {
         self.authorization
             .authorize(&resource)
             .map_err(|error| error.to_string())?;
-        let size = self.authorization.blob_size(&hash).unwrap_or(0);
+        let size = self
+            .authorization
+            .blob_size(&hash)
+            .ok_or_else(|| String::from("blob size is unknown"))?;
         if let Some(requested) = length {
             let end = offset
                 .checked_add(requested)
                 .ok_or_else(|| String::from("blob range overflow"))?;
-            if size != 0 && end > size {
+            if end > size {
                 return Err(String::from("blob range exceeds blob size"));
             }
-        } else if size != 0 && offset > size {
+        } else if offset > size {
             return Err(String::from("blob offset exceeds blob size"));
         }
         let handle = self

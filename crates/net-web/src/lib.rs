@@ -45,8 +45,8 @@ pub use gateway::{
     GatewayResponse, GatewayStatus, MemoryAssetProvider,
 };
 pub use http3::{
-    Http3Gateway, Http3GatewayClient, HttpGatewayHandler, gateway_http_error,
-    gateway_request_from_parts,
+    Http3Gateway, Http3GatewayClient, HttpGatewayHandler, MAX_HTTP3_INFLIGHT_CONNECTIONS,
+    MAX_HTTP3_RESPONSE_BYTES, gateway_http_error, gateway_request_from_parts,
 };
 pub use manifest::{
     CodecMetadata, MAX_CODECS, MAX_MANIFEST_BYTES, MAX_SITE_ASSETS, MAX_TABLES,

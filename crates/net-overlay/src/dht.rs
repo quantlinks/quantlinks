@@ -27,6 +27,8 @@ pub const DHT_KEY_LEN: usize = 48;
 pub const MAX_DHT_VALUE_BYTES: usize = 16 * 1024;
 /// Maximum encoded DHT record size in bytes.
 pub const MAX_DHT_RECORD_BYTES: usize = 128 * 1024;
+/// Maximum verified records retained by one DHT node.
+pub const MAX_DHT_RECORDS: usize = 4_096;
 /// Default Kademlia k-bucket capacity.
 pub const DEFAULT_K: usize = 20;
 /// Maximum routing table peers accepted in a find request.
@@ -609,6 +611,9 @@ impl DhtNode {
             self.records.insert(key, record);
             Ok(outcome)
         } else {
+            if self.records.len() >= MAX_DHT_RECORDS {
+                return Err(OverlayError::PolicyRejected("DHT record store is full"));
+            }
             self.records.insert(key, record);
             Ok(PutOutcome::Stored)
         }

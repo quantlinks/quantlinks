@@ -31,8 +31,8 @@ use net_crypto::{ShortHandle, SignatureKeyPair};
 use net_envelope::{Envelope, RoutingProfile};
 use net_overlay::{
     AnnounceMode, DhtNode, DhtRecord, ImmutableRecord, LanMode, LanMulticast, LinkMetric,
-    LowestLatencyRelay, MeshNodeId, MeshSimulation, MeshTreeCrdt, MutableRecord, NatType,
-    OverlayError, PathCandidate, PeerBinding, PeerContact, ProfileAConfig, RendezvousPlan,
+    LowestLatencyRelay, MAX_DHT_RECORDS, MeshNodeId, MeshSimulation, MeshTreeCrdt, MutableRecord,
+    NatType, OverlayError, PathCandidate, PeerBinding, PeerContact, ProfileAConfig, RendezvousPlan,
     RoutingTable, SignedMeshBeacon, SignedPeerBinding, SuspendController, SuspendOutcome,
     SuspendPhase, TreeEdge, UnannounceRequest, binding_summary, cgnat_policy, cgnat_relay_address,
     choose_parent, ensure_dht_envelope, greedy_route, immutable_key_for, mutable_key_for,
@@ -187,6 +187,26 @@ fn dht_records_seq_rollback_immutable_and_cutoff_guard() {
         };
         assert_eq!(stored_seq, current_seq);
     }
+}
+
+#[test]
+fn dht_record_store_rejects_new_keys_when_full() {
+    let mut node = DhtNode::new(Envelope::E2, key(1).public_key(), 4).unwrap();
+    for index in 0..MAX_DHT_RECORDS {
+        let record = ImmutableRecord::new(format!("cap-{index}").into_bytes()).unwrap();
+        node.put_record(DhtRecord::Immutable(record)).unwrap();
+    }
+    assert_eq!(node.record_count(), MAX_DHT_RECORDS);
+    let overflow = ImmutableRecord::new(b"cap-overflow".to_vec()).unwrap();
+    assert_eq!(
+        node.put_record(DhtRecord::Immutable(overflow)),
+        Err(OverlayError::PolicyRejected("DHT record store is full"))
+    );
+    let existing = ImmutableRecord::new(b"cap-0".to_vec()).unwrap();
+    assert_eq!(
+        node.put_record(DhtRecord::Immutable(existing)).unwrap(),
+        net_overlay::PutOutcome::Idempotent
+    );
 }
 
 #[test]

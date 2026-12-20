@@ -32,9 +32,9 @@ use net_media::{
     MAX_MEDIA_FRAME_BYTES, MAX_MEDIA_FRAME_PAYLOAD, MEDIA_FRAME_HEADER_LEN, MEDIA_FRAME_OVERHEAD,
     MEDIA_FRAME_VERSION, MEDIA_TAG_LEN, MediaBudget, MediaBundle, MediaBundleId, MediaCipher,
     MediaClass, MediaDirection, MediaError, MediaFrame, MediaKey, MediaNoteKind, MediaTranscript,
-    MediaUiHint, OpusProvider, PlayoutBuffer, PlayoutStats, PttAction, PttAudioConfig, PttConfig,
-    PttController, PttState, QualityHarness, RecordingQualityHarness, VideoConfig,
-    VideoQualitySample, VoiceQualitySample, Vp9Provider, default_codec_registry,
+    MediaUiHint, OpusProvider, PLAYOUT_REPLAY_WINDOW, PlayoutBuffer, PlayoutStats, PttAction,
+    PttAudioConfig, PttConfig, PttController, PttState, QualityHarness, RecordingQualityHarness,
+    VideoConfig, VideoQualitySample, VoiceQualitySample, Vp9Provider, default_codec_registry,
     ensure_media_envelope, plan_async_parcels,
 };
 
@@ -343,6 +343,13 @@ fn playout_adapts_to_rtt_and_jitter_under_virtual_time() {
     let due = extreme.pop_due(u64::MAX);
     assert_eq!(due.len(), 1);
     assert_eq!(due[0].playout_at_ms, u64::MAX);
+
+    let mut windowed = PlayoutBuffer::new(10, 0);
+    for sequence in 0..=PLAYOUT_REPLAY_WINDOW {
+        assert_eq!(windowed.push(sequence, 0, vec![1]), Ok(true));
+    }
+    assert_eq!(windowed.push(0, 0, vec![1]), Ok(false));
+    assert_eq!(windowed.push(PLAYOUT_REPLAY_WINDOW, 0, vec![1]), Ok(false));
 }
 
 #[test]

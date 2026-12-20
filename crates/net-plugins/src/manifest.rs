@@ -289,13 +289,16 @@ impl SignedPluginManifest {
                 .map_err(|_| PluginError::InvalidEncoding("cannot create manifest directory"))?;
         }
         let temp = path.with_extension("json.tmp");
-        std::fs::write(&temp, &bytes)
-            .map_err(|_| PluginError::InvalidEncoding("cannot write manifest temp file"))?;
-        if std::fs::rename(&temp, path).is_err() {
-            let _ignored = std::fs::remove_file(path);
-            std::fs::rename(&temp, path)
-                .map_err(|_| PluginError::InvalidEncoding("cannot replace manifest file"))?;
+        {
+            use std::io::Write;
+            let mut file = std::fs::File::create(&temp)
+                .map_err(|_| PluginError::InvalidEncoding("cannot write manifest temp file"))?;
+            file.write_all(&bytes)
+                .map_err(|_| PluginError::InvalidEncoding("cannot write manifest temp file"))?;
+            file.sync_all()
+                .map_err(|_| PluginError::InvalidEncoding("cannot sync manifest temp file"))?;
         }
+        replace_file(&temp, path)?;
         Ok(())
     }
 
@@ -357,4 +360,24 @@ fn valid_resource_pattern(pattern: &str) -> bool {
     pattern
         .chars()
         .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '/' | '_' | '-' | '.' | '*'))
+}
+
+/// Replaces `dest` with `temp` without deleting the live file first.
+fn replace_file(temp: &std::path::Path, dest: &std::path::Path) -> Result<(), PluginError> {
+    match std::fs::rename(temp, dest) {
+        Ok(()) => Ok(()),
+        Err(_) if dest.exists() => {
+            let backup = dest.with_extension("json.bak");
+            std::fs::rename(dest, &backup)
+                .map_err(|_| PluginError::InvalidEncoding("cannot stage manifest replacement"))?;
+            if std::fs::rename(temp, dest).is_ok() {
+                let _ignored = std::fs::remove_file(&backup);
+                Ok(())
+            } else {
+                let _ignored = std::fs::rename(&backup, dest);
+                Err(PluginError::InvalidEncoding("cannot replace manifest file"))
+            }
+        }
+        Err(_) => Err(PluginError::InvalidEncoding("cannot replace manifest file")),
+    }
 }

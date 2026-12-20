@@ -318,16 +318,32 @@ impl LocalIpcListener {
     ///
     /// Returns [`PluginError::Ipc`] for bind failures.
     pub fn bind(endpoint: &LocalIpcEndpoint) -> Result<Self, PluginError> {
-        let listener = listener_options(endpoint)?
-            .create_tokio()
-            .map_err(|error| PluginError::Ipc(format!("bind failed: {error}")))?;
         #[cfg(unix)]
+        prepare_unix_socket_parent(endpoint)?;
+        #[cfg(unix)]
+        let bind_guard = unix_bind_lock()
+            .lock()
+            .map_err(|_| PluginError::Ipc(String::from("socket bind lock poisoned")))?;
+        #[cfg(all(
+            unix,
+            not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
+        ))]
+        let previous_umask = rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o177));
+        let bind_result = listener_options(endpoint).and_then(|options| {
+            options
+                .create_tokio()
+                .map_err(|error| PluginError::Ipc(format!("bind failed: {error}")))
+        });
+        #[cfg(all(
+            unix,
+            not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
+        ))]
         {
-            use std::os::unix::fs::PermissionsExt;
-            let permissions = std::fs::Permissions::from_mode(0o600);
-            std::fs::set_permissions(endpoint.name(), permissions)
-                .map_err(|error| PluginError::Ipc(format!("socket ACL failed: {error}")))?;
+            let _restored = rustix::process::umask(previous_umask);
         }
+        #[cfg(unix)]
+        drop(bind_guard);
+        let listener = bind_result?;
         Ok(Self {
             endpoint: endpoint.clone(),
             listener,
@@ -501,15 +517,43 @@ impl Service<http::Uri> for LocalIpcConnector {
 fn listener_options(endpoint: &LocalIpcEndpoint) -> Result<ListenerOptions<'_>, PluginError> {
     let name = socket_name(endpoint)
         .map_err(|error| PluginError::Ipc(format!("endpoint name invalid: {error}")))?;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))]
     {
         use interprocess::os::unix::local_socket::ListenerOptionsExt;
         Ok(ListenerOptions::new().name(name).mode(0o600))
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd")))]
     {
         Ok(ListenerOptions::new().name(name))
     }
+}
+
+/// Serializes Unix socket binds that temporarily change the process umask.
+#[cfg(unix)]
+fn unix_bind_lock() -> &'static std::sync::Mutex<()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    &LOCK
+}
+
+/// Ensures a Unix socket parent directory exists with owner-only permissions.
+#[cfg(unix)]
+fn prepare_unix_socket_parent(endpoint: &LocalIpcEndpoint) -> Result<(), PluginError> {
+    use std::os::unix::fs::DirBuilderExt;
+    let path = std::path::Path::new(endpoint.name());
+    let Some(parent) = path.parent() else {
+        return Ok(());
+    };
+    if parent.as_os_str().is_empty() {
+        return Ok(());
+    }
+    if !parent.exists() {
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(true).mode(0o700);
+        builder.create(parent).map_err(|error| {
+            PluginError::Ipc(format!("socket directory create failed: {error}"))
+        })?;
+    }
+    Ok(())
 }
 
 /// Converts an endpoint into an interprocess `Name`.

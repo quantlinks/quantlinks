@@ -163,11 +163,7 @@ impl HttpOtlpTransport {
         if authority.is_empty() || authority.chars().any(char::is_whitespace) {
             return Err(ObsError::Export(String::from("invalid OTLP endpoint host")));
         }
-        let host = if authority.contains(':') {
-            authority.to_string()
-        } else {
-            format!("{authority}:80")
-        };
+        let host = http_connect_host(authority)?;
         let request_path = if path.is_empty() {
             String::from("/")
         } else {
@@ -175,6 +171,53 @@ impl HttpOtlpTransport {
         };
         Ok((host, request_path))
     }
+}
+
+/// Builds a `host:port` connect target, adding port 80 for bare hosts and `[ipv6]`.
+fn http_connect_host(authority: &str) -> Result<String, ObsError> {
+    if let Some(rest) = authority.strip_prefix('[') {
+        let (inside, after) = rest
+            .split_once(']')
+            .ok_or_else(|| ObsError::Export(String::from("invalid OTLP endpoint host")))?;
+        if inside.is_empty() {
+            return Err(ObsError::Export(String::from("invalid OTLP endpoint host")));
+        }
+        if after.is_empty() {
+            return Ok(format!("[{inside}]:80"));
+        }
+        let port = after
+            .strip_prefix(':')
+            .ok_or_else(|| ObsError::Export(String::from("invalid OTLP endpoint host")))?;
+        if port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(ObsError::Export(String::from("invalid OTLP endpoint host")));
+        }
+        return Ok(format!("[{inside}]:{port}"));
+    }
+    if let Some((host, port)) = authority.rsplit_once(':') {
+        if host.is_empty()
+            || port.is_empty()
+            || host.contains(':')
+            || !port.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return Err(ObsError::Export(String::from("invalid OTLP endpoint host")));
+        }
+        return Ok(authority.to_string());
+    }
+    Ok(format!("{authority}:80"))
+}
+
+/// Parses the numeric HTTP status code from a status line.
+fn http_status_code(status_line: &str) -> Option<u16> {
+    let mut parts = status_line.split_whitespace();
+    let version = parts.next()?;
+    if version != "HTTP/1.1" && version != "HTTP/1.0" {
+        return None;
+    }
+    let code = parts.next()?;
+    if code.len() != 3 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    code.parse().ok()
 }
 
 impl OtlpTransport for HttpOtlpTransport {
@@ -225,7 +268,7 @@ impl OtlpTransport for HttpOtlpTransport {
             .lines()
             .next()
             .unwrap_or("");
-        if !line.contains(" 2") {
+        if http_status_code(line) != Some(200) {
             return Err(ObsError::Export(format!(
                 "OTLP collector returned non-success status: {line}"
             )));
@@ -389,5 +432,23 @@ impl ObservabilityPipeline {
             self.logs.len(),
             self.qlog.retention().retained_records
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HttpOtlpTransport, http_connect_host, http_status_code};
+
+    #[test]
+    fn parses_ipv6_default_port_and_strict_status() {
+        assert_eq!(http_connect_host("[::1]").unwrap(), "[::1]:80");
+        assert_eq!(
+            HttpOtlpTransport::parse_http_endpoint("http://[::1]/v1/metrics").unwrap(),
+            (String::from("[::1]:80"), String::from("/v1/metrics"))
+        );
+        assert_eq!(http_status_code("HTTP/1.1 200 OK"), Some(200));
+        assert_eq!(http_status_code("HTTP/1.1 204 No Content"), Some(204));
+        assert_ne!(http_status_code("HTTP/1.1 1200 OK"), Some(200));
+        assert_eq!(http_status_code("HTTP/1.1 2000 OK"), None);
     }
 }

@@ -7,6 +7,7 @@
     reason = "reference collector parses bounded HTTP/1.1 requests and stores redacted opt-in payloads"
 )]
 
+use alloc::collections::VecDeque;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
@@ -61,8 +62,8 @@ pub struct TelemetryCollector {
     listener: Arc<TcpListener>,
     /// Collector bounds.
     config: CollectorConfig,
-    /// Redacted received payloads.
-    received: Arc<Mutex<Vec<ReceivedOtlp>>>,
+    /// Redacted received payloads retained in a bounded ring buffer.
+    received: Arc<Mutex<VecDeque<ReceivedOtlp>>>,
     /// HTTP request count.
     requests: Arc<Mutex<u64>>,
 }
@@ -98,7 +99,7 @@ impl TelemetryCollector {
         Ok(Self {
             listener: Arc::new(listener),
             config,
-            received: Arc::new(Mutex::new(Vec::new())),
+            received: Arc::new(Mutex::new(VecDeque::new())),
             requests: Arc::new(Mutex::new(0)),
         })
     }
@@ -117,7 +118,7 @@ impl TelemetryCollector {
     pub fn received(&self) -> Vec<ReceivedOtlp> {
         self.received
             .lock()
-            .map_or_else(|_| Vec::new(), |items| items.clone())
+            .map_or_else(|_| Vec::new(), |items| items.iter().cloned().collect())
     }
 
     /// Returns the number of handled HTTP requests.
@@ -227,29 +228,28 @@ impl TelemetryCollector {
         }
         let redacted = Redactor::new().redact_text(text);
         let payload = redacted.into_bytes();
-        let retention_full = if let Ok(mut items) = self.received.lock() {
-            let retained_bytes: usize = items.iter().map(|item| item.payload.len()).sum();
-            if items.len() >= MAX_RETAINED_PAYLOADS
-                || retained_bytes.saturating_add(payload.len()) > MAX_RETAINED_BYTES
-            {
-                true
-            } else {
-                items.push(ReceivedOtlp {
-                    path: request.path,
-                    payload,
-                });
-                false
-            }
-        } else {
-            true
-        };
-        if retention_full {
-            let _busy = write_json_response(
+        if payload.len() > MAX_RETAINED_BYTES {
+            let _ignored = write_json_response(
                 &mut stream,
-                503,
-                b"{\"error\":\"collector retention limit reached\"}",
+                413,
+                b"{\"error\":\"payload exceeds collector retention bound\"}",
             );
             return;
+        }
+        if let Ok(mut items) = self.received.lock() {
+            let mut retained_bytes: usize = items.iter().map(|item| item.payload.len()).sum();
+            while items.len() >= MAX_RETAINED_PAYLOADS
+                || retained_bytes.saturating_add(payload.len()) > MAX_RETAINED_BYTES
+            {
+                let Some(dropped) = items.pop_front() else {
+                    break;
+                };
+                retained_bytes = retained_bytes.saturating_sub(dropped.payload.len());
+            }
+            items.push_back(ReceivedOtlp {
+                path: request.path,
+                payload,
+            });
         }
         // The request is fully handled and recorded before the response is sent.
         // A client may close early (for example after reading only part of the

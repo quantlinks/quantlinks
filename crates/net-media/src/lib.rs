@@ -54,7 +54,7 @@ pub use frame::{
     MAX_MEDIA_FRAME_BYTES, MAX_MEDIA_FRAME_PAYLOAD, MEDIA_FRAME_HEADER_LEN, MEDIA_FRAME_OVERHEAD,
     MEDIA_FRAME_VERSION, MEDIA_TAG_LEN, MediaCipher, MediaDirection, MediaFrame, MediaKey,
 };
-pub use playout::{PlayoutBuffer, PlayoutPacket, PlayoutStats};
+pub use playout::{PLAYOUT_REPLAY_WINDOW, PlayoutBuffer, PlayoutPacket, PlayoutStats};
 pub use ptt::{MediaUiHint, PttAction, PttConfig, PttController, PttState};
 pub use quality::{
     QualityHarness, RecordingQualityHarness, VideoQualitySample, VoiceQualityEstimate,
