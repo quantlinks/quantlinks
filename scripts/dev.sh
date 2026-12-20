@@ -184,7 +184,9 @@ cmd_run() {
   if [[ "$web" == "1" ]]; then
     args+=(--web --web-port "$web_port")
   fi
-  args+=("${passthrough[@]}")
+  if [[ "${#passthrough[@]}" -gt 0 ]]; then
+    args+=("${passthrough[@]}")
+  fi
   echo "dev: branch=$(branch_name) role=$role state=$state_dir"
   if [[ "$web" == "1" ]]; then
     echo "dev: web admin http://127.0.0.1:$web_port/ (session file: $state_dir/netd-session.json)"
@@ -241,7 +243,11 @@ cmd_desktop() {
   mkdir -p "$state_dir"
   echo "dev: branch=$(branch_name) state=$state_dir"
   echo "dev: start ./scripts/dev.sh run in another terminal for the local netd endpoint"
-  exec "$binary" --state-dir "$state_dir" --role "$role" "${passthrough[@]}"
+  local -a desktop_args=(--state-dir "$state_dir" --role "$role")
+  if [[ "${#passthrough[@]}" -gt 0 ]]; then
+    desktop_args+=("${passthrough[@]}")
+  fi
+  exec "$binary" "${desktop_args[@]}"
 }
 
 cmd_clean() {
