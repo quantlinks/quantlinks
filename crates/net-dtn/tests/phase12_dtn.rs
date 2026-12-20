@@ -363,17 +363,16 @@ fn bundle_metadata_custody_transfer_and_earliest_delivery() {
         Err(DtnError::CustodyRejected(_))
     ));
 
-    // Earliest-delivery routing across two peers.
+    // Earliest-delivery routing toward the bundle destination only.
     let issuer_key = key(23);
-    let peer_a = did(&key(24));
-    let peer_b = did(&key(25));
+    let unrelated = did(&key(24));
     let plan = ContactPlan::sign(
         &issuer_key,
         "route-plan",
         provenance(),
         vec![
             Contact::new(
-                peer_a.clone(),
+                destination.clone(),
                 TaiTime::new(100),
                 TaiTime::new(200),
                 1_000,
@@ -386,8 +385,21 @@ fn bundle_metadata_custody_transfer_and_earliest_delivery() {
             )
             .unwrap(),
             Contact::new(
-                peer_b.clone(),
+                unrelated.clone(),
                 TaiTime::new(90),
+                TaiTime::new(200),
+                1_000,
+                1_000,
+                5_000,
+                0,
+                10,
+                1_000,
+                0,
+            )
+            .unwrap(),
+            Contact::new(
+                destination.clone(),
+                TaiTime::new(110),
                 TaiTime::new(200),
                 1_000,
                 1_000,
@@ -402,11 +414,36 @@ fn bundle_metadata_custody_transfer_and_earliest_delivery() {
     )
     .unwrap();
     let decision = route_earliest(&plan, &bundle, TaiTime::new(0)).unwrap();
-    assert_eq!(decision.next_hop, peer_b);
-    assert_eq!(decision.contact_index, 1);
-    assert_eq!(decision.transmit_start, TaiTime::new(90));
-    assert_eq!(decision.arrival, TaiTime::new(96));
-    assert_eq!(decision.cost, 10);
+    assert_eq!(decision.next_hop, destination);
+    assert_eq!(decision.contact_index, 0);
+    assert_eq!(decision.transmit_start, TaiTime::new(100));
+    assert_eq!(decision.arrival, TaiTime::new(102));
+    assert_eq!(decision.cost, 20);
+    let unrelated_only = ContactPlan::sign(
+        &issuer_key,
+        "unrelated-plan",
+        provenance(),
+        vec![
+            Contact::new(
+                unrelated,
+                TaiTime::new(90),
+                TaiTime::new(200),
+                1_000,
+                1_000,
+                5_000,
+                0,
+                10,
+                1_000,
+                0,
+            )
+            .unwrap(),
+        ],
+    )
+    .unwrap();
+    assert!(matches!(
+        route_earliest(&unrelated_only, &bundle, TaiTime::new(0)),
+        Err(DtnError::NoRoute)
+    ));
     assert!(matches!(
         route_earliest(&plan, &bundle, TaiTime::new(10_000)),
         Err(DtnError::BundleExpired)
