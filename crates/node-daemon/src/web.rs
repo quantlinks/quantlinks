@@ -195,9 +195,8 @@ impl WebPolicy {
                 "static assets only support GET and HEAD",
             )));
         }
-        let expected_origin = self.expected_origin();
         if let Some(origin) = request.origin.as_deref()
-            && origin != expected_origin
+            && !self.origin_allowed(origin)
         {
             return Err(DaemonError::WebHardening(String::from(
                 "Origin header does not match the loopback origin (CSRF blocked)",
@@ -213,17 +212,31 @@ impl WebPolicy {
                 "cookie-based sessions are not accepted",
             )));
         }
-        let expected_host = self.expected_host();
         let host_matches = request
             .host
             .as_deref()
-            .is_some_and(|host| host.eq_ignore_ascii_case(&expected_host));
+            .is_some_and(|host| self.host_allowed(host));
         if !host_matches {
             return Err(DaemonError::WebHardening(String::from(
                 "Host header must match the loopback authority (DNS rebinding blocked)",
             )));
         }
         Ok(())
+    }
+
+    /// Returns whether `host` is a loopback authority for this policy port.
+    fn host_allowed(&self, host: &str) -> bool {
+        let bind_host = self.expected_host();
+        host.eq_ignore_ascii_case(&bind_host)
+            || host.eq_ignore_ascii_case(&alloc::format!("localhost:{}", self.port))
+            || host.eq_ignore_ascii_case(&alloc::format!("[::1]:{}", self.port))
+    }
+
+    /// Returns whether `origin` is a loopback origin for this policy port.
+    fn origin_allowed(&self, origin: &str) -> bool {
+        origin == self.expected_origin()
+            || origin == alloc::format!("http://localhost:{}", self.port)
+            || origin == alloc::format!("http://[::1]:{}", self.port)
     }
 
     /// Authorizes a loopback web request.
@@ -238,9 +251,8 @@ impl WebPolicy {
             return Err(DaemonError::WebDisabled);
         }
         self.check_cookie_and_host(request)?;
-        let expected_origin = self.expected_origin();
         match request.origin.as_deref() {
-            Some(origin) if origin == expected_origin => {}
+            Some(origin) if self.origin_allowed(origin) => {}
             Some(_origin) => {
                 return Err(DaemonError::WebHardening(String::from(
                     "Origin header does not match the loopback origin (CSRF blocked)",

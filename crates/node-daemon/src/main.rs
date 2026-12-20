@@ -15,10 +15,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use net_config::ConfigLayerPaths;
 use node_daemon::{
-    Daemon, DaemonConfig, DaemonError, FileJournal, IdentityBackend, LocalCall, LocalClient,
-    LocalEndpoint, LocalRequest, NodeRole, PlatformHostNetwork, TimeConfig, TimeSample,
-    TimeSourceKind, UpdateControlConfig, load_signed_policy_bundle, load_trust_root_json,
-    parse_update_channel,
+    Daemon, DaemonConfig, DaemonError, FileJournal, IdentityBackend, InstanceLock, LocalCall,
+    LocalClient, LocalEndpoint, LocalRequest, NodeRole, PlatformHostNetwork, TimeConfig,
+    TimeSample, TimeSourceKind, UpdateControlConfig, load_signed_policy_bundle,
+    load_trust_root_json, parse_update_channel,
 };
 
 /// Parsed CLI options.
@@ -176,6 +176,11 @@ fn run(options: &Options) -> Result<String, DaemonError> {
         .map_err(|error| DaemonError::Io(error.to_string()))?;
     let journal_path = options.state_dir.join("network-journal.json");
     if options.doctor {
+        let _repair_lock = if options.repair {
+            Some(InstanceLock::acquire(options.state_dir.join("netd.lock"))?)
+        } else {
+            None
+        };
         let mut host = PlatformHostNetwork::new();
         let journal = FileJournal::new(&journal_path);
         let report = if options.repair {

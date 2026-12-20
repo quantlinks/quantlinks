@@ -249,6 +249,18 @@ fn offline_key_index_persists_advance_before_sign_and_never_reuses_index() {
     // Reusing an index file with a different scheme/max bound is rejected.
     assert!(FileKeyIndex::open(&index_path, StatefulScheme::LmsSha256, 2).is_err());
     assert!(FileKeyIndex::open(&index_path, StatefulScheme::XmssSha256H10, 3).is_err());
+
+    cleanup(&dir);
+}
+
+#[test]
+fn leftover_key_index_lock_file_does_not_block_reservation() {
+    let dir = temp_dir("stale-key-lock");
+    let index_path = dir.join("xmss-index.json");
+    fs::write(index_path.with_extension("json.lock"), b"stale").unwrap();
+    let mut index = FileKeyIndex::open(&index_path, StatefulScheme::XmssSha256H10, 2).unwrap();
+    assert_eq!(index.reserve().unwrap(), 0);
+    assert_eq!(index.next_index().unwrap(), 1);
     cleanup(&dir);
 }
 

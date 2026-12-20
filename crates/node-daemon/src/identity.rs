@@ -83,10 +83,10 @@ impl OsKeystoreBackend for DaemonKeystoreBackend {
         match self {
             Self::Memory(backend) => backend.store_secret(key_id, secret),
             Self::Platform { primary, fallback } => match primary.store_secret(key_id, secret) {
-                Ok(()) => {
-                    let _removed = fallback.delete_secret(key_id);
-                    Ok(())
-                }
+                Ok(()) => match fallback.delete_secret(key_id) {
+                    Ok(()) | Err(KeystoreError::KeyNotFound) => Ok(()),
+                    Err(error) => Err(error),
+                },
                 Err(_) => fallback.store_secret(key_id, secret),
             },
         }
@@ -95,9 +95,13 @@ impl OsKeystoreBackend for DaemonKeystoreBackend {
     fn load_secret(&mut self, key_id: &str) -> Result<Vec<u8>, KeystoreError> {
         match self {
             Self::Memory(backend) => backend.load_secret(key_id),
-            Self::Platform { primary, fallback } => primary
-                .load_secret(key_id)
-                .map_or_else(|_| fallback.load_secret(key_id), Ok),
+            Self::Platform { primary, fallback } => match primary.load_secret(key_id) {
+                Ok(secret) => Ok(secret),
+                Err(KeystoreError::KeyNotFound | KeystoreError::Backend(_)) => {
+                    fallback.load_secret(key_id)
+                }
+                Err(error) => Err(error),
+            },
         }
     }
 

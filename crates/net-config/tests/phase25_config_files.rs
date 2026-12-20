@@ -114,6 +114,12 @@ fn layered_files_apply_signed_policy_user_and_session_with_bounded_strict_parsin
     doc.network.listen_port = 9443;
     let out_path = dir.join("nested").join("config.toml");
     write_config_document_file(&out_path, &doc).unwrap();
+    assert_eq!(
+        load_config_document_file(&out_path).unwrap(),
+        Some(doc.clone())
+    );
+    doc.network.listen_port = 9444;
+    write_config_document_file(&out_path, &doc).unwrap();
     assert_eq!(load_config_document_file(&out_path).unwrap(), Some(doc));
     std::fs::remove_dir_all(dir).unwrap();
 }

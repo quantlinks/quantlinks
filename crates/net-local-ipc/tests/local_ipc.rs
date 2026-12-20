@@ -170,3 +170,23 @@ fn listener_accepts_sequential_connections_on_one_instance() {
         }
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn accepted_connection_times_out_when_client_sends_nothing() {
+    let (endpoint, cleanup_dir) = test_endpoint("timeout");
+    let listener = LocalListener::bind(endpoint).unwrap();
+    let server_endpoint = listener.endpoint().clone();
+    let handle = std::thread::spawn(move || {
+        let mut connection = listener.accept().unwrap();
+        connection.read_json_line::<String>().is_err()
+    });
+    let _client = LocalConnection::connect(&server_endpoint).unwrap();
+    assert!(handle.join().unwrap());
+    if let Some(dir) = cleanup_dir {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => {}
+            Err(_error) => {}
+        }
+    }
+}

@@ -23,7 +23,9 @@ use crate::error::DaemonError;
 use crate::local_auth::SessionToken;
 
 pub use net_api::{LocalCall, LocalRequest, LocalResponse};
-pub use net_local_ipc::{LocalConnection, LocalEndpoint, LocalListener, MAX_LOCAL_LINE_BYTES};
+pub use net_local_ipc::{
+    LOCAL_IPC_TIMEOUT, LocalConnection, LocalEndpoint, LocalListener, MAX_LOCAL_LINE_BYTES,
+};
 
 /// Local IPC listener service validating peer credentials and bearer tokens.
 pub struct LocalServer<S: ApiStateSource + 'static> {
@@ -97,6 +99,7 @@ impl<S: ApiStateSource + 'static> LocalServer<S> {
 
     /// Validates and dispatches one local connection.
     fn handle_connection(&self, mut connection: LocalConnection) -> Result<(), DaemonError> {
+        connection.set_io_timeouts(LOCAL_IPC_TIMEOUT)?;
         let peer_check = connection
             .peer_credentials()
             .and_then(|credentials| self.validator.validate(&credentials));

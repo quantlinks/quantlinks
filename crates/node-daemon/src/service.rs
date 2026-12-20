@@ -28,7 +28,7 @@ use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
     ConfigPlan, ConfigPlanner, ConfigResolver,
 };
-use net_obs::{SupportArtifact, SupportBundleDraft, collect_host_metrics};
+use net_obs::{Redactor, SupportArtifact, SupportBundleDraft, collect_host_metrics};
 use net_supervisor::{
     BudgetGovernor, EmergencyStopHooks, HealthConfig, ResourceGovernor, RestartPolicy,
     WorkloadKind, WorkloadState, WorkloadSupervisor,
@@ -416,7 +416,17 @@ impl DaemonState {
             let host_available = inner.host.snapshot().is_ok();
             let log_total = inner.logs.len();
             let log_start = log_total.saturating_sub(200);
-            let logs: Vec<LogLine> = inner.logs.iter().skip(log_start).cloned().collect();
+            let redactor = Redactor::new();
+            let logs: Vec<LogLine> = inner
+                .logs
+                .iter()
+                .skip(log_start)
+                .map(|line| {
+                    let mut redacted = line.clone();
+                    redacted.message = redactor.redact_text(&line.message);
+                    redacted
+                })
+                .collect();
             (
                 inner.role.key().to_string(),
                 inner.generation,
@@ -659,12 +669,12 @@ impl DaemonState {
             })
             .unwrap_or_else(|| String::from("{}"));
         Ok(vec![
-            SupportArtifact::new("service.json", "application/json", &diagnostics_json),
+            SupportArtifact::new("diagnostics.json", "application/json", &diagnostics_json),
             SupportArtifact::new("config.json", "application/json", &config_json),
             SupportArtifact::new("logs.json", "application/json", &logs_json),
             SupportArtifact::new("host.json", "application/json", &host_json),
-            SupportArtifact::new("workloads.json", "application/json", &service_json),
-            SupportArtifact::new("supervisor.json", "application/json", &workloads_json),
+            SupportArtifact::new("service.json", "application/json", &service_json),
+            SupportArtifact::new("workloads.json", "application/json", &workloads_json),
         ])
     }
 
@@ -1085,6 +1095,11 @@ impl ApiStateSource for DaemonState {
         desired_toml: &str,
     ) -> Result<ApplyConfigResponse, ApiError> {
         let mut inner = self.lock().map_err(ApiError::from)?;
+        if inner.supervisor.is_emergency_stopped() {
+            return Err(ApiError::from(DaemonError::Supervisor(String::from(
+                "emergency stop is latched",
+            ))));
+        }
         let prepared = Self::evaluate_locked(&inner, expected_generation, desired_toml)
             .map_err(ApiError::from)?;
         let applied =
@@ -1094,13 +1109,21 @@ impl ApiStateSource for DaemonState {
             intent: prepared.intent.clone(),
             config: Some(prepared.document.clone()),
         };
+        let previous_journal = inner.journal.read().map_err(ApiError::from)?;
         inner
-            .host
-            .apply_network_state(&prepared.intent)
+            .journal
+            .write(&journal_entry)
             .map_err(ApiError::from)?;
-        if let Err(error) = inner.journal.write(&journal_entry) {
-            let previous = NetworkIntent::from_document(&inner.config);
-            let _rollback = inner.host.apply_network_state(&previous);
+        if let Err(error) = inner.host.apply_network_state(&prepared.intent) {
+            let rollback = previous_journal.as_ref().map_or_else(
+                || inner.journal.clear(),
+                |previous| inner.journal.write(previous),
+            );
+            if let Err(rollback_error) = rollback {
+                return Err(ApiError::from(DaemonError::Journal(format!(
+                    "host apply failed: {error}; journal rollback failed: {rollback_error}"
+                ))));
+            }
             return Err(ApiError::from(error));
         }
         inner.config = prepared.document;
@@ -1167,6 +1190,11 @@ impl ApiStateSource for DaemonState {
     ) -> Result<OperationHandle, ApiError> {
         let mut inner = self.lock().map_err(ApiError::from)?;
         ensure_workload_allowed(inner.role, workload_id).map_err(ApiError::from)?;
+        if action == "start" && inner.supervisor.is_emergency_stopped() {
+            return Err(ApiError::from(DaemonError::Supervisor(String::from(
+                "emergency stop is latched",
+            ))));
+        }
         let now_ms = inner.clock_ms.max(inner.virtual_ms);
         let state =
             match Self::apply_workload_action(&mut inner.supervisor, workload_id, action, now_ms) {
@@ -1242,35 +1270,30 @@ impl ApiStateSource for DaemonState {
             services.emergency_stop();
         }
         let inner = &mut *guard;
-        let DaemonInner {
-            supervisor,
-            host,
-            events,
-            next_event_sequence,
-            virtual_ms,
-            clock_ms,
-            logs,
-            next_log_sequence,
-            operations,
-            next_operation,
-            observability,
-            ..
-        } = inner;
-        let mut hooks = HostEmergencyHooks {
-            host: host.as_mut(),
+        let report = {
+            let DaemonInner {
+                supervisor, host, ..
+            } = inner;
+            let mut hooks = HostEmergencyHooks {
+                host: host.as_mut(),
+            };
+            supervisor.emergency_stop(&mut hooks)
         };
-        let report = supervisor.emergency_stop(&mut hooks);
+        let completed = report.all_ok();
+        if completed {
+            persist_stopped_network_intent(inner).map_err(ApiError::from)?;
+        }
         let steps: Vec<String> = report.step_names().into_iter().map(String::from).collect();
         let response = EmergencyStopResponse {
-            completed: report.all_ok(),
+            completed,
             steps: steps.clone(),
             identity_preserved: report.identity_preserved,
             ledger_preserved: report.ledger_preserved,
         };
-        *next_event_sequence = next_event_sequence.saturating_add(1);
-        events.push(ApiEvent {
-            sequence: *next_event_sequence,
-            timestamp_ms: *virtual_ms,
+        inner.next_event_sequence = inner.next_event_sequence.saturating_add(1);
+        inner.events.push(ApiEvent {
+            sequence: inner.next_event_sequence,
+            timestamp_ms: inner.virtual_ms,
             class: EventClass::EmergencyStop.code(),
             emergency_stop: Some(EmergencyStopEvent {
                 reason: reason.to_string(),
@@ -1279,32 +1302,38 @@ impl ApiStateSource for DaemonState {
             }),
             ..ApiEvent::default()
         });
-        *next_log_sequence = next_log_sequence.saturating_add(1);
-        logs.push(LogLine {
-            sequence: *next_log_sequence,
-            timestamp_ms: *virtual_ms,
+        inner.next_log_sequence = inner.next_log_sequence.saturating_add(1);
+        inner.logs.push(LogLine {
+            sequence: inner.next_log_sequence,
+            timestamp_ms: inner.virtual_ms,
             level: String::from("warn"),
             message: format!(
                 "emergency stop reason={reason} completed={}",
                 response.completed
             ),
         });
-        logs.truncate(MAX_RETAINED_LOG_LINES);
-        observability.set_clock_ms(*clock_ms);
-        observability.on_event(&ObservabilityEvent::EmergencyStop {
-            reason: reason.to_string(),
-            all_ok: response.completed,
-        });
-        *next_operation = next_operation.saturating_add(1);
-        let operation_id = format!("emergency-{}", *next_operation);
-        let _previous = operations.insert(
+        inner.logs.truncate(MAX_RETAINED_LOG_LINES);
+        inner.observability.set_clock_ms(inner.clock_ms);
+        inner
+            .observability
+            .on_event(&ObservabilityEvent::EmergencyStop {
+                reason: reason.to_string(),
+                all_ok: response.completed,
+            });
+        inner.next_operation = inner.next_operation.saturating_add(1);
+        let operation_id = format!("emergency-{}", inner.next_operation);
+        let _previous = inner.operations.insert(
             operation_id.clone(),
             OperationHandle {
                 operation_id,
                 kind: String::from("emergency_stop"),
-                state: String::from("completed"),
-                progress_permille: 1_000,
-                terminal_cause: String::new(),
+                state: String::from(if completed { "completed" } else { "failed" }),
+                progress_permille: if completed { 1_000 } else { 0 },
+                terminal_cause: if completed {
+                    String::new()
+                } else {
+                    String::from("emergency stop incomplete")
+                },
             },
         );
         Ok(response)
@@ -1514,6 +1543,24 @@ impl ApiStateSource for DaemonState {
             dropped_lines: u32::try_from(dropped).unwrap_or(u32::MAX),
         })
     }
+}
+
+/// Persists the post-stop empty network intent and disables VPN in memory.
+fn persist_stopped_network_intent(inner: &mut DaemonInner) -> Result<(), DaemonError> {
+    let mut stopped = inner.config.clone();
+    stopped.vpn.enabled = false;
+    stopped.vpn.split_tunnel = false;
+    stopped.vpn.routes.clear();
+    stopped.vpn.dns_mode = net_config::DnsMode::Disabled;
+    stopped.vpn.kill_switch = false;
+    let entry = JournaledNetworkState {
+        generation: inner.generation,
+        intent: NetworkIntent::empty(),
+        config: Some(stopped.clone()),
+    };
+    inner.journal.write(&entry)?;
+    inner.config = stopped;
+    Ok(())
 }
 
 /// Hooks delegating emergency stop steps to the host network interface.

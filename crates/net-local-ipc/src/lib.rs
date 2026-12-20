@@ -19,6 +19,7 @@ extern crate alloc;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
+use core::time::Duration;
 use std::io::{Read, Write};
 
 use interprocess::local_socket::{ListenerOptions, Name, Stream, prelude::*};
@@ -26,6 +27,9 @@ use serde::{Deserialize, Serialize};
 
 /// Maximum accepted local IPC request/response line bytes.
 pub const MAX_LOCAL_LINE_BYTES: usize = 1_048_576;
+
+/// Read/write timeout applied to accepted local IPC connections.
+pub const LOCAL_IPC_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Error returned by local IPC transport and peer validation primitives.
 #[non_exhaustive]
@@ -407,7 +411,9 @@ impl LocalListener {
             .inner
             .accept()
             .map_err(|error| LocalIpcError::Io(error.to_string()))?;
-        Ok(LocalConnection { stream })
+        let connection = LocalConnection { stream };
+        connection.set_io_timeouts(LOCAL_IPC_TIMEOUT)?;
+        Ok(connection)
     }
 }
 
@@ -462,6 +468,27 @@ impl LocalConnection {
         #[cfg(not(any(unix, windows)))]
         let pid = None;
         Ok(PeerCredentials::new(uid, pid))
+    }
+
+    /// Applies read and write timeouts to this connection.
+    ///
+    /// Named pipes that do not support timeouts leave the connection unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LocalIpcError::Io`] when a supported timeout cannot be applied.
+    pub fn set_io_timeouts(&self, timeout: Duration) -> Result<(), LocalIpcError> {
+        match self.stream.set_recv_timeout(Some(timeout)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {}
+            Err(error) => return Err(LocalIpcError::Io(error.to_string())),
+        }
+        match self.stream.set_send_timeout(Some(timeout)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {}
+            Err(error) => return Err(LocalIpcError::Io(error.to_string())),
+        }
+        Ok(())
     }
 
     /// Reads a bounded newline-terminated JSON line.
