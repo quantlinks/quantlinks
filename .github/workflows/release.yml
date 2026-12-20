@@ -177,7 +177,8 @@ jobs:
       - name: Smoke package in clean Ubuntu container (install, upgrade, uninstall)
         run: |
           docker run --rm -v "$PWD/dist/linux:/dist:ro" ubuntu:24.04 bash -euxo pipefail -c '
-            dpkg -i /dist/quantlinks_*.deb
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /dist/quantlinks_*.deb
             /usr/bin/netd --help >/dev/null
             /usr/bin/netctl help >/dev/null
             /usr/bin/quantlinks-relay --smoke >/dev/null

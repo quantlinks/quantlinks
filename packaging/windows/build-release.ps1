@@ -30,7 +30,15 @@ $SourceDateEpoch = if ($env:SOURCE_DATE_EPOCH) { $env:SOURCE_DATE_EPOCH } else {
 }
 $env:SOURCE_DATE_EPOCH = $SourceDateEpoch
 $env:CARGO_INCREMENTAL = "0"
-$env:CARGO_TARGET_DIR = (Join-Path $Root "target")
+# Keep target paths short: rustc command lines on Windows can exceed the
+# 32,767-character CreateProcess limit when build and dependency paths are
+# rooted under a deep checkout directory.
+$TargetRoot = if ($env:RUNNER_TEMP) {
+    Join-Path ([System.IO.Path]::GetPathRoot($env:RUNNER_TEMP)) "ql-target"
+} else {
+    Join-Path $Root "target"
+}
+$env:CARGO_TARGET_DIR = $TargetRoot
 $env:RUSTFLAGS = (($env:RUSTFLAGS, "-C debuginfo=0", "--remap-path-prefix=$Root=/workspace") -join " ").Trim()
 
 $cargoArgs = @()
@@ -59,7 +67,7 @@ function Get-PeMachine([string]$Path) {
     return [BitConverter]::ToUInt16($bytes, $peOffset + 4)
 }
 
-$binDir = Join-Path $Root "target\$Target\release"
+$binDir = Join-Path $TargetRoot "$Target\release"
 $requiredBins = @(
     "netd.exe", "netctl.exe", "net-release.exe", "quantlinks-desktop.exe",
     "quantlinks-transport.exe", "quantlinks-relay.exe", "quantlinks-gateway.exe",

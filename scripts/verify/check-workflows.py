@@ -151,6 +151,8 @@ def main() -> int:
                 errors.append(f"release.yml missing draft-release safeguard: {needle}")
         if 'gh release create "$GITHUB_REF_NAME"' in text:
             errors.append("release.yml must not publish directly; create a draft release for review")
+        if "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /dist/quantlinks_*.deb" not in text:
+            errors.append("release.yml Linux smoke container must resolve and install package runtime dependencies")
 
     pages = workflow_dir / "pages.yml"
     if not pages.is_file():

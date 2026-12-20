@@ -418,7 +418,7 @@ for relative in release_assets:
     require(pathlib.Path(relative).is_file(), f"missing release asset {relative}")
 
 windows_builder = pathlib.Path("packaging/windows/build-release.ps1").read_text(encoding="utf-8")
-for needle in ["Get-PeMachine", "nasm", "wintun-embed", "node-daemon", "netctl"]:
+for needle in ["Get-PeMachine", "nasm", "wintun-embed", "node-daemon", "netctl", "CARGO_TARGET_DIR", "GetPathRoot"]:
     require(needle in windows_builder, f"Windows release builder missing {needle}")
 installer_text = installer.read_text(encoding="utf-8")
 for needle in ["Get-PeMachine", "NetdMachine", "WintunMachine", "0x8664"]:
@@ -551,8 +551,9 @@ require('"minimumSystemVersion": "13.0"' in tauri_conf,
 macos_build = pathlib.Path("packaging/macos/build-universal.sh").read_text(encoding="utf-8")
 require("quantlinks-daemon-registrar" in macos_build and "swiftc" in macos_build
         and "SMAppServiceRegistrar.swift" in macos_build
-        and "register-daemon.sh" in macos_build,
-        "macOS build must compile the SMAppService registrar helper")
+        and "register-daemon.sh" in macos_build
+        and "-parse-as-library" in macos_build,
+        "macOS build must compile the SMAppService registrar helper with -parse-as-library")
 register_daemon = pathlib.Path("packaging/macos/register-daemon.sh").read_text(encoding="utf-8")
 require("quantlinks-daemon-registrar" in register_daemon and "register" in register_daemon,
         "macOS register-daemon.sh must invoke the compiled SMAppService helper")

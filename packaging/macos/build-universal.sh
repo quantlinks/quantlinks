@@ -73,10 +73,10 @@ if ! xcrun --find swiftc >/dev/null 2>&1; then
   echo "error: swiftc is required to compile SMAppServiceRegistrar.swift" >&2
   exit 1
 fi
-xcrun swiftc -O -target x86_64-apple-macos13.0 \
+xcrun swiftc -O -parse-as-library -target x86_64-apple-macos13.0 \
   packaging/macos/SMAppServiceRegistrar.swift \
   -o "$dist/bin/quantlinks-daemon-registrar-x86_64"
-xcrun swiftc -O -target arm64-apple-macos13.0 \
+xcrun swiftc -O -parse-as-library -target arm64-apple-macos13.0 \
   packaging/macos/SMAppServiceRegistrar.swift \
   -o "$dist/bin/quantlinks-daemon-registrar-arm64"
 lipo -create "$dist/bin/quantlinks-daemon-registrar-x86_64" \
