@@ -48,5 +48,5 @@ pub use hdlc::{HDLC_ESC, HDLC_FLAG, HDLC_XOR, HdlcFramer, MAX_HDLC_FRAME};
 pub use hotplug::{DriverId, HotplugEvent, HotplugEventKind, HotplugTracker, InterfaceRecord};
 pub use kiss::{KISS_FEND, KISS_FESC, KISS_TFEND, KISS_TFESC, KissFramer, MAX_KISS_FRAME};
 pub use pipe::{MAX_PIPE_FRAME, PIPE_LENGTH_PREFIX_LEN, PipeFramer};
-pub use rnode::{RNodeCommand, RNodeFramer};
+pub use rnode::{RNODE_DETECT_MAGIC, RNodeCommand, RNodeDetectInfo, RNodeFramer, RNodeRadioConfig};
 pub use serial::SerialFramer;

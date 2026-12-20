@@ -28,7 +28,7 @@ use crate::driver::{DriverEvent, DriverStatus, InterfaceDriver, InterfaceKind};
 use crate::error::IfaceError;
 use crate::hdlc::HDLC_FLAG;
 use crate::kiss::{KISS_FEND, KissFramer};
-use crate::rnode::{RNodeCommand, RNodeFramer};
+use crate::rnode::{RNodeCommand, RNodeDetectInfo, RNodeFramer, RNodeRadioConfig};
 use crate::serial::SerialFramer;
 
 /// Live serial/TTY interface driver with framing for all air-interface kinds.
@@ -53,6 +53,10 @@ pub struct HardwareSerialDriver {
     ax25_local: Option<Ax25Address>,
     /// Peer AX.25 address for AX.25 over TTY operation.
     ax25_peer: Option<Ax25Address>,
+    /// `RNode` firmware version reported by detect, when configured.
+    rnode_firmware: Option<Vec<u8>>,
+    /// Most recent `RNode` error frame payload, if any.
+    rnode_last_error: Option<Vec<u8>>,
     /// Open serial port when the hardware feature is active.
     #[cfg(feature = "hardware")]
     port: Option<SerialPort>,
@@ -117,6 +121,8 @@ impl HardwareSerialDriver {
             rx_buffer: Vec::new(),
             ax25_local: None,
             ax25_peer: None,
+            rnode_firmware: None,
+            rnode_last_error: None,
             #[cfg(feature = "hardware")]
             port: None,
         })
@@ -235,8 +241,8 @@ impl HardwareSerialDriver {
         }
     }
 
-    /// Extracts and decodes one complete frame from the receive buffer, if any.
-    fn extract_frame(&mut self) -> Result<Option<Vec<u8>>, IfaceError> {
+    /// Extracts one complete wire frame (including delimiters) from the receive buffer.
+    fn extract_wire(&mut self) -> Result<Option<Vec<u8>>, IfaceError> {
         if self.kind == InterfaceKind::Ble {
             if self.rx_buffer.len() < 2 {
                 return Ok(None);
@@ -250,8 +256,7 @@ impl HardwareSerialDriver {
             if self.rx_buffer.len() < total {
                 return Ok(None);
             }
-            let wire: Vec<u8> = self.rx_buffer.drain(..total).collect();
-            return self.decode_wire(&wire).map(Some);
+            return Ok(Some(self.rx_buffer.drain(..total).collect()));
         }
         let flag = if matches!(self.kind, InterfaceKind::RNode | InterfaceKind::Serial) {
             HDLC_FLAG
@@ -280,53 +285,103 @@ impl HardwareSerialDriver {
         };
         let end = offset.saturating_add(1);
         let wire: Vec<u8> = self.rx_buffer.drain(..=end).collect();
-        self.decode_wire(&wire).map(Some)
+        Ok(Some(wire))
+    }
+
+    /// Extracts and decodes one complete data frame from the receive buffer.
+    fn extract_frame(&mut self) -> Result<Option<Vec<u8>>, IfaceError> {
+        loop {
+            let Some(wire) = self.extract_wire()? else {
+                return Ok(None);
+            };
+            if self.kind == InterfaceKind::RNode {
+                let framer = RNodeFramer::new(self.mtu.saturating_add(16))?;
+                let (command, payload) = framer.decode(&wire)?;
+                match command {
+                    RNodeCommand::Data => return Ok(Some(payload)),
+                    RNodeCommand::Error => {
+                        self.rnode_last_error = Some(payload);
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+            return self.decode_wire(&wire).map(Some);
+        }
     }
 
     /// Returns the bounded inbound wire buffer limit.
     const fn max_rx_bytes(&self) -> usize {
         match self.kind {
             InterfaceKind::Ble => MAX_BLE_FRAME.saturating_add(2),
-            _ => self.mtu.saturating_mul(4).saturating_add(128),
+            _ => self.mtu.saturating_mul(8).saturating_add(256),
         }
     }
 
-    /// Reads available serial bytes and extracts one complete frame.
-    fn receive_available(&mut self) -> Result<Option<Vec<u8>>, IfaceError> {
-        if let Some(frame) = self.extract_frame()? {
-            return Ok(Some(frame));
+    /// Reads one chunk of bytes from the serial port into the receive buffer.
+    #[cfg(feature = "hardware")]
+    fn pull_bytes(&mut self) -> Result<bool, IfaceError> {
+        let mut temp = [0_u8; 512];
+        let read_result = match self.port.as_ref() {
+            Some(port) => port.read(&mut temp),
+            None => return Err(IfaceError::DriverDetached),
+        };
+        let count = match read_result {
+            Ok(0) => return Ok(false),
+            Ok(count) => count,
+            Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                return Ok(false);
+            }
+            Err(error) => return Err(map_io(&error, "serial read failed")),
+        };
+        let chunk = temp
+            .get(..count)
+            .ok_or(IfaceError::InvalidEncoding("serial read length invalid"))?;
+        self.rx_buffer.extend_from_slice(chunk);
+        if self.rx_buffer.len() > self.max_rx_bytes() {
+            self.rx_buffer.clear();
+            return Err(IfaceError::FrameTooLarge);
         }
+        Ok(true)
+    }
+
+    /// Hardware-disabled builds cannot pull serial bytes.
+    #[cfg(not(feature = "hardware"))]
+    #[allow(
+        clippy::unused_self,
+        clippy::needless_pass_by_ref_mut,
+        reason = "keeps the same method signature as the hardware-enabled implementation"
+    )]
+    const fn pull_bytes(&mut self) -> Result<bool, IfaceError> {
+        Err(IfaceError::Unsupported(
+            "air-interface hardware feature not enabled",
+        ))
+    }
+
+    /// Writes an encoded wire frame to the port.
+    #[cfg_attr(
+        not(feature = "hardware"),
+        allow(
+            clippy::needless_pass_by_ref_mut,
+            reason = "keeps the same method signature as the hardware-enabled implementation"
+        )
+    )]
+    #[cfg_attr(
+        not(feature = "hardware"),
+        allow(
+            unused_variables,
+            reason = "wire bytes are only written by the hardware-enabled implementation"
+        )
+    )]
+    fn write_wire(&mut self, wire: &[u8]) -> Result<(), IfaceError> {
+        self.ensure_open()?;
         #[cfg(feature = "hardware")]
         {
-            for _ in 0..16 {
-                let mut temp = [0_u8; 512];
-                let read_result = match self.port.as_ref() {
-                    Some(port) => port.read(&mut temp),
-                    None => return Err(IfaceError::DriverDetached),
-                };
-                let count = match read_result {
-                    Ok(0) => break,
-                    Ok(count) => count,
-                    Err(error)
-                        if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
-                    {
-                        break;
-                    }
-                    Err(error) => return Err(map_io(&error, "serial read failed")),
-                };
-                let chunk = temp
-                    .get(..count)
-                    .ok_or(IfaceError::InvalidEncoding("serial read length invalid"))?;
-                self.rx_buffer.extend_from_slice(chunk);
-                if self.rx_buffer.len() > self.max_rx_bytes() {
-                    self.rx_buffer.clear();
-                    return Err(IfaceError::FrameTooLarge);
-                }
-                if let Some(frame) = self.extract_frame()? {
-                    return Ok(Some(frame));
-                }
-            }
-            Ok(None)
+            let port = self.port.as_ref().ok_or(IfaceError::DriverDetached)?;
+            port.write_all(wire)
+                .map_err(|error| map_io(&error, "serial write failed"))?;
+            self.last_wire = Some(wire.to_vec());
+            Ok(())
         }
         #[cfg(not(feature = "hardware"))]
         {
@@ -334,6 +389,137 @@ impl HardwareSerialDriver {
                 "air-interface hardware feature not enabled",
             ))
         }
+    }
+
+    /// Reads available serial bytes and extracts one complete data frame.
+    fn receive_available(&mut self) -> Result<Option<Vec<u8>>, IfaceError> {
+        if let Some(frame) = self.extract_frame()? {
+            return Ok(Some(frame));
+        }
+        for _ in 0..16 {
+            if !self.pull_bytes()? {
+                break;
+            }
+            if let Some(frame) = self.extract_frame()? {
+                return Ok(Some(frame));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Returns the `RNode` firmware version bytes learned during detect.
+    #[must_use]
+    pub fn rnode_firmware(&self) -> Option<&[u8]> {
+        self.rnode_firmware.as_deref()
+    }
+
+    /// Returns the most recent `RNode` error payload, if any.
+    #[must_use]
+    pub fn rnode_last_error(&self) -> Option<&[u8]> {
+        self.rnode_last_error.as_deref()
+    }
+
+    /// Reads one decoded `RNode` command frame, waiting through bounded polls.
+    fn read_rnode_command(
+        &mut self,
+        framer: RNodeFramer,
+    ) -> Result<Option<(RNodeCommand, Vec<u8>)>, IfaceError> {
+        for _ in 0..24 {
+            if let Some(wire) = self.extract_wire()? {
+                let (command, payload) = framer.decode(&wire)?;
+                if command == RNodeCommand::Error {
+                    self.rnode_last_error = Some(payload.clone());
+                }
+                return Ok(Some((command, payload)));
+            }
+            let _pulled = self.pull_bytes()?;
+        }
+        Ok(None)
+    }
+
+    /// Encodes and writes one `RNode` command frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns config, framing, or serial write errors.
+    pub fn send_rnode_command(
+        &mut self,
+        command: RNodeCommand,
+        payload: &[u8],
+    ) -> Result<(), IfaceError> {
+        let framer = RNodeFramer::new(self.mtu.saturating_add(16))?;
+        let wire = framer.encode(command, payload)?;
+        self.write_wire(&wire)
+    }
+
+    /// Reads one `RNode` command frame, waiting through bounded polls.
+    ///
+    /// # Errors
+    ///
+    /// Returns framing or serial read errors.
+    pub fn recv_rnode_command(&mut self) -> Result<Option<(RNodeCommand, Vec<u8>)>, IfaceError> {
+        self.ensure_open()?;
+        let framer = RNodeFramer::new(self.mtu.saturating_add(16))?;
+        self.read_rnode_command(framer)
+    }
+
+    /// Runs the `RNode` detect handshake and configures modem parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns config, framing, timeout, or firmware-reported errors.
+    pub fn configure_rnode(
+        &mut self,
+        config: &RNodeRadioConfig,
+    ) -> Result<RNodeDetectInfo, IfaceError> {
+        if self.kind != InterfaceKind::RNode {
+            return Err(IfaceError::InvalidConfig(
+                "RNode configuration requires RNode interface kind",
+            ));
+        }
+        self.ensure_open()?;
+        let framer = RNodeFramer::new(self.mtu.saturating_add(16))?;
+        let detect = framer.encode_detect()?;
+        self.write_wire(&detect)?;
+        let mut info = None;
+        for _ in 0..8 {
+            let Some((command, payload)) = self.read_rnode_command(framer)? else {
+                continue;
+            };
+            if command == RNodeCommand::Detect {
+                info = Some(RNodeFramer::decode_detect(&payload)?);
+                break;
+            }
+            if command == RNodeCommand::Error {
+                return Err(IfaceError::DriverFailed(
+                    "RNode reported error during detect",
+                ));
+            }
+        }
+        let detected = info.ok_or(IfaceError::DriverFailed("RNode detect timed out"))?;
+        self.rnode_firmware = Some(detected.version.clone());
+        for frame in framer.encode_radio_config(config)? {
+            self.write_wire(&frame)?;
+        }
+        // Wait briefly for firmware status/error frames. Firmware that does
+        // not emit a ready status is accepted once the bounded read elapses
+        // without an error frame.
+        for _ in 0..8 {
+            let Some((command, payload)) = self.read_rnode_command(framer)? else {
+                break;
+            };
+            match command {
+                RNodeCommand::Error => {
+                    self.rnode_last_error = Some(payload);
+                    return Err(IfaceError::DriverFailed(
+                        "RNode reported error during configuration",
+                    ));
+                }
+                RNodeCommand::StatusRadio if payload.first() == Some(&1) => break,
+                _ => {}
+            }
+        }
+        Ok(detected)
     }
 }
 
@@ -465,16 +651,8 @@ impl InterfaceDriver for HardwareSerialDriver {
     }
 
     fn send_frame(&mut self, frame: &[u8]) -> Result<(), IfaceError> {
-        self.ensure_open()?;
         let wire = self.encode_wire(frame)?;
-        #[cfg(feature = "hardware")]
-        {
-            let port = self.port.as_ref().ok_or(IfaceError::DriverDetached)?;
-            port.write_all(&wire)
-                .map_err(|error| map_io(&error, "serial write failed"))?;
-        }
-        self.last_wire = Some(wire);
-        Ok(())
+        self.write_wire(&wire)
     }
 
     fn recv_frame(&mut self) -> Result<Option<Vec<u8>>, IfaceError> {

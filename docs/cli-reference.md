@@ -37,6 +37,7 @@ credentials, `4` API error, `5` authorization.
 | `policy explain` | — | — | Effective policy bundle and provenance chain |
 | `crypto status` | — | — | Suite/suite state plus crypto config provenance |
 | `resilience explain` | — | — | Resilience and contact-plan settings provenance |
+| `radio status` | — | — | External RNode/KISS radio modem status, counters, and diagnostics detail |
 | `doctor` | optional `--repair` | `--repair` requires `--confirm` | Inspect or repair journaled network state |
 | `peers` | — | — | Peer summary from node status |
 | `requests` | — | — | List pending capability delegations |

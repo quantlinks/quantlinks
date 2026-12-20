@@ -39,6 +39,7 @@ path = "src/bin/quantlinks-identity.rs"
 
 [dependencies]
 net-air = { path = "../net-air", version = "1.0.1" }
+net-air-iface = { path = "../net-air-iface", version = "1.0.0" }
 net-api = { path = "../net-api", version = "1.0.1" }
 net-auth = { path = "../net-auth", version = "1.0.1" }
 net-config = { path = "../net-config", version = "1.0.1" }
@@ -66,6 +67,10 @@ serde_json = "1.0.157"
 tokio = { version = "1.54.2", default-features = false, features = ["sync", "rt", "rt-multi-thread", "net", "time"] }
 tokio-stream = { version = "0.1.18", features = ["sync"] }
 tonic = { version = "=0.14.11", default-features = false }
+
+[features]
+# Enable live USB serial RNode/KISS radio attachment.
+hardware = ["net-air-iface/hardware"]
 
 [dev-dependencies]
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "sync", "time"] }

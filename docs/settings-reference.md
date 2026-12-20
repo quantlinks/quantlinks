@@ -99,6 +99,24 @@ defaults through system policy, user configuration, and session override.
 | `resilience.contact_plan_id` | string or null | `null` | Optional active contact-plan identifier, 1–128 printable bytes with no control characters. |
 | `resilience.max_rtt_ms` | integer | `2000` | Maximum tolerated RTT `1–600000` ms. |
 
+## Radio modem (`[radio]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `radio.enabled` | boolean | `false` | Enable the external USB-serial LoRa modem (RNode or KISS). Requires a signed spectrum policy bundle and a `ParcelE0` role; changing radio settings requires a `netd` restart. |
+| `radio.kind` | enum | `rnode` | `rnode` (detect/configure handshake) or `kiss` (firmware-configured TNC; mirror modem parameters in `[radio]`). |
+| `radio.device` | string or null | `null` | Serial device path or COM port, 1–255 printable bytes; required when enabled. |
+| `radio.baud` | integer | `115200` | Serial baud rate, non-zero. |
+| `radio.mtu` | integer | `255` | E0 payload MTU `1–255`. |
+| `radio.frequency_hz` | integer or null | `null` | Carrier frequency in Hz, non-zero; required when enabled. |
+| `radio.bandwidth_khz` | integer or null | `null` | Channel bandwidth in kHz, non-zero and within policy `max_channel_width_khz`; required when enabled. |
+| `radio.spreading_factor` | integer or null | `null` | LoRa spreading factor `7–12`; required when enabled. |
+| `radio.coding_rate` | integer or null | `null` | LoRa coding rate denominator `5–8` (4/5–4/8); required when enabled. |
+| `radio.tx_power_dbm` | integer or null | `null` | Transmit power `-20–30` dBm, within policy `max_tx_power_dbm`; required when enabled. |
+
+See the [LoRa radio hardware guide](radio-hardware.md) for board flashing and
+verification.
+
 ## Secrets (`[secrets]`)
 
 | Key | Type | Default | Allowed values / effect |

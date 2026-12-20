@@ -178,8 +178,9 @@ impl DaemonState {
         let profile = role.profile();
         profile.check_document(&document)?;
         let evaluation = policy.enforce(role, &document)?;
-        let opened_services =
+        let mut opened_services =
             WorkloadServices::open(profile, state_dir, evaluation.regulatory.clone())?;
+        opened_services.configure_radio(&document.radio)?;
         let services = Arc::new(Mutex::new(opened_services));
         let report = reconcile_network_state(host.as_mut(), journal.as_ref())?;
 
@@ -489,6 +490,27 @@ impl DaemonState {
                 u64::try_from(snapshot.plugins).unwrap_or(u64::MAX),
             );
         }
+        let radio_status = self
+            .services()
+            .lock()
+            .ok()
+            .and_then(|guard| guard.radio_status());
+        if let Some(radio) = &radio_status {
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_radio_attached",
+                u64::from(radio.attached),
+            );
+            push_runtime_metric(&mut metrics, "daemon_radio_tx_frames", radio.tx_frames);
+            push_runtime_metric(&mut metrics, "daemon_radio_rx_frames", radio.rx_frames);
+            push_runtime_metric(&mut metrics, "daemon_radio_tx_errors", radio.tx_errors);
+            push_runtime_metric(&mut metrics, "daemon_radio_rx_dropped", radio.rx_dropped);
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_radio_rx_queue",
+                u64::try_from(radio.rx_queue).unwrap_or(u64::MAX),
+            );
+        }
         metrics.sort_by(|left, right| {
             (&left.name, &left.kind, &left.value).cmp(&(&right.name, &right.kind, &right.value))
         });
@@ -547,6 +569,23 @@ impl DaemonState {
                 name: String::from("update"),
                 status: String::from("disabled"),
                 detail: String::from("update control plane not configured"),
+            });
+        }
+        if let Some(radio) = &radio_status {
+            subsystems.push(DiagnosticsSubsystem {
+                name: String::from("radio"),
+                status: if radio.attached {
+                    String::from("ok")
+                } else {
+                    String::from("degraded")
+                },
+                detail: radio.detail(),
+            });
+        } else {
+            subsystems.push(DiagnosticsSubsystem {
+                name: String::from("radio"),
+                status: String::from("disabled"),
+                detail: String::from("external radio modem not configured"),
             });
         }
         subsystems.push(DiagnosticsSubsystem {
@@ -1102,6 +1141,11 @@ impl ApiStateSource for DaemonState {
         }
         let prepared = Self::evaluate_locked(&inner, expected_generation, desired_toml)
             .map_err(ApiError::from)?;
+        if prepared.document.radio != inner.config.radio {
+            return Err(ApiError::from(DaemonError::InvalidConfig(String::from(
+                "radio configuration changes require a netd restart",
+            ))));
+        }
         let applied =
             ConfigPlanner::apply(&prepared.plan, inner.generation).map_err(DaemonError::from)?;
         let journal_entry = JournaledNetworkState {

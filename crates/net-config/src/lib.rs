@@ -44,6 +44,7 @@ pub use provenance::{
 pub use resolver::{ConfigPolicyLayer, ConfigResolver, EffectiveConfig, flatten_document};
 pub use schema::{
     CONFIG_SCHEMA_VERSION, ConfigDocument, CryptoConfig, DnsMode, MAX_CONFIG_BYTES, MediaConfig,
-    NetworkConfig, NodeConfig, NodeRoleName, PluginsConfig, PresetName, ResilienceConfig,
-    RoutingConfig, RoutingProfileName, SecretRef, SecretsConfig, VpnConfig, migrate_toml_str,
+    NetworkConfig, NodeConfig, NodeRoleName, PluginsConfig, PresetName, RadioConfig, RadioKind,
+    ResilienceConfig, RoutingConfig, RoutingProfileName, SecretRef, SecretsConfig, VpnConfig,
+    migrate_toml_str,
 };

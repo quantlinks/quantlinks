@@ -40,3 +40,4 @@ recorded here as ADRs.
 - [0025 — Live signed-update control plane in the daemon and CLI](0025-live-update-control-plane.md)
 - [0026 — Update control-plane web/Tauri parity and diagnostics UI](0026-update-control-ui-parity.md)
 - [0027 — Allowlisted update fetch, support-bundle workflow, and full-stack diagnostics](0027-update-fetch-support-diagnostics.md)
+- [0028 — External LoRa radio modems: RNode preferred, KISS fallback](0028-external-radio-modem-support.md)

@@ -351,3 +351,5 @@ transfer-progress = Progression
 diagnostics-none = Aucune entrée disponible.
 plugin-fuel-header = Carburant
 plan-stale = Les entrées ont changé pendant la planification ; planifiez à nouveau.
+radio-card = Modem radio externe
+radio-card-caption = Sous-système et configuration radio

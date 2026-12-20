@@ -43,6 +43,8 @@ pub enum ChangeClass {
     Plugins,
     /// Resilience key.
     Resilience,
+    /// Radio hardware key.
+    Radio,
     /// Secret handle reference key.
     Secrets,
 }
@@ -83,6 +85,8 @@ pub struct BlastRadius {
     pub plugins_changed: bool,
     /// Resilience settings changed.
     pub resilience_changed: bool,
+    /// Radio settings changed.
+    pub radio_changed: bool,
     /// Whether daemon restart is required.
     pub restart_required: bool,
 }
@@ -243,6 +247,8 @@ fn classify_key(key: &str) -> ChangeClass {
         ChangeClass::Plugins
     } else if key.starts_with("resilience.") {
         ChangeClass::Resilience
+    } else if key.starts_with("radio.") {
+        ChangeClass::Radio
     } else if key.starts_with("secrets.") {
         ChangeClass::Secrets
     } else {
@@ -260,6 +266,7 @@ fn blast_radius(changes: &[ConfigChange]) -> BlastRadius {
     let media_changed = has(ChangeClass::Media);
     let plugins_changed = has(ChangeClass::Plugins);
     let resilience_changed = has(ChangeClass::Resilience);
+    let radio_changed = has(ChangeClass::Radio);
     BlastRadius {
         network_changed,
         crypto_changed,
@@ -268,7 +275,8 @@ fn blast_radius(changes: &[ConfigChange]) -> BlastRadius {
         media_changed,
         plugins_changed,
         resilience_changed,
-        restart_required: crypto_changed || plugins_changed || resilience_changed,
+        radio_changed,
+        restart_required: crypto_changed || plugins_changed || resilience_changed || radio_changed,
     }
 }
 
@@ -314,7 +322,7 @@ fn airtime_impact(changes: &[ConfigChange]) -> AirtimeImpact {
                 extra_ms = extra_ms.saturating_add(250);
                 reasons.push(change.key.as_str());
             }
-            ChangeClass::Media => {
+            ChangeClass::Media | ChangeClass::Radio => {
                 extra_ms = extra_ms.saturating_add(1_000);
                 reasons.push(change.key.as_str());
             }
@@ -350,6 +358,7 @@ fn envelopes_affected(
                 | ChangeClass::Routing
                 | ChangeClass::Vpn
                 | ChangeClass::Resilience
+                | ChangeClass::Radio
                 | ChangeClass::General
         )
     });

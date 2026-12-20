@@ -437,6 +437,38 @@ pub fn render_workloads(response: &ListWorkloadsResponse, title: &str) -> String
     out
 }
 
+/// Renders external radio modem status from diagnostics.
+#[must_use]
+pub fn render_radio(snapshot: &DiagnosticsSnapshot) -> String {
+    let mut out = String::from("radio status:\n");
+    if let Some(radio) = snapshot
+        .subsystems
+        .iter()
+        .find(|subsystem| subsystem.name == "radio")
+    {
+        out.push_str(&format!(
+            "status: {}\ndetail: {}\n",
+            radio.status, radio.detail
+        ));
+    } else {
+        out.push_str("status: unavailable\ndetail: radio subsystem missing\n");
+    }
+    let metrics: Vec<_> = snapshot
+        .metrics
+        .iter()
+        .filter(|metric| metric.name.starts_with("daemon_radio_"))
+        .collect();
+    if metrics.is_empty() {
+        out.push_str("metrics: (none)\n");
+    } else {
+        out.push_str("metrics:\n");
+        for metric in metrics {
+            out.push_str(&format!("  {}={}\n", metric.name, metric.value));
+        }
+    }
+    out
+}
+
 /// Renders doctor response.
 #[must_use]
 pub fn render_doctor(response: &DoctorResponse) -> String {

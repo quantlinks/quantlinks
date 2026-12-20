@@ -120,6 +120,12 @@ stack. Values marked configurable are in the
 
 ## Constrained, airtime, and DTN limits
 
+- External radio support is USB serial RNode or KISS modem firmware only; BLE
+  GATT, stock Meshtastic firmware, and custom quantlinks board firmware are not
+  supported. RNode/KISS provide no end-to-end delivery acknowledgement; a
+  modem write is not proof of delivery. Radio parameter changes require a
+  `netd` restart.
+
 - E0 MTU 255 bytes; parcel overhead 24 bytes (6-byte header, 2-byte counter,
   16-byte tag) or 6-byte SCHC header; no truncated tag. Parcel payload cap is
   bounded by MTU/overhead (≤231 bytes on standard framing); parcel message

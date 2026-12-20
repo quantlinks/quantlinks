@@ -16,7 +16,7 @@ use crate::error::ReleaseError;
 pub const DOCS_SITE_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 60] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 61] = [
     "site_title",
     "site_tagline",
     "skip_content",
@@ -56,6 +56,7 @@ pub const REQUIRED_SITE_STRINGS: [&str; 60] = [
     "page-content-guide",
     "page-plugins-guide",
     "page-constrained-guide",
+    "page-radio-hardware",
     "page-identity-guide",
     "page-observability-guide",
     "page-limits",
@@ -130,7 +131,7 @@ pub struct DocPageSpec {
 }
 
 /// Pages emitted into every localized docs site.
-pub const DOC_PAGES: [DocPageSpec; 34] = [
+pub const DOC_PAGES: [DocPageSpec; 35] = [
     DocPageSpec {
         slug: "home",
         title_key: "page-home",
@@ -274,6 +275,11 @@ pub const DOC_PAGES: [DocPageSpec; 34] = [
     DocPageSpec {
         slug: "constrained-guide",
         title_key: "page-constrained-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "radio-hardware",
+        title_key: "page-radio-hardware",
         runbook: false,
     },
     DocPageSpec {
@@ -894,6 +900,7 @@ pub fn validate_docs_assets(root: &Path) -> Result<(), ReleaseError> {
         ("content-guide", "docs/content-guide.md"),
         ("plugins-guide", "docs/plugins-guide.md"),
         ("constrained-guide", "docs/constrained-guide.md"),
+        ("radio-hardware", "docs/radio-hardware.md"),
         ("identity-guide", "docs/identity-guide.md"),
         ("observability-guide", "docs/observability-guide.md"),
         ("limits", "docs/limits.md"),
@@ -1127,6 +1134,7 @@ fn page_markdown(root: &Path) -> Result<BTreeMap<&'static str, String>, ReleaseE
         "constrained-guide",
         read_doc(root, "docs/constrained-guide.md")?,
     ));
+    drop(pages.insert("radio-hardware", read_doc(root, "docs/radio-hardware.md")?));
     drop(pages.insert("identity-guide", read_doc(root, "docs/identity-guide.md")?));
     drop(pages.insert(
         "observability-guide",
@@ -1168,6 +1176,7 @@ const NAV_GROUPS: [(&str, &[&str]); 5] = [
             "content-guide",
             "plugins-guide",
             "constrained-guide",
+            "radio-hardware",
             "observability-guide",
             "settings-reference",
             "cli-reference",

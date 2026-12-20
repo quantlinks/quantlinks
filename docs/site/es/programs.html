@@ -58,6 +58,7 @@
 <li><a class="nav-link" href="../es/content-guide.html">Contenido, sincronización y medios</a></li>
 <li><a class="nav-link" href="../es/plugins-guide.html">Complementos</a></li>
 <li><a class="nav-link" href="../es/constrained-guide.html">Operación restringida y tolerante a retrasos</a></li>
+<li><a class="nav-link" href="../es/radio-hardware.html">Guía de hardware de radio LoRa</a></li>
 <li><a class="nav-link" href="../es/observability-guide.html">Observabilidad y diagnóstico</a></li>
 <li><a class="nav-link" href="../es/settings-reference.html">Referencia de configuración</a></li>
 <li><a class="nav-link" href="../es/cli-reference.html">Referencia de CLI</a></li>
@@ -181,6 +182,7 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
 <li>Do not put private keys, tokens, session files, or plaintext data in CLI arguments, logs, issues, or support bundles.</li>
 <li>Signing tools are offline/HSM-only; CI receives no release private keys.</li>
 <li>Network-facing role binaries bind locally unless configured otherwise; the reference update server has no TLS and must sit behind an operator TLS proxy for public HTTPS.</li>
+<li>Release packages build <code>node-daemon</code> with the <code>hardware</code> feature for live USB-serial RNode/KISS radio attachment; source builds enable it with <code>--features node-daemon/hardware</code>. See the <a href="radio-hardware.html">LoRa radio hardware guide</a> for board setup and <code>netctl radio status</code>.</li>
 <li>Hardware-dependent driver tests skip cleanly when hardware is absent; deterministic loopback tests cover framing paths.</li>
 </ul>
 

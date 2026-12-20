@@ -1076,6 +1076,7 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
   section.append(heading(i18n, "surface-heading", "diagnostics-title", "diagnostics"));
   section.append(el("p", { class: "intro" }, [i18n.t("diagnostics-intro")]));
   section.append(renderDiagnosticsSystemCard(ctx));
+  section.append(renderRadioCard(ctx));
   section.append(renderDiagnosticsMetricsCard(ctx));
   section.append(renderDiagnosticsSourcesCard(ctx));
 
@@ -1249,6 +1250,38 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
 
   section.append(renderUpdateCard(ctx));
   return section;
+}
+
+function renderRadioCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const snapshot = state.diagnostics;
+  const children: Array<Node | string | null | undefined> = [];
+  if (!snapshot) {
+    children.push(emptyMessage(i18n, "loading"));
+  } else {
+    const radio = snapshot.subsystems.find((subsystem) => subsystem.name === "radio");
+    if (radio) {
+      children.push(
+        definitionList([
+          [i18n.t("settings-key"), radio.status],
+          [i18n.t("settings-value"), radio.detail],
+        ]),
+      );
+    } else {
+      children.push(emptyMessage(i18n));
+    }
+    const entries = (state.explain?.entries ?? []).filter((entry) => entry.key.startsWith("radio."));
+    if (entries.length > 0) {
+      children.push(
+        table(
+          i18n.t("radio-card-caption"),
+          [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
+          entries.map((entry) => [entry.key, entry.value, entry.layers.join(" → ")]),
+        ),
+      );
+    }
+  }
+  return card(i18n.t("radio-card"), children);
 }
 
 function renderDiagnosticsSystemCard(ctx: ViewContext): HTMLElement {

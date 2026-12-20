@@ -401,6 +401,80 @@ impl Default for ResilienceConfig {
     }
 }
 
+/// Radio modem protocol kind.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RadioKind {
+    /// `RNode` firmware serial protocol.
+    #[default]
+    Rnode,
+    /// KISS TNC serial protocol.
+    Kiss,
+}
+
+impl RadioKind {
+    /// Returns the stable configuration key.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Rnode => "rnode",
+            Self::Kiss => "kiss",
+        }
+    }
+}
+
+/// External LoRa modem (USB serial `RNode` or KISS TNC) settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct RadioConfig {
+    /// Enable the external radio modem.
+    pub enabled: bool,
+    /// Modem serial protocol.
+    pub kind: RadioKind,
+    /// Serial device path or COM port (required when enabled).
+    #[schemars(length(min = 1, max = 255))]
+    pub device: Option<String>,
+    /// Serial baud rate (non-zero).
+    #[schemars(range(min = 1))]
+    pub baud: u32,
+    /// E0 payload MTU in bytes (1-255).
+    #[schemars(range(min = 1, max = 255))]
+    pub mtu: u16,
+    /// Carrier frequency in Hz (required when enabled).
+    #[schemars(range(min = 1))]
+    pub frequency_hz: Option<u32>,
+    /// Channel bandwidth in kHz (required when enabled).
+    #[schemars(range(min = 1))]
+    pub bandwidth_khz: Option<u16>,
+    /// LoRa spreading factor (7-12).
+    #[schemars(range(min = 7, max = 12))]
+    pub spreading_factor: Option<u8>,
+    /// LoRa coding rate denominator (5-8 for 4/5-4/8).
+    #[schemars(range(min = 5, max = 8))]
+    pub coding_rate: Option<u8>,
+    /// Transmit power in dBm (-20 to 30).
+    #[schemars(range(min = -20, max = 30))]
+    pub tx_power_dbm: Option<i8>,
+}
+
+impl Default for RadioConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            kind: RadioKind::Rnode,
+            device: None,
+            baud: 115_200,
+            mtu: 255,
+            frequency_hz: None,
+            bandwidth_khz: None,
+            spreading_factor: None,
+            coding_rate: None,
+            tx_power_dbm: None,
+        }
+    }
+}
+
 /// Secret handle references (never key material).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -434,6 +508,8 @@ pub struct ConfigDocument {
     pub plugins: PluginsConfig,
     /// Resilience settings.
     pub resilience: ResilienceConfig,
+    /// External radio modem settings.
+    pub radio: RadioConfig,
     /// Secret handle references.
     pub secrets: SecretsConfig,
 }
@@ -450,6 +526,7 @@ impl Default for ConfigDocument {
             media: MediaConfig::default(),
             plugins: PluginsConfig::default(),
             resilience: ResilienceConfig::default(),
+            radio: RadioConfig::default(),
             secrets: SecretsConfig::default(),
         }
     }
@@ -614,6 +691,55 @@ impl ConfigDocument {
         if !(1..=600_000).contains(&self.resilience.max_rtt_ms) {
             return Err(ConfigError::InvalidValue(
                 "resilience.max_rtt_ms must be 1-600000".into(),
+            ));
+        }
+        if let Some(device) = &self.radio.device
+            && (device.is_empty() || device.len() > 255 || device.chars().any(char::is_control))
+        {
+            return Err(ConfigError::InvalidValue(
+                "radio.device must be 1-255 printable bytes".into(),
+            ));
+        }
+        if self.radio.baud == 0 {
+            return Err(ConfigError::InvalidValue(
+                "radio.baud must be non-zero".into(),
+            ));
+        }
+        if !(1..=255).contains(&self.radio.mtu) {
+            return Err(ConfigError::InvalidValue("radio.mtu must be 1-255".into()));
+        }
+        if self.radio.frequency_hz == Some(0) || self.radio.bandwidth_khz == Some(0) {
+            return Err(ConfigError::InvalidValue(
+                "radio frequency and bandwidth must be non-zero".into(),
+            ));
+        }
+        if self
+            .radio
+            .spreading_factor
+            .is_some_and(|sf| !(7..=12).contains(&sf))
+            || self
+                .radio
+                .coding_rate
+                .is_some_and(|cr| !(5..=8).contains(&cr))
+            || self
+                .radio
+                .tx_power_dbm
+                .is_some_and(|power| !(-20..=30).contains(&power))
+        {
+            return Err(ConfigError::InvalidValue(
+                "radio modem parameters out of range".into(),
+            ));
+        }
+        if self.radio.enabled
+            && (self.radio.device.is_none()
+                || self.radio.frequency_hz.is_none()
+                || self.radio.bandwidth_khz.is_none()
+                || self.radio.spreading_factor.is_none()
+                || self.radio.coding_rate.is_none()
+                || self.radio.tx_power_dbm.is_none())
+        {
+            return Err(ConfigError::InvalidValue(
+                "enabled radio requires device, frequency, bandwidth, SF, CR, and TX power".into(),
             ));
         }
         if let Some(handle) = &self.secrets.node_key_handle {

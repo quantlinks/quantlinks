@@ -17,6 +17,7 @@ Complete declarative configuration document.
 | `network` | `NetworkConfig` | Network settings. |  | `{"allowed_routing_profiles":["direct-multipath"],"dht_bootstrap":[],"enable_dht":false,"listen_port":4433,"max_peers":64}` |
 | `node` | `NodeConfig` | Node settings. |  | `{"display_name":null,"link_rate_bps":null,"preset":"fast-transfer","role":"desktop"}` |
 | `plugins` | `PluginsConfig` | Plugin settings. |  | `{"enabled":false,"max_disk_bytes":67108864,"max_fuel":10000000,"max_memory_bytes":16777216}` |
+| `radio` | `RadioConfig` | External radio modem settings. |  | `{"bandwidth_khz":null,"baud":115200,"coding_rate":null,"device":null,"enabled":false,"frequency_hz":null,"kind":"rnode","mtu":255,"spreading_factor":null,"tx_power_dbm":null}` |
 | `resilience` | `ResilienceConfig` | Resilience settings. |  | `{"contact_plan_id":null,"deep_space_mode":false,"max_rtt_ms":2000}` |
 | `routing` | `RoutingConfig` | Routing settings. |  | `{"allow_garlic":false,"allow_relay":false,"default_profile":"direct-multipath","max_hop_count":4}` |
 | `secrets` | `SecretsConfig` | Secret handle references. |  | `{"node_key_handle":null,"user_identity_handle":null}` |
@@ -114,6 +115,32 @@ Intent preset name serialized in TOML.
 | `lan-mesh` | LAN mesh. |
 | `field` | Field E0 preset. |
 | `deep-space` | Deep-space preset. |
+
+### `RadioConfig`
+
+External LoRa modem (USB serial `RNode` or KISS TNC) settings.
+
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `bandwidth_khz` | `integer` or `null` | Channel bandwidth in kHz (required when enabled). | range 1-65535 | `null` |
+| `baud` | `integer` | Serial baud rate (non-zero). | minimum 1 | `115200` |
+| `coding_rate` | `integer` or `null` | LoRa coding rate denominator (5-8 for 4/5-4/8). | range 5-8 | `null` |
+| `device` | `string` or `null` | Serial device path or COM port (required when enabled). | length 1-255 | `null` |
+| `enabled` | `boolean` | Enable the external radio modem. |  | `false` |
+| `frequency_hz` | `integer` or `null` | Carrier frequency in Hz (required when enabled). | minimum 1 | `null` |
+| `kind` | `RadioKind` | Modem serial protocol. | one of: `rnode`, `kiss` | `rnode` |
+| `mtu` | `integer` | E0 payload MTU in bytes (1-255). | range 1-255 | `255` |
+| `spreading_factor` | `integer` or `null` | LoRa spreading factor (7-12). | range 7-12 | `null` |
+| `tx_power_dbm` | `integer` or `null` | Transmit power in dBm (-20 to 30). | maximum 30 | `null` |
+
+### `RadioKind`
+
+Radio modem protocol kind.
+
+| Value | Description |
+| --- | --- |
+| `rnode` | `RNode` firmware serial protocol. |
+| `kiss` | KISS TNC serial protocol. |
 
 ### `ResilienceConfig`
 

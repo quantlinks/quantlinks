@@ -58,6 +58,7 @@
 <li><a class="nav-link" href="../zh-CN/content-guide.html">内容、同步与媒体</a></li>
 <li><a class="nav-link" href="../zh-CN/plugins-guide.html">插件</a></li>
 <li><a class="nav-link" href="../zh-CN/constrained-guide.html">受限与容迟运行</a></li>
+<li><a class="nav-link" href="../zh-CN/radio-hardware.html">LoRa 无线电台硬件指南</a></li>
 <li><a class="nav-link" href="../zh-CN/observability-guide.html">可观测性与诊断</a></li>
 <li><a class="nav-link" href="../zh-CN/settings-reference.html" aria-current="page">设置参考</a></li>
 <li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
@@ -171,6 +172,20 @@
 <tr><td><code>resilience.contact_plan_id</code></td><td>string or null</td><td><code>null</code></td><td>Optional active contact-plan identifier, 1–128 printable bytes with no control characters.</td></tr>
 <tr><td><code>resilience.max_rtt_ms</code></td><td>integer</td><td><code>2000</code></td><td>Maximum tolerated RTT <code>1–600000</code> ms.</td></tr>
 </tbody></table></div>
+<h2 id="radio-modem-radio">Radio modem (<code>[radio]</code>)</h2>
+<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<tr><td><code>radio.enabled</code></td><td>boolean</td><td><code>false</code></td><td>Enable the external USB-serial LoRa modem (RNode or KISS). Requires a signed spectrum policy bundle and a <code>ParcelE0</code> role; changing radio settings requires a <code>netd</code> restart.</td></tr>
+<tr><td><code>radio.kind</code></td><td>enum</td><td><code>rnode</code></td><td><code>rnode</code> (detect/configure handshake) or <code>kiss</code> (firmware-configured TNC; mirror modem parameters in <code>[radio]</code>).</td></tr>
+<tr><td><code>radio.device</code></td><td>string or null</td><td><code>null</code></td><td>Serial device path or COM port, 1–255 printable bytes; required when enabled.</td></tr>
+<tr><td><code>radio.baud</code></td><td>integer</td><td><code>115200</code></td><td>Serial baud rate, non-zero.</td></tr>
+<tr><td><code>radio.mtu</code></td><td>integer</td><td><code>255</code></td><td>E0 payload MTU <code>1–255</code>.</td></tr>
+<tr><td><code>radio.frequency_hz</code></td><td>integer or null</td><td><code>null</code></td><td>Carrier frequency in Hz, non-zero; required when enabled.</td></tr>
+<tr><td><code>radio.bandwidth_khz</code></td><td>integer or null</td><td><code>null</code></td><td>Channel bandwidth in kHz, non-zero and within policy <code>max_channel_width_khz</code>; required when enabled.</td></tr>
+<tr><td><code>radio.spreading_factor</code></td><td>integer or null</td><td><code>null</code></td><td>LoRa spreading factor <code>7–12</code>; required when enabled.</td></tr>
+<tr><td><code>radio.coding_rate</code></td><td>integer or null</td><td><code>null</code></td><td>LoRa coding rate denominator <code>5–8</code> (4/5–4/8); required when enabled.</td></tr>
+<tr><td><code>radio.tx_power_dbm</code></td><td>integer or null</td><td><code>null</code></td><td>Transmit power <code>-20–30</code> dBm, within policy <code>max_tx_power_dbm</code>; required when enabled.</td></tr>
+</tbody></table></div>
+<p>See the <a href="radio-hardware.html">LoRa radio hardware guide</a> for board flashing and verification.</p>
 <h2 id="secrets-secrets">Secrets (<code>[secrets]</code>)</h2>
 <div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>secrets.node_key_handle</code></td><td>string or null</td><td><code>null</code></td><td>Optional <code>keystore:&lt;handle&gt;</code> reference, total length 10–128, pattern <code>^keystore:[A-Za-z0-9._-]{1,119}$</code>. Never raw key material.</td></tr>
@@ -210,6 +225,7 @@
 <li><a class="toc-link" href="#media-media">Media ([media])</a></li>
 <li><a class="toc-link" href="#plugins-plugins">Plugins ([plugins])</a></li>
 <li><a class="toc-link" href="#resilience-and-contact-plans-resilience">Resilience and contact plans ([resilience])</a></li>
+<li><a class="toc-link" href="#radio-modem-radio">Radio modem ([radio])</a></li>
 <li><a class="toc-link" href="#secrets-secrets">Secrets ([secrets])</a></li>
 <li><a class="toc-link" href="#validation-and-cross-field-rules">Validation and cross-field rules</a></li>
 <li><a class="toc-link" href="#signed-policy-bundle-settings">Signed policy bundle settings</a></li>

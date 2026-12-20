@@ -58,6 +58,7 @@
 <li><a class="nav-link" href="../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
 <li><a class="nav-link" href="../fr/plugins-guide.html">Greffons</a></li>
 <li><a class="nav-link" href="../fr/constrained-guide.html">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../fr/radio-hardware.html">Guide du matériel radio LoRa</a></li>
 <li><a class="nav-link" href="../fr/observability-guide.html">Observabilité et diagnostics</a></li>
 <li><a class="nav-link" href="../fr/settings-reference.html">Référence des paramètres</a></li>
 <li><a class="nav-link" href="../fr/cli-reference.html">Référence CLI</a></li>
@@ -112,6 +113,7 @@
 <tr><td><code>network</code></td><td><code>NetworkConfig</code></td><td>Network settings.</td><td></td><td><code>{&quot;allowed_routing_profiles&quot;:[&quot;direct-multipath&quot;],&quot;dht_bootstrap&quot;:[],&quot;enable_dht&quot;:false,&quot;listen_port&quot;:4433,&quot;max_peers&quot;:64}</code></td></tr>
 <tr><td><code>node</code></td><td><code>NodeConfig</code></td><td>Node settings.</td><td></td><td><code>{&quot;display_name&quot;:null,&quot;link_rate_bps&quot;:null,&quot;preset&quot;:&quot;fast-transfer&quot;,&quot;role&quot;:&quot;desktop&quot;}</code></td></tr>
 <tr><td><code>plugins</code></td><td><code>PluginsConfig</code></td><td>Plugin settings.</td><td></td><td><code>{&quot;enabled&quot;:false,&quot;max_disk_bytes&quot;:67108864,&quot;max_fuel&quot;:10000000,&quot;max_memory_bytes&quot;:16777216}</code></td></tr>
+<tr><td><code>radio</code></td><td><code>RadioConfig</code></td><td>External radio modem settings.</td><td></td><td><code>{&quot;bandwidth_khz&quot;:null,&quot;baud&quot;:115200,&quot;coding_rate&quot;:null,&quot;device&quot;:null,&quot;enabled&quot;:false,&quot;frequency_hz&quot;:null,&quot;kind&quot;:&quot;rnode&quot;,&quot;mtu&quot;:255,&quot;spreading_factor&quot;:null,&quot;tx_power_dbm&quot;:null}</code></td></tr>
 <tr><td><code>resilience</code></td><td><code>ResilienceConfig</code></td><td>Resilience settings.</td><td></td><td><code>{&quot;contact_plan_id&quot;:null,&quot;deep_space_mode&quot;:false,&quot;max_rtt_ms&quot;:2000}</code></td></tr>
 <tr><td><code>routing</code></td><td><code>RoutingConfig</code></td><td>Routing settings.</td><td></td><td><code>{&quot;allow_garlic&quot;:false,&quot;allow_relay&quot;:false,&quot;default_profile&quot;:&quot;direct-multipath&quot;,&quot;max_hop_count&quot;:4}</code></td></tr>
 <tr><td><code>secrets</code></td><td><code>SecretsConfig</code></td><td>Secret handle references.</td><td></td><td><code>{&quot;node_key_handle&quot;:null,&quot;user_identity_handle&quot;:null}</code></td></tr>
@@ -185,6 +187,26 @@
 <tr><td><code>field</code></td><td>Field E0 preset.</td></tr>
 <tr><td><code>deep-space</code></td><td>Deep-space preset.</td></tr>
 </tbody></table></div>
+<h3 id="radioconfig"><code>RadioConfig</code></h3>
+<p>External LoRa modem (USB serial <code>RNode</code> or KISS TNC) settings.</p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>bandwidth_khz</code></td><td><code>integer</code> or <code>null</code></td><td>Channel bandwidth in kHz (required when enabled).</td><td>range 1-65535</td><td><code>null</code></td></tr>
+<tr><td><code>baud</code></td><td><code>integer</code></td><td>Serial baud rate (non-zero).</td><td>minimum 1</td><td><code>115200</code></td></tr>
+<tr><td><code>coding_rate</code></td><td><code>integer</code> or <code>null</code></td><td>LoRa coding rate denominator (5-8 for 4/5-4/8).</td><td>range 5-8</td><td><code>null</code></td></tr>
+<tr><td><code>device</code></td><td><code>string</code> or <code>null</code></td><td>Serial device path or COM port (required when enabled).</td><td>length 1-255</td><td><code>null</code></td></tr>
+<tr><td><code>enabled</code></td><td><code>boolean</code></td><td>Enable the external radio modem.</td><td></td><td><code>false</code></td></tr>
+<tr><td><code>frequency_hz</code></td><td><code>integer</code> or <code>null</code></td><td>Carrier frequency in Hz (required when enabled).</td><td>minimum 1</td><td><code>null</code></td></tr>
+<tr><td><code>kind</code></td><td><code>RadioKind</code></td><td>Modem serial protocol.</td><td>one of: <code>rnode</code>, <code>kiss</code></td><td><code>rnode</code></td></tr>
+<tr><td><code>mtu</code></td><td><code>integer</code></td><td>E0 payload MTU in bytes (1-255).</td><td>range 1-255</td><td><code>255</code></td></tr>
+<tr><td><code>spreading_factor</code></td><td><code>integer</code> or <code>null</code></td><td>LoRa spreading factor (7-12).</td><td>range 7-12</td><td><code>null</code></td></tr>
+<tr><td><code>tx_power_dbm</code></td><td><code>integer</code> or <code>null</code></td><td>Transmit power in dBm (-20 to 30).</td><td>maximum 30</td><td><code>null</code></td></tr>
+</tbody></table></div>
+<h3 id="radiokind"><code>RadioKind</code></h3>
+<p>Radio modem protocol kind.</p>
+<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<tr><td><code>rnode</code></td><td><code>RNode</code> firmware serial protocol.</td></tr>
+<tr><td><code>kiss</code></td><td>KISS TNC serial protocol.</td></tr>
+</tbody></table></div>
 <h3 id="resilienceconfig"><code>ResilienceConfig</code></h3>
 <p>Resilience and contact-plan settings.</p>
 <div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
@@ -246,6 +268,8 @@
 <li><a class="toc-link toc-link-sub" href="#noderolename">NodeRoleName</a></li>
 <li><a class="toc-link toc-link-sub" href="#pluginsconfig">PluginsConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#presetname">PresetName</a></li>
+<li><a class="toc-link toc-link-sub" href="#radioconfig">RadioConfig</a></li>
+<li><a class="toc-link toc-link-sub" href="#radiokind">RadioKind</a></li>
 <li><a class="toc-link toc-link-sub" href="#resilienceconfig">ResilienceConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#routingconfig">RoutingConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#routingprofilename">RoutingProfileName</a></li>

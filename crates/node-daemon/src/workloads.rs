@@ -26,6 +26,7 @@ use net_air::{
     LedgerPersistence, LedgerSnapshot, RegulatoryProfile, TransmitRequest,
 };
 use net_blobs::{BlobStore, QuotaConfig, StoredBlob};
+use net_config::RadioConfig;
 use net_constrained::{
     Handle, MessageId, Parcel, ParcelEnvelope, ParcelPriority, SneakernetBundle,
 };
@@ -47,6 +48,7 @@ use net_web::{
 };
 
 use crate::error::DaemonError;
+use crate::radio::{RadioRuntime, RadioStatus};
 use crate::role::{NodeRole, RoleProfile, Surface};
 
 /// Durable workload identifier for the control plane.
@@ -183,6 +185,8 @@ pub struct WorkloadServiceSnapshot {
     pub gateway_addr: Option<SocketAddr>,
     /// Managed plugins loaded in the plugin supervisor.
     pub plugins: usize,
+    /// Active external radio status, when configured.
+    pub radio: Option<RadioStatus>,
 }
 
 /// Result of one E0 radio transmit scheduling pass.
@@ -240,6 +244,8 @@ impl LedgerPersistence for FileLedgerPersistence {
 pub struct DtnRuntime {
     /// Durable custody queue storage.
     store: DurableCustodyStore,
+    /// External radio modem runtime, when enabled.
+    radio: Option<RadioRuntime>,
     /// Current signed contact plan, if loaded.
     contact_plan: Option<ContactPlan>,
     /// Contact plan persistence path.
@@ -257,6 +263,7 @@ pub struct DtnRuntime {
 impl core::fmt::Debug for DtnRuntime {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("DtnRuntime")
+            .field("radio", &self.radio.as_ref().map(|_| "configured"))
             .field(
                 "contact_plan",
                 &self.contact_plan.as_ref().map(ContactPlan::plan_id),
@@ -317,6 +324,7 @@ impl DtnRuntime {
             .map_or(0, |value| value.saturating_add(1));
         Ok(Self {
             store,
+            radio: None,
             contact_plan,
             contact_path,
             ledger,
@@ -356,6 +364,76 @@ impl DtnRuntime {
     #[must_use]
     pub const fn regulatory(&self) -> Option<&RegulatoryProfile> {
         self.regulatory.as_ref()
+    }
+
+    /// Attaches and validates an external RNode/KISS radio modem.
+    ///
+    /// # Errors
+    ///
+    /// Returns regulatory, role, config, or worker startup errors.
+    pub fn attach_radio(&mut self, config: &RadioConfig) -> Result<(), DaemonError> {
+        if !config.enabled {
+            return Ok(());
+        }
+        let Some(profile) = self.regulatory.as_ref() else {
+            return Err(DaemonError::RegulatoryRefused(String::from(
+                "radio operation requires a signed spectrum policy bundle",
+            )));
+        };
+        if profile.max_duty_cycle_permille() == 0 {
+            return Err(DaemonError::RegulatoryRefused(String::from(
+                "spectrum policy disables all transmit duty cycle",
+            )));
+        }
+        if let Some(power) = config.tx_power_dbm
+            && i16::from(power) > profile.max_tx_power_dbm()
+        {
+            return Err(DaemonError::RegulatoryRefused(String::from(
+                "radio.tx_power_dbm exceeds spectrum policy max_tx_power_dbm",
+            )));
+        }
+        if let Some(bandwidth) = config.bandwidth_khz
+            && u32::from(bandwidth) > profile.max_channel_width_khz()
+        {
+            return Err(DaemonError::RegulatoryRefused(String::from(
+                "radio.bandwidth_khz exceeds spectrum policy max_channel_width_khz",
+            )));
+        }
+        let runtime = RadioRuntime::start_hardware(config)?;
+        self.radio = Some(runtime);
+        Ok(())
+    }
+
+    /// Attaches a pre-started radio runtime (custom drivers and tests).
+    pub fn attach_radio_runtime(&mut self, runtime: RadioRuntime) {
+        self.radio = Some(runtime);
+    }
+
+    /// Returns the current radio status, if a radio is configured.
+    #[must_use]
+    pub fn radio_status(&self) -> Option<RadioStatus> {
+        self.radio.as_ref().map(RadioRuntime::status)
+    }
+
+    /// Decodes inbound radio frames into custody and returns the enqueued count.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors from custody enqueue.
+    pub fn poll_radio(&mut self, now_ms: u64) -> Result<usize, DaemonError> {
+        let Some(radio) = self.radio.as_ref() else {
+            return Ok(0);
+        };
+        let frames = radio.take_received(16);
+        let mut enqueued: usize = 0;
+        for frame in frames {
+            if let Ok(parcel) = Parcel::decode(&frame)
+                && self.store.enqueue(parcel, now_ms).is_ok()
+            {
+                enqueued = enqueued.saturating_add(1);
+            }
+        }
+        Ok(enqueued)
     }
 
     /// Returns the current ledger sequence, if a ledger is configured.
@@ -519,7 +597,8 @@ impl DtnRuntime {
                 report.remaining_due = 1;
                 break;
             }
-            let frame_bytes = parcel.encode()?.len();
+            let frame = parcel.encode()?;
+            let frame_bytes = frame.len();
             let request = TransmitRequest {
                 node: AirNodeId::from_u64(1),
                 interface: InterfaceId::new(0),
@@ -536,6 +615,14 @@ impl DtnRuntime {
             let receipt = ledger
                 .transmit(&request, now_ms)
                 .map_err(|error| DaemonError::RegulatoryRefused(error.to_string()))?;
+            if let Some(radio) = &self.radio
+                && let Err(error) = radio.send_frame(&frame)
+            {
+                self.persist_ledger()?;
+                return Err(DaemonError::Operation(format!(
+                    "radio transmit failed: {error}"
+                )));
+            }
             ledger
                 .record_delivery(frame_bytes, receipt.plan.airtime_ms.max(1))
                 .map_err(|error| DaemonError::RegulatoryRefused(error.to_string()))?;
@@ -745,6 +832,43 @@ impl WorkloadServices {
         &self.profile
     }
 
+    /// Attaches an external radio modem if enabled in configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, regulatory, or radio startup errors.
+    pub fn configure_radio(&mut self, config: &RadioConfig) -> Result<(), DaemonError> {
+        if !config.enabled {
+            return Ok(());
+        }
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.attach_radio(config)
+    }
+
+    /// Returns active radio status, if configured.
+    #[must_use]
+    pub fn radio_status(&self) -> Option<RadioStatus> {
+        self.dtn.as_ref().and_then(DtnRuntime::radio_status)
+    }
+
+    /// Polls inbound radio frames into custody.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, storage, or radio errors.
+    pub fn dtn_poll_radio(&mut self, now_ms: u64) -> Result<usize, DaemonError> {
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.poll_radio(now_ms)
+    }
+
     /// Returns a live service snapshot for management/status streams.
     #[must_use]
     pub fn snapshot(&self) -> WorkloadServiceSnapshot {
@@ -784,6 +908,7 @@ impl WorkloadServices {
             dtn_ledger_sequence,
             gateway_addr: self.gateway.as_ref().map(|gateway| gateway.local_addr()),
             plugins: self.plugins.as_ref().map_or(0, PluginSupervisor::len),
+            radio: self.radio_status(),
         }
     }
 
@@ -1535,5 +1660,284 @@ impl net_web::HttpGatewayHandler for ServiceGatewayHandler {
                 _ => "gateway service unavailable",
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod radio_tests {
+    #![allow(
+        clippy::disallowed_methods,
+        clippy::expect_used,
+        clippy::field_reassign_with_default,
+        clippy::missing_docs_in_private_items,
+        clippy::panic,
+        clippy::shadow_unrelated,
+        clippy::type_complexity,
+        clippy::unwrap_used,
+        reason = "radio workload tests validate policy refusal and inbound parcel polling with fakes"
+    )]
+
+    use super::*;
+    use core::sync::atomic::{AtomicU64, Ordering};
+    use core::time::Duration;
+    use net_air::RegulatoryProfile;
+    use net_crypto::identity_from_seed;
+    use net_dtn::{Contact, ContactPlan, PlanProvenance, TaiTime};
+    use net_policy::{PolicyBundle, SignedPolicyBundle, SpectrumPolicy};
+    use std::sync::Mutex;
+    use std::time::Instant;
+
+    use crate::radio::{RadioDriver, RadioModemSettings, RadioRuntime, RadioStatus};
+    use net_air_iface::DriverStatus;
+
+    static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let seq = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "quantlinks-radio-unit-{}-{seq}-{tag}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn regulatory(max_power: i16) -> RegulatoryProfile {
+        let mut bundle = PolicyBundle::default();
+        bundle.bundle_id = String::from("radio-unit-spectrum");
+        bundle.constraint_class = Some(String::from("constrained-field"));
+        bundle.suite_floor = Some(1);
+        bundle.spectrum = Some(SpectrumPolicy {
+            allowed_bands: Some(vec![String::from("field-e0")]),
+            max_duty_cycle_permille: Some(1_000),
+            max_dwell_time_ms: Some(4_000_000),
+            max_tx_power_dbm: Some(max_power),
+            lbt_required: Some(false),
+            max_channel_width_khz: Some(125),
+        });
+        let key = identity_from_seed(&[90; 32]).unwrap();
+        let signed = SignedPolicyBundle::sign(bundle, &key).unwrap();
+        RegulatoryProfile::from_policy(signed.bundle()).unwrap()
+    }
+
+    fn radio_config(power: i8) -> RadioConfig {
+        RadioConfig {
+            enabled: true,
+            kind: net_config::RadioKind::Rnode,
+            device: Some(String::from("/nonexistent/quantlinks-radio")),
+            baud: 115_200,
+            mtu: 255,
+            frequency_hz: Some(915_000_000),
+            bandwidth_khz: Some(125),
+            spreading_factor: Some(9),
+            coding_rate: Some(5),
+            tx_power_dbm: Some(power),
+        }
+    }
+
+    struct FakeDriver {
+        inbox: Arc<Mutex<Vec<Vec<u8>>>>,
+        sent: Arc<Mutex<Vec<Vec<u8>>>>,
+        fail_send: bool,
+    }
+
+    impl RadioDriver for FakeDriver {
+        fn open(&mut self) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn configure(&mut self, _settings: &RadioModemSettings) -> Result<Option<Vec<u8>>, String> {
+            Ok(Some(vec![9]))
+        }
+
+        fn send_frame(&mut self, frame: &[u8]) -> Result<(), String> {
+            if self.fail_send {
+                return Err(String::from("fake radio write failure"));
+            }
+            self.sent.lock().unwrap().push(frame.to_vec());
+            Ok(())
+        }
+
+        fn recv_frame(&mut self) -> Result<Option<Vec<u8>>, String> {
+            let mut guard = self.inbox.lock().unwrap();
+            if guard.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(guard.remove(0)))
+            }
+        }
+
+        fn close(&mut self) {}
+
+        fn status(&self) -> DriverStatus {
+            DriverStatus::Attached
+        }
+    }
+
+    fn wait_attached(status: impl Fn() -> Option<RadioStatus>) {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if status().is_some_and(|snapshot| snapshot.attached) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("fake radio did not attach");
+    }
+
+    #[test]
+    fn radio_attach_enforces_spectrum_policy_and_polls_inbound_parcels() {
+        let config = radio_config(14);
+        let mut no_policy = DtnRuntime::open(&temp_dir("no-policy"), None).unwrap();
+        assert!(matches!(
+            no_policy.attach_radio(&config),
+            Err(DaemonError::RegulatoryRefused(_))
+        ));
+        drop(no_policy);
+        let mut denied = DtnRuntime::open(&temp_dir("denied"), Some(regulatory(10))).unwrap();
+        assert!(matches!(
+            denied.attach_radio(&config),
+            Err(DaemonError::RegulatoryRefused(_))
+        ));
+        drop(denied);
+        let mut allowed = DtnRuntime::open(&temp_dir("allowed"), Some(regulatory(20))).unwrap();
+        allowed.attach_radio(&radio_config(10)).unwrap();
+        assert!(allowed.radio_status().is_some());
+        drop(allowed);
+
+        let inbox = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
+        let sent = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
+        let inbox_clone = Arc::clone(&inbox);
+        let sent_clone = Arc::clone(&sent);
+        let settings = RadioModemSettings::from_config(&radio_config(10)).unwrap();
+        let runtime = RadioRuntime::start_with_factory(settings, move |_settings| {
+            Box::new(FakeDriver {
+                inbox: inbox_clone,
+                sent: sent_clone,
+                fail_send: false,
+            })
+        })
+        .unwrap();
+        let mut dtn = DtnRuntime::open(&temp_dir("rx"), None).unwrap();
+        let parcel = dtn
+            .build_parcel(
+                "radio-inbound",
+                Handle::from_bytes([1; 8]),
+                Handle::from_bytes([2; 8]),
+                10_000_000,
+                ParcelPriority::Normal,
+                false,
+                vec![0x5A; 64],
+            )
+            .unwrap();
+        let encoded = parcel.encode().unwrap();
+        dtn.attach_radio_runtime(runtime);
+        wait_attached(|| dtn.radio_status());
+        inbox.lock().unwrap().push(encoded);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut enqueued = 0;
+        while Instant::now() < deadline && enqueued == 0 {
+            enqueued = dtn.poll_radio(1_000).unwrap();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(enqueued, 1);
+        assert_eq!(dtn.queued_entries().unwrap(), 1);
+    }
+    fn test_plan() -> ContactPlan {
+        let peer_key = identity_from_seed(&[60; 32]).unwrap();
+        let peer = net_auth::DidKey::from_verifying_key(peer_key.public_key().clone());
+        let issuer = identity_from_seed(&[61; 32]).unwrap();
+        ContactPlan::sign(
+            &issuer,
+            "radio-unit-plan",
+            PlanProvenance::new("test-source", "test-authority", TaiTime::new(1)).unwrap(),
+            vec![
+                Contact::new(
+                    peer,
+                    TaiTime::new(1_000),
+                    TaiTime::new(2_000),
+                    1_000_000,
+                    1_000_000,
+                    0,
+                    10,
+                    1,
+                    1_000,
+                    0,
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap()
+    }
+
+    fn fake_runtime(
+        fail_send: bool,
+    ) -> (
+        RadioRuntime,
+        Arc<Mutex<Vec<Vec<u8>>>>,
+        Arc<Mutex<Vec<Vec<u8>>>>,
+    ) {
+        let inbox = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
+        let sent = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
+        let inbox_clone = Arc::clone(&inbox);
+        let sent_clone = Arc::clone(&sent);
+        let settings = RadioModemSettings::from_config(&radio_config(10)).unwrap();
+        let runtime = RadioRuntime::start_with_factory(settings, move |_settings| {
+            Box::new(FakeDriver {
+                inbox: inbox_clone,
+                sent: sent_clone,
+                fail_send,
+            })
+        })
+        .unwrap();
+        (runtime, inbox, sent)
+    }
+
+    #[test]
+    fn radio_transmit_writes_frames_and_failed_write_keeps_custody() {
+        let mut dtn = DtnRuntime::open(&temp_dir("tx"), Some(regulatory(20))).unwrap();
+        dtn.install_contact_plan(test_plan()).unwrap();
+        let (runtime, _inbox, sent) = fake_runtime(false);
+        dtn.attach_radio_runtime(runtime);
+        wait_attached(|| dtn.radio_status());
+        let parcel = dtn
+            .build_parcel(
+                "radio-outbound",
+                Handle::from_bytes([1; 8]),
+                Handle::from_bytes([2; 8]),
+                10_000_000,
+                ParcelPriority::High,
+                true,
+                vec![0x33; 64],
+            )
+            .unwrap();
+        let encoded = parcel.encode().unwrap();
+        dtn.enqueue(parcel, 1_000).unwrap();
+        let report = dtn.transmit_due(1_500, 1_100, 4).unwrap();
+        assert_eq!(report.transmitted, 1);
+        assert_eq!(dtn.queued_entries().unwrap(), 0);
+        assert_eq!(sent.lock().unwrap().as_slice(), &[encoded]);
+
+        let mut failing = DtnRuntime::open(&temp_dir("tx-fail"), Some(regulatory(20))).unwrap();
+        failing.install_contact_plan(test_plan()).unwrap();
+        let (runtime, _inbox, sent) = fake_runtime(true);
+        failing.attach_radio_runtime(runtime);
+        wait_attached(|| failing.radio_status());
+        let parcel = failing
+            .build_parcel(
+                "radio-outbound-fail",
+                Handle::from_bytes([1; 8]),
+                Handle::from_bytes([2; 8]),
+                10_000_000,
+                ParcelPriority::High,
+                true,
+                vec![0x44; 64],
+            )
+            .unwrap();
+        failing.enqueue(parcel, 1_000).unwrap();
+        let outcome = failing.transmit_due(1_500, 1_100, 4);
+        assert!(matches!(outcome, Err(DaemonError::Operation(_))));
+        assert_eq!(failing.queued_entries().unwrap(), 1);
+        assert!(sent.lock().unwrap().is_empty());
     }
 }

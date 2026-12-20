@@ -58,6 +58,7 @@
 <li><a class="nav-link" href="../zh-CN/content-guide.html">内容、同步与媒体</a></li>
 <li><a class="nav-link" href="../zh-CN/plugins-guide.html">插件</a></li>
 <li><a class="nav-link" href="../zh-CN/constrained-guide.html">受限与容迟运行</a></li>
+<li><a class="nav-link" href="../zh-CN/radio-hardware.html">LoRa 无线电台硬件指南</a></li>
 <li><a class="nav-link" href="../zh-CN/observability-guide.html">可观测性与诊断</a></li>
 <li><a class="nav-link" href="../zh-CN/settings-reference.html">设置参考</a></li>
 <li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
@@ -184,6 +185,12 @@ netctl --state-dir &quot;$STATE&quot; --role headless-relay doctor --repair --co
 <li>Windows builds need MSVC, NASM (aws-lc-rs), NSIS, and a Wintun DLL whose PE machine matches <code>netd.exe</code>; the release builder validates both.</li>
 <li>GitHub Pages/docs: regenerate with <code>cargo run --locked -p net-release --bin quantlinks-docs -- references --root . --write</code> and <code>... quantlinks-docs -- build --root . --output docs/site --write</code>, then validate with <code>./scripts/lint.sh docs</code>. Workflow preflight (<code>python3 scripts/verify/check-workflows.py</code>) checks local workflow scripts, frontend prerequisites, Tauri Linux dependencies for desktop reproducibility, and Pages deployment configuration.</li>
 </ul>
+<h2 id="radio-modem-troubleshooting">Radio modem troubleshooting</h2>
+<ul>
+<li>Run <code>netctl radio status</code> and <code>netctl diagnostics</code> to inspect the <code>radio</code> subsystem detail and counters (<code>tx_frames</code>, <code>rx_frames</code>, <code>tx_errors</code>, <code>rx_queue</code>, <code>rx_dropped</code>).</li>
+<li>Device permission, busy-port, detect timeout, KISS parameter mismatch, and signed spectrum policy refusals are covered in the <a href="radio-hardware.html#troubleshooting">LoRa radio hardware guide</a>.</li>
+<li>If <code>netctl radio status</code> reports <code>air-interface hardware feature not enabled</code>, rebuild with <code>--features node-daemon/hardware</code> or use a release package.</li>
+</ul>
 
       </article>
       <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#first-line-diagnostics">First-line diagnostics</a></li>
@@ -195,6 +202,7 @@ netctl --state-dir &quot;$STATE&quot; --role headless-relay doctor --repair --co
 <li><a class="toc-link" href="#release-signing-and-update-issues">Release signing and update issues</a></li>
 <li><a class="toc-link" href="#telemetry-and-privacy">Telemetry and privacy</a></li>
 <li><a class="toc-link" href="#platform-packaging-issues">Platform packaging issues</a></li>
+<li><a class="toc-link" href="#radio-modem-troubleshooting">Radio modem troubleshooting</a></li>
 </ul></aside>
     </div>
   </main>

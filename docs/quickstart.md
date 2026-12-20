@@ -62,6 +62,7 @@ netctl --state-dir "$STATE" --role desktop doctor --json
 - **Desktop/web UI:** open the desktop app or the local loopback web admin
   (`--web --web-port 9443`). Surfaces: Overview, Connect, Peers & Requests,
   Transfers, Sites, Media, Plugins, Network, Policy, Resilience, Diagnostics,
+  Radio status (via `netctl radio status`),
   Settings, and Docs. All configuration mutations are staged as plans and
   require reviewing the typed diff plus explicit confirmation before apply.
 - **CLI:** `netctl --state-dir "$STATE" --role desktop help` lists commands;

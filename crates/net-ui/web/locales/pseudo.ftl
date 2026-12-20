@@ -351,3 +351,5 @@ transfer-progress = ⟦Pröĝŕëşş⟧
 diagnostics-none = ⟦Nö ëñţŕïëş åvåïļåƀļë.⟧
 plugin-fuel-header = ⟦Füëļ⟧
 plan-stale = ⟦Ïñpüţş çħañĝëđ ŵħïļë pļåññïñĝ; pļåñ åĝåïñ.⟧
+radio-card = Éxtérnál rádío módém
+radio-card-caption = Rádío sübsýstém ánd cónfígürátíón

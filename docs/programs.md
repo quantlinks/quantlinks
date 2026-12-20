@@ -169,5 +169,10 @@ data bridge is the local `netctl` API client.
 - Network-facing role binaries bind locally unless configured otherwise; the
   reference update server has no TLS and must sit behind an operator TLS proxy
   for public HTTPS.
+- Release packages build `node-daemon` with the `hardware` feature for live
+  USB-serial RNode/KISS radio attachment; source builds enable it with
+  `--features node-daemon/hardware`. See the
+  [LoRa radio hardware guide](radio-hardware.md) for board setup and
+  `netctl radio status`.
 - Hardware-dependent driver tests skip cleanly when hardware is absent;
   deterministic loopback tests cover framing paths.

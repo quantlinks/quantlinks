@@ -58,6 +58,7 @@
 <li><a class="nav-link" href="../en/content-guide.html">Content, sync, and media</a></li>
 <li><a class="nav-link" href="../en/plugins-guide.html">Plugins</a></li>
 <li><a class="nav-link" href="../en/constrained-guide.html">Constrained and delay-tolerant operation</a></li>
+<li><a class="nav-link" href="../en/radio-hardware.html">LoRa radio hardware guide</a></li>
 <li><a class="nav-link" href="../en/observability-guide.html">Observability and diagnostics</a></li>
 <li><a class="nav-link" href="../en/settings-reference.html">Settings reference</a></li>
 <li><a class="nav-link" href="../en/cli-reference.html">CLI reference</a></li>
@@ -142,7 +143,7 @@ sudo -u quantlinks netctl --state-dir /var/lib/quantlinks --role headless-relay 
 <li><strong>Linux:</strong> TUN via <code>/dev/net/tun</code> requires <code>CAP_NET_ADMIN</code> or root; full systemd role units, <code>.deb</code>/<code>.rpm</code>/tarball packaging, optional compio/io_uring transport feature, and optional split-tunneling policy-routing feature.</li>
 <li><strong>macOS 13+:</strong> universal app (<code>x86_64</code> + <code>arm64</code>), utun 4-byte header, LaunchDaemon via <code>SMAppService</code>; split tunneling requires Network Extension entitlement/notarization and is reported unavailable otherwise.</li>
 <li><strong>Windows x86_64/arm64 MSVC:</strong> NSIS installer with SCM service and architecture-matched <code>wintun.dll</code>; URO/USO offload options are disabled; split tunneling requires a signed WFP callout driver and is reported unavailable otherwise.</li>
-<li>Optional build features: <code>net-air-iface/hardware</code> (live serial radio), <code>net-transport-io/compio</code> (Linux io_uring), <code>net-vpn/split-tunnel</code>, <code>net-vpn/wintun-embed</code>, and secondary crypto provider features (<code>net-crypto/providers-libcrux</code>, <code>providers-rustcrypto</code>). Default builds stay strict CNSA 2.0 Suite v1.</li>
+<li>Optional build features: <code>net-air-iface/hardware</code> (live serial radio) and <code>node-daemon/hardware</code> (release packages enable live USB-serial RNode/KISS radio attachment); see the <a href="radio-hardware.html">LoRa radio hardware guide</a>, <code>net-transport-io/compio</code> (Linux io_uring), <code>net-vpn/split-tunnel</code>, <code>net-vpn/wintun-embed</code>, and secondary crypto provider features (<code>net-crypto/providers-libcrux</code>, <code>providers-rustcrypto</code>). Default builds stay strict CNSA 2.0 Suite v1.</li>
 </ul>
 <h2 id="build-from-source">Build from source</h2>
 <p>Prerequisites:</p>

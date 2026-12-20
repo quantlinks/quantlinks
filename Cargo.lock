@@ -3111,6 +3111,7 @@ name = "node-daemon"
 version = "1.0.1"
 dependencies = [
  "net-air",
+ "net-air-iface",
  "net-api",
  "net-auth",
  "net-blobs",

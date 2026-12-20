@@ -183,3 +183,15 @@ quantlinks-verify conformance --vectors docs/vectors
   (`python3 scripts/verify/check-workflows.py`) checks local workflow scripts,
   frontend prerequisites, Tauri Linux dependencies for desktop reproducibility,
   and Pages deployment configuration.
+
+## Radio modem troubleshooting
+
+- Run `netctl radio status` and `netctl diagnostics` to inspect the `radio`
+  subsystem detail and counters (`tx_frames`, `rx_frames`, `tx_errors`,
+  `rx_queue`, `rx_dropped`).
+- Device permission, busy-port, detect timeout, KISS parameter mismatch, and
+  signed spectrum policy refusals are covered in the
+  [LoRa radio hardware guide](radio-hardware.md#troubleshooting).
+- If `netctl radio status` reports `air-interface hardware feature not
+  enabled`, rebuild with `--features node-daemon/hardware` or use a release
+  package.

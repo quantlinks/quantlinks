@@ -31,6 +31,14 @@ tolerant contact plans, and resilience modes.
 
 ## Radio interfaces and hardware
 
+For end-to-end external modem setup (flashing RNode or KISS firmware on
+Heltec LoRa32 V3/V4, RAK4631, or other SX1262 boards, host permissions, the
+`[radio]` config section, and verification), see the
+[LoRa radio hardware guide](radio-hardware.md). In short: run quantlinks on the
+host, attach the board over USB serial as an RNode or KISS modem, and configure
+`[radio]` with a signed spectrum policy bundle. Radio configuration changes
+require a `netd` restart; check attachment with `netctl radio status`.
+
 `net-air-iface` supports RNode, KISS, AX.25, serial, BLE, and Pipe transports
 with deterministic mock/loopback drivers:
 

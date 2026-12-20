@@ -636,6 +636,7 @@ fn docs_site_builds_all_locales_and_generated_references() {
         "content-guide.html",
         "plugins-guide.html",
         "constrained-guide.html",
+        "radio-hardware.html",
         "identity-guide.html",
         "observability-guide.html",
         "limits.html",

@@ -121,6 +121,11 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Explain resilience/contact-plan settings",
     },
     CommandSpec {
+        command: "radio status",
+        api_methods: &["GetDiagnostics"],
+        summary: "Show external RNode/KISS radio modem status",
+    },
+    CommandSpec {
         command: "doctor",
         api_methods: &["Doctor"],
         summary: "Inspect or repair daemon network state (--repair requires --confirm)",
@@ -337,6 +342,8 @@ pub enum Command {
     CryptoStatus,
     /// Explain resilience settings.
     ResilienceExplain,
+    /// Show external radio modem status.
+    RadioStatus,
     /// Run doctor inspect/repair.
     Doctor {
         /// Whether to repair.
@@ -428,6 +435,7 @@ impl Command {
             Self::PolicyExplain => "policy explain",
             Self::CryptoStatus => "crypto status",
             Self::ResilienceExplain => "resilience explain",
+            Self::RadioStatus => "radio status",
             Self::Doctor { .. } => "doctor",
             Self::Peers => "peers",
             Self::Requests => "requests",
@@ -595,6 +603,10 @@ fn parse_command(
         "resilience" => {
             expect_subcommand(cursor, globals, "explain", "resilience")?;
             Ok(Command::ResilienceExplain)
+        }
+        "radio" => {
+            expect_subcommand(cursor, globals, "status", "radio")?;
+            Ok(Command::RadioStatus)
         }
         "doctor" => parse_doctor(cursor, globals),
         "peers" => {
