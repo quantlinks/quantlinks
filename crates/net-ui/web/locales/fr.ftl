@@ -381,3 +381,11 @@ diagnostics-mesh-next-hop = Saut suivant
 diagnostics-mesh-interface = Interface
 diagnostics-mesh-hops = Sauts
 diagnostics-mesh-expires = Expiration (ms)
+
+diagnostics-resource-transfers = Transferts de ressources
+diagnostics-resource-transfers-caption = Progression des ressources contraintes
+diagnostics-resource-id = Ressource
+diagnostics-resource-direction = Sens
+diagnostics-resource-state = État
+diagnostics-resource-progress = Blocs
+diagnostics-resource-bytes = Octets

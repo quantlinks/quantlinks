@@ -1499,6 +1499,33 @@ function renderDiagnosticsMeshPathsCard(ctx: ViewContext): HTMLElement {
   ]);
 }
 
+function renderDiagnosticsResourceTransfersCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const transfers = state.diagnostics?.resource_transfers ?? [];
+  if (transfers.length === 0) {
+    return card(i18n.t("diagnostics-resource-transfers"), [emptyMessage(i18n, "diagnostics-none")]);
+  }
+  return card(i18n.t("diagnostics-resource-transfers"), [
+    table(
+      i18n.t("diagnostics-resource-transfers-caption"),
+      [
+        i18n.t("diagnostics-resource-id"),
+        i18n.t("diagnostics-resource-direction"),
+        i18n.t("diagnostics-resource-state"),
+        i18n.t("diagnostics-resource-progress"),
+        i18n.t("diagnostics-resource-bytes"),
+      ],
+      transfers.map((transfer) => [
+        transfer.resource_id,
+        transfer.direction,
+        transfer.state,
+        `${transfer.chunks_received}/${transfer.chunks_total}`,
+        `${transfer.bytes_received}/${transfer.total_bytes}`,
+      ]),
+    ),
+  ]);
+}
+
 function renderDiagnosticsMetricsCard(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
   const metrics = state.diagnostics?.metrics ?? [];

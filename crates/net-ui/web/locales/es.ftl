@@ -381,3 +381,11 @@ diagnostics-mesh-next-hop = Siguiente salto
 diagnostics-mesh-interface = Interfaz
 diagnostics-mesh-hops = Saltos
 diagnostics-mesh-expires = Caduca (ms)
+
+diagnostics-resource-transfers = Transferencias de recursos
+diagnostics-resource-transfers-caption = Progreso de recursos restringidos
+diagnostics-resource-id = Recurso
+diagnostics-resource-direction = Dirección
+diagnostics-resource-state = Estado
+diagnostics-resource-progress = Bloques
+diagnostics-resource-bytes = Bytes

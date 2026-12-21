@@ -3149,6 +3149,7 @@ dependencies = [
  "net-plugins",
  "net-policy",
  "net-resolver",
+ "net-resource",
  "net-supervisor",
  "net-sync",
  "net-ui",

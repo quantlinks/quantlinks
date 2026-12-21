@@ -376,3 +376,11 @@ diagnostics-mesh-next-hop = 下一跳
 diagnostics-mesh-interface = 接口
 diagnostics-mesh-hops = 跳数
 diagnostics-mesh-expires = 过期时间（毫秒）
+
+diagnostics-resource-transfers = 资源传输
+diagnostics-resource-transfers-caption = 受限资源进度
+diagnostics-resource-id = 资源
+diagnostics-resource-direction = 方向
+diagnostics-resource-state = 状态
+diagnostics-resource-progress = 分块
+diagnostics-resource-bytes = 字节
