@@ -18,6 +18,7 @@
 
 extern crate alloc;
 
+pub mod audit;
 pub mod daemon;
 pub mod error;
 pub mod frame_transport;
@@ -40,6 +41,9 @@ pub mod update;
 pub mod web;
 pub mod workloads;
 
+pub use audit::{
+    CONTROL_AUDIT_FILE_NAME, ControlAuditEntry, ControlAuditLog, MAX_CONTROL_AUDIT_ENTRIES,
+};
 pub use daemon::{Daemon, DaemonConfig, LaunchCredentials};
 pub use error::DaemonError;
 pub use host::{HostNetwork, HostNetworkSnapshot, MockHostNetwork, NetworkIntent};

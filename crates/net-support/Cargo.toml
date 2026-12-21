@@ -1,0 +1,12 @@
+[package]
+name = "net-support"
+version = "1.1.2"
+description = "Private support-inbox invitations, one-bundle grants, and scoped reader authorization"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
