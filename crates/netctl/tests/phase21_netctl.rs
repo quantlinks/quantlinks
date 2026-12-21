@@ -965,6 +965,7 @@ fn sample_diagnostics() -> DiagnosticsSnapshot {
         mesh_paths: Vec::new(),
         resource_transfers: Vec::new(),
         fast_path_sessions: Vec::new(),
+        telemetry_consent: None,
     }
 }
 

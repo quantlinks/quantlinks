@@ -1,0 +1,419 @@
+//! Daemon telemetry-consent runtime and persisted owner grant state.
+#![allow(
+    clippy::missing_docs_in_private_items,
+    clippy::missing_errors_doc,
+    clippy::too_many_lines,
+    clippy::shadow_reuse,
+    clippy::indexing_slicing,
+    clippy::as_conversions,
+    clippy::arithmetic_side_effects,
+    clippy::disallowed_methods,
+    clippy::assert_is_empty,
+    reason = "telemetry runtime maps persisted field names and owner scopes deterministically"
+)]
+
+use alloc::collections::BTreeSet;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use core::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use net_telemetry::{
+    OwnerAuthorization, PublicObservation, PublicTelemetrySnapshot, TelemetryConsent,
+    TelemetryError, TelemetryField, TelemetryScope, project_public,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::error::DaemonError;
+
+/// Persisted telemetry consent file name.
+pub const TELEMETRY_CONSENT_FILE_NAME: &str = "telemetry-consent.json";
+const TELEMETRY_CONSENT_VERSION: u32 = 1;
+const MAX_TELEMETRY_CONSENT_BYTES: u64 = 64 * 1024;
+
+/// Bounded telemetry consent status for diagnostics/API/UI.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TelemetryConsentStatus {
+    /// Whether consent is active at the queried time.
+    pub active: bool,
+    /// Private/operator export enabled.
+    pub private_export: bool,
+    /// Public publication enabled.
+    pub public_publish: bool,
+    /// Selected public field names.
+    pub public_fields: Vec<String>,
+    /// Grant expiry timestamp in milliseconds.
+    pub expires_at_ms: u64,
+    /// Pinned scope digest in lowercase hex, when granted.
+    pub digest_hex: String,
+}
+
+/// Daemon telemetry-consent state with atomic persistence.
+#[derive(Debug, Clone)]
+pub struct TelemetryRuntime {
+    path: Option<PathBuf>,
+    consent: TelemetryConsent,
+    scope: TelemetryScope,
+    granted_at_ms: u64,
+    expires_at_ms: u64,
+}
+
+impl TelemetryRuntime {
+    /// Opens the runtime and restores any persisted owner grant.
+    pub fn open(state_dir: Option<&Path>) -> Result<Self, DaemonError> {
+        let Some(dir) = state_dir else {
+            return Ok(Self::empty(None));
+        };
+        fs::create_dir_all(dir).map_err(|error| {
+            DaemonError::Journal(format!("cannot create telemetry state dir: {error}"))
+        })?;
+        let path = dir.join(TELEMETRY_CONSENT_FILE_NAME);
+        let mut runtime = Self::empty(Some(path.clone()));
+        if !path.exists() {
+            return Ok(runtime);
+        }
+        let metadata = fs::metadata(&path).map_err(|error| {
+            DaemonError::Journal(format!("cannot inspect telemetry consent: {error}"))
+        })?;
+        if metadata.len() > MAX_TELEMETRY_CONSENT_BYTES {
+            return Err(DaemonError::Journal(String::from(
+                "telemetry consent file exceeds size limit",
+            )));
+        }
+        let bytes = fs::read(&path).map_err(|error| {
+            DaemonError::Journal(format!("cannot read telemetry consent: {error}"))
+        })?;
+        let stored: PersistedConsent = serde_json::from_slice(&bytes).map_err(|error| {
+            DaemonError::Journal(format!("telemetry consent file is malformed: {error}"))
+        })?;
+        if stored.version != TELEMETRY_CONSENT_VERSION {
+            return Err(DaemonError::Journal(format!(
+                "unsupported telemetry consent version {}",
+                stored.version
+            )));
+        }
+        let Some(scope) = stored.scope else {
+            return Ok(runtime);
+        };
+        let scope = decode_scope(&scope)?;
+        let digest = decode_fixed_hex::<48>(&stored.digest_hex)
+            .map_err(|()| DaemonError::Journal(String::from("invalid telemetry consent digest")))?;
+        let consent = TelemetryConsent::restore(
+            scope.clone(),
+            stored.granted_at_ms,
+            stored.expires_at_ms,
+            digest,
+        )
+        .map_err(|error| DaemonError::Journal(format!("invalid telemetry consent: {error}")))?;
+        runtime.consent = consent;
+        runtime.scope = scope;
+        runtime.granted_at_ms = stored.granted_at_ms;
+        runtime.expires_at_ms = stored.expires_at_ms;
+        Ok(runtime)
+    }
+
+    fn empty(path: Option<PathBuf>) -> Self {
+        Self {
+            path,
+            consent: TelemetryConsent::disabled(),
+            scope: TelemetryScope::default(),
+            granted_at_ms: 0,
+            expires_at_ms: 0,
+        }
+    }
+
+    /// Grants consent for a validated scope after owner authorization.
+    pub fn grant(
+        &mut self,
+        scope: TelemetryScope,
+        authorization: &OwnerAuthorization,
+        now_ms: u64,
+        expires_at_ms: u64,
+    ) -> Result<(), DaemonError> {
+        let consent = TelemetryConsent::grant(scope.clone(), authorization, now_ms, expires_at_ms)
+            .map_err(|error| DaemonError::InvalidConfig(error.to_string()))?;
+        self.consent = consent;
+        self.scope = scope;
+        self.granted_at_ms = now_ms;
+        self.expires_at_ms = expires_at_ms;
+        self.persist()
+    }
+
+    /// Revokes consent immediately and clears persisted state.
+    pub fn revoke(&mut self) -> Result<(), DaemonError> {
+        self.consent.revoke();
+        self.scope = TelemetryScope::default();
+        self.granted_at_ms = 0;
+        self.expires_at_ms = 0;
+        self.persist()
+    }
+
+    /// Returns bounded consent status at `now_ms`.
+    #[must_use]
+    pub fn status(&self, now_ms: u64) -> TelemetryConsentStatus {
+        let active = self.consent.is_active(now_ms);
+        TelemetryConsentStatus {
+            active,
+            private_export: active && self.scope.private_export,
+            public_publish: active && self.scope.public_publish,
+            public_fields: self
+                .scope
+                .public_fields
+                .iter()
+                .map(|field| field_key(*field).to_string())
+                .collect(),
+            expires_at_ms: self.expires_at_ms,
+            digest_hex: self
+                .consent
+                .scope_digest()
+                .map_or_default(|digest| hex(digest)),
+        }
+    }
+
+    /// Projects a public-safe observation under active consent.
+    pub fn project_public(
+        &self,
+        observation: &PublicObservation,
+        now_ms: u64,
+        window_ms: u64,
+        bucket_ms: u64,
+    ) -> Result<PublicTelemetrySnapshot, TelemetryError> {
+        project_public(
+            observation,
+            &self.consent,
+            &self.scope,
+            now_ms,
+            window_ms,
+            bucket_ms,
+        )
+    }
+
+    fn persist(&self) -> Result<(), DaemonError> {
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
+        let stored = PersistedConsent {
+            version: TELEMETRY_CONSENT_VERSION,
+            scope: self.consent.scope().map(|_| encode_scope(&self.scope)),
+            granted_at_ms: self.granted_at_ms,
+            expires_at_ms: self.expires_at_ms,
+            digest_hex: self
+                .consent
+                .scope_digest()
+                .map_or_default(|digest| hex(digest)),
+        };
+        let bytes = serde_json::to_vec_pretty(&stored).map_err(|error| {
+            DaemonError::Journal(format!("cannot encode telemetry consent: {error}"))
+        })?;
+        let temp = path.with_extension("tmp");
+        fs::write(&temp, &bytes).map_err(|error| {
+            DaemonError::Journal(format!("cannot write telemetry consent: {error}"))
+        })?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _permissions = fs::set_permissions(&temp, fs::Permissions::from_mode(0o600));
+        }
+        if fs::rename(&temp, path).is_err() {
+            let _removed = fs::remove_file(path);
+            fs::rename(&temp, path).map_err(|error| {
+                DaemonError::Journal(format!("cannot replace telemetry consent: {error}"))
+            })?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct PersistedConsent {
+    version: u32,
+    scope: Option<PersistedScope>,
+    granted_at_ms: u64,
+    expires_at_ms: u64,
+    digest_hex: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PersistedScope {
+    private_export: bool,
+    public_publish: bool,
+    public_fields: Vec<String>,
+}
+
+fn encode_scope(scope: &TelemetryScope) -> PersistedScope {
+    PersistedScope {
+        private_export: scope.private_export,
+        public_publish: scope.public_publish,
+        public_fields: scope
+            .public_fields
+            .iter()
+            .map(|field| field_key(*field).to_string())
+            .collect(),
+    }
+}
+
+fn decode_scope(scope: &PersistedScope) -> Result<TelemetryScope, DaemonError> {
+    let mut fields = BTreeSet::new();
+    for name in &scope.public_fields {
+        let field = parse_field(name)
+            .ok_or_else(|| DaemonError::Journal(format!("unknown telemetry field {name}")))?;
+        fields.insert(field);
+    }
+    let decoded = TelemetryScope {
+        private_export: scope.private_export,
+        public_publish: scope.public_publish,
+        public_fields: fields,
+    };
+    decoded
+        .validate()
+        .map_err(|error| DaemonError::Journal(format!("invalid telemetry scope: {error}")))?;
+    Ok(decoded)
+}
+
+const fn field_key(field: TelemetryField) -> &'static str {
+    match field {
+        TelemetryField::ProtocolVersion => "protocol_version",
+        TelemetryField::PlatformFamily => "platform_family",
+        TelemetryField::InterfaceClass => "interface_class",
+        TelemetryField::RadioBand => "radio_band",
+        TelemetryField::UptimeBucket => "uptime_bucket",
+        TelemetryField::PeerCountBucket => "peer_count_bucket",
+        TelemetryField::PathTypes => "path_types",
+        TelemetryField::DeliveredCount => "delivered_count",
+        TelemetryField::DroppedCount => "dropped_count",
+        TelemetryField::CoarseCell => "coarse_cell",
+        TelemetryField::NodeId => "node_id",
+        TelemetryField::PeerIds => "peer_ids",
+        TelemetryField::PreciseLocation => "precise_location",
+        TelemetryField::MessageContent => "message_content",
+        TelemetryField::Logs => "logs",
+    }
+}
+
+fn parse_field(name: &str) -> Option<TelemetryField> {
+    Some(match name {
+        "protocol_version" => TelemetryField::ProtocolVersion,
+        "platform_family" => TelemetryField::PlatformFamily,
+        "interface_class" => TelemetryField::InterfaceClass,
+        "radio_band" => TelemetryField::RadioBand,
+        "uptime_bucket" => TelemetryField::UptimeBucket,
+        "peer_count_bucket" => TelemetryField::PeerCountBucket,
+        "path_types" => TelemetryField::PathTypes,
+        "delivered_count" => TelemetryField::DeliveredCount,
+        "dropped_count" => TelemetryField::DroppedCount,
+        "coarse_cell" => TelemetryField::CoarseCell,
+        "node_id" => TelemetryField::NodeId,
+        "peer_ids" => TelemetryField::PeerIds,
+        "precise_location" => TelemetryField::PreciseLocation,
+        "message_content" => TelemetryField::MessageContent,
+        "logs" => TelemetryField::Logs,
+        _ => return None,
+    })
+}
+
+fn hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().saturating_mul(2));
+    for byte in bytes {
+        let _ignored = write!(&mut out, "{byte:02x}");
+    }
+    out
+}
+
+fn decode_fixed_hex<const N: usize>(text: &str) -> Result<[u8; N], ()> {
+    if text.len() != N.saturating_mul(2) {
+        return Err(());
+    }
+    let mut out = [0_u8; N];
+    let bytes = text.as_bytes();
+    for (index, slot) in out.iter_mut().enumerate() {
+        let pair = bytes
+            .get(index.saturating_mul(2)..index.saturating_mul(2).saturating_add(2))
+            .ok_or(())?;
+        let high = (pair[0] as char).to_digit(16).ok_or(())?;
+        let low = (pair[1] as char).to_digit(16).ok_or(())?;
+        *slot = u8::try_from((high << 4) | low).map_err(|_| ())?;
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        reason = "telemetry runtime tests use fixed owner grants and temporary state directories"
+    )]
+
+    use super::*;
+    use net_telemetry::{OWNER_TELEMETRY_SCOPE, TelemetryField};
+
+    fn scope() -> TelemetryScope {
+        let mut fields = BTreeSet::new();
+        fields.insert(TelemetryField::ProtocolVersion);
+        fields.insert(TelemetryField::PlatformFamily);
+        TelemetryScope {
+            private_export: false,
+            public_publish: true,
+            public_fields: fields,
+        }
+    }
+
+    fn auth(now_ms: u64) -> OwnerAuthorization {
+        OwnerAuthorization {
+            scope: OWNER_TELEMETRY_SCOPE.to_string(),
+            step_up: true,
+            expires_at_ms: now_ms + 1_000,
+        }
+    }
+
+    #[test]
+    fn grants_persists_restores_and_revokes_consent() {
+        let dir = std::env::temp_dir().join(format!(
+            "quantlinks-telemetry-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_nanos())
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let mut runtime = TelemetryRuntime::open(Some(&dir)).unwrap();
+        assert!(!runtime.status(100).active);
+        runtime.grant(scope(), &auth(100), 100, 10_000).unwrap();
+        let status = runtime.status(200);
+        assert!(status.active);
+        assert!(status.public_publish);
+        assert_eq!(status.public_fields.len(), 2);
+        assert!(!status.digest_hex.is_empty());
+        drop(runtime);
+
+        let mut reopened = TelemetryRuntime::open(Some(&dir)).unwrap();
+        assert!(reopened.status(200).active);
+        assert!(!reopened.status(10_000).active);
+        reopened.revoke().unwrap();
+        assert!(!reopened.status(200).active);
+        drop(reopened);
+        let after_revoke = TelemetryRuntime::open(Some(&dir)).unwrap();
+        assert!(!after_revoke.status(200).active);
+        let _removed = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_unauthorized_or_forbidden_grants() {
+        let dir = std::env::temp_dir().join(format!(
+            "quantlinks-telemetry-deny-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_nanos())
+        ));
+        let mut runtime = TelemetryRuntime::open(Some(&dir)).unwrap();
+        let mut bad_auth = auth(100);
+        bad_auth.step_up = false;
+        assert!(runtime.grant(scope(), &bad_auth, 100, 10_000).is_err());
+        let mut bad_scope = scope();
+        bad_scope.public_fields.insert(TelemetryField::NodeId);
+        assert!(runtime.grant(bad_scope, &auth(100), 100, 10_000).is_err());
+        let _removed = fs::remove_dir_all(&dir);
+    }
+}

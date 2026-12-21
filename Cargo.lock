@@ -3172,6 +3172,7 @@ dependencies = [
  "net-resource",
  "net-supervisor",
  "net-sync",
+ "net-telemetry",
  "net-ui",
  "net-update",
  "net-vpn",
