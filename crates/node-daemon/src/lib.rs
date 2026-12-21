@@ -21,6 +21,7 @@ extern crate alloc;
 pub mod audit;
 pub mod daemon;
 pub mod error;
+pub mod fastpath;
 pub mod frame_transport;
 pub mod host;
 pub mod host_platform;

@@ -373,6 +373,14 @@ messages-envelope = Envelope
 messages-status = Status
 messages-body = Body
 
+diagnostics-fastpath-sessions = Fast-path tunnels
+diagnostics-fastpath-caption = Authenticated QUIC sessions
+diagnostics-fastpath-session = Session
+diagnostics-fastpath-path = Path
+diagnostics-fastpath-remote = Remote
+diagnostics-fastpath-tun = TUN
+diagnostics-fastpath-datagrams = Datagrams to/from QUIC
+
 diagnostics-mesh-paths = Mesh paths
 diagnostics-mesh-paths-caption = Learned next-hop routes
 diagnostics-mesh-destination = Destination

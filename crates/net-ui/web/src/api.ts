@@ -173,6 +173,7 @@ export interface DiagnosticsSnapshot {
   subscriber_count: number;
   mesh_paths?: MeshPathInfo[];
   resource_transfers?: ResourceTransferInfo[];
+  fast_path_sessions?: FastPathSessionInfo[];
 }
 
 export interface ResourceTransferInfo {
@@ -192,6 +193,17 @@ export interface MeshPathInfo {
   hops: number;
   sequence: number;
   expires_at_ms: number;
+}
+
+export interface FastPathSessionInfo {
+  session_id: string;
+  path: string;
+  remote: string;
+  peer_key_prefix: string;
+  tun_attached: boolean;
+  tun_mtu: number;
+  datagrams_to_quic: number;
+  datagrams_from_quic: number;
 }
 
 export interface SupportRedactionCount {

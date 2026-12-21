@@ -1207,6 +1207,9 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
   section.append(el("p", { class: "intro" }, [i18n.t("diagnostics-intro")]));
   section.append(renderDiagnosticsSystemCard(ctx));
   section.append(renderRadioCard(ctx));
+  section.append(renderDiagnosticsMeshPathsCard(ctx));
+  section.append(renderDiagnosticsResourceTransfersCard(ctx));
+  section.append(renderDiagnosticsFastPathsCard(ctx));
   section.append(renderDiagnosticsMetricsCard(ctx));
   section.append(renderDiagnosticsSourcesCard(ctx));
 
@@ -1470,6 +1473,33 @@ function renderDiagnosticsSystemCard(ctx: ViewContext): HTMLElement {
     );
   }
   return card(i18n.t("diagnostics-system"), children);
+}
+
+function renderDiagnosticsFastPathsCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const sessions = state.diagnostics?.fast_path_sessions ?? [];
+  if (sessions.length === 0) {
+    return card(i18n.t("diagnostics-fastpath-sessions"), [emptyMessage(i18n, "diagnostics-none")]);
+  }
+  return card(i18n.t("diagnostics-fastpath-sessions"), [
+    table(
+      i18n.t("diagnostics-fastpath-caption"),
+      [
+        i18n.t("diagnostics-fastpath-session"),
+        i18n.t("diagnostics-fastpath-path"),
+        i18n.t("diagnostics-fastpath-remote"),
+        i18n.t("diagnostics-fastpath-tun"),
+        i18n.t("diagnostics-fastpath-datagrams"),
+      ],
+      sessions.map((session) => [
+        session.session_id,
+        session.path,
+        session.remote,
+        session.tun_attached ? `${i18n.t("yes")} (${session.tun_mtu})` : i18n.t("no"),
+        `${session.datagrams_to_quic}/${session.datagrams_from_quic}`,
+      ]),
+    ),
+  ]);
 }
 
 function renderDiagnosticsMeshPathsCard(ctx: ViewContext): HTMLElement {

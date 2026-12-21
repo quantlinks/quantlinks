@@ -443,6 +443,7 @@ message DiagnosticsSnapshot {
   uint64 subscriber_count = 13;
   repeated MeshPathInfo mesh_paths = 14;
   repeated ResourceTransferInfo resource_transfers = 15;
+  repeated FastPathSessionInfo fast_path_sessions = 16;
 }
 
 message ResourceTransferInfo {
@@ -462,6 +463,17 @@ message MeshPathInfo {
   uint32 hops = 4;
   uint64 sequence = 5;
   uint64 expires_at_ms = 6;
+}
+
+message FastPathSessionInfo {
+  string session_id = 1;
+  string path = 2;
+  string remote = 3;
+  string peer_key_prefix = 4;
+  bool tun_attached = 5;
+  uint32 tun_mtu = 6;
+  uint64 datagrams_to_quic = 7;
+  uint64 datagrams_from_quic = 8;
 }
 
 message PrepareSupportBundleRequest {

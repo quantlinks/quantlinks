@@ -964,6 +964,7 @@ fn sample_diagnostics() -> DiagnosticsSnapshot {
         subscriber_count: 0,
         mesh_paths: Vec::new(),
         resource_transfers: Vec::new(),
+        fast_path_sessions: Vec::new(),
     }
 }
 
