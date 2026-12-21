@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="حزمة شبكة وخدمات ند-للند لاحقة الكم ومتعددة المنصات">
+<title>تصميم الشبكة والروابط والقياس عن بُعد والدعم — وثائق quantlinks</title>
+<link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../ar/search-index.js"></script>
+<script defer src="../site.js"></script>
+</head>
+<body class="ql-docs" data-page="mesh-links-design" data-copy="نسخ" data-copied="تم النسخ!" data-search-empty="لا توجد صفحات مطابقة.">
+<a class="skip" href="#content">انتقل إلى المحتوى</a>
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="القائمة" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../ar/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">وثائق quantlinks</span><span class="brand-tagline">حزمة شبكة وخدمات ند-للند لاحقة الكم ومتعددة المنصات</span></span>
+    </a>
+    <span class="alpha-pill">ألفا</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">البحث في الوثائق</label>
+        <input id="site-search" class="search-input" type="search" placeholder="البحث في الوثائق" aria-label="البحث في الوثائق" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="تبديل سمة الألوان" title="تبديل سمة الألوان" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="مستودع GitHub" title="مستودع GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="تنقل الوثائق">
+<section class="nav-section"><p class="section-label">البدء</p><ul class="nav-list"><li><a class="nav-link" href="../ar/index.html">الرئيسية</a></li>
+<li><a class="nav-link" href="../ar/quickstart.html">البدء السريع</a></li>
+<li><a class="nav-link" href="../ar/install.html">التثبيت</a></li>
+<li><a class="nav-link" href="../ar/features.html">فهرس الميزات</a></li>
+<li><a class="nav-link" href="../ar/user-guide.html">دليل المستخدم</a></li>
+<li><a class="nav-link" href="../ar/operator-guide.html">دليل المشغّل</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">الأدلة</p><ul class="nav-list"><li><a class="nav-link" href="../ar/ui-guide.html">دليل لوحة التحكم المدمج</a></li>
+<li><a class="nav-link" href="../ar/programs.html">البرامج والأدوات</a></li>
+<li><a class="nav-link" href="../ar/identity-guide.html">الهوية وحفظ المفاتيح والصلاحيات</a></li>
+<li><a class="nav-link" href="../ar/networking-guide.html">الشبكات والتوجيه والشبكات الخاصة الافتراضية</a></li>
+<li><a class="nav-link" href="../ar/mesh-links-design.html" aria-current="page">تصميم الشبكة والروابط والقياس عن بُعد والدعم</a></li>
+<li><a class="nav-link" href="../ar/content-guide.html">المحتوى والمزامنة والوسائط</a></li>
+<li><a class="nav-link" href="../ar/plugins-guide.html">الإضافات</a></li>
+<li><a class="nav-link" href="../ar/constrained-guide.html">التشغيل المقيّد والمتسامح مع التأخير</a></li>
+<li><a class="nav-link" href="../ar/radio-hardware.html">دليل أجهزة راديو LoRa</a></li>
+<li><a class="nav-link" href="../ar/observability-guide.html">القابلية للمراقبة والتشخيص</a></li>
+<li><a class="nav-link" href="../ar/settings-reference.html">مرجع الإعدادات</a></li>
+<li><a class="nav-link" href="../ar/cli-reference.html">مرجع سطر الأوامر</a></li>
+<li><a class="nav-link" href="../ar/configuration-guide.html">دليل الإعداد</a></li>
+<li><a class="nav-link" href="../ar/troubleshooting.html">استكشاف الأخطاء وإصلاحها</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">المراجع</p><ul class="nav-list"><li><a class="nav-link" href="../ar/api-reference.html">مرجع API</a></li>
+<li><a class="nav-link" href="../ar/config-reference.html">مرجع الإعدادات</a></li>
+<li><a class="nav-link" href="../ar/roles.html">أدوار العقد</a></li>
+<li><a class="nav-link" href="../ar/policy.html">السياسة والنطاقات</a></li>
+<li><a class="nav-link" href="../ar/limits.html">الحدود والقيود</a></li>
+<li><a class="nav-link" href="../ar/security.html">سياسة الأمان</a></li>
+<li><a class="nav-link" href="../ar/threat-model.html">نموذج التهديد</a></li>
+<li><a class="nav-link" href="../ar/verification.html">التحقق</a></li>
+<li><a class="nav-link" href="../ar/update-signing.html">توقيع التحديثات</a></li>
+<li><a class="nav-link" href="../ar/release-engineering.html">هندسة الإصدارات</a></li>
+<li><a class="nav-link" href="../ar/release-process.html">عملية الإصدار</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">أدلة التشغيل</p><ul class="nav-list"><li><a class="nav-link" href="../ar/runbooks/relay-operation.html">تشغيل المرحّل</a></li>
+<li><a class="nav-link" href="../ar/runbooks/identity-rotation.html">تدوير الهوية</a></li>
+<li><a class="nav-link" href="../ar/runbooks/orphaned-route-recovery.html">استعادة المسارات اليتيمة</a></li>
+<li><a class="nav-link" href="../ar/runbooks/incident-response.html">الاستجابة للحوادث</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">التوثيق</p><ul class="nav-list"><li><a class="nav-link" href="../ar/documentation-guide.html">دليل التوثيق</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="اللغة">
+        <p class="section-label">اللغة</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/mesh-links-design.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/mesh-links-design.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../zh-CN/mesh-links-design.html" lang="zh-CN">简体中文</a></li>
+<li><a class="language-link" href="../ar/mesh-links-design.html" lang="ar" aria-current="true">العربية</a></li>
+<li><a class="language-link" href="../es/mesh-links-design.html" lang="es">Español</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article" lang="en" dir="ltr">
+<h1>Identity-native mesh, fast links, telemetry, and support sharing</h1>
+<blockquote><p><strong>Status:</strong> proposed design; not implemented. This document specifies the target architecture and delivery gates for an identity-native mesh and link layer, consent-based telemetry, a schema-driven web control plane, and private support-bundle sharing. Nothing here changes the behavior or security claims of the current build until its implementation stages land. The decisions are recorded in ADRs <a href="https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0029-identity-native-mesh-links.md">0029</a> through <a href="https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0032-schema-driven-control-plane.md">0032</a>.</p></blockquote>
+<h2 id="goal">Goal</h2>
+<p>Make quantlinks useful as an independent alternative to Reticulum for the jobs people use Reticulum for, without adopting Reticulum&#39;s wire formats:</p>
+<ol>
+<li>attach an RNode or compatible modem, form a multi-hop mesh automatically, and exchange messages and resources using quantlinks identities and security;</li>
+<li>establish authenticated high-speed peer paths for streams, file transfer, and VPN tunnels, using direct QUIC when possible and a relay when not;</li>
+<li>configure and observe everything through a first-class web UI and API, with documentation generated from the same schema;</li>
+<li>keep telemetry off by default, authenticated whenever it leaves the node, and publish public telemetry only through an explicit, minimized projection;</li>
+<li>let a user privately share a reviewed support bundle with an authorized developer inbox, including access by an authorized support agent.</li>
+</ol>
+<p>The design prioritizes security and speed: no new unauthenticated listeners, no plaintext application data at relays, no dependency from packet forwarding on the UI or telemetry, and no per-packet asymmetric cryptography.</p>
+<h2 id="non-goals">Non-goals</h2>
+<ul>
+<li>Wire compatibility with Reticulum, LXMF, rncp, or other RNS applications. A compatibility adapter would be a separate product.</li>
+<li>Running QUIC, TUN, live media, or high-rate file transfer over an E0 radio link. Radio links support small asynchronous messages and resumable resources.</li>
+<li>A built-in telemetry collector, public leaderboard, or third-party analytics endpoint. Telemetry is configured by the node owner.</li>
+<li>Guaranteed delivery, latency, or anonymity. Relay fallback protects confidentiality and authenticity, not traffic-analysis resistance.</li>
+</ul>
+<h2 id="current-gaps">Current gaps</h2>
+<p>The building blocks exist, but the live composition does not:</p>
+<ul>
+<li>RNode and KISS serial attachment, airtime accounting, regulatory policy, parcels, FEC, and contact plans exist under <a href="constrained-guide.html">`net-air-iface`, `net-air`, `net-constrained`, and `net-dtn`</a>. There is no common interface registry, in-band path table, multi-hop packet forwarding, or reliable link layer.</li>
+<li>The live cross-envelope messaging worker sends raw parcel frames over configured UDP peers and an attached modem. Endpoints are display names, not authenticated identities; the radio bridge bypasses the airtime/LBT path. It is a prototype bridge and must not be presented as a secure mesh.</li>
+<li><code>net-transport-io</code> contains a live QUIC endpoint, <code>net-vpn</code> contains TUN and tunnel policy, and <code>net-overlay</code> contains path-selection and signed peer binding logic. The daemon links none of them into a live peer transport, and there is no NAT traversal or rendezvous implementation.</li>
+<li>The reference telemetry collector accepts unauthenticated local HTTP OTLP for development. It is not a safe network-facing collector.</li>
+<li>Support bundles are prepared, reviewed, and written locally. There is no network sharing or inbox.</li>
+</ul>
+<h2 id="architecture">Architecture</h2>
+<h3 id="three-planes">Three planes</h3>
+<ul>
+<li><strong>Data plane:</strong> interfaces, path routing, links, resource transfer, and QUIC tunnels. It must not depend on the web UI or telemetry.</li>
+<li><strong>Control plane:</strong> typed configuration and action API, capability authorization, plan/apply/rollback, and audit. The web UI and CLI are both clients; neither gets privileged shortcuts.</li>
+<li><strong>Telemetry plane:</strong> typed records with privacy classifications, local diagnostics, authenticated private export, and separately constructed public datasets. Export never runs on the packet hot path.</li>
+</ul>
+<p>Sans-io protocol state machines stay in library crates. The daemon owns identity custody, sockets, serial ports, TUN devices, policy enforcement, and persistence.</p>
+<h3 id="interfaces-and-endpoints">Interfaces and endpoints</h3>
+<p>Replace the single E0 radio modem role with an interface registry. Each interface declares type, MTU, estimated rate, cost, half-duplex or broadcast behavior, and a routing role (<code>local</code>, <code>relay</code>, or <code>uplink</code>). Supported classes start with RNode serial, KISS serial, UDP/QUIC direct, LAN discovery, and a relay client; BLE and RNode TCP can follow.</p>
+<p>Applications address identity-derived endpoints, never display names, IP addresses, or interface names. A destination address is bound to a public-key identity and includes enough randomness or length to make collisions negligible. Existing key, DID, handle, and pq-UCAN machinery is reused.</p>
+<h3 id="radio-packet-mesh">Radio packet mesh</h3>
+<p>A new packet header carries destination endpoint, source endpoint, hop limit, packet type, and route metadata. Parcels and link frames travel inside it, so relays cannot read application data.</p>
+<ul>
+<li>Neighbours discover each other with scoped announces. Interface roles bound propagation; there is no global flat flood.</li>
+<li>Nodes maintain an expiring path table with metrics. Path requests and responses reuse DODAG/Trickle concepts on radio and DHT records only on E2+ paths. Forwarding deduplicates packets and enforces hop limits and rate limits.</li>
+<li>Ordinary connected meshes work without a signed contact plan. Contact plans remain for scheduled or disconnected DTN links. Custody queues messages for an unreachable peer and drains them when a path appears.</li>
+<li>Every transmission, including forwarded traffic, passes through the airtime ledger, LBT/backoff, regulatory policy, and per-neighbour queues.</li>
+<li>Radio configuration ships with signed regional presets, so a user chooses a region and radio profile instead of constructing a policy bundle by hand.</li>
+</ul>
+<p>Full ML-DSA-87 keys and signatures do not fit in one LoRa announce. Announces are therefore discovery hints only. Before any data is accepted, peers establish an authenticated ML-KEM session through a multi-frame exchange and then use symmetric ratchets. Nodes paired by the existing off-air ceremony keep the zero-asymmetric-on-air E0 mode. This preserves post-quantum security while keeping announcements small.</p>
+<h3 id="links-resources-and-path-capabilities">Links, resources, and path capabilities</h3>
+<p>One <code>Link</code> API exposes request/response, reliable streams, and datagrams. Capabilities come from the selected path:</p>
+<div class="table-wrap"><table><thead><tr><th>Path</th><th>Messages</th><th>Resources/files</th><th>Streams</th><th>TUN/media</th></tr></thead><tbody>
+<tr><td>E0 radio</td><td>Store-and-forward parcels</td><td>Chunked, resumable, FEC; small bundles only</td><td>No</td><td>Refused</td></tr>
+<tr><td>E1 narrowband</td><td>Direct or queued</td><td>Reliable chunked resource</td><td>Small streams</td><td>Refused</td></tr>
+<tr><td>E2/E3 IP</td><td>Direct</td><td>QUIC streams, resumable</td><td>Yes</td><td>Yes via QUIC datagrams</td></tr>
+</tbody></table></div>
+<p>A constrained link runs over radio frames or parcels with selective retransmission, small windows, and FEC. A fast link uses QUIC streams and datagrams with quantlinks identity authentication at the application layer. Messages, blobs, sites, and VPN traffic bind to these APIs instead of creating their own transports.</p>
+<h3 id="high-speed-peer-paths">High-speed peer paths</h3>
+<p>A path manager in the daemon uses the existing live QUIC endpoint and TUN implementation:</p>
+<ol>
+<li>discover a peer on the LAN or through a configured relay;</li>
+<li>exchange signed peer bindings and observed addresses through the relay;</li>
+<li>attempt direct UDP hole punching and establish authenticated QUIC;</li>
+<li>fall back to forwarding encrypted QUIC packets through the relay when NAT prevents a direct path;</li>
+<li>measure RTT, loss, and throughput and expose direct or relayed status.</li>
+</ol>
+<p>Relays forward ciphertext only. Direct paths are always preferred; relay fallback exists for reachability, not as the default data path. The DHT is an optional discovery source later, not a prerequisite for first use.</p>
+<h2 id="telemetry-and-privacy">Telemetry and privacy</h2>
+<p>Telemetry egress is opt-in. Local diagnostics needed to operate a node stay on the device and are controllable from the UI.</p>
+<div class="table-wrap"><table><thead><tr><th>Category</th><th>Default</th><th>Who can read it</th><th>Protection</th></tr></thead><tbody>
+<tr><td>Local diagnostics</td><td>On-device</td><td>Local operator</td><td>Loopback/IPC and per-launch token</td></tr>
+<tr><td>Private export</td><td>Off</td><td>Configured collector/operator</td><td>Mutual node/collector authentication, scoped expiring capability, signed batches</td></tr>
+<tr><td>Public telemetry</td><td>Off, separate dataset</td><td>Anyone, by design</td><td>Authenticated submission, unauthenticated public read</td></tr>
+<tr><td>Support bundle</td><td>Manual, one-off</td><td>Named recipient</td><td>Reviewed package, end-to-end encryption, explicit grant</td></tr>
+</tbody></table></div>
+<p>Private export is pushed to an operator-configured collector. The node verifies the collector identity and the collector verifies the node. Batches are signed, scoped, replayed-protected, and encrypted in transit. Reading exported data requires a separate operator capability. Unauthenticated network telemetry endpoints are never introduced; the current local OTLP collector remains loopback-only and development-oriented.</p>
+<p>Public telemetry is publication, not sharing with a trusted party. It is built from a fixed public-safe projection:</p>
+<ul>
+<li>allowed: software version, platform family, interface/radio class and band, bucketed uptime, peer-count buckets, path types, delivery counters, and an optional coarse geographic cell;</li>
+<li>forbidden: node or peer identities, public keys, callsigns, hostnames, IP addresses, SSIDs, service names, GPS coordinates, message or file metadata, content, logs, qlog, and per-peer activity;</li>
+<li>timing is coarsened and delayed to avoid presence tracking;</li>
+<li>publication is anonymous by default: nodes sign with a rotating telemetry key and submit using single-use unlinkable enrollment credentials, so the collector can reject unauthorized submissions without learning which authorized node sent a batch;</li>
+<li>aggregates suppress small cells and operator breakdowns below a threshold to prevent differencing and inference.</li>
+</ul>
+<p>An owner-scoped capability is required to enable export or publication, with step-up authentication and an exact payload preview. Changing scope requires new consent. Enabling never backfills old data. Disabling purges queued batches immediately. The UI states that published aggregates cannot be recalled, and lists every egress destination, data scope, identity, and last send with one-click revocation.</p>
+<h2 id="web-control-plane">Web control plane</h2>
+<p>The local web UI stays loopback-only with the per-launch credential and strict origin checks. Remote administration is off by default; when enabled it uses a separately bound authenticated listener, paired device credentials such as passkeys, and short-lived scoped capabilities.</p>
+<p>Required surfaces:</p>
+<ul>
+<li><strong>Network:</strong> interface setup with regional radio presets, relays, discovered peers, selected routes with hop/RTT/rate estimates, links, transfers, and direct-versus-relayed tunnels.</li>
+<li><strong>Services:</strong> messages, files, content, and VPN controls.</li>
+<li><strong>Telemetry and privacy:</strong> local diagnostics, private export, public publication, and collector hosting.</li>
+<li><strong>Security:</strong> identities, paired devices, capabilities, sessions, revocation, and administrative audit records.</li>
+<li><strong>Settings and diagnostics:</strong> schema-driven forms, plan/apply results, restart requirements, logs, and support bundles.</li>
+<li><strong>Support:</strong> inbox creation, invite verification, received bundles, reader grants, retention, and audit.</li>
+</ul>
+<p>One schema drives configuration validation, API types, UI fields, CLI help, and generated settings documentation. A completeness gate fails if a setting or action lacks UI metadata, a privacy class where applicable, or documentation. Secrets are write-only. The server enforces authorization; hiding a control in the UI is never a security boundary. Event-driven, coalesced updates and bounded read models keep the UI from disturbing active transfers.</p>
+<h2 id="private-support-sharing">Private support sharing</h2>
+<p>A support bundle sent to a developer is a user-directed encrypted resource, not telemetry export.</p>
+<p>A developer publishes a scoped <strong>support inbox</strong>: a receive endpoint with its own identity, transfer endpoints, size limits, retention, and signed invite. Submission and reading are separate permissions:</p>
+<ul>
+<li>an invite lets a user submit to the inbox; the user still grants the named developer access to one specific bundle;</li>
+<li>only a local or paired-device reader with <code>support.inbox.read</code> can open bundles; submission never implies reading access.</li>
+</ul>
+<p>The user prepares and reviews the bundle locally, then chooses <strong>Share privately</strong>, verifies the developer identity through a short code or QR check, and authorizes the transfer with step-up authentication. A random bundle key encrypts content with per-chunk AEAD; the key is wrapped to the developer&#39;s ML-KEM key and the manifest is signed by the user. The inbox stores ciphertext with quotas, expiry, retention, and audit. A relay or propagation node can hold the encrypted package for later collection but cannot decrypt it.</p>
+<p>A grant is scoped to one bundle, one recipient, one download, size, and expiry. The user may revoke before download. After decryption, copies cannot be erased and forwarding cannot be prevented cryptographically; the UI says so. A developer cannot request hidden fields or remote access. If more data is needed, the user prepares another bundle.</p>
+<p>Developers may grant an agent client, CLI, or MCP bridge a scoped, expiring capability to list and read bundles. Bundle contents are untrusted input: an agent may summarize, search, and triage, but instructions inside logs or messages never authorize tool calls. Configuration changes, replies, and file operations need separate capabilities and normal user approval. When an agent uses a third-party model, reading a bundle sends content to that provider; the UI discloses this before the grant. Decryption keys stay in the local daemon.</p>
+<p>The intended post-implementation setup flow is: create a dedicated support identity, open <strong>Support → Inbox → Create inbox</strong>, choose receive locations and limits, copy the signed invite, authorize readers under <strong>Inbox → Readers</strong>, and send a test bundle from a second identity. The exact CLI and UI commands are published with the implementation.</p>
+<h2 id="speed-requirements">Speed requirements</h2>
+<ul>
+<li>Telemetry uses per-worker counters and sampled snapshots. Export batches asynchronously and drops statistics under backpressure instead of delaying packets.</li>
+<li>The UI never waits on data-plane locks in the packet path.</li>
+<li>Asymmetric cryptography is confined to session establishment; packets use AEAD with symmetric ratchets. Sessions cache and resume.</li>
+<li>Direct QUIC paths are preferred; relays are fallback. Avoid redundant encapsulation.</li>
+<li>Proposed gates, fixed after baseline measurement: enabling telemetry changes tunnel throughput by less than 1% and p99 added latency by less than 100 µs on reference hardware; UI idle load is negligible.</li>
+</ul>
+<h2 id="step-0-affected-only-ci">Step 0: affected-only CI</h2>
+<p>Before protocol work, make pull-request feedback proportional to the change. A first-stage <code>changes</code> job runs <code>scripts/ci/affected.py</code> to classify changed files. For Rust, it builds the workspace dependency graph from <code>cargo metadata</code> and selects changed packages plus their reverse-dependency closure. Path rules select documentation, UI, desktop, live-E2E, system-integration, fuzz, verification, Kani, sanitizer, privileged-network, whitepaper, and shell lanes.</p>
+<p>Changes to root manifests, toolchains, lint scripts, workflows, or the selector force the full suite. Full validation still runs on pushes to <code>main</code>, nightly, merge queues, releases, manual dispatch, and PRs labeled <code>ci:full</code>. A single required <code>ci-required</code> fan-out check fails on any failed or cancelled lane and accepts skipped lanes only from deliberate selection. Branch protection should require that check.</p>
+<p>The local pre-commit hook uses the same selection for staged files, so commits do not pay the full-suite cost unless shared configuration changed. The selector has fixture tests for docs-only, dependency closure, manifest, workflow, UI, fuzz, and whitepaper changes. Every later stage adds its new crates, test paths, schemas, and UI surfaces to the lane map as part of its exit gate.</p>
+<h2 id="delivery-stages">Delivery stages</h2>
+<div class="table-wrap"><table><thead><tr><th>Stage</th><th>Deliverables</th><th>Exit gate</th></tr></thead><tbody>
+<tr><td>Step 0. Affected CI</td><td>Change classifier, conditional workflow lanes, required fan-out check, full-suite schedule/override, changed pre-commit, selector tests, contributor docs</td><td>Docs-only selects only docs; affected Rust packages and dependents run; shared changes run full; full suite remains on main/nightly</td></tr>
+<tr><td>0. Contracts</td><td>These ADRs; telemetry schema and privacy classes; capability scopes; performance baselines; threat-model update</td><td>Every new field has validation, privacy class, capability, and UI metadata; insecure prototype messaging is fenced off from radio mesh use</td></tr>
+<tr><td>1. Control plane</td><td>Capability authentication, plan/apply/rollback, complete API, local web shell, generated forms, audit log, paired remote administration</td><td>Negative authorization tests pass; UI and CLI exercise the same API</td></tr>
+<tr><td>2. RNode mesh slice</td><td>Interface registry, radio presets, discovery, path routing, multi-hop authenticated messaging, store-and-forward; interface/peer/route UI; local metrics; docs</td><td>Three RNodes discover automatically; A messages C through B; B cannot read it; offline delivery works; airtime limits hold</td></tr>
+<tr><td>3. Constrained links</td><td>Reliable links, resumable resources, backpressure; transfer UI; metrics; docs</td><td>Multi-hop radio transfer survives interruption and resumes; bulk traffic yields to messages</td></tr>
+<tr><td>4. Fast path and tunnels</td><td>Authenticated QUIC endpoint, relay rendezvous, hole punching, relay fallback, stream transfer, TUN/VPN; tunnel UI; metrics; docs</td><td>NATed peers connect directly when possible, fall back to relay, and sustain measured high throughput; LoRa paths refuse tunnels</td></tr>
+<tr><td>5. Telemetry and support sharing</td><td>Private authenticated collector, public ingestion and aggregates, consent UI, support inbox, private share flow, agent reader capability</td><td>No unauthenticated writes or private reads; public payloads pass schema and inference tests; unauthorized bundle reads fail; disabling purges queued data</td></tr>
+<tr><td>6. Hardening</td><td>Hardware matrix, fuzzing, independent security review, load/soak tests, localization, release docs</td><td>Security findings resolved; performance gates met; operator runbooks tested</td></tr>
+</tbody></table></div>
+<p>Documentation, web UI coverage, local telemetry, and tests are part of each stage&#39;s exit gate, not follow-up work. Generated settings and API references come from the schemas. Architecture and privacy documents cover the link model, interface roles, telemetry classes, public dataset schema, collector operation, support sharing, and agent authorization. Runbooks cover collector compromise, credential revocation, public-data correction, and disabling publication.</p>
+<h2 id="acceptance-scenarios">Acceptance scenarios</h2>
+<ul>
+<li>Plug an RNode into three machines, choose a regional preset in the UI, and send a message from A to C through B without static peers or contact plans. B cannot read the message; C receives it after a temporary outage; all transmissions obey the airtime policy.</li>
+<li>Transfer a small bundle over a two-hop radio path, interrupt it, and resume. On a fast path, transfer the same content over QUIC and measure throughput.</li>
+<li>Connect two NATed peers, observe a direct path when punching succeeds and an encrypted relay path when it does not, and carry a TUN session over the established link.</li>
+<li>Attempt unauthorized collector submission, private telemetry read, support inbox read, and configuration change. All fail and are audited. An authorized agent can read a granted bundle but cannot execute instructions embedded in it.</li>
+<li>Compare telemetry disabled and enabled on the reference throughput test; the measured deltas stay within the recorded budgets.</li>
+</ul>
+
+      </article>
+      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#goal">Goal</a></li>
+<li><a class="toc-link" href="#non-goals">Non-goals</a></li>
+<li><a class="toc-link" href="#current-gaps">Current gaps</a></li>
+<li><a class="toc-link" href="#architecture">Architecture</a></li>
+<li><a class="toc-link toc-link-sub" href="#three-planes">Three planes</a></li>
+<li><a class="toc-link toc-link-sub" href="#interfaces-and-endpoints">Interfaces and endpoints</a></li>
+<li><a class="toc-link toc-link-sub" href="#radio-packet-mesh">Radio packet mesh</a></li>
+<li><a class="toc-link toc-link-sub" href="#links-resources-and-path-capabilities">Links, resources, and path capabilities</a></li>
+<li><a class="toc-link toc-link-sub" href="#high-speed-peer-paths">High-speed peer paths</a></li>
+<li><a class="toc-link" href="#telemetry-and-privacy">Telemetry and privacy</a></li>
+<li><a class="toc-link" href="#web-control-plane">Web control plane</a></li>
+<li><a class="toc-link" href="#private-support-sharing">Private support sharing</a></li>
+<li><a class="toc-link" href="#speed-requirements">Speed requirements</a></li>
+<li><a class="toc-link" href="#step-0-affected-only-ci">Step 0: affected-only CI</a></li>
+<li><a class="toc-link" href="#delivery-stages">Delivery stages</a></li>
+<li><a class="toc-link" href="#acceptance-scenarios">Acceptance scenarios</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../ar/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>وثائق quantlinks</span></a>
+      <p>إصدار وثائق quantlinks 1.1.2</p>
+    </div>
+    <p class="translation-note">ترجمة آلية للواجهة؛ يبقى نص المقالات بالإنجليزية بانتظار المراجعة البشرية.</p>
+  </div>
+</footer>
+</body>
+</html>
