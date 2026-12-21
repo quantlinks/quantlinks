@@ -3008,6 +3008,17 @@ name = "net-telemetry"
 version = "1.1.2"
 dependencies = [
  "net-crypto",
+ "serde",
+]
+
+[[package]]
+name = "net-telemetry-collector"
+version = "1.1.2"
+dependencies = [
+ "net-crypto",
+ "net-telemetry",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
