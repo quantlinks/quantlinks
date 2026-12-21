@@ -24,6 +24,7 @@
     clippy::shadow_unrelated,
     clippy::collapsible_if,
     clippy::assert_is_empty,
+    clippy::multiple_crate_versions,
     clippy::as_conversions,
     clippy::indexing_slicing,
     reason = "support policy IDs and wire records are explicit; hex decoding is fixed-width and bounded"
@@ -37,6 +38,14 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use serde::{Deserialize, Serialize};
+
+pub mod package;
+
+pub use package::{
+    MAX_SUPPORT_PACKAGE_BYTES, MAX_SUPPORT_PACKAGE_CHUNKS, OpenedSupportPackage,
+    SUPPORT_PACKAGE_CHUNK_BYTES, SUPPORT_PACKAGE_VERSION, SupportCryptoError, SupportPackage,
+    SupportPackageManifest, support_package_digest,
+};
 
 /// Maximum accepted support bundle bytes.
 pub const MAX_SUPPORT_BUNDLE_BYTES: u64 = 64 * 1024 * 1024;

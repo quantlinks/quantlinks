@@ -2987,6 +2987,7 @@ version = "1.1.2"
 name = "net-support"
 version = "1.1.2"
 dependencies = [
+ "net-crypto",
  "serde",
 ]
 
