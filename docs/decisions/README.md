@@ -41,3 +41,7 @@ recorded here as ADRs.
 - [0026 — Update control-plane web/Tauri parity and diagnostics UI](0026-update-control-ui-parity.md)
 - [0027 — Allowlisted update fetch, support-bundle workflow, and full-stack diagnostics](0027-update-fetch-support-diagnostics.md)
 - [0028 — External LoRa radio modems: RNode preferred, KISS fallback](0028-external-radio-modem-support.md)
+- [0029 — Identity-native mesh and link layer, wire-incompatible with Reticulum](0029-identity-native-mesh-links.md)
+- [0030 — Consent-based telemetry, authenticated collectors, and public datasets](0030-consent-based-telemetry.md)
+- [0031 — Private support-bundle inbox and authorized agent access](0031-support-inbox.md)
+- [0032 — Schema-driven control plane and local-first web administration](0032-schema-driven-control-plane.md)
