@@ -109,8 +109,23 @@ Copy-Item -LiteralPath "docs\site" -Destination (Join-Path $share "docs\site") -
 
 $installer = Join-Path $dist "quantlinks-windows-$Target-installer.exe"
 $makensis = Get-Command makensis -ErrorAction SilentlyContinue
-if ($null -ne $makensis) {
-    & $makensis.Source "/DSourceDir=$dist" "/DOutFile=$installer" "packaging\windows\quantlinks.nsi"
+$makensisExe = if ($null -ne $makensis) { $makensis.Source } else { $null }
+if (-not $makensisExe) {
+    $nsisCandidates = @()
+    foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+        if ($base) {
+            $nsisCandidates += (Join-Path $base "NSIS\makensis.exe")
+        }
+    }
+    foreach ($candidate in $nsisCandidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $makensisExe = $candidate
+            break
+        }
+    }
+}
+if ($makensisExe) {
+    & $makensisExe "/DSourceDir=$dist" "/DOutFile=$installer" "packaging\windows\quantlinks.nsi"
     if ($LASTEXITCODE -ne 0) { throw "NSIS installer build failed" }
 } elseif ($RequireInstaller -or $env:REQUIRE_INSTALLER -eq "1") {
     throw "makensis is required to build the Windows installer"

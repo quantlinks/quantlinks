@@ -307,6 +307,12 @@ jobs:
           }
           if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
             choco install nsis --no-progress -y
+            $nsisDir = @(${env:ProgramFiles(x86)}, $env:ProgramFiles) |
+              Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ "NSIS\makensis.exe")) } |
+              ForEach-Object { Join-Path $_ "NSIS" } |
+              Select-Object -First 1
+            if (-not $nsisDir) { throw "NSIS installed but makensis.exe was not found" }
+            $nsisDir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
           }
       - name: Provision architecture-matched Wintun driver (pinned archive)
         shell: pwsh
