@@ -11,9 +11,10 @@
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::fmt::Write as _;
 
 use net_config::{RadioConfig, RadioKind};
-use net_mesh::packet::broadcast_endpoint;
+use net_mesh::packet::{MAX_MESH_PAYLOAD_BYTES, broadcast_endpoint};
 use net_mesh::{
     DropReason, EndpointId, InterfaceId, MAX_MESH_HOP_LIMIT, MeshError, MeshPacket, MeshRouter,
     PacketKind, PathTable, RouteAction,
@@ -21,6 +22,10 @@ use net_mesh::{
 
 /// Maximum number of configured mesh interfaces.
 pub const MAX_MESH_INTERFACES: usize = 16;
+/// Magic prefix for a radio-carried mesh frame: per-hop sender plus packet.
+pub const MESH_RADIO_MAGIC: &[u8; 4] = b"QLM1";
+/// Maximum wire size of a radio-carried mesh frame.
+const MAX_MESH_RADIO_FRAME_BYTES: usize = 4 + 16 + 45 + MAX_MESH_PAYLOAD_BYTES;
 /// Default route-table capacity for the daemon mesh binding.
 const DEFAULT_PATH_CAPACITY: usize = 1_024;
 /// Default duplicate-suppression cache size.
@@ -203,6 +208,23 @@ pub struct MeshDispatch {
     pub drops: Vec<DropReason>,
 }
 
+/// One learned mesh path for API/UI diagnostics.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeshPathInfo {
+    /// Destination endpoint.
+    pub destination: String,
+    /// Next-hop neighbour endpoint.
+    pub next_hop: String,
+    /// Local interface identifier that reaches the next hop.
+    pub interface: u32,
+    /// Hop count from the announcement.
+    pub hops: u8,
+    /// Route sequence from the destination advertisement.
+    pub sequence: u64,
+    /// Virtual expiry time in milliseconds.
+    pub expires_at_ms: u64,
+}
+
 /// Aggregated counters for the daemon mesh binding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct MeshCounters {
@@ -321,7 +343,7 @@ impl MeshRuntime {
             .router
             .as_ref()
             .map_or(0, |router| router.paths().len());
-        format!(
+        let mut detail = format!(
             "interfaces={} enabled={} local_configured={} paths={} received={} delivered={} forwarded={} flooded={} dropped={} errors={}",
             self.registry.interfaces.len(),
             self.registry.enabled_count(),
@@ -333,7 +355,55 @@ impl MeshRuntime {
             self.counters.flooded,
             self.counters.dropped,
             self.counters.errors
-        )
+        );
+        if let Some(router) = self.router.as_ref() {
+            for entry in router.paths().entries().values().take(4) {
+                let _ignored = write!(
+                    &mut detail,
+                    " route={}>{}@{} h={}",
+                    entry.destination, entry.next_hop, entry.interface.0, entry.metric.hops
+                );
+            }
+        }
+        detail
+    }
+
+    /// Returns unexpired learned paths as printable API/UI records.
+    #[must_use]
+    pub fn paths_at(&self, now_ms: u64) -> Vec<MeshPathInfo> {
+        let Some(router) = self.router.as_ref() else {
+            return Vec::new();
+        };
+        router
+            .paths()
+            .entries()
+            .values()
+            .filter(|entry| entry.expires_at_ms > now_ms)
+            .map(|entry| MeshPathInfo {
+                destination: entry.destination.to_string(),
+                next_hop: entry.next_hop.to_string(),
+                interface: entry.interface.0,
+                hops: entry.metric.hops,
+                sequence: entry.sequence,
+                expires_at_ms: entry.expires_at_ms,
+            })
+            .collect()
+    }
+
+    /// Decodes a radio-carried mesh frame (sender + packet) and routes it on
+    /// interface id 1.
+    ///
+    /// # Errors
+    ///
+    /// Returns a decoding or routing error for malformed frames or an
+    /// unconfigured local endpoint.
+    pub fn ingest_radio_frame(
+        &mut self,
+        bytes: &[u8],
+        now_ms: u64,
+    ) -> Result<MeshDispatch, MeshError> {
+        let (from, packet) = decode_mesh_radio_frame(bytes)?;
+        self.ingest_wire(from, InterfaceId(1), &packet, now_ms)
     }
 
     /// Decodes and routes one inbound mesh frame from `from` on `ingress`.
@@ -415,6 +485,65 @@ impl MeshRuntime {
     }
 }
 
+/// Encodes a mesh packet with its per-hop sender for transmission over a
+/// shared radio interface.
+///
+/// # Errors
+///
+/// Returns a limit error when the packet cannot be encoded or the sender is
+/// the broadcast endpoint.
+pub fn encode_mesh_radio_frame(
+    sender: EndpointId,
+    packet: &MeshPacket,
+) -> Result<Vec<u8>, MeshError> {
+    if sender == broadcast_endpoint() {
+        return Err(MeshError::InvalidEncoding("broadcast radio sender"));
+    }
+    let encoded = packet.encode()?;
+    let mut out = Vec::with_capacity(
+        MESH_RADIO_MAGIC
+            .len()
+            .saturating_add(16)
+            .saturating_add(encoded.len()),
+    );
+    out.extend_from_slice(MESH_RADIO_MAGIC);
+    out.extend_from_slice(sender.as_bytes());
+    out.extend_from_slice(&encoded);
+    Ok(out)
+}
+
+/// Decodes a radio-carried mesh frame into `(sender, packet_bytes)`.
+///
+/// # Errors
+///
+/// Returns a decoding or limit error for malformed or oversized frames.
+pub fn decode_mesh_radio_frame(bytes: &[u8]) -> Result<(EndpointId, Vec<u8>), MeshError> {
+    if bytes.len() > MAX_MESH_RADIO_FRAME_BYTES {
+        return Err(MeshError::LimitExceeded("radio frame"));
+    }
+    let magic = bytes
+        .get(..4)
+        .ok_or(MeshError::InvalidEncoding("truncated radio frame"))?;
+    if magic != MESH_RADIO_MAGIC {
+        return Err(MeshError::InvalidEncoding("invalid radio frame magic"));
+    }
+    let sender_bytes: [u8; 16] = bytes
+        .get(4..20)
+        .ok_or(MeshError::InvalidEncoding("missing radio sender"))?
+        .try_into()
+        .map_err(|_| MeshError::InvalidEncoding("truncated radio sender"))?;
+    let sender = EndpointId::from_bytes(sender_bytes);
+    if sender == broadcast_endpoint() {
+        return Err(MeshError::InvalidEncoding("broadcast radio sender"));
+    }
+    let packet = bytes
+        .get(20..)
+        .ok_or(MeshError::InvalidEncoding("missing radio packet"))?
+        .to_vec();
+    let _decoded = MeshPacket::decode(&packet)?;
+    Ok((sender, packet))
+}
+
 /// Builds a broadcast announcement packet at the maximum hop limit.
 ///
 /// # Errors
@@ -438,6 +567,7 @@ pub fn announcement_packet(
 #[cfg(test)]
 mod tests {
     #![allow(
+        clippy::assert_is_empty,
         clippy::unwrap_used,
         clippy::indexing_slicing,
         reason = "mesh binding tests assert fixed interface traffic and dispatch vectors"
@@ -564,5 +694,36 @@ mod tests {
         )
         .unwrap();
         assert_eq!(packet.hop_limit, MAX_MESH_HOP_LIMIT);
+    }
+
+    #[test]
+    fn radio_frame_round_trip_routes_and_exposes_paths() {
+        let a = id(1);
+        let b = id(2);
+        let mut registry = MeshInterfaceRegistry::new();
+        registry
+            .register(MeshInterface {
+                id: InterfaceId(1),
+                name: String::from("rnode0"),
+                kind: MeshInterfaceKind::Rnode,
+                role: MeshInterfaceRole::Local,
+                enabled: true,
+                mtu: 255,
+            })
+            .unwrap();
+        let mut runtime = MeshRuntime::with_local_endpoint(b, registry).unwrap();
+        let announce = announcement_packet(a, 7, vec![1]).unwrap();
+        let frame = encode_mesh_radio_frame(a, &announce).unwrap();
+        let (sender, packet_bytes) = decode_mesh_radio_frame(&frame).unwrap();
+        assert_eq!(sender, a);
+        assert!(!packet_bytes.is_empty());
+        let dispatch = runtime.ingest_radio_frame(&frame, 500).unwrap();
+        assert_eq!(dispatch.delivered.len(), 1);
+        let paths = runtime.paths_at(500);
+        assert_eq!(paths.len(), 1);
+        assert_eq!(paths[0].next_hop, a.to_string());
+        assert_eq!(paths[0].hops, 1);
+        assert!(runtime.diagnostics_detail().contains("route="));
+        assert!(runtime.paths_at(4_000_000).is_empty());
     }
 }

@@ -47,8 +47,13 @@ reference services expose `/healthz` and `/metrics`.
   - config generation, virtual time, workload count, subscriber count;
   - subsystem status/details (daemon, update, role subsystems, and the `mesh`
     binding: configured/enabled interface counts, local endpoint configuration,
-    learned path count, and received/delivered/forwarded/flooded/dropped/error
-    counters);
+    learned path count with up to four `destination>next_hop@interface` route
+    summaries, and received/delivered/forwarded/flooded/dropped/error
+    counters). Radio-carried mesh frames use the `QLM1` per-hop sender wrapper;
+    the frame-transport worker routes them through the mesh binding and writes
+    forwarded frames back to the attached RNode/KISS modem, reporting
+    `mesh_rx`/`mesh_tx`; other raw radio frames continue through the existing
+    cross-envelope bridge.
   - metrics with labels, kind, and value;
   - logs, qlog retained records/bytes, anomalies, dropped records;
   - update summary (configured, source configured, allowed channel, active

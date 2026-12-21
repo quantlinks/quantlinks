@@ -125,7 +125,7 @@
 <ul>
 <li>active service metadata (name, version, role, pid, target, state dir, telemetry mode, update configured);</li>
 <li>config generation, virtual time, workload count, subscriber count;</li>
-<li>subsystem status/details (daemon, update, role subsystems, and the <code>mesh</code> binding: configured/enabled interface counts, local endpoint configuration, learned path count, and received/delivered/forwarded/flooded/dropped/error counters);</li>
+<li>subsystem status/details (daemon, update, role subsystems, and the <code>mesh</code> binding: configured/enabled interface counts, local endpoint configuration, learned path count with up to four <code>destination&gt;next_hop@interface</code> route summaries, and received/delivered/forwarded/flooded/dropped/error counters). Radio-carried mesh frames use the <code>QLM1</code> per-hop sender wrapper; the frame-transport worker routes them through the mesh binding and writes forwarded frames back to the attached RNode/KISS modem, reporting <code>mesh_rx</code>/<code>mesh_tx</code>; other raw radio frames continue through the existing cross-envelope bridge.</li>
 <li>metrics with labels, kind, and value;</li>
 <li>logs, qlog retained records/bytes, anomalies, dropped records;</li>
 <li>update summary (configured, source configured, allowed channel, active slot/release, stored counter).</li>
