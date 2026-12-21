@@ -518,7 +518,7 @@ impl ResourceRuntime {
 fn encode_hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().saturating_mul(2));
     for byte in bytes {
-        let _ = write!(&mut out, "{byte:02x}");
+        let _ignored = write!(&mut out, "{byte:02x}");
     }
     out
 }
