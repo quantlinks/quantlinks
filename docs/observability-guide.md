@@ -4,6 +4,12 @@ This guide covers logging, qlog, metrics, opt-in OTLP export, the reference
 collector, diagnostics snapshots, support bundles, doctor repair, and failure
 recovery. Telemetry is disabled by default and never required for core use.
 
+> **Proposed design:** authenticated private telemetry, opt-in public datasets,
+> a private support inbox, and agent reader capabilities are specified in
+> [mesh-links-design.md](mesh-links-design.md). They are not implemented yet;
+> this guide describes current behavior. The reference OTLP collector is for
+> local development and must not be exposed as a network service.
+
 ## Telemetry and OTLP export
 
 - By default no OTLP endpoint is configured and no telemetry leaves the host.

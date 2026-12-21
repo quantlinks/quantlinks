@@ -55,6 +55,7 @@
 <li><a class="nav-link" href="../ar/programs.html">البرامج والأدوات</a></li>
 <li><a class="nav-link" href="../ar/identity-guide.html">الهوية وحفظ المفاتيح والصلاحيات</a></li>
 <li><a class="nav-link" href="../ar/networking-guide.html" aria-current="page">الشبكات والتوجيه والشبكات الخاصة الافتراضية</a></li>
+<li><a class="nav-link" href="../ar/mesh-links-design.html">تصميم الشبكة والروابط والقياس عن بُعد والدعم</a></li>
 <li><a class="nav-link" href="../ar/content-guide.html">المحتوى والمزامنة والوسائط</a></li>
 <li><a class="nav-link" href="../ar/plugins-guide.html">الإضافات</a></li>
 <li><a class="nav-link" href="../ar/constrained-guide.html">التشغيل المقيّد والمتسامح مع التأخير</a></li>
@@ -103,6 +104,7 @@
       <article class="article" lang="en" dir="ltr">
 <h1>Networking, routing, and VPN guide</h1>
 <p>This guide describes how quantlinks selects envelopes, transports packets over broadband and constrained paths, discovers peers, resolves names, and manages VPN tunnels and fail-closed network safety.</p>
+<blockquote><p><strong>Proposed design:</strong> an identity-native multi-hop mesh, constrained and fast link API, and direct QUIC peer paths are specified in <a href="mesh-links-design.html">mesh-links-design.md</a>. That work is not implemented yet; this guide describes current behavior.</p></blockquote>
 <h2 id="envelopes-and-hard-cutoffs">Envelopes and hard cutoffs</h2>
 <div class="table-wrap"><table><thead><tr><th>Envelope</th><th>Link rate</th><th>MTU</th><th>RTT</th><th>Transport</th><th>Key establishment</th><th>Discovery</th></tr></thead><tbody>
 <tr><td>E0 Constrained</td><td>5 bps–10 kbps</td><td>64–255 B</td><td>2–600 s</td><td>Parcel store-and-forward</td><td>Off-air ML-KEM/PSK ceremony + symmetric ratchet</td><td>DODAG/constrained discovery</td></tr>

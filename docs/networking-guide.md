@@ -4,6 +4,11 @@ This guide describes how quantlinks selects envelopes, transports packets over
 broadband and constrained paths, discovers peers, resolves names, and manages
 VPN tunnels and fail-closed network safety.
 
+> **Proposed design:** an identity-native multi-hop mesh, constrained and fast
+> link API, and direct QUIC peer paths are specified in
+> [mesh-links-design.md](mesh-links-design.md). That work is not implemented
+> yet; this guide describes current behavior.
+
 ## Envelopes and hard cutoffs
 
 | Envelope | Link rate | MTU | RTT | Transport | Key establishment | Discovery |
