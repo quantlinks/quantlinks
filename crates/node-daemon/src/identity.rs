@@ -254,6 +254,13 @@ impl IdentityCustody {
         self.node_key_id.is_some()
     }
 
+    /// Returns the node public-key bytes when a node key exists.
+    #[must_use]
+    pub fn node_public_key_bytes(&self) -> Option<Vec<u8>> {
+        let id = self.node_key_id.as_deref()?;
+        self.store.public_key_bytes(id).map(<[u8]>::to_vec)
+    }
+
     /// Returns the node key metadata when present.
     #[must_use]
     pub fn node_metadata(&self) -> Option<KeyMetadata> {

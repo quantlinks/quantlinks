@@ -746,6 +746,13 @@ fn plan_apply_generation_policy_regulatory_time_and_observability() {
     )
     .unwrap();
     let chain = daemon.credentials().admin_chain.clone();
+    assert!(
+        daemon
+            .state()
+            .mesh_diagnostics_detail()
+            .unwrap()
+            .contains("local_configured=true")
+    );
 
     // Policy refusal: plugins are disabled by signed policy.
     let refused = daemon

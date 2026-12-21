@@ -45,7 +45,10 @@ reference services expose `/healthz` and `/metrics`.
   - active service metadata (name, version, role, pid, target, state dir,
     telemetry mode, update configured);
   - config generation, virtual time, workload count, subscriber count;
-  - subsystem status/details (daemon, update, and role subsystems);
+  - subsystem status/details (daemon, update, role subsystems, and the `mesh`
+    binding: configured/enabled interface counts, local endpoint configuration,
+    learned path count, and received/delivered/forwarded/flooded/dropped/error
+    counters);
   - metrics with labels, kind, and value;
   - logs, qlog retained records/bytes, anomalies, dropped records;
   - update summary (configured, source configured, allowed channel, active
