@@ -397,6 +397,25 @@ metadata-only form and never enforces flaky wall-clock thresholds. See
 
 ## CI, host-command, and Pages delivery
 
+- Pull-request CI starts with a `changes` job that runs
+  `scripts/ci/affected.py`. Workspace package changes select the affected
+  packages and their reverse-dependency closure from `cargo metadata`; path
+  filters select documentation, UI, desktop, live-E2E, system-integration,
+  fuzz, verification, Kani, sanitizer, privileged-network, whitepaper, and
+  shell lanes. Root manifests, toolchains, lint scripts, workflows, and
+  selector changes force the full suite. Pushes to `main`, nightly runs,
+  merge-queue validation, `workflow_dispatch`, and PRs labeled `ci:full` run
+  every lane. The `ui` and `live-e2e` jobs remain conditional; policy scanners,
+  DCO, and dependency policy stay always-on. `ci-required` is the single
+  required fan-out check; it accepts `skipped` only for conditional lanes and
+  fails on any failed or cancelled job. Branch protection should require
+  `ci-required`.
+- The local pre-commit hook uses the same selector for staged files via
+  `./scripts/lint.sh changed`; full local validation remains
+  `./scripts/lint.sh all`.
+- `scripts/ci/test_affected.py` covers docs-only, leaf-crate dependency closure,
+  manifest, workflow, UI, fuzz, and whitepaper selections. The selector tests
+  run before lane selection in CI.
 - `scripts/verify/check-workflows.py` preflights all workflows for existing local
   script references, pinned action SHAs, scheduled reproducible frontend build
   ordering, fuzz corpus/artifact retention, and GitHub Pages deployment config.
