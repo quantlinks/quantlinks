@@ -114,6 +114,33 @@ def main() -> int:
                 "continuous-verification system-integration job must run system-integration.sh"
             )
 
+    build_binaries = workflow_dir / "build-binaries.yml"
+    if not build_binaries.is_file():
+        errors.append("missing build-binaries.yml")
+    else:
+        text = build_binaries.read_text(encoding="utf-8")
+        for needle in [
+            "workflow_dispatch:",
+            "packaging/linux/build-release.sh",
+            "packaging/macos/build-universal.sh",
+            "packaging/windows/build-release.ps1",
+            "scripts/release/smoke-package.sh",
+            "quantlinks-netd",
+            "test-build-",
+        ]:
+            if needle not in text:
+                errors.append(f"build-binaries.yml missing required build/test step: {needle}")
+        for forbidden in [
+            "gh release",
+            "git push",
+            "git tag",
+            "prepare-release:",
+            "attach-release-assets:",
+            "contents: write",
+        ]:
+            if forbidden in text:
+                errors.append(f"build-binaries.yml must not publish or cut a release: {forbidden}")
+
     cut_release = workflow_dir / "cut-release.yml"
     if not cut_release.is_file():
         errors.append("missing Cut release workflow .github/workflows/cut-release.yml")

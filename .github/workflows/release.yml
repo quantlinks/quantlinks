@@ -351,7 +351,8 @@ jobs:
           $installer = (Get-ChildItem "dist\windows\*installer.exe" | Select-Object -First 1).FullName
           if (-not $installer) { throw "missing NSIS installer" }
           $installed = Join-Path $env:ProgramFiles "quantlinks"
-          Start-Process -FilePath $installer -ArgumentList "/S" -Wait
+          $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "installer failed with exit code $($install.ExitCode)" }
           foreach ($name in @("netd.exe", "netctl.exe", "quantlinks-desktop.exe", "wintun.dll", "quantlinks-relay.exe", "quantlinks-update-server.exe", "quantlinks-telemetry-collector.exe")) {
             if (-not (Test-Path (Join-Path $installed $name))) { throw "installer missing $name" }
           }
@@ -362,7 +363,8 @@ jobs:
           Start-Process -FilePath $installer -ArgumentList "/S" -Wait
           $uninstaller = Join-Path $installed "uninstall.exe"
           if (-not (Test-Path $uninstaller)) { throw "uninstaller missing" }
-          Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "uninstaller failed with exit code $($uninstall.ExitCode)" }
           Start-Sleep -Seconds 2
           if (Get-Service -Name "quantlinks-netd" -ErrorAction SilentlyContinue) { throw "service remained after uninstall" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

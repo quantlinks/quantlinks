@@ -1,0 +1,317 @@
+name: Build Binaries (no release)
+
+# Manual test-build workflow: builds and smoke-tests the same Linux, macOS, and
+# Windows release payloads as release.yml without cutting a tag, pushing a
+# release commit, or creating/publishing a GitHub release. Test artifacts are
+# uploaded to the Actions run only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Platform package lane to build and test"
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - linux
+          - macos
+          - windows
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-binaries-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: build binaries (Linux x86_64)
+    if: inputs.platform == 'all' || inputs.platform == 'linux'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/net-ui/web/package-lock.json
+      - name: Install Linux desktop and native package dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm dpkg-dev
+      - name: Build frontend bundle
+        working-directory: crates/net-ui/web
+        run: |
+          npm ci
+          npm run build
+          npm run typecheck
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-auditable@0.7.8
+      - name: Reproducible Linux build including desktop app and native packages
+        env:
+          USE_CARGO_AUDITABLE: "1"
+          REQUIRE_NATIVE_PACKAGES: "1"
+        run: ./packaging/linux/build-release.sh
+      - name: Smoke package in clean Ubuntu container (install, upgrade, uninstall)
+        run: |
+          docker run --rm -v "$PWD/dist/linux:/dist:ro" ubuntu:24.04 bash -euxo pipefail -c '
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /dist/quantlinks_*.deb
+            /usr/bin/netd --help >/dev/null
+            /usr/bin/netctl help >/dev/null
+            /usr/bin/quantlinks-relay --smoke >/dev/null
+            /usr/bin/quantlinks-update-server --help >/dev/null
+            /usr/bin/quantlinks-telemetry-collector --help >/dev/null
+            test -x /usr/bin/quantlinks-desktop
+            test -f /usr/share/applications/quantlinks.desktop
+            test -f /usr/share/mime/packages/quantlinks-p2p.xml
+            test -f /lib/systemd/system/quantlinks-netd.service
+            dpkg -i /dist/quantlinks_*.deb
+            dpkg -r quantlinks
+            test ! -e /usr/bin/netd
+          '
+      - name: Package smoke and embedded audit metadata check
+        run: ./scripts/release/smoke-package.sh dist/linux
+      - name: Stage test-build notice
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/node-daemon/Cargo.toml | head -1)"
+          cat > dist/linux/READ-ME-FIRST-test-build.md <<EOF
+          # Test build — not an official release
+
+          - Version: ${version}
+          - Commit: ${GITHUB_SHA}
+          - Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          - Platform: Linux x86_64
+
+          Built by the manual "Build Binaries (no release)" workflow for testing.
+          EOF
+      - name: Upload Linux test-build artifacts
+        id: upload_linux
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-linux-${{ github.run_number }}
+          path: |
+            dist/linux/*.tar.gz
+            dist/linux/*.deb
+            dist/linux/*.rpm
+            dist/linux/READ-ME-FIRST-test-build.md
+          if-no-files-found: error
+          retention-days: 30
+      - name: Summarize Linux test-build artifacts
+        env:
+          ARTIFACT_URL: ${{ steps.upload_linux.outputs.artifact-url }}
+        shell: bash
+        run: |
+          {
+            echo "### Linux test-build downloads"
+            echo ""
+            echo "- [test-build-linux](${ARTIFACT_URL})"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  macos:
+    name: build binaries (macOS universal)
+    if: inputs.platform == 'all' || inputs.platform == 'macos'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/net-ui/web/package-lock.json
+      - name: Build frontend bundle
+        working-directory: crates/net-ui/web
+        run: |
+          npm ci
+          npm run build
+          npm run typecheck
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-auditable@0.7.8
+      - name: Reproducible universal build including signed app bundle
+        env:
+          USE_CARGO_AUDITABLE: "1"
+        run: ./packaging/macos/build-universal.sh
+      - name: Smoke package and validate app bundle plist/entitlements
+        run: |
+          ./scripts/release/smoke-package.sh dist/macos
+          plutil -lint dist/macos/Quantlinks.app/Contents/Info.plist
+          plutil -lint packaging/macos/quantlinks.entitlements
+          codesign --verify --deep --strict dist/macos/Quantlinks.app
+          if [[ -f dist/macos/quantlinks-macos-universal.dmg ]]; then
+            hdiutil attach dist/macos/quantlinks-macos-universal.dmg -nobrowse -readonly -mountpoint dist/macos/mount
+            test -x dist/macos/mount/Quantlinks.app/Contents/MacOS/quantlinks-desktop
+            test -f dist/macos/mount/Quantlinks.app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist
+            hdiutil detach dist/macos/mount
+          fi
+      - name: Stage test-build notice
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/node-daemon/Cargo.toml | head -1)"
+          cat > dist/macos/READ-ME-FIRST-test-build.md <<EOF
+          # Test build — not an official release
+
+          - Version: ${version}
+          - Commit: ${GITHUB_SHA}
+          - Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          - Platform: macOS universal (ad-hoc signed, not notarized)
+
+          Built by the manual "Build Binaries (no release)" workflow for testing.
+          EOF
+      - name: Upload macOS test-build artifacts
+        id: upload_macos
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-macos-${{ github.run_number }}
+          path: |
+            dist/macos/quantlinks-macos-universal.*
+            dist/macos/READ-ME-FIRST-test-build.md
+          if-no-files-found: error
+          retention-days: 30
+      - name: Summarize macOS test-build artifacts
+        env:
+          ARTIFACT_URL: ${{ steps.upload_macos.outputs.artifact-url }}
+        shell: bash
+        run: |
+          {
+            echo "### macOS test-build downloads"
+            echo ""
+            echo "- [test-build-macos](${ARTIFACT_URL})"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    name: build binaries (Windows MSVC)
+    if: inputs.platform == 'all' || inputs.platform == 'windows'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: rustup show
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/net-ui/web/package-lock.json
+      - name: Build frontend bundle
+        shell: bash
+        working-directory: crates/net-ui/web
+        run: |
+          npm ci
+          npm run build
+          npm run typecheck
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-auditable@0.7.8
+      - name: Ensure NASM and NSIS for installer build
+        shell: pwsh
+        run: |
+          if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install nasm --no-progress -y
+          }
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis --no-progress -y
+            $nsisDir = @(${env:ProgramFiles(x86)}, $env:ProgramFiles) |
+              Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ "NSIS\makensis.exe")) } |
+              ForEach-Object { Join-Path $_ "NSIS" } |
+              Select-Object -First 1
+            if (-not $nsisDir) { throw "NSIS installed but makensis.exe was not found" }
+            $nsisDir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          }
+      - name: Provision architecture-matched Wintun driver (pinned archive)
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "wintun-0.14.1.zip"
+          Invoke-WebRequest -Uri "https://www.wintun.net/builds/wintun-0.14.1.zip" -OutFile $zip
+          $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($digest -ne "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51") {
+            throw "wintun archive SHA-256 mismatch: $digest"
+          }
+          $extract = Join-Path $env:RUNNER_TEMP "wintun"
+          Expand-Archive -LiteralPath $zip -DestinationPath $extract -Force
+          $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
+          Copy-Item -LiteralPath (Join-Path $extract "wintun\bin\$arch\wintun.dll") -Destination (Join-Path $env:RUNNER_TEMP "wintun.dll")
+          Copy-Item -LiteralPath (Join-Path $extract "wintun\LICENSE.txt") -Destination (Join-Path $env:RUNNER_TEMP "WINTUN-LICENSE.txt")
+          Write-Output "WINTUN_DLL=$env:RUNNER_TEMP\wintun.dll" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Reproducible Windows build with NSIS installer
+        shell: pwsh
+        env:
+          USE_CARGO_AUDITABLE: "1"
+          REQUIRE_INSTALLER: "1"
+        run: ./packaging/windows/build-release.ps1 -WintunDllPath "$env:WINTUN_DLL" -RequireInstaller
+      - name: Smoke package and installer install/upgrade/uninstall
+        shell: pwsh
+        run: |
+          & "dist\windows\bin\netd.exe" --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "netd smoke failed" }
+          & "dist\windows\bin\netctl.exe" help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "netctl smoke failed" }
+          & "dist\windows\bin\net-release.exe" --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "net-release smoke failed" }
+          & "dist\windows\bin\quantlinks-desktop.exe" --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "quantlinks-desktop smoke failed" }
+          & "dist\windows\bin\quantlinks-relay.exe" --smoke | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "quantlinks-relay smoke failed" }
+          $installer = (Get-ChildItem "dist\windows\*installer.exe" | Select-Object -First 1).FullName
+          if (-not $installer) { throw "missing NSIS installer" }
+          $installed = Join-Path $env:ProgramFiles "quantlinks"
+          $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "installer failed with exit code $($install.ExitCode)" }
+          foreach ($name in @("netd.exe", "netctl.exe", "quantlinks-desktop.exe", "wintun.dll", "quantlinks-relay.exe", "quantlinks-update-server.exe", "quantlinks-telemetry-collector.exe")) {
+            if (-not (Test-Path (Join-Path $installed $name))) { throw "installer missing $name" }
+          }
+          $svc = Get-Service -Name "quantlinks-netd" -ErrorAction Stop
+          if ($svc.Name -ne "quantlinks-netd") { throw "SCM service missing" }
+          $p2p = Get-Item "Registry::HKEY_CLASSES_ROOT\p2p"
+          if (-not $p2p) { throw "p2p protocol registration missing" }
+          Start-Process -FilePath $installer -ArgumentList "/S" -Wait
+          $uninstaller = Join-Path $installed "uninstall.exe"
+          if (-not (Test-Path $uninstaller)) { throw "uninstaller missing" }
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "uninstaller failed with exit code $($uninstall.ExitCode)" }
+          Start-Sleep -Seconds 2
+          if (Get-Service -Name "quantlinks-netd" -ErrorAction SilentlyContinue) { throw "service remained after uninstall" }
+      - name: Stage test-build notice
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/node-daemon/Cargo.toml | head -1)"
+          cat > dist/windows/READ-ME-FIRST-test-build.md <<EOF
+          # Test build — not an official release
+
+          - Version: ${version}
+          - Commit: ${GITHUB_SHA}
+          - Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          - Platform: Windows x64 MSVC (unsigned NSIS installer)
+
+          Built by the manual "Build Binaries (no release)" workflow for testing.
+          EOF
+      - name: Upload Windows test-build artifacts
+        id: upload_windows
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-windows-${{ github.run_number }}
+          path: |
+            dist/windows/*.zip
+            dist/windows/*installer.exe
+            dist/windows/READ-ME-FIRST-test-build.md
+          if-no-files-found: error
+          retention-days: 30
+      - name: Summarize Windows test-build artifacts
+        env:
+          ARTIFACT_URL: ${{ steps.upload_windows.outputs.artifact-url }}
+        shell: bash
+        run: |
+          {
+            echo "### Windows test-build downloads"
+            echo ""
+            echo "- [test-build-windows](${ARTIFACT_URL})"
+          } >> "$GITHUB_STEP_SUMMARY"

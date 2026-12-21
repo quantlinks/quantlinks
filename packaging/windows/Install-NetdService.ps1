@@ -48,15 +48,25 @@ $StateDir = Join-Path $InstallDir "state"
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
 
+function Copy-ProvisionedFile([string]$Source, [string]$Destination) {
+    $sourcePath = [System.IO.Path]::GetFullPath($Source)
+    $destinationPath = [System.IO.Path]::GetFullPath($Destination)
+    if ($sourcePath -ieq $destinationPath) {
+        return
+    }
+    Copy-Item -LiteralPath $Source -Destination $Destination -Force
+}
+
 # Provision the daemon binary, CLI, desktop shell, and Wintun driver at install time.
-Copy-Item -LiteralPath $NetdExePath -Destination (Join-Path $InstallDir "netd.exe") -Force
+# The NSIS installer stages these files in InstallDir before invoking this script.
+Copy-ProvisionedFile $NetdExePath (Join-Path $InstallDir "netd.exe")
 if (Test-Path -LiteralPath $NetctlExePath -PathType Leaf) {
-    Copy-Item -LiteralPath $NetctlExePath -Destination (Join-Path $InstallDir "netctl.exe") -Force
+    Copy-ProvisionedFile $NetctlExePath (Join-Path $InstallDir "netctl.exe")
 }
 if (Test-Path -LiteralPath $DesktopExePath -PathType Leaf) {
-    Copy-Item -LiteralPath $DesktopExePath -Destination (Join-Path $InstallDir "quantlinks-desktop.exe") -Force
+    Copy-ProvisionedFile $DesktopExePath (Join-Path $InstallDir "quantlinks-desktop.exe")
 }
-Copy-Item -LiteralPath $WintunDllPath -Destination (Join-Path $InstallDir "wintun.dll") -Force
+Copy-ProvisionedFile $WintunDllPath (Join-Path $InstallDir "wintun.dll")
 if (-not $NoShortcuts) {
     $shell = New-Object -ComObject WScript.Shell
     $desktopShortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath("CommonDesktopDirectory")) "quantlinks.lnk"))
