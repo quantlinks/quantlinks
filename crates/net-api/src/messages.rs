@@ -1151,6 +1151,33 @@ pub struct DiagnosticsSnapshot {
     /// Active push-event subscriber count.
     #[prost(uint64, tag = "13")]
     pub subscriber_count: u64,
+    /// Learned unexpired mesh paths.
+    #[prost(message, repeated, tag = "14")]
+    pub mesh_paths: Vec<MeshPathInfo>,
+}
+
+/// One learned mesh next-hop path.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MeshPathInfo {
+    /// Destination mesh endpoint identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub destination: String,
+    /// Next-hop mesh endpoint identifier in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub next_hop: String,
+    /// Local interface identifier.
+    #[prost(uint32, tag = "3")]
+    pub interface_id: u32,
+    /// Hop count reported by the announcement path.
+    #[prost(uint32, tag = "4")]
+    pub hops: u32,
+    /// Destination advertisement sequence.
+    #[prost(uint64, tag = "5")]
+    pub sequence: u64,
+    /// Virtual expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "6")]
+    pub expires_at_ms: u64,
 }
 
 /// Prepare support bundle request.

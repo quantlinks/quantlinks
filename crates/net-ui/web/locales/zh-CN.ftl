@@ -368,3 +368,11 @@ messages-destination = Destination
 messages-envelope = Envelope
 messages-status = Status
 messages-body = Body
+
+diagnostics-mesh-paths = 网状路径
+diagnostics-mesh-paths-caption = 已学习的下一跳路由
+diagnostics-mesh-destination = 目标
+diagnostics-mesh-next-hop = 下一跳
+diagnostics-mesh-interface = 接口
+diagnostics-mesh-hops = 跳数
+diagnostics-mesh-expires = 过期时间（毫秒）

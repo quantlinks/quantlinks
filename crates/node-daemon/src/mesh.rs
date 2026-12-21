@@ -8,6 +8,7 @@
 //! for the radio worker. Payload encryption, link protocols, and airtime
 //! enforcement remain outside this binding.
 
+use alloc::collections::VecDeque;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -254,6 +255,10 @@ pub struct MeshRuntime {
     router: Option<MeshRouter>,
     /// Counters for diagnostics.
     counters: MeshCounters,
+    /// Locally originated frames waiting for the radio worker.
+    outbound: VecDeque<MeshTransmission>,
+    /// Per-origin packet sequence.
+    next_sequence: u64,
 }
 
 impl MeshRuntime {
@@ -266,6 +271,8 @@ impl MeshRuntime {
             local: None,
             router: None,
             counters: MeshCounters::default(),
+            outbound: VecDeque::new(),
+            next_sequence: 0,
         }
     }
 
@@ -283,6 +290,8 @@ impl MeshRuntime {
             local: Some(local),
             router: None,
             counters: MeshCounters::default(),
+            outbound: VecDeque::new(),
+            next_sequence: 0,
         };
         runtime.configure_router(local)?;
         Ok(runtime)
@@ -366,6 +375,92 @@ impl MeshRuntime {
             }
         }
         detail
+    }
+
+    /// Originates a broadcast announcement carrying `payload` and queues it
+    /// for the radio worker on interface id 1.
+    ///
+    /// # Errors
+    ///
+    /// Returns a configuration or limit error when the local endpoint is not
+    /// configured, no enabled radio interface exists, or the payload is too
+    /// large.
+    pub fn originate_announce(&mut self, payload: Vec<u8>) -> Result<u64, MeshError> {
+        let local = self.local.ok_or(MeshError::InvalidEncoding(
+            "mesh local endpoint is not configured",
+        ))?;
+        if !self
+            .registry
+            .interfaces()
+            .iter()
+            .any(|interface| interface.enabled && interface.id == InterfaceId(1))
+        {
+            return Err(MeshError::InvalidEncoding("no enabled radio interface"));
+        }
+        self.next_sequence = self.next_sequence.saturating_add(1);
+        let packet = announcement_packet(local, self.next_sequence, payload)?;
+        let bytes = encode_mesh_radio_frame(local, &packet)?;
+        self.outbound.push_back(MeshTransmission {
+            interface: InterfaceId(1),
+            next_hop: None,
+            flood: true,
+            bytes,
+        });
+        Ok(self.next_sequence)
+    }
+
+    /// Originates a unicast data packet along the current path to
+    /// `destination` and queues it for the selected interface.
+    ///
+    /// # Errors
+    ///
+    /// Returns a configuration, route, or limit error when the local endpoint
+    /// is unconfigured, no unexpired path exists, or the payload is too large.
+    pub fn originate_data(
+        &mut self,
+        destination: EndpointId,
+        payload: Vec<u8>,
+        now_ms: u64,
+    ) -> Result<u64, MeshError> {
+        let local = self.local.ok_or(MeshError::InvalidEncoding(
+            "mesh local endpoint is not configured",
+        ))?;
+        let route = self
+            .router
+            .as_ref()
+            .and_then(|router| router.paths().lookup(destination, now_ms))
+            .cloned()
+            .ok_or(MeshError::InvalidEncoding("no route to mesh destination"))?;
+        if !self
+            .registry
+            .interfaces()
+            .iter()
+            .any(|interface| interface.enabled && interface.id == route.interface)
+        {
+            return Err(MeshError::InvalidEncoding("route interface is disabled"));
+        }
+        self.next_sequence = self.next_sequence.saturating_add(1);
+        let packet = MeshPacket::new(
+            PacketKind::Data,
+            local,
+            destination,
+            MAX_MESH_HOP_LIMIT,
+            self.next_sequence,
+            payload,
+        )?;
+        let bytes = encode_mesh_radio_frame(local, &packet)?;
+        self.outbound.push_back(MeshTransmission {
+            interface: route.interface,
+            next_hop: Some(route.next_hop),
+            flood: false,
+            bytes,
+        });
+        Ok(self.next_sequence)
+    }
+
+    /// Drains queued locally originated frames for transmission.
+    pub fn drain_outbound(&mut self) -> Vec<MeshTransmission> {
+        self.outbound.drain(..).collect()
     }
 
     /// Returns unexpired learned paths as printable API/UI records.
@@ -725,5 +820,38 @@ mod tests {
         assert_eq!(paths[0].hops, 1);
         assert!(runtime.diagnostics_detail().contains("route="));
         assert!(runtime.paths_at(4_000_000).is_empty());
+    }
+
+    #[test]
+    fn originates_announce_and_routed_data_frames() {
+        let a = id(1);
+        let c = id(3);
+        let mut registry = MeshInterfaceRegistry::new();
+        registry
+            .register(MeshInterface {
+                id: InterfaceId(1),
+                name: String::from("rnode0"),
+                kind: MeshInterfaceKind::Rnode,
+                role: MeshInterfaceRole::Local,
+                enabled: true,
+                mtu: 255,
+            })
+            .unwrap();
+        let mut runtime = MeshRuntime::with_local_endpoint(a, registry).unwrap();
+        assert_eq!(runtime.originate_announce(vec![1, 2, 3]).unwrap(), 1);
+        let announce = runtime.drain_outbound();
+        assert_eq!(announce.len(), 1);
+        assert!(announce[0].flood);
+        assert!(runtime.drain_outbound().is_empty());
+
+        let announce_c = announcement_packet(c, 3, vec![4]).unwrap();
+        let frame = encode_mesh_radio_frame(c, &announce_c).unwrap();
+        let _actions = runtime.ingest_radio_frame(&frame, 100).unwrap();
+        assert_eq!(runtime.originate_data(c, vec![9, 9], 100).unwrap(), 2);
+        let data = runtime.drain_outbound();
+        assert_eq!(data.len(), 1);
+        assert!(!data[0].flood);
+        assert_eq!(data[0].next_hop, Some(c));
+        assert!(runtime.originate_data(id(9), vec![1], 100).is_err());
     }
 }
