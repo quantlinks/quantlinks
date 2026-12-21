@@ -36,6 +36,7 @@ use net_supervisor::{
     WorkloadKind, WorkloadState, WorkloadSupervisor,
 };
 
+use crate::audit::{ControlAuditEntry, ControlAuditLog};
 use crate::error::DaemonError;
 use crate::fastpath::FastPathRuntime;
 use crate::frame_transport::{FrameTransportRuntime, FrameTransportStatus};
@@ -123,6 +124,8 @@ struct DaemonInner {
     observability: Box<dyn ObservabilityHook>,
     /// Boot reconciliation report.
     boot_report: ReconcileReport,
+    /// Durable hash-chained control-plane audit log.
+    audit: ControlAuditLog,
 }
 
 impl fmt::Debug for DaemonState {
@@ -169,7 +172,7 @@ impl DaemonState {
     #[allow(
         clippy::too_many_arguments,
         clippy::too_many_lines,
-        reason = "bootstrap wires role, config, policy, host, journal, observability, state dir, fast-path runtime, and injected clock"
+        reason = "bootstrap wires role, config, policy, host, journal, observability, state dir, fast-path runtime, audit log, and injected clock"
     )]
     pub fn bootstrap(
         role: NodeRole,
@@ -210,6 +213,7 @@ impl DaemonState {
         )?
         .map(Arc::new);
         let report = reconcile_network_state(host.as_mut(), journal.as_ref())?;
+        let audit = ControlAuditLog::open(state_dir)?;
 
         let governor: Box<dyn ResourceGovernor> = Box::new(BudgetGovernor::default());
         let mut supervisor =
@@ -255,6 +259,7 @@ impl DaemonState {
             journal,
             observability,
             boot_report: report,
+            audit,
         };
         let state = Self {
             inner: Arc::new(Mutex::new(inner)),
@@ -958,11 +963,21 @@ impl DaemonState {
         Ok(runtime.statuses())
     }
 
-    /// Returns the daemon role.
+    /// Returns the retained control-plane audit entries in sequence order.
     ///
     /// # Errors
     ///
     /// Returns an internal error if the state lock is poisoned.
+    pub fn control_audit_entries(&self) -> Result<Vec<ControlAuditEntry>, DaemonError> {
+        let inner = self.lock()?;
+        Ok(inner.audit.entries().to_vec())
+    }
+
+    /// Returns the daemon role.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error if the daemon state lock is poisoned.
     pub fn role(&self) -> Result<NodeRole, DaemonError> {
         Ok(self.lock()?.role)
     }
@@ -1291,6 +1306,28 @@ impl ApiStateSource for DaemonState {
             prepared.response.next_generation,
             prepared.response.changes.len()
         );
+        let detail = format!(
+            "expected_generation={} next_generation={} changes={}",
+            prepared.response.expected_generation,
+            prepared.response.next_generation,
+            prepared.response.changes.len()
+        );
+        let plan_timestamp_ms = inner.virtual_ms;
+        let entry = inner.audit.record(
+            "config.plan",
+            "session:config",
+            "success",
+            &detail,
+            plan_timestamp_ms,
+        )?;
+        push_log(
+            &mut inner,
+            "info",
+            &format!(
+                "audit action={} seq={} scope={} outcome={}",
+                entry.action, entry.sequence, entry.scope, entry.outcome
+            ),
+        );
         push_log(&mut inner, "info", &message);
         Ok(prepared.response)
     }
@@ -1322,6 +1359,20 @@ impl ApiStateSource for DaemonState {
                 "messaging transport changes require a netd restart",
             ))));
         }
+        let request_detail = format!(
+            "expected_generation={} next_generation={} changes={}",
+            prepared.response.expected_generation,
+            prepared.response.next_generation,
+            prepared.response.changes.len()
+        );
+        let request_timestamp_ms = inner.virtual_ms;
+        let _requested = inner.audit.record(
+            "config.apply.requested",
+            "session:config",
+            "pending",
+            &request_detail,
+            request_timestamp_ms,
+        )?;
         let previous_store_forward = inner.config.store_forward.clone();
         let store_forward_changed = prepared.document.store_forward != inner.config.store_forward;
         let previous_messaging = messaging_settings(&inner.config, inner.role);
@@ -1405,6 +1456,34 @@ impl ApiStateSource for DaemonState {
             terminal_cause: String::new(),
         };
         let _previous = inner.operations.insert(operation_id, operation.clone());
+        let detail = format!(
+            "generation={} changed_keys={}",
+            applied.generation,
+            applied.changed_keys.len()
+        );
+        let completion_timestamp_ms = inner.virtual_ms;
+        let audit_result = inner.audit.record(
+            "config.apply.completed",
+            "session:config",
+            "success",
+            &detail,
+            completion_timestamp_ms,
+        );
+        match audit_result {
+            Ok(entry) => push_log(
+                &mut inner,
+                "info",
+                &format!(
+                    "audit action={} seq={} scope={} outcome={}",
+                    entry.action, entry.sequence, entry.scope, entry.outcome
+                ),
+            ),
+            Err(error) => push_log(
+                &mut inner,
+                "warn",
+                &format!("audit action=config.apply.completed outcome=write_failed error={error}"),
+            ),
+        }
         let message = format!(
             "config applied generation={} changed_keys={}",
             applied.generation,
