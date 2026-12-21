@@ -36,6 +36,7 @@
     "page-features": "Feature catalog",
     "page-settings-reference": "Settings reference",
     "page-networking-guide": "Networking, routing, and VPNs",
+    "page-mesh-links-design": "Mesh, links, telemetry, and support design",
     "page-content-guide": "Content, sync, and media",
     "page-plugins-guide": "Plugins",
     "page-constrained-guide": "Constrained and delay-tolerant operation",
