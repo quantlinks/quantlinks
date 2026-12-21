@@ -1,6 +1,6 @@
 [package]
 name = "net-constrained"
-version = "1.1.1"
+version = "1.1.2"
 description = "Sans-io E0 constrained plane: parcel frames, off-air ceremony, symmetric ratchet, DODAG/Trickle, custody, fountain symbols, and virtual-time simulation"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,8 +9,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-net-crypto = { path = "../net-crypto", version = "1.1.1" }
-net-envelope = { path = "../net-envelope", version = "1.1.1" }
+net-crypto = { path = "../net-crypto", version = "1.1.2" }
+net-envelope = { path = "../net-envelope", version = "1.1.2" }
 zeroize = "1.9.2"
 
 [lints]

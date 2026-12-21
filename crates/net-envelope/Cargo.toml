@@ -1,6 +1,6 @@
 [package]
 name = "net-envelope"
-version = "1.1.1"
+version = "1.1.2"
 description = "Operating envelopes, hard cutoffs, wire-cost budgets, transcript pinning, and intent presets for quantlinks"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-net-crypto = { path = "../net-crypto", version = "1.1.1" }
+net-crypto = { path = "../net-crypto", version = "1.1.2" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 

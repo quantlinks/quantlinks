@@ -1978,11 +1978,11 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "net-air-iface"
-version = "1.1.1"
+version = "1.1.2"
 
 [[package]]
 name = "net-api"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "http",
  "http-body",
@@ -1998,7 +1998,7 @@ dependencies = [
 
 [[package]]
 name = "net-auth"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "bs58",
  "net-crypto",
@@ -2006,7 +2006,7 @@ dependencies = [
 
 [[package]]
 name = "net-blobs"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "brotli",
  "net-auth",
@@ -2018,7 +2018,7 @@ dependencies = [
 
 [[package]]
 name = "net-config"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "net-auth",
  "net-crypto",
@@ -2031,7 +2031,7 @@ dependencies = [
 
 [[package]]
 name = "net-constrained"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "net-crypto",
  "net-envelope",
@@ -2040,7 +2040,7 @@ dependencies = [
 
 [[package]]
 name = "net-crypto"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "aws-lc-rs",
  "hbs-lms",
@@ -2080,7 +2080,7 @@ dependencies = [
 
 [[package]]
 name = "net-dtn"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "net-auth",
  "net-constrained",
@@ -2091,7 +2091,7 @@ dependencies = [
 
 [[package]]
 name = "net-envelope"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "net-crypto",
  "serde",
@@ -2100,7 +2100,7 @@ dependencies = [
 
 [[package]]
 name = "net-media"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "net-constrained",
  "net-crypto",
@@ -2109,7 +2109,7 @@ dependencies = [
 
 [[package]]
 name = "net-overlay"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "net-auth",
  "net-crypto",
@@ -2119,7 +2119,7 @@ dependencies = [
 
 [[package]]
 name = "net-plugins"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "http",
  "http-body",
@@ -2144,7 +2144,7 @@ dependencies = [
 
 [[package]]
 name = "net-policy"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "net-auth",
  "net-crypto",
@@ -2155,7 +2155,7 @@ dependencies = [
 
 [[package]]
 name = "net-resolver"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "net-auth",
  "net-envelope",
@@ -2163,7 +2163,7 @@ dependencies = [
 
 [[package]]
 name = "net-sync"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "automerge",
  "loro",
@@ -2178,7 +2178,7 @@ dependencies = [
 
 [[package]]
 name = "net-transport-proto"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "net-auth",
  "net-crypto",
@@ -2189,7 +2189,7 @@ dependencies = [
 
 [[package]]
 name = "net-update"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "net-crypto",
  "serde",
@@ -2198,7 +2198,7 @@ dependencies = [
 
 [[package]]
 name = "net-vpn"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "libc",
  "net-auth",
@@ -2211,7 +2211,7 @@ dependencies = [
 
 [[package]]
 name = "net-web"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "bytes",
  "h3",

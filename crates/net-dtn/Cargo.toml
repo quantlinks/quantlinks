@@ -1,6 +1,6 @@
 [package]
 name = "net-dtn"
-version = "1.1.1"
+version = "1.1.2"
 description = "Sans-io delay-tolerant networking: signed contact plans, bundle custody, earliest-delivery routing, deep-space authority, and virtual-time simulation"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,9 +9,9 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-net-auth = { path = "../net-auth", version = "1.1.1" }
-net-constrained = { path = "../net-constrained", version = "1.1.1" }
-net-crypto = { path = "../net-crypto", version = "1.1.1" }
+net-auth = { path = "../net-auth", version = "1.1.2" }
+net-constrained = { path = "../net-constrained", version = "1.1.2" }
+net-crypto = { path = "../net-crypto", version = "1.1.2" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 
