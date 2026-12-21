@@ -124,7 +124,11 @@
 <tr><td><code>config apply</code></td><td><code>--expected-generation N</code>, <code>--desired TOML</code> or <code>--file</code>/<code>--patch PATH</code>, optional <code>--idempotency-key KEY</code></td><td><code>--confirm</code></td><td>Apply a reviewed plan against the expected generation</td></tr>
 <tr><td><code>policy explain</code></td><td>—</td><td>—</td><td>Effective policy bundle and provenance chain</td></tr>
 <tr><td><code>crypto status</code></td><td>—</td><td>—</td><td>Suite/suite state plus crypto config provenance</td></tr>
-<tr><td><code>resilience explain</code></td><td>—</td><td>—</td><td>Resilience and contact-plan settings provenance</td></tr>
+<tr><td><code>resilience explain</code></td><td>—</td><td>—</td><td>Resilience, contact-plan, and store-and-forward settings provenance</td></tr>
+<tr><td><code>messages</code></td><td>—</td><td>—</td><td>List inbound, outbound, and relayed messages with envelope and store-and-forward status</td></tr>
+<tr><td><code>send-message</code></td><td>—</td><td>—</td><td>Send a cross-envelope message automatically (E0 parcels or direct stream)</td></tr>
+<tr><td><code>transmit-messages</code></td><td>—</td><td>—</td><td>Drain queued messages into transport frames for radio/transport delivery</td></tr>
+<tr><td><code>ingest-message-frames</code></td><td>—</td><td>—</td><td>Ingest inbound frames for reassembly, local delivery, and relay forwarding</td></tr>
 <tr><td><code>radio status</code></td><td>—</td><td>—</td><td>External RNode/KISS radio modem status, counters, and diagnostics detail</td></tr>
 <tr><td><code>doctor</code></td><td>optional <code>--repair</code></td><td><code>--repair</code> requires <code>--confirm</code></td><td>Inspect or repair journaled network state</td></tr>
 <tr><td><code>peers</code></td><td>—</td><td>—</td><td>Peer summary from node status</td></tr>

@@ -1,0 +1,551 @@
+//! Automatic live daemon frame transport: UDP peer exchange and radio-modem
+//! bridging of cross-envelope messaging frames.
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::integer_division_remainder_used,
+    clippy::missing_errors_doc,
+    clippy::needless_pass_by_value,
+    clippy::redundant_closure_for_method_calls,
+    clippy::shadow_reuse,
+    clippy::std_instead_of_core,
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    reason = "transport worker loops perform bounded frame framing, socket/radio I/O, and deterministic status accounting"
+)]
+
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::sync::Arc;
+use alloc::vec::Vec;
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
+use std::sync::Mutex;
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use net_api::MessageFrame;
+use net_config::MessagingConfig;
+
+use crate::error::DaemonError;
+use crate::workloads::WorkloadServices;
+
+/// UDP frame wire magic.
+const FRAME_WIRE_MAGIC: &[u8; 4] = b"QLMF";
+/// UDP frame wire version.
+const FRAME_WIRE_VERSION: u8 = 1;
+/// Maximum UDP frame payload bytes accepted from the wire.
+const MAX_FRAME_WIRE_BYTES: usize = 60 * 1024;
+/// Maximum endpoint identifier bytes on the wire.
+const MAX_WIRE_ID_BYTES: usize = 256;
+/// Maximum inbound frames buffered per poll.
+const MAX_INBOUND_BATCH: usize = 256;
+
+/// Snapshot of live frame transport counters and bound endpoint.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FrameTransportStatus {
+    /// Whether the worker is active.
+    pub enabled: bool,
+    /// Bound UDP address when UDP transport is configured.
+    pub udp_bound: Option<String>,
+    /// Number of configured UDP peers.
+    pub udp_peers: usize,
+    /// Whether the radio bridge is active.
+    pub radio_bridge: bool,
+    /// Frames transmitted over UDP or radio.
+    pub tx_frames: u64,
+    /// Frames received over UDP or radio.
+    pub rx_frames: u64,
+    /// Transmit errors.
+    pub tx_errors: u64,
+    /// Receive/decode errors.
+    pub rx_errors: u64,
+    /// Frames ingested into the messaging runtime.
+    pub ingested_frames: u64,
+    /// Messages delivered locally by the transport worker.
+    pub received_messages: u64,
+    /// Messages queued for relay forwarding by the transport worker.
+    pub relayed_messages: u64,
+}
+
+impl FrameTransportStatus {
+    /// Renders a compact diagnostics detail line.
+    #[must_use]
+    pub fn detail(&self) -> String {
+        format!(
+            "udp_bound={} udp_peers={} radio_bridge={} tx={} rx={} tx_errors={} rx_errors={} ingested={} received={} relayed={}",
+            self.udp_bound.as_deref().unwrap_or("disabled"),
+            self.udp_peers,
+            self.radio_bridge,
+            self.tx_frames,
+            self.rx_frames,
+            self.tx_errors,
+            self.rx_errors,
+            self.ingested_frames,
+            self.received_messages,
+            self.relayed_messages
+        )
+    }
+}
+
+/// Background transport worker runtime.
+pub struct FrameTransportRuntime {
+    /// Cooperative stop flag.
+    stop: Arc<AtomicBool>,
+    /// Shared counters/status.
+    status: Arc<Mutex<FrameTransportStatus>>,
+    /// Worker thread handle.
+    worker: Option<JoinHandle<()>>,
+}
+
+impl core::fmt::Debug for FrameTransportRuntime {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let status = self
+            .status
+            .lock()
+            .map_or_else(|poison| poison.into_inner().clone(), |guard| guard.clone());
+        f.debug_struct("FrameTransportRuntime")
+            .field("status", &status)
+            .finish_non_exhaustive()
+    }
+}
+
+impl FrameTransportRuntime {
+    /// Starts the transport worker when UDP and/or radio bridging is enabled.
+    ///
+    /// # Errors
+    ///
+    /// Returns address resolution, socket bind, or worker spawn errors.
+    pub fn start(
+        config: &MessagingConfig,
+        radio_enabled: bool,
+        services: Arc<Mutex<WorkloadServices>>,
+        clock: Arc<AtomicU64>,
+    ) -> Result<Option<Self>, DaemonError> {
+        let bridge_radio = config.bridge_radio && radio_enabled;
+        if config.udp_bind.is_none() && !bridge_radio {
+            return Ok(None);
+        }
+        let socket = match &config.udp_bind {
+            Some(bind) => {
+                let address = bind.parse::<SocketAddr>().map_err(|error| {
+                    DaemonError::InvalidConfig(format!(
+                        "messaging.udp_bind must be ip:port: {error}"
+                    ))
+                })?;
+                let socket = UdpSocket::bind(address).map_err(|error| {
+                    DaemonError::Io(format!("messaging UDP bind {address} failed: {error}"))
+                })?;
+                socket.set_nonblocking(true).map_err(|error| {
+                    DaemonError::Io(format!("messaging UDP nonblocking failed: {error}"))
+                })?;
+                Some(socket)
+            }
+            None => None,
+        };
+        let bound = socket
+            .as_ref()
+            .and_then(|sock| sock.local_addr().ok())
+            .map(|addr| addr.to_string());
+        let mut peers = Vec::new();
+        for peer in &config.udp_peers {
+            let resolved = peer.to_socket_addrs().map_err(|error| {
+                DaemonError::InvalidConfig(format!(
+                    "messaging.udp_peers entry {peer} cannot resolve: {error}"
+                ))
+            })?;
+            for address in resolved {
+                peers.push(address);
+            }
+        }
+        let status = Arc::new(Mutex::new(FrameTransportStatus {
+            enabled: true,
+            udp_bound: bound,
+            udp_peers: peers.len(),
+            radio_bridge: bridge_radio,
+            ..FrameTransportStatus::default()
+        }));
+        let stop = Arc::new(AtomicBool::new(false));
+        let worker_stop = Arc::clone(&stop);
+        let worker_status = Arc::clone(&status);
+        let poll_interval = Duration::from_millis(config.poll_interval_ms.clamp(1, 5_000));
+        let max_frames = config.max_frames_per_poll.clamp(1, 1_024);
+        let worker = thread::Builder::new()
+            .name(String::from("ql-msg-transport"))
+            .spawn(move || {
+                transport_worker(
+                    socket,
+                    peers,
+                    bridge_radio,
+                    poll_interval,
+                    max_frames,
+                    services,
+                    clock,
+                    worker_stop,
+                    worker_status,
+                );
+            })
+            .map_err(|error| {
+                DaemonError::Operation(format!("messaging transport worker spawn failed: {error}"))
+            })?;
+        Ok(Some(Self {
+            stop,
+            status,
+            worker: Some(worker),
+        }))
+    }
+
+    /// Returns a status snapshot.
+    #[must_use]
+    pub fn status(&self) -> FrameTransportStatus {
+        self.status
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clone()
+    }
+}
+
+impl Drop for FrameTransportRuntime {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(worker) = self.worker.take() {
+            let _joined = worker.join();
+        }
+    }
+}
+
+/// Main background worker loop: drain outbound frames, transmit over UDP or
+/// radio, receive/decode inbound frames, and ingest them into the messaging
+/// runtime for reassembly, local delivery, and relay forwarding.
+fn transport_worker(
+    socket: Option<UdpSocket>,
+    peers: Vec<SocketAddr>,
+    bridge_radio: bool,
+    poll_interval: Duration,
+    max_frames: u32,
+    services: Arc<Mutex<WorkloadServices>>,
+    clock: Arc<AtomicU64>,
+    stop: Arc<AtomicBool>,
+    status: Arc<Mutex<FrameTransportStatus>>,
+) {
+    while !stop.load(Ordering::Relaxed) {
+        let now_ms = clock.load(Ordering::Relaxed);
+        let outbound = {
+            let mut guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
+            match guard.transmit_messages(now_ms, max_frames) {
+                Ok(response) => response.frames,
+                Err(_error) => Vec::new(),
+            }
+        };
+        let mut tx_delta = 0_u64;
+        let mut tx_error_delta = 0_u64;
+        for frame in &outbound {
+            let Ok(encoded) = encode_frame_wire(frame) else {
+                tx_error_delta = tx_error_delta.saturating_add(1);
+                continue;
+            };
+            if let Some(socket) = &socket {
+                for peer in &peers {
+                    match socket.send_to(&encoded, peer) {
+                        Ok(_written) => tx_delta = tx_delta.saturating_add(1),
+                        Err(_error) => tx_error_delta = tx_error_delta.saturating_add(1),
+                    }
+                }
+            }
+            if bridge_radio && frame.envelope == "e0" {
+                let attached = {
+                    let guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
+                    guard.transport_radio_attached()
+                };
+                if attached {
+                    let sent = {
+                        let guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
+                        guard.transport_send_radio_frame(&encoded).is_ok()
+                    };
+                    if sent {
+                        tx_delta = tx_delta.saturating_add(1);
+                    } else {
+                        tx_error_delta = tx_error_delta.saturating_add(1);
+                    }
+                }
+            }
+        }
+        let mut inbound_frames = Vec::new();
+        let mut rx_delta = 0_u64;
+        let mut rx_error_delta = 0_u64;
+        if let Some(socket) = &socket {
+            let mut buffer = vec![0_u8; 65_535];
+            while inbound_frames.len() < MAX_INBOUND_BATCH {
+                match socket.recv_from(&mut buffer) {
+                    Ok((length, _from)) => match buffer.get(..length) {
+                        Some(bytes) => match decode_frame_wire(bytes) {
+                            Ok(frame) => {
+                                rx_delta = rx_delta.saturating_add(1);
+                                inbound_frames.push(frame);
+                            }
+                            Err(_error) => rx_error_delta = rx_error_delta.saturating_add(1),
+                        },
+                        None => rx_error_delta = rx_error_delta.saturating_add(1),
+                    },
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(_error) => {
+                        rx_error_delta = rx_error_delta.saturating_add(1);
+                        break;
+                    }
+                }
+            }
+        }
+        if bridge_radio {
+            let raw_frames = {
+                let guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
+                guard.transport_take_radio_frames(64)
+            };
+            for raw in raw_frames {
+                match decode_frame_wire(&raw) {
+                    Ok(frame) => {
+                        rx_delta = rx_delta.saturating_add(1);
+                        inbound_frames.push(frame);
+                    }
+                    Err(_error) => rx_error_delta = rx_error_delta.saturating_add(1),
+                }
+            }
+        }
+        let mut ingested = 0_u64;
+        let mut received = 0_u64;
+        let mut relayed = 0_u64;
+        if !inbound_frames.is_empty() {
+            let response = {
+                let mut guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
+                guard.ingest_message_frames(&inbound_frames, now_ms).ok()
+            };
+            if let Some(response) = response {
+                ingested = u64::from(response.accepted);
+                received = u64::from(response.received);
+                relayed = u64::from(response.relayed);
+            } else {
+                rx_error_delta = rx_error_delta.saturating_add(1);
+            }
+        }
+        {
+            let mut guard = status.lock().unwrap_or_else(|poison| poison.into_inner());
+            guard.tx_frames = guard.tx_frames.saturating_add(tx_delta);
+            guard.rx_frames = guard.rx_frames.saturating_add(rx_delta);
+            guard.tx_errors = guard.tx_errors.saturating_add(tx_error_delta);
+            guard.rx_errors = guard.rx_errors.saturating_add(rx_error_delta);
+            guard.ingested_frames = guard.ingested_frames.saturating_add(ingested);
+            guard.received_messages = guard.received_messages.saturating_add(received);
+            guard.relayed_messages = guard.relayed_messages.saturating_add(relayed);
+        }
+        thread::sleep(poll_interval);
+    }
+}
+
+/// Encodes one messaging frame into the compact binary UDP/radio wire format.
+///
+/// # Errors
+///
+/// Returns an invalid-config error for unknown envelopes, oversized endpoint
+/// identifiers, or oversized payloads.
+pub fn encode_frame_wire(frame: &MessageFrame) -> Result<Vec<u8>, DaemonError> {
+    let envelope = match frame.envelope.as_str() {
+        "e0" => 0_u8,
+        "e1" => 1_u8,
+        "e2" => 2_u8,
+        "e3" => 3_u8,
+        other => {
+            return Err(DaemonError::InvalidConfig(format!(
+                "unsupported frame envelope {other}"
+            )));
+        }
+    };
+    if frame.bytes.len() > MAX_FRAME_WIRE_BYTES {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "frame payload exceeds wire limit",
+        )));
+    }
+    let mut out = Vec::with_capacity(frame.bytes.len().saturating_add(32));
+    out.extend_from_slice(FRAME_WIRE_MAGIC);
+    out.push(FRAME_WIRE_VERSION);
+    out.push(envelope);
+    put_wire_string(&mut out, &frame.message_id)?;
+    put_wire_string(&mut out, &frame.source)?;
+    put_wire_string(&mut out, &frame.destination)?;
+    put_u32(
+        &mut out,
+        u32::try_from(frame.bytes.len()).map_err(|_| {
+            DaemonError::InvalidConfig(String::from("frame payload length overflow"))
+        })?,
+    );
+    out.extend_from_slice(&frame.bytes);
+    Ok(out)
+}
+
+/// Decodes one compact binary messaging frame from UDP/radio wire bytes.
+///
+/// # Errors
+///
+/// Returns an invalid-config error for malformed, truncated, or oversized wire
+/// frames.
+pub fn decode_frame_wire(bytes: &[u8]) -> Result<MessageFrame, DaemonError> {
+    if bytes.len() > MAX_FRAME_WIRE_BYTES.saturating_add(1_024) {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "wire frame exceeds limit",
+        )));
+    }
+    let mut cursor = 0_usize;
+    let magic = take_slice(bytes, &mut cursor, 4)?;
+    if magic != FRAME_WIRE_MAGIC {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "invalid frame wire magic",
+        )));
+    }
+    let version = take_u8(bytes, &mut cursor)?;
+    if version != FRAME_WIRE_VERSION {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "unsupported frame wire version",
+        )));
+    }
+    let envelope = match take_u8(bytes, &mut cursor)? {
+        0 => "e0",
+        1 => "e1",
+        2 => "e2",
+        3 => "e3",
+        _ => {
+            return Err(DaemonError::InvalidConfig(String::from(
+                "invalid frame wire envelope",
+            )));
+        }
+    };
+    let message_id = take_wire_string(bytes, &mut cursor)?;
+    let source = take_wire_string(bytes, &mut cursor)?;
+    let destination = take_wire_string(bytes, &mut cursor)?;
+    let payload_len = usize::try_from(take_u32(bytes, &mut cursor)?)
+        .map_err(|_| DaemonError::InvalidConfig(String::from("payload length overflow")))?;
+    if payload_len > MAX_FRAME_WIRE_BYTES {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "frame payload exceeds limit",
+        )));
+    }
+    let payload = take_slice(bytes, &mut cursor, payload_len)?.to_vec();
+    if cursor != bytes.len() {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "trailing frame wire bytes",
+        )));
+    }
+    Ok(MessageFrame {
+        message_id,
+        source,
+        destination,
+        envelope: envelope.to_string(),
+        bytes: payload,
+    })
+}
+
+/// Appends a bounded length-prefixed UTF-8 string.
+fn put_wire_string(out: &mut Vec<u8>, value: &str) -> Result<(), DaemonError> {
+    if value.len() > MAX_WIRE_ID_BYTES {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "wire identifier exceeds limit",
+        )));
+    }
+    let length = u16::try_from(value.len())
+        .map_err(|_| DaemonError::InvalidConfig(String::from("identifier length overflow")))?;
+    out.extend_from_slice(&length.to_be_bytes());
+    out.extend_from_slice(value.as_bytes());
+    Ok(())
+}
+
+/// Appends a big-endian u32.
+fn put_u32(out: &mut Vec<u8>, value: u32) {
+    out.extend_from_slice(&value.to_be_bytes());
+}
+
+/// Reads a bounds-checked slice and advances the cursor.
+fn take_slice<'a>(
+    bytes: &'a [u8],
+    cursor: &mut usize,
+    length: usize,
+) -> Result<&'a [u8], DaemonError> {
+    let end = cursor
+        .checked_add(length)
+        .ok_or_else(|| DaemonError::InvalidConfig(String::from("wire cursor overflow")))?;
+    let slice = bytes
+        .get(*cursor..end)
+        .ok_or_else(|| DaemonError::InvalidConfig(String::from("truncated wire frame")))?;
+    *cursor = end;
+    Ok(slice)
+}
+
+/// Reads a bounds-checked u8.
+fn take_u8(bytes: &[u8], cursor: &mut usize) -> Result<u8, DaemonError> {
+    take_slice(bytes, cursor, 1)?
+        .first()
+        .copied()
+        .ok_or_else(|| DaemonError::InvalidConfig(String::from("truncated wire frame")))
+}
+
+/// Reads a bounds-checked big-endian u16.
+fn take_u16(bytes: &[u8], cursor: &mut usize) -> Result<u16, DaemonError> {
+    let slice: [u8; 2] = take_slice(bytes, cursor, 2)?
+        .try_into()
+        .map_err(|_| DaemonError::InvalidConfig(String::from("truncated wire frame")))?;
+    Ok(u16::from_be_bytes(slice))
+}
+
+/// Reads a bounds-checked big-endian u32.
+fn take_u32(bytes: &[u8], cursor: &mut usize) -> Result<u32, DaemonError> {
+    let slice: [u8; 4] = take_slice(bytes, cursor, 4)?
+        .try_into()
+        .map_err(|_| DaemonError::InvalidConfig(String::from("truncated wire frame")))?;
+    Ok(u32::from_be_bytes(slice))
+}
+
+/// Reads a bounded length-prefixed UTF-8 string.
+fn take_wire_string(bytes: &[u8], cursor: &mut usize) -> Result<String, DaemonError> {
+    let length = usize::from(take_u16(bytes, cursor)?);
+    if length > MAX_WIRE_ID_BYTES {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "wire identifier exceeds limit",
+        )));
+    }
+    let slice = take_slice(bytes, cursor, length)?;
+    String::from_utf8(slice.to_vec())
+        .map_err(|_| DaemonError::InvalidConfig(String::from("wire identifier is not UTF-8")))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::missing_docs_in_private_items,
+        reason = "frame wire codec unit tests assert deterministic roundtrip and rejection fixtures"
+    )]
+
+    use super::*;
+
+    #[test]
+    fn frame_wire_roundtrips_and_rejects_malformed_frames() {
+        let frame = MessageFrame {
+            message_id: String::from("abcd"),
+            source: String::from("moon"),
+            destination: String::from("desktop"),
+            envelope: String::from("e0"),
+            bytes: vec![1, 2, 3, 4, 5],
+        };
+        let encoded = encode_frame_wire(&frame).unwrap();
+        let decoded = decode_frame_wire(&encoded).unwrap();
+        assert_eq!(decoded, frame);
+        assert!(decode_frame_wire(b"bad").is_err());
+        assert!(decode_frame_wire(&encoded[..encoded.len() - 1]).is_err());
+        let mut trailing = encoded;
+        trailing.push(0);
+        assert!(decode_frame_wire(&trailing).is_err());
+        let bad_envelope = MessageFrame {
+            envelope: String::from("e9"),
+            ..frame
+        };
+        assert!(encode_frame_wire(&bad_envelope).is_err());
+    }
+}

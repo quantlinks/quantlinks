@@ -81,15 +81,63 @@ with deterministic mock/loopback drivers:
 
 - Durable E0 custody storage (`net-parcel`) persists custody records with
   TTL/priority scheduling, quota accounting, GC, per-source sequence vectors,
-  and sneakernet bundles (4-byte id? stored keyed by 16-byte bundle id) in
-  crash-safe single-transaction redb writes.
+  and sneakernet bundles (stored keyed by 16-byte bundle id) in crash-safe
+  single-transaction redb writes.
 - `CustodyQueue` supports quota/rate-limited enqueue, TTL/priority ordering,
   sleeping-leaf store-and-forward drain, and signed/encrypted
   `SneakernetBundle` export/import with preserved message id/expiry.
 - The daemon `dtn-custody` workload runs only on roles with `ParcelE0` surface
-  (desktop, appliance, headless-relay, field-relay; not CI). Desktop E0 data
-  can be persisted under the state directory; inspect queue counts and ledger
-  sequence through diagnostics/workload status.
+  (desktop, appliance, headless-relay, field-relay; not CI). Store-and-forward
+  is configured in `[store_forward]`: `location` defines where custody,
+  contact-plan, ledger, and sneakernet data live (`null` →
+  `<state-dir>/workloads/dtn`; relative paths resolve under `<state-dir>`),
+  `max_bytes`/`max_entries` cap space and queued messages,
+  `message_expiry_secs` sets the default message TTL, and
+  `max_sneakernet_bundles`/`max_sneakernet_bytes` cap removable-media bundles.
+  Location/quota/expiry changes apply live and migrate queued custody when the
+  location changes. Inspect the `store-forward` diagnostics subsystem, the
+  `daemon_store_forward_*` metrics, or `netctl resilience explain --json`.
+
+## Cross-envelope communication
+
+- `net-dtn::cross_envelope` provides one unified message model and automatic
+  path adaptation: measured paths below 10 kbps select E0 store-and-forward
+  parcels, while 10 kbps–10 Gbps paths select E1–E3 direct streams. No manual
+  envelope choice is required per conversation.
+- E0 messages fragment to the 255-byte E0 frame budget (231-byte parcel payload
+  budget; 37-byte cross-envelope header; 194-byte body chunks) and reassemble
+  with bounded partial-message/byte quotas, expiry cleanup, and message-id
+  verification. E1–E3 messages use canonical direct-stream bundle frames.
+- `CrossEnvelopeNetwork` routes hop-by-hop across scheduled contact windows:
+  a 5 kbps lunar endpoint can exchange messages with a 10 Gbps desktop through
+  an E0-to-E3 relay, two 5 kbps constrained endpoints can message each other
+  directly or through a relay, and the desktop can reply in reverse. Closed
+  contact windows exercise store-and-forward queueing; messages that expire
+  before the window opens fail closed, and configured byte/message quotas reject
+  oversized custody payloads.
+- The live daemon exposes `SendMessage`, `ListMessages`, `TransmitMessages`,
+  and `IngestMessageFrames` over the versioned API, local IPC, loopback web
+  bridge, and Tauri bridge. A node's local identity is `node.display_name` (or
+  the role name), and constrained mode is selected automatically for
+  field-relay/E0-only roles, `field`/`deep-space` presets, or measured link
+  rates below 10 kbps. `SendMessage` queues E0 fragments in the configured
+  durable store-and-forward location or a direct E3 frame; `TransmitMessages`
+  emits canonical parcel/direct frames for radio or transport delivery; and
+  `IngestMessageFrames` reassembles parcels, delivers local messages to the
+  inbox, and forwards relays across E0↔E3 boundaries using learned peer
+  envelopes. The desktop Connect surface provides the composer/inbox UI, and
+  `netctl send-message`/`messages` (plus `transmit-messages` and
+  `ingest-message-frames` for radio/transport bridge processes) provide the
+  constrained-side CLI path.
+- Automatic live exchange is enabled with `[messaging]`: `udp_bind` starts a
+  background UDP frame worker that drains queued frames to `udp_peers` and
+  automatically ingests/decodes inbound datagrams through the same reassembly
+  and relay path; `bridge_radio = true` similarly bridges E0 frames through an
+  enabled RNode/KISS `[radio]` modem and ingests received wire frames. No
+  external frame mover is required: Moon/E0 and desktop/E3 peers exchange
+  messages automatically once both endpoints list each other under
+  `messaging.udp_peers` (or communicate over the radio pair), and relay nodes
+  with `routing.allow_relay = true` automatically convert E0↔E3 frames.
 
 ## Delay-tolerant networking (contact plans)
 

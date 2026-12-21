@@ -29,8 +29,8 @@ pub use loader::{
     load_signed_policy_file, write_config_document_file,
 };
 pub use patch::{
-    ConfigPatch, CryptoPatch, MediaPatch, NetworkPatch, NodePatch, PluginsPatch, ResiliencePatch,
-    RoutingPatch, SecretsPatch, VpnPatch,
+    ConfigPatch, CryptoPatch, MediaPatch, MessagingPatch, NetworkPatch, NodePatch, PluginsPatch,
+    ResiliencePatch, RoutingPatch, SecretsPatch, StoreForwardPatch, VpnPatch,
 };
 pub use plan::{
     AirtimeImpact, AppliedConfig, BlastRadius, ChangeClass, ChangeKind, ConfigChange, ConfigPlan,
@@ -44,7 +44,7 @@ pub use provenance::{
 pub use resolver::{ConfigPolicyLayer, ConfigResolver, EffectiveConfig, flatten_document};
 pub use schema::{
     CONFIG_SCHEMA_VERSION, ConfigDocument, CryptoConfig, DnsMode, MAX_CONFIG_BYTES, MediaConfig,
-    NetworkConfig, NodeConfig, NodeRoleName, PluginsConfig, PresetName, RadioConfig, RadioKind,
-    ResilienceConfig, RoutingConfig, RoutingProfileName, SecretRef, SecretsConfig, VpnConfig,
-    migrate_toml_str,
+    MessagingConfig, NetworkConfig, NodeConfig, NodeRoleName, PluginsConfig, PresetName,
+    RadioConfig, RadioKind, ResilienceConfig, RoutingConfig, RoutingProfileName, SecretRef,
+    SecretsConfig, StoreForwardConfig, VpnConfig, migrate_toml_str,
 };

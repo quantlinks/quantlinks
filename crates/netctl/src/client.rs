@@ -6,10 +6,11 @@ use alloc::vec::Vec;
 
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
-    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, LeakTestResponse,
-    ListDelegationsResponse, ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse,
-    LogTailResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
-    SupportBundlePreviewResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, IngestMessageFramesResponse,
+    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListWorkloadsResponse,
+    LocalCall, LocalRequest, LocalResponse, LogTailResponse, MessageFrame, NodeStatus,
+    OperationHandle, RevokeDelegationResponse, SendMessageResponse, SupportBundlePreviewResponse,
+    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -170,6 +171,60 @@ pub trait DaemonClient {
     ///
     /// Returns transport or API errors.
     fn leak_test(&self) -> Result<LeakTestResponse, CliError>;
+    /// Sends one cross-envelope message.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn send_message(
+        &self,
+        _destination: &str,
+        _body: &str,
+        _expires_in_secs: u64,
+    ) -> Result<SendMessageResponse, CliError> {
+        Err(CliError::new(
+            CliErrorKind::Internal,
+            "send-message is not supported by this client",
+        ))
+    }
+    /// Lists messages and store-and-forward status.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn list_messages(&self) -> Result<ListMessagesResponse, CliError> {
+        Ok(ListMessagesResponse::default())
+    }
+    /// Drains queued outbound messages into transport frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn transmit_messages(
+        &self,
+        _now_ms: u64,
+        _max_frames: u32,
+    ) -> Result<TransmitMessagesResponse, CliError> {
+        Err(CliError::new(
+            CliErrorKind::Internal,
+            "message transmission is not supported by this client",
+        ))
+    }
+    /// Ingests inbound transport frames for reassembly/delivery/relay.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn ingest_message_frames(
+        &self,
+        _frames: &[MessageFrame],
+        _now_ms: u64,
+    ) -> Result<IngestMessageFramesResponse, CliError> {
+        Err(CliError::new(
+            CliErrorKind::Internal,
+            "message ingestion is not supported by this client",
+        ))
+    }
 }
 
 /// Local socket / Named Pipe implementation of [`DaemonClient`].
@@ -449,6 +504,50 @@ impl DaemonClient for LocalApiClient {
     fn leak_test(&self) -> Result<LeakTestResponse, CliError> {
         self.call(LocalCall::LeakTest {
             session_chain: self.read_chain(),
+        })
+    }
+
+    fn send_message(
+        &self,
+        destination: &str,
+        body: &str,
+        expires_in_secs: u64,
+    ) -> Result<SendMessageResponse, CliError> {
+        self.call(LocalCall::SendMessage {
+            session_chain: self.admin_chain(),
+            destination: String::from(destination),
+            body: String::from(body),
+            expires_in_secs,
+        })
+    }
+
+    fn list_messages(&self) -> Result<ListMessagesResponse, CliError> {
+        self.call(LocalCall::ListMessages {
+            session_chain: self.read_chain(),
+        })
+    }
+
+    fn transmit_messages(
+        &self,
+        now_ms: u64,
+        max_frames: u32,
+    ) -> Result<TransmitMessagesResponse, CliError> {
+        self.call(LocalCall::TransmitMessages {
+            session_chain: self.admin_chain(),
+            now_ms,
+            max_frames,
+        })
+    }
+
+    fn ingest_message_frames(
+        &self,
+        frames: &[MessageFrame],
+        now_ms: u64,
+    ) -> Result<IngestMessageFramesResponse, CliError> {
+        self.call(LocalCall::IngestMessageFrames {
+            session_chain: self.admin_chain(),
+            frames: frames.to_vec(),
+            now_ms,
         })
     }
 }

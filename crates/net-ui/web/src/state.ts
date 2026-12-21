@@ -7,6 +7,7 @@ import type {
   DiagnosticsSnapshot,
   DoctorResponse,
   ExplainConfigResponse,
+  ListMessagesResponse,
   ListWorkloadsResponse,
   LogLine,
   NetApiClient,
@@ -42,6 +43,10 @@ export interface AppState {
   status: NodeStatus | null;
   explain: ExplainConfigResponse | null;
   workloads: WorkloadStatus[];
+  messages: ListMessagesResponse | null;
+  messageDraftDestination: string;
+  messageDraftBody: string;
+  messageDraftExpiry: string;
   events: ApiEvent[];
   doctor: DoctorResponse | null;
   diagnostics: DiagnosticsSnapshot | null;
@@ -96,6 +101,10 @@ export function createState(): AppState {
     status: null,
     explain: null,
     workloads: [],
+    messages: null,
+    messageDraftDestination: "",
+    messageDraftBody: "",
+    messageDraftExpiry: "0",
     events: [],
     doctor: null,
     diagnostics: null,
@@ -140,11 +149,12 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     client.subscribe(0),
     client.logTail(50),
     client.listDelegations(),
+    client.listMessages(),
     client.diagnostics(),
     client.diagnosticProbes(),
     client.shellDiagnostics(),
   ]);
-  const [status, explain, workloads, events, logs, delegations, diagnostics, probes, shell] = results;
+  const [status, explain, workloads, events, logs, delegations, messages, diagnostics, probes, shell] = results;
   const initialLoad = state.status === null;
   if (status.status === "fulfilled") {
     state.status = status.value;
@@ -166,6 +176,7 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (delegations.status === "fulfilled") {
     state.delegations = delegations.value.delegations.map(delegationFromApi);
   }
+  if (messages.status === "fulfilled") state.messages = messages.value;
   if (diagnostics.status === "fulfilled") state.diagnostics = diagnostics.value;
   if (probes.status === "fulfilled") state.diagnosticProbes = probes.value;
   if (shell.status === "fulfilled") state.shellDiagnostics = shell.value;

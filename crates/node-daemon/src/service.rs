@@ -8,6 +8,7 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
+use core::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use tokio_stream::StreamExt;
@@ -18,10 +19,11 @@ use net_api::{
     ConfigExplainEntry, ConfigPlanResponse, DiagnosticsMetric, DiagnosticsMetricLabel,
     DiagnosticsService, DiagnosticsSnapshot, DiagnosticsSubsystem, DiagnosticsUpdateSummary,
     DoctorResponse, EmergencyStopEvent, EmergencyStopResponse, EventClass, EventStream,
-    ExplainConfigResponse, LeakCheckResult, LeakTestResponse, ListDelegationsResponse,
-    ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus, OperationHandle,
-    PolicyProvenanceEvent, RevokeDelegationResponse, SupportBundlePreviewResponse,
-    SupportRedactionCount, SupportRedactionSummary, UpdatePlanResponse, WorkloadStatus,
+    ExplainConfigResponse, IngestMessageFramesResponse, LeakCheckResult, LeakTestResponse,
+    ListDelegationsResponse, ListMessagesResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
+    MessageFrame, NodeStatus, OperationHandle, PolicyProvenanceEvent, RevokeDelegationResponse,
+    SendMessageResponse, SupportBundlePreviewResponse, SupportRedactionCount,
+    SupportRedactionSummary, TransmitMessagesResponse, UpdatePlanResponse, WorkloadStatus,
     WorkloadTransitionEvent, WriteSupportBundleResponse,
 };
 use net_config::{
@@ -35,6 +37,7 @@ use net_supervisor::{
 };
 
 use crate::error::DaemonError;
+use crate::frame_transport::{FrameTransportRuntime, FrameTransportStatus};
 use crate::host::{HostNetwork, NetworkIntent};
 use crate::journal::{
     Doctor, JournalStore, JournaledNetworkState, ReconcileReport, reconcile_network_state,
@@ -67,6 +70,10 @@ pub struct DaemonState {
     state_dir: Option<std::path::PathBuf>,
     /// Last prepared support-bundle draft awaiting review/write.
     support_bundle_draft: Arc<Mutex<Option<SupportBundleDraft>>>,
+    /// Shared clock milliseconds for background transport polling.
+    clock: Arc<AtomicU64>,
+    /// Live automatic UDP/radio frame transport worker.
+    transport: Option<Arc<FrameTransportRuntime>>,
 }
 
 /// Mutable daemon state protected by one mutex.
@@ -178,10 +185,26 @@ impl DaemonState {
         let profile = role.profile();
         profile.check_document(&document)?;
         let evaluation = policy.enforce(role, &document)?;
-        let mut opened_services =
-            WorkloadServices::open(profile, state_dir, evaluation.regulatory.clone())?;
+        let mut opened_services = WorkloadServices::open_with_store_forward(
+            profile,
+            state_dir,
+            evaluation.regulatory.clone(),
+            &document.store_forward,
+        )?;
         opened_services.configure_radio(&document.radio)?;
+        let (local_id, auto_e0, relay_enabled) = messaging_settings(&document, role);
+        opened_services.configure_messaging(local_id, auto_e0, relay_enabled)?;
         let services = Arc::new(Mutex::new(opened_services));
+        let messaging_config = document.messaging.clone();
+        let radio_enabled = document.radio.enabled;
+        let clock = Arc::new(AtomicU64::new(clock_ms));
+        let transport = FrameTransportRuntime::start(
+            &messaging_config,
+            radio_enabled,
+            Arc::clone(&services),
+            Arc::clone(&clock),
+        )?
+        .map(Arc::new);
         let report = reconcile_network_state(host.as_mut(), journal.as_ref())?;
 
         let governor: Box<dyn ResourceGovernor> = Box::new(BudgetGovernor::default());
@@ -235,6 +258,8 @@ impl DaemonState {
             update_source_base: None,
             state_dir: state_dir.map(std::path::PathBuf::from),
             support_bundle_draft: Arc::new(Mutex::new(None)),
+            clock,
+            transport,
         };
         {
             let mut guard = state.lock()?;
@@ -264,7 +289,14 @@ impl DaemonState {
         let mut inner = self.lock()?;
         inner.clock_ms = clock_ms;
         inner.observability.set_clock_ms(clock_ms);
+        self.clock.store(clock_ms, Ordering::Relaxed);
         Ok(())
+    }
+
+    /// Returns the live automatic frame transport status, when enabled.
+    #[must_use]
+    pub fn frame_transport_status(&self) -> Option<FrameTransportStatus> {
+        self.transport.as_ref().map(|runtime| runtime.status())
     }
 
     /// Attaches a configured live signed-update engine.
@@ -486,6 +518,31 @@ impl DaemonState {
             );
             push_runtime_metric(
                 &mut metrics,
+                "daemon_store_forward_entries",
+                u64::try_from(snapshot.store_forward_entries).unwrap_or(u64::MAX),
+            );
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_store_forward_bytes",
+                u64::try_from(snapshot.store_forward_bytes).unwrap_or(u64::MAX),
+            );
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_store_forward_max_bytes",
+                snapshot.store_forward_max_bytes,
+            );
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_store_forward_max_entries",
+                u64::from(snapshot.store_forward_max_entries),
+            );
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_store_forward_message_expiry_secs",
+                snapshot.store_forward_message_expiry_secs,
+            );
+            push_runtime_metric(
+                &mut metrics,
                 "daemon_plugins",
                 u64::try_from(snapshot.plugins).unwrap_or(u64::MAX),
             );
@@ -509,6 +566,33 @@ impl DaemonState {
                 &mut metrics,
                 "daemon_radio_rx_queue",
                 u64::try_from(radio.rx_queue).unwrap_or(u64::MAX),
+            );
+        }
+        if let Some(transport) = self.frame_transport_status() {
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_messaging_tx_frames",
+                transport.tx_frames,
+            );
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_messaging_rx_frames",
+                transport.rx_frames,
+            );
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_messaging_tx_errors",
+                transport.tx_errors,
+            );
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_messaging_rx_errors",
+                transport.rx_errors,
+            );
+            push_runtime_metric(
+                &mut metrics,
+                "daemon_messaging_ingested_frames",
+                transport.ingested_frames,
             );
         }
         metrics.sort_by(|left, right| {
@@ -586,6 +670,42 @@ impl DaemonState {
                 name: String::from("radio"),
                 status: String::from("disabled"),
                 detail: String::from("external radio modem not configured"),
+            });
+        }
+        if let Some(snapshot) = &service_snapshot
+            && let Some(location) = &snapshot.store_forward_location
+        {
+            subsystems.push(DiagnosticsSubsystem {
+                name: String::from("store-forward"),
+                status: String::from("ok"),
+                detail: format!(
+                    "location={} entries={}/{} bytes={}/{} message_expiry_secs={}",
+                    location.display(),
+                    snapshot.store_forward_entries,
+                    snapshot.store_forward_max_entries,
+                    snapshot.store_forward_bytes,
+                    snapshot.store_forward_max_bytes,
+                    snapshot.store_forward_message_expiry_secs
+                ),
+            });
+        } else {
+            subsystems.push(DiagnosticsSubsystem {
+                name: String::from("store-forward"),
+                status: String::from("disabled"),
+                detail: String::from("store-and-forward runtime not configured"),
+            });
+        }
+        if let Some(transport) = self.frame_transport_status() {
+            subsystems.push(DiagnosticsSubsystem {
+                name: String::from("frame-transport"),
+                status: String::from("ok"),
+                detail: transport.detail(),
+            });
+        } else {
+            subsystems.push(DiagnosticsSubsystem {
+                name: String::from("frame-transport"),
+                status: String::from("disabled"),
+                detail: String::from("automatic UDP/radio frame transport not configured"),
             });
         }
         subsystems.push(DiagnosticsSubsystem {
@@ -701,6 +821,12 @@ impl DaemonState {
                     "dtn_entries": snapshot.dtn_entries,
                     "dtn_sneakernet_bundles": snapshot.dtn_sneakernet_bundles,
                     "dtn_ledger_sequence": snapshot.dtn_ledger_sequence,
+                    "store_forward_location": snapshot.store_forward_location.as_ref().map(|path| path.display().to_string()),
+                    "store_forward_entries": snapshot.store_forward_entries,
+                    "store_forward_bytes": snapshot.store_forward_bytes,
+                    "store_forward_max_bytes": snapshot.store_forward_max_bytes,
+                    "store_forward_max_entries": snapshot.store_forward_max_entries,
+                    "store_forward_message_expiry_secs": snapshot.store_forward_message_expiry_secs,
                     "gateway_addr": snapshot.gateway_addr.map(|addr| addr.to_string()),
                     "plugins": snapshot.plugins,
                 }))
@@ -1128,6 +1254,10 @@ impl ApiStateSource for DaemonState {
         Ok(prepared.response)
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "apply_config validates, reconfigures live services with rollback, journals, and emits events atomically"
+    )]
     fn apply_config(
         &self,
         expected_generation: u64,
@@ -1146,6 +1276,52 @@ impl ApiStateSource for DaemonState {
                 "radio configuration changes require a netd restart",
             ))));
         }
+        if prepared.document.messaging != inner.config.messaging {
+            return Err(ApiError::from(DaemonError::InvalidConfig(String::from(
+                "messaging transport changes require a netd restart",
+            ))));
+        }
+        let previous_store_forward = inner.config.store_forward.clone();
+        let store_forward_changed = prepared.document.store_forward != inner.config.store_forward;
+        let previous_messaging = messaging_settings(&inner.config, inner.role);
+        let next_messaging = messaging_settings(&prepared.document, inner.role);
+        let messaging_changed = previous_messaging != next_messaging;
+        let service_config_changed = store_forward_changed || messaging_changed;
+        if service_config_changed {
+            let services = self.services();
+            let mut guard = services.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "workload service lock poisoned",
+                )))
+            })?;
+            if store_forward_changed {
+                guard
+                    .configure_store_forward(&prepared.document.store_forward)
+                    .map_err(ApiError::from)?;
+            }
+            if messaging_changed {
+                let next_local = next_messaging.0.clone();
+                let next_auto_e0 = next_messaging.1;
+                let next_relay = next_messaging.2;
+                guard
+                    .configure_messaging(next_local, next_auto_e0, next_relay)
+                    .map_err(ApiError::from)?;
+            }
+        }
+        let restore_service_config = |state: &Self| -> Result<(), DaemonError> {
+            state.with_services(|services| {
+                if store_forward_changed {
+                    services.configure_store_forward(&previous_store_forward)?;
+                }
+                if messaging_changed {
+                    let prev_local = previous_messaging.0.clone();
+                    let prev_auto_e0 = previous_messaging.1;
+                    let prev_relay = previous_messaging.2;
+                    services.configure_messaging(prev_local, prev_auto_e0, prev_relay)?;
+                }
+                Ok(())
+            })
+        };
         let applied =
             ConfigPlanner::apply(&prepared.plan, inner.generation).map_err(DaemonError::from)?;
         let journal_entry = JournaledNetworkState {
@@ -1154,15 +1330,20 @@ impl ApiStateSource for DaemonState {
             config: Some(prepared.document.clone()),
         };
         let previous_journal = inner.journal.read().map_err(ApiError::from)?;
-        inner
-            .journal
-            .write(&journal_entry)
-            .map_err(ApiError::from)?;
+        if let Err(error) = inner.journal.write(&journal_entry) {
+            if service_config_changed {
+                let _restored = restore_service_config(self);
+            }
+            return Err(ApiError::from(error));
+        }
         if let Err(error) = inner.host.apply_network_state(&prepared.intent) {
             let rollback = previous_journal.as_ref().map_or_else(
                 || inner.journal.clear(),
                 |previous| inner.journal.write(previous),
             );
+            if service_config_changed {
+                let _restored = restore_service_config(self);
+            }
             if let Err(rollback_error) = rollback {
                 return Err(ApiError::from(DaemonError::Journal(format!(
                     "host apply failed: {error}; journal rollback failed: {rollback_error}"
@@ -1587,6 +1768,96 @@ impl ApiStateSource for DaemonState {
             dropped_lines: u32::try_from(dropped).unwrap_or(u32::MAX),
         })
     }
+
+    fn send_message(
+        &self,
+        destination: &str,
+        body: &str,
+        expires_in_secs: u64,
+    ) -> Result<SendMessageResponse, ApiError> {
+        let now_ms = {
+            let inner = self.lock().map_err(ApiError::from)?;
+            inner.clock_ms.max(inner.virtual_ms)
+        };
+        let response = self
+            .with_services(|services| {
+                services.send_message(destination, body, expires_in_secs, now_ms)
+            })
+            .map_err(ApiError::from)?;
+        let mut inner = self.lock().map_err(ApiError::from)?;
+        let message = format!(
+            "message queued id={} destination={} envelope={} status={} fragments={}",
+            response.message_id,
+            destination,
+            response.envelope,
+            response.status,
+            response.fragments
+        );
+        push_log(&mut inner, "info", &message);
+        Ok(response)
+    }
+
+    fn list_messages(&self) -> Result<ListMessagesResponse, ApiError> {
+        self.with_services(|services| services.list_messages())
+            .map_err(ApiError::from)
+    }
+
+    fn transmit_messages(
+        &self,
+        now_ms: u64,
+        max_frames: u32,
+    ) -> Result<TransmitMessagesResponse, ApiError> {
+        let now = if now_ms == 0 {
+            let inner = self.lock().map_err(ApiError::from)?;
+            inner.clock_ms.max(inner.virtual_ms)
+        } else {
+            now_ms
+        };
+        self.with_services(|services| services.transmit_messages(now, max_frames))
+            .map_err(ApiError::from)
+    }
+
+    fn ingest_message_frames(
+        &self,
+        frames: &[MessageFrame],
+        now_ms: u64,
+    ) -> Result<IngestMessageFramesResponse, ApiError> {
+        let now = if now_ms == 0 {
+            let inner = self.lock().map_err(ApiError::from)?;
+            inner.clock_ms.max(inner.virtual_ms)
+        } else {
+            now_ms
+        };
+        let response = self
+            .with_services(|services| services.ingest_message_frames(frames, now))
+            .map_err(ApiError::from)?;
+        let mut inner = self.lock().map_err(ApiError::from)?;
+        let message = format!(
+            "message frames accepted={} received={} relayed={} rejected={}",
+            response.accepted, response.received, response.relayed, response.rejected
+        );
+        push_log(&mut inner, "info", &message);
+        Ok(response)
+    }
+}
+
+/// Computes local messaging identity and constrained-access preference.
+fn messaging_settings(document: &ConfigDocument, role: NodeRole) -> (String, bool, bool) {
+    let local_id = document
+        .node
+        .display_name
+        .clone()
+        .unwrap_or_else(|| role.key().to_string());
+    let auto_e0 = role.profile().e0_only
+        || matches!(
+            document.node.preset,
+            net_config::PresetName::Field | net_config::PresetName::DeepSpace
+        )
+        || document
+            .node
+            .link_rate_bps
+            .is_some_and(|rate| rate < 10_000);
+    (local_id, auto_e0, document.routing.allow_relay)
 }
 
 /// Persists the post-stop empty network intent and disables VPN in memory.
@@ -1807,6 +2078,9 @@ const fn change_class_name(class: ChangeClass) -> &'static str {
         ChangeClass::Media => "media",
         ChangeClass::Plugins => "plugins",
         ChangeClass::Resilience => "resilience",
+        ChangeClass::Radio => "radio",
+        ChangeClass::StoreForward => "store_forward",
+        ChangeClass::Messaging => "messaging",
         ChangeClass::Secrets => "secrets",
         _ => "other",
     }

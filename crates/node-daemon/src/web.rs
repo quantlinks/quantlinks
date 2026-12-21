@@ -18,9 +18,10 @@ const MAX_WEB_CONNECTIONS: usize = 64;
 use net_api::{
     ApplyConfigRequest, ApplyUpdateRequest, DoctorRequest, EmergencyStopRequest,
     ExplainConfigRequest, GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest,
-    LeakTestRequest, ListDelegationsRequest, ListWorkloadsRequest, LogTailRequest, NodeApi,
-    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest,
-    SubscribeRequest, WorkloadActionRequest, WriteSupportBundleRequest,
+    IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest, ListMessagesRequest,
+    ListWorkloadsRequest, LogTailRequest, MessageFrame, NodeApi, PlanConfigRequest,
+    PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest, SendMessageRequest,
+    SubscribeRequest, TransmitMessagesRequest, WorkloadActionRequest, WriteSupportBundleRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
@@ -605,6 +606,58 @@ impl WebApiBackend for NodeWebBackend {
         self.api
             .leak_test(LeakTestRequest {
                 session_chain: self.read_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn send_message(
+        &self,
+        destination: &str,
+        body: &str,
+        expires_in_secs: u64,
+    ) -> Result<net_api::SendMessageResponse, String> {
+        self.api
+            .send_message(SendMessageRequest {
+                session_chain: self.admin_chain(),
+                destination: String::from(destination),
+                body: String::from(body),
+                expires_in_secs,
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn list_messages(&self) -> Result<net_api::ListMessagesResponse, String> {
+        self.api
+            .list_messages(ListMessagesRequest {
+                session_chain: self.read_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn transmit_messages(
+        &self,
+        now_ms: u64,
+        max_frames: u32,
+    ) -> Result<net_api::TransmitMessagesResponse, String> {
+        self.api
+            .transmit_messages(TransmitMessagesRequest {
+                session_chain: self.admin_chain(),
+                now_ms,
+                max_frames,
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn ingest_message_frames(
+        &self,
+        frames: &[MessageFrame],
+        now_ms: u64,
+    ) -> Result<net_api::IngestMessageFramesResponse, String> {
+        self.api
+            .ingest_message_frames(IngestMessageFramesRequest {
+                session_chain: self.admin_chain(),
+                frames: frames.to_vec(),
+                now_ms,
             })
             .map_err(|error| error.to_string())
     }

@@ -24,6 +24,10 @@ service NodeApi {
   rpc ListDelegations(ListDelegationsRequest) returns (ListDelegationsResponse);
   rpc RevokeDelegation(RevokeDelegationRequest) returns (RevokeDelegationResponse);
   rpc LeakTest(LeakTestRequest) returns (LeakTestResponse);
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  rpc TransmitMessages(TransmitMessagesRequest) returns (TransmitMessagesResponse);
+  rpc IngestMessageFrames(IngestMessageFramesRequest) returns (IngestMessageFramesResponse);
 }
 
 enum EventClass {
@@ -536,4 +540,81 @@ message LeakCheckResult {
 message LeakTestResponse {
   bool passed = 1;
   repeated LeakCheckResult checks = 2;
+}
+
+message SendMessageRequest {
+  bytes session_chain = 1;
+  string destination = 2;
+  string body = 3;
+  uint64 expires_in_secs = 4;
+}
+
+message SendMessageResponse {
+  string message_id = 1;
+  string envelope = 2;
+  string status = 3;
+  uint32 fragments = 4;
+  uint64 queued_bytes = 5;
+  uint64 expires_at_ms = 6;
+  string local_id = 7;
+}
+
+message MessageRecord {
+  string id = 1;
+  string direction = 2;
+  string source = 3;
+  string destination = 4;
+  string body = 5;
+  string envelope = 6;
+  string status = 7;
+  uint32 fragments = 8;
+  uint64 created_ms = 9;
+  uint64 expires_ms = 10;
+}
+
+message ListMessagesRequest {
+  bytes session_chain = 1;
+}
+
+message ListMessagesResponse {
+  string local_id = 1;
+  repeated MessageRecord messages = 2;
+  uint32 custody_entries = 3;
+  string store_forward_location = 4;
+  uint64 store_forward_bytes = 5;
+  uint64 store_forward_max_bytes = 6;
+  uint64 store_forward_message_expiry_secs = 7;
+}
+
+message MessageFrame {
+  string message_id = 1;
+  string source = 2;
+  string destination = 3;
+  string envelope = 4;
+  bytes bytes = 5;
+}
+
+message TransmitMessagesRequest {
+  bytes session_chain = 1;
+  uint64 now_ms = 2;
+  uint32 max_frames = 3;
+}
+
+message TransmitMessagesResponse {
+  repeated MessageFrame frames = 1;
+  uint32 remaining = 2;
+}
+
+message IngestMessageFramesRequest {
+  bytes session_chain = 1;
+  repeated MessageFrame frames = 2;
+  uint64 now_ms = 3;
+}
+
+message IngestMessageFramesResponse {
+  uint32 accepted = 1;
+  uint32 received = 2;
+  uint32 relayed = 3;
+  uint32 rejected = 4;
+  repeated string errors = 5;
 }

@@ -270,6 +270,40 @@ export interface LeakTestResponse {
   checks: Array<{ name: string; passed: boolean; detail: string }>;
 }
 
+
+export interface MessageRecord {
+  id: string;
+  direction: string;
+  source: string;
+  destination: string;
+  body: string;
+  envelope: string;
+  status: string;
+  fragments: number;
+  created_ms: number;
+  expires_ms: number;
+}
+
+export interface ListMessagesResponse {
+  local_id: string;
+  messages: MessageRecord[];
+  custody_entries: number;
+  store_forward_location: string;
+  store_forward_bytes: number;
+  store_forward_max_bytes: number;
+  store_forward_message_expiry_secs: number;
+}
+
+export interface SendMessageResponse {
+  message_id: string;
+  envelope: string;
+  status: string;
+  fragments: number;
+  queued_bytes: number;
+  expires_at_ms: number;
+  local_id: string;
+}
+
 export interface ApiEvent {
   sequence: number;
   timestamp_ms: number;
@@ -355,6 +389,8 @@ export interface NetApiClient {
   listDelegations(): Promise<ListDelegationsResponse>;
   revokeDelegation(delegationId: string, idempotencyKey: string): Promise<RevokeDelegationResponse>;
   leakTest(): Promise<LeakTestResponse>;
+  sendMessage(destination: string, body: string, expiresInSecs?: number): Promise<SendMessageResponse>;
+  listMessages(): Promise<ListMessagesResponse>;
   diagnostics(): Promise<DiagnosticsSnapshot>;
   prepareSupportBundle(): Promise<SupportBundlePreviewResponse>;
   writeSupportBundle(
@@ -459,6 +495,13 @@ function clientFromCall(call: ApiCall): NetApiClient {
         idempotency_key: idempotencyKey,
       }),
     leakTest: () => call("leak_test"),
+    sendMessage: (destination, body, expiresInSecs = 0) =>
+      call("send_message", {
+        destination,
+        body,
+        expires_in_secs: expiresInSecs,
+      }),
+    listMessages: () => call("list_messages"),
     diagnostics: () => call("diagnostics"),
     prepareSupportBundle: () => call("support_bundle_prepare"),
     writeSupportBundle: (reviewer, expectedDigestHex, idempotencyKey) =>

@@ -78,10 +78,29 @@ injection-like strings.
 Secret handles are references only:
 
 ```toml
+[messaging]
+udp_bind = "127.0.0.1:9443"
+udp_peers = ["127.0.0.1:9444"]
+bridge_radio = true
+poll_interval_ms = 20
+max_frames_per_poll = 256
+
+[store_forward]
+location = "/var/lib/quantlinks/store-forward"
+max_bytes = 67108864
+max_entries = 4096
+message_expiry_secs = 2592000
+
 [secrets]
 node_key_handle = "keystore:node"
 user_identity_handle = "keystore:user"
 ```
+
+Store-and-forward settings let the app define exactly where custody data lives,
+how much space it may consume, and when messages expire. Omitting `location`
+keeps the default `<state-dir>/workloads/dtn`; relative paths resolve under the
+state directory. Applying a new location migrates existing queued messages and
+sneakernet bundles, while quota/expiry changes apply to the live runtime.
 
 They must match `^keystore:[A-Za-z0-9._-]{1,119}$` and total length 10–128.
 Raw keys, seeds, or `PRIVATE KEY` material are rejected.
@@ -99,6 +118,14 @@ Raw keys, seeds, or `PRIVATE KEY` material are rejected.
 - Plugin limits must be non-zero and bounded (memory ≤ 1 GiB).
 - `resilience.max_rtt_ms` is 1–600,000; `contact_plan_id` is 1–128 printable
   bytes when set.
+- `messaging.udp_bind` is a `host:port`/`ip:port` address when set;
+  `messaging.udp_peers` entries are `host:port`; `poll_interval_ms` is
+  1–5,000 and `max_frames_per_poll` is 1–1,024. Messaging transport changes
+  require restarting `netd`.
+- `store_forward.location` is 1–4,096 printable bytes when set;
+  `max_bytes`/`max_sneakernet_bytes` are 1 B–1 TiB; `max_entries` is
+  1–1,000,000; `max_sneakernet_bundles` is 1–65,535;
+  `message_expiry_secs` is 1 second–365 days.
 - `node.display_name` is 1–64 printable bytes; `link_rate_bps` is non-zero when
   set.
 - Cross-field and range rules are rendered in the generated configuration

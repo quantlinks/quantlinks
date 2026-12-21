@@ -69,6 +69,22 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "RevokeDelegationResponse",
     ),
     ("LeakTest", "LeakTestRequest", "LeakTestResponse"),
+    ("SendMessage", "SendMessageRequest", "SendMessageResponse"),
+    (
+        "ListMessages",
+        "ListMessagesRequest",
+        "ListMessagesResponse",
+    ),
+    (
+        "TransmitMessages",
+        "TransmitMessagesRequest",
+        "TransmitMessagesResponse",
+    ),
+    (
+        "IngestMessageFrames",
+        "IngestMessageFramesRequest",
+        "IngestMessageFramesResponse",
+    ),
 ];
 
 /// RPC documentation metadata: name, required admin scope, and summary.
@@ -168,6 +184,26 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         SCOPE_READ,
         "Run resolver/route/kill-switch leak checks and return per-check results.",
     ),
+    (
+        "SendMessage",
+        SCOPE_CONFIG,
+        "Send a cross-envelope message; the daemon automatically selects E0 store-and-forward parcels, an E3+ direct stream, or a learned E0 peer route.",
+    ),
+    (
+        "ListMessages",
+        SCOPE_READ,
+        "List inbound, outbound, and relayed messages with envelope, status, and store-and-forward location/quota/expiry state.",
+    ),
+    (
+        "TransmitMessages",
+        SCOPE_CONFIG,
+        "Drain due queued messages into canonical E0 parcel frames or direct-stream frames for transport/radio delivery.",
+    ),
+    (
+        "IngestMessageFrames",
+        SCOPE_CONFIG,
+        "Ingest inbound frames, reassemble E0 parcels, deliver local messages to the inbox, and automatically relay messages addressed to other peers across envelopes.",
+    ),
 ];
 
 /// Required message names in the proto schema.
@@ -230,6 +266,16 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "LeakTestRequest",
     "LeakCheckResult",
     "LeakTestResponse",
+    "SendMessageRequest",
+    "SendMessageResponse",
+    "MessageRecord",
+    "ListMessagesRequest",
+    "ListMessagesResponse",
+    "MessageFrame",
+    "TransmitMessagesRequest",
+    "TransmitMessagesResponse",
+    "IngestMessageFramesRequest",
+    "IngestMessageFramesResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.

@@ -348,3 +348,23 @@ plugin-fuel-header = 燃料
 plan-stale = 规划期间输入已更改；请重新规划。
 radio-card = 外部无线电调制解调器
 radio-card-caption = 无线电子系统与配置
+
+messages-card = Messages
+messages-intro = Send across envelopes automatically. Constrained E0 links queue store-and-forward parcels, broadband links use direct streams, and relays convert between them.
+messages-local-id = Local identity
+messages-store-location = Store-and-forward location
+messages-store-usage = Store-and-forward usage
+messages-destination-label = Destination
+messages-body-label = Message
+messages-expiry-label = Expiry override (seconds, 0 = default)
+messages-send = Send message
+messages-required = Enter a destination and message body before sending.
+messages-sent = Message { $id } queued over { $envelope }.
+messages-empty = No messages yet.
+messages-caption = Inbound, outbound, and relayed messages
+messages-direction = Direction
+messages-source = Source
+messages-destination = Destination
+messages-envelope = Envelope
+messages-status = Status
+messages-body = Body

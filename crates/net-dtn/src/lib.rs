@@ -20,6 +20,7 @@ extern crate alloc;
 
 pub mod bundle;
 pub mod contact;
+pub mod cross_envelope;
 pub mod error;
 pub mod simulator;
 pub mod time;
@@ -35,6 +36,12 @@ pub use contact::{
     CONTACT_PLAN_VERSION, Contact, ContactDeviation, ContactPlan, ObservedContact, PlanProvenance,
     ReconciliationConfig, ReconciliationReport, import_dsn_lunanet_contacts,
     import_dsn_lunanet_plan, reconcile_contact_plan,
+};
+pub use cross_envelope::{
+    ContactWindow, CrossEnvelopeNetwork, DeliveryReport, E0_MAX_PARCEL_PAYLOAD_BYTES,
+    E0Reassembler, EnvelopeLink, EnvelopeMessage, EnvelopeNode, FRAGMENT_HEADER_BYTES,
+    MessageDeliveryStatus, ReassembledMessage, StoreForwardLimits, TransportMode, TransportPlan,
+    fragment_message_for_e0, fragment_message_id, plan_transport,
 };
 pub use error::DtnError;
 pub use simulator::{

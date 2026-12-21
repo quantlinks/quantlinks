@@ -1,0 +1,1224 @@
+//! Cross-envelope messaging with automatic E0 parcel fragmentation/reassembly
+//! and E1–E3 direct stream framing.
+//!
+//! The module also provides store-and-forward scheduling over contact windows
+//! and a deterministic virtual-time network simulator covering
+//! Moon/E0-to-desktop/E3 and E0-to-E0 communication.
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::integer_division_remainder_used,
+    clippy::too_many_lines,
+    clippy::missing_errors_doc,
+    reason = "cross-envelope framing and virtual-time route arithmetic are bounded by validated message, contact, and quota limits"
+)]
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use net_constrained::wire::{WireReader, put_bytes, put_u8, put_u16, put_u64};
+use net_constrained::{Handle, MessageId, Parcel, ParcelEnvelope, ParcelPriority};
+use net_envelope::{Envelope, PathProfile, select_path_envelope};
+
+use crate::bundle::{BundleId, BundlePriority, MAX_BUNDLE_PAYLOAD};
+use crate::error::DtnError;
+use crate::time::TaiTime;
+
+/// Maximum E0 parcel payload bytes that fit the 255-byte E0 frame budget
+/// (255-byte MTU minus 24 bytes of parcel framing overhead).
+pub const E0_MAX_PARCEL_PAYLOAD_BYTES: usize = 231;
+/// Cross-envelope fragment header: message id, total, index, creation, expiry,
+/// and priority.
+pub const FRAGMENT_HEADER_BYTES: usize = 37;
+/// Domain label used to derive cross-envelope message identifiers.
+const MESSAGE_ID_LABEL: &str = "cross-envelope-message";
+/// Domain separator for direct-stream message frames.
+const MESSAGE_DOMAIN: &[u8] = b"quantlinks.cross-envelope.message.v1";
+/// Maximum endpoint identifier bytes.
+const MAX_ENDPOINT_ID_BYTES: usize = 256;
+/// Domain label used to derive per-fragment parcel message ids.
+const FRAGMENT_ID_LABEL: &str = "cross-envelope-fragment";
+
+/// Envelope chosen for a link/path.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransportMode {
+    /// E0 constrained links use parcel store-and-forward.
+    StoreAndForwardParcels,
+    /// E1–E3 links use direct stream/bundle framing.
+    DirectStream,
+}
+
+/// Automatic envelope selection for one measured link/path.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TransportPlan {
+    /// Selected operating envelope.
+    pub envelope: Envelope,
+    /// Selected transport mode.
+    pub mode: TransportMode,
+}
+
+/// Selects the envelope and transport mode for a path automatically.
+///
+/// Links below 10 kbps are E0 store-and-forward parcels; links above that use
+/// E1–E3 direct streams with hard cutoffs enforced.
+///
+/// # Errors
+///
+/// Returns a policy error when the path is rejected by hard cutoffs.
+pub fn plan_transport(path: &PathProfile) -> Result<TransportPlan, DtnError> {
+    let envelope = select_path_envelope(path)
+        .map_err(|_| DtnError::PolicyRejected("path rejected by envelope hard cutoff"))?;
+    let mode = match envelope {
+        Envelope::E0 => TransportMode::StoreAndForwardParcels,
+        _ => TransportMode::DirectStream,
+    };
+    Ok(TransportPlan { envelope, mode })
+}
+
+/// Unified application message that can travel over any envelope.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvelopeMessage {
+    /// Message identifier derived from the body.
+    pub id: BundleId,
+    /// Source identity (DID or stable endpoint id).
+    pub source: String,
+    /// Destination identity (DID or stable endpoint id).
+    pub destination: String,
+    /// Creation TAI time.
+    pub creation: TaiTime,
+    /// Expiry TAI time.
+    pub expiry: TaiTime,
+    /// Scheduling priority.
+    pub priority: BundlePriority,
+    /// Message body.
+    pub body: Vec<u8>,
+}
+
+impl EnvelopeMessage {
+    /// Creates a validated cross-envelope message.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bundle error for invalid creation/expiry order or oversized
+    /// bodies.
+    pub fn new(
+        source: impl Into<String>,
+        destination: impl Into<String>,
+        creation: TaiTime,
+        expiry: TaiTime,
+        priority: BundlePriority,
+        body: Vec<u8>,
+    ) -> Result<Self, DtnError> {
+        let source_text = source.into();
+        let destination_text = destination.into();
+        if source_text.is_empty()
+            || destination_text.is_empty()
+            || source_text.len() > MAX_ENDPOINT_ID_BYTES
+            || destination_text.len() > MAX_ENDPOINT_ID_BYTES
+            || source_text.chars().any(char::is_control)
+            || destination_text.chars().any(char::is_control)
+        {
+            return Err(DtnError::BundleInvalid(
+                "invalid message endpoint identifier",
+            ));
+        }
+        if creation.secs() >= expiry.secs() {
+            return Err(DtnError::BundleInvalid(
+                "message creation must precede expiry",
+            ));
+        }
+        if body.len() > MAX_BUNDLE_PAYLOAD {
+            return Err(DtnError::BundleInvalid("message body exceeds limit"));
+        }
+        let id = BundleId::derive(MESSAGE_ID_LABEL, &body)?;
+        Ok(Self {
+            id,
+            source: source_text,
+            destination: destination_text,
+            creation,
+            expiry,
+            priority,
+            body,
+        })
+    }
+
+    /// Creates a message whose expiry is `creation + ttl_secs`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bundle error for zero/overflowing TTL or invalid message data.
+    pub fn with_ttl(
+        source: impl Into<String>,
+        destination: impl Into<String>,
+        creation: TaiTime,
+        ttl_secs: u64,
+        priority: BundlePriority,
+        body: Vec<u8>,
+    ) -> Result<Self, DtnError> {
+        if ttl_secs == 0 {
+            return Err(DtnError::BundleInvalid("message TTL must be non-zero"));
+        }
+        let expiry = creation
+            .secs()
+            .checked_add(ttl_secs)
+            .map(TaiTime::new)
+            .ok_or(DtnError::BundleInvalid("message expiry overflow"))?;
+        Self::new(source, destination, creation, expiry, priority, body)
+    }
+
+    /// Returns whether the message is expired at `now`.
+    #[must_use]
+    pub const fn is_expired_at(&self, now: TaiTime) -> bool {
+        now.secs() >= self.expiry.secs()
+    }
+
+    /// Encodes the message as a canonical direct-stream frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns encoding errors for oversized fields.
+    pub fn encode(&self) -> Result<Vec<u8>, DtnError> {
+        let mut out = Vec::new();
+        out.extend_from_slice(MESSAGE_DOMAIN);
+        put_bytes(&mut out, self.source.as_bytes())?;
+        put_bytes(&mut out, self.destination.as_bytes())?;
+        put_u64(&mut out, self.creation.secs());
+        put_u64(&mut out, self.expiry.secs());
+        put_u8(&mut out, self.priority.to_u8());
+        put_bytes(&mut out, &self.body)?;
+        Ok(out)
+    }
+
+    /// Decodes a direct-stream frame and verifies the message id.
+    ///
+    /// # Errors
+    ///
+    /// Returns decoding errors for malformed frames or mismatched identifiers.
+    pub fn decode(bytes: &[u8]) -> Result<Self, DtnError> {
+        let mut reader = WireReader::new(bytes);
+        let domain = reader
+            .take(MESSAGE_DOMAIN.len())
+            .map_err(|_| DtnError::InvalidEncoding("truncated cross-envelope frame"))?;
+        if domain != MESSAGE_DOMAIN {
+            return Err(DtnError::InvalidEncoding(
+                "invalid cross-envelope frame domain",
+            ));
+        }
+        let source = decode_endpoint(&mut reader)?;
+        let destination = decode_endpoint(&mut reader)?;
+        let creation = TaiTime::new(
+            reader
+                .u64()
+                .map_err(|_| DtnError::InvalidEncoding("truncated message creation"))?,
+        );
+        let expiry = TaiTime::new(
+            reader
+                .u64()
+                .map_err(|_| DtnError::InvalidEncoding("truncated message expiry"))?,
+        );
+        let priority = BundlePriority::from_u8(
+            reader
+                .u8()
+                .map_err(|_| DtnError::InvalidEncoding("truncated message priority"))?,
+        )?;
+        let body = reader
+            .bytes()
+            .map_err(|_| DtnError::InvalidEncoding("truncated message body"))?;
+        reader
+            .finish()
+            .map_err(|_| DtnError::InvalidEncoding("trailing message frame bytes"))?;
+        Self::new(source, destination, creation, expiry, priority, body)
+    }
+}
+
+/// Decodes one UTF-8 endpoint identifier from a wire reader.
+fn decode_endpoint(reader: &mut WireReader<'_>) -> Result<String, DtnError> {
+    let bytes = reader
+        .bytes()
+        .map_err(|_| DtnError::InvalidEncoding("truncated message endpoint"))?;
+    if bytes.is_empty() || bytes.len() > MAX_ENDPOINT_ID_BYTES {
+        return Err(DtnError::InvalidEncoding("invalid message endpoint length"));
+    }
+    String::from_utf8(bytes).map_err(|_| DtnError::InvalidEncoding("message endpoint is not UTF-8"))
+}
+
+/// Returns the original cross-envelope message id carried by an E0 parcel.
+///
+/// # Errors
+///
+/// Returns decoding errors when the parcel payload is not a valid fragment.
+pub fn fragment_message_id(parcel: &Parcel) -> Result<BundleId, DtnError> {
+    let (header, _chunk) = decode_fragment_header(&parcel.payload)?;
+    Ok(header.message_id)
+}
+
+/// Fragment header embedded in each E0 parcel payload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FragmentHeader {
+    /// Original message identifier.
+    message_id: BundleId,
+    /// Total fragment count (1-based count, >= 1).
+    total: u16,
+    /// Zero-based fragment index.
+    index: u16,
+    /// Original creation TAI seconds.
+    creation_secs: u64,
+    /// Original expiry TAI seconds.
+    expiry_secs: u64,
+    /// Original bundle priority wire tag.
+    priority: BundlePriority,
+}
+
+/// Maps bundle priority to constrained parcel priority.
+const fn to_parcel_priority(priority: BundlePriority) -> ParcelPriority {
+    match priority {
+        BundlePriority::Bulk => ParcelPriority::Bulk,
+        BundlePriority::Low => ParcelPriority::Low,
+        BundlePriority::Normal => ParcelPriority::Normal,
+        BundlePriority::High => ParcelPriority::High,
+        BundlePriority::Emergency => ParcelPriority::Emergency,
+    }
+}
+
+/// Encodes a fragment header.
+fn encode_fragment_header(header: &FragmentHeader, out: &mut Vec<u8>) {
+    out.extend_from_slice(header.message_id.as_bytes());
+    put_u16(out, header.total);
+    put_u16(out, header.index);
+    put_u64(out, header.creation_secs);
+    put_u64(out, header.expiry_secs);
+    put_u8(out, header.priority.to_u8());
+}
+
+/// Decodes and strictly validates a fragment header.
+fn decode_fragment_header(bytes: &[u8]) -> Result<(FragmentHeader, Vec<u8>), DtnError> {
+    if bytes.len() < FRAGMENT_HEADER_BYTES {
+        return Err(DtnError::InvalidEncoding(
+            "truncated cross-envelope fragment",
+        ));
+    }
+    let header_bytes = bytes
+        .get(..FRAGMENT_HEADER_BYTES)
+        .ok_or(DtnError::InvalidEncoding(
+            "truncated cross-envelope fragment",
+        ))?;
+    let mut reader = WireReader::new(header_bytes);
+    let id_bytes = reader
+        .take(16)
+        .map_err(|_| DtnError::InvalidEncoding("truncated fragment message id"))?;
+    let id: [u8; 16] = id_bytes
+        .try_into()
+        .map_err(|_| DtnError::InvalidEncoding("truncated fragment message id"))?;
+    let total = reader
+        .u16()
+        .map_err(|_| DtnError::InvalidEncoding("truncated fragment total"))?;
+    let index = reader
+        .u16()
+        .map_err(|_| DtnError::InvalidEncoding("truncated fragment index"))?;
+    let creation_secs = reader
+        .u64()
+        .map_err(|_| DtnError::InvalidEncoding("truncated fragment creation"))?;
+    let expiry_secs = reader
+        .u64()
+        .map_err(|_| DtnError::InvalidEncoding("truncated fragment expiry"))?;
+    let priority_tag = reader
+        .u8()
+        .map_err(|_| DtnError::InvalidEncoding("truncated fragment priority"))?;
+    let priority = BundlePriority::from_u8(priority_tag)?;
+    reader
+        .finish()
+        .map_err(|_| DtnError::InvalidEncoding("trailing fragment header bytes"))?;
+    if total == 0 || index >= total {
+        return Err(DtnError::InvalidEncoding("invalid fragment index/count"));
+    }
+    if creation_secs >= expiry_secs {
+        return Err(DtnError::InvalidEncoding(
+            "fragment creation must precede expiry",
+        ));
+    }
+    let chunk = bytes
+        .get(FRAGMENT_HEADER_BYTES..)
+        .ok_or(DtnError::InvalidEncoding("truncated fragment body"))?
+        .to_vec();
+    if chunk.len().saturating_add(FRAGMENT_HEADER_BYTES) > E0_MAX_PARCEL_PAYLOAD_BYTES {
+        return Err(DtnError::InvalidEncoding(
+            "fragment exceeds E0 parcel payload budget",
+        ));
+    }
+    Ok((
+        FragmentHeader {
+            message_id: BundleId::from_bytes(id),
+            total,
+            index,
+            creation_secs,
+            expiry_secs,
+            priority,
+        },
+        chunk,
+    ))
+}
+
+/// Fragments a message into E0 parcels that fit the 255-byte E0 frame budget.
+///
+/// `first_sequence` is the next per-source E0 sequence number; returned parcels
+/// consume consecutive sequence numbers. Parcel expiry is the message expiry.
+///
+/// # Errors
+///
+/// Returns configuration/encoding errors for oversized fragments or sequence
+/// overflow.
+pub fn fragment_message_for_e0(
+    message: &EnvelopeMessage,
+    source_handle: Handle,
+    destination_handle: Handle,
+    first_sequence: u64,
+) -> Result<Vec<Parcel>, DtnError> {
+    let chunk_capacity = E0_MAX_PARCEL_PAYLOAD_BYTES.saturating_sub(FRAGMENT_HEADER_BYTES);
+    if chunk_capacity == 0 {
+        return Err(DtnError::InvalidConfig("E0 fragment capacity is zero"));
+    }
+    let total = if message.body.is_empty() {
+        1
+    } else {
+        message.body.len().div_ceil(chunk_capacity)
+    };
+    let total_u16 = u16::try_from(total)
+        .map_err(|_| DtnError::InvalidConfig("message requires too many E0 fragments"))?;
+    let expiry_ms = message.expiry.secs().saturating_mul(1_000);
+    let mut parcels = Vec::with_capacity(total);
+    for index in 0..total {
+        let start = index.saturating_mul(chunk_capacity);
+        let end = start.saturating_add(chunk_capacity).min(message.body.len());
+        let chunk = message.body.get(start..end).unwrap_or(&[]);
+        let header = FragmentHeader {
+            message_id: message.id,
+            total: total_u16,
+            index: u16::try_from(index)
+                .map_err(|_| DtnError::InvalidConfig("fragment index overflow"))?,
+            creation_secs: message.creation.secs(),
+            expiry_secs: message.expiry.secs(),
+            priority: message.priority,
+        };
+        let mut payload = Vec::with_capacity(FRAGMENT_HEADER_BYTES.saturating_add(chunk.len()));
+        encode_fragment_header(&header, &mut payload);
+        payload.extend_from_slice(chunk);
+        let message_id = MessageId::derive(FRAGMENT_ID_LABEL, &payload)?;
+        let sequence = first_sequence
+            .checked_add(
+                u64::try_from(index).map_err(|_| DtnError::InvalidConfig("index overflow"))?,
+            )
+            .ok_or(DtnError::InvalidConfig("parcel sequence overflow"))?;
+        parcels.push(Parcel {
+            envelope: ParcelEnvelope {
+                message_id,
+                source: source_handle,
+                destination: destination_handle,
+                expiry_ms,
+                priority: to_parcel_priority(message.priority),
+                custody: true,
+                sequence,
+            },
+            payload,
+        });
+    }
+    Ok(parcels)
+}
+
+/// A message reassembled from E0 fragments with short-handle addressing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReassembledMessage {
+    /// Original message identifier.
+    pub id: BundleId,
+    /// Source short handle from the parcel envelope.
+    pub source_handle: Handle,
+    /// Destination short handle from the parcel envelope.
+    pub destination_handle: Handle,
+    /// Creation TAI time.
+    pub creation: TaiTime,
+    /// Expiry TAI time.
+    pub expiry: TaiTime,
+    /// Scheduling priority.
+    pub priority: BundlePriority,
+    /// Reassembled body.
+    pub body: Vec<u8>,
+}
+
+impl ReassembledMessage {
+    /// Converts to a unified message using resolved endpoint DIDs.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bundle error when metadata is invalid.
+    pub fn into_message(
+        self,
+        source: impl Into<String>,
+        destination: impl Into<String>,
+    ) -> Result<EnvelopeMessage, DtnError> {
+        EnvelopeMessage::new(
+            source,
+            destination,
+            self.creation,
+            self.expiry,
+            self.priority,
+            self.body,
+        )
+    }
+}
+
+/// Pending partial cross-envelope message.
+#[derive(Debug)]
+struct PartialMessage {
+    /// Expected total fragment count.
+    total: u16,
+    /// Creation TAI seconds.
+    creation_secs: u64,
+    /// Expiry TAI seconds.
+    expiry_secs: u64,
+    /// Priority.
+    priority: BundlePriority,
+    /// Source short handle.
+    source_handle: Handle,
+    /// Destination short handle.
+    destination_handle: Handle,
+    /// Received fragment chunks keyed by index.
+    fragments: BTreeMap<u16, Vec<u8>>,
+    /// Total stored fragment bytes.
+    bytes: usize,
+}
+
+/// Bounded E0 fragment reassembler with deduplication and expiry cleanup.
+#[derive(Debug)]
+pub struct E0Reassembler {
+    /// Partial messages keyed by original message id.
+    pending: BTreeMap<BundleId, PartialMessage>,
+    /// Maximum concurrent partial messages.
+    max_messages: usize,
+    /// Maximum total buffered bytes across partial messages.
+    max_bytes: usize,
+    /// Current buffered bytes.
+    total_bytes: usize,
+}
+
+impl E0Reassembler {
+    /// Creates a bounded reassembler.
+    ///
+    /// # Errors
+    ///
+    /// Returns a config error for zero limits.
+    pub const fn new(max_messages: usize, max_bytes: usize) -> Result<Self, DtnError> {
+        if max_messages == 0 || max_bytes == 0 {
+            return Err(DtnError::InvalidConfig(
+                "reassembly message/byte limits must be non-zero",
+            ));
+        }
+        Ok(Self {
+            pending: BTreeMap::new(),
+            max_messages,
+            max_bytes,
+            total_bytes: 0,
+        })
+    }
+
+    /// Returns the number of partial messages currently buffered.
+    #[must_use]
+    pub fn pending_messages(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// Returns buffered fragment bytes.
+    #[must_use]
+    pub const fn buffered_bytes(&self) -> usize {
+        self.total_bytes
+    }
+
+    /// Drops expired partial messages and returns how many were removed.
+    pub fn expire(&mut self, now_ms: u64) -> usize {
+        let expired: Vec<BundleId> = self
+            .pending
+            .iter()
+            .filter(|(_, partial)| partial.expiry_secs.saturating_mul(1_000) <= now_ms)
+            .map(|(id, _)| *id)
+            .collect();
+        let mut removed = 0_usize;
+        for id in expired {
+            if let Some(partial) = self.pending.remove(&id) {
+                self.total_bytes = self.total_bytes.saturating_sub(partial.bytes);
+                removed = removed.saturating_add(1);
+            }
+        }
+        removed
+    }
+
+    /// Adds one E0 parcel fragment and returns the complete message when all
+    /// fragments have arrived.
+    ///
+    /// # Errors
+    ///
+    /// Returns encoding, authentication, or quota errors for malformed or
+    /// over-budget fragments.
+    pub fn push(
+        &mut self,
+        parcel: &Parcel,
+        now_ms: u64,
+    ) -> Result<Option<ReassembledMessage>, DtnError> {
+        let _expired = self.expire(now_ms);
+        if parcel.envelope.expiry_ms <= now_ms {
+            return Ok(None);
+        }
+        let (header, chunk) = decode_fragment_header(&parcel.payload)?;
+        if header.expiry_secs.saturating_mul(1_000) <= now_ms {
+            return Ok(None);
+        }
+        if !self.pending.contains_key(&header.message_id) && self.pending.len() >= self.max_messages
+        {
+            return Err(DtnError::PolicyRejected(
+                "reassembly partial-message limit exceeded",
+            ));
+        }
+        let missing = !self.pending.contains_key(&header.message_id);
+        if missing && self.total_bytes.saturating_add(chunk.len()) > self.max_bytes {
+            return Err(DtnError::PolicyRejected("reassembly byte quota exceeded"));
+        }
+        let pending_entry =
+            self.pending
+                .entry(header.message_id)
+                .or_insert_with(|| PartialMessage {
+                    total: header.total,
+                    creation_secs: header.creation_secs,
+                    expiry_secs: header.expiry_secs,
+                    priority: header.priority,
+                    source_handle: parcel.envelope.source,
+                    destination_handle: parcel.envelope.destination,
+                    fragments: BTreeMap::new(),
+                    bytes: 0,
+                });
+        if pending_entry.total != header.total
+            || pending_entry.creation_secs != header.creation_secs
+            || pending_entry.expiry_secs != header.expiry_secs
+            || pending_entry.priority != header.priority
+            || pending_entry.source_handle != parcel.envelope.source
+            || pending_entry.destination_handle != parcel.envelope.destination
+        {
+            return Err(DtnError::InvalidEncoding(
+                "inconsistent cross-envelope fragment metadata",
+            ));
+        }
+        if pending_entry.fragments.contains_key(&header.index) {
+            return Ok(None);
+        }
+        let previous_bytes = pending_entry.bytes;
+        pending_entry.fragments.insert(header.index, chunk);
+        pending_entry.bytes = pending_entry
+            .fragments
+            .values()
+            .fold(0_usize, |sum, value| sum.saturating_add(value.len()));
+        let delta = pending_entry.bytes.saturating_sub(previous_bytes);
+        if self.total_bytes.saturating_add(delta) > self.max_bytes {
+            if let Some(restored) = self.pending.get_mut(&header.message_id) {
+                let _removed = restored.fragments.remove(&header.index);
+                restored.bytes = previous_bytes;
+            }
+            return Err(DtnError::PolicyRejected("reassembly byte quota exceeded"));
+        }
+        self.total_bytes = self.total_bytes.saturating_add(delta);
+        let complete = pending_entry.total > 0
+            && usize::from(pending_entry.total) == pending_entry.fragments.len();
+        if !complete {
+            return Ok(None);
+        }
+        let Some(completed) = self.pending.remove(&header.message_id) else {
+            return Ok(None);
+        };
+        self.total_bytes = self.total_bytes.saturating_sub(completed.bytes);
+        let mut body = Vec::new();
+        for index in 0..completed.total {
+            let fragment = completed
+                .fragments
+                .get(&index)
+                .ok_or(DtnError::InvalidEncoding("missing reassembly fragment"))?;
+            body.extend_from_slice(fragment);
+        }
+        if body.len() > MAX_BUNDLE_PAYLOAD {
+            return Err(DtnError::InvalidEncoding(
+                "reassembled message exceeds limit",
+            ));
+        }
+        let expected = BundleId::derive(MESSAGE_ID_LABEL, &body)?;
+        if expected != header.message_id {
+            return Err(DtnError::InvalidEncoding("reassembled message id mismatch"));
+        }
+        Ok(Some(ReassembledMessage {
+            id: header.message_id,
+            source_handle: completed.source_handle,
+            destination_handle: completed.destination_handle,
+            creation: TaiTime::new(completed.creation_secs),
+            expiry: TaiTime::new(completed.expiry_secs),
+            priority: completed.priority,
+            body,
+        }))
+    }
+}
+
+/// Store-and-forward storage limits used by the cross-envelope simulator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoreForwardLimits {
+    /// Maximum bytes accepted for store-and-forward custody.
+    pub max_bytes: u64,
+    /// Maximum queued messages accepted for store-and-forward custody.
+    pub max_entries: u32,
+    /// Default message expiry in seconds.
+    pub message_expiry_secs: u64,
+}
+
+impl StoreForwardLimits {
+    /// Creates validated limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns a config error for zero limits or zero message expiry.
+    pub const fn new(
+        max_bytes: u64,
+        max_entries: u32,
+        message_expiry_secs: u64,
+    ) -> Result<Self, DtnError> {
+        if max_bytes == 0 || max_entries == 0 || message_expiry_secs == 0 {
+            return Err(DtnError::InvalidConfig(
+                "store-and-forward limits must be non-zero",
+            ));
+        }
+        Ok(Self {
+            max_bytes,
+            max_entries,
+            message_expiry_secs,
+        })
+    }
+}
+
+impl Default for StoreForwardLimits {
+    fn default() -> Self {
+        Self {
+            max_bytes: 64 * 1024 * 1024,
+            max_entries: 4_096,
+            message_expiry_secs: 30 * 24 * 60 * 60,
+        }
+    }
+}
+
+/// Endpoint node in the cross-envelope network simulator.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvelopeNode {
+    /// Full node identity (DID or stable endpoint id).
+    pub id: String,
+    /// Short E0 handle used in parcel envelopes.
+    pub handle: Handle,
+}
+
+impl EnvelopeNode {
+    /// Creates an endpoint node.
+    #[must_use]
+    pub fn new(id: impl Into<String>, handle: Handle) -> Self {
+        Self {
+            id: id.into(),
+            handle,
+        }
+    }
+}
+
+/// Contact window for a directional link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContactWindow {
+    /// Window start TAI time.
+    pub start: TaiTime,
+    /// Window end TAI time.
+    pub end: TaiTime,
+}
+
+impl ContactWindow {
+    /// Creates a validated contact window.
+    ///
+    /// # Errors
+    ///
+    /// Returns a contact error when start is not before end.
+    pub const fn new(start: TaiTime, end: TaiTime) -> Result<Self, DtnError> {
+        if start.secs() >= end.secs() {
+            return Err(DtnError::ContactInvalid("contact start must be before end"));
+        }
+        Ok(Self { start, end })
+    }
+}
+
+/// Directional link between two endpoints with a measured path profile,
+/// propagation delay, guard time, and scheduled contact windows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvelopeLink {
+    /// Source endpoint identity.
+    pub from: String,
+    /// Destination endpoint identity.
+    pub to: String,
+    /// Measured path profile used for automatic envelope selection.
+    pub profile: PathProfile,
+    /// One-way propagation delay in milliseconds.
+    pub delay_ms: u64,
+    /// Guard time before/after each contact window in milliseconds.
+    pub guard_ms: u64,
+    /// Scheduled contact windows.
+    pub windows: Vec<ContactWindow>,
+}
+
+impl EnvelopeLink {
+    /// Creates a link with at least one contact window.
+    ///
+    /// # Errors
+    ///
+    /// Returns a contact/config error for empty windows or invalid profiles.
+    pub fn new(
+        from: impl Into<String>,
+        to: impl Into<String>,
+        profile: PathProfile,
+        delay_ms: u64,
+        guard_ms: u64,
+        windows: Vec<ContactWindow>,
+    ) -> Result<Self, DtnError> {
+        if windows.is_empty() {
+            return Err(DtnError::ContactInvalid(
+                "link requires at least one contact window",
+            ));
+        }
+        let _plan = plan_transport(&profile)?;
+        Ok(Self {
+            from: from.into(),
+            to: to.into(),
+            profile,
+            delay_ms,
+            guard_ms,
+            windows,
+        })
+    }
+
+    /// Returns the earliest feasible transmission start/finish for `tx_secs`
+    /// at or after `now_secs` that arrives before `expiry_secs`.
+    fn earliest_transfer(
+        &self,
+        now_secs: u64,
+        tx_secs: u64,
+        expiry_secs: u64,
+    ) -> Option<(u64, u64)> {
+        let guard_secs = self.guard_ms.div_ceil(1_000);
+        let delay_secs = self.delay_ms.div_ceil(1_000);
+        let mut ordered: Vec<&ContactWindow> = self.windows.iter().collect();
+        ordered.sort_by_key(|window| window.start.secs());
+        for window in ordered {
+            let window_start = window.start.secs().saturating_add(guard_secs);
+            let window_end = window.end.secs().saturating_sub(guard_secs);
+            if window_start >= window_end {
+                continue;
+            }
+            let start = now_secs.max(window_start);
+            if start >= window_end {
+                continue;
+            }
+            let finish = start.saturating_add(tx_secs);
+            if finish > window_end {
+                continue;
+            }
+            let arrival = finish.saturating_add(delay_secs);
+            if arrival > expiry_secs {
+                continue;
+            }
+            return Some((start, finish));
+        }
+        None
+    }
+}
+
+/// Outcome of a cross-envelope send attempt.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessageDeliveryStatus {
+    /// Message was delivered to the destination.
+    Delivered,
+    /// Message expired before a feasible contact/route completed.
+    Expired,
+    /// No feasible route/contact existed for the destination.
+    NoRoute,
+    /// The message exceeded configured store-and-forward quota.
+    QuotaExceeded,
+}
+
+/// Delivery report for one cross-envelope message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeliveryReport {
+    /// Message identifier.
+    pub message_id: BundleId,
+    /// Delivery status.
+    pub status: MessageDeliveryStatus,
+    /// Delivered message, present when status is `Delivered`.
+    pub delivered: Option<EnvelopeMessage>,
+    /// Final arrival TAI time, when delivered.
+    pub arrived_at: Option<TaiTime>,
+    /// Envelopes traversed in hop order.
+    pub hop_envelopes: Vec<Envelope>,
+    /// Endpoint identities traversed in path order (source, relays, destination).
+    pub hops: Vec<String>,
+    /// Number of E0 parcel fragments transmitted across the path.
+    pub fragments_transmitted: usize,
+    /// Total wire bytes transmitted across the path.
+    pub bytes_transmitted: u64,
+    /// Earliest time the message waited in store-and-forward custody, if any.
+    pub queued_until: Option<TaiTime>,
+}
+
+/// One computed hop in a route.
+#[derive(Debug, Clone)]
+struct RouteHop {
+    /// Destination node of this hop.
+    to: String,
+    /// Link index in the network.
+    link_index: usize,
+    /// Transmission start TAI seconds.
+    start: u64,
+    /// Arrival TAI seconds including propagation delay.
+    arrival: u64,
+    /// Selected envelope for this link.
+    envelope: Envelope,
+    /// Wire bytes for the message on this link.
+    wire_bytes: u64,
+}
+
+/// Deterministic virtual-time cross-envelope network simulator.
+///
+/// Links are selected automatically by measured path profile, messages are
+/// fragmented/reassembled on E0 hops and stream-encoded on E1–E3 hops, and
+/// closed contact windows exercise store-and-forward queueing and expiry.
+#[derive(Debug, Clone)]
+pub struct CrossEnvelopeNetwork {
+    /// Known endpoint nodes keyed by DID string.
+    nodes: BTreeMap<String, EnvelopeNode>,
+    /// Directional links.
+    links: Vec<EnvelopeLink>,
+    /// Store-and-forward limits.
+    limits: StoreForwardLimits,
+}
+
+impl CrossEnvelopeNetwork {
+    /// Creates an empty network with store-and-forward limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns a config error for invalid limits.
+    pub fn new(limits: StoreForwardLimits) -> Result<Self, DtnError> {
+        let _validated = StoreForwardLimits::new(
+            limits.max_bytes,
+            limits.max_entries,
+            limits.message_expiry_secs,
+        )?;
+        Ok(Self {
+            nodes: BTreeMap::new(),
+            links: Vec::new(),
+            limits,
+        })
+    }
+
+    /// Registers an endpoint node.
+    pub fn add_node(&mut self, node: EnvelopeNode) {
+        let _previous = self.nodes.insert(node.id.clone(), node);
+    }
+
+    /// Adds a directional link.
+    pub fn add_link(&mut self, link: EnvelopeLink) {
+        self.links.push(link);
+    }
+
+    /// Returns the registered endpoint node for an identity.
+    #[must_use]
+    pub fn node(&self, id: &str) -> Option<&EnvelopeNode> {
+        self.nodes.get(id)
+    }
+
+    /// Sends a message using the configured default message expiry.
+    ///
+    /// # Errors
+    ///
+    /// Returns config, encoding, routing, or quota errors.
+    pub fn send(
+        &self,
+        source: &str,
+        destination: &str,
+        body: Vec<u8>,
+        creation: TaiTime,
+    ) -> Result<DeliveryReport, DtnError> {
+        let expiry_secs = creation
+            .secs()
+            .checked_add(self.limits.message_expiry_secs)
+            .ok_or(DtnError::InvalidConfig("message expiry overflow"))?;
+        let message = EnvelopeMessage::new(
+            source,
+            destination,
+            creation,
+            TaiTime::new(expiry_secs),
+            BundlePriority::Normal,
+            body,
+        )?;
+        self.send_message(&message)
+    }
+
+    /// Sends a pre-built message with an explicit expiry.
+    ///
+    /// # Errors
+    ///
+    /// Returns config, encoding, routing, or quota errors.
+    pub fn send_message(&self, message: &EnvelopeMessage) -> Result<DeliveryReport, DtnError> {
+        let message_id = message.id;
+        if !self.nodes.contains_key(&message.source)
+            || !self.nodes.contains_key(&message.destination)
+        {
+            return Ok(DeliveryReport {
+                message_id,
+                status: MessageDeliveryStatus::NoRoute,
+                delivered: None,
+                arrived_at: None,
+                hop_envelopes: Vec::new(),
+                hops: Vec::new(),
+                fragments_transmitted: 0,
+                bytes_transmitted: 0,
+                queued_until: None,
+            });
+        }
+        let direct_size = u64::try_from(message.encode()?.len())
+            .map_err(|_| DtnError::InvalidConfig("message size overflow"))?;
+        if direct_size > self.limits.max_bytes {
+            return Ok(DeliveryReport {
+                message_id,
+                status: MessageDeliveryStatus::QuotaExceeded,
+                delivered: None,
+                arrived_at: None,
+                hop_envelopes: Vec::new(),
+                hops: Vec::new(),
+                fragments_transmitted: 0,
+                bytes_transmitted: 0,
+                queued_until: None,
+            });
+        }
+        let route = self.route(message, message.expiry.secs())?;
+        let Some(route_hops) = route else {
+            let status = if message.creation.secs() >= message.expiry.secs()
+                || self.route(message, u64::MAX)?.is_some()
+            {
+                MessageDeliveryStatus::Expired
+            } else {
+                MessageDeliveryStatus::NoRoute
+            };
+            return Ok(DeliveryReport {
+                message_id,
+                status,
+                delivered: None,
+                arrived_at: None,
+                hop_envelopes: Vec::new(),
+                hops: Vec::new(),
+                fragments_transmitted: 0,
+                bytes_transmitted: 0,
+                queued_until: None,
+            });
+        };
+        let mut current = message.clone();
+        let mut hop_envelopes = Vec::with_capacity(route_hops.len());
+        let mut hops = Vec::with_capacity(route_hops.len().saturating_add(1));
+        hops.push(current.source.clone());
+        let mut fragments_transmitted = 0_usize;
+        let mut bytes_transmitted = 0_u64;
+        let mut queued_until: Option<TaiTime> = None;
+        let mut previous_arrival = message.creation.secs();
+        for hop in &route_hops {
+            let link = self
+                .links
+                .get(hop.link_index)
+                .ok_or(DtnError::InvalidConfig("route link missing"))?;
+            let from_node = self.nodes.get(&link.from).ok_or(DtnError::NoRoute)?;
+            let to_node = self.nodes.get(&link.to).ok_or(DtnError::NoRoute)?;
+            hop_envelopes.push(hop.envelope);
+            hops.push(hop.to.clone());
+            bytes_transmitted = bytes_transmitted.saturating_add(hop.wire_bytes);
+            if hop.start > previous_arrival && queued_until.is_none() {
+                queued_until = Some(TaiTime::new(hop.start));
+            }
+            previous_arrival = hop.arrival;
+            if hop.envelope == Envelope::E0 {
+                let parcels =
+                    fragment_message_for_e0(&current, from_node.handle, to_node.handle, 0)?;
+                fragments_transmitted = fragments_transmitted.saturating_add(parcels.len());
+                let mut assembler = E0Reassembler::new(
+                    usize::try_from(self.limits.max_entries).unwrap_or(usize::MAX),
+                    usize::try_from(self.limits.max_bytes).unwrap_or(usize::MAX),
+                )?;
+                let mut completed = None;
+                let now_ms = hop.start.saturating_mul(1_000);
+                for parcel in &parcels {
+                    let encoded = parcel.encode()?;
+                    let decoded = Parcel::decode(&encoded)?;
+                    if let Some(done) = assembler.push(&decoded, now_ms)? {
+                        completed = Some(done);
+                    }
+                }
+                let done = completed
+                    .ok_or(DtnError::InvalidEncoding("E0 fragments did not reassemble"))?;
+                if done.body != current.body || done.id != current.id {
+                    return Err(DtnError::InvalidEncoding("E0 reassembly body mismatch"));
+                }
+                current = done.into_message(current.source.clone(), current.destination.clone())?;
+            } else {
+                let encoded = current.encode()?;
+                let decoded = EnvelopeMessage::decode(&encoded)?;
+                if decoded != current {
+                    return Err(DtnError::InvalidEncoding(
+                        "direct stream roundtrip mismatch",
+                    ));
+                }
+                current = decoded;
+            }
+        }
+        let Some(last) = route_hops.last() else {
+            return Ok(DeliveryReport {
+                message_id,
+                status: MessageDeliveryStatus::NoRoute,
+                delivered: None,
+                arrived_at: None,
+                hop_envelopes,
+                hops,
+                fragments_transmitted,
+                bytes_transmitted,
+                queued_until,
+            });
+        };
+        if last.arrival > message.expiry.secs() {
+            return Ok(DeliveryReport {
+                message_id,
+                status: MessageDeliveryStatus::Expired,
+                delivered: None,
+                arrived_at: None,
+                hop_envelopes,
+                hops,
+                fragments_transmitted,
+                bytes_transmitted,
+                queued_until,
+            });
+        }
+        Ok(DeliveryReport {
+            message_id,
+            status: MessageDeliveryStatus::Delivered,
+            delivered: Some(current),
+            arrived_at: Some(TaiTime::new(last.arrival)),
+            hop_envelopes,
+            hops,
+            fragments_transmitted,
+            bytes_transmitted,
+            queued_until,
+        })
+    }
+
+    /// Computes an earliest-arrival route using per-link envelope selection.
+    fn route(
+        &self,
+        message: &EnvelopeMessage,
+        expiry: u64,
+    ) -> Result<Option<Vec<RouteHop>>, DtnError> {
+        let creation = message.creation.secs();
+        let source_key = message.source.clone();
+        let destination_key = message.destination.clone();
+        let mut best: BTreeMap<String, (u64, Vec<RouteHop>)> = BTreeMap::new();
+        let _inserted = best.insert(source_key, (creation, Vec::new()));
+        let mut visited: BTreeSet<String> = BTreeSet::new();
+        loop {
+            let mut next: Option<(String, u64)> = None;
+            for (did, (arrival, _path)) in &best {
+                if visited.contains(did) {
+                    continue;
+                }
+                if next
+                    .as_ref()
+                    .is_none_or(|(_, best_arrival)| *arrival < *best_arrival)
+                {
+                    next = Some((did.clone(), *arrival));
+                }
+            }
+            let Some((current_did, current_time)) = next else {
+                break;
+            };
+            let _visited = visited.insert(current_did.clone());
+            if current_did == destination_key {
+                break;
+            }
+            let current_path = best
+                .get(&current_did)
+                .map_or_else(Vec::new, |(_, path)| path.clone());
+            for (index, link) in self.links.iter().enumerate() {
+                let link_from = link.from.clone();
+                let link_to = link.to.clone();
+                if link_from != current_did {
+                    continue;
+                }
+                if visited.contains(&link_to) {
+                    continue;
+                }
+                let plan = plan_transport(&link.profile)?;
+                let wire_bytes = wire_bytes_for(plan.envelope, message)?;
+                let bits = wire_bytes.saturating_mul(8);
+                let tx_secs = bits.div_ceil(link.profile.link_rate_bps);
+                let Some((start, finish)) = link.earliest_transfer(current_time, tx_secs, expiry)
+                else {
+                    continue;
+                };
+                let delay_secs = link.delay_ms.div_ceil(1_000);
+                let arrival = finish.saturating_add(delay_secs);
+                let better = best
+                    .get(&link_to)
+                    .is_none_or(|(existing, _)| arrival < *existing);
+                if !better {
+                    continue;
+                }
+                let mut candidate = current_path.clone();
+                candidate.push(RouteHop {
+                    to: link.to.clone(),
+                    link_index: index,
+                    start,
+                    arrival,
+                    envelope: plan.envelope,
+                    wire_bytes,
+                });
+                let _previous = best.insert(link_to, (arrival, candidate));
+            }
+        }
+        Ok(best
+            .get(&destination_key)
+            .map(|(_, path)| path.clone())
+            .filter(|path| !path.is_empty()))
+    }
+}
+
+/// Computes wire bytes for one hop under the selected envelope.
+fn wire_bytes_for(envelope: Envelope, message: &EnvelopeMessage) -> Result<u64, DtnError> {
+    match envelope {
+        Envelope::E0 => {
+            let chunk_capacity = E0_MAX_PARCEL_PAYLOAD_BYTES.saturating_sub(FRAGMENT_HEADER_BYTES);
+            let fragments = if message.body.is_empty() {
+                1
+            } else {
+                message.body.len().div_ceil(chunk_capacity)
+            };
+            let payload_bytes = message
+                .body
+                .len()
+                .saturating_add(fragments.saturating_mul(FRAGMENT_HEADER_BYTES));
+            let envelope_overhead = 50_usize;
+            let length_prefix = 4_usize;
+            let total = payload_bytes.saturating_add(
+                fragments.saturating_mul(envelope_overhead.saturating_add(length_prefix)),
+            );
+            u64::try_from(total).map_err(|_| DtnError::InvalidConfig("wire size overflow"))
+        }
+        _ => u64::try_from(message.encode()?.len())
+            .map_err(|_| DtnError::InvalidConfig("wire size overflow")),
+    }
+}

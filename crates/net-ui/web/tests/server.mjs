@@ -575,6 +575,41 @@ function handleApi(req, res) {
           ],
         };
         break;
+      case "list_messages":
+        result = {
+          local_id: "lunar-ops",
+          messages: [
+            {
+              id: "msg-001",
+              direction: "inbound",
+              source: "moon",
+              destination: "lunar-ops",
+              body: "hello from the moon",
+              envelope: "e0",
+              status: "received",
+              fragments: 2,
+              created_ms: 1790000000000,
+              expires_ms: 1790025920000,
+            },
+          ],
+          custody_entries: 0,
+          store_forward_location: "/var/lib/quantlinks/store-forward",
+          store_forward_bytes: 0,
+          store_forward_max_bytes: 67108864,
+          store_forward_message_expiry_secs: 2592000,
+        };
+        break;
+      case "send_message":
+        result = {
+          message_id: "msg-002",
+          envelope: "e0",
+          status: "queued",
+          fragments: 1,
+          queued_bytes: 128,
+          expires_at_ms: 1790025920000,
+          local_id: "lunar-ops",
+        };
+        break;
       default:
         jsonBody(res, 200, { ok: false, error: `unknown local API method ${method}` });
         return;

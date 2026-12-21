@@ -51,6 +51,8 @@ const SETTING_ORDER = [
   "media",
   "plugins",
   "resilience",
+  "messaging",
+  "store_forward",
   "secrets",
 ];
 

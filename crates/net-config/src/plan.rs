@@ -45,6 +45,10 @@ pub enum ChangeClass {
     Resilience,
     /// Radio hardware key.
     Radio,
+    /// Store-and-forward custody key.
+    StoreForward,
+    /// Live messaging transport key.
+    Messaging,
     /// Secret handle reference key.
     Secrets,
 }
@@ -87,6 +91,10 @@ pub struct BlastRadius {
     pub resilience_changed: bool,
     /// Radio settings changed.
     pub radio_changed: bool,
+    /// Store-and-forward storage/expiry settings changed.
+    pub store_forward_changed: bool,
+    /// Live messaging transport settings changed.
+    pub messaging_changed: bool,
     /// Whether daemon restart is required.
     pub restart_required: bool,
 }
@@ -249,6 +257,10 @@ fn classify_key(key: &str) -> ChangeClass {
         ChangeClass::Resilience
     } else if key.starts_with("radio.") {
         ChangeClass::Radio
+    } else if key.starts_with("store_forward.") {
+        ChangeClass::StoreForward
+    } else if key.starts_with("messaging.") {
+        ChangeClass::Messaging
     } else if key.starts_with("secrets.") {
         ChangeClass::Secrets
     } else {
@@ -267,6 +279,8 @@ fn blast_radius(changes: &[ConfigChange]) -> BlastRadius {
     let plugins_changed = has(ChangeClass::Plugins);
     let resilience_changed = has(ChangeClass::Resilience);
     let radio_changed = has(ChangeClass::Radio);
+    let store_forward_changed = has(ChangeClass::StoreForward);
+    let messaging_changed = has(ChangeClass::Messaging);
     BlastRadius {
         network_changed,
         crypto_changed,
@@ -276,7 +290,13 @@ fn blast_radius(changes: &[ConfigChange]) -> BlastRadius {
         plugins_changed,
         resilience_changed,
         radio_changed,
-        restart_required: crypto_changed || plugins_changed || resilience_changed || radio_changed,
+        store_forward_changed,
+        messaging_changed,
+        restart_required: crypto_changed
+            || plugins_changed
+            || resilience_changed
+            || radio_changed
+            || messaging_changed,
     }
 }
 
@@ -359,6 +379,8 @@ fn envelopes_affected(
                 | ChangeClass::Vpn
                 | ChangeClass::Resilience
                 | ChangeClass::Radio
+                | ChangeClass::StoreForward
+                | ChangeClass::Messaging
                 | ChangeClass::General
         )
     });
