@@ -233,6 +233,36 @@ impl TelemetryConsent {
         })
     }
 
+    /// Restores a previously persisted consent grant after validating its
+    /// scope, expiry, and pinned digest.
+    ///
+    /// # Errors
+    ///
+    /// Returns a privacy, expiry, or scope-change error for inconsistent data.
+    pub fn restore(
+        scope: TelemetryScope,
+        granted_at_ms: u64,
+        expires_at_ms: u64,
+        digest: [u8; 48],
+    ) -> Result<Self, TelemetryError> {
+        if scope.is_empty() {
+            return Err(TelemetryError::EmptyScope);
+        }
+        scope.validate()?;
+        if expires_at_ms <= granted_at_ms {
+            return Err(TelemetryError::InvalidExpiry);
+        }
+        if scope_digest(&scope)? != digest {
+            return Err(TelemetryError::ScopeChanged);
+        }
+        Ok(Self {
+            scope: Some(scope),
+            granted_at_ms,
+            expires_at_ms,
+            scope_digest: Some(digest),
+        })
+    }
+
     /// Returns whether consent is active at `now_ms`.
     #[must_use]
     pub const fn is_active(&self, now_ms: u64) -> bool {

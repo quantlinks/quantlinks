@@ -1160,6 +1160,54 @@ pub struct DiagnosticsSnapshot {
     /// Fast-path session path and TUN status.
     #[prost(message, repeated, tag = "16")]
     pub fast_path_sessions: Vec<FastPathSessionInfo>,
+    /// Telemetry owner-consent status.
+    #[prost(message, optional, tag = "17")]
+    pub telemetry_consent: Option<TelemetryConsentInfo>,
+    /// Private support inbox summary.
+    #[prost(message, optional, tag = "18")]
+    pub support_inbox: Option<SupportInboxInfo>,
+}
+
+/// Support inbox summary status row.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SupportInboxInfo {
+    /// Inbox identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub inbox_id: String,
+    /// Pending/unconsumed bundle count.
+    #[prost(uint64, tag = "2")]
+    pub pending_bundles: u64,
+    /// Active unexpired invite count.
+    #[prost(uint64, tag = "3")]
+    pub active_invites: u64,
+    /// Active unexpired reader capability count.
+    #[prost(uint64, tag = "4")]
+    pub authorized_readers: u64,
+}
+
+/// Telemetry owner-consent status row.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TelemetryConsentInfo {
+    /// Whether consent is active at snapshot time.
+    #[prost(bool, tag = "1")]
+    pub active: bool,
+    /// Private/operator export enabled.
+    #[prost(bool, tag = "2")]
+    pub private_export: bool,
+    /// Public publication enabled.
+    #[prost(bool, tag = "3")]
+    pub public_publish: bool,
+    /// Selected public telemetry field names.
+    #[prost(string, repeated, tag = "4")]
+    pub public_fields: Vec<String>,
+    /// Grant expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "5")]
+    pub expires_at_ms: u64,
+    /// Pinned scope digest in lowercase hex.
+    #[prost(string, tag = "6")]
+    pub digest_hex: String,
 }
 
 /// One constrained resource transfer status row.

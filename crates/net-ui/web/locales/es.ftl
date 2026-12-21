@@ -397,3 +397,17 @@ diagnostics-resource-direction = Dirección
 diagnostics-resource-state = Estado
 diagnostics-resource-progress = Bloques
 diagnostics-resource-bytes = Bytes
+
+diagnostics-telemetry-consent = Consentimiento de telemetría
+diagnostics-telemetry-active = Activo
+diagnostics-telemetry-private = Exportación privada
+diagnostics-telemetry-public = Publicación pública
+diagnostics-telemetry-fields = Campos públicos
+diagnostics-telemetry-expires = Caduca (ms)
+diagnostics-telemetry-digest = Resumen del alcance
+
+diagnostics-support-inbox = Bandeja de soporte
+diagnostics-support-inbox-id = ID de bandeja
+diagnostics-support-pending = Paquetes pendientes
+diagnostics-support-invites = Invitaciones activas
+diagnostics-support-readers = Lectores autorizados

@@ -174,6 +174,24 @@ export interface DiagnosticsSnapshot {
   mesh_paths?: MeshPathInfo[];
   resource_transfers?: ResourceTransferInfo[];
   fast_path_sessions?: FastPathSessionInfo[];
+  telemetry_consent?: TelemetryConsentInfo | null;
+  support_inbox?: SupportInboxInfo | null;
+}
+
+export interface SupportInboxInfo {
+  inbox_id: string;
+  pending_bundles: number;
+  active_invites: number;
+  authorized_readers: number;
+}
+
+export interface TelemetryConsentInfo {
+  active: boolean;
+  private_export: boolean;
+  public_publish: boolean;
+  public_fields: string[];
+  expires_at_ms: number;
+  digest_hex: string;
 }
 
 export interface ResourceTransferInfo {

@@ -397,3 +397,17 @@ diagnostics-resource-direction = Sens
 diagnostics-resource-state = État
 diagnostics-resource-progress = Blocs
 diagnostics-resource-bytes = Octets
+
+diagnostics-telemetry-consent = Consentement télémétrie
+diagnostics-telemetry-active = Actif
+diagnostics-telemetry-private = Export privé
+diagnostics-telemetry-public = Publication publique
+diagnostics-telemetry-fields = Champs publics
+diagnostics-telemetry-expires = Expiration (ms)
+diagnostics-telemetry-digest = Empreinte de portée
+
+diagnostics-support-inbox = Boîte de support
+diagnostics-support-inbox-id = ID de boîte
+diagnostics-support-pending = Colis en attente
+diagnostics-support-invites = Invitations actives
+diagnostics-support-readers = Lecteurs autorisés

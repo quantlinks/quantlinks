@@ -49,6 +49,8 @@ use crate::obs::{ObservabilityEvent, ObservabilityHook};
 use crate::policy::{PolicyEnforcer, PolicyEvaluation};
 use crate::resource::{ResourceRuntime, ResourceTransferStatus};
 use crate::role::{NodeRole, RoleProfile, Surface};
+use crate::support::SupportRuntime;
+use crate::telemetry::TelemetryRuntime;
 use crate::update::{
     apply_outcome_to_api, plan_to_api, resolve_signed_manifest, resolve_update_artifact,
 };
@@ -84,6 +86,10 @@ pub struct DaemonState {
     resources: Arc<Mutex<ResourceRuntime>>,
     /// Fast-path session path status and TUN pumps.
     fastpath: Arc<Mutex<FastPathRuntime>>,
+    /// Telemetry consent and persisted owner grant state.
+    telemetry: Arc<Mutex<TelemetryRuntime>>,
+    /// Private support inbox policy and persistence.
+    support: Arc<Mutex<SupportRuntime>>,
 }
 
 /// Mutable daemon state protected by one mutex.
@@ -247,6 +253,8 @@ impl DaemonState {
         }
 
         let fastpath = Arc::new(Mutex::new(FastPathRuntime::new()));
+        let telemetry = Arc::new(Mutex::new(TelemetryRuntime::open(state_dir)?));
+        let support = Arc::new(Mutex::new(SupportRuntime::open(state_dir)?));
         let inner = DaemonInner {
             role,
             profile,
@@ -283,6 +291,8 @@ impl DaemonState {
             mesh,
             resources,
             fastpath,
+            telemetry,
+            support,
         };
         {
             let mut guard = state.lock()?;
@@ -472,6 +482,9 @@ impl DaemonState {
             mesh_paths,
             resource_transfers,
             fast_path_sessions,
+            telemetry_consent,
+            support_summary,
+            support_inbox_id,
         ) = {
             let inner = self.lock()?;
             let obs = inner.observability.diagnostics();
@@ -480,6 +493,18 @@ impl DaemonState {
                 .lock()
                 .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?
                 .statuses();
+            let telemetry_consent = self
+                .telemetry
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?
+                .status(inner.virtual_ms);
+            let support = self
+                .support
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+            let support_summary = support.summary(inner.virtual_ms);
+            let support_inbox_id = support.inbox_id().to_string();
+            drop(support);
             let mesh = self
                 .mesh
                 .lock()
@@ -537,6 +562,9 @@ impl DaemonState {
                 mesh_paths,
                 resource_transfers,
                 fast_path_sessions,
+                telemetry_consent,
+                support_summary,
+                support_inbox_id,
             )
         };
         let service_snapshot = self.service_snapshot().ok();
@@ -849,6 +877,21 @@ impl DaemonState {
                     datagrams_from_quic: row.datagrams_from_quic,
                 })
                 .collect(),
+            telemetry_consent: Some(net_api::TelemetryConsentInfo {
+                active: telemetry_consent.active,
+                private_export: telemetry_consent.private_export,
+                public_publish: telemetry_consent.public_publish,
+                public_fields: telemetry_consent.public_fields,
+                expires_at_ms: telemetry_consent.expires_at_ms,
+                digest_hex: telemetry_consent.digest_hex,
+            }),
+            support_inbox: Some(net_api::SupportInboxInfo {
+                inbox_id: support_inbox_id,
+                pending_bundles: u64::try_from(support_summary.pending_bundles).unwrap_or(u64::MAX),
+                active_invites: u64::try_from(support_summary.active_invites).unwrap_or(u64::MAX),
+                authorized_readers: u64::try_from(support_summary.authorized_readers)
+                    .unwrap_or(u64::MAX),
+            }),
         })
     }
 
@@ -1123,6 +1166,216 @@ impl DaemonState {
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
         Ok(mesh.registry().interfaces().to_vec())
+    }
+
+    /// Returns support inbox summary counts.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error if the support lock is poisoned.
+    pub fn support_inbox_summary(
+        &self,
+        now_ms: u64,
+    ) -> Result<net_support::SupportInboxSummary, DaemonError> {
+        let support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        Ok(support.summary(now_ms))
+    }
+
+    /// Returns the support inbox identifier in lowercase hex.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error if the support lock is poisoned.
+    pub fn support_inbox_id(&self) -> Result<String, DaemonError> {
+        let support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        Ok(support.inbox_id().to_string())
+    }
+
+    /// Issues a one-use support invite for a named recipient;
+    ///
+    /// # Errors
+    ///
+    /// Returns an authorization/validation/persistence error.
+    pub fn support_create_invite(
+        &self,
+        id: [u8; 16],
+        recipient: [u8; 16],
+        verification_code: u32,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<(), DaemonError> {
+        let mut support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        support.create_invite(
+            net_support::SupportId::from_bytes(id),
+            net_support::SupportId::from_bytes(recipient),
+            verification_code,
+            expires_at_ms,
+            now_ms,
+        )
+    }
+
+    /// Authorizes a support reader capability with explicit scopes.
+    ///
+    /// # Errors
+    ///
+    /// Returns a validation or persistence error.
+    pub fn support_authorize_reader(
+        &self,
+        reader: [u8; 16],
+        scopes: alloc::collections::BTreeSet<net_support::SupportScope>,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<(), DaemonError> {
+        let mut support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        let _cap = support.authorize_reader(
+            net_support::SupportId::from_bytes(reader),
+            scopes,
+            expires_at_ms,
+            now_ms,
+        )?;
+        Ok(())
+    }
+
+    /// Submits one support bundle using an invite and sender grant.
+    ///
+    /// # Errors
+    ///
+    /// Returns an invalid-invite/grant/persistence error.
+    pub fn support_submit_bundle(
+        &self,
+        invite_id: [u8; 16],
+        grant: net_support::SupportBundleGrant,
+        now_ms: u64,
+    ) -> Result<String, DaemonError> {
+        let mut support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        let id =
+            support.submit_bundle(net_support::SupportId::from_bytes(invite_id), grant, now_ms)?;
+        Ok(id.to_string())
+    }
+
+    /// Reads one bundle as an authorized agent/reader (requires `Read` scope).
+    ///
+    /// # Errors
+    ///
+    /// Returns unauthorized/already-read/unavailable errors.
+    pub fn support_read_as_agent(
+        &self,
+        reader: [u8; 16],
+        bundle_id: [u8; 16],
+        now_ms: u64,
+    ) -> Result<net_support::StoredSupportBundle, DaemonError> {
+        let mut support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        support.read_bundle_as_agent(
+            net_support::SupportId::from_bytes(reader),
+            net_support::SupportId::from_bytes(bundle_id),
+            now_ms,
+        )
+    }
+
+    /// Authorizes a support reply action (requires `Respond` scope).
+    ///
+    /// # Errors
+    ///
+    /// Returns unauthorized when the reader lacks respond scope.
+    pub fn support_authorize_respond(
+        &self,
+        reader: [u8; 16],
+        now_ms: u64,
+    ) -> Result<(), DaemonError> {
+        let support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        support
+            .authorize_respond(net_support::SupportId::from_bytes(reader), now_ms)
+            .map_err(|error| DaemonError::Operation(error.to_string()))
+    }
+
+    /// Returns current telemetry consent status.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error if the telemetry lock is poisoned or no clock is available.
+    pub fn telemetry_consent_status(
+        &self,
+        now_ms: u64,
+    ) -> Result<crate::telemetry::TelemetryConsentStatus, DaemonError> {
+        let telemetry = self
+            .telemetry
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?;
+        Ok(telemetry.status(now_ms))
+    }
+
+    /// Grants telemetry consent after owner authorization.
+    ///
+    /// # Errors
+    ///
+    /// Returns an authorization, validation, or persistence error.
+    pub fn grant_telemetry_consent(
+        &self,
+        scope: net_telemetry::TelemetryScope,
+        authorization: &net_telemetry::OwnerAuthorization,
+        now_ms: u64,
+        expires_at_ms: u64,
+    ) -> Result<(), DaemonError> {
+        let mut telemetry = self
+            .telemetry
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?;
+        telemetry.grant(scope, authorization, now_ms, expires_at_ms)
+    }
+
+    /// Revokes telemetry consent immediately.
+    ///
+    /// # Errors
+    ///
+    /// Returns a persistence error if the cleared state cannot be written.
+    pub fn revoke_telemetry_consent(&self) -> Result<(), DaemonError> {
+        let mut telemetry = self
+            .telemetry
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?;
+        telemetry.revoke()
+    }
+
+    /// Projects a public-safe telemetry snapshot under active consent.
+    ///
+    /// # Errors
+    ///
+    /// Returns a consent, bucket, or lock error.
+    pub fn preview_public_telemetry(
+        &self,
+        observation: &net_telemetry::PublicObservation,
+        now_ms: u64,
+        window_ms: u64,
+        bucket_ms: u64,
+    ) -> Result<net_telemetry::PublicTelemetrySnapshot, DaemonError> {
+        let telemetry = self
+            .telemetry
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?;
+        telemetry
+            .project_public(observation, now_ms, window_ms, bucket_ms)
+            .map_err(|error| DaemonError::Operation(error.to_string()))
     }
 
     /// Returns fast-path session status rows.

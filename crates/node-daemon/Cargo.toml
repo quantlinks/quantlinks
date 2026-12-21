@@ -45,6 +45,7 @@ net-auth = { path = "../net-auth", version = "1.1.2" }
 net-config = { path = "../net-config", version = "1.1.2" }
 net-mesh = { path = "../net-mesh", version = "1.1.2" }
 net-resource = { path = "../net-resource", version = "1.1.2" }
+net-support = { path = "../net-support", version = "1.1.2" }
 net-crypto = { path = "../net-crypto", version = "1.1.2" }
 net-keystore = { path = "../net-keystore", version = "1.1.2" }
 net-local-ipc = { path = "../net-local-ipc", version = "1.1.2" }
@@ -55,6 +56,7 @@ net-constrained = { path = "../net-constrained", version = "1.1.2" }
 net-dtn = { path = "../net-dtn", version = "1.1.2" }
 net-envelope = { path = "../net-envelope", version = "1.1.2" }
 net-fastpath = { path = "../net-fastpath", version = "1.1.2" }
+net-telemetry = { path = "../net-telemetry", version = "1.1.2" }
 net-blobs = { path = "../net-blobs", version = "1.1.2" }
 net-media = { path = "../net-media", version = "1.1.2" }
 net-parcel = { path = "../net-parcel", version = "1.1.2" }

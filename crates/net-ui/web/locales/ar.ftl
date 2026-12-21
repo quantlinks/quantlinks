@@ -409,3 +409,17 @@ diagnostics-resource-direction = الاتجاه
 diagnostics-resource-state = الحالة
 diagnostics-resource-progress = الكتل
 diagnostics-resource-bytes = البايتات
+
+diagnostics-telemetry-consent = موافقة القياس عن بُعد
+diagnostics-telemetry-active = نشط
+diagnostics-telemetry-private = تصدير خاص
+diagnostics-telemetry-public = نشر عام
+diagnostics-telemetry-fields = الحقول العامة
+diagnostics-telemetry-expires = ينتهي (مللي ثانية)
+diagnostics-telemetry-digest = ملخص النطاق
+
+diagnostics-support-inbox = صندوق الدعم
+diagnostics-support-inbox-id = معرف الصندوق
+diagnostics-support-pending = الحزم المعلقة
+diagnostics-support-invites = الدعوات النشطة
+diagnostics-support-readers = القراء المصرح لهم
