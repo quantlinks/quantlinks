@@ -1211,6 +1211,7 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
   section.append(renderDiagnosticsResourceTransfersCard(ctx));
   section.append(renderDiagnosticsFastPathsCard(ctx));
   section.append(renderDiagnosticsTelemetryConsentCard(ctx));
+  section.append(renderDiagnosticsSupportInboxCard(ctx));
   section.append(renderDiagnosticsMetricsCard(ctx));
   section.append(renderDiagnosticsSourcesCard(ctx));
 
@@ -1571,6 +1572,22 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
       [i18n.t("diagnostics-telemetry-fields"), consent.public_fields.join(", ") || "—"],
       [i18n.t("diagnostics-telemetry-expires"), String(consent.expires_at_ms)],
       [i18n.t("diagnostics-telemetry-digest"), consent.digest_hex || "—"],
+    ]),
+  ]);
+}
+
+function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const inbox = state.diagnostics?.support_inbox;
+  if (!inbox) {
+    return card(i18n.t("diagnostics-support-inbox"), [emptyMessage(i18n, "diagnostics-none")]);
+  }
+  return card(i18n.t("diagnostics-support-inbox"), [
+    definitionList([
+      [i18n.t("diagnostics-support-inbox-id"), inbox.inbox_id],
+      [i18n.t("diagnostics-support-pending"), String(inbox.pending_bundles)],
+      [i18n.t("diagnostics-support-invites"), String(inbox.active_invites)],
+      [i18n.t("diagnostics-support-readers"), String(inbox.authorized_readers)],
     ]),
   ]);
 }

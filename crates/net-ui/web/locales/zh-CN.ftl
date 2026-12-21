@@ -400,3 +400,9 @@ diagnostics-telemetry-public = 公开发布
 diagnostics-telemetry-fields = 公开字段
 diagnostics-telemetry-expires = 过期时间（毫秒）
 diagnostics-telemetry-digest = 范围摘要
+
+diagnostics-support-inbox = 支持收件箱
+diagnostics-support-inbox-id = 收件箱 ID
+diagnostics-support-pending = 待处理包
+diagnostics-support-invites = 有效邀请
+diagnostics-support-readers = 已授权读取者
