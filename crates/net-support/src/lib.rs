@@ -24,14 +24,19 @@
     clippy::shadow_unrelated,
     clippy::collapsible_if,
     clippy::assert_is_empty,
-    reason = "support policy IDs and wire records are explicit; helpers are grouped by API role"
+    clippy::as_conversions,
+    clippy::indexing_slicing,
+    reason = "support policy IDs and wire records are explicit; hex decoding is fixed-width and bounded"
 )]
 
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
+
+use serde::{Deserialize, Serialize};
 
 /// Maximum accepted support bundle bytes.
 pub const MAX_SUPPORT_BUNDLE_BYTES: u64 = 64 * 1024 * 1024;
@@ -62,6 +67,39 @@ impl SupportId {
     }
 }
 
+impl Serialize for SupportId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.to_string())
+    }
+}
+
+impl<'de> Deserialize<'de> for SupportId {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        if text.len() != ID_BYTES.saturating_mul(2) {
+            return Err(serde::de::Error::custom(
+                "support id must be 32 hex characters",
+            ));
+        }
+        let bytes = text.as_bytes();
+        let mut out = [0_u8; ID_BYTES];
+        for (index, slot) in out.iter_mut().enumerate() {
+            let pair = bytes
+                .get(index.saturating_mul(2)..index.saturating_mul(2).saturating_add(2))
+                .ok_or_else(|| serde::de::Error::custom("truncated support id"))?;
+            let high = (pair[0] as char)
+                .to_digit(16)
+                .ok_or_else(|| serde::de::Error::custom("invalid support id"))?;
+            let low = (pair[1] as char)
+                .to_digit(16)
+                .ok_or_else(|| serde::de::Error::custom("invalid support id"))?;
+            *slot = u8::try_from((high << 4) | low)
+                .map_err(|_| serde::de::Error::custom("invalid support id"))?;
+        }
+        Ok(Self(out))
+    }
+}
+
 impl fmt::Display for SupportId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         for byte in self.0 {
@@ -72,7 +110,7 @@ impl fmt::Display for SupportId {
 }
 
 /// Reader capability scope.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum SupportScope {
     /// List summaries of bundles in the inbox.
     List,
@@ -85,7 +123,7 @@ pub enum SupportScope {
 }
 
 /// Owner-issued reader capability.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReaderCapability {
     /// Authorized reader identity.
     pub reader: SupportId,
@@ -109,7 +147,7 @@ impl ReaderCapability {
 
 /// Signed/expiring invite allowing one sender to submit a bundle to a named
 /// recipient reader in the inbox.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SupportInvite {
     /// Invite identifier.
     pub id: SupportId,
@@ -128,7 +166,7 @@ pub struct SupportInvite {
 }
 
 /// Sender-authorized grant for one bundle and one recipient.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SupportBundleGrant {
     /// Grant identifier.
     pub id: SupportId,
@@ -141,6 +179,7 @@ pub struct SupportBundleGrant {
     /// Sender identity.
     pub sender: SupportId,
     /// SHA-384 digest of the encrypted package bytes.
+    #[serde(with = "digest_serde")]
     pub package_digest: [u8; 48],
     /// Encrypted package size in bytes.
     pub package_size: u64,
@@ -153,7 +192,7 @@ pub struct SupportBundleGrant {
 }
 
 /// Stored bundle metadata and read state.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredSupportBundle {
     /// Bundle identifier.
     pub bundle_id: SupportId,
@@ -164,6 +203,7 @@ pub struct StoredSupportBundle {
     /// Intended recipient.
     pub recipient: SupportId,
     /// SHA-384 digest of package bytes.
+    #[serde(with = "digest_serde")]
     pub package_digest: [u8; 48],
     /// Package byte size.
     pub package_size: u64,
@@ -173,6 +213,17 @@ pub struct StoredSupportBundle {
     pub read_by: Option<SupportId>,
     /// Revocation latch.
     pub revoked: bool,
+}
+
+/// Bounded support inbox summary for diagnostics/UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SupportInboxSummary {
+    /// Total pending/unconsumed bundles that are not revoked.
+    pub pending_bundles: usize,
+    /// Active, unexpired, unused invites.
+    pub active_invites: usize,
+    /// Active, unexpired, unrevoked reader capabilities.
+    pub authorized_readers: usize,
 }
 
 /// Support inbox and reader authorization error.
@@ -208,7 +259,7 @@ impl fmt::Display for SupportError {
 impl core::error::Error for SupportError {}
 
 /// In-memory support inbox policy state.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SupportInbox {
     /// Inbox identifier.
     pub id: SupportId,
@@ -446,6 +497,34 @@ impl SupportInbox {
         Ok(())
     }
 
+    /// Returns bounded summary counts for diagnostics/API/UI.
+    #[must_use]
+    pub fn summary(&self, now_ms: u64) -> SupportInboxSummary {
+        SupportInboxSummary {
+            pending_bundles: self
+                .bundles
+                .values()
+                .filter(|bundle| {
+                    !(bundle.revoked || (bundle.one_time && bundle.read_by.is_some()))
+                        && self
+                            .grants
+                            .get(&bundle.grant_id)
+                            .is_none_or(|grant| !grant.revoked && now_ms < grant.expires_at_ms)
+                })
+                .count(),
+            active_invites: self
+                .invites
+                .values()
+                .filter(|invite| !invite.used && !invite.revoked && now_ms < invite.expires_at_ms)
+                .count(),
+            authorized_readers: self
+                .readers
+                .values()
+                .filter(|reader| !reader.revoked && now_ms < reader.expires_at_ms)
+                .count(),
+        }
+    }
+
     /// Revokes a submitted bundle by id.
     pub fn revoke_bundle(&mut self, bundle_id: SupportId) {
         if let Some(bundle) = self.bundles.get_mut(&bundle_id) {
@@ -597,5 +676,38 @@ mod tests {
             .unwrap();
         inbox.revoke_bundle(bundle_id);
         assert!(inbox.read_bundle(reader, bundle_id, 300).is_err());
+    }
+}
+
+mod digest_serde {
+    use alloc::vec::Vec;
+
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    #[allow(
+        unreachable_pub,
+        clippy::redundant_pub_crate,
+        reason = "serde with-path helper must be public inside a private module"
+    )]
+    pub(crate) fn serialize<S>(value: &[u8; 48], serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.collect_seq(value.iter())
+    }
+
+    #[allow(
+        unreachable_pub,
+        clippy::redundant_pub_crate,
+        reason = "serde with-path helper must be public inside a private module"
+    )]
+    pub(crate) fn deserialize<'de, D>(deserializer: D) -> Result<[u8; 48], D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let bytes = Vec::<u8>::deserialize(deserializer)?;
+        bytes
+            .try_into()
+            .map_err(|_| serde::de::Error::custom("digest must be 48 bytes"))
     }
 }

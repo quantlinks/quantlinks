@@ -966,6 +966,7 @@ fn sample_diagnostics() -> DiagnosticsSnapshot {
         resource_transfers: Vec::new(),
         fast_path_sessions: Vec::new(),
         telemetry_consent: None,
+        support_inbox: None,
     }
 }
 

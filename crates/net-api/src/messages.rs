@@ -1163,6 +1163,27 @@ pub struct DiagnosticsSnapshot {
     /// Telemetry owner-consent status.
     #[prost(message, optional, tag = "17")]
     pub telemetry_consent: Option<TelemetryConsentInfo>,
+    /// Private support inbox summary.
+    #[prost(message, optional, tag = "18")]
+    pub support_inbox: Option<SupportInboxInfo>,
+}
+
+/// Support inbox summary status row.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SupportInboxInfo {
+    /// Inbox identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub inbox_id: String,
+    /// Pending/unconsumed bundle count.
+    #[prost(uint64, tag = "2")]
+    pub pending_bundles: u64,
+    /// Active unexpired invite count.
+    #[prost(uint64, tag = "3")]
+    pub active_invites: u64,
+    /// Active unexpired reader capability count.
+    #[prost(uint64, tag = "4")]
+    pub authorized_readers: u64,
 }
 
 /// Telemetry owner-consent status row.

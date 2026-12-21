@@ -2986,6 +2986,9 @@ version = "1.1.2"
 [[package]]
 name = "net-support"
 version = "1.1.2"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "net-sync"
@@ -3182,6 +3185,7 @@ dependencies = [
  "net-resolver",
  "net-resource",
  "net-supervisor",
+ "net-support",
  "net-sync",
  "net-telemetry",
  "net-ui",
