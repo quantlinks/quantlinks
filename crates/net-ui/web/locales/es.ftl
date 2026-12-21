@@ -405,3 +405,9 @@ diagnostics-telemetry-public = Publicación pública
 diagnostics-telemetry-fields = Campos públicos
 diagnostics-telemetry-expires = Caduca (ms)
 diagnostics-telemetry-digest = Resumen del alcance
+
+diagnostics-support-inbox = Bandeja de soporte
+diagnostics-support-inbox-id = ID de bandeja
+diagnostics-support-pending = Paquetes pendientes
+diagnostics-support-invites = Invitaciones activas
+diagnostics-support-readers = Lectores autorizados

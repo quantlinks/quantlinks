@@ -405,3 +405,9 @@ diagnostics-telemetry-public = Publication publique
 diagnostics-telemetry-fields = Champs publics
 diagnostics-telemetry-expires = Expiration (ms)
 diagnostics-telemetry-digest = Empreinte de portée
+
+diagnostics-support-inbox = Boîte de support
+diagnostics-support-inbox-id = ID de boîte
+diagnostics-support-pending = Colis en attente
+diagnostics-support-invites = Invitations actives
+diagnostics-support-readers = Lecteurs autorisés

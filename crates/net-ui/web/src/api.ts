@@ -175,6 +175,14 @@ export interface DiagnosticsSnapshot {
   resource_transfers?: ResourceTransferInfo[];
   fast_path_sessions?: FastPathSessionInfo[];
   telemetry_consent?: TelemetryConsentInfo | null;
+  support_inbox?: SupportInboxInfo | null;
+}
+
+export interface SupportInboxInfo {
+  inbox_id: string;
+  pending_bundles: number;
+  active_invites: number;
+  authorized_readers: number;
 }
 
 export interface TelemetryConsentInfo {

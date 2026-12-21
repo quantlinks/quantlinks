@@ -404,3 +404,9 @@ diagnostics-telemetry-public = Public publication
 diagnostics-telemetry-fields = Public fields
 diagnostics-telemetry-expires = Expires (ms)
 diagnostics-telemetry-digest = Scope digest
+
+diagnostics-support-inbox = Support inbox
+diagnostics-support-inbox-id = Inbox ID
+diagnostics-support-pending = Pending bundles
+diagnostics-support-invites = Active invites
+diagnostics-support-readers = Authorized readers
