@@ -16,7 +16,7 @@ use crate::error::ReleaseError;
 pub const DOCS_SITE_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 61] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 62] = [
     "site_title",
     "site_tagline",
     "skip_content",
@@ -53,6 +53,7 @@ pub const REQUIRED_SITE_STRINGS: [&str; 61] = [
     "page-features",
     "page-settings-reference",
     "page-networking-guide",
+    "page-mesh-links-design",
     "page-content-guide",
     "page-plugins-guide",
     "page-constrained-guide",
@@ -131,7 +132,7 @@ pub struct DocPageSpec {
 }
 
 /// Pages emitted into every localized docs site.
-pub const DOC_PAGES: [DocPageSpec; 35] = [
+pub const DOC_PAGES: [DocPageSpec; 36] = [
     DocPageSpec {
         slug: "home",
         title_key: "page-home",
@@ -260,6 +261,11 @@ pub const DOC_PAGES: [DocPageSpec; 35] = [
     DocPageSpec {
         slug: "networking-guide",
         title_key: "page-networking-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "mesh-links-design",
+        title_key: "page-mesh-links-design",
         runbook: false,
     },
     DocPageSpec {
@@ -900,6 +906,7 @@ pub fn validate_docs_assets(root: &Path) -> Result<(), ReleaseError> {
         ("features", "docs/features.md"),
         ("settings-reference", "docs/settings-reference.md"),
         ("networking-guide", "docs/networking-guide.md"),
+        ("design", "docs/mesh-links-design.md"),
         ("content-guide", "docs/content-guide.md"),
         ("plugins-guide", "docs/plugins-guide.md"),
         ("constrained-guide", "docs/constrained-guide.md"),
@@ -1131,6 +1138,10 @@ fn page_markdown(root: &Path) -> Result<BTreeMap<&'static str, String>, ReleaseE
         "networking-guide",
         read_doc(root, "docs/networking-guide.md")?,
     ));
+    drop(pages.insert(
+        "mesh-links-design",
+        read_doc(root, "docs/mesh-links-design.md")?,
+    ));
     drop(pages.insert("content-guide", read_doc(root, "docs/content-guide.md")?));
     drop(pages.insert("plugins-guide", read_doc(root, "docs/plugins-guide.md")?));
     drop(pages.insert(
@@ -1176,6 +1187,7 @@ const NAV_GROUPS: [(&str, &[&str]); 5] = [
             "programs",
             "identity-guide",
             "networking-guide",
+            "mesh-links-design",
             "content-guide",
             "plugins-guide",
             "constrained-guide",
