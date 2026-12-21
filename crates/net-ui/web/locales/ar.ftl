@@ -409,3 +409,11 @@ diagnostics-resource-direction = الاتجاه
 diagnostics-resource-state = الحالة
 diagnostics-resource-progress = الكتل
 diagnostics-resource-bytes = البايتات
+
+diagnostics-telemetry-consent = موافقة القياس عن بُعد
+diagnostics-telemetry-active = نشط
+diagnostics-telemetry-private = تصدير خاص
+diagnostics-telemetry-public = نشر عام
+diagnostics-telemetry-fields = الحقول العامة
+diagnostics-telemetry-expires = ينتهي (مللي ثانية)
+diagnostics-telemetry-digest = ملخص النطاق

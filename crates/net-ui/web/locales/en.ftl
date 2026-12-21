@@ -396,3 +396,11 @@ diagnostics-resource-direction = Direction
 diagnostics-resource-state = State
 diagnostics-resource-progress = Chunks
 diagnostics-resource-bytes = Bytes
+
+diagnostics-telemetry-consent = Telemetry consent
+diagnostics-telemetry-active = Active
+diagnostics-telemetry-private = Private export
+diagnostics-telemetry-public = Public publication
+diagnostics-telemetry-fields = Public fields
+diagnostics-telemetry-expires = Expires (ms)
+diagnostics-telemetry-digest = Scope digest
