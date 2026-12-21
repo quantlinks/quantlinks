@@ -1,0 +1,45 @@
+//! `net-fastpath`: authenticated QUIC fast paths, relay rendezvous messages,
+//! and direct-versus-relay path selection.
+//!
+//! The crate provides the peer-to-peer high-speed path building blocks that sit
+//! on top of `net-transport-io`:
+//!
+//! - signed rendezvous offers/answers carrying direct candidates and a relay
+//!   fallback;
+//! - ML-DSA-87 mutual authentication over a QUIC bidirection stream before the
+//!   connection is exposed to applications;
+//! - path selection that prefers direct candidates and falls back to the
+//!   encrypted relay path.
+//!
+//! The relay sees only QUIC ciphertext. Applications then use QUIC streams for
+//! reliable data and QUIC datagrams for VPN/media traffic.
+
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+#![allow(
+    clippy::arbitrary_source_item_ordering,
+    clippy::exhaustive_enums,
+    clippy::exhaustive_structs,
+    clippy::missing_errors_doc,
+    clippy::missing_docs_in_private_items,
+    clippy::module_name_repetitions,
+    clippy::multiple_crate_versions,
+    clippy::shadow_reuse,
+    clippy::trivially_copy_pass_by_ref,
+    reason = "fast-path wire types are explicit for protocol matching; helpers are grouped by API role"
+)]
+
+extern crate alloc;
+
+pub mod auth;
+pub mod live;
+pub mod rendezvous;
+
+pub use auth::{
+    AUTH_DOMAIN, AuthTranscript, FastPathError, SessionId, sign_transcript, verify_transcript,
+};
+pub use live::{
+    AuthHandshake, accept_authenticated, dial_authenticated, read_authenticated_datagram,
+    send_authenticated_datagram,
+};
+pub use rendezvous::{FastPathPath, RendezvousKind, RendezvousMessage, choose_fast_path};
