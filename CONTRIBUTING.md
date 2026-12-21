@@ -38,9 +38,12 @@ Install the repository hooks once per clone:
 The pre-commit hook rejects staged text files with CRLF line endings (all text
 files are normalized to LF by `.gitattributes`), runs `gitleaks git --staged`
 on every commit (install gitleaks first, for example
-`brew install gitleaks`), and runs the full `./scripts/lint.sh` suite
-(including semgrep rules for hard-coded nonces/salts that mirror CodeQL
-code-scanning checks).
+`brew install gitleaks`), and runs `./scripts/lint.sh changed`. The changed
+mode uses `scripts/ci/affected.py` to select the same lanes as pull-request CI:
+Rust checks run for affected workspace packages and their reverse-dependency
+closure, documentation and UI lanes run only for their paths, and shared
+manifest, toolchain, lint, workflow, or selector changes fall back to the full
+suite. `./scripts/lint.sh all` remains available for a full local run.
 
 ## Before you push
 
@@ -52,8 +55,19 @@ Run the full local gate suite:
 
 `./scripts/lint.sh all` runs `rust`, `ast-grep`, `semgrep`, `deny`, `typos`,
 `secrets`, `assets`, `whitepaper`, `docs`, `policy`, `kani`, and `shell`.
-`ui` and `live-e2e` are separate gates and are not included in `all`. CI runs
-the `all` gates plus a DCO check and must be green on Linux, macOS, and Windows.
+`ui` and `live-e2e` are separate gates and are not included in `all`.
+
+Pull-request CI selects affected lanes instead of running every gate. A
+docs-only PR runs documentation checks; Rust changes test affected packages and
+their dependents on Linux, macOS, and Windows; UI, tunnel, fuzz, Kani,
+sanitizer, and privileged-network lanes run only when their paths or crates are
+affected. The complete suite still runs on pushes to `main`, nightly, release
+and merge-queue validation, and when a PR carries the `ci:full` label or a
+manual dispatch requests it. `ci-required` is the required fan-out check: a
+failed lane fails it, while a deliberately skipped lane is reported as skipped.
+Changes to root manifests, toolchains, lint scripts, workflows, or the selector
+itself force full mode. See `scripts/ci/affected.py` and
+`docs/release-engineering.md#ci-host-command-and-pages-delivery`.
 
 ## Code requirements
 

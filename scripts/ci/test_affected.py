@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Unit tests for the affected-CI selector."""
+
+from __future__ import annotations
+
+import importlib.util
+import pathlib
+import unittest
+
+MODULE_PATH = pathlib.Path(__file__).with_name("affected.py")
+SPEC = importlib.util.spec_from_file_location("affected", MODULE_PATH)
+assert SPEC and SPEC.loader
+affected = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(affected)
+
+DIRS = {
+    "crates/net-crypto": "net-crypto",
+    "crates/net-auth": "net-auth",
+    "crates/node-daemon": "node-daemon",
+    "crates/net-verification": "net-verification",
+    "crates/net-vpn": "net-vpn",
+    "crates/net-ui": "net-ui",
+    "crates/net-ui/web": "net-ui-web",
+}
+REVERSE = {
+    "net-crypto": {"net-auth", "node-daemon"},
+    "net-auth": {"node-daemon"},
+    "node-daemon": set(),
+    "net-verification": set(),
+    "net-vpn": set(),
+    "net-ui": set(),
+    "net-ui-web": set(),
+}
+
+
+class ClassifyTests(unittest.TestCase):
+    def test_docs_only_skips_rust_and_ui(self) -> None:
+        result = affected.classify(["docs/mesh-links-design.md"], DIRS, REVERSE)
+        self.assertFalse(result["full"])
+        self.assertTrue(result["lanes"]["docs"])
+        self.assertFalse(result["lanes"]["rust"])
+        self.assertFalse(result["lanes"]["ui"])
+        self.assertFalse(result["lanes"]["live_e2e"])
+        self.assertEqual(result["packages"], [])
+
+    def test_leaf_crate_selects_reverse_dependencies(self) -> None:
+        result = affected.classify(["crates/net-crypto/src/lib.rs"], DIRS, REVERSE)
+        self.assertTrue(result["lanes"]["rust"])
+        self.assertEqual(result["packages"], ["net-auth", "net-crypto", "node-daemon"])
+        self.assertTrue(result["lanes"]["system_integration"])
+        self.assertTrue(result["lanes"]["verification"])
+        self.assertTrue(result["lanes"]["fuzz"])
+        self.assertTrue(result["lanes"]["kani"])
+        self.assertFalse(result["lanes"]["ui"])
+
+    def test_manifest_change_uses_workspace_graph(self) -> None:
+        result = affected.classify(["crates/node-daemon/Cargo.toml"], DIRS, REVERSE)
+        self.assertEqual(result["packages"], ["node-daemon"])
+        self.assertTrue(result["lanes"]["live_e2e"])
+
+    def test_root_and_workflow_changes_force_full(self) -> None:
+        for path in ("Cargo.lock", ".github/workflows/ci.yml", "scripts/ci/affected.py", "scripts/lint.sh"):
+            with self.subTest(path=path):
+                result = affected.classify([path], DIRS, REVERSE)
+                self.assertTrue(result["full"])
+                self.assertTrue(all(result["lanes"].values()))
+
+    def test_ui_change_runs_ui_lanes_without_docs(self) -> None:
+        result = affected.classify(["crates/net-ui/web/src/main.ts"], DIRS, REVERSE)
+        self.assertTrue(result["lanes"]["ui"])
+        self.assertTrue(result["lanes"]["desktop"])
+        self.assertTrue(result["lanes"]["live_e2e"])
+        self.assertFalse(result["lanes"]["docs"])
+
+    def test_fuzz_path_runs_fuzz_lane(self) -> None:
+        result = affected.classify(["fuzz/fuzz_targets/decode_parcel_frame.rs"], DIRS, REVERSE)
+        self.assertTrue(result["lanes"]["fuzz"])
+        self.assertFalse(result["lanes"]["rust"])
+
+    def test_whitepaper_does_not_run_rust(self) -> None:
+        result = affected.classify(["docs/whitepaper/quantlinks-whitepaper.typ"], DIRS, REVERSE)
+        self.assertTrue(result["lanes"]["whitepaper"])
+        self.assertTrue(result["lanes"]["docs"])
+        self.assertFalse(result["lanes"]["rust"])
+
+
+if __name__ == "__main__":
+    unittest.main()
