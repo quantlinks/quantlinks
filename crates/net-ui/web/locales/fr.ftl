@@ -381,3 +381,19 @@ diagnostics-fastpath-path = Chemin
 diagnostics-fastpath-remote = Distant
 diagnostics-fastpath-tun = TUN
 diagnostics-fastpath-datagrams = Datagrammes vers/depuis QUIC
+
+diagnostics-mesh-paths = Chemins du maillage
+diagnostics-mesh-paths-caption = Routes de saut suivant apprises
+diagnostics-mesh-destination = Destination
+diagnostics-mesh-next-hop = Saut suivant
+diagnostics-mesh-interface = Interface
+diagnostics-mesh-hops = Sauts
+diagnostics-mesh-expires = Expiration (ms)
+
+diagnostics-resource-transfers = Transferts de ressources
+diagnostics-resource-transfers-caption = Progression des ressources contraintes
+diagnostics-resource-id = Ressource
+diagnostics-resource-direction = Sens
+diagnostics-resource-state = État
+diagnostics-resource-progress = Blocs
+diagnostics-resource-bytes = Octets

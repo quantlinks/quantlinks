@@ -1207,6 +1207,9 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
   section.append(el("p", { class: "intro" }, [i18n.t("diagnostics-intro")]));
   section.append(renderDiagnosticsSystemCard(ctx));
   section.append(renderRadioCard(ctx));
+  section.append(renderDiagnosticsMeshPathsCard(ctx));
+  section.append(renderDiagnosticsResourceTransfersCard(ctx));
+  section.append(renderDiagnosticsFastPathsCard(ctx));
   section.append(renderDiagnosticsMetricsCard(ctx));
   section.append(renderDiagnosticsSourcesCard(ctx));
 
@@ -1494,6 +1497,60 @@ function renderDiagnosticsFastPathsCard(ctx: ViewContext): HTMLElement {
         session.remote,
         session.tun_attached ? `${i18n.t("yes")} (${session.tun_mtu})` : i18n.t("no"),
         `${session.datagrams_to_quic}/${session.datagrams_from_quic}`,
+      ]),
+    ),
+  ]);
+}
+
+function renderDiagnosticsMeshPathsCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const paths = state.diagnostics?.mesh_paths ?? [];
+  if (paths.length === 0) {
+    return card(i18n.t("diagnostics-mesh-paths"), [emptyMessage(i18n, "diagnostics-none")]);
+  }
+  return card(i18n.t("diagnostics-mesh-paths"), [
+    table(
+      i18n.t("diagnostics-mesh-paths-caption"),
+      [
+        i18n.t("diagnostics-mesh-destination"),
+        i18n.t("diagnostics-mesh-next-hop"),
+        i18n.t("diagnostics-mesh-interface"),
+        i18n.t("diagnostics-mesh-hops"),
+        i18n.t("diagnostics-mesh-expires"),
+      ],
+      paths.map((path) => [
+        path.destination,
+        path.next_hop,
+        String(path.interface_id),
+        String(path.hops),
+        String(path.expires_at_ms),
+      ]),
+    ),
+  ]);
+}
+
+function renderDiagnosticsResourceTransfersCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const transfers = state.diagnostics?.resource_transfers ?? [];
+  if (transfers.length === 0) {
+    return card(i18n.t("diagnostics-resource-transfers"), [emptyMessage(i18n, "diagnostics-none")]);
+  }
+  return card(i18n.t("diagnostics-resource-transfers"), [
+    table(
+      i18n.t("diagnostics-resource-transfers-caption"),
+      [
+        i18n.t("diagnostics-resource-id"),
+        i18n.t("diagnostics-resource-direction"),
+        i18n.t("diagnostics-resource-state"),
+        i18n.t("diagnostics-resource-progress"),
+        i18n.t("diagnostics-resource-bytes"),
+      ],
+      transfers.map((transfer) => [
+        transfer.resource_id,
+        transfer.direction,
+        transfer.state,
+        `${transfer.chunks_received}/${transfer.chunks_total}`,
+        `${transfer.bytes_received}/${transfer.total_bytes}`,
       ]),
     ),
   ]);

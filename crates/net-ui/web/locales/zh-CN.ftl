@@ -376,3 +376,19 @@ diagnostics-fastpath-path = 路径
 diagnostics-fastpath-remote = 远端
 diagnostics-fastpath-tun = TUN
 diagnostics-fastpath-datagrams = 发往/来自 QUIC 的数据报
+
+diagnostics-mesh-paths = 网状路径
+diagnostics-mesh-paths-caption = 已学习的下一跳路由
+diagnostics-mesh-destination = 目标
+diagnostics-mesh-next-hop = 下一跳
+diagnostics-mesh-interface = 接口
+diagnostics-mesh-hops = 跳数
+diagnostics-mesh-expires = 过期时间（毫秒）
+
+diagnostics-resource-transfers = 资源传输
+diagnostics-resource-transfers-caption = 受限资源进度
+diagnostics-resource-id = 资源
+diagnostics-resource-direction = 方向
+diagnostics-resource-state = 状态
+diagnostics-resource-progress = 分块
+diagnostics-resource-bytes = 字节
