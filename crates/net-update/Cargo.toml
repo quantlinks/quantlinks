@@ -1,6 +1,6 @@
 [package]
 name = "net-update"
-version = "1.1.0"
+version = "1.1.1"
 description = "Signed anti-rollback updates: ML-DSA-87 + LMS/XMSS verification, offline signing interface, delta checks, slot health rollback, and SBOM hooks"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-net-crypto = { path = "../net-crypto", version = "1.1.0" }
+net-crypto = { path = "../net-crypto", version = "1.1.1" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 

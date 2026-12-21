@@ -1,6 +1,6 @@
 [package]
 name = "net-web"
-version = "1.1.0"
+version = "1.1.1"
 description = "Sans-io local p2p web gateway: p2p:// identifiers, signed CBOR site manifests, verified asset ranges, signed bundles, E0 site plans, aliases, and UCAN-gated CRDT tables"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,13 +9,13 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-net-auth = { path = "../net-auth", version = "1.1.0" }
-net-blobs = { path = "../net-blobs", version = "1.1.0" }
-net-constrained = { path = "../net-constrained", version = "1.1.0" }
-net-crypto = { path = "../net-crypto", version = "1.1.0" }
-net-envelope = { path = "../net-envelope", version = "1.1.0" }
-net-sync = { path = "../net-sync", version = "1.1.0" }
-net-transport-proto = { path = "../net-transport-proto", version = "1.1.0" }
+net-auth = { path = "../net-auth", version = "1.1.1" }
+net-blobs = { path = "../net-blobs", version = "1.1.1" }
+net-constrained = { path = "../net-constrained", version = "1.1.1" }
+net-crypto = { path = "../net-crypto", version = "1.1.1" }
+net-envelope = { path = "../net-envelope", version = "1.1.1" }
+net-sync = { path = "../net-sync", version = "1.1.1" }
+net-transport-proto = { path = "../net-transport-proto", version = "1.1.1" }
 bytes = "1.12.2"
 http = "1.1.0"
 h3 = "=0.0.9"

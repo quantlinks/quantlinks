@@ -1,6 +1,6 @@
 [package]
 name = "net-blobs"
-version = "1.1.0"
+version = "1.1.1"
 description = "SHA-384 Merkle verified streaming, resumable blobs, storage lifecycle, compression manifests, and blob tickets"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,8 +9,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-net-auth = { path = "../net-auth", version = "1.1.0" }
-net-crypto = { path = "../net-crypto", version = "1.1.0" }
+net-auth = { path = "../net-auth", version = "1.1.1" }
+net-crypto = { path = "../net-crypto", version = "1.1.1" }
 brotli = "=9.1.6"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"

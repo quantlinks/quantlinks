@@ -1,6 +1,6 @@
 [package]
 name = "net-air-iface"
-version = "1.1.0"
+version = "1.1.1"
 description = "Deterministic air-interface drivers and framing/escaping for RNode, KISS, AX.25, serial, BLE, and Pipe"
 edition.workspace = true
 rust-version.workspace = true

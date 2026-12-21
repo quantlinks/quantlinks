@@ -1,6 +1,6 @@
 [package]
 name = "net-verification"
-version = "1.1.0"
+version = "1.1.1"
 description = "Cross-role conformance vector verifier, commons acceptance harness, and continuous-verification fixtures"
 edition.workspace = true
 rust-version.workspace = true
@@ -13,26 +13,26 @@ name = "quantlinks-verify"
 path = "src/bin/quantlinks-verify.rs"
 
 [dependencies]
-net-blobs = { path = "../net-blobs", version = "1.1.0" }
-net-auth = { path = "../net-auth", version = "1.1.0" }
-net-constrained = { path = "../net-constrained", version = "1.1.0" }
-net-crypto = { path = "../net-crypto", version = "1.1.0" }
-net-dtn = { path = "../net-dtn", version = "1.1.0" }
-net-envelope = { path = "../net-envelope", version = "1.1.0" }
-net-media = { path = "../net-media", version = "1.1.0" }
-net-overlay = { path = "../net-overlay", version = "1.1.0" }
-net-plugins = { path = "../net-plugins", version = "1.1.0" }
-net-sync = { path = "../net-sync", version = "1.1.0" }
-net-update = { path = "../net-update", version = "1.1.0" }
-net-transport-proto = { path = "../net-transport-proto", version = "1.1.0" }
-net-web = { path = "../net-web", version = "1.1.0" }
+net-blobs = { path = "../net-blobs", version = "1.1.1" }
+net-auth = { path = "../net-auth", version = "1.1.1" }
+net-constrained = { path = "../net-constrained", version = "1.1.1" }
+net-crypto = { path = "../net-crypto", version = "1.1.1" }
+net-dtn = { path = "../net-dtn", version = "1.1.1" }
+net-envelope = { path = "../net-envelope", version = "1.1.1" }
+net-media = { path = "../net-media", version = "1.1.1" }
+net-overlay = { path = "../net-overlay", version = "1.1.1" }
+net-plugins = { path = "../net-plugins", version = "1.1.1" }
+net-sync = { path = "../net-sync", version = "1.1.1" }
+net-update = { path = "../net-update", version = "1.1.1" }
+net-transport-proto = { path = "../net-transport-proto", version = "1.1.1" }
+net-web = { path = "../net-web", version = "1.1.1" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 
 [dev-dependencies]
-net-obs = { path = "../net-obs", version = "1.1.0" }
-net-policy = { path = "../net-policy", version = "1.1.0" }
-node-daemon = { path = "../node-daemon", version = "1.1.0" }
+net-obs = { path = "../net-obs", version = "1.1.1" }
+net-policy = { path = "../net-policy", version = "1.1.1" }
+node-daemon = { path = "../node-daemon", version = "1.1.1" }
 
 [lints]
 workspace = true

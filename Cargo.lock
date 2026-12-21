@@ -2707,7 +2707,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "net-air"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-constrained",
  "net-envelope",
@@ -2718,14 +2718,14 @@ dependencies = [
 
 [[package]]
 name = "net-air-iface"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "serial2",
 ]
 
 [[package]]
 name = "net-api"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "http",
  "http-body",
@@ -2743,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "net-auth"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "bs58",
  "net-crypto",
@@ -2751,7 +2751,7 @@ dependencies = [
 
 [[package]]
 name = "net-blobs"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "brotli",
  "net-auth",
@@ -2763,7 +2763,7 @@ dependencies = [
 
 [[package]]
 name = "net-config"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-auth",
  "net-crypto",
@@ -2776,7 +2776,7 @@ dependencies = [
 
 [[package]]
 name = "net-constrained"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-crypto",
  "net-envelope",
@@ -2785,7 +2785,7 @@ dependencies = [
 
 [[package]]
 name = "net-crypto"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "aws-lc-rs",
  "hbs-lms",
@@ -2800,7 +2800,7 @@ dependencies = [
 
 [[package]]
 name = "net-dtn"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-auth",
  "net-constrained",
@@ -2811,7 +2811,7 @@ dependencies = [
 
 [[package]]
 name = "net-envelope"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-crypto",
  "serde",
@@ -2820,7 +2820,7 @@ dependencies = [
 
 [[package]]
 name = "net-keystore"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "argon2",
  "net-crypto",
@@ -2832,7 +2832,7 @@ dependencies = [
 
 [[package]]
 name = "net-local-ipc"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "interprocess",
  "nix",
@@ -2843,7 +2843,7 @@ dependencies = [
 
 [[package]]
 name = "net-media"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-constrained",
  "net-crypto",
@@ -2852,7 +2852,7 @@ dependencies = [
 
 [[package]]
 name = "net-obs"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "insta",
  "net-crypto",
@@ -2863,7 +2863,7 @@ dependencies = [
 
 [[package]]
 name = "net-overlay"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-auth",
  "net-crypto",
@@ -2873,7 +2873,7 @@ dependencies = [
 
 [[package]]
 name = "net-parcel"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-constrained",
  "redb",
@@ -2882,7 +2882,7 @@ dependencies = [
 
 [[package]]
 name = "net-plugins"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "http",
  "http-body",
@@ -2908,7 +2908,7 @@ dependencies = [
 
 [[package]]
 name = "net-policy"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-auth",
  "net-crypto",
@@ -2919,7 +2919,7 @@ dependencies = [
 
 [[package]]
 name = "net-release"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-air",
  "net-air-iface",
@@ -2936,7 +2936,7 @@ dependencies = [
 
 [[package]]
 name = "net-resilience"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-air",
  "net-constrained",
@@ -2944,7 +2944,7 @@ dependencies = [
 
 [[package]]
 name = "net-resolver"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-auth",
  "net-crypto",
@@ -2953,11 +2953,11 @@ dependencies = [
 
 [[package]]
 name = "net-supervisor"
-version = "1.1.0"
+version = "1.1.1"
 
 [[package]]
 name = "net-sync"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "automerge",
  "loro",
@@ -2973,7 +2973,7 @@ dependencies = [
 
 [[package]]
 name = "net-transport-io"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "bytes",
  "compio",
@@ -2989,7 +2989,7 @@ dependencies = [
 
 [[package]]
 name = "net-transport-proto"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "insta",
  "net-auth",
@@ -3002,7 +3002,7 @@ dependencies = [
 
 [[package]]
 name = "net-ui"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "icu_collator",
  "icu_locale_core",
@@ -3014,7 +3014,7 @@ dependencies = [
 
 [[package]]
 name = "net-update"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-crypto",
  "serde",
@@ -3023,7 +3023,7 @@ dependencies = [
 
 [[package]]
 name = "net-verification"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-auth",
  "net-blobs",
@@ -3047,7 +3047,7 @@ dependencies = [
 
 [[package]]
 name = "net-vpn"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "libc",
  "net-auth",
@@ -3060,7 +3060,7 @@ dependencies = [
 
 [[package]]
 name = "net-web"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "bytes",
  "h3",
@@ -3082,7 +3082,7 @@ dependencies = [
 
 [[package]]
 name = "netctl"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "insta",
  "net-api",
@@ -3108,7 +3108,7 @@ dependencies = [
 
 [[package]]
 name = "node-daemon"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "net-air",
  "net-air-iface",
