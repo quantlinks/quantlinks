@@ -39,6 +39,7 @@ pub mod resource;
 pub mod role;
 pub mod role_entry;
 pub mod service;
+pub mod telemetry;
 pub mod time_source;
 pub mod update;
 pub mod web;
@@ -82,6 +83,7 @@ pub use resource::{
 pub use role::{IdentityRequirement, NodeRole, RoleProfile, Surface};
 pub use role_entry::{SelfHostRole, check_role_surfaces, role_table, run_cli};
 pub use service::{DaemonState, MAX_RETAINED_LOG_LINES};
+pub use telemetry::{TelemetryConsentStatus, TelemetryRuntime};
 pub use time_source::{
     BASE_UNCERTAINTY_MS, MAX_PEER_MEDIAN_DISAGREEMENT_MS, TimeConfidenceEstimator, TimeConfig,
     TimeSample, TimeSourceKind,

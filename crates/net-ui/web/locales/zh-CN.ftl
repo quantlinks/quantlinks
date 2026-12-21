@@ -392,3 +392,11 @@ diagnostics-resource-direction = 方向
 diagnostics-resource-state = 状态
 diagnostics-resource-progress = 分块
 diagnostics-resource-bytes = 字节
+
+diagnostics-telemetry-consent = 遥测同意
+diagnostics-telemetry-active = 已启用
+diagnostics-telemetry-private = 私有导出
+diagnostics-telemetry-public = 公开发布
+diagnostics-telemetry-fields = 公开字段
+diagnostics-telemetry-expires = 过期时间（毫秒）
+diagnostics-telemetry-digest = 范围摘要

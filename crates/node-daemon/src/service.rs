@@ -49,6 +49,7 @@ use crate::obs::{ObservabilityEvent, ObservabilityHook};
 use crate::policy::{PolicyEnforcer, PolicyEvaluation};
 use crate::resource::{ResourceRuntime, ResourceTransferStatus};
 use crate::role::{NodeRole, RoleProfile, Surface};
+use crate::telemetry::TelemetryRuntime;
 use crate::update::{
     apply_outcome_to_api, plan_to_api, resolve_signed_manifest, resolve_update_artifact,
 };
@@ -84,6 +85,8 @@ pub struct DaemonState {
     resources: Arc<Mutex<ResourceRuntime>>,
     /// Fast-path session path status and TUN pumps.
     fastpath: Arc<Mutex<FastPathRuntime>>,
+    /// Telemetry consent and persisted owner grant state.
+    telemetry: Arc<Mutex<TelemetryRuntime>>,
 }
 
 /// Mutable daemon state protected by one mutex.
@@ -247,6 +250,7 @@ impl DaemonState {
         }
 
         let fastpath = Arc::new(Mutex::new(FastPathRuntime::new()));
+        let telemetry = Arc::new(Mutex::new(TelemetryRuntime::open(state_dir)?));
         let inner = DaemonInner {
             role,
             profile,
@@ -283,6 +287,7 @@ impl DaemonState {
             mesh,
             resources,
             fastpath,
+            telemetry,
         };
         {
             let mut guard = state.lock()?;
@@ -472,6 +477,7 @@ impl DaemonState {
             mesh_paths,
             resource_transfers,
             fast_path_sessions,
+            telemetry_consent,
         ) = {
             let inner = self.lock()?;
             let obs = inner.observability.diagnostics();
@@ -480,6 +486,11 @@ impl DaemonState {
                 .lock()
                 .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?
                 .statuses();
+            let telemetry_consent = self
+                .telemetry
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?
+                .status(inner.virtual_ms);
             let mesh = self
                 .mesh
                 .lock()
@@ -537,6 +548,7 @@ impl DaemonState {
                 mesh_paths,
                 resource_transfers,
                 fast_path_sessions,
+                telemetry_consent,
             )
         };
         let service_snapshot = self.service_snapshot().ok();
@@ -849,6 +861,14 @@ impl DaemonState {
                     datagrams_from_quic: row.datagrams_from_quic,
                 })
                 .collect(),
+            telemetry_consent: Some(net_api::TelemetryConsentInfo {
+                active: telemetry_consent.active,
+                private_export: telemetry_consent.private_export,
+                public_publish: telemetry_consent.public_publish,
+                public_fields: telemetry_consent.public_fields,
+                expires_at_ms: telemetry_consent.expires_at_ms,
+                digest_hex: telemetry_consent.digest_hex,
+            }),
         })
     }
 
@@ -1123,6 +1143,75 @@ impl DaemonState {
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
         Ok(mesh.registry().interfaces().to_vec())
+    }
+
+    /// Returns current telemetry consent status.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error if the telemetry lock is poisoned or no clock is available.
+    pub fn telemetry_consent_status(
+        &self,
+        now_ms: u64,
+    ) -> Result<crate::telemetry::TelemetryConsentStatus, DaemonError> {
+        let telemetry = self
+            .telemetry
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?;
+        Ok(telemetry.status(now_ms))
+    }
+
+    /// Grants telemetry consent after owner authorization.
+    ///
+    /// # Errors
+    ///
+    /// Returns an authorization, validation, or persistence error.
+    pub fn grant_telemetry_consent(
+        &self,
+        scope: net_telemetry::TelemetryScope,
+        authorization: &net_telemetry::OwnerAuthorization,
+        now_ms: u64,
+        expires_at_ms: u64,
+    ) -> Result<(), DaemonError> {
+        let mut telemetry = self
+            .telemetry
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?;
+        telemetry.grant(scope, authorization, now_ms, expires_at_ms)
+    }
+
+    /// Revokes telemetry consent immediately.
+    ///
+    /// # Errors
+    ///
+    /// Returns a persistence error if the cleared state cannot be written.
+    pub fn revoke_telemetry_consent(&self) -> Result<(), DaemonError> {
+        let mut telemetry = self
+            .telemetry
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?;
+        telemetry.revoke()
+    }
+
+    /// Projects a public-safe telemetry snapshot under active consent.
+    ///
+    /// # Errors
+    ///
+    /// Returns a consent, bucket, or lock error.
+    pub fn preview_public_telemetry(
+        &self,
+        observation: &net_telemetry::PublicObservation,
+        now_ms: u64,
+        window_ms: u64,
+        bucket_ms: u64,
+    ) -> Result<net_telemetry::PublicTelemetrySnapshot, DaemonError> {
+        let telemetry = self
+            .telemetry
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?;
+        telemetry
+            .project_public(observation, now_ms, window_ms, bucket_ms)
+            .map_err(|error| DaemonError::Operation(error.to_string()))
     }
 
     /// Returns fast-path session status rows.

@@ -397,3 +397,11 @@ diagnostics-resource-direction = Sens
 diagnostics-resource-state = État
 diagnostics-resource-progress = Blocs
 diagnostics-resource-bytes = Octets
+
+diagnostics-telemetry-consent = Consentement télémétrie
+diagnostics-telemetry-active = Actif
+diagnostics-telemetry-private = Export privé
+diagnostics-telemetry-public = Publication publique
+diagnostics-telemetry-fields = Champs publics
+diagnostics-telemetry-expires = Expiration (ms)
+diagnostics-telemetry-digest = Empreinte de portée

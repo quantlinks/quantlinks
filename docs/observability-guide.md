@@ -101,6 +101,7 @@ view is developed. The retained log is bounded to 4,096 entries.
     resume. `DiagnosticsSnapshot.resource_transfers` and the Diagnostics UI's
     Resource transfers card show direction, state, chunk progress, and byte
     progress for active and recent transfers.
+  - telemetry owner-consent status (`DiagnosticsSnapshot.telemetry_consent` and the Diagnostics UI Telemetry consent card): active flag, private/public modes, selected public fields, expiry, and pinned scope digest. Consent is disabled by default, requires an owner-scoped step-up grant, persists atomically under `<state-dir>/telemetry-consent.json`, and can be revoked immediately;
   - metrics with labels, kind, and value;
   - logs, qlog retained records/bytes, anomalies, dropped records;
   - update summary (configured, source configured, allowed channel, active
