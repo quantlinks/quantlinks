@@ -279,10 +279,34 @@ published with the implementation.
   tunnel throughput by less than 1% and p99 added latency by less than 100 µs on
   reference hardware; UI idle load is negligible.
 
+## Step 0: affected-only CI
+
+Before protocol work, make pull-request feedback proportional to the change.
+A first-stage `changes` job runs `scripts/ci/affected.py` to classify changed
+files. For Rust, it builds the workspace dependency graph from `cargo metadata`
+and selects changed packages plus their reverse-dependency closure. Path rules
+select documentation, UI, desktop, live-E2E, system-integration, fuzz,
+verification, Kani, sanitizer, privileged-network, whitepaper, and shell lanes.
+
+Changes to root manifests, toolchains, lint scripts, workflows, or the selector
+force the full suite. Full validation still runs on pushes to `main`, nightly,
+merge queues, releases, manual dispatch, and PRs labeled `ci:full`. A single
+required `ci-required` fan-out check fails on any failed or cancelled lane and
+accepts skipped lanes only from deliberate selection. Branch protection should
+require that check.
+
+The local pre-commit hook uses the same selection for staged files, so commits
+do not pay the full-suite cost unless shared configuration changed. The
+selector has fixture tests for docs-only, dependency closure, manifest,
+workflow, UI, fuzz, and whitepaper changes. Every later stage adds its new
+crates, test paths, schemas, and UI surfaces to the lane map as part of its exit
+gate.
+
 ## Delivery stages
 
 | Stage | Deliverables | Exit gate |
 | --- | --- | --- |
+| Step 0. Affected CI | Change classifier, conditional workflow lanes, required fan-out check, full-suite schedule/override, changed pre-commit, selector tests, contributor docs | Docs-only selects only docs; affected Rust packages and dependents run; shared changes run full; full suite remains on main/nightly |
 | 0. Contracts | These ADRs; telemetry schema and privacy classes; capability scopes; performance baselines; threat-model update | Every new field has validation, privacy class, capability, and UI metadata; insecure prototype messaging is fenced off from radio mesh use |
 | 1. Control plane | Capability authentication, plan/apply/rollback, complete API, local web shell, generated forms, audit log, paired remote administration | Negative authorization tests pass; UI and CLI exercise the same API |
 | 2. RNode mesh slice | Interface registry, radio presets, discovery, path routing, multi-hop authenticated messaging, store-and-forward; interface/peer/route UI; local metrics; docs | Three RNodes discover automatically; A messages C through B; B cannot read it; offline delivery works; airtime limits hold |

@@ -218,8 +218,13 @@
 <li>Direct QUIC paths are preferred; relays are fallback. Avoid redundant encapsulation.</li>
 <li>Proposed gates, fixed after baseline measurement: enabling telemetry changes tunnel throughput by less than 1% and p99 added latency by less than 100 µs on reference hardware; UI idle load is negligible.</li>
 </ul>
+<h2 id="step-0-affected-only-ci">Step 0: affected-only CI</h2>
+<p>Before protocol work, make pull-request feedback proportional to the change. A first-stage <code>changes</code> job runs <code>scripts/ci/affected.py</code> to classify changed files. For Rust, it builds the workspace dependency graph from <code>cargo metadata</code> and selects changed packages plus their reverse-dependency closure. Path rules select documentation, UI, desktop, live-E2E, system-integration, fuzz, verification, Kani, sanitizer, privileged-network, whitepaper, and shell lanes.</p>
+<p>Changes to root manifests, toolchains, lint scripts, workflows, or the selector force the full suite. Full validation still runs on pushes to <code>main</code>, nightly, merge queues, releases, manual dispatch, and PRs labeled <code>ci:full</code>. A single required <code>ci-required</code> fan-out check fails on any failed or cancelled lane and accepts skipped lanes only from deliberate selection. Branch protection should require that check.</p>
+<p>The local pre-commit hook uses the same selection for staged files, so commits do not pay the full-suite cost unless shared configuration changed. The selector has fixture tests for docs-only, dependency closure, manifest, workflow, UI, fuzz, and whitepaper changes. Every later stage adds its new crates, test paths, schemas, and UI surfaces to the lane map as part of its exit gate.</p>
 <h2 id="delivery-stages">Delivery stages</h2>
 <div class="table-wrap"><table><thead><tr><th>Stage</th><th>Deliverables</th><th>Exit gate</th></tr></thead><tbody>
+<tr><td>Step 0. Affected CI</td><td>Change classifier, conditional workflow lanes, required fan-out check, full-suite schedule/override, changed pre-commit, selector tests, contributor docs</td><td>Docs-only selects only docs; affected Rust packages and dependents run; shared changes run full; full suite remains on main/nightly</td></tr>
 <tr><td>0. Contracts</td><td>These ADRs; telemetry schema and privacy classes; capability scopes; performance baselines; threat-model update</td><td>Every new field has validation, privacy class, capability, and UI metadata; insecure prototype messaging is fenced off from radio mesh use</td></tr>
 <tr><td>1. Control plane</td><td>Capability authentication, plan/apply/rollback, complete API, local web shell, generated forms, audit log, paired remote administration</td><td>Negative authorization tests pass; UI and CLI exercise the same API</td></tr>
 <tr><td>2. RNode mesh slice</td><td>Interface registry, radio presets, discovery, path routing, multi-hop authenticated messaging, store-and-forward; interface/peer/route UI; local metrics; docs</td><td>Three RNodes discover automatically; A messages C through B; B cannot read it; offline delivery works; airtime limits hold</td></tr>
@@ -252,6 +257,7 @@
 <li><a class="toc-link" href="#web-control-plane">Web control plane</a></li>
 <li><a class="toc-link" href="#private-support-sharing">Private support sharing</a></li>
 <li><a class="toc-link" href="#speed-requirements">Speed requirements</a></li>
+<li><a class="toc-link" href="#step-0-affected-only-ci">Step 0: affected-only CI</a></li>
 <li><a class="toc-link" href="#delivery-stages">Delivery stages</a></li>
 <li><a class="toc-link" href="#acceptance-scenarios">Acceptance scenarios</a></li>
 </ul></aside>
