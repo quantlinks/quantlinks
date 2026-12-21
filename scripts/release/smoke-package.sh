@@ -33,14 +33,18 @@ if [[ "$help_text" != *"Usage:"* ]]; then
 fi
 for role in transport relay gateway bootstrap propagation identity; do
   role_out="$("$binary_dir/quantlinks-$role" --smoke)"
-  if [[ "$role_out" != *"\"role\": \"$role\""* || "$role_out" != *"\"status\": \"ready\""* ]]; then
+  if ! python3 -c 'import json, sys
+data = json.loads(sys.argv[1])
+raise SystemExit(0 if data.get("role") == sys.argv[2] and data.get("status") == "ready" else 1)' "$role_out" "$role"; then
     echo "error: quantlinks-$role --smoke output invalid: $role_out" >&2
     exit 1
   fi
 done
 for service_role in update-server telemetry-collector; do
   service_out="$("$binary_dir/quantlinks-$service_role" --smoke)"
-  if [[ "$service_out" != *"\"role\": \"$service_role\""* || "$service_out" != *"\"status\": \"ready\""* ]]; then
+  if ! python3 -c 'import json, sys
+data = json.loads(sys.argv[1])
+raise SystemExit(0 if data.get("role") == sys.argv[2] and data.get("status") == "ready" else 1)' "$service_out" "$service_role"; then
     echo "error: quantlinks-$service_role --smoke output invalid: $service_out" >&2
     exit 1
   fi
