@@ -810,6 +810,21 @@ fn plan_apply_generation_policy_regulatory_time_and_observability() {
     );
     let replay = daemon.api().apply_config(apply_request.clone()).unwrap();
     assert_eq!(replay, applied);
+    let audit = daemon.state().control_audit_entries().unwrap();
+    assert!(
+        audit.iter().any(|entry| {
+            entry.action == "config.apply.completed"
+                && entry.scope == "session:config"
+                && entry.outcome == "success"
+        }),
+        "missing completed config apply audit entry: {audit:?}"
+    );
+    assert!(
+        audit
+            .iter()
+            .all(|entry| !entry.detail.contains("max_peers = 32")),
+        "audit detail must not include configuration bodies: {audit:?}"
+    );
     assert_eq!(
         daemon
             .api()

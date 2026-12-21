@@ -2852,6 +2852,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "net-mesh"
+version = "1.1.2"
+dependencies = [
+ "net-crypto",
+]
+
+[[package]]
 name = "net-obs"
 version = "1.1.2"
 dependencies = [
@@ -2954,6 +2961,10 @@ dependencies = [
 
 [[package]]
 name = "net-supervisor"
+version = "1.1.2"
+
+[[package]]
+name = "net-support"
 version = "1.1.2"
 
 [[package]]
