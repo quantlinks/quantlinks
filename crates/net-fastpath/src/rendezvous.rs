@@ -1,0 +1,329 @@
+//! Relay rendezvous offers/answers and direct-versus-relay path selection.
+
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use core::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+
+use crate::auth::{FastPathError, SESSION_ID_BYTES};
+
+/// Rendezvous wire magic.
+const RENDEZVOUS_MAGIC: &[u8; 4] = b"QFP1";
+/// Maximum direct socket candidates in one message.
+pub const MAX_RENDEZVOUS_CANDIDATES: usize = 8;
+/// Maximum reason text bytes.
+pub const MAX_RENDEZVOUS_REASON_BYTES: usize = 256;
+
+/// Rendezvous message kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RendezvousKind {
+    /// Initiator publishes direct candidates and optional relay.
+    Offer,
+    /// Responder answers with its candidates and selected relay.
+    Answer,
+    /// Relay confirms allocated forwarding addresses.
+    RelayAllocated,
+    /// Session was refused or expired.
+    Error,
+}
+
+impl RendezvousKind {
+    const fn to_u8(self) -> u8 {
+        match self {
+            Self::Offer => 1,
+            Self::Answer => 2,
+            Self::RelayAllocated => 3,
+            Self::Error => 4,
+        }
+    }
+
+    const fn from_u8(tag: u8) -> Result<Self, FastPathError> {
+        match tag {
+            1 => Ok(Self::Offer),
+            2 => Ok(Self::Answer),
+            3 => Ok(Self::RelayAllocated),
+            4 => Ok(Self::Error),
+            _ => Err(FastPathError::InvalidEncoding("unknown rendezvous kind")),
+        }
+    }
+}
+
+/// Relay rendezvous message exchanged by peers through a relay/coordinator.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RendezvousMessage {
+    /// Session identifier shared by both peers.
+    pub session: [u8; SESSION_ID_BYTES],
+    /// Message kind.
+    pub kind: RendezvousKind,
+    /// Observed or local direct UDP candidates.
+    pub direct_candidates: Vec<SocketAddr>,
+    /// Relay forwarding address, or the relay coordinator endpoint.
+    pub relay: Option<SocketAddr>,
+    /// Bounded diagnostic reason, primarily for errors.
+    pub reason: String,
+}
+
+impl RendezvousMessage {
+    /// Creates a validated rendezvous message.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit error for too many candidates or an over-long reason.
+    pub fn new(
+        session: [u8; SESSION_ID_BYTES],
+        kind: RendezvousKind,
+        direct_candidates: Vec<SocketAddr>,
+        relay: Option<SocketAddr>,
+        reason: &str,
+    ) -> Result<Self, FastPathError> {
+        if direct_candidates.len() > MAX_RENDEZVOUS_CANDIDATES {
+            return Err(FastPathError::InvalidEncoding("too many candidates"));
+        }
+        if reason.len() > MAX_RENDEZVOUS_REASON_BYTES || reason.chars().any(char::is_control) {
+            return Err(FastPathError::InvalidEncoding("invalid rendezvous reason"));
+        }
+        Ok(Self {
+            session,
+            kind,
+            direct_candidates,
+            relay,
+            reason: reason.to_string(),
+        })
+    }
+
+    /// Encodes the message canonically.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit or encoding error for invalid fields.
+    pub fn encode(&self) -> Result<Vec<u8>, FastPathError> {
+        let _validated = Self::new(
+            self.session,
+            self.kind,
+            self.direct_candidates.clone(),
+            self.relay,
+            &self.reason,
+        )?;
+        let count = u8::try_from(self.direct_candidates.len())
+            .map_err(|_| FastPathError::InvalidEncoding("candidate count"))?;
+        let reason = self.reason.as_bytes();
+        let reason_len = u16::try_from(reason.len())
+            .map_err(|_| FastPathError::InvalidEncoding("reason length"))?;
+        let mut out = Vec::new();
+        out.extend_from_slice(RENDEZVOUS_MAGIC);
+        out.push(self.kind.to_u8());
+        out.extend_from_slice(&self.session);
+        out.push(count);
+        for candidate in &self.direct_candidates {
+            encode_socket(&mut out, *candidate);
+        }
+        match self.relay {
+            Some(address) => {
+                out.push(1);
+                encode_socket(&mut out, address);
+            }
+            None => out.push(0),
+        }
+        out.extend_from_slice(&reason_len.to_be_bytes());
+        out.extend_from_slice(reason);
+        Ok(out)
+    }
+
+    /// Decodes a rendezvous message strictly.
+    ///
+    /// # Errors
+    ///
+    /// Returns an invalid-encoding error for truncated or malformed input.
+    pub fn decode(bytes: &[u8]) -> Result<Self, FastPathError> {
+        let magic = bytes
+            .get(..4)
+            .ok_or(FastPathError::InvalidEncoding("truncated rendezvous magic"))?;
+        if magic != RENDEZVOUS_MAGIC {
+            return Err(FastPathError::InvalidEncoding("invalid rendezvous magic"));
+        }
+        let kind = RendezvousKind::from_u8(
+            *bytes
+                .get(4)
+                .ok_or(FastPathError::InvalidEncoding("missing rendezvous kind"))?,
+        )?;
+        let session: [u8; SESSION_ID_BYTES] = bytes
+            .get(5..21)
+            .ok_or(FastPathError::InvalidEncoding("missing session id"))?
+            .try_into()
+            .map_err(|_| FastPathError::InvalidEncoding("truncated session id"))?;
+        let candidate_count = usize::from(
+            *bytes
+                .get(21)
+                .ok_or(FastPathError::InvalidEncoding("missing candidate count"))?,
+        );
+        if candidate_count > MAX_RENDEZVOUS_CANDIDATES {
+            return Err(FastPathError::InvalidEncoding("too many candidates"));
+        }
+        let mut offset = 22_usize;
+        let mut direct_candidates = Vec::with_capacity(candidate_count);
+        for _ in 0..candidate_count {
+            let (address, used) = decode_socket(bytes, offset)?;
+            offset = offset.saturating_add(used);
+            direct_candidates.push(address);
+        }
+        let relay_flag = *bytes
+            .get(offset)
+            .ok_or(FastPathError::InvalidEncoding("missing relay flag"))?;
+        offset = offset.saturating_add(1);
+        let relay = match relay_flag {
+            0 => None,
+            1 => {
+                let (address, used) = decode_socket(bytes, offset)?;
+                offset = offset.saturating_add(used);
+                Some(address)
+            }
+            _ => return Err(FastPathError::InvalidEncoding("invalid relay flag")),
+        };
+        let reason_len_bytes: [u8; 2] = bytes
+            .get(offset..offset.saturating_add(2))
+            .ok_or(FastPathError::InvalidEncoding("missing reason length"))?
+            .try_into()
+            .map_err(|_| FastPathError::InvalidEncoding("truncated reason length"))?;
+        offset = offset.saturating_add(2);
+        let reason_len = usize::from(u16::from_be_bytes(reason_len_bytes));
+        if reason_len > MAX_RENDEZVOUS_REASON_BYTES {
+            return Err(FastPathError::InvalidEncoding("reason too long"));
+        }
+        let reason_bytes = bytes.get(offset..offset.saturating_add(reason_len)).ok_or(
+            FastPathError::InvalidEncoding("truncated rendezvous reason"),
+        )?;
+        if offset.saturating_add(reason_len) != bytes.len() {
+            return Err(FastPathError::InvalidEncoding("trailing rendezvous bytes"));
+        }
+        let reason = core::str::from_utf8(reason_bytes)
+            .map_err(|_| FastPathError::InvalidEncoding("reason is not utf-8"))?
+            .to_string();
+        Self::new(session, kind, direct_candidates, relay, &reason)
+    }
+}
+
+fn encode_socket(out: &mut Vec<u8>, address: SocketAddr) {
+    match address.ip() {
+        IpAddr::V4(ip) => {
+            out.push(4);
+            out.extend_from_slice(&address.port().to_be_bytes());
+            out.extend_from_slice(&ip.octets());
+        }
+        IpAddr::V6(ip) => {
+            out.push(6);
+            out.extend_from_slice(&address.port().to_be_bytes());
+            out.extend_from_slice(&ip.octets());
+        }
+    }
+}
+
+fn decode_socket(bytes: &[u8], offset: usize) -> Result<(SocketAddr, usize), FastPathError> {
+    let family = *bytes
+        .get(offset)
+        .ok_or(FastPathError::InvalidEncoding("missing address family"))?;
+    let port_bytes: [u8; 2] = bytes
+        .get(offset.saturating_add(1)..offset.saturating_add(3))
+        .ok_or(FastPathError::InvalidEncoding("missing address port"))?
+        .try_into()
+        .map_err(|_| FastPathError::InvalidEncoding("truncated address port"))?;
+    let port = u16::from_be_bytes(port_bytes);
+    match family {
+        4 => {
+            let octets: [u8; 4] = bytes
+                .get(offset.saturating_add(3)..offset.saturating_add(7))
+                .ok_or(FastPathError::InvalidEncoding("missing ipv4 address"))?
+                .try_into()
+                .map_err(|_| FastPathError::InvalidEncoding("truncated ipv4 address"))?;
+            Ok((SocketAddr::new(IpAddr::V4(Ipv4Addr::from(octets)), port), 7))
+        }
+        6 => {
+            let octets: [u8; 16] = bytes
+                .get(offset.saturating_add(3)..offset.saturating_add(19))
+                .ok_or(FastPathError::InvalidEncoding("missing ipv6 address"))?
+                .try_into()
+                .map_err(|_| FastPathError::InvalidEncoding("truncated ipv6 address"))?;
+            Ok((
+                SocketAddr::new(IpAddr::V6(Ipv6Addr::from(octets)), port),
+                19,
+            ))
+        }
+        _ => Err(FastPathError::InvalidEncoding("unknown address family")),
+    }
+}
+
+/// Selected high-speed path for a session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FastPathPath {
+    /// Direct QUIC over a punched/observed UDP candidate.
+    Direct,
+    /// Encrypted QUIC forwarded through a relay.
+    Relay,
+    /// No path is currently available.
+    Unavailable,
+}
+
+/// Selects a fast path, preferring a confirmed direct path and falling back to
+/// an available encrypted relay.
+#[must_use]
+pub const fn choose_fast_path(direct_confirmed: bool, relay_available: bool) -> FastPathPath {
+    if direct_confirmed {
+        FastPathPath::Direct
+    } else if relay_available {
+        FastPathPath::Relay
+    } else {
+        FastPathPath::Unavailable
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects,
+        reason = "rendezvous tests use fixed socket fixtures and bounded encodings"
+    )]
+
+    use super::*;
+
+    #[test]
+    fn rendezvous_round_trips_candidates_and_relay() {
+        let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 5)), 4444);
+        let relay = SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), 4433);
+        let message = RendezvousMessage::new(
+            [7; 16],
+            RendezvousKind::Answer,
+            vec![local],
+            Some(relay),
+            "punch",
+        )
+        .unwrap();
+        let bytes = message.encode().unwrap();
+        assert_eq!(RendezvousMessage::decode(&bytes).unwrap(), message);
+        let mut trailing = bytes;
+        trailing.push(0);
+        assert!(RendezvousMessage::decode(&trailing).is_err());
+    }
+
+    #[test]
+    fn chooses_direct_first_then_relay() {
+        assert_eq!(choose_fast_path(true, true), FastPathPath::Direct);
+        assert_eq!(choose_fast_path(false, true), FastPathPath::Relay);
+        assert_eq!(choose_fast_path(false, false), FastPathPath::Unavailable);
+    }
+
+    #[test]
+    fn rejects_invalid_magic_and_candidate_count() {
+        let mut bytes = RendezvousMessage::new([1; 16], RendezvousKind::Offer, vec![], None, "")
+            .unwrap()
+            .encode()
+            .unwrap();
+        bytes[0] = b'X';
+        assert!(RendezvousMessage::decode(&bytes).is_err());
+        let mut too_many = RendezvousMessage::new([1; 16], RendezvousKind::Offer, vec![], None, "")
+            .unwrap()
+            .encode()
+            .unwrap();
+        too_many[21] = 9;
+        assert!(RendezvousMessage::decode(&too_many).is_err());
+    }
+}
