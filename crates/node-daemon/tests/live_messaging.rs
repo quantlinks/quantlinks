@@ -23,6 +23,7 @@ extern crate alloc;
 
 use alloc::sync::Arc;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use net_api::{
     IngestMessageFramesResponse, ListMessagesResponse, LocalCall, LocalRequest, LocalResponse,
@@ -106,6 +107,8 @@ fn parse<T: serde::de::DeserializeOwned>(_daemon: &Daemon, response: LocalRespon
     assert!(response.ok, "local IPC call failed: {:?}", response.error);
     from_json(&response.result_json).unwrap()
 }
+
+static UDP_PORT_LOCK: Mutex<()> = Mutex::new(());
 
 fn free_udp_port() -> u16 {
     let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -206,6 +209,7 @@ fn send_via_ipc(
 
 #[test]
 fn automatic_udp_transport_delivers_moon_e0_desktop_reply_and_e3_peer() {
+    let _guard = UDP_PORT_LOCK.lock().unwrap();
     let moon_dir = temp_dir("um");
     let desktop_dir = temp_dir("ud");
     let peer_dir = temp_dir("up");
@@ -292,6 +296,7 @@ fn automatic_udp_transport_delivers_moon_e0_desktop_reply_and_e3_peer() {
 
 #[test]
 fn automatic_udp_relay_converts_e0_to_e3_and_e3_to_e0() {
+    let _guard = UDP_PORT_LOCK.lock().unwrap();
     let moon_dir = temp_dir("urm");
     let relay_dir = temp_dir("urc");
     let desktop_dir = temp_dir("urd");
@@ -390,6 +395,7 @@ fn automatic_udp_relay_converts_e0_to_e3_and_e3_to_e0() {
 
 #[test]
 fn moon_e0_and_desktop_e3_and_field_peers_communicate_live_over_local_ipc() {
+    let _guard = UDP_PORT_LOCK.lock().unwrap();
     let moon_dir = temp_dir("moon");
     let desktop_dir = temp_dir("desktop");
     let moon = start_daemon(&moon_dir, "moon", Some(5_000), 31);
@@ -644,6 +650,7 @@ fn moon_e0_and_desktop_e3_and_field_peers_communicate_live_over_local_ipc() {
 
 #[test]
 fn relay_converts_e0_to_e3_and_e3_to_e0_live_over_local_ipc() {
+    let _guard = UDP_PORT_LOCK.lock().unwrap();
     let moon_dir = temp_dir("relay-moon");
     let relay_dir = temp_dir("relay-core");
     let field_dir = temp_dir("relay-field");
