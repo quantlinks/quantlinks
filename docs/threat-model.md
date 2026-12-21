@@ -8,6 +8,11 @@ disclosure, [limits.md](limits.md) for hard limits/cutoffs, and
 [observability-guide.md](observability-guide.md) for redaction and support
 bundle handling.
 
+Proposed identity-native mesh links, consent-based telemetry, and private
+support sharing are specified in [mesh-links-design.md](mesh-links-design.md).
+They are not implemented and do not change the boundaries below until their
+delivery gates land.
+
 ## Profile C garlic/onion routing
 
 - **Model:** Profile C uses unidirectional 3-hop tunnels (separate outbound and
