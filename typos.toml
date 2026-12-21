@@ -11,6 +11,10 @@ extend-exclude = [
   "docs/site/**",
 ]
 
+[default.extend-identifiers]
+# NSIS string-copy instruction.
+StrCpy = "StrCpy"
+
 [default.extend-words]
 hax = "hax"
 noq = "noq"

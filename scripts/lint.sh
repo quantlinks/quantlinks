@@ -571,6 +571,12 @@ require(nsi.exists(), "missing Windows NSIS installer script")
 nsi_text = nsi.read_text(encoding="utf-8")
 for needle in ["RequestExecutionLevel admin", "WriteUninstaller", "p2p", "Install-NetdService.ps1", "wintun.dll"]:
     require(needle in nsi_text, f"Windows NSIS script missing {needle}")
+require("Function .onInit" in nsi_text and "Function un.onInit" in nsi_text
+        and "SetRegView 64" in nsi_text,
+        "Windows NSIS script must select the 64-bit registry view inside init functions")
+require(not any(line == line.lstrip() and line.strip().startswith("SetRegView")
+                for line in nsi_text.splitlines()),
+        "Windows NSIS SetRegView is only valid inside Section or Function")
 ps_installer = installer.read_text(encoding="utf-8")
 for needle in ["NetctlExePath", "DesktopExePath", "WScript.Shell", "quantlinks.lnk"]:
     require(needle in ps_installer, f"Windows installer helper missing {needle}")

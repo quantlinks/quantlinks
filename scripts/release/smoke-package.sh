@@ -49,7 +49,35 @@ raise SystemExit(0 if data.get("role") == sys.argv[2] and data.get("status") == 
     exit 1
   fi
 done
-if [[ -d "$dist/share" ]]; then
+if [[ -d "$dist/Quantlinks.app" ]]; then
+  for required in \
+    Quantlinks.app/Contents/Info.plist \
+    Quantlinks.app/Contents/MacOS/quantlinks-desktop \
+    Quantlinks.app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist \
+    Quantlinks.app/Contents/Helpers/quantlinks-daemon-registrar \
+    Quantlinks.app/Contents/Helpers/register-daemon.sh \
+    share/quantlinks/launchd/org.quantlinks.netd.plist \
+    share/quantlinks/licenses/LICENSE \
+    share/quantlinks/licenses/LICENSE-DOCS \
+    share/quantlinks/docs/site; do
+    if [[ ! -e "$dist/$required" ]]; then
+      echo "error: missing staged asset $dist/$required" >&2
+      exit 1
+    fi
+  done
+elif [[ -d "$dist/share/quantlinks/windows" ]]; then
+  for required in \
+    share/quantlinks/windows/Install-NetdService.ps1 \
+    share/quantlinks/windows/quantlinks.nsi \
+    share/quantlinks/licenses/LICENSE \
+    share/quantlinks/licenses/LICENSE-DOCS \
+    share/quantlinks/docs/site; do
+    if [[ ! -e "$dist/$required" ]]; then
+      echo "error: missing staged asset $dist/$required" >&2
+      exit 1
+    fi
+  done
+elif [[ -d "$dist/share" ]]; then
   for required in \
     share/applications/quantlinks.desktop \
     share/mime/packages/quantlinks-p2p.xml \

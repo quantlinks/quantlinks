@@ -12,9 +12,19 @@ Unicode true
 Name "quantlinks"
 OutFile "${OutFile}"
 InstallDir "$PROGRAMFILES64\quantlinks"
-InstallDirRegKey HKLM "Software\quantlinks" "InstallDir"
 RequestExecutionLevel admin
-SetRegView 64
+
+Function .onInit
+  SetRegView 64
+  ReadRegStr $0 HKLM "Software\quantlinks" "InstallDir"
+  StrCmp $0 "" ql_install_dir_done
+  StrCpy $INSTDIR $0
+  ql_install_dir_done:
+FunctionEnd
+
+Function un.onInit
+  SetRegView 64
+FunctionEnd
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
