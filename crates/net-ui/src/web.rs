@@ -14,10 +14,11 @@ use std::net::TcpStream;
 use alloc::sync::Arc;
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
-    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, LeakTestResponse,
-    ListDelegationsResponse, ListWorkloadsResponse, LogTailResponse, NodeStatus, OperationHandle,
-    RevokeDelegationResponse, SupportBundlePreviewResponse, UpdatePlanResponse,
-    WriteSupportBundleResponse,
+    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, IngestMessageFramesResponse,
+    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListWorkloadsResponse,
+    LogTailResponse, MessageFrame, NodeStatus, OperationHandle, RevokeDelegationResponse,
+    SendMessageResponse, SupportBundlePreviewResponse, TransmitMessagesResponse,
+    UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
 
@@ -366,6 +367,55 @@ pub trait WebApiBackend: Send + Sync {
     ///
     /// Returns an API error description.
     fn leak_test(&self) -> Result<LeakTestResponse, String>;
+    /// Sends one cross-envelope message.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn send_message(
+        &self,
+        _destination: &str,
+        _body: &str,
+        _expires_in_secs: u64,
+    ) -> Result<SendMessageResponse, String> {
+        Err(String::from("messaging is not supported by this backend"))
+    }
+    /// Lists messages and store-and-forward status.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn list_messages(&self) -> Result<ListMessagesResponse, String> {
+        Ok(ListMessagesResponse::default())
+    }
+    /// Drains queued messages into transport frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn transmit_messages(
+        &self,
+        _now_ms: u64,
+        _max_frames: u32,
+    ) -> Result<TransmitMessagesResponse, String> {
+        Err(String::from(
+            "message transmission is not supported by this backend",
+        ))
+    }
+    /// Ingests inbound transport frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn ingest_message_frames(
+        &self,
+        _frames: &[MessageFrame],
+        _now_ms: u64,
+    ) -> Result<IngestMessageFramesResponse, String> {
+        Err(String::from(
+            "message ingestion is not supported by this backend",
+        ))
+    }
 }
 
 /// HTTP bridge pairing an authorizer with a management backend.
@@ -569,6 +619,35 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             to_value(&backend.revoke_delegation(&delegation_id, &key)?)?
         }
         "leak_test" => to_value(&backend.leak_test()?)?,
+        "send_message" => {
+            let destination = required_str(params, "destination")?;
+            let body = required_str(params, "body")?;
+            let expires_in_secs = params
+                .get("expires_in_secs")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            to_value(&backend.send_message(&destination, &body, expires_in_secs)?)?
+        }
+        "list_messages" => to_value(&backend.list_messages()?)?,
+        "transmit_messages" => {
+            let now_ms = params.get("now_ms").and_then(Value::as_u64).unwrap_or(0);
+            let max_frames = params
+                .get("max_frames")
+                .and_then(Value::as_u64)
+                .and_then(|value| u32::try_from(value).ok())
+                .unwrap_or(0);
+            to_value(&backend.transmit_messages(now_ms, max_frames)?)?
+        }
+        "ingest_message_frames" => {
+            let frames_value = params
+                .get("frames")
+                .cloned()
+                .ok_or_else(|| String::from("missing frames parameter"))?;
+            let frames: Vec<MessageFrame> = serde_json::from_value(frames_value)
+                .map_err(|error| format!("invalid frames parameter: {error}"))?;
+            let now_ms = params.get("now_ms").and_then(Value::as_u64).unwrap_or(0);
+            to_value(&backend.ingest_message_frames(&frames, now_ms)?)?
+        }
         other => return Err(format!("unknown local API method {other}")),
     };
     Ok(value)

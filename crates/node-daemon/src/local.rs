@@ -12,9 +12,10 @@ use core::task::{Context, Poll};
 use net_api::{
     ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyUpdateRequest, DoctorRequest,
     EmergencyStopRequest, EventStream, ExplainConfigRequest, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, LeakTestRequest, ListDelegationsRequest,
-    ListWorkloadsRequest, LogTailRequest, NodeApi, OperationHandle, PlanConfigRequest,
-    PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest, SubscribeRequest,
+    GetNodeStatusRequest, GetOperationRequest, IngestMessageFramesRequest, LeakTestRequest,
+    ListDelegationsRequest, ListMessagesRequest, ListWorkloadsRequest, LogTailRequest, NodeApi,
+    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    RevokeDelegationRequest, SendMessageRequest, SubscribeRequest, TransmitMessagesRequest,
     WorkloadActionRequest, WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
@@ -316,6 +317,48 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
         LocalCall::LeakTest { session_chain } => api
             .leak_test(LeakTestRequest { session_chain })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::SendMessage {
+            session_chain,
+            destination,
+            body,
+            expires_in_secs,
+        } => api
+            .send_message(SendMessageRequest {
+                session_chain,
+                destination,
+                body,
+                expires_in_secs,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::ListMessages { session_chain } => api
+            .list_messages(ListMessagesRequest { session_chain })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::TransmitMessages {
+            session_chain,
+            now_ms,
+            max_frames,
+        } => api
+            .transmit_messages(TransmitMessagesRequest {
+                session_chain,
+                now_ms,
+                max_frames,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::IngestMessageFrames {
+            session_chain,
+            frames,
+            now_ms,
+        } => api
+            .ingest_message_frames(IngestMessageFramesRequest {
+                session_chain,
+                frames,
+                now_ms,
+            })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
         _ => Err(String::from("unsupported local RPC call")),

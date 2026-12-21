@@ -27,6 +27,13 @@ network, environment, and clock reads.
   `relay_custody_not_trust = true`; expired bundles and missing custody flags
   are rejected. `route_earliest` picks the earliest feasible guarded contact
   before expiry.
+- `cross_envelope` provides one string-addressed message model across all envelopes:
+  `plan_transport` selects E0 store-and-forward parcels below 10 kbps and
+  E1–E3 direct streams otherwise; `fragment_message_for_e0`/`E0Reassembler`
+  split/reassemble messages within the 231-byte E0 parcel payload budget; and
+  `CrossEnvelopeNetwork` deterministically simulates Moon/E0 (5 kbps) to
+  desktop/E3 (10 Gbps) relay delivery, E0-to-E0 messaging, reverse E3-to-E0
+  delivery, contact-window store-and-forward, expiry, and quota rejection.
 - `DeepSpaceProfile::moon_reference()` encodes the 2.56 s RTT, 1–10 Mbps down,
   256 kbps–1 Mbps up, 8–12 h contact/day, 14-day blackout, 1e-3 BER reference.
 - `PartitionAuthority` combines leases with injected clock-skew confidence,

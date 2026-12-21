@@ -2805,6 +2805,7 @@ dependencies = [
  "net-auth",
  "net-constrained",
  "net-crypto",
+ "net-envelope",
  "serde",
  "serde_json",
 ]

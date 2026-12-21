@@ -211,6 +211,19 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
   });
 
+  test("connect messages composer sends through the local API and shows history", async ({ page }) => {
+    await openApp(page, { route: "connect" });
+    await expect(page.locator("#messages-destination")).toBeVisible();
+    await expect(page.locator("#main-content")).toContainText(/hello from the moon/);
+    await page.locator("#messages-destination").fill("moon");
+    await page.locator("#messages-body").fill("reply from desktop");
+    await page.locator("#messages-send").click();
+    await expect
+      .poll(async () => stripIsolation(await page.locator("#notice-region").innerText()))
+      .toMatch(/Message msg-002 queued over e0\./);
+    await expect(page.locator("#messages-body")).toHaveValue("");
+  });
+
   test("unknown docs hash falls back to the docs surface", async ({ page }) => {
     await openApp(page);
     const errors: string[] = [];

@@ -16,10 +16,11 @@ use std::time::Duration;
 
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
-    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, LeakTestResponse,
-    ListDelegationsResponse, ListWorkloadsResponse, LogTailResponse, NodeStatus, OperationHandle,
-    RevokeDelegationResponse, SupportBundlePreviewResponse, UpdatePlanResponse,
-    WriteSupportBundleResponse,
+    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, IngestMessageFramesResponse,
+    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListWorkloadsResponse,
+    LogTailResponse, MessageFrame, NodeStatus, OperationHandle, RevokeDelegationResponse,
+    SendMessageResponse, SupportBundlePreviewResponse, TransmitMessagesResponse,
+    UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_local_ipc::LocalEndpoint;
 use net_ui::{DiagnosticProbe, WebApiBackend, dispatch_backend_call};
@@ -277,6 +278,43 @@ impl WebApiBackend for ShellBackend {
     fn leak_test(&self) -> Result<LeakTestResponse, String> {
         self.client()?
             .leak_test()
+            .map_err(|error| error.to_string())
+    }
+
+    fn send_message(
+        &self,
+        destination: &str,
+        body: &str,
+        expires_in_secs: u64,
+    ) -> Result<SendMessageResponse, String> {
+        self.client()?
+            .send_message(destination, body, expires_in_secs)
+            .map_err(|error| error.to_string())
+    }
+
+    fn list_messages(&self) -> Result<ListMessagesResponse, String> {
+        self.client()?
+            .list_messages()
+            .map_err(|error| error.to_string())
+    }
+
+    fn transmit_messages(
+        &self,
+        now_ms: u64,
+        max_frames: u32,
+    ) -> Result<TransmitMessagesResponse, String> {
+        self.client()?
+            .transmit_messages(now_ms, max_frames)
+            .map_err(|error| error.to_string())
+    }
+
+    fn ingest_message_frames(
+        &self,
+        frames: &[MessageFrame],
+        now_ms: u64,
+    ) -> Result<IngestMessageFramesResponse, String> {
+        self.client()?
+            .ingest_message_frames(frames, now_ms)
             .map_err(|error| error.to_string())
     }
 }

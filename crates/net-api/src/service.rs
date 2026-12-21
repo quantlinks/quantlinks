@@ -20,12 +20,15 @@ use crate::messages::{
     ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest, ApplyUpdateResponse,
     ConfigPlanResponse, DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
     EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, LeakTestRequest,
-    LeakTestResponse, ListDelegationsRequest, ListDelegationsResponse, ListWorkloadsRequest,
+    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, IngestMessageFramesRequest,
+    IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
+    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListWorkloadsRequest,
     ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
     PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest,
-    RevokeDelegationResponse, SubscribeRequest, SupportBundlePreviewResponse, UpdatePlanResponse,
-    WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
+    RevokeDelegationResponse, SendMessageRequest, SendMessageResponse, SubscribeRequest,
+    SupportBundlePreviewResponse, TransmitMessagesRequest, TransmitMessagesResponse,
+    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
+    WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -251,6 +254,65 @@ pub trait ApiStateSource: Send + Sync {
     fn leak_test(&self) -> Result<LeakTestResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "leak test is not supported by this state source",
+        )))
+    }
+    /// Sends one cross-envelope message.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, role, or state errors.
+    fn send_message(
+        &self,
+        _destination: &str,
+        _body: &str,
+        _expires_in_secs: u64,
+    ) -> Result<SendMessageResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "messaging is not supported by this state source",
+        )))
+    }
+    /// Lists messages and store-and-forward status.
+    ///
+    /// # Errors
+    ///
+    /// Returns state errors.
+    fn list_messages(&self) -> Result<ListMessagesResponse, ApiError> {
+        Ok(ListMessagesResponse {
+            local_id: String::new(),
+            messages: Vec::new(),
+            custody_entries: 0,
+            store_forward_location: String::new(),
+            store_forward_bytes: 0,
+            store_forward_max_bytes: 0,
+            store_forward_message_expiry_secs: 0,
+        })
+    }
+    /// Drains queued messages into outbound transport frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn transmit_messages(
+        &self,
+        _now_ms: u64,
+        _max_frames: u32,
+    ) -> Result<TransmitMessagesResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "message transmission is not supported by this state source",
+        )))
+    }
+    /// Ingests inbound transport frames for reassembly/delivery/relay.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn ingest_message_frames(
+        &self,
+        _frames: &[crate::messages::MessageFrame],
+        _now_ms: u64,
+    ) -> Result<IngestMessageFramesResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "message ingestion is not supported by this state source",
         )))
     }
 }
@@ -846,6 +908,93 @@ impl<S: ApiStateSource> NodeApi<S> {
             .authority
             .authorize(&request.session_chain, SCOPE_READ)?;
         self.state.leak_test()
+    }
+
+    /// Sends one cross-envelope message with automatic envelope selection.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn send_message(
+        &self,
+        request: SendMessageRequest,
+    ) -> Result<SendMessageResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.destination.trim().is_empty() || request.body.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "destination and body are required",
+            )));
+        }
+        if request.body.len() > 65_536 {
+            return Err(ApiError::InvalidRequest(String::from(
+                "message body exceeds 65536 bytes",
+            )));
+        }
+        self.state
+            .send_message(&request.destination, &request.body, request.expires_in_secs)
+    }
+
+    /// Lists inbound, outbound, and relayed messages.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth or state errors.
+    pub fn list_messages(
+        &self,
+        request: ListMessagesRequest,
+    ) -> Result<ListMessagesResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        self.state.list_messages()
+    }
+
+    /// Drains queued messages into outbound transport frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn transmit_messages(
+        &self,
+        request: TransmitMessagesRequest,
+    ) -> Result<TransmitMessagesResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        let max_frames = if request.max_frames == 0 {
+            256
+        } else {
+            request.max_frames.min(1_024)
+        };
+        self.state.transmit_messages(request.now_ms, max_frames)
+    }
+
+    /// Ingests inbound transport frames for reassembly, delivery, or relay.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn ingest_message_frames(
+        &self,
+        request: IngestMessageFramesRequest,
+    ) -> Result<IngestMessageFramesResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.frames.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "frames must be non-empty",
+            )));
+        }
+        if request.frames.len() > 4_096 {
+            return Err(ApiError::InvalidRequest(String::from(
+                "too many inbound frames in one request",
+            )));
+        }
+        self.state
+            .ingest_message_frames(&request.frames, request.now_ms)
     }
 }
 

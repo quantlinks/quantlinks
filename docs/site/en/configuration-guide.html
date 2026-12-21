@@ -153,10 +153,24 @@ max_disk_bytes = 67108864
 </code></pre></div>
 <p><code>vpn.routes</code> entries must be CIDR-like <code>address/prefix</code> strings; host route programming re-validates strict IPv4/IPv6 CIDRs before invoking platform commands (Linux <code>ip</code>, macOS/BSD <code>route</code>, Windows <code>New-NetRoute</code>/<code>Remove-NetRoute</code>) and fails closed on whitespace, control characters, malformed prefixes, or injection-like strings.</p>
 <p>Secret handles are references only:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-toml">[secrets]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-toml">[messaging]
+udp_bind = &quot;127.0.0.1:9443&quot;
+udp_peers = [&quot;127.0.0.1:9444&quot;]
+bridge_radio = true
+poll_interval_ms = 20
+max_frames_per_poll = 256
+
+[store_forward]
+location = &quot;/var/lib/quantlinks/store-forward&quot;
+max_bytes = 67108864
+max_entries = 4096
+message_expiry_secs = 2592000
+
+[secrets]
 node_key_handle = &quot;keystore:node&quot;
 user_identity_handle = &quot;keystore:user&quot;
 </code></pre></div>
+<p>Store-and-forward settings let the app define exactly where custody data lives, how much space it may consume, and when messages expire. Omitting <code>location</code> keeps the default <code>&lt;state-dir&gt;/workloads/dtn</code>; relative paths resolve under the state directory. Applying a new location migrates existing queued messages and sneakernet bundles, while quota/expiry changes apply to the live runtime.</p>
 <p>They must match <code>^keystore:[A-Za-z0-9._-]{1,119}$</code> and total length 10–128. Raw keys, seeds, or <code>PRIVATE KEY</code> material are rejected.</p>
 <h2 id="validation-rules">Validation rules</h2>
 <ul>
@@ -167,6 +181,8 @@ user_identity_handle = &quot;keystore:user&quot;
 <li><code>media.max_video_fps</code> is 1–5; <code>max_video_bitrate_bps</code> is 100,000–2,000,000.</li>
 <li>Plugin limits must be non-zero and bounded (memory ≤ 1 GiB).</li>
 <li><code>resilience.max_rtt_ms</code> is 1–600,000; <code>contact_plan_id</code> is 1–128 printable bytes when set.</li>
+<li><code>messaging.udp_bind</code> is a <code>host:port</code>/<code>ip:port</code> address when set; <code>messaging.udp_peers</code> entries are <code>host:port</code>; <code>poll_interval_ms</code> is 1–5,000 and <code>max_frames_per_poll</code> is 1–1,024. Messaging transport changes require restarting <code>netd</code>.</li>
+<li><code>store_forward.location</code> is 1–4,096 printable bytes when set; <code>max_bytes</code>/<code>max_sneakernet_bytes</code> are 1 B–1 TiB; <code>max_entries</code> is 1–1,000,000; <code>max_sneakernet_bundles</code> is 1–65,535; <code>message_expiry_secs</code> is 1 second–365 days.</li>
 <li><code>node.display_name</code> is 1–64 printable bytes; <code>link_rate_bps</code> is non-zero when set.</li>
 <li>Cross-field and range rules are rendered in the generated configuration reference; update the schema/validation together.</li>
 </ul>

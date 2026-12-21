@@ -18,12 +18,15 @@ use crate::messages::{
     ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest, ApplyUpdateResponse,
     ConfigPlanResponse, DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
     EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, LeakTestRequest,
-    LeakTestResponse, ListDelegationsRequest, ListDelegationsResponse, ListWorkloadsRequest,
+    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, IngestMessageFramesRequest,
+    IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
+    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListWorkloadsRequest,
     ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
     PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest,
-    RevokeDelegationResponse, SubscribeRequest, SupportBundlePreviewResponse, UpdatePlanResponse,
-    WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
+    RevokeDelegationResponse, SendMessageRequest, SendMessageResponse, SubscribeRequest,
+    SupportBundlePreviewResponse, TransmitMessagesRequest, TransmitMessagesResponse,
+    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
+    WriteSupportBundleResponse,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
 
@@ -318,6 +321,44 @@ where
                         Grpc::new(ProstCodec::<LeakTestResponse, LeakTestRequest>::default());
                     grpc.unary(UnaryAdapter::new(move |req| api.leak_test(req)), request)
                         .await
+                }
+                "/quantlinks.api.v1.NodeApi/SendMessage" => {
+                    let mut grpc =
+                        Grpc::new(ProstCodec::<SendMessageResponse, SendMessageRequest>::default());
+                    grpc.unary(UnaryAdapter::new(move |req| api.send_message(req)), request)
+                        .await
+                }
+                "/quantlinks.api.v1.NodeApi/ListMessages" => {
+                    let mut grpc = Grpc::new(
+                        ProstCodec::<ListMessagesResponse, ListMessagesRequest>::default(),
+                    );
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.list_messages(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/TransmitMessages" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        TransmitMessagesResponse,
+                        TransmitMessagesRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.transmit_messages(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/IngestMessageFrames" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        IngestMessageFramesResponse,
+                        IngestMessageFramesRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.ingest_message_frames(req)),
+                        request,
+                    )
+                    .await
                 }
                 _ => Status::unimplemented(format!("unknown NodeApi method {path}")).into_http(),
             };

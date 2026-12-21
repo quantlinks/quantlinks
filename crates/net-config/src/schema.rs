@@ -475,6 +475,76 @@ impl Default for RadioConfig {
     }
 }
 
+/// Automatic live frame transport settings for cross-envelope messaging.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct MessagingConfig {
+    /// Optional UDP bind address (`host:port` or `ip:port`); `null` disables UDP transport.
+    #[schemars(length(min = 3, max = 255))]
+    pub udp_bind: Option<String>,
+    /// UDP peer endpoints (`host:port`) that receive outbound frames.
+    #[schemars(inner(length(min = 3, max = 255)))]
+    pub udp_peers: Vec<String>,
+    /// Automatically bridge live radio modem frames when `[radio]` is enabled.
+    pub bridge_radio: bool,
+    /// Transport worker poll interval in milliseconds (1-5,000).
+    #[schemars(range(min = 1, max = 5_000))]
+    pub poll_interval_ms: u64,
+    /// Maximum outbound frames drained per poll pass (1-1,024).
+    #[schemars(range(min = 1, max = 1_024))]
+    pub max_frames_per_poll: u32,
+}
+
+impl Default for MessagingConfig {
+    fn default() -> Self {
+        Self {
+            udp_bind: None,
+            udp_peers: Vec::new(),
+            bridge_radio: true,
+            poll_interval_ms: 20,
+            max_frames_per_poll: 256,
+        }
+    }
+}
+
+/// Store-and-forward custody location, quota, and message expiry settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct StoreForwardConfig {
+    /// Optional store-and-forward storage directory. Relative paths resolve
+    /// under `<state-dir>`; `null` uses `<state-dir>/workloads/dtn`.
+    #[schemars(length(min = 1, max = 4096))]
+    pub location: Option<String>,
+    /// Maximum total bytes held in store-and-forward custody (1 B to 1 `TiB`).
+    #[schemars(range(min = 1, max = 1_099_511_627_776_i64))]
+    pub max_bytes: u64,
+    /// Maximum queued store-and-forward messages (1-1,000,000).
+    #[schemars(range(min = 1, max = 1_000_000))]
+    pub max_entries: u32,
+    /// Default message expiry in seconds (1 second to 365 days).
+    #[schemars(range(min = 1, max = 31_536_000))]
+    pub message_expiry_secs: u64,
+    /// Maximum stored sneakernet bundles (1-65,535).
+    #[schemars(range(min = 1, max = 65_535))]
+    pub max_sneakernet_bundles: u32,
+    /// Maximum total sneakernet bundle bytes (1 B to 1 `TiB`).
+    #[schemars(range(min = 1, max = 1_099_511_627_776_i64))]
+    pub max_sneakernet_bytes: u64,
+}
+
+impl Default for StoreForwardConfig {
+    fn default() -> Self {
+        Self {
+            location: None,
+            max_bytes: 64 * 1024 * 1024,
+            max_entries: 4_096,
+            message_expiry_secs: 30 * 24 * 60 * 60,
+            max_sneakernet_bundles: 64,
+            max_sneakernet_bytes: 4 * 1024 * 1024,
+        }
+    }
+}
+
 /// Secret handle references (never key material).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -510,6 +580,10 @@ pub struct ConfigDocument {
     pub resilience: ResilienceConfig,
     /// External radio modem settings.
     pub radio: RadioConfig,
+    /// Store-and-forward location, storage quota, and message expiry settings.
+    pub store_forward: StoreForwardConfig,
+    /// Automatic live frame transport settings.
+    pub messaging: MessagingConfig,
     /// Secret handle references.
     pub secrets: SecretsConfig,
 }
@@ -527,6 +601,8 @@ impl Default for ConfigDocument {
             plugins: PluginsConfig::default(),
             resilience: ResilienceConfig::default(),
             radio: RadioConfig::default(),
+            store_forward: StoreForwardConfig::default(),
+            messaging: MessagingConfig::default(),
             secrets: SecretsConfig::default(),
         }
     }
@@ -740,6 +816,56 @@ impl ConfigDocument {
         {
             return Err(ConfigError::InvalidValue(
                 "enabled radio requires device, frequency, bandwidth, SF, CR, and TX power".into(),
+            ));
+        }
+        if let Some(bind) = &self.messaging.udp_bind
+            && (bind.len() < 3
+                || bind.len() > 255
+                || bind.chars().any(char::is_control)
+                || !bind.contains(':'))
+        {
+            return Err(ConfigError::InvalidValue(
+                "messaging.udp_bind must be a host:port or ip:port address".into(),
+            ));
+        }
+        for peer in &self.messaging.udp_peers {
+            if peer.len() < 3
+                || peer.len() > 255
+                || peer.chars().any(char::is_control)
+                || !peer.contains(':')
+            {
+                return Err(ConfigError::InvalidValue(
+                    "messaging.udp_peers entries must be host:port addresses".into(),
+                ));
+            }
+        }
+        if !(1..=5_000).contains(&self.messaging.poll_interval_ms)
+            || !(1..=1_024).contains(&self.messaging.max_frames_per_poll)
+        {
+            return Err(ConfigError::InvalidValue(
+                "messaging poll_interval_ms/max_frames_per_poll out of range".into(),
+            ));
+        }
+        if let Some(location) = &self.store_forward.location
+            && (location.is_empty()
+                || location.len() > 4_096
+                || location.chars().any(char::is_control))
+        {
+            return Err(ConfigError::InvalidValue(
+                "store_forward.location must be 1-4096 printable bytes".into(),
+            ));
+        }
+        if self.store_forward.max_bytes == 0
+            || self.store_forward.max_bytes > 1_099_511_627_776
+            || !(1..=1_000_000).contains(&self.store_forward.max_entries)
+            || !(1..=31_536_000).contains(&self.store_forward.message_expiry_secs)
+            || self.store_forward.max_sneakernet_bundles == 0
+            || self.store_forward.max_sneakernet_bundles > 65_535
+            || self.store_forward.max_sneakernet_bytes == 0
+            || self.store_forward.max_sneakernet_bytes > 1_099_511_627_776
+        {
+            return Err(ConfigError::InvalidValue(
+                "store_forward quotas and message expiry are out of range".into(),
             ));
         }
         if let Some(handle) = &self.secrets.node_key_handle {

@@ -145,6 +145,18 @@ if bad:
 PY
 }
 
+check_auxiliary_lockfiles() {
+  local lock manifest
+  while IFS= read -r lock; do
+    manifest="${lock%/Cargo.lock}/Cargo.toml"
+    if [[ "$lock" == "Cargo.lock" || ! -f "$manifest" ]]; then
+      continue
+    fi
+    echo "lockfiles: verifying $lock matches workspace manifests"
+    cargo metadata --locked --format-version 1 --manifest-path "$manifest" >/dev/null
+  done < <(find . -name Cargo.lock -not -path './target/*' -not -path '*/node_modules/*' -not -path '*/target/*' | sort)
+}
+
 check_workspace_lints() {
   cargo metadata --locked --no-deps --format-version 1 |
     python3 -c '
@@ -241,6 +253,7 @@ run_rust() {
   require cargo
   require python3
   cargo metadata --locked --no-deps --format-version 1 >/dev/null
+  check_auxiliary_lockfiles
   check_workspace_lints
   check_test_mutations
   check_portable_endpoints

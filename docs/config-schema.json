@@ -81,6 +81,54 @@
       },
       "type": "object"
     },
+    "MessagingConfig": {
+      "additionalProperties": false,
+      "description": "Automatic live frame transport settings for cross-envelope messaging.",
+      "properties": {
+        "bridge_radio": {
+          "default": true,
+          "description": "Automatically bridge live radio modem frames when `[radio]` is enabled.",
+          "type": "boolean"
+        },
+        "max_frames_per_poll": {
+          "default": 256,
+          "description": "Maximum outbound frames drained per poll pass (1-1,024).",
+          "format": "uint32",
+          "maximum": 1024,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "poll_interval_ms": {
+          "default": 20,
+          "description": "Transport worker poll interval in milliseconds (1-5,000).",
+          "format": "uint64",
+          "maximum": 5000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "udp_bind": {
+          "default": null,
+          "description": "Optional UDP bind address (`host:port` or `ip:port`); `null` disables UDP transport.",
+          "maxLength": 255,
+          "minLength": 3,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "udp_peers": {
+          "default": [],
+          "description": "UDP peer endpoints (`host:port`) that receive outbound frames.",
+          "items": {
+            "maxLength": 255,
+            "minLength": 3,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "NetworkConfig": {
       "additionalProperties": false,
       "description": "Network and discovery settings.",
@@ -501,6 +549,63 @@
       },
       "type": "object"
     },
+    "StoreForwardConfig": {
+      "additionalProperties": false,
+      "description": "Store-and-forward custody location, quota, and message expiry settings.",
+      "properties": {
+        "location": {
+          "default": null,
+          "description": "Optional store-and-forward storage directory. Relative paths resolve\nunder `<state-dir>`; `null` uses `<state-dir>/workloads/dtn`.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max_bytes": {
+          "default": 67108864,
+          "description": "Maximum total bytes held in store-and-forward custody (1 B to 1 `TiB`).",
+          "format": "uint64",
+          "maximum": 1099511627776,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_entries": {
+          "default": 4096,
+          "description": "Maximum queued store-and-forward messages (1-1,000,000).",
+          "format": "uint32",
+          "maximum": 1000000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_sneakernet_bundles": {
+          "default": 64,
+          "description": "Maximum stored sneakernet bundles (1-65,535).",
+          "format": "uint32",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_sneakernet_bytes": {
+          "default": 4194304,
+          "description": "Maximum total sneakernet bundle bytes (1 B to 1 `TiB`).",
+          "format": "uint64",
+          "maximum": 1099511627776,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "message_expiry_secs": {
+          "default": 2592000,
+          "description": "Default message expiry in seconds (1 second to 365 days).",
+          "format": "uint64",
+          "maximum": 31536000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "VpnConfig": {
       "additionalProperties": false,
       "description": "VPN and tunnel settings.",
@@ -561,6 +666,17 @@
         "video_enabled": false
       },
       "description": "Media settings."
+    },
+    "messaging": {
+      "$ref": "#/$defs/MessagingConfig",
+      "default": {
+        "bridge_radio": true,
+        "max_frames_per_poll": 256,
+        "poll_interval_ms": 20,
+        "udp_bind": null,
+        "udp_peers": []
+      },
+      "description": "Automatic live frame transport settings."
     },
     "network": {
       "$ref": "#/$defs/NetworkConfig",
@@ -637,6 +753,18 @@
         "user_identity_handle": null
       },
       "description": "Secret handle references."
+    },
+    "store_forward": {
+      "$ref": "#/$defs/StoreForwardConfig",
+      "default": {
+        "location": null,
+        "max_bytes": 67108864,
+        "max_entries": 4096,
+        "max_sneakernet_bundles": 64,
+        "max_sneakernet_bytes": 4194304,
+        "message_expiry_secs": 2592000
+      },
+      "description": "Store-and-forward location, storage quota, and message expiry settings."
     },
     "version": {
       "const": 1,

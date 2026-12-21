@@ -20,12 +20,14 @@ extern crate alloc;
 
 pub mod daemon;
 pub mod error;
+pub mod frame_transport;
 pub mod host;
 pub mod host_platform;
 pub mod identity;
 pub mod journal;
 pub mod local;
 pub mod local_auth;
+pub mod messaging;
 pub mod obs;
 pub mod policy;
 pub mod radio;

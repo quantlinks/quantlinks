@@ -25,14 +25,19 @@ use net_air::{
     AirNodeId, AirtimeLedger, AirtimeModel, EnergyModel, InterfaceId, LedgerConfig,
     LedgerPersistence, LedgerSnapshot, RegulatoryProfile, TransmitRequest,
 };
+use net_api::{
+    IngestMessageFramesResponse, ListMessagesResponse, MessageFrame, SendMessageResponse,
+    TransmitMessagesResponse,
+};
 use net_blobs::{BlobStore, QuotaConfig, StoredBlob};
-use net_config::RadioConfig;
+use net_config::{RadioConfig, StoreForwardConfig};
 use net_constrained::{
     Handle, MessageId, Parcel, ParcelEnvelope, ParcelPriority, SneakernetBundle,
 };
 use net_crypto::{SignatureKeyPair, VerifyingKey};
 use net_dtn::{
-    Bundle, BundleId, BundlePriority, ContactPlan, DtnError, RouteDecision, TaiTime, route_earliest,
+    Bundle, BundleId, BundlePriority, ContactPlan, DtnError, EnvelopeMessage, RouteDecision,
+    TaiTime, fragment_message_for_e0, route_earliest,
 };
 use net_envelope::Envelope;
 use net_media::{CodecEngine, PortableCodec, VoiceQualityEstimate, VoiceQualitySample};
@@ -48,6 +53,7 @@ use net_web::{
 };
 
 use crate::error::DaemonError;
+use crate::messaging::MessagingRuntime;
 use crate::radio::{RadioRuntime, RadioStatus};
 use crate::role::{NodeRole, RoleProfile, Surface};
 
@@ -187,6 +193,18 @@ pub struct WorkloadServiceSnapshot {
     pub plugins: usize,
     /// Active external radio status, when configured.
     pub radio: Option<RadioStatus>,
+    /// Resolved store-and-forward custody directory, when active.
+    pub store_forward_location: Option<PathBuf>,
+    /// Queued store-and-forward custody entries.
+    pub store_forward_entries: usize,
+    /// Bytes currently held in store-and-forward custody.
+    pub store_forward_bytes: usize,
+    /// Configured store-and-forward custody byte quota.
+    pub store_forward_max_bytes: u64,
+    /// Configured store-and-forward message entry quota.
+    pub store_forward_max_entries: u32,
+    /// Configured default message expiry in seconds.
+    pub store_forward_message_expiry_secs: u64,
 }
 
 /// Result of one E0 radio transmit scheduling pass.
@@ -244,6 +262,10 @@ impl LedgerPersistence for FileLedgerPersistence {
 pub struct DtnRuntime {
     /// Durable custody queue storage.
     store: DurableCustodyStore,
+    /// Resolved directory holding custody, contact-plan, and ledger state.
+    store_dir: PathBuf,
+    /// Default message expiry in milliseconds used when no explicit expiry is supplied.
+    message_expiry_ms: u64,
     /// External radio modem runtime, when enabled.
     radio: Option<RadioRuntime>,
     /// Current signed contact plan, if loaded.
@@ -268,6 +290,8 @@ impl core::fmt::Debug for DtnRuntime {
                 "contact_plan",
                 &self.contact_plan.as_ref().map(ContactPlan::plan_id),
             )
+            .field("store_dir", &self.store_dir)
+            .field("message_expiry_ms", &self.message_expiry_ms)
             .field(
                 "ledger_sequence",
                 &self.ledger.as_ref().map(AirtimeLedger::sequence),
@@ -283,10 +307,25 @@ impl DtnRuntime {
     ///
     /// Returns storage, ledger, or encoding errors.
     pub fn open(dir: &Path, regulatory: Option<RegulatoryProfile>) -> Result<Self, DaemonError> {
+        Self::open_with_store_forward(dir, regulatory, &StoreForwardConfig::default())
+    }
+
+    /// Opens durable custody storage at `dir` using the configured store quotas
+    /// and default message expiry.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage, ledger, configuration, or encoding errors.
+    pub fn open_with_store_forward(
+        dir: &Path,
+        regulatory: Option<RegulatoryProfile>,
+        store_forward: &StoreForwardConfig,
+    ) -> Result<Self, DaemonError> {
         fs::create_dir_all(dir)
             .map_err(|_| DaemonError::Io(String::from("cannot create DTN dir")))?;
-        let store =
-            DurableCustodyStore::open(&dir.join("custody.redb"), ParcelStoreConfig::default())?;
+        let store_config = store_config_from_settings(store_forward)?;
+        let store = DurableCustodyStore::open(&dir.join("custody.redb"), store_config)?;
+        let message_expiry_ms = store_forward.message_expiry_secs.saturating_mul(1_000);
         let contact_path = dir.join("contact-plan.bin");
         let contact_plan = if contact_path.is_file() {
             let bytes = fs::read(&contact_path)
@@ -324,6 +363,8 @@ impl DtnRuntime {
             .map_or(0, |value| value.saturating_add(1));
         Ok(Self {
             store,
+            store_dir: dir.to_path_buf(),
+            message_expiry_ms,
             radio: None,
             contact_plan,
             contact_path,
@@ -332,6 +373,186 @@ impl DtnRuntime {
             regulatory,
             next_sequence,
         })
+    }
+
+    /// Returns the resolved store-and-forward custody directory.
+    #[must_use]
+    pub fn store_dir(&self) -> &Path {
+        &self.store_dir
+    }
+
+    /// Returns the configured default message expiry in milliseconds.
+    #[must_use]
+    pub const fn message_expiry_ms(&self) -> u64 {
+        self.message_expiry_ms
+    }
+
+    /// Returns current custody accounting and active quotas.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn accounting(&self) -> Result<net_parcel::Accounting, DaemonError> {
+        Ok(self.store.accounting()?)
+    }
+
+    /// Reconfigures storage location, quotas, and default message expiry.
+    ///
+    /// When the location changes, existing custody records, sneakernet bundles,
+    /// contact plans, and ledger state are migrated to the new directory before
+    /// swapping. Invalid or over-quota migrations leave the old runtime intact.
+    ///
+    /// # Errors
+    ///
+    /// Returns I/O, storage, quota, or persistence errors.
+    pub fn reconfigure_store_forward(
+        &mut self,
+        new_dir: &Path,
+        store_forward: &StoreForwardConfig,
+    ) -> Result<(), DaemonError> {
+        let new_config = store_config_from_settings(store_forward)?;
+        let new_expiry_ms = store_forward.message_expiry_secs.saturating_mul(1_000);
+        if new_dir == self.store_dir {
+            self.store.set_config(new_config)?;
+            let _gc = self.store.gc(0)?;
+        } else {
+            fs::create_dir_all(new_dir)
+                .map_err(|_| DaemonError::Io(String::from("cannot create DTN dir")))?;
+            let mut new_store =
+                DurableCustodyStore::open(&new_dir.join("custody.redb"), new_config)?;
+            for record in self.store.list_records()? {
+                if record.parcel.envelope.expiry_ms <= record.received_at_ms {
+                    continue;
+                }
+                new_store.enqueue(record.parcel, record.received_at_ms)?;
+            }
+            let mut bundles = Vec::new();
+            for (id, _bytes) in self.store.list_sneakernet_bundles()? {
+                if let Some(bytes) = self.store.load_sneakernet_bundle(&id)? {
+                    bundles.push((id, bytes));
+                }
+            }
+            new_store.replace_sneakernet_bundles(&bundles)?;
+            self.store = new_store;
+            self.store_dir = new_dir.to_path_buf();
+            self.contact_path = new_dir.join("contact-plan.bin");
+            self.ledger_path = new_dir.join("airtime-ledger.bin");
+            if let Some(plan) = &self.contact_plan {
+                let bytes = plan.encode()?;
+                fs::write(&self.contact_path, bytes)
+                    .map_err(|_| DaemonError::Io(String::from("cannot write contact plan")))?;
+            }
+            if self.ledger.is_some() {
+                self.persist_ledger()?;
+            }
+        }
+        self.message_expiry_ms = new_expiry_ms;
+        Ok(())
+    }
+
+    /// Builds a parcel using the configured store-and-forward message expiry.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, encoding, or configuration errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "constructor mirrors parcel envelope fields and applies configured default expiry"
+    )]
+    pub fn build_parcel_with_default_expiry(
+        &mut self,
+        label: &str,
+        source: Handle,
+        destination: Handle,
+        now_ms: u64,
+        priority: ParcelPriority,
+        custody: bool,
+        payload: Vec<u8>,
+    ) -> Result<Parcel, DaemonError> {
+        let expiry_ms = now_ms.saturating_add(self.message_expiry_ms);
+        self.build_parcel(
+            label,
+            source,
+            destination,
+            expiry_ms,
+            priority,
+            custody,
+            payload,
+        )
+    }
+
+    /// Expires due custody entries using the supplied clock.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn expire(&mut self, now_ms: u64) -> Result<usize, DaemonError> {
+        Ok(self.store.expire(now_ms)?.len())
+    }
+
+    /// Builds and queues one unified cross-envelope message as E0 parcels using
+    /// the configured default message expiry and durable custody quotas.
+    ///
+    /// # Errors
+    ///
+    /// Returns message, fragmentation, quota, sequence, or storage errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "cross-envelope send mirrors source/destination identities, handles, body, priority, and clock"
+    )]
+    pub fn enqueue_cross_envelope(
+        &mut self,
+        source: String,
+        destination: String,
+        source_handle: Handle,
+        destination_handle: Handle,
+        body: Vec<u8>,
+        creation: TaiTime,
+        now_ms: u64,
+        priority: BundlePriority,
+    ) -> Result<usize, DaemonError> {
+        let ttl_secs = self.message_expiry_ms.div_ceil(1_000).max(1);
+        let expiry = creation
+            .secs()
+            .checked_add(ttl_secs)
+            .map(TaiTime::new)
+            .ok_or_else(|| DaemonError::InvalidConfig(String::from("message expiry overflow")))?;
+        let message = EnvelopeMessage::new(source, destination, creation, expiry, priority, body)?;
+        let (count, _bytes) =
+            self.enqueue_message(&message, source_handle, destination_handle, now_ms)?;
+        Ok(count)
+    }
+
+    /// Fragments and enqueues one unified message in durable E0 custody using
+    /// the next per-source parcel sequence.
+    ///
+    /// # Errors
+    ///
+    /// Returns encoding, fragmentation, quota, sequence, or storage errors.
+    pub fn enqueue_message(
+        &mut self,
+        message: &EnvelopeMessage,
+        source_handle: Handle,
+        destination_handle: Handle,
+        now_ms: u64,
+    ) -> Result<(usize, u64), DaemonError> {
+        let parcels = fragment_message_for_e0(
+            message,
+            source_handle,
+            destination_handle,
+            self.next_sequence,
+        )?;
+        let count = parcels.len();
+        let mut bytes = 0_u64;
+        for parcel in parcels {
+            let encoded_len = u64::try_from(parcel.encode()?.len()).unwrap_or(u64::MAX);
+            bytes = bytes.saturating_add(encoded_len);
+            self.store.enqueue(parcel, now_ms)?;
+        }
+        self.next_sequence = self
+            .next_sequence
+            .saturating_add(u64::try_from(count).unwrap_or(u64::MAX));
+        Ok((count, bytes))
     }
 
     /// Installs and persists a verified signed contact plan.
@@ -413,6 +634,35 @@ impl DtnRuntime {
     #[must_use]
     pub fn radio_status(&self) -> Option<RadioStatus> {
         self.radio.as_ref().map(RadioRuntime::status)
+    }
+
+    /// Returns whether a configured radio modem is currently attached.
+    #[must_use]
+    pub fn radio_attached(&self) -> bool {
+        self.radio
+            .as_ref()
+            .is_some_and(|runtime| runtime.status().attached)
+    }
+
+    /// Drains raw wire frames received from the radio modem.
+    #[must_use]
+    pub fn take_radio_frames(&self, max: usize) -> Vec<Vec<u8>> {
+        self.radio
+            .as_ref()
+            .map_or_else(Vec::new, |runtime| runtime.take_received(max))
+    }
+
+    /// Sends one wire frame through the configured radio modem.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error when no radio is configured or transmit fails.
+    pub fn send_radio_frame(&self, frame: &[u8]) -> Result<(), DaemonError> {
+        let radio = self
+            .radio
+            .as_ref()
+            .ok_or_else(|| DaemonError::Operation(String::from("radio modem is not configured")))?;
+        radio.send_frame(frame).map_err(DaemonError::Operation)
     }
 
     /// Decodes inbound radio frames into custody and returns the enqueued count.
@@ -716,6 +966,53 @@ impl DtnRuntime {
     }
 }
 
+/// Resolves the configured store-and-forward directory.
+///
+/// Explicit absolute paths are used as-is; relative paths resolve under the
+/// daemon state directory; `None` uses `<state-dir>/workloads/dtn`.
+fn resolve_store_forward_dir(
+    state_dir: Option<&Path>,
+    location_opt: Option<&str>,
+) -> Option<PathBuf> {
+    if let Some(location) = location_opt {
+        let path = PathBuf::from(location);
+        if path.is_absolute() {
+            return Some(path);
+        }
+        return state_dir.map(|root| root.join(path));
+    }
+    state_dir.map(|root| root.join("workloads").join("dtn"))
+}
+
+/// Converts configured store-and-forward quotas into durable store limits.
+fn store_config_from_settings(
+    store_forward: &StoreForwardConfig,
+) -> Result<ParcelStoreConfig, DaemonError> {
+    let max_bytes = usize::try_from(store_forward.max_bytes).map_err(|_| {
+        DaemonError::InvalidConfig(String::from("store_forward.max_bytes overflow"))
+    })?;
+    let max_entries = usize::try_from(store_forward.max_entries).map_err(|_| {
+        DaemonError::InvalidConfig(String::from("store_forward.max_entries overflow"))
+    })?;
+    let max_sneakernet_bundles =
+        usize::try_from(store_forward.max_sneakernet_bundles).map_err(|_| {
+            DaemonError::InvalidConfig(String::from(
+                "store_forward.max_sneakernet_bundles overflow",
+            ))
+        })?;
+    let max_sneakernet_bytes =
+        usize::try_from(store_forward.max_sneakernet_bytes).map_err(|_| {
+            DaemonError::InvalidConfig(String::from("store_forward.max_sneakernet_bytes overflow"))
+        })?;
+    ParcelStoreConfig::new(
+        max_entries,
+        max_bytes,
+        max_sneakernet_bundles,
+        max_sneakernet_bytes,
+    )
+    .map_err(|error| DaemonError::InvalidConfig(error.to_string()))
+}
+
 /// Maps constrained parcel priority to DTN bundle priority.
 const fn map_priority(priority: ParcelPriority) -> BundlePriority {
     match priority {
@@ -741,6 +1038,8 @@ pub struct WorkloadServices {
     sync: Option<PersistentSyncRoom>,
     /// E0 DTN/custody/radio loop.
     dtn: Option<DtnRuntime>,
+    /// Live cross-envelope messaging runtime.
+    messaging: MessagingRuntime,
     /// Plugin lifecycle supervisor.
     plugins: Option<PluginSupervisor>,
     /// Bound loopback HTTP/3 gateway endpoint.
@@ -758,6 +1057,7 @@ impl core::fmt::Debug for WorkloadServices {
             .field("blobs", &self.blobs.is_some())
             .field("sync", &self.sync.is_some())
             .field("dtn", &self.dtn.is_some())
+            .field("messaging", &self.messaging)
             .field("plugins", &self.plugins.as_ref().map(PluginSupervisor::len))
             .field(
                 "gateway",
@@ -780,39 +1080,70 @@ impl WorkloadServices {
         state_dir: Option<&Path>,
         regulatory: Option<RegulatoryProfile>,
     ) -> Result<Self, DaemonError> {
+        Self::open_with_store_forward(
+            profile,
+            state_dir,
+            regulatory,
+            &StoreForwardConfig::default(),
+        )
+    }
+
+    /// Constructs services with an explicit store-and-forward location/quota
+    /// and message-expiry configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage, sync, custody, configuration, or regulatory persistence errors.
+    pub fn open_with_store_forward(
+        profile: RoleProfile,
+        state_dir: Option<&Path>,
+        regulatory: Option<RegulatoryProfile>,
+        store_forward: &StoreForwardConfig,
+    ) -> Result<Self, DaemonError> {
         let work_dir = state_dir.map(|root| root.join("workloads"));
         let mut sites = None;
         let mut blobs = None;
         let mut sync = None;
         let mut dtn = None;
         let mut plugins = None;
-        if let Some(base) = &work_dir {
-            if profile.supports(Surface::SiteBackend) {
-                let sites_dir = base.join("sites");
-                fs::create_dir_all(&sites_dir)
-                    .map_err(|_| DaemonError::Io(String::from("cannot create site store dir")))?;
-                sites = Some(DiskSiteStore::open(&sites_dir, SiteStoreConfig::default())?);
-                let mut per_workload = BTreeMap::new();
-                let _gateway_previous =
-                    per_workload.insert(String::from("gateway"), 128 * 1024 * 1024);
-                let _sync_previous = per_workload.insert(String::from("sync"), 128 * 1024 * 1024);
-                blobs = Some(BlobStore::open(
-                    &base.join("blobs"),
-                    QuotaConfig::new(256 * 1024 * 1024, per_workload),
-                )?);
-                sync = Some(PersistentSyncRoom::open(
-                    &base.join("sync").join("room-default.bin"),
-                    "default",
-                    1,
-                )?);
-            }
-            if profile.supports(Surface::ParcelE0) {
-                dtn = Some(DtnRuntime::open(&base.join("dtn"), regulatory)?);
-            }
+        if let Some(base) = &work_dir
+            && profile.supports(Surface::SiteBackend)
+        {
+            let sites_dir = base.join("sites");
+            fs::create_dir_all(&sites_dir)
+                .map_err(|_| DaemonError::Io(String::from("cannot create site store dir")))?;
+            sites = Some(DiskSiteStore::open(&sites_dir, SiteStoreConfig::default())?);
+            let mut per_workload = BTreeMap::new();
+            let _gateway_previous = per_workload.insert(String::from("gateway"), 128 * 1024 * 1024);
+            let _sync_previous = per_workload.insert(String::from("sync"), 128 * 1024 * 1024);
+            blobs = Some(BlobStore::open(
+                &base.join("blobs"),
+                QuotaConfig::new(256 * 1024 * 1024, per_workload),
+            )?);
+            sync = Some(PersistentSyncRoom::open(
+                &base.join("sync").join("room-default.bin"),
+                "default",
+                1,
+            )?);
+        }
+        if profile.supports(Surface::ParcelE0)
+            && let Some(dir) =
+                resolve_store_forward_dir(state_dir, store_forward.location.as_deref())
+        {
+            dtn = Some(DtnRuntime::open_with_store_forward(
+                &dir,
+                regulatory,
+                store_forward,
+            )?);
         }
         if profile.supports(Surface::Plugins) {
             plugins = Some(PluginSupervisor::new(Box::new(NoopHooks)));
         }
+        let persist_path = dtn
+            .as_ref()
+            .map(|runtime| runtime.store_dir().join("messages.json"))
+            .or_else(|| state_dir.map(|root| root.join("workloads").join("messages.json")));
+        let messaging = MessagingRuntime::open(profile.role.key(), persist_path, profile.e0_only)?;
         Ok(Self {
             profile,
             state_dir: state_dir.map(Path::to_path_buf),
@@ -820,10 +1151,97 @@ impl WorkloadServices {
             blobs,
             sync,
             dtn,
+            messaging,
             plugins,
             gateway: None,
             gateway_runtime: None,
         })
+    }
+
+    /// Configures the live messaging identity and local access-envelope
+    /// preference derived from the active configuration document.
+    ///
+    /// # Errors
+    ///
+    /// Returns role or persistence errors.
+    pub fn configure_messaging(
+        &mut self,
+        local_id: impl Into<String>,
+        auto_e0: bool,
+        relay_enabled: bool,
+    ) -> Result<(), DaemonError> {
+        self.messaging.configure(local_id, auto_e0, relay_enabled)
+    }
+
+    /// Sends one message through the live messaging runtime.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, role, store-and-forward, encoding, or persistence errors.
+    pub fn send_message(
+        &mut self,
+        destination: &str,
+        body: &str,
+        expires_in_secs: u64,
+        now_ms: u64,
+    ) -> Result<SendMessageResponse, DaemonError> {
+        self.messaging
+            .send_message(destination, body, expires_in_secs, now_ms, &mut self.dtn)
+    }
+
+    /// Lists message history with store-and-forward status.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage or lock errors.
+    pub fn list_messages(&self) -> Result<ListMessagesResponse, DaemonError> {
+        let accounting = self.dtn.as_ref().and_then(|dtn| dtn.accounting().ok());
+        let location = self.dtn.as_ref().map_or_else(
+            || PathBuf::from("<in-memory>"),
+            |dtn| dtn.store_dir().to_path_buf(),
+        );
+        let entries = accounting.map_or(0, |report| {
+            u32::try_from(report.entries).unwrap_or(u32::MAX)
+        });
+        let bytes = accounting.map_or(0, |report| {
+            u64::try_from(report.total_bytes).unwrap_or(u64::MAX)
+        });
+        let max_bytes = accounting.map_or(0, |report| {
+            u64::try_from(report.config.max_bytes).unwrap_or(u64::MAX)
+        });
+        let expiry_secs = self.dtn.as_ref().map_or(30 * 24 * 60 * 60, |dtn| {
+            dtn.message_expiry_ms().div_ceil(1_000)
+        });
+        Ok(self
+            .messaging
+            .list_messages(entries, &location, bytes, max_bytes, expiry_secs))
+    }
+
+    /// Drains due outbound/relay messages into transport frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage, encoding, or persistence errors.
+    pub fn transmit_messages(
+        &mut self,
+        now_ms: u64,
+        max_frames: u32,
+    ) -> Result<TransmitMessagesResponse, DaemonError> {
+        self.messaging
+            .transmit_messages(now_ms, max_frames, &mut self.dtn)
+    }
+
+    /// Ingests inbound frames, reassembles E0 parcels, and forwards relays.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage, encoding, or persistence errors.
+    pub fn ingest_message_frames(
+        &mut self,
+        frames: &[MessageFrame],
+        now_ms: u64,
+    ) -> Result<IngestMessageFramesResponse, DaemonError> {
+        self.messaging.ingest_frames(frames, now_ms, &mut self.dtn)
     }
 
     /// Returns the role profile governing services.
@@ -853,6 +1271,33 @@ impl WorkloadServices {
     #[must_use]
     pub fn radio_status(&self) -> Option<RadioStatus> {
         self.dtn.as_ref().and_then(DtnRuntime::radio_status)
+    }
+
+    /// Returns whether a configured radio modem is currently attached.
+    #[must_use]
+    pub fn transport_radio_attached(&self) -> bool {
+        self.dtn.as_ref().is_some_and(DtnRuntime::radio_attached)
+    }
+
+    /// Drains raw radio wire frames for automatic messaging bridge ingestion.
+    #[must_use]
+    pub fn transport_take_radio_frames(&self, max: usize) -> Vec<Vec<u8>> {
+        self.dtn
+            .as_ref()
+            .map_or_else(Vec::new, |dtn| dtn.take_radio_frames(max))
+    }
+
+    /// Sends one wire frame through the configured radio modem.
+    ///
+    /// # Errors
+    ///
+    /// Returns role or radio transmit errors.
+    pub fn transport_send_radio_frame(&self, frame: &[u8]) -> Result<(), DaemonError> {
+        let dtn = self
+            .dtn
+            .as_ref()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.send_radio_frame(frame)
     }
 
     /// Polls inbound radio frames into custody.
@@ -895,6 +1340,7 @@ impl WorkloadServices {
             .and_then(|dtn| dtn.sneakernet_bundles().ok())
             .unwrap_or(0);
         let dtn_ledger_sequence = self.dtn.as_ref().and_then(DtnRuntime::ledger_sequence);
+        let accounting = self.dtn.as_ref().and_then(|dtn| dtn.accounting().ok());
         WorkloadServiceSnapshot {
             state_dir: self.state_dir.clone(),
             site_manifests,
@@ -909,7 +1355,55 @@ impl WorkloadServices {
             gateway_addr: self.gateway.as_ref().map(|gateway| gateway.local_addr()),
             plugins: self.plugins.as_ref().map_or(0, PluginSupervisor::len),
             radio: self.radio_status(),
+            store_forward_location: self.dtn.as_ref().map(|dtn| dtn.store_dir().to_path_buf()),
+            store_forward_entries: accounting.map_or(dtn_entries, |report| report.entries),
+            store_forward_bytes: accounting.map_or(0, |report| report.total_bytes),
+            store_forward_max_bytes: accounting.map_or(0, |report| {
+                u64::try_from(report.config.max_bytes).unwrap_or(u64::MAX)
+            }),
+            store_forward_max_entries: accounting.map_or(0, |report| {
+                u32::try_from(report.config.max_entries).unwrap_or(u32::MAX)
+            }),
+            store_forward_message_expiry_secs: self
+                .dtn
+                .as_ref()
+                .map_or(0, |dtn| dtn.message_expiry_ms().div_ceil(1_000)),
         }
+    }
+
+    /// Applies store-and-forward location, quota, and message-expiry changes
+    /// to the live DTN runtime, migrating durable custody when the location
+    /// changes.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, storage, migration, I/O, or configuration errors.
+    pub fn configure_store_forward(
+        &mut self,
+        store_forward: &StoreForwardConfig,
+    ) -> Result<(), DaemonError> {
+        if !self.profile.supports(Surface::ParcelE0) {
+            return Ok(());
+        }
+        let Some(dir) =
+            resolve_store_forward_dir(self.state_dir.as_deref(), store_forward.location.as_deref())
+        else {
+            return Ok(());
+        };
+        if let Some(dtn) = self.dtn.as_mut() {
+            dtn.reconfigure_store_forward(&dir, store_forward)?;
+        } else {
+            self.dtn = Some(DtnRuntime::open_with_store_forward(
+                &dir,
+                None,
+                store_forward,
+            )?);
+        }
+        if let Some(dtn) = &self.dtn {
+            self.messaging
+                .set_persist_path(Some(dtn.store_dir().join("messages.json")))?;
+        }
+        Ok(())
     }
 
     /// Ensures the service's role authorizes a surface before mutating state.
@@ -1270,6 +1764,93 @@ impl WorkloadServices {
             priority,
             custody,
             payload,
+        )
+    }
+
+    /// Builds a local E0 parcel using the configured default message expiry.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, encoding, or configuration errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "management API mirrors parcel envelope fields while applying configured expiry"
+    )]
+    pub fn dtn_build_parcel_with_default_expiry(
+        &mut self,
+        label: &str,
+        source: Handle,
+        destination: Handle,
+        now_ms: u64,
+        priority: ParcelPriority,
+        custody: bool,
+        payload: Vec<u8>,
+    ) -> Result<Parcel, DaemonError> {
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.build_parcel_with_default_expiry(
+            label,
+            source,
+            destination,
+            now_ms,
+            priority,
+            custody,
+            payload,
+        )
+    }
+
+    /// Expires due store-and-forward entries at `now_ms`.
+    ///
+    /// # Errors
+    ///
+    /// Returns role or storage errors.
+    pub fn dtn_expire(&mut self, now_ms: u64) -> Result<usize, DaemonError> {
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.expire(now_ms)
+    }
+
+    /// Queues one unified cross-envelope message as E0 parcels using the
+    /// configured default message expiry and custody quotas.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, message, fragmentation, quota, or storage errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "management API mirrors source/destination identities, handles, body, priority, and clock"
+    )]
+    pub fn dtn_enqueue_cross_envelope(
+        &mut self,
+        source: String,
+        destination: String,
+        source_handle: Handle,
+        destination_handle: Handle,
+        body: Vec<u8>,
+        creation: TaiTime,
+        now_ms: u64,
+        priority: BundlePriority,
+    ) -> Result<usize, DaemonError> {
+        self.require_surface(Surface::ParcelE0)?;
+        let dtn = self
+            .dtn
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
+        dtn.enqueue_cross_envelope(
+            source,
+            destination,
+            source_handle,
+            destination_handle,
+            body,
+            creation,
+            now_ms,
+            priority,
         )
     }
 
@@ -1681,6 +2262,7 @@ mod radio_tests {
     use core::sync::atomic::{AtomicU64, Ordering};
     use core::time::Duration;
     use net_air::RegulatoryProfile;
+    use net_auth::DidKey;
     use net_crypto::identity_from_seed;
     use net_dtn::{Contact, ContactPlan, PlanProvenance, TaiTime};
     use net_policy::{PolicyBundle, SignedPolicyBundle, SpectrumPolicy};
@@ -1845,7 +2427,7 @@ mod radio_tests {
     }
     fn test_plan() -> ContactPlan {
         let peer_key = identity_from_seed(&[60; 32]).unwrap();
-        let peer = net_auth::DidKey::from_verifying_key(peer_key.public_key().clone());
+        let peer = DidKey::from_verifying_key(peer_key.public_key().clone());
         let issuer = identity_from_seed(&[61; 32]).unwrap();
         ContactPlan::sign(
             &issuer,

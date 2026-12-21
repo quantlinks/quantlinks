@@ -24,6 +24,17 @@ combinations instead of silently degrading:
   surface; transcript pinning binds envelope, suite, suite floor, allowed
   suites, and explicit security state (`FullyPostQuantum` or
   `ClassicalTransportPqEndToEnd`) and rejects silent downgrades.
+- Cross-envelope messaging is automatic and live in `netd`: the same message
+  model travels as E0 parcel fragments over constrained links and as direct
+  stream frames over E1–E3 links, with relays converting at envelope boundaries
+  and store-and-forward queues honoring contact windows, configured storage
+  location/quota, and message expiry (`[store_forward]`). Send, list, drain
+  frames, and ingest/reassemble frames are exposed through the local API, the
+  desktop Connect Messages card, and `netctl`; inbound E0 peers are learned so
+  replies automatically use E0 parcels. A background `[messaging]` transport
+  worker automatically sends queued frames over UDP (`udp_bind`/`udp_peers`)
+  and bridges enabled RNode/KISS radio modems (`bridge_radio`), so no external
+  frame mover is required.
 - Wire budgets for E0 per-message and E3 per-flow costs are committed in
   `crates/net-envelope/budgets/baseline.json` and checked by
   `check-wire-budgets` in CI.

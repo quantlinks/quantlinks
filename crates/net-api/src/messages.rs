@@ -1398,3 +1398,204 @@ pub struct LeakTestResponse {
     #[prost(message, repeated, tag = "2")]
     pub checks: Vec<LeakCheckResult>,
 }
+
+/// Send one cross-envelope message to a destination endpoint.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SendMessageRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Destination endpoint identifier (DID or stable peer id).
+    #[prost(string, tag = "2")]
+    pub destination: String,
+    /// UTF-8 message body.
+    #[prost(string, tag = "3")]
+    pub body: String,
+    /// Optional expiry override in seconds (0 uses the configured store-and-forward expiry).
+    #[prost(uint64, tag = "4")]
+    pub expires_in_secs: u64,
+}
+
+/// Send-message result.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SendMessageResponse {
+    /// Derived message identifier.
+    #[prost(string, tag = "1")]
+    pub message_id: String,
+    /// Automatically selected envelope (`e0`..`e3`).
+    #[prost(string, tag = "2")]
+    pub envelope: String,
+    /// Queue/delivery status.
+    #[prost(string, tag = "3")]
+    pub status: String,
+    /// Number of E0 parcel fragments (1 for direct-stream messages).
+    #[prost(uint32, tag = "4")]
+    pub fragments: u32,
+    /// Bytes queued in durable store-and-forward custody.
+    #[prost(uint64, tag = "5")]
+    pub queued_bytes: u64,
+    /// Message expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "6")]
+    pub expires_at_ms: u64,
+    /// Local endpoint identifier.
+    #[prost(string, tag = "7")]
+    pub local_id: String,
+}
+
+/// One inbound, outbound, or relayed message record.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MessageRecord {
+    /// Message identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Direction (`outbound`, `inbound`, or `relay`).
+    #[prost(string, tag = "2")]
+    pub direction: String,
+    /// Source endpoint identifier.
+    #[prost(string, tag = "3")]
+    pub source: String,
+    /// Destination endpoint identifier.
+    #[prost(string, tag = "4")]
+    pub destination: String,
+    /// UTF-8 message body.
+    #[prost(string, tag = "5")]
+    pub body: String,
+    /// Envelope used for the message (`e0`..`e3`).
+    #[prost(string, tag = "6")]
+    pub envelope: String,
+    /// Current status (`queued`, `transmitted`, `received`, `relay_queued`, `expired`).
+    #[prost(string, tag = "7")]
+    pub status: String,
+    /// Fragment count.
+    #[prost(uint32, tag = "8")]
+    pub fragments: u32,
+    /// Creation timestamp in milliseconds.
+    #[prost(uint64, tag = "9")]
+    pub created_ms: u64,
+    /// Expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "10")]
+    pub expires_ms: u64,
+}
+
+/// List messages and store-and-forward status.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListMessagesRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// Message inbox/outbox and store-and-forward status.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListMessagesResponse {
+    /// Local endpoint identifier.
+    #[prost(string, tag = "1")]
+    pub local_id: String,
+    /// Bounded message records, newest last.
+    #[prost(message, repeated, tag = "2")]
+    pub messages: Vec<MessageRecord>,
+    /// Queued durable custody entries.
+    #[prost(uint32, tag = "3")]
+    pub custody_entries: u32,
+    /// Resolved store-and-forward location.
+    #[prost(string, tag = "4")]
+    pub store_forward_location: String,
+    /// Bytes currently stored.
+    #[prost(uint64, tag = "5")]
+    pub store_forward_bytes: u64,
+    /// Configured custody byte quota.
+    #[prost(uint64, tag = "6")]
+    pub store_forward_max_bytes: u64,
+    /// Configured default message expiry in seconds.
+    #[prost(uint64, tag = "7")]
+    pub store_forward_message_expiry_secs: u64,
+}
+
+/// One transport frame carrying a cross-envelope message or E0 parcel fragment.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MessageFrame {
+    /// Message identifier (optional on inbound E0 fragments).
+    #[prost(string, tag = "1")]
+    pub message_id: String,
+    /// Source endpoint identifier.
+    #[prost(string, tag = "2")]
+    pub source: String,
+    /// Destination endpoint identifier.
+    #[prost(string, tag = "3")]
+    pub destination: String,
+    /// Envelope (`e0`..`e3`).
+    #[prost(string, tag = "4")]
+    pub envelope: String,
+    /// Canonical E0 parcel bytes or direct-stream message frame bytes.
+    #[prost(bytes = "vec", tag = "5")]
+    pub bytes: Vec<u8>,
+}
+
+/// Request outbound transport frames from queued messages.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TransmitMessagesRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Virtual time in milliseconds (0 uses the daemon clock).
+    #[prost(uint64, tag = "2")]
+    pub now_ms: u64,
+    /// Maximum frames to return (0 uses the default bounded batch).
+    #[prost(uint32, tag = "3")]
+    pub max_frames: u32,
+}
+
+/// Outbound transport frames and remaining queued custody count.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TransmitMessagesResponse {
+    /// Outbound frames ready for transport/radio delivery.
+    #[prost(message, repeated, tag = "1")]
+    pub frames: Vec<MessageFrame>,
+    /// Remaining queued custody entries after this batch.
+    #[prost(uint32, tag = "2")]
+    pub remaining: u32,
+}
+
+/// Ingest inbound transport frames for reassembly, delivery, or relay forwarding.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IngestMessageFramesRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Inbound frames.
+    #[prost(message, repeated, tag = "2")]
+    pub frames: Vec<MessageFrame>,
+    /// Virtual time in milliseconds (0 uses the daemon clock).
+    #[prost(uint64, tag = "3")]
+    pub now_ms: u64,
+}
+
+/// Ingest outcome counts.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IngestMessageFramesResponse {
+    /// Frames accepted into reassembly/custody.
+    #[prost(uint32, tag = "1")]
+    pub accepted: u32,
+    /// Messages delivered to the local inbox.
+    #[prost(uint32, tag = "2")]
+    pub received: u32,
+    /// Messages queued for relay forwarding.
+    #[prost(uint32, tag = "3")]
+    pub relayed: u32,
+    /// Frames rejected.
+    #[prost(uint32, tag = "4")]
+    pub rejected: u32,
+    /// Bounded rejection reasons.
+    #[prost(string, repeated, tag = "5")]
+    pub errors: Vec<String>,
+}

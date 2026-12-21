@@ -24,6 +24,18 @@ sessions/tunnels, and suite/contact-plan implications. Nothing is applied until
 the operator checks the confirmation box and applies; the apply request carries
 the expected generation and an idempotency key.
 
+The Connect surface also includes the live Messages composer and inbox/outbox
+view. Enter a destination identifier and message body; the daemon automatically
+selects E0 store-and-forward parcels for constrained/5 kbps links or a direct
+E3+ stream for broadband links, learns E0 peers from inbound frames, and relays
+across envelopes when a node is not the destination. The card shows the local
+identity, resolved store-and-forward location, byte usage/quota, configured
+message expiry, and recent inbound/outbound/relayed records with envelope,
+status, and body. Transport settings in `[messaging]`/`[store_forward]` are
+available from Settings with provenance; automatic UDP/radio frame exchange
+reports status in Diagnostics (`frame-transport` subsystem and
+`daemon_messaging_*` metrics).
+
 ## Capability delegation {#delegation}
 
 Every pending capability delegation is presented as an effect preview, not as
@@ -71,10 +83,13 @@ the Plan view surfaces any suite or policy implication before apply.
 ## Resilience {#resilience}
 
 Resilience shows the selected mode, contact plan, contact-window state, airtime
-utilization, and delivery estimates derived from transfer events. Deep-space
-mode offers asynchronous media and parcels instead of full-duplex sessions.
-Delivery estimates are shown before a bulk fetch begins so a slow link does not
-begin work that exceeds the airtime budget.
+utilization, store-and-forward location/quota/message-expiry settings, and
+delivery estimates derived from transfer events. Deep-space mode offers
+asynchronous media and parcels instead of full-duplex sessions. E0 constrained
+messages and E3 broadband messages use the same identity model automatically;
+store-and-forward queues apply the configured location, storage quota, and
+message expiry. Delivery estimates are shown before a bulk fetch begins so a
+slow link does not begin work that exceeds the airtime budget.
 
 ## Diagnostics {#diagnostics}
 

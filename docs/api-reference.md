@@ -29,6 +29,10 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `ListDelegations` | `session:read` | `ListDelegationsRequest` | `ListDelegationsResponse` | List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens). |
 | `RevokeDelegation` | `session:config` | `RevokeDelegationRequest` | `RevokeDelegationResponse` | Revoke one pending delegation by idempotency key; future use is rejected immediately. |
 | `LeakTest` | `session:read` | `LeakTestRequest` | `LeakTestResponse` | Run resolver/route/kill-switch leak checks and return per-check results. |
+| `SendMessage` | `session:config` | `SendMessageRequest` | `SendMessageResponse` | Send a cross-envelope message; the daemon automatically selects E0 store-and-forward parcels, an E3+ direct stream, or a learned E0 peer route. |
+| `ListMessages` | `session:read` | `ListMessagesRequest` | `ListMessagesResponse` | List inbound, outbound, and relayed messages with envelope, status, and store-and-forward location/quota/expiry state. |
+| `TransmitMessages` | `session:config` | `TransmitMessagesRequest` | `TransmitMessagesResponse` | Drain due queued messages into canonical E0 parcel frames or direct-stream frames for transport/radio delivery. |
+| `IngestMessageFrames` | `session:config` | `IngestMessageFramesRequest` | `IngestMessageFramesResponse` | Ingest inbound frames, reassemble E0 parcels, deliver local messages to the inbox, and automatically relay messages addressed to other peers across envelopes. |
 
 ## Limits and mutation safety
 
@@ -162,6 +166,14 @@ Fields: `session_chain`: `bytes`.
 
 Fields: `session_chain`: `bytes`.
 
+### `IngestMessageFramesRequest`
+
+Fields: `session_chain`: `bytes`, `frames`: `repeated MessageFrame`, `now_ms`: `uint64`.
+
+### `IngestMessageFramesResponse`
+
+Fields: `accepted`: `uint32`, `received`: `uint32`, `relayed`: `uint32`, `rejected`: `uint32`, `errors`: `repeated string`.
+
 ### `LeakCheckResult`
 
 Fields: `name`: `string`, `passed`: `bool`, `detail`: `string`.
@@ -182,6 +194,14 @@ Fields: `session_chain`: `bytes`.
 
 Fields: `delegations`: `repeated DelegationRecord`.
 
+### `ListMessagesRequest`
+
+Fields: `session_chain`: `bytes`.
+
+### `ListMessagesResponse`
+
+Fields: `local_id`: `string`, `messages`: `repeated MessageRecord`, `custody_entries`: `uint32`, `store_forward_location`: `string`, `store_forward_bytes`: `uint64`, `store_forward_max_bytes`: `uint64`, `store_forward_message_expiry_secs`: `uint64`.
+
 ### `LogLine`
 
 Fields: `sequence`: `uint64`, `timestamp_ms`: `uint64`, `level`: `string`, `message`: `string`.
@@ -193,6 +213,14 @@ Fields: `lines`: `repeated LogLine`, `dropped_lines`: `uint32`.
 ### `MediaStateEvent`
 
 Fields: `session_id`: `string`, `kind`: `string`, `state`: `string`, `bitrate_bps`: `uint32`, `fps`: `uint32`.
+
+### `MessageFrame`
+
+Fields: `message_id`: `string`, `source`: `string`, `destination`: `string`, `envelope`: `string`, `bytes`: `bytes`.
+
+### `MessageRecord`
+
+Fields: `id`: `string`, `direction`: `string`, `source`: `string`, `destination`: `string`, `body`: `string`, `envelope`: `string`, `status`: `string`, `fragments`: `uint32`, `created_ms`: `uint64`, `expires_ms`: `uint64`.
 
 ### `NodeStatus`
 
@@ -238,6 +266,14 @@ Fields: `session_chain`: `bytes`, `delegation_id`: `string`, `idempotency_key`: 
 
 Fields: `revoked`: `bool`, `delegation_id`: `string`.
 
+### `SendMessageRequest`
+
+Fields: `session_chain`: `bytes`, `destination`: `string`, `body`: `string`, `expires_in_secs`: `uint64`.
+
+### `SendMessageResponse`
+
+Fields: `message_id`: `string`, `envelope`: `string`, `status`: `string`, `fragments`: `uint32`, `queued_bytes`: `uint64`, `expires_at_ms`: `uint64`, `local_id`: `string`.
+
 ### `SubscribeRequest`
 
 Fields: `session_chain`: `bytes`, `after_sequence`: `uint64`.
@@ -265,6 +301,14 @@ Fields: `transfer_id`: `string`, `remaining_bytes`: `uint64`, `eta_ms`: `uint64`
 ### `TransferProgressEvent`
 
 Fields: `transfer_id`: `string`, `bytes_done`: `uint64`, `total_bytes`: `uint64`, `state`: `string`, `time_to_complete_ms`: `uint64`.
+
+### `TransmitMessagesRequest`
+
+Fields: `session_chain`: `bytes`, `now_ms`: `uint64`, `max_frames`: `uint32`.
+
+### `TransmitMessagesResponse`
+
+Fields: `frames`: `repeated MessageFrame`, `remaining`: `uint32`.
 
 ### `UpdateDiffEntry`
 

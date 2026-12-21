@@ -117,6 +117,44 @@ defaults through system policy, user configuration, and session override.
 See the [LoRa radio hardware guide](radio-hardware.md) for board flashing and
 verification.
 
+## Messaging transport (`[messaging]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `messaging.udp_bind` | string or null | `null` | Optional UDP bind address (`ip:port` or resolvable `host:port`) for automatic live frame exchange. `null` disables UDP transport. |
+| `messaging.udp_peers` | array of strings | `[]` | UDP peer addresses (`host:port`) that automatically receive outbound E0/E3 message frames. Inbound frames are automatically decoded, reassembled, delivered, or relayed. |
+| `messaging.bridge_radio` | boolean | `true` | When `[radio]` is enabled, automatically bridges queued E0 frames to the radio modem and ingests received wire frames into the live messaging runtime. |
+| `messaging.poll_interval_ms` | integer | `20` | Transport worker poll interval in milliseconds, 1–5,000. |
+| `messaging.max_frames_per_poll` | integer | `256` | Maximum outbound frames drained per worker poll pass, 1–1,024. |
+
+With `udp_bind` set, the daemon starts a background transport worker that drains
+`TransmitMessages` frames automatically, sends them to every configured
+`udp_peers` address, receives/decode inbound frames, and calls
+`IngestMessageFrames` for reassembly, local delivery, and relay forwarding.
+When `[radio]` is enabled and `bridge_radio = true`, E0 frames are also sent
+through the RNode/KISS modem and received wire frames are ingested
+automatically. Messaging transport settings require a `netd` restart; check
+the `frame-transport` diagnostics subsystem and `daemon_messaging_*` metrics.
+
+## Store-and-forward (`[store_forward]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `store_forward.location` | string or null | `null` | Storage directory for durable custody, contact-plan, ledger, and sneakernet state. `null` uses `<state-dir>/workloads/dtn`; relative paths resolve under `<state-dir>`; absolute paths are used as-is. 1–4096 printable bytes with no control characters. |
+| `store_forward.max_bytes` | integer | `67108864` (64 MiB) | Maximum bytes held in durable store-and-forward custody. Range 1 byte–1 TiB. Tightening the quota evicts lowest-priority/oldest messages after live reconfiguration. |
+| `store_forward.max_entries` | integer | `4096` | Maximum queued store-and-forward messages. Range 1–1,000,000. |
+| `store_forward.message_expiry_secs` | integer | `2592000` (30 days) | Default message expiry/TTL in seconds for messages created without an explicit expiry. Range 1 second–365 days. Covers lunar far-side blackout intervals while still expiring stale mail. |
+| `store_forward.max_sneakernet_bundles` | integer | `64` | Maximum stored sneakernet bundles. Range 1–65,535. |
+| `store_forward.max_sneakernet_bytes` | integer | `4194304` (4 MiB) | Maximum total sneakernet bundle bytes. Range 1 byte–1 TiB. |
+
+Changes to `[store_forward]` apply live: quota/expiry updates take effect in the
+running DTN runtime, and a new location migrates queued custody, sneakernet
+bundles, contact-plan state, and the airtime ledger before switching. The
+Resilience surface shows these values with provenance; Diagnostics reports the
+active `store-forward` subsystem and metrics (`daemon_store_forward_bytes`,
+`daemon_store_forward_max_bytes`, `daemon_store_forward_entries`,
+`daemon_store_forward_message_expiry_secs`).
+
 ## Secrets (`[secrets]`)
 
 | Key | Type | Default | Allowed values / effect |

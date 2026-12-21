@@ -439,6 +439,132 @@ function renderOverview(ctx: ViewContext): HTMLElement {
   return section;
 }
 
+function renderMessages(ctx: ViewContext): HTMLElement {
+  const { i18n, state, client } = ctx;
+  const messages = state.messages;
+  const cardEl = card(i18n.t("messages-card"), []);
+  cardEl.append(el("p", { class: "intro" }, [i18n.t("messages-intro")]));
+  if (messages) {
+    cardEl.append(
+      definitionList([
+        [i18n.t("messages-local-id"), messages.local_id],
+        [i18n.t("messages-store-location"), messages.store_forward_location || "—"],
+        [
+          i18n.t("messages-store-usage"),
+          `${i18n.bytes(messages.store_forward_bytes)} / ${i18n.bytes(messages.store_forward_max_bytes)}`,
+        ],
+        [
+          i18n.t("messages-expiry"),`${i18n.richNumber(messages.store_forward_message_expiry_secs)} s`,
+        ],
+      ]),
+    );
+  }
+  const destinationId = "messages-destination";
+  const bodyId = "messages-body";
+  const expiryId = "messages-expiry";
+  const destination = el("input", {
+    id: destinationId,
+    name: "destination",
+    type: "text",
+    ariaLabel: i18n.t("messages-destination-label"),
+    value: state.messageDraftDestination,
+  });
+  const body = el("textarea", {
+    id: bodyId,
+    name: "body",
+    ariaLabel: i18n.t("messages-body-label"),
+  });
+  body.rows = 3;
+  body.value = state.messageDraftBody;
+  const expiry = el("input", {
+    id: expiryId,
+    name: "expires_in_secs",
+    type: "number",
+    ariaLabel: i18n.t("messages-expiry-label"),
+    value: state.messageDraftExpiry,
+  });
+  expiry.min = "0";
+  destination.addEventListener("input", () => {
+    state.messageDraftDestination = destination.value;
+  });
+  body.addEventListener("input", () => {
+    state.messageDraftBody = body.value;
+  });
+  expiry.addEventListener("input", () => {
+    state.messageDraftExpiry = expiry.value;
+  });
+  const send = el(
+    "button",
+    {
+      type: "button",
+      id: "messages-send",
+      ariaLabel: i18n.t("messages-send"),
+      data: { helpAnchor: "connect" },
+    },
+    [i18n.t("messages-send")],
+  );
+  send.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const target = state.messageDraftDestination.trim();
+      if (!target || !state.messageDraftBody) {
+        throw new Error(i18n.t("messages-required"));
+      }
+      const expires = Number.parseInt(state.messageDraftExpiry || "0", 10);
+      const response = await client.sendMessage(
+        target,
+        state.messageDraftBody,
+        Number.isFinite(expires) && expires > 0 ? expires : 0,
+      );
+      state.messageDraftBody = "";
+      state.notice = i18n.t("messages-sent", {
+        id: response.message_id,
+        envelope: response.envelope,
+      });
+      await loadState(client, state);
+    });
+  });
+  cardEl.append(
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: destinationId }, [i18n.t("messages-destination-label")]),
+      destination,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: bodyId }, [i18n.t("messages-body-label")]),
+      body,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: expiryId }, [i18n.t("messages-expiry-label")]),
+      expiry,
+    ]),
+    el("div", { class: "action-row" }, [send, helpLink(i18n, "messages-send", "connect")]),
+  );
+  const rows = (messages?.messages ?? []).slice().reverse();
+  cardEl.append(
+    rows.length === 0
+      ? emptyMessage(i18n, "messages-empty")
+      : table(
+          i18n.t("messages-caption"),
+          [
+            i18n.t("messages-direction"),
+            i18n.t("messages-source"),
+            i18n.t("messages-destination"),
+            i18n.t("messages-envelope"),
+            i18n.t("messages-status"),
+            i18n.t("messages-body"),
+          ],
+          rows.map((message) => [
+            message.direction,
+            message.source,
+            message.destination,
+            message.envelope,
+            message.status,
+            message.body,
+          ]),
+        ),
+  );
+  return cardEl;
+}
+
 function renderConnect(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
   const section = el("section", { class: "surface" });
@@ -516,6 +642,7 @@ function renderConnect(ctx: ViewContext): HTMLElement {
     );
   }
   section.append(card(i18n.t("connect-presets-card"), [list]));
+  section.append(renderMessages(ctx));
   if (state.plan && state.planSource === "connect") {
     const planBody = renderPlanDetails(ctx, state.plan, "connect-plan-result");
     planBody.append(renderApplyControls(ctx, "connect"));
@@ -1012,7 +1139,10 @@ function renderResilience(ctx: ViewContext): HTMLElement {
 
   const entries = state.explain?.entries ?? [];
   const resilienceEntries = entries.filter(
-    (entry) => entry.key.startsWith("resilience.") || entry.key.startsWith("contact."),
+    (entry) =>
+      entry.key.startsWith("resilience.") ||
+      entry.key.startsWith("contact.") ||
+      entry.key.startsWith("store_forward."),
   );
   section.append(
     card(i18n.t("resilience-config-card"), [
@@ -1108,7 +1238,11 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
     ]);
   }
   for (const entry of state.explain?.entries ?? []) {
-    if (entry.key.startsWith("resilience.") || entry.key.startsWith("airtime.")) {
+    if (
+      entry.key.startsWith("resilience.") ||
+      entry.key.startsWith("store_forward.") ||
+      entry.key.startsWith("airtime.")
+    ) {
       budgetRows.push([entry.key, entry.value, entry.layers.join(" → ")]);
     }
   }

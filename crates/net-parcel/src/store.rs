@@ -204,6 +204,42 @@ impl DurableCustodyStore {
         self.config
     }
 
+    /// Updates the active quota configuration; callers run GC to enforce tighter limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParcelError::InvalidConfig`] for zero limits.
+    pub const fn set_config(&mut self, config: ParcelStoreConfig) -> Result<(), ParcelError> {
+        if config.max_entries == 0
+            || config.max_bytes == 0
+            || config.max_sneakernet_bundles == 0
+            || config.max_sneakernet_bytes == 0
+        {
+            return Err(ParcelError::InvalidConfig("store quotas must be non-zero"));
+        }
+        self.config = config;
+        Ok(())
+    }
+
+    /// Lists all custody records in deterministic key order.
+    ///
+    /// # Errors
+    ///
+    /// Returns backend or encoding errors.
+    pub fn list_records(&self) -> Result<Vec<CustodyRecord>, ParcelError> {
+        let read_txn = self
+            .database
+            .begin_read()
+            .map_err(|_| ParcelError::Backend("cannot begin custody list"))?;
+        let parcels = read_txn.open_table(PARCELS_TABLE).map_err(backend_error)?;
+        let mut records = Vec::new();
+        for entry in parcels.iter().map_err(backend_error)? {
+            let (_key, value) = entry.map_err(backend_error)?;
+            records.push(decode_custody_record(value.value())?);
+        }
+        Ok(records)
+    }
+
     /// Returns the current accounting snapshot.
     ///
     /// # Errors
@@ -614,6 +650,53 @@ impl DurableCustodyStore {
             list.push((id, value.value().len()));
         }
         Ok(list)
+    }
+
+    /// Replaces the complete set of stored sneakernet bundles atomically.
+    ///
+    /// # Errors
+    ///
+    /// Returns quota, encoding, or backend errors.
+    pub fn replace_sneakernet_bundles(
+        &mut self,
+        bundles: &[([u8; 16], Vec<u8>)],
+    ) -> Result<(), ParcelError> {
+        if bundles.len() > self.config.max_sneakernet_bundles {
+            return Err(ParcelError::QuotaExceeded);
+        }
+        let total_bytes = bundles
+            .iter()
+            .fold(0_usize, |sum, (_, bytes)| sum.saturating_add(bytes.len()));
+        if total_bytes > self.config.max_sneakernet_bytes
+            || bundles.iter().any(|(_, bytes)| bytes.is_empty())
+        {
+            return Err(ParcelError::QuotaExceeded);
+        }
+        let write_txn = self
+            .database
+            .begin_write()
+            .map_err(|_| ParcelError::Backend("cannot begin bundle replace"))?;
+        {
+            let mut table = write_txn
+                .open_table(SNEAKERNET_TABLE)
+                .map_err(backend_error)?;
+            let mut stale = Vec::new();
+            for entry in table.iter().map_err(backend_error)? {
+                let (key, _value) = entry.map_err(backend_error)?;
+                stale.push(key.value().to_vec());
+            }
+            for key in stale {
+                let _removed = table.remove(key.as_slice()).map_err(backend_error)?;
+            }
+            for (id, bytes) in bundles {
+                let _inserted = table
+                    .insert(id.as_slice(), bytes.as_slice())
+                    .map_err(backend_error)?;
+            }
+        }
+        write_txn
+            .commit()
+            .map_err(|_| ParcelError::Backend("cannot commit bundle replace"))
     }
 
     /// Removes a sneakernet bundle by id.

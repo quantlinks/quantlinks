@@ -36,7 +36,11 @@ credentials, `4` API error, `5` authorization.
 | `config apply` | `--expected-generation N`, `--desired TOML` or `--file`/`--patch PATH`, optional `--idempotency-key KEY` | `--confirm` | Apply a reviewed plan against the expected generation |
 | `policy explain` | — | — | Effective policy bundle and provenance chain |
 | `crypto status` | — | — | Suite/suite state plus crypto config provenance |
-| `resilience explain` | — | — | Resilience and contact-plan settings provenance |
+| `resilience explain` | — | — | Resilience, contact-plan, and store-and-forward settings provenance |
+| `messages` | — | — | List inbound, outbound, and relayed messages with envelope and store-and-forward status |
+| `send-message` | — | — | Send a cross-envelope message automatically (E0 parcels or direct stream) |
+| `transmit-messages` | — | — | Drain queued messages into transport frames for radio/transport delivery |
+| `ingest-message-frames` | — | — | Ingest inbound frames for reassembly, local delivery, and relay forwarding |
 | `radio status` | — | — | External RNode/KISS radio modem status, counters, and diagnostics detail |
 | `doctor` | optional `--repair` | `--repair` requires `--confirm` | Inspect or repair journaled network state |
 | `peers` | — | — | Peer summary from node status |

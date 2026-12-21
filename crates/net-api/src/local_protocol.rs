@@ -188,6 +188,40 @@ pub enum LocalCall {
         /// Encoded E1 admin session chain.
         session_chain: Vec<u8>,
     },
+    /// Send one cross-envelope message.
+    SendMessage {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Destination endpoint identifier.
+        destination: String,
+        /// UTF-8 message body.
+        body: String,
+        /// Optional expiry override seconds.
+        expires_in_secs: u64,
+    },
+    /// List messages and store-and-forward status.
+    ListMessages {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+    },
+    /// Drain queued outbound messages into transport frames.
+    TransmitMessages {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Virtual time in milliseconds.
+        now_ms: u64,
+        /// Maximum frame batch size.
+        max_frames: u32,
+    },
+    /// Ingest inbound frames for reassembly/delivery/relay.
+    IngestMessageFrames {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Inbound frames.
+        frames: Vec<crate::messages::MessageFrame>,
+        /// Virtual time in milliseconds.
+        now_ms: u64,
+    },
 }
 
 /// Local IPC response envelope.

@@ -151,6 +151,26 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Run the resolver/route leak test",
     },
     CommandSpec {
+        command: "messages",
+        api_methods: &["ListMessages"],
+        summary: "List inbound, outbound, and relayed messages with envelope and store-forward status",
+    },
+    CommandSpec {
+        command: "send-message",
+        api_methods: &["SendMessage"],
+        summary: "Send a message automatically over E0 parcels or a direct stream",
+    },
+    CommandSpec {
+        command: "transmit-messages",
+        api_methods: &["TransmitMessages"],
+        summary: "Drain queued messages into transport frames for radio/transport delivery",
+    },
+    CommandSpec {
+        command: "ingest-message-frames",
+        api_methods: &["IngestMessageFrames"],
+        summary: "Ingest inbound transport frames for reassembly, delivery, and relay",
+    },
+    CommandSpec {
         command: "transfers",
         api_methods: &["ListWorkloads"],
         summary: "List transfer workloads",
@@ -416,6 +436,31 @@ pub enum Command {
     },
     /// Run the leak test.
     LeakTest,
+    /// List messages and store-and-forward status.
+    Messages,
+    /// Send one cross-envelope message.
+    SendMessage {
+        /// Destination endpoint identifier.
+        destination: String,
+        /// UTF-8 message body.
+        body: String,
+        /// Optional expiry override in seconds (0 uses configured expiry).
+        expires_in_secs: u64,
+    },
+    /// Drain queued messages into outbound transport frames.
+    TransmitMessages {
+        /// Virtual time in milliseconds (0 uses daemon clock).
+        now_ms: u64,
+        /// Maximum frames to drain (0 uses default batch).
+        max_frames: u32,
+    },
+    /// Ingest inbound transport frames.
+    IngestMessageFrames {
+        /// Inbound frames.
+        frames: Vec<net_api::MessageFrame>,
+        /// Virtual time in milliseconds (0 uses daemon clock).
+        now_ms: u64,
+    },
 }
 
 impl Command {
@@ -454,6 +499,10 @@ impl Command {
             Self::Help => "help",
             Self::RevokeDelegation { .. } => "revoke-delegation",
             Self::LeakTest => "leak-test",
+            Self::Messages => "messages",
+            Self::SendMessage { .. } => "send-message",
+            Self::TransmitMessages { .. } => "transmit-messages",
+            Self::IngestMessageFrames { .. } => "ingest-message-frames",
         }
     }
 
@@ -661,6 +710,13 @@ fn parse_command(
             drain_only_globals(cursor, globals)?;
             Ok(Command::LeakTest)
         }
+        "messages" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::Messages)
+        }
+        "send-message" => parse_send_message(cursor, globals),
+        "transmit-messages" => parse_transmit_messages(cursor, globals),
+        "ingest-message-frames" => parse_ingest_message_frames(cursor, globals),
         other => Err(CliError::usage(format!("unknown command {other}"))),
     }
 }
@@ -699,6 +755,123 @@ fn drain_only_globals(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Re
         return Err(CliError::usage(format!("unexpected argument {token}")));
     }
     Ok(())
+}
+
+fn parse_send_message(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut destination: Option<String> = None;
+    let mut body: Option<String> = None;
+    let mut expires_in_secs = 0_u64;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--to" => {
+                let _consumed = cursor.take();
+                destination = Some(cursor.value("--to")?);
+            }
+            "--body" => {
+                let _consumed = cursor.take();
+                body = Some(cursor.value("--body")?);
+            }
+            "--expires-in" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--expires-in")?;
+                expires_in_secs = value.parse::<u64>().map_err(|error| {
+                    CliError::usage(format!("invalid --expires-in seconds: {error}"))
+                })?;
+            }
+            other => {
+                if destination.is_none() && !other.starts_with('-') {
+                    let _consumed = cursor.take();
+                    destination = Some(other.to_string());
+                } else if body.is_none() && !other.starts_with('-') {
+                    let _consumed = cursor.take();
+                    body = Some(other.to_string());
+                } else {
+                    return Err(CliError::usage(format!("unexpected argument {other}")));
+                }
+            }
+        }
+    }
+    Ok(Command::SendMessage {
+        destination: destination.unwrap_or_default(),
+        body: body.unwrap_or_default(),
+        expires_in_secs,
+    })
+}
+
+fn parse_transmit_messages(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut now_ms = 0_u64;
+    let mut max_frames = 0_u32;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--now-ms" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--now-ms")?;
+                now_ms = value
+                    .parse::<u64>()
+                    .map_err(|error| CliError::usage(format!("invalid --now-ms: {error}")))?;
+            }
+            "--max-frames" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--max-frames")?;
+                max_frames = value
+                    .parse::<u32>()
+                    .map_err(|error| CliError::usage(format!("invalid --max-frames: {error}")))?;
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    Ok(Command::TransmitMessages { now_ms, max_frames })
+}
+
+fn parse_ingest_message_frames(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut now_ms = 0_u64;
+    let mut frames_json = String::from("[]");
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--now-ms" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--now-ms")?;
+                now_ms = value
+                    .parse::<u64>()
+                    .map_err(|error| CliError::usage(format!("invalid --now-ms: {error}")))?;
+            }
+            "--frames-json" => {
+                let _consumed = cursor.take();
+                frames_json = cursor.value("--frames-json")?;
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    let frames: Vec<net_api::MessageFrame> = serde_json::from_str(&frames_json)
+        .map_err(|error| CliError::usage(format!("invalid --frames-json: {error}")))?;
+    Ok(Command::IngestMessageFrames { frames, now_ms })
 }
 
 fn parse_config(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {

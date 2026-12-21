@@ -186,6 +186,25 @@
 <tr><td><code>radio.tx_power_dbm</code></td><td>integer or null</td><td><code>null</code></td><td>Transmit power <code>-20–30</code> dBm, within policy <code>max_tx_power_dbm</code>; required when enabled.</td></tr>
 </tbody></table></div>
 <p>See the <a href="radio-hardware.html">LoRa radio hardware guide</a> for board flashing and verification.</p>
+<h2 id="messaging-transport-messaging">Messaging transport (<code>[messaging]</code>)</h2>
+<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<tr><td><code>messaging.udp_bind</code></td><td>string or null</td><td><code>null</code></td><td>Optional UDP bind address (<code>ip:port</code> or resolvable <code>host:port</code>) for automatic live frame exchange. <code>null</code> disables UDP transport.</td></tr>
+<tr><td><code>messaging.udp_peers</code></td><td>array of strings</td><td><code>[]</code></td><td>UDP peer addresses (<code>host:port</code>) that automatically receive outbound E0/E3 message frames. Inbound frames are automatically decoded, reassembled, delivered, or relayed.</td></tr>
+<tr><td><code>messaging.bridge_radio</code></td><td>boolean</td><td><code>true</code></td><td>When <code>[radio]</code> is enabled, automatically bridges queued E0 frames to the radio modem and ingests received wire frames into the live messaging runtime.</td></tr>
+<tr><td><code>messaging.poll_interval_ms</code></td><td>integer</td><td><code>20</code></td><td>Transport worker poll interval in milliseconds, 1–5,000.</td></tr>
+<tr><td><code>messaging.max_frames_per_poll</code></td><td>integer</td><td><code>256</code></td><td>Maximum outbound frames drained per worker poll pass, 1–1,024.</td></tr>
+</tbody></table></div>
+<p>With <code>udp_bind</code> set, the daemon starts a background transport worker that drains <code>TransmitMessages</code> frames automatically, sends them to every configured <code>udp_peers</code> address, receives/decode inbound frames, and calls <code>IngestMessageFrames</code> for reassembly, local delivery, and relay forwarding. When <code>[radio]</code> is enabled and <code>bridge_radio = true</code>, E0 frames are also sent through the RNode/KISS modem and received wire frames are ingested automatically. Messaging transport settings require a <code>netd</code> restart; check the <code>frame-transport</code> diagnostics subsystem and <code>daemon_messaging_*</code> metrics.</p>
+<h2 id="store-and-forward-store-forward">Store-and-forward (<code>[store_forward]</code>)</h2>
+<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<tr><td><code>store_forward.location</code></td><td>string or null</td><td><code>null</code></td><td>Storage directory for durable custody, contact-plan, ledger, and sneakernet state. <code>null</code> uses <code>&lt;state-dir&gt;/workloads/dtn</code>; relative paths resolve under <code>&lt;state-dir&gt;</code>; absolute paths are used as-is. 1–4096 printable bytes with no control characters.</td></tr>
+<tr><td><code>store_forward.max_bytes</code></td><td>integer</td><td><code>67108864</code> (64 MiB)</td><td>Maximum bytes held in durable store-and-forward custody. Range 1 byte–1 TiB. Tightening the quota evicts lowest-priority/oldest messages after live reconfiguration.</td></tr>
+<tr><td><code>store_forward.max_entries</code></td><td>integer</td><td><code>4096</code></td><td>Maximum queued store-and-forward messages. Range 1–1,000,000.</td></tr>
+<tr><td><code>store_forward.message_expiry_secs</code></td><td>integer</td><td><code>2592000</code> (30 days)</td><td>Default message expiry/TTL in seconds for messages created without an explicit expiry. Range 1 second–365 days. Covers lunar far-side blackout intervals while still expiring stale mail.</td></tr>
+<tr><td><code>store_forward.max_sneakernet_bundles</code></td><td>integer</td><td><code>64</code></td><td>Maximum stored sneakernet bundles. Range 1–65,535.</td></tr>
+<tr><td><code>store_forward.max_sneakernet_bytes</code></td><td>integer</td><td><code>4194304</code> (4 MiB)</td><td>Maximum total sneakernet bundle bytes. Range 1 byte–1 TiB.</td></tr>
+</tbody></table></div>
+<p>Changes to <code>[store_forward]</code> apply live: quota/expiry updates take effect in the running DTN runtime, and a new location migrates queued custody, sneakernet bundles, contact-plan state, and the airtime ledger before switching. The Resilience surface shows these values with provenance; Diagnostics reports the active <code>store-forward</code> subsystem and metrics (<code>daemon_store_forward_bytes</code>, <code>daemon_store_forward_max_bytes</code>, <code>daemon_store_forward_entries</code>, <code>daemon_store_forward_message_expiry_secs</code>).</p>
 <h2 id="secrets-secrets">Secrets (<code>[secrets]</code>)</h2>
 <div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>secrets.node_key_handle</code></td><td>string or null</td><td><code>null</code></td><td>Optional <code>keystore:&lt;handle&gt;</code> reference, total length 10–128, pattern <code>^keystore:[A-Za-z0-9._-]{1,119}$</code>. Never raw key material.</td></tr>
@@ -226,6 +245,8 @@
 <li><a class="toc-link" href="#plugins-plugins">Plugins ([plugins])</a></li>
 <li><a class="toc-link" href="#resilience-and-contact-plans-resilience">Resilience and contact plans ([resilience])</a></li>
 <li><a class="toc-link" href="#radio-modem-radio">Radio modem ([radio])</a></li>
+<li><a class="toc-link" href="#messaging-transport-messaging">Messaging transport ([messaging])</a></li>
+<li><a class="toc-link" href="#store-and-forward-store-forward">Store-and-forward ([store_forward])</a></li>
 <li><a class="toc-link" href="#secrets-secrets">Secrets ([secrets])</a></li>
 <li><a class="toc-link" href="#validation-and-cross-field-rules">Validation and cross-field rules</a></li>
 <li><a class="toc-link" href="#signed-policy-bundle-settings">Signed policy bundle settings</a></li>

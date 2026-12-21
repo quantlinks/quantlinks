@@ -8,9 +8,9 @@ use alloc::vec::Vec;
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigExplainEntry, ConfigPlanResponse,
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, EventClass, ExplainConfigResponse,
-    ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus, OperationHandle,
-    SupportBundlePreviewResponse, SupportRedactionSummary, UpdatePlanResponse, WorkloadStatus,
-    WriteSupportBundleResponse,
+    ListMessagesResponse, ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus,
+    OperationHandle, SendMessageResponse, SupportBundlePreviewResponse, SupportRedactionSummary,
+    TransmitMessagesResponse, UpdatePlanResponse, WorkloadStatus, WriteSupportBundleResponse,
 };
 use serde::Serialize;
 
@@ -575,4 +575,69 @@ pub fn filter_workloads(
 #[must_use]
 pub fn requests_title() -> &'static str {
     "pending requests"
+}
+
+/// Renders a sent-message response.
+#[must_use]
+pub fn render_send_message(response: &SendMessageResponse) -> String {
+    format!(
+        "message queued: id={} local_id={} envelope={} status={} fragments={} queued_bytes={} expires_at_ms={}\n",
+        response.message_id,
+        response.local_id,
+        response.envelope,
+        response.status,
+        response.fragments,
+        response.queued_bytes,
+        response.expires_at_ms
+    )
+}
+
+/// Renders message inbox/outbox and store-and-forward status.
+#[must_use]
+pub fn render_messages(response: &ListMessagesResponse) -> String {
+    let mut out = format!(
+        "messages (local_id={} count={}) store_forward_location={} custody_entries={} bytes={}/{} expiry_secs={}\n",
+        response.local_id,
+        response.messages.len(),
+        response.store_forward_location,
+        response.custody_entries,
+        response.store_forward_bytes,
+        response.store_forward_max_bytes,
+        response.store_forward_message_expiry_secs
+    );
+    for message in &response.messages {
+        out.push_str(&format!(
+            "  {} [{}] {} -> {} envelope={} status={} fragments={} body={:?}\n",
+            message.id,
+            message.direction,
+            message.source,
+            message.destination,
+            message.envelope,
+            message.status,
+            message.fragments,
+            message.body
+        ));
+    }
+    out
+}
+
+/// Renders drained outbound message frames.
+#[must_use]
+pub fn render_transmit_messages(response: &TransmitMessagesResponse) -> String {
+    let mut out = format!(
+        "transmit messages: frames={} remaining={}\n",
+        response.frames.len(),
+        response.remaining
+    );
+    for frame in &response.frames {
+        out.push_str(&format!(
+            "  {} {} -> {} envelope={} bytes={}\n",
+            frame.message_id,
+            frame.source,
+            frame.destination,
+            frame.envelope,
+            frame.bytes.len()
+        ));
+    }
+    out
 }

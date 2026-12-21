@@ -149,6 +149,40 @@ pub struct RadioPatch {
     pub tx_power_dbm: Option<i8>,
 }
 
+/// Messaging transport patch.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct MessagingPatch {
+    /// UDP bind address.
+    pub udp_bind: Option<String>,
+    /// UDP peer endpoints.
+    pub udp_peers: Option<Vec<String>>,
+    /// Bridge radio frames automatically.
+    pub bridge_radio: Option<bool>,
+    /// Poll interval milliseconds.
+    pub poll_interval_ms: Option<u64>,
+    /// Max frames per poll.
+    pub max_frames_per_poll: Option<u32>,
+}
+
+/// Store-and-forward patch.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct StoreForwardPatch {
+    /// Storage directory for custody data.
+    pub location: Option<String>,
+    /// Maximum custody bytes.
+    pub max_bytes: Option<u64>,
+    /// Maximum queued messages.
+    pub max_entries: Option<u32>,
+    /// Default message expiry in seconds.
+    pub message_expiry_secs: Option<u64>,
+    /// Maximum stored sneakernet bundles.
+    pub max_sneakernet_bundles: Option<u32>,
+    /// Maximum total sneakernet bundle bytes.
+    pub max_sneakernet_bytes: Option<u64>,
+}
+
 /// Secrets patch.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -183,6 +217,10 @@ pub struct ConfigPatch {
     pub resilience: Option<ResiliencePatch>,
     /// Radio patch.
     pub radio: Option<RadioPatch>,
+    /// Store-and-forward patch.
+    pub store_forward: Option<StoreForwardPatch>,
+    /// Messaging transport patch.
+    pub messaging: Option<MessagingPatch>,
     /// Secrets patch.
     pub secrets: Option<SecretsPatch>,
 }
@@ -406,6 +444,54 @@ impl ConfigPatch {
             if let Some(power) = radio.tx_power_dbm {
                 document.radio.tx_power_dbm = Some(power);
                 touched.push(String::from("radio.tx_power_dbm"));
+            }
+        }
+        if let Some(store_forward) = &self.store_forward {
+            if let Some(location) = &store_forward.location {
+                document.store_forward.location = Some(location.clone());
+                touched.push(String::from("store_forward.location"));
+            }
+            if let Some(max_bytes) = store_forward.max_bytes {
+                document.store_forward.max_bytes = max_bytes;
+                touched.push(String::from("store_forward.max_bytes"));
+            }
+            if let Some(max_entries) = store_forward.max_entries {
+                document.store_forward.max_entries = max_entries;
+                touched.push(String::from("store_forward.max_entries"));
+            }
+            if let Some(expiry) = store_forward.message_expiry_secs {
+                document.store_forward.message_expiry_secs = expiry;
+                touched.push(String::from("store_forward.message_expiry_secs"));
+            }
+            if let Some(bundles) = store_forward.max_sneakernet_bundles {
+                document.store_forward.max_sneakernet_bundles = bundles;
+                touched.push(String::from("store_forward.max_sneakernet_bundles"));
+            }
+            if let Some(bytes) = store_forward.max_sneakernet_bytes {
+                document.store_forward.max_sneakernet_bytes = bytes;
+                touched.push(String::from("store_forward.max_sneakernet_bytes"));
+            }
+        }
+        if let Some(messaging) = &self.messaging {
+            if let Some(bind) = &messaging.udp_bind {
+                document.messaging.udp_bind = Some(bind.clone());
+                touched.push(String::from("messaging.udp_bind"));
+            }
+            if let Some(peers) = &messaging.udp_peers {
+                document.messaging.udp_peers.clone_from(peers);
+                touched.push(String::from("messaging.udp_peers"));
+            }
+            if let Some(bridge_radio) = messaging.bridge_radio {
+                document.messaging.bridge_radio = bridge_radio;
+                touched.push(String::from("messaging.bridge_radio"));
+            }
+            if let Some(interval) = messaging.poll_interval_ms {
+                document.messaging.poll_interval_ms = interval;
+                touched.push(String::from("messaging.poll_interval_ms"));
+            }
+            if let Some(max_frames) = messaging.max_frames_per_poll {
+                document.messaging.max_frames_per_poll = max_frames;
+                touched.push(String::from("messaging.max_frames_per_poll"));
             }
         }
         if let Some(secrets) = &self.secrets {

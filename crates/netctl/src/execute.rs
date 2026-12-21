@@ -12,9 +12,10 @@ use crate::error::{CliError, CliErrorKind};
 use crate::format::{
     CommandOutput, filter_explain, filter_workloads, merge_log_tails, render_apply,
     render_config_explain, render_crypto, render_diagnostics, render_doctor, render_emergency_stop,
-    render_events, render_filtered_explain, render_logs, render_network, render_operation,
-    render_peers, render_plan, render_policy, render_radio, render_status, render_support_preview,
-    render_support_write, render_update_apply, render_update_plan, render_workloads,
+    render_events, render_filtered_explain, render_logs, render_messages, render_network,
+    render_operation, render_peers, render_plan, render_policy, render_radio, render_send_message,
+    render_status, render_support_preview, render_support_write, render_transmit_messages,
+    render_update_apply, render_update_plan, render_workloads,
 };
 
 /// Renders commands that do not require connecting to a daemon.
@@ -139,11 +140,15 @@ pub fn execute<C: DaemonClient>(
         }
         Command::ResilienceExplain => {
             let explain = client.explain_config()?;
-            let filtered = filter_explain(&explain, &["resilience."]);
+            let filtered = filter_explain(&explain, &["resilience.", "store_forward."]);
             Ok(CommandOutput::from_value(
                 serde_json::to_value(&filtered)
                     .map_err(|error| CliError::new(CliErrorKind::Internal, error.to_string()))?,
-                render_filtered_explain(&explain, &["resilience."], "resilience explain"),
+                render_filtered_explain(
+                    &explain,
+                    &["resilience.", "store_forward."],
+                    "resilience explain",
+                ),
             ))
         }
         Command::RadioStatus => {
@@ -245,6 +250,32 @@ pub fn execute<C: DaemonClient>(
         Command::Subscribe { after_sequence } => {
             let events = client.subscribe(*after_sequence)?;
             output(&events, render_events(&events))
+        }
+        Command::Messages => {
+            let response = client.list_messages()?;
+            output(&response, render_messages(&response))
+        }
+        Command::SendMessage {
+            destination,
+            body,
+            expires_in_secs,
+        } => {
+            let response = client.send_message(destination, body, *expires_in_secs)?;
+            output(&response, render_send_message(&response))
+        }
+        Command::TransmitMessages { now_ms, max_frames } => {
+            let response = client.transmit_messages(*now_ms, *max_frames)?;
+            output(&response, render_transmit_messages(&response))
+        }
+        Command::IngestMessageFrames { frames, now_ms } => {
+            let response = client.ingest_message_frames(frames, *now_ms)?;
+            output(
+                &response,
+                format!(
+                    "message frames ingested: accepted={} received={} relayed={} rejected={}\n",
+                    response.accepted, response.received, response.relayed, response.rejected
+                ),
+            )
         }
     }
 }
