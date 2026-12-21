@@ -53,7 +53,9 @@ reference services expose `/healthz` and `/metrics`.
     the frame-transport worker routes them through the mesh binding and writes
     forwarded frames back to the attached RNode/KISS modem, reporting
     `mesh_rx`/`mesh_tx`; other raw radio frames continue through the existing
-    cross-envelope bridge.
+    cross-envelope bridge. `DiagnosticsSnapshot.mesh_paths` and the Diagnostics
+    UI's Mesh paths card expose structured destination, next-hop, interface,
+    hop-count, sequence, and expiry fields for every unexpired learned route.
   - metrics with labels, kind, and value;
   - logs, qlog retained records/bytes, anomalies, dropped records;
   - update summary (configured, source configured, allowed channel, active

@@ -288,6 +288,28 @@ fn transport_worker(
         let mut rx_error_delta = 0_u64;
         let mut mesh_received_delta = 0_u64;
         let mut mesh_sent_delta = 0_u64;
+        if radio_enabled {
+            let outbound_frames = mesh
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .drain_outbound();
+            for transmission in outbound_frames {
+                if transmission.interface != InterfaceId(1) {
+                    continue;
+                }
+                let sent = {
+                    let guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
+                    guard
+                        .transport_send_radio_frame(&transmission.bytes)
+                        .is_ok()
+                };
+                if sent {
+                    mesh_sent_delta = mesh_sent_delta.saturating_add(1);
+                } else {
+                    tx_error_delta = tx_error_delta.saturating_add(1);
+                }
+            }
+        }
         if let Some(socket) = &socket {
             let mut buffer = vec![0_u8; 65_535];
             while inbound_frames.len() < MAX_INBOUND_BATCH {

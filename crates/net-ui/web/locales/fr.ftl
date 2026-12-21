@@ -373,3 +373,11 @@ messages-destination = Destination
 messages-envelope = Envelope
 messages-status = Status
 messages-body = Body
+
+diagnostics-mesh-paths = Chemins du maillage
+diagnostics-mesh-paths-caption = Routes de saut suivant apprises
+diagnostics-mesh-destination = Destination
+diagnostics-mesh-next-hop = Saut suivant
+diagnostics-mesh-interface = Interface
+diagnostics-mesh-hops = Sauts
+diagnostics-mesh-expires = Expiration (ms)

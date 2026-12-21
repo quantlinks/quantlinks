@@ -453,6 +453,7 @@ impl DaemonState {
             mesh_detail,
             mesh_counters,
             mesh_interfaces,
+            mesh_paths,
         ) = {
             let inner = self.lock()?;
             let obs = inner.observability.diagnostics();
@@ -464,6 +465,18 @@ impl DaemonState {
             let mesh_counters = mesh.counters();
             let mesh_interfaces =
                 u64::try_from(mesh.registry().interfaces().len()).unwrap_or(u64::MAX);
+            let mesh_paths = mesh
+                .paths_at(inner.virtual_ms)
+                .into_iter()
+                .map(|path| net_api::MeshPathInfo {
+                    destination: path.destination,
+                    next_hop: path.next_hop,
+                    interface_id: path.interface,
+                    hops: u32::from(path.hops),
+                    sequence: path.sequence,
+                    expires_at_ms: path.expires_at_ms,
+                })
+                .collect();
             drop(mesh);
             let host_available = inner.host.snapshot().is_ok();
             let log_total = inner.logs.len();
@@ -491,6 +504,7 @@ impl DaemonState {
                 mesh_detail,
                 mesh_counters,
                 mesh_interfaces,
+                mesh_paths,
             )
         };
         let service_snapshot = self.service_snapshot().ok();
@@ -777,6 +791,7 @@ impl DaemonState {
             update: Some(update_summary),
             workload_count,
             subscriber_count,
+            mesh_paths,
         })
     }
 
