@@ -197,6 +197,8 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#setting-routing-default_profile")).toHaveValue("direct-multipath");
     await expect(page.locator("#setting-node-role")).toHaveValue("desktop");
     await expect(page.locator("#setting-network-max_peers")).toHaveValue("64");
+    await expect(page.locator("#setting-radio-enabled")).toBeVisible();
+    await expect(page.locator("#setting-radio-kind")).toHaveValue("rnode");
     await expect(page.locator("#setting-secrets-node_key_handle")).toBeVisible();
     await expect(page.locator("#main-content")).toContainText(/compiled defaults → signed policy bundle/);
     await page.locator("#setting-network-max_peers").fill("32");

@@ -63,7 +63,23 @@ view is developed. The retained log is bounded to 4,096 entries.
   - active service metadata (name, version, role, pid, target, state dir,
     telemetry mode, update configured);
   - config generation, virtual time, workload count, subscriber count;
-  - subsystem status/details (daemon, update, and role subsystems);
+  - subsystem status/details (daemon, update, role subsystems, and the `mesh`
+    binding: configured/enabled interface counts, local endpoint configuration,
+    learned path count with up to four `destination>next_hop@interface` route
+    summaries, and received/delivered/forwarded/flooded/dropped/error
+    counters). Radio-carried mesh frames use the `QLM1` per-hop sender wrapper;
+    the frame-transport worker routes them through the mesh binding and writes
+    forwarded frames back to the attached RNode/KISS modem, reporting
+    `mesh_rx`/`mesh_tx`; other raw radio frames continue through the existing
+    cross-envelope bridge. `DiagnosticsSnapshot.mesh_paths` and the Diagnostics
+    UI's Mesh paths card expose structured destination, next-hop, interface,
+    hop-count, sequence, and expiry fields for every unexpired learned route.
+    Constrained resource transfers are coordinated by the daemon resource
+    runtime, flow as `Link` frames over learned mesh paths, and persist partial
+    incoming chunks to `<state-dir>/resource-transfers.json` for restart
+    resume. `DiagnosticsSnapshot.resource_transfers` and the Diagnostics UI's
+    Resource transfers card show direction, state, chunk progress, and byte
+    progress for active and recent transfers.
   - metrics with labels, kind, and value;
   - logs, qlog retained records/bytes, anomalies, dropped records;
   - update summary (configured, source configured, allowed channel, active

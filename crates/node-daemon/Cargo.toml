@@ -43,6 +43,8 @@ net-air-iface = { path = "../net-air-iface", version = "1.0.0" }
 net-api = { path = "../net-api", version = "1.1.2" }
 net-auth = { path = "../net-auth", version = "1.1.2" }
 net-config = { path = "../net-config", version = "1.1.2" }
+net-mesh = { path = "../net-mesh", version = "1.1.2" }
+net-resource = { path = "../net-resource", version = "1.1.2" }
 net-crypto = { path = "../net-crypto", version = "1.1.2" }
 net-keystore = { path = "../net-keystore", version = "1.1.2" }
 net-local-ipc = { path = "../net-local-ipc", version = "1.1.2" }

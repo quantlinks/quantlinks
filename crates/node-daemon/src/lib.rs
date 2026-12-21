@@ -28,11 +28,13 @@ pub mod identity;
 pub mod journal;
 pub mod local;
 pub mod local_auth;
+pub mod mesh;
 pub mod messaging;
 pub mod obs;
 pub mod policy;
 pub mod radio;
 pub mod resolver_host;
+pub mod resource;
 pub mod role;
 pub mod role_entry;
 pub mod service;
@@ -60,6 +62,10 @@ pub use local::{
     LocalResponse, LocalServer, MAX_LOCAL_LINE_BYTES,
 };
 pub use local_auth::{PeerCredentials, PeerValidator, SESSION_TOKEN_BYTES, SessionToken};
+pub use mesh::{
+    MAX_MESH_INTERFACES, MeshCounters, MeshDispatch, MeshInterface, MeshInterfaceKind,
+    MeshInterfaceRegistry, MeshInterfaceRole, MeshRuntime, MeshTransmission,
+};
 pub use net_local_ipc::LocalIpcError;
 pub use obs::{
     NoopObservability, ObservabilityBridge, ObservabilityEvent, ObservabilityHook,
@@ -69,6 +75,9 @@ pub use policy::{
     MAX_SIGNED_POLICY_BUNDLE_BYTES, PolicyEnforcer, PolicyEvaluation, load_signed_policy_bundle,
 };
 pub use radio::{MAX_RADIO_RX_QUEUE, RadioDriver, RadioModemSettings, RadioRuntime, RadioStatus};
+pub use resource::{
+    RESOURCE_STATE_FILE_NAME, ResourceOutbound, ResourceRuntime, ResourceTransferStatus,
+};
 pub use role::{IdentityRequirement, NodeRole, RoleProfile, Surface};
 pub use role_entry::{SelfHostRole, check_role_surfaces, role_table, run_cli};
 pub use service::{DaemonState, MAX_RETAINED_LOG_LINES};
