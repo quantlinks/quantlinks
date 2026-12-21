@@ -373,3 +373,11 @@ messages-destination = Destination
 messages-envelope = Envelope
 messages-status = Status
 messages-body = Body
+
+diagnostics-fastpath-sessions = Túneles rápidos
+diagnostics-fastpath-caption = Sesiones QUIC autenticadas
+diagnostics-fastpath-session = Sesión
+diagnostics-fastpath-path = Ruta
+diagnostics-fastpath-remote = Remoto
+diagnostics-fastpath-tun = TUN
+diagnostics-fastpath-datagrams = Datagramas hacia/desde QUIC

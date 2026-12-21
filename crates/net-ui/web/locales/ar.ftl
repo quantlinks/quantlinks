@@ -385,3 +385,11 @@ messages-destination = Destination
 messages-envelope = Envelope
 messages-status = Status
 messages-body = Body
+
+diagnostics-fastpath-sessions = أنفاق سريعة
+diagnostics-fastpath-caption = جلسات QUIC موثّقة
+diagnostics-fastpath-session = الجلسة
+diagnostics-fastpath-path = المسار
+diagnostics-fastpath-remote = البعيد
+diagnostics-fastpath-tun = TUN
+diagnostics-fastpath-datagrams = حزم نحو/من QUIC

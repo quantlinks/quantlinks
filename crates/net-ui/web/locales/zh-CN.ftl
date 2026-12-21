@@ -368,3 +368,11 @@ messages-destination = Destination
 messages-envelope = Envelope
 messages-status = Status
 messages-body = Body
+
+diagnostics-fastpath-sessions = 快速路径隧道
+diagnostics-fastpath-caption = 已认证的 QUIC 会话
+diagnostics-fastpath-session = 会话
+diagnostics-fastpath-path = 路径
+diagnostics-fastpath-remote = 远端
+diagnostics-fastpath-tun = TUN
+diagnostics-fastpath-datagrams = 发往/来自 QUIC 的数据报

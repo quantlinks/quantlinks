@@ -1151,6 +1151,39 @@ pub struct DiagnosticsSnapshot {
     /// Active push-event subscriber count.
     #[prost(uint64, tag = "13")]
     pub subscriber_count: u64,
+    /// Fast-path session path and TUN status.
+    #[prost(message, repeated, tag = "14")]
+    pub fast_path_sessions: Vec<FastPathSessionInfo>,
+}
+
+/// One fast-path session status row.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FastPathSessionInfo {
+    /// Session identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub session_id: String,
+    /// `direct`, `relay`, or `unavailable`.
+    #[prost(string, tag = "2")]
+    pub path: String,
+    /// Remote socket address label.
+    #[prost(string, tag = "3")]
+    pub remote: String,
+    /// Bounded authenticated peer key prefix.
+    #[prost(string, tag = "4")]
+    pub peer_key_prefix: String,
+    /// Whether a TUN device is attached.
+    #[prost(bool, tag = "5")]
+    pub tun_attached: bool,
+    /// TUN MTU when attached.
+    #[prost(uint32, tag = "6")]
+    pub tun_mtu: u32,
+    /// Datagrams moved TUN -> QUIC.
+    #[prost(uint64, tag = "7")]
+    pub datagrams_to_quic: u64,
+    /// Datagrams moved QUIC -> TUN.
+    #[prost(uint64, tag = "8")]
+    pub datagrams_from_quic: u64,
 }
 
 /// Prepare support bundle request.

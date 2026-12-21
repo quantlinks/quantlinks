@@ -37,6 +37,7 @@ use net_supervisor::{
 };
 
 use crate::error::DaemonError;
+use crate::fastpath::FastPathRuntime;
 use crate::frame_transport::{FrameTransportRuntime, FrameTransportStatus};
 use crate::host::{HostNetwork, NetworkIntent};
 use crate::journal::{
@@ -74,6 +75,8 @@ pub struct DaemonState {
     clock: Arc<AtomicU64>,
     /// Live automatic UDP/radio frame transport worker.
     transport: Option<Arc<FrameTransportRuntime>>,
+    /// Fast-path session path status and TUN pumps.
+    fastpath: Arc<Mutex<FastPathRuntime>>,
 }
 
 /// Mutable daemon state protected by one mutex.
@@ -165,7 +168,8 @@ impl DaemonState {
     /// Returns role, policy, reconciliation, journal, or supervisor errors.
     #[allow(
         clippy::too_many_arguments,
-        reason = "bootstrap wires role, config, policy, host, journal, observability, state dir, and injected clock"
+        clippy::too_many_lines,
+        reason = "bootstrap wires role, config, policy, host, journal, observability, state dir, fast-path runtime, and injected clock"
     )]
     pub fn bootstrap(
         role: NodeRole,
@@ -228,6 +232,7 @@ impl DaemonState {
             )?;
         }
 
+        let fastpath = Arc::new(Mutex::new(FastPathRuntime::new()));
         let inner = DaemonInner {
             role,
             profile,
@@ -260,6 +265,7 @@ impl DaemonState {
             support_bundle_draft: Arc::new(Mutex::new(None)),
             clock,
             transport,
+            fastpath,
         };
         {
             let mut guard = state.lock()?;
@@ -443,9 +449,15 @@ impl DaemonState {
             workload_count,
             obs,
             host_available,
+            fast_path_sessions,
         ) = {
             let inner = self.lock()?;
             let obs = inner.observability.diagnostics();
+            let fast_path_sessions = self
+                .fastpath
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?
+                .statuses();
             let host_available = inner.host.snapshot().is_ok();
             let log_total = inner.logs.len();
             let log_start = log_total.saturating_sub(200);
@@ -469,6 +481,7 @@ impl DaemonState {
                 u64::try_from(inner.supervisor.workloads().len()).unwrap_or(u64::MAX),
                 obs,
                 host_available,
+                fast_path_sessions,
             )
         };
         let service_snapshot = self.service_snapshot().ok();
@@ -731,6 +744,19 @@ impl DaemonState {
             update: Some(update_summary),
             workload_count,
             subscriber_count,
+            fast_path_sessions: fast_path_sessions
+                .into_iter()
+                .map(|row| net_api::FastPathSessionInfo {
+                    session_id: row.session_id,
+                    path: row.path,
+                    remote: row.remote,
+                    peer_key_prefix: row.peer_key_prefix,
+                    tun_attached: row.tun_attached,
+                    tun_mtu: u32::try_from(row.tun_mtu).unwrap_or(u32::MAX),
+                    datagrams_to_quic: row.datagrams_to_quic,
+                    datagrams_from_quic: row.datagrams_from_quic,
+                })
+                .collect(),
         })
     }
 
@@ -915,6 +941,21 @@ impl DaemonState {
             reviewer: approved.reviewer().to_string(),
             redactions: Some(redaction_summary_to_api(approved.redactions())),
         })
+    }
+
+    /// Returns fast-path session status rows.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error if the fast-path lock is poisoned.
+    pub fn fast_path_sessions(
+        &self,
+    ) -> Result<Vec<crate::fastpath::FastPathSessionStatus>, DaemonError> {
+        let runtime = self
+            .fastpath
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?;
+        Ok(runtime.statuses())
     }
 
     /// Returns the daemon role.

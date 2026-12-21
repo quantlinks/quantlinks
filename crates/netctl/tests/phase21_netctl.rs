@@ -962,6 +962,7 @@ fn sample_diagnostics() -> DiagnosticsSnapshot {
         update: None,
         workload_count: 1,
         subscriber_count: 0,
+        fast_path_sessions: Vec::new(),
     }
 }
 

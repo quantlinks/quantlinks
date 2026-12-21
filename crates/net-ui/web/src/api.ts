@@ -171,6 +171,18 @@ export interface DiagnosticsSnapshot {
   update: DiagnosticsUpdateSummary | null;
   workload_count: number;
   subscriber_count: number;
+  fast_path_sessions?: FastPathSessionInfo[];
+}
+
+export interface FastPathSessionInfo {
+  session_id: string;
+  path: string;
+  remote: string;
+  peer_key_prefix: string;
+  tun_attached: boolean;
+  tun_mtu: number;
+  datagrams_to_quic: number;
+  datagrams_from_quic: number;
 }
 
 export interface SupportRedactionCount {

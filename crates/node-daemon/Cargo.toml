@@ -52,6 +52,7 @@ net-resolver = { path = "../net-resolver", version = "1.1.2" }
 net-constrained = { path = "../net-constrained", version = "1.1.2" }
 net-dtn = { path = "../net-dtn", version = "1.1.2" }
 net-envelope = { path = "../net-envelope", version = "1.1.2" }
+net-fastpath = { path = "../net-fastpath", version = "1.1.2" }
 net-blobs = { path = "../net-blobs", version = "1.1.2" }
 net-media = { path = "../net-media", version = "1.1.2" }
 net-parcel = { path = "../net-parcel", version = "1.1.2" }
@@ -62,6 +63,7 @@ rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs"
 net-supervisor = { path = "../net-supervisor", version = "1.1.2" }
 net-ui = { path = "../net-ui", version = "1.1.2" }
 net-update = { path = "../net-update", version = "1.1.2" }
+net-vpn = { path = "../net-vpn", version = "1.1.2" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", default-features = false, features = ["sync", "rt", "rt-multi-thread", "net", "time"] }
