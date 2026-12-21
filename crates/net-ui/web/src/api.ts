@@ -171,6 +171,16 @@ export interface DiagnosticsSnapshot {
   update: DiagnosticsUpdateSummary | null;
   workload_count: number;
   subscriber_count: number;
+  mesh_paths?: MeshPathInfo[];
+}
+
+export interface MeshPathInfo {
+  destination: string;
+  next_hop: string;
+  interface_id: number;
+  hops: number;
+  sequence: number;
+  expires_at_ms: number;
 }
 
 export interface SupportRedactionCount {

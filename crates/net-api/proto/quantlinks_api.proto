@@ -441,6 +441,16 @@ message DiagnosticsSnapshot {
   DiagnosticsUpdateSummary update = 11;
   uint64 workload_count = 12;
   uint64 subscriber_count = 13;
+  repeated MeshPathInfo mesh_paths = 14;
+}
+
+message MeshPathInfo {
+  string destination = 1;
+  string next_hop = 2;
+  uint32 interface_id = 3;
+  uint32 hops = 4;
+  uint64 sequence = 5;
+  uint64 expires_at_ms = 6;
 }
 
 message PrepareSupportBundleRequest {

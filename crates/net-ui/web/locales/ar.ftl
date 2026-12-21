@@ -385,3 +385,11 @@ messages-destination = Destination
 messages-envelope = Envelope
 messages-status = Status
 messages-body = Body
+
+diagnostics-mesh-paths = مسارات الشبكة
+diagnostics-mesh-paths-caption = مسارات القفزة التالية المكتسبة
+diagnostics-mesh-destination = الوجهة
+diagnostics-mesh-next-hop = القفزة التالية
+diagnostics-mesh-interface = الواجهة
+diagnostics-mesh-hops = القفزات
+diagnostics-mesh-expires = ينتهي (مللي ثانية)

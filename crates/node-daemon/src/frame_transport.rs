@@ -26,8 +26,10 @@ use std::time::Duration;
 
 use net_api::MessageFrame;
 use net_config::MessagingConfig;
+use net_mesh::InterfaceId;
 
 use crate::error::DaemonError;
+use crate::mesh::{MESH_RADIO_MAGIC, MeshRuntime};
 use crate::workloads::WorkloadServices;
 
 /// UDP frame wire magic.
@@ -66,6 +68,10 @@ pub struct FrameTransportStatus {
     pub received_messages: u64,
     /// Messages queued for relay forwarding by the transport worker.
     pub relayed_messages: u64,
+    /// Inbound radio frames routed through the mesh binding.
+    pub mesh_rx_frames: u64,
+    /// Outbound mesh frames written to the radio modem.
+    pub mesh_tx_frames: u64,
 }
 
 impl FrameTransportStatus {
@@ -73,7 +79,7 @@ impl FrameTransportStatus {
     #[must_use]
     pub fn detail(&self) -> String {
         format!(
-            "udp_bound={} udp_peers={} radio_bridge={} tx={} rx={} tx_errors={} rx_errors={} ingested={} received={} relayed={}",
+            "udp_bound={} udp_peers={} radio_bridge={} tx={} rx={} tx_errors={} rx_errors={} ingested={} received={} relayed={} mesh_rx={} mesh_tx={}",
             self.udp_bound.as_deref().unwrap_or("disabled"),
             self.udp_peers,
             self.radio_bridge,
@@ -83,7 +89,9 @@ impl FrameTransportStatus {
             self.rx_errors,
             self.ingested_frames,
             self.received_messages,
-            self.relayed_messages
+            self.relayed_messages,
+            self.mesh_rx_frames,
+            self.mesh_tx_frames
         )
     }
 }
@@ -121,9 +129,10 @@ impl FrameTransportRuntime {
         radio_enabled: bool,
         services: Arc<Mutex<WorkloadServices>>,
         clock: Arc<AtomicU64>,
+        mesh: Arc<Mutex<MeshRuntime>>,
     ) -> Result<Option<Self>, DaemonError> {
         let bridge_radio = config.bridge_radio && radio_enabled;
-        if config.udp_bind.is_none() && !bridge_radio {
+        if config.udp_bind.is_none() && !bridge_radio && !radio_enabled {
             return Ok(None);
         }
         let socket = match &config.udp_bind {
@@ -181,6 +190,8 @@ impl FrameTransportRuntime {
                     max_frames,
                     services,
                     clock,
+                    mesh,
+                    radio_enabled,
                     worker_stop,
                     worker_status,
                 );
@@ -225,6 +236,8 @@ fn transport_worker(
     max_frames: u32,
     services: Arc<Mutex<WorkloadServices>>,
     clock: Arc<AtomicU64>,
+    mesh: Arc<Mutex<MeshRuntime>>,
+    radio_enabled: bool,
     stop: Arc<AtomicBool>,
     status: Arc<Mutex<FrameTransportStatus>>,
 ) {
@@ -273,6 +286,30 @@ fn transport_worker(
         let mut inbound_frames = Vec::new();
         let mut rx_delta = 0_u64;
         let mut rx_error_delta = 0_u64;
+        let mut mesh_received_delta = 0_u64;
+        let mut mesh_sent_delta = 0_u64;
+        if radio_enabled {
+            let outbound_frames = mesh
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .drain_outbound();
+            for transmission in outbound_frames {
+                if transmission.interface != InterfaceId(1) {
+                    continue;
+                }
+                let sent = {
+                    let guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
+                    guard
+                        .transport_send_radio_frame(&transmission.bytes)
+                        .is_ok()
+                };
+                if sent {
+                    mesh_sent_delta = mesh_sent_delta.saturating_add(1);
+                } else {
+                    tx_error_delta = tx_error_delta.saturating_add(1);
+                }
+            }
+        }
         if let Some(socket) = &socket {
             let mut buffer = vec![0_u8; 65_535];
             while inbound_frames.len() < MAX_INBOUND_BATCH {
@@ -295,12 +332,46 @@ fn transport_worker(
                 }
             }
         }
-        if bridge_radio {
+        if radio_enabled {
             let raw_frames = {
                 let guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
                 guard.transport_take_radio_frames(64)
             };
             for raw in raw_frames {
+                if raw.starts_with(MESH_RADIO_MAGIC) {
+                    let dispatch = mesh
+                        .lock()
+                        .unwrap_or_else(|poison| poison.into_inner())
+                        .ingest_radio_frame(&raw, now_ms);
+                    match dispatch {
+                        Ok(dispatch) => {
+                            mesh_received_delta = mesh_received_delta.saturating_add(1);
+                            for transmission in dispatch.transmissions {
+                                if transmission.interface != InterfaceId(1) {
+                                    continue;
+                                }
+                                let sent = {
+                                    let guard = services
+                                        .lock()
+                                        .unwrap_or_else(|poison| poison.into_inner());
+                                    guard
+                                        .transport_send_radio_frame(&transmission.bytes)
+                                        .is_ok()
+                                };
+                                if sent {
+                                    mesh_sent_delta = mesh_sent_delta.saturating_add(1);
+                                } else {
+                                    tx_error_delta = tx_error_delta.saturating_add(1);
+                                }
+                            }
+                        }
+                        Err(_error) => rx_error_delta = rx_error_delta.saturating_add(1),
+                    }
+                    continue;
+                }
+                if !bridge_radio {
+                    continue;
+                }
                 match decode_frame_wire(&raw) {
                     Ok(frame) => {
                         rx_delta = rx_delta.saturating_add(1);
@@ -335,6 +406,8 @@ fn transport_worker(
             guard.ingested_frames = guard.ingested_frames.saturating_add(ingested);
             guard.received_messages = guard.received_messages.saturating_add(received);
             guard.relayed_messages = guard.relayed_messages.saturating_add(relayed);
+            guard.mesh_rx_frames = guard.mesh_rx_frames.saturating_add(mesh_received_delta);
+            guard.mesh_tx_frames = guard.mesh_tx_frames.saturating_add(mesh_sent_delta);
         }
         thread::sleep(poll_interval);
     }

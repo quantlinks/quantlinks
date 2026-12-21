@@ -28,6 +28,7 @@ pub mod identity;
 pub mod journal;
 pub mod local;
 pub mod local_auth;
+pub mod mesh;
 pub mod messaging;
 pub mod obs;
 pub mod policy;
@@ -60,6 +61,10 @@ pub use local::{
     LocalResponse, LocalServer, MAX_LOCAL_LINE_BYTES,
 };
 pub use local_auth::{PeerCredentials, PeerValidator, SESSION_TOKEN_BYTES, SessionToken};
+pub use mesh::{
+    MAX_MESH_INTERFACES, MeshCounters, MeshDispatch, MeshInterface, MeshInterfaceKind,
+    MeshInterfaceRegistry, MeshInterfaceRole, MeshRuntime, MeshTransmission,
+};
 pub use net_local_ipc::LocalIpcError;
 pub use obs::{
     NoopObservability, ObservabilityBridge, ObservabilityEvent, ObservabilityHook,

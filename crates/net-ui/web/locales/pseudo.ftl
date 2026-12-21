@@ -373,3 +373,11 @@ messages-destination = Destination
 messages-envelope = Envelope
 messages-status = Status
 messages-body = Body
+
+diagnostics-mesh-paths = [Mesh paths]
+diagnostics-mesh-paths-caption = [Learned next-hop routes]
+diagnostics-mesh-destination = [Destination]
+diagnostics-mesh-next-hop = [Next hop]
+diagnostics-mesh-interface = [Interface]
+diagnostics-mesh-hops = [Hops]
+diagnostics-mesh-expires = [Expires (ms)]

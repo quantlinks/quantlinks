@@ -43,6 +43,7 @@ use crate::host::{HostNetwork, NetworkIntent};
 use crate::journal::{
     Doctor, JournalStore, JournaledNetworkState, ReconcileReport, reconcile_network_state,
 };
+use crate::mesh::MeshRuntime;
 use crate::obs::{ObservabilityEvent, ObservabilityHook};
 use crate::policy::{PolicyEnforcer, PolicyEvaluation};
 use crate::role::{NodeRole, RoleProfile, Surface};
@@ -75,6 +76,8 @@ pub struct DaemonState {
     clock: Arc<AtomicU64>,
     /// Live automatic UDP/radio frame transport worker.
     transport: Option<Arc<FrameTransportRuntime>>,
+    /// Shared mesh interface binding and router.
+    mesh: Arc<Mutex<MeshRuntime>>,
 }
 
 /// Mutable daemon state protected by one mutex.
@@ -169,7 +172,7 @@ impl DaemonState {
     #[allow(
         clippy::too_many_arguments,
         clippy::too_many_lines,
-        reason = "bootstrap wires role, config, policy, host, journal, observability, state dir, audit log, and injected clock"
+        reason = "bootstrap wires role, config, policy, host, journal, observability, state dir, mesh binding, audit log, and injected clock"
     )]
     pub fn bootstrap(
         role: NodeRole,
@@ -202,11 +205,13 @@ impl DaemonState {
         let messaging_config = document.messaging.clone();
         let radio_enabled = document.radio.enabled;
         let clock = Arc::new(AtomicU64::new(clock_ms));
+        let mesh = Arc::new(Mutex::new(MeshRuntime::from_radio_config(&document.radio)));
         let transport = FrameTransportRuntime::start(
             &messaging_config,
             radio_enabled,
             Arc::clone(&services),
             Arc::clone(&clock),
+            Arc::clone(&mesh),
         )?
         .map(Arc::new);
         let report = reconcile_network_state(host.as_mut(), journal.as_ref())?;
@@ -266,6 +271,7 @@ impl DaemonState {
             support_bundle_draft: Arc::new(Mutex::new(None)),
             clock,
             transport,
+            mesh,
         };
         {
             let mut guard = state.lock()?;
@@ -449,9 +455,34 @@ impl DaemonState {
             workload_count,
             obs,
             host_available,
+            mesh_detail,
+            mesh_counters,
+            mesh_interfaces,
+            mesh_paths,
         ) = {
             let inner = self.lock()?;
             let obs = inner.observability.diagnostics();
+            let mesh = self
+                .mesh
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
+            let mesh_detail = mesh.diagnostics_detail();
+            let mesh_counters = mesh.counters();
+            let mesh_interfaces =
+                u64::try_from(mesh.registry().interfaces().len()).unwrap_or(u64::MAX);
+            let mesh_paths = mesh
+                .paths_at(inner.virtual_ms)
+                .into_iter()
+                .map(|path| net_api::MeshPathInfo {
+                    destination: path.destination,
+                    next_hop: path.next_hop,
+                    interface_id: path.interface,
+                    hops: u32::from(path.hops),
+                    sequence: path.sequence,
+                    expires_at_ms: path.expires_at_ms,
+                })
+                .collect();
+            drop(mesh);
             let host_available = inner.host.snapshot().is_ok();
             let log_total = inner.logs.len();
             let log_start = log_total.saturating_sub(200);
@@ -475,6 +506,10 @@ impl DaemonState {
                 u64::try_from(inner.supervisor.workloads().len()).unwrap_or(u64::MAX),
                 obs,
                 host_available,
+                mesh_detail,
+                mesh_counters,
+                mesh_interfaces,
+                mesh_paths,
             )
         };
         let service_snapshot = self.service_snapshot().ok();
@@ -500,6 +535,21 @@ impl DaemonState {
             "daemon_observability_logs",
             u64::try_from(obs.log_count).unwrap_or(u64::MAX),
         );
+        push_runtime_metric(&mut metrics, "daemon_mesh_interfaces", mesh_interfaces);
+        push_runtime_metric(&mut metrics, "daemon_mesh_received", mesh_counters.received);
+        push_runtime_metric(
+            &mut metrics,
+            "daemon_mesh_delivered",
+            mesh_counters.delivered,
+        );
+        push_runtime_metric(
+            &mut metrics,
+            "daemon_mesh_forwarded",
+            mesh_counters.forwarded,
+        );
+        push_runtime_metric(&mut metrics, "daemon_mesh_flooded", mesh_counters.flooded);
+        push_runtime_metric(&mut metrics, "daemon_mesh_dropped", mesh_counters.dropped);
+        push_runtime_metric(&mut metrics, "daemon_mesh_errors", mesh_counters.errors);
         if let Some(snapshot) = &service_snapshot {
             push_runtime_metric(
                 &mut metrics,
@@ -678,6 +728,15 @@ impl DaemonState {
                 detail: String::from("external radio modem not configured"),
             });
         }
+        subsystems.push(DiagnosticsSubsystem {
+            name: String::from("mesh"),
+            status: if mesh_interfaces > 0 {
+                String::from("ok")
+            } else {
+                String::from("disabled")
+            },
+            detail: mesh_detail,
+        });
         if let Some(snapshot) = &service_snapshot
             && let Some(location) = &snapshot.store_forward_location
         {
@@ -737,6 +796,7 @@ impl DaemonState {
             update: Some(update_summary),
             workload_count,
             subscriber_count,
+            mesh_paths,
         })
     }
 
@@ -921,6 +981,63 @@ impl DaemonState {
             reviewer: approved.reviewer().to_string(),
             redactions: Some(redaction_summary_to_api(approved.redactions())),
         })
+    }
+
+    /// Configures the local mesh endpoint derived from the node identity.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error if the mesh router cannot be configured or
+    /// the daemon state lock is poisoned.
+    pub fn set_mesh_local_endpoint(
+        &self,
+        endpoint: net_mesh::EndpointId,
+    ) -> Result<(), DaemonError> {
+        let mut mesh = self
+            .mesh
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
+        mesh.set_local_endpoint(endpoint)
+            .map_err(|error| DaemonError::Operation(error.to_string()))
+    }
+
+    /// Returns a compact diagnostics detail line for the mesh binding.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the mesh binding lock is poisoned.
+    pub fn mesh_diagnostics_detail(&self) -> Result<String, DaemonError> {
+        let mesh = self
+            .mesh
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
+        Ok(mesh.diagnostics_detail())
+    }
+
+    /// Returns unexpired learned mesh paths for API/UI display.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the mesh binding lock is poisoned.
+    pub fn mesh_paths(&self, now_ms: u64) -> Result<Vec<crate::mesh::MeshPathInfo>, DaemonError> {
+        let mesh = self
+            .mesh
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
+        Ok(mesh.paths_at(now_ms))
+    }
+
+    /// Returns the configured mesh interface registry entries.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the mesh binding lock is poisoned.
+    pub fn mesh_interfaces(&self) -> Result<Vec<crate::mesh::MeshInterface>, DaemonError> {
+        let mesh = self
+            .mesh
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
+        Ok(mesh.registry().interfaces().to_vec())
     }
 
     /// Returns the retained control-plane audit entries in sequence order.
