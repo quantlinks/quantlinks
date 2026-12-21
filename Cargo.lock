@@ -3004,6 +3004,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "net-telemetry"
+version = "1.1.2"
+dependencies = [
+ "net-crypto",
+]
+
+[[package]]
 name = "net-transport-io"
 version = "1.1.2"
 dependencies = [

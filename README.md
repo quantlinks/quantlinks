@@ -78,7 +78,7 @@ incrementally in this repository.
 | Transport | `net-transport-proto`, `net-transport-io`, `net-envelope`, `net-mesh`, `net-resource`, `net-fastpath` | Sans-io QUIC Multipath, adaptive UDP/TUN I/O, per-path envelope selection, identity-addressed mesh packets/paths/forwarding, resumable constrained resource chunk transfer, and mutually authenticated QUIC fast paths with relay rendezvous |
 | Constrained & delay-tolerant | `net-constrained`, `net-air`, `net-air-iface`, `net-parcel`, `net-dtn`, `net-resilience` | Parcel routing, airtime/duty-cycle control, radio drivers, custody, store-and-forward, contact plans, FEC/ARQ |
 | Overlay & discovery | `net-overlay`, `net-vpn`, `net-media` | DHT records, spanning-tree mesh, garlic multiplexing, L3 TUN, voice/video |
-| Content & applications | `net-blobs`, `net-sync`, `net-web`, `net-plugins`, `net-support` | Verified blobs, CRDT sync, signed web bundles, Wasmtime plugin host, and private support-inbox consent/reader authorization |
+| Content & applications | `net-blobs`, `net-sync`, `net-web`, `net-plugins`, `net-support`, `net-telemetry` | Verified blobs, CRDT sync, signed web bundles, Wasmtime plugin host, private support-inbox reader authorization, and consent-gated public telemetry projection |
 | Node & management | `node-daemon`, `net-config`, `net-api`, `net-supervisor`, `net-keystore`, `net-local-ipc`, `net-resolver`, `net-update`, `net-release`, `net-obs`, `net-policy`, `net-verification` | Daemon orchestration, configuration, local API, local IPC, workload supervision, key custody, updates, release tooling, telemetry, policy, conformance verification |
 | Clients | `netctl`, `net-ui` | Thin CLI management client and desktop control plane |
 
