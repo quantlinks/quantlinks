@@ -311,6 +311,11 @@ impl Daemon {
             now_ms,
         )?;
         state.set_clock_ms(now_ms)?;
+        if let Some(public_key) = identity.node_public_key_bytes() {
+            let endpoint = net_mesh::EndpointId::from_public_key(&public_key)
+                .map_err(|error| DaemonError::Identity(error.to_string()))?;
+            state.set_mesh_local_endpoint(endpoint)?;
+        }
         if let Some(update_control) = pending_update_control {
             let source_base = update_control.source_base_url().map(String::from);
             let engine = build_update_engine(&update_control)?;

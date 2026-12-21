@@ -3135,6 +3135,7 @@ dependencies = [
  "net-keystore",
  "net-local-ipc",
  "net-media",
+ "net-mesh",
  "net-obs",
  "net-parcel",
  "net-plugins",
