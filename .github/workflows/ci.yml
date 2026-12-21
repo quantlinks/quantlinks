@@ -4,7 +4,17 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  merge_group:
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run every lane instead of affected-only selection
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,8 +24,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: detect CI changes
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.select.outputs.full }}
+      rust: ${{ steps.select.outputs.rust }}
+      rust_packages: ${{ steps.select.outputs.rust_packages }}
+      docs: ${{ steps.select.outputs.docs }}
+      ui: ${{ steps.select.outputs.ui }}
+      desktop: ${{ steps.select.outputs.desktop }}
+      live_e2e: ${{ steps.select.outputs.live_e2e }}
+      system_integration: ${{ steps.select.outputs.system_integration }}
+      fuzz: ${{ steps.select.outputs.fuzz }}
+      verification: ${{ steps.select.outputs.verification }}
+      kani: ${{ steps.select.outputs.kani }}
+      sanitizers: ${{ steps.select.outputs.sanitizers }}
+      privileged_network: ${{ steps.select.outputs.privileged_network }}
+      whitepaper: ${{ steps.select.outputs.whitepaper }}
+      shell: ${{ steps.select.outputs.shell }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - name: Test affected-CI selector
+        run: python3 -m unittest discover -s scripts/ci -p 'test_*.py' -v
+      - name: Select affected lanes
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          DISPATCH_FULL: ${{ github.event.inputs.full || 'false' }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$EVENT_NAME" != "pull_request" || ",$PR_LABELS," == *",ci:full,"* || "$DISPATCH_FULL" == "true" ]]; then
+            args+=(--full)
+          else
+            args+=(--base "$PR_BASE" --head "$PR_HEAD")
+          fi
+          python3 scripts/ci/affected.py "${args[@]}" --github-output "$GITHUB_OUTPUT" --summary-file "$GITHUB_STEP_SUMMARY"
+
   rust:
     name: rust (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -30,10 +87,22 @@ jobs:
           rustup target add x86_64-unknown-linux-gnu x86_64-pc-windows-msvc
       - name: Rust lints, docs, and tests
         shell: bash
-        run: ./scripts/lint.sh rust
+        env:
+          FULL: ${{ needs.changes.outputs.full }}
+          AFFECTED_PACKAGES: ${{ needs.changes.outputs.rust_packages }}
+        run: |
+          set -euo pipefail
+          if [[ "$FULL" == "true" ]]; then
+            ./scripts/lint.sh rust
+          else
+            IFS=',' read -r -a packages <<<"$AFFECTED_PACKAGES"
+            ./scripts/lint.sh rust-affected "${packages[@]}"
+          fi
 
   fuzz-smoke:
     name: fuzz smoke
+    needs: changes
+    if: needs.changes.outputs.fuzz == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,6 +113,8 @@ jobs:
 
   ui:
     name: net-ui (Playwright + locales)
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,6 +150,8 @@ jobs:
 
   desktop:
     name: desktop Tauri (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -122,6 +195,8 @@ jobs:
 
   live-e2e:
     name: live netd --web Playwright E2E
+    needs: changes
+    if: needs.changes.outputs.live_e2e == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -157,6 +232,8 @@ jobs:
 
   system-integration:
     name: isolated full-suite system integration
+    needs: changes
+    if: needs.changes.outputs.system_integration == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -188,6 +265,8 @@ jobs:
 
   docs:
     name: docs site and release assets
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -198,6 +277,8 @@ jobs:
 
   verification:
     name: verification (stage smoke + conformance)
+    needs: changes
+    if: needs.changes.outputs.verification == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -216,6 +297,8 @@ jobs:
 
   kani:
     name: kani formal verification
+    needs: changes
+    if: needs.changes.outputs.kani == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -228,6 +311,8 @@ jobs:
 
   memory-safety:
     name: sanitizers and Miri
+    needs: changes
+    if: needs.changes.outputs.sanitizers == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -245,6 +330,8 @@ jobs:
 
   privileged-network:
     name: privileged Linux netns/TUN/resolver integration
+    needs: changes
+    if: needs.changes.outputs.privileged_network == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -323,6 +410,8 @@ jobs:
 
   shell:
     name: shellcheck
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -333,6 +422,8 @@ jobs:
 
   whitepaper:
     name: whitepaper
+    needs: changes
+    if: needs.changes.outputs.whitepaper == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -355,3 +446,57 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: ./scripts/check-dco.sh "$BASE_SHA" "$HEAD_SHA"
+
+  ci-required:
+    name: ci-required
+    if: always() && !cancelled()
+    needs:
+      - changes
+      - rust
+      - fuzz-smoke
+      - ui
+      - desktop
+      - live-e2e
+      - system-integration
+      - docs
+      - verification
+      - kani
+      - memory-safety
+      - privileged-network
+      - ast-grep
+      - semgrep
+      - deny
+      - typos
+      - secrets
+      - shell
+      - whitepaper
+      - dco
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify CI fan-out
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import sys
+
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          lines = []
+          ok = needs.get("changes", {}).get("result") == "success"
+          for name in sorted(needs):
+              result = needs[name].get("result", "<missing>")
+              lines.append(f"- `{name}`: {result}")
+              if name == "changes":
+                  continue
+              if result not in ("success", "skipped"):
+                  ok = False
+          summary = "## CI fan-out\n\n" + "\n".join(lines) + "\n"
+          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_summary:
+              pathlib.Path(step_summary).write_text(summary, encoding="utf-8")
+          print(summary)
+          sys.exit(0 if ok else 1)
+          PY
