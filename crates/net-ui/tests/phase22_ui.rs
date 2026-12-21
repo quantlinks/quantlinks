@@ -486,6 +486,7 @@ impl WebApiBackend for MockBackend {
             resource_transfers: Vec::new(),
             fast_path_sessions: Vec::new(),
             telemetry_consent: None,
+            support_inbox: None,
         })
     }
 

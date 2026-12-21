@@ -445,6 +445,14 @@ message DiagnosticsSnapshot {
   repeated ResourceTransferInfo resource_transfers = 15;
   repeated FastPathSessionInfo fast_path_sessions = 16;
   TelemetryConsentInfo telemetry_consent = 17;
+  SupportInboxInfo support_inbox = 18;
+}
+
+message SupportInboxInfo {
+  string inbox_id = 1;
+  uint64 pending_bundles = 2;
+  uint64 active_invites = 3;
+  uint64 authorized_readers = 4;
 }
 
 message TelemetryConsentInfo {
