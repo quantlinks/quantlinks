@@ -132,7 +132,7 @@ Fields: `name`: `string`, `version`: `string`, `role`: `string`, `pid`: `uint32`
 
 ### `DiagnosticsSnapshot`
 
-Fields: `service`: `DiagnosticsService`, `config_generation`: `uint64`, `virtual_time_ms`: `uint64`, `subsystems`: `repeated DiagnosticsSubsystem`, `metrics`: `repeated DiagnosticsMetric`, `logs`: `repeated LogLine`, `qlog_retained_records`: `uint64`, `qlog_retained_bytes`: `uint64`, `qlog_anomaly_records`: `uint64`, `qlog_dropped`: `uint64`, `update`: `DiagnosticsUpdateSummary`, `workload_count`: `uint64`, `subscriber_count`: `uint64`, `mesh_paths`: `repeated MeshPathInfo`, `resource_transfers`: `repeated ResourceTransferInfo`, `fast_path_sessions`: `repeated FastPathSessionInfo`.
+Fields: `service`: `DiagnosticsService`, `config_generation`: `uint64`, `virtual_time_ms`: `uint64`, `subsystems`: `repeated DiagnosticsSubsystem`, `metrics`: `repeated DiagnosticsMetric`, `logs`: `repeated LogLine`, `qlog_retained_records`: `uint64`, `qlog_retained_bytes`: `uint64`, `qlog_anomaly_records`: `uint64`, `qlog_dropped`: `uint64`, `update`: `DiagnosticsUpdateSummary`, `workload_count`: `uint64`, `subscriber_count`: `uint64`, `mesh_paths`: `repeated MeshPathInfo`, `resource_transfers`: `repeated ResourceTransferInfo`, `fast_path_sessions`: `repeated FastPathSessionInfo`, `telemetry_consent`: `TelemetryConsentInfo`.
 
 ### `DiagnosticsSubsystem`
 

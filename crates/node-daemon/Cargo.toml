@@ -55,6 +55,7 @@ net-constrained = { path = "../net-constrained", version = "1.1.2" }
 net-dtn = { path = "../net-dtn", version = "1.1.2" }
 net-envelope = { path = "../net-envelope", version = "1.1.2" }
 net-fastpath = { path = "../net-fastpath", version = "1.1.2" }
+net-telemetry = { path = "../net-telemetry", version = "1.1.2" }
 net-blobs = { path = "../net-blobs", version = "1.1.2" }
 net-media = { path = "../net-media", version = "1.1.2" }
 net-parcel = { path = "../net-parcel", version = "1.1.2" }

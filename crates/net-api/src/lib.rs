@@ -50,10 +50,10 @@ pub use messages::{
     PluginLifecycleEvent, PolicyProvenanceEvent, PrepareSupportBundleRequest, QueueDepthEvent,
     ResourceTransferInfo, RevokeDelegationRequest, RevokeDelegationResponse, SendMessageRequest,
     SendMessageResponse, SubscribeRequest, SuiteStatusEvent, SupportBundlePreviewResponse,
-    SupportRedactionCount, SupportRedactionSummary, TimeToCompleteEvent, TransferProgressEvent,
-    TransmitMessagesRequest, TransmitMessagesResponse, UpdateDiffEntry, UpdateInstalledRelease,
-    UpdatePlanResponse, WorkloadActionRequest, WorkloadStatus, WorkloadTransitionEvent,
-    WriteSupportBundleRequest, WriteSupportBundleResponse,
+    SupportRedactionCount, SupportRedactionSummary, TelemetryConsentInfo, TimeToCompleteEvent,
+    TransferProgressEvent, TransmitMessagesRequest, TransmitMessagesResponse, UpdateDiffEntry,
+    UpdateInstalledRelease, UpdatePlanResponse, WorkloadActionRequest, WorkloadStatus,
+    WorkloadTransitionEvent, WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 pub use service::{
     ApiStateSource, EventStream, MAX_LOG_TAIL_LINES, MAX_UPDATE_ARTIFACT_BYTES,
