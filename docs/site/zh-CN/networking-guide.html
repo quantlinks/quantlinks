@@ -55,6 +55,7 @@
 <li><a class="nav-link" href="../zh-CN/programs.html">程序与工具</a></li>
 <li><a class="nav-link" href="../zh-CN/identity-guide.html">身份、密钥保管与能力</a></li>
 <li><a class="nav-link" href="../zh-CN/networking-guide.html" aria-current="page">网络、路由与 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/mesh-links-design.html">网状网络、链路、遥测与支持设计</a></li>
 <li><a class="nav-link" href="../zh-CN/content-guide.html">内容、同步与媒体</a></li>
 <li><a class="nav-link" href="../zh-CN/plugins-guide.html">插件</a></li>
 <li><a class="nav-link" href="../zh-CN/constrained-guide.html">受限与容迟运行</a></li>
@@ -103,6 +104,7 @@
       <article class="article" lang="en" dir="ltr">
 <h1>Networking, routing, and VPN guide</h1>
 <p>This guide describes how quantlinks selects envelopes, transports packets over broadband and constrained paths, discovers peers, resolves names, and manages VPN tunnels and fail-closed network safety.</p>
+<blockquote><p><strong>Proposed design:</strong> an identity-native multi-hop mesh, constrained and fast link API, and direct QUIC peer paths are specified in <a href="mesh-links-design.html">mesh-links-design.md</a>. That work is not implemented yet; this guide describes current behavior.</p></blockquote>
 <h2 id="envelopes-and-hard-cutoffs">Envelopes and hard cutoffs</h2>
 <div class="table-wrap"><table><thead><tr><th>Envelope</th><th>Link rate</th><th>MTU</th><th>RTT</th><th>Transport</th><th>Key establishment</th><th>Discovery</th></tr></thead><tbody>
 <tr><td>E0 Constrained</td><td>5 bps–10 kbps</td><td>64–255 B</td><td>2–600 s</td><td>Parcel store-and-forward</td><td>Off-air ML-KEM/PSK ceremony + symmetric ratchet</td><td>DODAG/constrained discovery</td></tr>

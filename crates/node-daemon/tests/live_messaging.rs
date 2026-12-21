@@ -35,6 +35,8 @@ use node_daemon::{
     NodeRole,
 };
 
+static UDP_PORT_LOCK: Mutex<()> = Mutex::new(());
+
 fn temp_dir(tag: &str) -> PathBuf {
     let dir =
         std::env::temp_dir().join(format!("quantlinks-live-msg-{}-{tag}", std::process::id()));
@@ -107,8 +109,6 @@ fn parse<T: serde::de::DeserializeOwned>(_daemon: &Daemon, response: LocalRespon
     assert!(response.ok, "local IPC call failed: {:?}", response.error);
     from_json(&response.result_json).unwrap()
 }
-
-static UDP_PORT_LOCK: Mutex<()> = Mutex::new(());
 
 fn free_udp_port() -> u16 {
     let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
