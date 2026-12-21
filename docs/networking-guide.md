@@ -9,6 +9,25 @@ VPN tunnels and fail-closed network safety.
 > [mesh-links-design.md](mesh-links-design.md). That work is not implemented
 > yet; this guide describes current behavior.
 
+## Authenticated mesh link sessions
+
+`net-mesh::link` provides the sans-io encrypted link handshake and frame layer
+for identity-derived mesh endpoints:
+
+- Initiator and responder exchange chunked hello/accept messages carrying
+  ML-DSA-87 identity proofs, an ephemeral ML-KEM-1024 exchange, and random
+  nonces. Endpoint IDs are checked against the identity public key before any
+  data is accepted, and both sides sign the handshake transcript.
+- Handshake messages are split into bounded chunks (1,024-byte payloads, up to
+  32 chunks / 16 KiB) and reassembled out of order with duplicate, truncation,
+  and consistency checks so they fit constrained mesh packet payloads.
+- Directional AES-256-GCM session keys are derived from the ML-KEM shared
+  secret and transcript hash. Each encrypted data frame uses an explicit
+  sequence number bound into AAD, rejects replay/gaps, and ratchets the
+  directional key forward after every successful seal/open.
+- Daemon session state, handshake retransmission, and UI link status wiring are
+  follow-ups; the core protocol and security checks are covered by unit tests.
+
 ## Envelopes and hard cutoffs
 
 | Envelope | Link rate | MTU | RTT | Transport | Key establishment | Discovery |
