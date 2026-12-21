@@ -21,6 +21,18 @@ received payloads, and never enables telemetry by itself. On systemd installs
 the unit only starts when `/etc/quantlinks/telemetry-enabled` exists. Both
 reference services expose `/healthz` and `/metrics`.
 
+## Control-plane audit trail
+
+Configuration plans and applies append hash-chained records to
+`<state-dir>/control-audit.json` (owner-only permissions). Each entry records
+sequence, timestamp, action, required `session:config` scope, outcome, and
+bounded detail such as generation and change count. Configuration bodies,
+session chains, bearer tokens, and key material are never written to the audit
+log. The chain is verified on daemon startup; malformed or tampered files stop
+startup instead of resetting history. Entries are also mirrored to Diagnostics
+logs with an `audit` marker so operators can see them while the dedicated audit
+view is developed. The retained log is bounded to 4,096 entries.
+
 ## Structured logs and qlog
 
 - `net-obs` provides structured records (`timestamp_ms`, level, target,
