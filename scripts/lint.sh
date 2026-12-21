@@ -5,10 +5,13 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
   cat <<'EOF'
-Usage: scripts/lint.sh [all|rust|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|docs|policy|kani|ui|shell|live-e2e]
+Usage: scripts/lint.sh [all|changed|rust|rust-affected PKG...|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|docs|policy|kani|ui|shell|live-e2e]
 
 Runs the quantlinks lint and security gates locally.
   all         Run every available gate (default).
+  changed     Run the gates selected by scripts/ci/affected.py for staged files.
+  rust-affected
+              Run Rust gates for the listed workspace packages and their tests.
   rust        Format, clippy, rustdoc, and tests across the workspace.
   ast-grep    Validate and run structural Rust policy rules.
   semgrep     Run supply-chain, workflow, and secret-logging rules.
@@ -270,6 +273,55 @@ run_rust() {
   cargo test --locked --workspace --all-targets --all-features
   cargo run --locked --quiet -p net-envelope --bin check-wire-budgets
   cargo run --locked --quiet -p net-air --bin check-airtime-gate
+}
+
+run_rust_affected() {
+  require cargo
+  require python3
+  if [[ "$#" -eq 0 ]]; then
+    echo "error: rust-affected requires at least one package name" >&2
+    exit 2
+  fi
+  local packages=("$@")
+  local package_args=()
+  local package has_air_iface=false has_platform=false has_envelope=false has_air=false
+  for package in "${packages[@]}"; do
+    package_args+=(-p "$package")
+    case "$package" in
+      net-air-iface) has_air_iface=true; has_platform=true ;;
+      net-local-ipc) has_platform=true ;;
+      net-envelope) has_envelope=true ;;
+      net-air) has_air=true ;;
+    esac
+  done
+  cargo metadata --locked --no-deps --format-version 1 >/dev/null
+  check_auxiliary_lockfiles
+  check_workspace_lints
+  check_test_mutations
+  check_portable_endpoints
+  check_ui_assets
+  if [[ "$has_platform" == "true" ]]; then
+    bash scripts/verify/unsafe-boundaries.sh
+  fi
+  cargo fmt --all -- --check
+  cargo clippy --locked "${package_args[@]}" --all-targets --all-features -- -D warnings
+  if [[ "$has_air_iface" == "true" ]]; then
+    # Feature-gated crates must also compile and test with default features so
+    # cfg(not(feature = ...)) test paths are covered before CI sanitizer jobs.
+    cargo clippy --locked -p net-air-iface --all-targets -- -D warnings
+    cargo test --locked -p net-air-iface --all-targets
+  fi
+  if [[ "$has_platform" == "true" ]]; then
+    run_platform_lints
+  fi
+  RUSTDOCFLAGS="-D warnings" cargo doc --locked "${package_args[@]}" --no-deps
+  cargo test --locked "${package_args[@]}" --all-targets --all-features
+  if [[ "$has_envelope" == "true" ]]; then
+    cargo run --locked --quiet -p net-envelope --bin check-wire-budgets
+  fi
+  if [[ "$has_air" == "true" ]]; then
+    cargo run --locked --quiet -p net-air --bin check-airtime-gate
+  fi
 }
 
 run_ast_grep() {
@@ -767,6 +819,62 @@ run_live_e2e() {
   ./scripts/release/live-e2e.sh
 }
 
+run_changed() {
+  require python3
+  local output_file full rust_packages=""
+  output_file="$(mktemp "${TMPDIR:-/tmp}/quantlinks-affected.XXXXXX")"
+  trap 'rm -f "$output_file"' RETURN
+  python3 scripts/ci/affected.py --staged --github-output "$output_file"
+  value() {
+    sed -n "s/^$1=//p" "$output_file" | tail -n 1
+  }
+  full="$(value full)"
+  rust_packages="$(value rust_packages)"
+  run_typos
+  if [[ "$full" == "true" ]]; then
+    run_rust
+    run_ast_grep
+    run_semgrep
+    run_deny
+    run_secrets
+    run_assets
+    run_whitepaper
+    run_docs
+    run_policy
+    run_kani
+    run_shell
+    run_ui
+    return
+  fi
+  if [[ "$(value rust)" == "true" ]]; then
+    if [[ -z "$rust_packages" ]]; then
+      echo "error: affected CI selected rust without packages" >&2
+      exit 1
+    fi
+    IFS=',' read -r -a packages <<<"$rust_packages"
+    run_rust_affected "${packages[@]}"
+  fi
+  if [[ "$(value docs)" == "true" ]]; then
+    run_docs
+  fi
+  if [[ "$(value ui)" == "true" ]]; then
+    run_ui
+  fi
+  if [[ "$(value whitepaper)" == "true" ]]; then
+    run_whitepaper
+  fi
+  if [[ "$(value shell)" == "true" ]]; then
+    run_assets
+    run_shell
+  fi
+  if [[ "$(value verification)" == "true" ]]; then
+    run_policy
+  fi
+  if [[ "$(value kani)" == "true" ]]; then
+    run_kani
+  fi
+}
+
 mode="${1:-all}"
 case "$mode" in
   all)
@@ -783,7 +891,12 @@ case "$mode" in
     run_kani
     run_shell
     ;;
+  changed) run_changed ;;
   rust) run_rust ;;
+  rust-affected)
+    shift
+    run_rust_affected "$@"
+    ;;
   ast-grep) run_ast_grep ;;
   semgrep) run_semgrep ;;
   deny) run_deny ;;
