@@ -2960,6 +2960,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "net-resource"
+version = "1.1.2"
+dependencies = [
+ "net-crypto",
+ "net-mesh",
+]
+
+[[package]]
 name = "net-supervisor"
 version = "1.1.2"
 
@@ -3141,6 +3149,7 @@ dependencies = [
  "net-plugins",
  "net-policy",
  "net-resolver",
+ "net-resource",
  "net-supervisor",
  "net-sync",
  "net-ui",

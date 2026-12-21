@@ -422,6 +422,33 @@ impl MeshRuntime {
         payload: Vec<u8>,
         now_ms: u64,
     ) -> Result<u64, MeshError> {
+        self.originate_unicast(PacketKind::Data, destination, payload, now_ms)
+    }
+
+    /// Originates a unicast link packet along the current path to
+    /// `destination` and queues it for the selected interface.
+    ///
+    /// # Errors
+    ///
+    /// Returns a configuration, route, or limit error when the local endpoint
+    /// is unconfigured, no unexpired path exists, or the payload is too large.
+    pub fn originate_link(
+        &mut self,
+        destination: EndpointId,
+        payload: Vec<u8>,
+        now_ms: u64,
+    ) -> Result<u64, MeshError> {
+        self.originate_unicast(PacketKind::Link, destination, payload, now_ms)
+    }
+
+    /// Originates a unicast packet of `kind` along the current path.
+    fn originate_unicast(
+        &mut self,
+        kind: PacketKind,
+        destination: EndpointId,
+        payload: Vec<u8>,
+        now_ms: u64,
+    ) -> Result<u64, MeshError> {
         let local = self.local.ok_or(MeshError::InvalidEncoding(
             "mesh local endpoint is not configured",
         ))?;
@@ -441,7 +468,7 @@ impl MeshRuntime {
         }
         self.next_sequence = self.next_sequence.saturating_add(1);
         let packet = MeshPacket::new(
-            PacketKind::Data,
+            kind,
             local,
             destination,
             MAX_MESH_HOP_LIMIT,
