@@ -591,7 +591,8 @@ impl LinkSession {
             .send_sequence
             .checked_add(1)
             .ok_or(LinkError::Sequence)?;
-        let nonce = nonce_for_sequence(sequence)?;
+        let nonce_bytes = random_array::<12>().map_err(|_| LinkError::Crypto)?;
+        let nonce = Nonce::from_bytes(&nonce_bytes).map_err(|_| LinkError::Crypto)?;
         let aad = frame_aad(sequence, self.local, self.remote);
         let sealed = seal_record(
             &AwsLcProvider::new(),
@@ -663,12 +664,6 @@ fn ratchet_key(key: &AeadKey, sequence: u64) -> Result<AeadKey, LinkError> {
     let derived = hkdf_sha384(&sequence.to_be_bytes(), key.as_bytes(), &info, 32)
         .map_err(|_| LinkError::Crypto)?;
     AeadKey::from_bytes(derived.as_slice()).map_err(|_| LinkError::Crypto)
-}
-
-fn nonce_for_sequence(sequence: u64) -> Result<Nonce, LinkError> {
-    let mut bytes = [0_u8; 12];
-    bytes[4..].copy_from_slice(&sequence.to_be_bytes());
-    Nonce::from_bytes(&bytes).map_err(|_| LinkError::Crypto)
 }
 
 fn frame_aad(sequence: u64, source: EndpointId, destination: EndpointId) -> Vec<u8> {
