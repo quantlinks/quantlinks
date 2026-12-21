@@ -373,3 +373,19 @@ messages-destination = Destination
 messages-envelope = Envelope
 messages-status = Status
 messages-body = Body
+
+diagnostics-mesh-paths = [Mesh paths]
+diagnostics-mesh-paths-caption = [Learned next-hop routes]
+diagnostics-mesh-destination = [Destination]
+diagnostics-mesh-next-hop = [Next hop]
+diagnostics-mesh-interface = [Interface]
+diagnostics-mesh-hops = [Hops]
+diagnostics-mesh-expires = [Expires (ms)]
+
+diagnostics-resource-transfers = [Resource transfers]
+diagnostics-resource-transfers-caption = [Constrained resource progress]
+diagnostics-resource-id = [Resource]
+diagnostics-resource-direction = [Direction]
+diagnostics-resource-state = [State]
+diagnostics-resource-progress = [Chunks]
+diagnostics-resource-bytes = [Bytes]

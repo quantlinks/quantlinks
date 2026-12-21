@@ -1151,6 +1151,63 @@ pub struct DiagnosticsSnapshot {
     /// Active push-event subscriber count.
     #[prost(uint64, tag = "13")]
     pub subscriber_count: u64,
+    /// Learned unexpired mesh paths.
+    #[prost(message, repeated, tag = "14")]
+    pub mesh_paths: Vec<MeshPathInfo>,
+    /// Current and recent constrained resource transfers.
+    #[prost(message, repeated, tag = "15")]
+    pub resource_transfers: Vec<ResourceTransferInfo>,
+}
+
+/// One constrained resource transfer status row.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ResourceTransferInfo {
+    /// Resource identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub resource_id: String,
+    /// `incoming` or `outgoing`.
+    #[prost(string, tag = "2")]
+    pub direction: String,
+    /// `receiving`, `sending`, `complete`, or `failed`.
+    #[prost(string, tag = "3")]
+    pub state: String,
+    /// Chunks received or acknowledged.
+    #[prost(uint32, tag = "4")]
+    pub chunks_received: u32,
+    /// Total chunks.
+    #[prost(uint32, tag = "5")]
+    pub chunks_total: u32,
+    /// Bytes received or acknowledged.
+    #[prost(uint64, tag = "6")]
+    pub bytes_received: u64,
+    /// Total resource bytes.
+    #[prost(uint64, tag = "7")]
+    pub total_bytes: u64,
+}
+
+/// One learned mesh next-hop path.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MeshPathInfo {
+    /// Destination mesh endpoint identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub destination: String,
+    /// Next-hop mesh endpoint identifier in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub next_hop: String,
+    /// Local interface identifier.
+    #[prost(uint32, tag = "3")]
+    pub interface_id: u32,
+    /// Hop count reported by the announcement path.
+    #[prost(uint32, tag = "4")]
+    pub hops: u32,
+    /// Destination advertisement sequence.
+    #[prost(uint64, tag = "5")]
+    pub sequence: u64,
+    /// Virtual expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "6")]
+    pub expires_at_ms: u64,
 }
 
 /// Prepare support bundle request.
