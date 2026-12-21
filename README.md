@@ -75,7 +75,7 @@ incrementally in this repository.
 | Layer | Crates | Responsibility |
 | --- | --- | --- |
 | Cryptography & authorization | `net-crypto`, `net-auth` | Suite registry, identity, AEAD framing, key lifecycle, pq-ucan capabilities |
-| Transport | `net-transport-proto`, `net-transport-io`, `net-envelope`, `net-mesh` | Sans-io QUIC Multipath, adaptive UDP/TUN I/O, per-path envelope selection, and identity-addressed mesh packets, paths, and forwarding decisions |
+| Transport | `net-transport-proto`, `net-transport-io`, `net-envelope`, `net-mesh`, `net-resource` | Sans-io QUIC Multipath, adaptive UDP/TUN I/O, per-path envelope selection, identity-addressed mesh packets, paths, and forwarding decisions, and resumable constrained resource chunk transfer |
 | Constrained & delay-tolerant | `net-constrained`, `net-air`, `net-air-iface`, `net-parcel`, `net-dtn`, `net-resilience` | Parcel routing, airtime/duty-cycle control, radio drivers, custody, store-and-forward, contact plans, FEC/ARQ |
 | Overlay & discovery | `net-overlay`, `net-vpn`, `net-media` | DHT records, spanning-tree mesh, garlic multiplexing, L3 TUN, voice/video |
 | Content & applications | `net-blobs`, `net-sync`, `net-web`, `net-plugins`, `net-support` | Verified blobs, CRDT sync, signed web bundles, Wasmtime plugin host, and private support-inbox consent/reader authorization |
