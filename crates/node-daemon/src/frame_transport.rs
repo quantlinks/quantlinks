@@ -27,9 +27,11 @@ use std::time::Duration;
 use net_api::MessageFrame;
 use net_config::MessagingConfig;
 use net_mesh::InterfaceId;
+use net_resource::frame_from_mesh_packet;
 
 use crate::error::DaemonError;
 use crate::mesh::{MESH_RADIO_MAGIC, MeshRuntime};
+use crate::resource::ResourceRuntime;
 use crate::workloads::WorkloadServices;
 
 /// UDP frame wire magic.
@@ -130,6 +132,7 @@ impl FrameTransportRuntime {
         services: Arc<Mutex<WorkloadServices>>,
         clock: Arc<AtomicU64>,
         mesh: Arc<Mutex<MeshRuntime>>,
+        resources: Arc<Mutex<ResourceRuntime>>,
     ) -> Result<Option<Self>, DaemonError> {
         let bridge_radio = config.bridge_radio && radio_enabled;
         if config.udp_bind.is_none() && !bridge_radio && !radio_enabled {
@@ -191,6 +194,7 @@ impl FrameTransportRuntime {
                     services,
                     clock,
                     mesh,
+                    resources,
                     radio_enabled,
                     worker_stop,
                     worker_status,
@@ -237,6 +241,7 @@ fn transport_worker(
     services: Arc<Mutex<WorkloadServices>>,
     clock: Arc<AtomicU64>,
     mesh: Arc<Mutex<MeshRuntime>>,
+    resources: Arc<Mutex<ResourceRuntime>>,
     radio_enabled: bool,
     stop: Arc<AtomicBool>,
     status: Arc<Mutex<FrameTransportStatus>>,
@@ -289,6 +294,22 @@ fn transport_worker(
         let mut mesh_received_delta = 0_u64;
         let mut mesh_sent_delta = 0_u64;
         if radio_enabled {
+            let resource_outbound = resources
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .drain_outbound();
+            if !resource_outbound.is_empty() {
+                let mut mesh_guard = mesh.lock().unwrap_or_else(|poison| poison.into_inner());
+                for resource_frame in resource_outbound {
+                    if let Ok(payload) = resource_frame.frame.encode()
+                        && mesh_guard
+                            .originate_link(resource_frame.destination, payload, now_ms)
+                            .is_err()
+                    {
+                        tx_error_delta = tx_error_delta.saturating_add(1);
+                    }
+                }
+            }
             let outbound_frames = mesh
                 .lock()
                 .unwrap_or_else(|poison| poison.into_inner())
@@ -346,6 +367,14 @@ fn transport_worker(
                     match dispatch {
                         Ok(dispatch) => {
                             mesh_received_delta = mesh_received_delta.saturating_add(1);
+                            for delivered in dispatch.delivered {
+                                if let Ok(frame) = frame_from_mesh_packet(&delivered) {
+                                    let _handled = resources
+                                        .lock()
+                                        .unwrap_or_else(|poison| poison.into_inner())
+                                        .handle_frame(delivered.source, frame);
+                                }
+                            }
                             for transmission in dispatch.transmissions {
                                 if transmission.interface != InterfaceId(1) {
                                     continue;

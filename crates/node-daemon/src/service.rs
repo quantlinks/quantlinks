@@ -45,6 +45,7 @@ use crate::journal::{
 use crate::mesh::MeshRuntime;
 use crate::obs::{ObservabilityEvent, ObservabilityHook};
 use crate::policy::{PolicyEnforcer, PolicyEvaluation};
+use crate::resource::{ResourceRuntime, ResourceTransferStatus};
 use crate::role::{NodeRole, RoleProfile, Surface};
 use crate::update::{
     apply_outcome_to_api, plan_to_api, resolve_signed_manifest, resolve_update_artifact,
@@ -77,6 +78,8 @@ pub struct DaemonState {
     transport: Option<Arc<FrameTransportRuntime>>,
     /// Shared mesh interface binding and router.
     mesh: Arc<Mutex<MeshRuntime>>,
+    /// Shared constrained resource runtime and resume state.
+    resources: Arc<Mutex<ResourceRuntime>>,
 }
 
 /// Mutable daemon state protected by one mutex.
@@ -203,12 +206,14 @@ impl DaemonState {
         let radio_enabled = document.radio.enabled;
         let clock = Arc::new(AtomicU64::new(clock_ms));
         let mesh = Arc::new(Mutex::new(MeshRuntime::from_radio_config(&document.radio)));
+        let resources = Arc::new(Mutex::new(ResourceRuntime::open(state_dir)?));
         let transport = FrameTransportRuntime::start(
             &messaging_config,
             radio_enabled,
             Arc::clone(&services),
             Arc::clone(&clock),
             Arc::clone(&mesh),
+            Arc::clone(&resources),
         )?
         .map(Arc::new);
         let report = reconcile_network_state(host.as_mut(), journal.as_ref())?;
@@ -267,6 +272,7 @@ impl DaemonState {
             clock,
             transport,
             mesh,
+            resources,
         };
         {
             let mut guard = state.lock()?;
@@ -454,6 +460,7 @@ impl DaemonState {
             mesh_counters,
             mesh_interfaces,
             mesh_paths,
+            resource_transfers,
         ) = {
             let inner = self.lock()?;
             let obs = inner.observability.diagnostics();
@@ -478,6 +485,13 @@ impl DaemonState {
                 })
                 .collect();
             drop(mesh);
+            let resource_transfers = self
+                .resources
+                .lock()
+                .map_err(|_| {
+                    DaemonError::Operation(String::from("resource runtime lock poisoned"))
+                })?
+                .statuses();
             let host_available = inner.host.snapshot().is_ok();
             let log_total = inner.logs.len();
             let log_start = log_total.saturating_sub(200);
@@ -505,6 +519,7 @@ impl DaemonState {
                 mesh_counters,
                 mesh_interfaces,
                 mesh_paths,
+                resource_transfers,
             )
         };
         let service_snapshot = self.service_snapshot().ok();
@@ -792,6 +807,18 @@ impl DaemonState {
             workload_count,
             subscriber_count,
             mesh_paths,
+            resource_transfers: resource_transfers
+                .into_iter()
+                .map(|row| net_api::ResourceTransferInfo {
+                    resource_id: row.resource_id,
+                    direction: row.direction,
+                    state: row.state,
+                    chunks_received: row.chunks_received,
+                    chunks_total: row.chunks_total,
+                    bytes_received: row.bytes_received,
+                    total_bytes: row.total_bytes,
+                })
+                .collect(),
         })
     }
 
@@ -976,6 +1003,39 @@ impl DaemonState {
             reviewer: approved.reviewer().to_string(),
             redactions: Some(redaction_summary_to_api(approved.redactions())),
         })
+    }
+
+    /// Starts an outbound constrained resource transfer to `destination`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error if the resource runtime lock is poisoned or
+    /// the content cannot be offered.
+    pub fn start_resource_transfer(
+        &self,
+        destination: net_mesh::EndpointId,
+        content: Vec<u8>,
+    ) -> Result<String, DaemonError> {
+        let mut resources = self
+            .resources
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("resource runtime lock poisoned")))?;
+        resources
+            .start_outgoing(destination, content)
+            .map_err(|error| DaemonError::Operation(error.to_string()))
+    }
+
+    /// Returns constrained resource transfer status rows.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error if the resource runtime lock is poisoned.
+    pub fn resource_transfers(&self) -> Result<Vec<ResourceTransferStatus>, DaemonError> {
+        let resources = self
+            .resources
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("resource runtime lock poisoned")))?;
+        Ok(resources.statuses())
     }
 
     /// Configures the local mesh endpoint derived from the node identity.

@@ -33,6 +33,7 @@ pub mod obs;
 pub mod policy;
 pub mod radio;
 pub mod resolver_host;
+pub mod resource;
 pub mod role;
 pub mod role_entry;
 pub mod service;
@@ -70,6 +71,9 @@ pub use policy::{
     MAX_SIGNED_POLICY_BUNDLE_BYTES, PolicyEnforcer, PolicyEvaluation, load_signed_policy_bundle,
 };
 pub use radio::{MAX_RADIO_RX_QUEUE, RadioDriver, RadioModemSettings, RadioRuntime, RadioStatus};
+pub use resource::{
+    RESOURCE_STATE_FILE_NAME, ResourceOutbound, ResourceRuntime, ResourceTransferStatus,
+};
 pub use role::{IdentityRequirement, NodeRole, RoleProfile, Surface};
 pub use role_entry::{SelfHostRole, check_role_surfaces, role_table, run_cli};
 pub use service::{DaemonState, MAX_RETAINED_LOG_LINES};

@@ -483,6 +483,7 @@ impl WebApiBackend for MockBackend {
             workload_count: 1,
             subscriber_count: 1,
             mesh_paths: Vec::new(),
+            resource_transfers: Vec::new(),
         })
     }
 

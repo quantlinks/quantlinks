@@ -172,6 +172,17 @@ export interface DiagnosticsSnapshot {
   workload_count: number;
   subscriber_count: number;
   mesh_paths?: MeshPathInfo[];
+  resource_transfers?: ResourceTransferInfo[];
+}
+
+export interface ResourceTransferInfo {
+  resource_id: string;
+  direction: string;
+  state: string;
+  chunks_received: number;
+  chunks_total: number;
+  bytes_received: number;
+  total_bytes: number;
 }
 
 export interface MeshPathInfo {

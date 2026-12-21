@@ -56,6 +56,12 @@ reference services expose `/healthz` and `/metrics`.
     cross-envelope bridge. `DiagnosticsSnapshot.mesh_paths` and the Diagnostics
     UI's Mesh paths card expose structured destination, next-hop, interface,
     hop-count, sequence, and expiry fields for every unexpired learned route.
+    Constrained resource transfers are coordinated by the daemon resource
+    runtime, flow as `Link` frames over learned mesh paths, and persist partial
+    incoming chunks to `<state-dir>/resource-transfers.json` for restart
+    resume. `DiagnosticsSnapshot.resource_transfers` and the Diagnostics UI's
+    Resource transfers card show direction, state, chunk progress, and byte
+    progress for active and recent transfers.
   - metrics with labels, kind, and value;
   - logs, qlog retained records/bytes, anomalies, dropped records;
   - update summary (configured, source configured, allowed channel, active

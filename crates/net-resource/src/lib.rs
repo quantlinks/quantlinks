@@ -756,6 +756,12 @@ impl ResourceReceiver {
         self.bytes_received
     }
 
+    /// Returns stored chunks keyed by index for persistence/resume adapters.
+    #[must_use]
+    pub const fn chunks(&self) -> &BTreeMap<u32, Vec<u8>> {
+        &self.chunks
+    }
+
     /// Returns whether every chunk is stored.
     #[must_use]
     pub fn is_complete(&self) -> bool {

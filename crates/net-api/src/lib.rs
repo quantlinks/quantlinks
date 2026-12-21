@@ -48,12 +48,12 @@ pub use messages::{
     LogTailResponse, MediaStateEvent, MeshPathInfo, MessageFrame, MessageRecord, NodeStatus,
     OperationHandle, PathChurnEvent, PeerPathEvent, PlanConfigRequest, PlanUpdateRequest,
     PluginLifecycleEvent, PolicyProvenanceEvent, PrepareSupportBundleRequest, QueueDepthEvent,
-    RevokeDelegationRequest, RevokeDelegationResponse, SendMessageRequest, SendMessageResponse,
-    SubscribeRequest, SuiteStatusEvent, SupportBundlePreviewResponse, SupportRedactionCount,
-    SupportRedactionSummary, TimeToCompleteEvent, TransferProgressEvent, TransmitMessagesRequest,
-    TransmitMessagesResponse, UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse,
-    WorkloadActionRequest, WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    ResourceTransferInfo, RevokeDelegationRequest, RevokeDelegationResponse, SendMessageRequest,
+    SendMessageResponse, SubscribeRequest, SuiteStatusEvent, SupportBundlePreviewResponse,
+    SupportRedactionCount, SupportRedactionSummary, TimeToCompleteEvent, TransferProgressEvent,
+    TransmitMessagesRequest, TransmitMessagesResponse, UpdateDiffEntry, UpdateInstalledRelease,
+    UpdatePlanResponse, WorkloadActionRequest, WorkloadStatus, WorkloadTransitionEvent,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 pub use service::{
     ApiStateSource, EventStream, MAX_LOG_TAIL_LINES, MAX_UPDATE_ARTIFACT_BYTES,
