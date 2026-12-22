@@ -590,6 +590,9 @@ fn proto_schema_docs_and_json_transcoding() {
     assert!(check_proto_schema(&missing_rpc).is_err());
     let missing_message = format!("{}\nmessage UndocumentedMessage {{}}", proto_text());
     assert!(check_proto_schema(&missing_message).is_err());
+    let apply = net_api::action_for_rpc("ApplyConfig").unwrap();
+    assert!(apply.mutating && apply.requires_confirmation && apply.idempotency_key);
+    assert!(net_api::check_action_schema().is_ok());
     assert!(check_proto_schema("").is_err());
     assert_eq!(
         reference_markdown(),

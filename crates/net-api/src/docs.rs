@@ -439,6 +439,7 @@ pub fn check_proto_schema(proto: &str) -> Result<(), ApiError> {
             )));
         }
     }
+    crate::actions::check_action_schema()?;
     for (rpc, _request, _response) in REQUIRED_RPCS {
         let (scope, summary) = rpc_metadata(rpc);
         if scope == "—" || summary.is_empty() {
@@ -480,6 +481,12 @@ pub fn check_proto_schema(proto: &str) -> Result<(), ApiError> {
         }
     }
     Ok(())
+}
+
+/// Returns required scope and summary documentation for an RPC.
+#[must_use]
+pub fn rpc_metadata_public(rpc: &str) -> (&'static str, &'static str) {
+    rpc_metadata(rpc)
 }
 
 /// Returns required scope and summary documentation for an RPC.
@@ -566,6 +573,22 @@ pub fn reference_markdown() -> String {
         let (scope, summary) = rpc_metadata(rpc);
         out.push_str(&format!(
             "| `{rpc}` | `{scope}` | `{request}` | `{response}` | {summary} |\n"
+        ));
+    }
+    out.push_str("\n## Control actions\n\n");
+    out.push_str(
+        "| Action | Surface | Mutating | Confirm | Idempotency | Audit | Scope |\n| --- | --- | --- | --- | --- | --- | --- |\n",
+    );
+    for action in crate::actions::ACTION_DESCRIPTORS {
+        out.push_str(&format!(
+            "| `{}` | `{}` | {} | {} | {} | {} | `{}` |\n",
+            action.rpc,
+            action.ui_surface,
+            action.mutating,
+            action.requires_confirmation,
+            action.idempotency_key,
+            action.audit,
+            action.scope
         ));
     }
     out.push_str("\n## Limits and mutation safety\n\n");

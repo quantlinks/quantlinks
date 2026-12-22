@@ -15,6 +15,7 @@
 
 extern crate alloc;
 
+pub mod actions;
 pub mod auth;
 pub mod docs;
 pub mod error;
@@ -24,6 +25,7 @@ pub mod messages;
 pub mod service;
 pub mod tonic_service;
 
+pub use actions::{ACTION_DESCRIPTORS, ActionDescriptor, action_for_rpc, check_action_schema};
 pub use auth::{
     SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_TELEMETRY, SCOPE_WORKLOAD, SessionAuthority,
     scope_covers,
