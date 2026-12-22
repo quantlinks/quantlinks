@@ -130,6 +130,14 @@
 <li><code>SupportSubmission::verify</code> checks the grant signature, revocation, expiry, and exact package digest/size binding before the inbox admits it.</li>
 <li><code>SupportTransportMessage</code> encodes invite and submission messages with a strict magic/version/length codec, rejecting trailing, truncated, unknown, and oversized messages.</li>
 </ul>
+<h3 id="authenticated-telemetry-collector">Authenticated telemetry collector</h3>
+<p><code>net-telemetry-collector</code> provides the authenticated ingestion and public aggregation core for opt-in public telemetry. It is a library protocol layer; the development OTLP listener above remains loopback-only and separate.</p>
+<ul>
+<li>Nodes enroll an ML-DSA-87 public key with an owner/admin capability requiring scope <code>telemetry:collector:admin</code>, step-up authentication, and an unexpired authorization; credentials can be revoked immediately or expire.</li>
+<li>Each submission is a bounded public-safe <code>PublicObservation</code> batch signed by the node over credential id, monotonic sequence, timestamp, and observations. The collector rejects unknown/revoked/expired credentials, bad signatures, replayed sequences/windows, future-skewed timestamps, and malformed fields.</li>
+<li>Public datasets are per-window aggregates with only threshold-passing cells. Threshold counts use distinct contributing credentials, so repeated observations from one node cannot satisfy the threshold. Suppressed cells are counted, and public output contains no node ids, credential ids, public keys, or per-node rows.</li>
+<li>Unlinkable rotating enrollment credentials for anonymous publication remain a follow-up required before exposing public ingestion outside tests.</li>
+</ul>
 <h2 id="control-plane-audit-trail">Control-plane audit trail</h2>
 <p>Configuration plans and applies append hash-chained records to <code>&lt;state-dir&gt;/control-audit.json</code> (owner-only permissions). Each entry records sequence, timestamp, action, required <code>session:config</code> scope, outcome, and bounded detail such as generation and change count. Configuration bodies, session chains, bearer tokens, and key material are never written to the audit log. The chain is verified on daemon startup; malformed or tampered files stop startup instead of resetting history. Entries are also mirrored to Diagnostics logs with an <code>audit</code> marker so operators can see them while the dedicated audit view is developed. The retained log is bounded to 4,096 entries.</p>
 <h2 id="structured-logs-and-qlog">Structured logs and qlog</h2>
@@ -190,6 +198,7 @@
       <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#telemetry-and-otlp-export">Telemetry and OTLP export</a></li>
 <li><a class="toc-link toc-link-sub" href="#encrypted-support-packages">Encrypted support packages</a></li>
 <li><a class="toc-link toc-link-sub" href="#signed-support-inbox-transport-messages">Signed support inbox transport messages</a></li>
+<li><a class="toc-link toc-link-sub" href="#authenticated-telemetry-collector">Authenticated telemetry collector</a></li>
 <li><a class="toc-link" href="#control-plane-audit-trail">Control-plane audit trail</a></li>
 <li><a class="toc-link" href="#structured-logs-and-qlog">Structured logs and qlog</a></li>
 <li><a class="toc-link" href="#metrics-and-diagnostics-snapshot">Metrics and diagnostics snapshot</a></li>

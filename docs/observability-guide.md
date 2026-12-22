@@ -64,6 +64,27 @@ and encrypted bundle submissions between peers:
   strict magic/version/length codec, rejecting trailing, truncated, unknown,
   and oversized messages.
 
+### Authenticated telemetry collector
+
+`net-telemetry-collector` provides the authenticated ingestion and public
+aggregation core for opt-in public telemetry. It is a library protocol layer;
+the development OTLP listener above remains loopback-only and separate.
+
+- Nodes enroll an ML-DSA-87 public key with an owner/admin capability requiring
+  scope `telemetry:collector:admin`, step-up authentication, and an unexpired
+  authorization; credentials can be revoked immediately or expire.
+- Each submission is a bounded public-safe `PublicObservation` batch signed by
+  the node over credential id, monotonic sequence, timestamp, and observations.
+  The collector rejects unknown/revoked/expired credentials, bad signatures,
+  replayed sequences/windows, future-skewed timestamps, and malformed fields.
+- Public datasets are per-window aggregates with only threshold-passing cells.
+  Threshold counts use distinct contributing credentials, so repeated
+  observations from one node cannot satisfy the threshold. Suppressed cells are
+  counted, and public output contains no node ids, credential ids, public keys,
+  or per-node rows.
+- Unlinkable rotating enrollment credentials for anonymous publication remain a
+  follow-up required before exposing public ingestion outside tests.
+
 ## Control-plane audit trail
 
 Configuration plans and applies append hash-chained records to
