@@ -57,6 +57,8 @@ net-dtn = { path = "../net-dtn", version = "1.1.2" }
 net-envelope = { path = "../net-envelope", version = "1.1.2" }
 net-fastpath = { path = "../net-fastpath", version = "1.1.2" }
 net-telemetry = { path = "../net-telemetry", version = "1.1.2" }
+net-transport-io = { path = "../net-transport-io", version = "1.1.2" }
+net-transport-proto = { path = "../net-transport-proto", version = "1.1.2" }
 net-blobs = { path = "../net-blobs", version = "1.1.2" }
 net-media = { path = "../net-media", version = "1.1.2" }
 net-parcel = { path = "../net-parcel", version = "1.1.2" }
@@ -79,6 +81,7 @@ tonic = { version = "=0.14.11", default-features = false }
 hardware = ["net-air-iface/hardware"]
 
 [dev-dependencies]
+noq = { version = "=1.7.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "sync", "time"] }
 
 [lints]
