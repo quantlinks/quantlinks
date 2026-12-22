@@ -423,3 +423,15 @@ diagnostics-support-reader-authorize = Autoriser le lecteur
 diagnostics-support-reader-authorized = Lecteur autorisé
 diagnostics-support-reader-revoke = Révoquer le lecteur
 diagnostics-support-reader-revoked = Lecteur révoqué
+
+diagnostics-support-bundle-id = ID du lot
+diagnostics-support-bundle-list = Lister les lots
+diagnostics-support-bundle-read = Lire le lot
+diagnostics-support-bundle-sender = Expéditeur
+diagnostics-support-bundle-size = Taille
+diagnostics-support-bundle-envelope = Enveloppe agent
+diagnostics-support-bundle-digest = Empreinte
+diagnostics-support-bundle-untrusted = Contenu non fiable
+diagnostics-support-bundle-tools = Appels d'outils autorisés
+diagnostics-support-bundle-respond = Réponse autorisée
+diagnostics-support-bundle-notice = Avis

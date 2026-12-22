@@ -198,6 +198,22 @@ pub enum LocalCall {
         /// Reader identifier in lowercase hex.
         reader_hex: String,
     },
+    /// List support-inbox bundle metadata for a reader.
+    ListSupportBundles {
+        /// Encoded E1 session chain.
+        session_chain: Vec<u8>,
+        /// Reader identifier in lowercase hex.
+        reader_hex: String,
+    },
+    /// Read one support bundle as an authorized agent.
+    ReadSupportBundleAsAgent {
+        /// Encoded E1 session chain.
+        session_chain: Vec<u8>,
+        /// Reader identifier in lowercase hex.
+        reader_hex: String,
+        /// Bundle identifier in lowercase hex.
+        bundle_id_hex: String,
+    },
     /// List pending capability delegations.
     ListDelegations {
         /// Encoded E1 admin session chain.
