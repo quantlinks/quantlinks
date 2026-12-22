@@ -171,7 +171,19 @@ mod tests {
         );
         stream.write_all(request.as_bytes()).unwrap();
         let mut response = Vec::new();
-        stream.read_to_end(&mut response).unwrap();
+        let mut buffer = [0_u8; 1_024];
+        loop {
+            match stream.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(read) => {
+                    if let Some(chunk) = buffer.get(..read) {
+                        response.extend_from_slice(chunk);
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => break,
+                Err(error) => panic!("telemetry ingest HTTP read failed: {error}"),
+            }
+        }
         let text = String::from_utf8(response).unwrap();
         let (head, body) = text.split_once("\r\n\r\n").unwrap();
         let status = head
