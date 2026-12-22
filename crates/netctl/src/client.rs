@@ -10,7 +10,8 @@ use net_api::{
     LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListWorkloadsResponse,
     LocalCall, LocalRequest, LocalResponse, LogTailResponse, MessageFrame, NodeStatus,
     OperationHandle, RevokeDelegationResponse, SendMessageResponse, SupportBundlePreviewResponse,
-    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    SupportInboxActionResponse, TransmitMessagesResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -98,6 +99,49 @@ pub trait DaemonClient {
         expected_digest_hex: &str,
         idempotency_key: &str,
     ) -> Result<WriteSupportBundleResponse, CliError>;
+    /// Creates a support-inbox invite.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn create_support_invite(
+        &self,
+        _recipient_hex: &str,
+        _verification_code: u32,
+        _ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, CliError> {
+        Err(CliError::usage(
+            "support-inbox invite is not supported by this client",
+        ))
+    }
+    /// Authorizes a support-inbox reader.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn authorize_support_reader(
+        &self,
+        _reader_hex: &str,
+        _scopes: &[String],
+        _ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, CliError> {
+        Err(CliError::usage(
+            "support-inbox authorize-reader is not supported by this client",
+        ))
+    }
+    /// Revokes a support-inbox reader.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn revoke_support_reader(
+        &self,
+        _reader_hex: &str,
+    ) -> Result<SupportInboxActionResponse, CliError> {
+        Err(CliError::usage(
+            "support-inbox revoke-reader is not supported by this client",
+        ))
+    }
     /// Lists workloads.
     ///
     /// # Errors
@@ -409,6 +453,44 @@ impl DaemonClient for LocalApiClient {
             reviewer: String::from(reviewer),
             expected_digest_hex: String::from(expected_digest_hex),
             idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn create_support_invite(
+        &self,
+        recipient_hex: &str,
+        verification_code: u32,
+        ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, CliError> {
+        self.call(LocalCall::CreateSupportInvite {
+            session_chain: self.admin_chain(),
+            recipient_hex: String::from(recipient_hex),
+            verification_code,
+            ttl_seconds,
+        })
+    }
+
+    fn authorize_support_reader(
+        &self,
+        reader_hex: &str,
+        scopes: &[String],
+        ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, CliError> {
+        self.call(LocalCall::AuthorizeSupportReader {
+            session_chain: self.admin_chain(),
+            reader_hex: String::from(reader_hex),
+            scopes: scopes.to_vec(),
+            ttl_seconds,
+        })
+    }
+
+    fn revoke_support_reader(
+        &self,
+        reader_hex: &str,
+    ) -> Result<SupportInboxActionResponse, CliError> {
+        self.call(LocalCall::RevokeSupportReader {
+            session_chain: self.admin_chain(),
+            reader_hex: String::from(reader_hex),
         })
     }
 

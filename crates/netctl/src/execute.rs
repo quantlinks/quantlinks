@@ -14,8 +14,8 @@ use crate::format::{
     render_config_explain, render_crypto, render_diagnostics, render_doctor, render_emergency_stop,
     render_events, render_filtered_explain, render_logs, render_messages, render_network,
     render_operation, render_peers, render_plan, render_policy, render_radio, render_send_message,
-    render_status, render_support_preview, render_support_write, render_transmit_messages,
-    render_update_apply, render_update_plan, render_workloads,
+    render_status, render_support_inbox_action, render_support_preview, render_support_write,
+    render_transmit_messages, render_update_apply, render_update_plan, render_workloads,
 };
 
 /// Renders commands that do not require connecting to a daemon.
@@ -111,6 +111,27 @@ pub fn execute<C: DaemonClient>(
         Command::SupportBundlePrepare => {
             let preview = client.prepare_support_bundle()?;
             output(&preview, render_support_preview(&preview))
+        }
+        Command::SupportInboxInvite {
+            recipient_hex,
+            verification_code,
+            ttl_seconds,
+        } => {
+            let response =
+                client.create_support_invite(recipient_hex, *verification_code, *ttl_seconds)?;
+            output(&response, render_support_inbox_action(&response))
+        }
+        Command::SupportInboxAuthorizeReader {
+            reader_hex,
+            scopes,
+            ttl_seconds,
+        } => {
+            let response = client.authorize_support_reader(reader_hex, scopes, *ttl_seconds)?;
+            output(&response, render_support_inbox_action(&response))
+        }
+        Command::SupportInboxRevokeReader { reader_hex } => {
+            let response = client.revoke_support_reader(reader_hex)?;
+            output(&response, render_support_inbox_action(&response))
         }
         Command::SupportBundleWrite {
             reviewer,

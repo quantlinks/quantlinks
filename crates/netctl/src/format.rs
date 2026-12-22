@@ -9,8 +9,9 @@ use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigExplainEntry, ConfigPlanResponse,
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, EventClass, ExplainConfigResponse,
     ListMessagesResponse, ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus,
-    OperationHandle, SendMessageResponse, SupportBundlePreviewResponse, SupportRedactionSummary,
-    TransmitMessagesResponse, UpdatePlanResponse, WorkloadStatus, WriteSupportBundleResponse,
+    OperationHandle, SendMessageResponse, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    SupportRedactionSummary, TransmitMessagesResponse, UpdatePlanResponse, WorkloadStatus,
+    WriteSupportBundleResponse,
 };
 use serde::Serialize;
 
@@ -637,6 +638,19 @@ pub fn render_transmit_messages(response: &TransmitMessagesResponse) -> String {
             frame.destination,
             frame.envelope,
             frame.bytes.len()
+        ));
+    }
+    out
+}
+
+/// Renders a support-inbox action response.
+#[must_use]
+pub fn render_support_inbox_action(response: &SupportInboxActionResponse) -> String {
+    let mut out = format!("support inbox action: id={}\n", response.id);
+    if let Some(inbox) = response.inbox.as_ref() {
+        out.push_str(&format!(
+            "inbox_id: {}\npending_bundles: {}\nactive_invites: {}\nauthorized_readers: {}\n",
+            inbox.inbox_id, inbox.pending_bundles, inbox.active_invites, inbox.authorized_readers
         ));
     }
     out

@@ -1577,11 +1577,102 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
 }
 
 function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
-  const { i18n, state } = ctx;
+  const { i18n, state, client } = ctx;
   const inbox = state.diagnostics?.support_inbox;
   if (!inbox) {
     return card(i18n.t("diagnostics-support-inbox"), [emptyMessage(i18n, "diagnostics-none")]);
   }
+  const recipientInput = el("input", {
+    id: "support-invite-recipient",
+    type: "text",
+    name: "support_invite_recipient",
+    ariaLabel: i18n.t("diagnostics-support-recipient"),
+  });
+  const codeInput = el("input", {
+    id: "support-invite-code",
+    type: "number",
+    name: "support_invite_code",
+    ariaLabel: i18n.t("diagnostics-support-code"),
+  });
+  codeInput.value = "123456";
+  const inviteTtlInput = el("input", {
+    id: "support-invite-ttl",
+    type: "number",
+    name: "support_invite_ttl_hours",
+    ariaLabel: i18n.t("diagnostics-support-ttl-hours"),
+  });
+  inviteTtlInput.value = "24";
+  const inviteButton = el(
+    "button",
+    { type: "button", id: "support-invite-create", ariaLabel: i18n.t("diagnostics-support-invite-create") },
+    [i18n.t("diagnostics-support-invite-create")],
+  );
+  inviteButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const recipient = recipientInput.value.trim();
+      if (!recipient) throw new Error(i18n.t("diagnostics-support-recipient"));
+      const code = Number.parseInt(codeInput.value, 10) || 0;
+      const hours = Math.max(1, Number.parseInt(inviteTtlInput.value, 10) || 1);
+      const created = await client.createSupportInvite(recipient, code, hours * 3600);
+      if (created.inbox) state.diagnostics = state.diagnostics ? { ...state.diagnostics, support_inbox: created.inbox } : state.diagnostics;
+      ctx.setNotice(`${i18n.t("diagnostics-support-invite-created")}: ${created.id}`);
+    });
+  });
+
+  const readerInput = el("input", {
+    id: "support-reader-id",
+    type: "text",
+    name: "support_reader_id",
+    ariaLabel: i18n.t("diagnostics-support-reader-id"),
+  });
+  const scopesInput = el("input", {
+    id: "support-reader-scopes",
+    type: "text",
+    name: "support_reader_scopes",
+    ariaLabel: i18n.t("diagnostics-support-reader-scopes"),
+  });
+  scopesInput.value = "list,read";
+  const readerTtlInput = el("input", {
+    id: "support-reader-ttl",
+    type: "number",
+    name: "support_reader_ttl_hours",
+    ariaLabel: i18n.t("diagnostics-support-ttl-hours"),
+  });
+  readerTtlInput.value = "24";
+  const authorizeButton = el(
+    "button",
+    { type: "button", id: "support-reader-authorize", ariaLabel: i18n.t("diagnostics-support-reader-authorize") },
+    [i18n.t("diagnostics-support-reader-authorize")],
+  );
+  const revokeButton = el(
+    "button",
+    { type: "button", id: "support-reader-revoke", class: "danger-button", ariaLabel: i18n.t("diagnostics-support-reader-revoke") },
+    [i18n.t("diagnostics-support-reader-revoke")],
+  );
+  authorizeButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const reader = readerInput.value.trim();
+      if (!reader) throw new Error(i18n.t("diagnostics-support-reader-id"));
+      const scopes = scopesInput.value
+        .split(",")
+        .map((scope) => scope.trim())
+        .filter((scope) => scope.length > 0);
+      const hours = Math.max(1, Number.parseInt(readerTtlInput.value, 10) || 1);
+      const authorized = await client.authorizeSupportReader(reader, scopes, hours * 3600);
+      if (authorized.inbox) state.diagnostics = state.diagnostics ? { ...state.diagnostics, support_inbox: authorized.inbox } : state.diagnostics;
+      ctx.setNotice(`${i18n.t("diagnostics-support-reader-authorized")}: ${authorized.id}`);
+    });
+  });
+  revokeButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const reader = readerInput.value.trim();
+      if (!reader) throw new Error(i18n.t("diagnostics-support-reader-id"));
+      const revoked = await client.revokeSupportReader(reader);
+      if (revoked.inbox) state.diagnostics = state.diagnostics ? { ...state.diagnostics, support_inbox: revoked.inbox } : state.diagnostics;
+      ctx.setNotice(`${i18n.t("diagnostics-support-reader-revoked")}: ${revoked.id}`);
+    });
+  });
+
   return card(i18n.t("diagnostics-support-inbox"), [
     definitionList([
       [i18n.t("diagnostics-support-inbox-id"), inbox.inbox_id],
@@ -1589,6 +1680,10 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
       [i18n.t("diagnostics-support-invites"), String(inbox.active_invites)],
       [i18n.t("diagnostics-support-readers"), String(inbox.authorized_readers)],
     ]),
+    el("h3", {}, [i18n.t("diagnostics-support-invite-create")]),
+    el("div", { class: "form-row" }, [recipientInput, codeInput, inviteTtlInput, inviteButton]),
+    el("h3", {}, [i18n.t("diagnostics-support-reader-authorize")]),
+    el("div", { class: "form-row" }, [readerInput, scopesInput, readerTtlInput, authorizeButton, revokeButton]),
   ]);
 }
 
