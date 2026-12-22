@@ -583,7 +583,7 @@ mod tests {
         reason = "support package tests use fixed seeds, identifiers, and bounded bundle fixtures"
     )]
 
-    use net_crypto::identity_from_seed;
+    use net_crypto::{identity_from_seed, random_array};
 
     use super::*;
 
@@ -601,7 +601,15 @@ mod tests {
     ) {
         let sender = identity_from_seed(&[21_u8; 32]).unwrap();
         let recipient = AwsLcProvider::new().kem_generate(&Suite::V1).unwrap();
-        (sender, recipient, id(1), id(2), id(3), id(4))
+        let random_id = || SupportId::from_bytes(random_array::<16>().unwrap());
+        (
+            sender,
+            recipient,
+            random_id(),
+            random_id(),
+            random_id(),
+            random_id(),
+        )
     }
 
     #[test]
