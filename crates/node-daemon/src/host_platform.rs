@@ -893,7 +893,14 @@ impl HostNetwork for PlatformHostNetwork {
                         observed
                     });
             let resolver = ops.observe_resolver()?.unwrap_or(self.resolver);
-            let firewall_enabled = ops.observe_firewall()?.unwrap_or(self.firewall_enabled);
+            let firewall_enabled = match ops.observe_firewall() {
+                Ok(observed) => observed.unwrap_or(self.firewall_enabled),
+                // When the kill switch is unarmed, an unprivileged daemon that
+                // cannot query the host firewall (or lacks the tool) must not
+                // fail ordinary config applies; armed state always fails closed.
+                Err(error) if self.firewall_enabled => return Err(error),
+                Err(_) => self.firewall_enabled,
+            };
             (routes, resolver, firewall_enabled)
         } else {
             (

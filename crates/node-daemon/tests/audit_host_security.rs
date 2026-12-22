@@ -198,6 +198,28 @@ fn platform_host_observes_live_state_and_fails_closed() {
 }
 
 #[test]
+fn unarmed_host_tolerates_unavailable_firewall_query() {
+    let dir = temp_dir("unarmed");
+    let resolver_path = dir.join("resolv.conf");
+    std::fs::write(&resolver_path, b"nameserver 192.0.2.55\n").unwrap();
+    let state = Arc::new(Mutex::new(FakeHostState {
+        fail_queries: true,
+        ..FakeHostState::default()
+    }));
+    let ops = SystemHostOps::new(FakeHostRunner {
+        state: Arc::clone(&state),
+    })
+    .with_resolver_file(&resolver_path);
+    let mut network = PlatformHostNetwork::with_ops(Box::new(ops));
+    let intent = NetworkIntent::from_document(&ConfigDocument::defaults());
+    network.apply_network_state(&intent).unwrap();
+    let snapshot = network.snapshot().unwrap();
+    assert!(!snapshot.firewall_enabled);
+    assert!(snapshot.routes.is_empty());
+    let _removed = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn daemon_leak_test_uses_live_host_state() {
     let dir = temp_dir("leak");
     let resolver_path = dir.join("resolv.conf");
