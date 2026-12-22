@@ -57,6 +57,7 @@ net-dtn = { path = "../net-dtn", version = "1.1.2" }
 net-envelope = { path = "../net-envelope", version = "1.1.2" }
 net-fastpath = { path = "../net-fastpath", version = "1.1.2" }
 net-telemetry = { path = "../net-telemetry", version = "1.1.2" }
+net-telemetry-collector = { path = "../net-telemetry-collector", version = "1.1.2" }
 net-transport-io = { path = "../net-transport-io", version = "1.1.2" }
 net-transport-proto = { path = "../net-transport-proto", version = "1.1.2" }
 net-blobs = { path = "../net-blobs", version = "1.1.2" }

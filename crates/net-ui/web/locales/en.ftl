@@ -422,6 +422,14 @@ diagnostics-support-reader-authorize = Authorize reader
 diagnostics-support-reader-authorized = Reader authorized
 diagnostics-support-reader-revoke = Revoke reader
 diagnostics-support-reader-revoked = Reader revoked
+diagnostics-telemetry-ingest = Telemetry ingest
+diagnostics-telemetry-ingest-running = Running
+diagnostics-telemetry-ingest-listen = Listen
+diagnostics-telemetry-ingest-window = Window (ms)
+diagnostics-telemetry-ingest-threshold = Threshold
+diagnostics-telemetry-ingest-requests = Requests
+diagnostics-telemetry-ingest-accepted = Accepted
+diagnostics-telemetry-ingest-rejected = Rejected
 
 diagnostics-support-bundle-id = Bundle ID
 diagnostics-support-bundle-list = List bundles
