@@ -211,7 +211,7 @@ function clear(node) {
   while (node.firstChild) node.removeChild(node.firstChild);
 }
 
-// ../../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/types.js
+// node_modules/@fluent/bundle/esm/types.js
 var FluentType = class {
   /**
    * Create a `FluentType` instance.
@@ -347,7 +347,7 @@ var FluentDateTime = class _FluentDateTime extends FluentType {
   }
 };
 
-// ../../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/resolver.js
+// node_modules/@fluent/bundle/esm/resolver.js
 var MAX_PLACEABLES = 100;
 var FSI = "\u2068";
 var PDI = "\u2069";
@@ -549,7 +549,7 @@ function resolvePattern(scope, value) {
   return resolveComplexPattern(scope, value);
 }
 
-// ../../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/scope.js
+// node_modules/@fluent/bundle/esm/scope.js
 var Scope = class {
   constructor(bundle, errors, args) {
     this.dirty = /* @__PURE__ */ new WeakSet();
@@ -579,7 +579,7 @@ var Scope = class {
   }
 };
 
-// ../../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/builtins.js
+// node_modules/@fluent/bundle/esm/builtins.js
 function values(opts, allowed) {
   const unwrapped = /* @__PURE__ */ Object.create(null);
   for (const [name, opt] of Object.entries(opts)) {
@@ -644,7 +644,7 @@ function DATETIME(args, opts) {
   throw new TypeError("Invalid argument to DATETIME");
 }
 
-// ../../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/memoizer.js
+// node_modules/@fluent/bundle/esm/memoizer.js
 var cache = /* @__PURE__ */ new Map();
 function getMemoizerForLocale(locales) {
   const stringLocale = Array.isArray(locales) ? locales.join(" ") : locales;
@@ -656,7 +656,7 @@ function getMemoizerForLocale(locales) {
   return memoizer;
 }
 
-// ../../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/bundle.js
+// node_modules/@fluent/bundle/esm/bundle.js
 var FluentBundle = class {
   /**
    * Create an instance of `FluentBundle`.
@@ -793,7 +793,7 @@ var FluentBundle = class {
   }
 };
 
-// ../../../../../../../../../../repos/quantlinks/crates/net-ui/web/node_modules/@fluent/bundle/esm/resource.js
+// node_modules/@fluent/bundle/esm/resource.js
 var RE_MESSAGE_START = /^(-?[a-zA-Z][\w-]*) *= */gm;
 var RE_ATTRIBUTE_START = /\.([a-zA-Z][\w-]*) *= */y;
 var RE_VARIANT_START = /\*?\[/y;
