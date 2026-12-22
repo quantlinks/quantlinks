@@ -26,11 +26,12 @@ use std::time::Duration;
 
 use net_api::MessageFrame;
 use net_config::MessagingConfig;
-use net_mesh::InterfaceId;
+use net_mesh::{InterfaceId, LINK_PROTOCOL_VERSION, PacketKind};
 use net_resource::frame_from_mesh_packet;
 
 use crate::error::DaemonError;
 use crate::mesh::{MESH_RADIO_MAGIC, MeshRuntime};
+use crate::mesh_link::{LinkEvent, MeshLinkRuntime};
 use crate::resource::ResourceRuntime;
 use crate::workloads::WorkloadServices;
 
@@ -132,6 +133,8 @@ impl FrameTransportRuntime {
         services: Arc<Mutex<WorkloadServices>>,
         clock: Arc<AtomicU64>,
         mesh: Arc<Mutex<MeshRuntime>>,
+        mesh_links: Arc<Mutex<MeshLinkRuntime>>,
+        mesh_link_identity: Arc<Mutex<Option<Arc<net_crypto::SignatureKeyPair>>>>,
         resources: Arc<Mutex<ResourceRuntime>>,
     ) -> Result<Option<Self>, DaemonError> {
         let bridge_radio = config.bridge_radio && radio_enabled;
@@ -194,6 +197,8 @@ impl FrameTransportRuntime {
                     services,
                     clock,
                     mesh,
+                    mesh_links,
+                    mesh_link_identity,
                     resources,
                     radio_enabled,
                     worker_stop,
@@ -241,6 +246,8 @@ fn transport_worker(
     services: Arc<Mutex<WorkloadServices>>,
     clock: Arc<AtomicU64>,
     mesh: Arc<Mutex<MeshRuntime>>,
+    mesh_links: Arc<Mutex<MeshLinkRuntime>>,
+    mesh_link_identity: Arc<Mutex<Option<Arc<net_crypto::SignatureKeyPair>>>>,
     resources: Arc<Mutex<ResourceRuntime>>,
     radio_enabled: bool,
     stop: Arc<AtomicBool>,
@@ -368,6 +375,50 @@ fn transport_worker(
                         Ok(dispatch) => {
                             mesh_received_delta = mesh_received_delta.saturating_add(1);
                             for delivered in dispatch.delivered {
+                                if delivered.kind == PacketKind::Link
+                                    && delivered.payload.first().copied()
+                                        == Some(LINK_PROTOCOL_VERSION)
+                                {
+                                    let identity = mesh_link_identity
+                                        .lock()
+                                        .unwrap_or_else(|poison| poison.into_inner())
+                                        .clone();
+                                    if let Some(identity) = identity {
+                                        let event = mesh_links
+                                            .lock()
+                                            .unwrap_or_else(|poison| poison.into_inner())
+                                            .handle_inbound(
+                                                delivered.source,
+                                                &delivered.payload,
+                                                &identity,
+                                            );
+                                        match event {
+                                            Ok(LinkEvent::HandshakeReply { remote, chunks }) => {
+                                                let mut mesh_guard = mesh
+                                                    .lock()
+                                                    .unwrap_or_else(|poison| poison.into_inner());
+                                                for chunk in chunks {
+                                                    if mesh_guard
+                                                        .originate_link(remote, chunk, now_ms)
+                                                        .is_err()
+                                                    {
+                                                        tx_error_delta =
+                                                            tx_error_delta.saturating_add(1);
+                                                    }
+                                                }
+                                            }
+                                            Ok(
+                                                LinkEvent::HandshakePending { .. }
+                                                | LinkEvent::Established { .. }
+                                                | LinkEvent::Data { .. },
+                                            ) => {}
+                                            Err(_) => {
+                                                rx_error_delta = rx_error_delta.saturating_add(1);
+                                            }
+                                        }
+                                    }
+                                    continue;
+                                }
                                 if let Ok(frame) = frame_from_mesh_packet(&delivered) {
                                     let _handled = resources
                                         .lock()
