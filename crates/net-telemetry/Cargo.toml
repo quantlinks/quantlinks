@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 net-crypto = { path = "../net-crypto", version = "1.1.2" }
+serde = { version = "1.0.230", features = ["derive"] }
 
 [lints]
 workspace = true
