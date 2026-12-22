@@ -567,6 +567,39 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             .map_err(|_| KeystoreError::Crypto("ML-DSA-87 signing failed"))
     }
 
+    /// Derives an unlocked ML-DSA-87 signing keypair for an active session.
+    ///
+    /// The returned keypair is freshly derived from the session seed and
+    /// enforces the same expiry/idle checks as [`Self::sign`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KeystoreError::KeyNotFound`], [`KeystoreError::Locked`], session
+    /// expiry/idle errors, or crypto errors.
+    pub fn signing_keypair(
+        &mut self,
+        key_id: &str,
+        now_ms: u64,
+    ) -> Result<SignatureKeyPair, KeystoreError> {
+        if !self.records.contains_key(key_id) {
+            return Err(KeystoreError::KeyNotFound);
+        }
+        let Some(session_snapshot) = self.sessions.get(key_id) else {
+            return Err(KeystoreError::Locked);
+        };
+        if let Some(reason) = session_expired(session_snapshot, now_ms) {
+            let _removed = self.sessions.remove(key_id);
+            return Err(reason);
+        }
+        let Some(session) = self.sessions.get_mut(key_id) else {
+            return Err(KeystoreError::Locked);
+        };
+        let keypair = identity_from_seed(&session.seed[..])
+            .map_err(|_| KeystoreError::Crypto("ML-DSA-87 key derivation failed"))?;
+        session.last_used_ms = now_ms;
+        Ok(keypair)
+    }
+
     /// Returns public metadata for a key without secret material.
     #[must_use]
     pub fn key_metadata(&self, key_id: &str) -> Option<KeyMetadata> {

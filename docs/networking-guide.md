@@ -31,9 +31,14 @@ for identity-derived mesh endpoints:
   exposes `mesh_link_initiate`, `mesh_link_receive`, `mesh_link_send`, and
   `mesh_link_status`; handshake chunk frames and encrypted data frames are
   queued through the mesh binding as `Link` packets.
-- Handshake retransmission, identity-custody signing integration, and UI link
-  status/frame-transport routing remain follow-ups; protocol and daemon session
-  state are covered by unit tests.
+- Daemon startup derives the node signing keypair from unlocked identity
+  custody and installs it for mesh link handshakes. The automatic frame
+  transport worker routes inbound `Link` handshake/data frames through
+  `MeshLinkRuntime`, queues accept replies back onto mesh `Link` packets, and
+  buffers bounded decrypted payloads for `DaemonState::drain_mesh_link_data`.
+- Handshake retransmission, UI link status, and radio/shutdown coordination
+  remain follow-ups; protocol and daemon session state are covered by unit
+  tests.
 
 ### Fast-path QUIC datagram bridge
 
