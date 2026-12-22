@@ -193,6 +193,13 @@ jobs:
         run: |
           cargo check --locked --manifest-path crates/net-ui/src-tauri/Cargo.toml
           cargo clippy --locked --manifest-path crates/net-ui/src-tauri/Cargo.toml --all-targets -- -D warnings
+      - name: Desktop diagnostics smoke against isolated daemon
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          SYSTEM_SKIP_UI: "1"
+          QUANTLINKS_DESKTOP_BIN: ${{ github.workspace }}/target/desktop-ci/release/quantlinks-desktop
+        run: ./scripts/verify/system-integration.sh
 
   live-e2e:
     name: live netd --web Playwright E2E
@@ -253,8 +260,6 @@ jobs:
           npm run typecheck
           npx playwright install --with-deps chromium
       - name: Run isolated full-suite system integration
-        env:
-          SYSTEM_SKIP_UI: "1"
         run: ./scripts/verify/system-integration.sh
       - name: Upload system integration artifacts
         if: always()
@@ -293,6 +298,13 @@ jobs:
         run: ./scripts/verify/property-tests.sh
       - name: Dependency policy and country-branch lint
         run: ./scripts/lint.sh policy
+      - name: Upload feature coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feature-coverage-${{ github.run_id }}
+          path: target/feature-coverage-report.json
+          if-no-files-found: ignore
       - name: Cross-role conformance vectors
         run: cargo run --quiet --locked -p net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors
 

@@ -6,6 +6,56 @@ const LIVE_CONFIGURED = Boolean(process.env.QUANTLINKS_LIVE_URL && process.env.Q
 const TOKEN = process.env.QUANTLINKS_LIVE_TOKEN ?? "";
 const ROLE = process.env.QUANTLINKS_LIVE_ROLE ?? "desktop";
 
+const LIVE_ROUTES = [
+  "overview",
+  "connect",
+  "peers-requests",
+  "transfers",
+  "sites",
+  "media",
+  "plugins",
+  "network",
+  "policy",
+  "resilience",
+  "diagnostics",
+  "settings",
+  "docs",
+];
+
+const WEB_API_METHODS = [
+  "status",
+  "explain_config",
+  "plan_config",
+  "apply_config",
+  "plan_update",
+  "apply_update",
+  "diagnostics",
+  "diagnostic_probes",
+  "support_bundle_prepare",
+  "support_bundle_write",
+  "support_bundle_list",
+  "support_bundle_read_agent",
+  "support_invite_create",
+  "support_reader_authorize",
+  "support_reader_revoke",
+  "telemetry_consent_grant",
+  "telemetry_consent_revoke",
+  "list_workloads",
+  "workload_action",
+  "get_operation",
+  "emergency_stop",
+  "log_tail",
+  "subscribe",
+  "doctor",
+  "list_delegations",
+  "revoke_delegation",
+  "leak_test",
+  "send_message",
+  "list_messages",
+  "transmit_messages",
+  "ingest_message_frames",
+];
+
 async function openLive(page: Page, locale: string, route: string): Promise<string[]> {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -60,6 +110,37 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
       expect(dir).toBe(locale === "ar" ? "rtl" : "ltr");
       const text = await page.locator("#main-content").innerText();
       expect(text).not.toMatch(/\b(?:overview-title|overview-role|nav-overview)\b/);
+    }
+  });
+
+  test("every shipped UI route renders live against the real daemon", async ({ page }) => {
+    for (const route of LIVE_ROUTES) {
+      const errors = await openLive(page, "en", route);
+      expect(errors, `route ${route} had page errors`).toEqual([]);
+      await expect(page.locator("#main-content .surface")).toBeVisible();
+      const text = await page.locator("#main-content").innerText();
+      expect(text.trim().length, `route ${route} rendered empty`).toBeGreaterThan(0);
+      expect(text).not.toMatch(/\b(?:nav-|overview-title|diagnostics-title|settings-title)[a-z-]*\b/);
+    }
+  });
+
+  test("live API rejects every web method without a valid bearer token or origin", async ({ request }) => {
+    const origin = BASE;
+    for (const method of WEB_API_METHODS) {
+      const noToken = await request.post(`${BASE}/api/${method}`, {
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        data: {},
+      });
+      expect(noToken.status(), `${method} accepted without a token`).toBe(403);
+      const badOrigin = await request.post(`${BASE}/api/${method}`, {
+        headers: {
+          Origin: "http://evil.example",
+          Authorization: `Bearer ${TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        data: {},
+      });
+      expect(badOrigin.status(), `${method} accepted a cross-origin request`).toBe(403);
     }
   });
 

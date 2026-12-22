@@ -1,222 +1,2275 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
+  "allowed_web_only_methods": [
+    "transmit_messages",
+    "ingest_message_frames"
+  ],
   "actions": {
     "GetNodeStatus": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl status --json"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "shipped frontend talks to real netd --web"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "Subscribe": {
-      "tiers": ["system-integration", "rust-integration"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/node-daemon/tests/phase25_runtime.rs"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl events --after-sequence 0 --json"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "every shipped UI route renders live"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "PlanConfig": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl config plan"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "network plan/apply refreshes generation"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "negative-config-stale"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "ApplyConfig": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl --confirm config apply"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "network plan/apply refreshes generation"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "negative-config-confirm"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "negative-config-stale"
+        }
       ]
     },
     "ListWorkloads": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl workloads --json"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "service-backed workloads"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "WorkloadAction": {
-      "tiers": ["system-integration", "rust-integration"],
+      "tiers": [
+        "system-integration"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/node-daemon/tests/wave2_daemon_safety.rs"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "workload action idempotent replay"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "negative-workload-confirm"
+        }
       ]
     },
     "GetOperation": {
-      "tiers": ["system-integration", "rust-integration"],
+      "tiers": [
+        "system-integration"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/node-daemon/tests/wave2_daemon_safety.rs"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl operation \"$workload_operation\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "EmergencyStop": {
-      "tiers": ["live-e2e", "rust-integration"],
-      "evidence": [
-        "crates/net-ui/web/tests/live-e2e.spec.ts",
-        "crates/node-daemon/tests/wave2_daemon_safety.rs"
+      "tiers": [
+        "system-integration",
+        "live-e2e"
       ],
-      "gap": "CLI emergency-stop is covered by Rust tests and the live UI flow is covered by Playwright; system-integration does not invoke it against the shared desktop daemon."
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl --confirm emergency-stop"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "emergency stop completes"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "negative-emergency-confirm"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
     },
     "LogTail": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl logs --max-lines 20"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "service-backed workloads"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "ExplainConfig": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl config explain --json"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "every shipped UI route renders live"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "Doctor": {
-      "tiers": ["system-integration", "live-e2e", "rust-integration"],
-      "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts",
-        "crates/node-daemon/tests/wave2_daemon_safety.rs"
+      "tiers": [
+        "system-integration",
+        "live-e2e"
       ],
-      "gap": "Inspect runs live against netd; repair is covered by mocked-host Rust integration and must not mutate a developer/CI host."
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl doctor --json"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "diagnostics leak test, doctor inspect"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ],
+      "gap": "Doctor repair mutates host network state and is covered by mocked-host Rust integration instead of the live host harness."
     },
     "PlanUpdate": {
-      "tiers": ["system-integration", "rust-integration"],
+      "tiers": [
+        "system-integration"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/netctl/tests/phase36_update_control.rs"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl update plan --manifest-url"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "unallowlisted update source URL"
+        }
       ]
     },
     "ApplyUpdate": {
-      "tiers": ["system-integration", "rust-integration"],
+      "tiers": [
+        "system-integration"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/netctl/tests/phase36_update_control.rs"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl --confirm update apply"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "negative-update-confirm"
+        }
       ]
     },
     "GetDiagnostics": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl diagnostics --json"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "diagnostics leak test, doctor inspect"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "GrantTelemetryConsent": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "telemetry consent grant"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "telemetry consent grant and revoke work live"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "negative-telemetry-confirm"
+        }
       ]
     },
     "RevokeTelemetryConsent": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "telemetry consent revoke"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "telemetry consent grant and revoke work live"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "PrepareSupportBundle": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "support bundle preview"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "support bundle review work live"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "WriteSupportBundle": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "support bundle write"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "support bundle review work live"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "negative-support-confirm"
+        }
       ]
     },
     "CreateSupportInvite": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "support inbox invite"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "support inbox invite, authorize"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "AuthorizeSupportReader": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "support inbox authorize reader"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "support inbox invite, authorize"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "RevokeSupportReader": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "support inbox revoke reader"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "support inbox invite, authorize"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "ListSupportBundles": {
-      "tiers": ["system-integration", "live-e2e"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "support inbox list bundles"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "support inbox invite, authorize"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "ReadSupportBundleAsAgent": {
-      "tiers": ["rust-unit"],
-      "evidence": [
-        "crates/node-daemon/src/support.rs",
-        "crates/net-support/src/lib.rs"
+      "tiers": [
+        "rust-unit",
+        "system-integration"
       ],
-      "gap": "No CLI/UI success path until the sender-side encrypted submission flow is exposed over the API."
+      "evidence": [
+        {
+          "path": "crates/node-daemon/src/support_agent.rs",
+          "contains": "read_only_agent_gets_untrusted_envelope_without_reply_or_tools"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "support-read-agent"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "support-read-agent"
+        }
+      ],
+      "gap": "Positive live agent reads need a sender-side encrypted submission flow over the public API; current public path covers not-found refusal and unit tests cover untrusted envelope behavior."
     },
     "ListDelegations": {
-      "tiers": ["system-integration", "rust-integration"],
-      "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/node-daemon/tests/phase25_runtime.rs"
+      "tiers": [
+        "system-integration"
       ],
-      "gap": "Live listing only observes an empty inbox because there is no public path to enqueue a pending delegation."
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "delegation listing"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ],
+      "gap": "Live listing only observes an empty inbox because no public action enqueues a pending delegation."
     },
     "RevokeDelegation": {
-      "tiers": ["rust-unit"],
-      "evidence": [
-        "crates/netctl/tests/phase21_netctl.rs"
+      "tiers": [
+        "system-integration"
       ],
-      "gap": "No daemon-level live revocation fixture exists until a pending-delegation creation/enqueue path is exposed."
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "revoke missing delegation"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ],
+      "gap": "Daemon enqueue path for pending delegations is not exposed; live path covers not-found revocation and idempotent response."
     },
     "LeakTest": {
-      "tiers": ["system-integration", "live-e2e", "rust-integration"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts",
-        "crates/node-daemon/tests/audit_host_security.rs"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "leak test"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "diagnostics leak test, doctor inspect"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "SendMessage": {
-      "tiers": ["system-integration", "live-e2e", "rust-integration"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts",
-        "crates/node-daemon/tests/live_messaging.rs"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "send message"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "connect messages composer sends"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "ListMessages": {
-      "tiers": ["system-integration", "live-e2e", "rust-integration"],
+      "tiers": [
+        "system-integration",
+        "live-e2e"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/net-ui/web/tests/live-e2e.spec.ts",
-        "crates/node-daemon/tests/live_messaging.rs"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "list messages"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "connect messages composer sends"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "TransmitMessages": {
-      "tiers": ["system-integration", "rust-integration"],
+      "tiers": [
+        "system-integration"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/node-daemon/tests/live_messaging.rs"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "transmit messages"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
       ]
     },
     "IngestMessageFrames": {
-      "tiers": ["system-integration", "rust-integration"],
+      "tiers": [
+        "system-integration"
+      ],
       "evidence": [
-        "scripts/verify/system-integration.sh",
-        "crates/node-daemon/tests/live_messaging.rs"
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ingest transmitted frame"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    }
+  },
+  "ui_routes": {
+    "overview": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"overview\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "connect": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"connect\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "peers-requests": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"peers-requests\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "transfers": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"transfers\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "sites": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"sites\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "media": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"media\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "plugins": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"plugins\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "network": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"network\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "policy": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"policy\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "resilience": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"resilience\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "diagnostics": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"diagnostics\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "settings": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"settings\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "docs": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"docs\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    }
+  },
+  "cli_commands": {
+    "status": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl status"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "config explain": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl config explain"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "config plan": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl config plan"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "config apply": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl --confirm config apply"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "confirmation_required"
+        }
+      ]
+    },
+    "update plan": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl update plan"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "update apply": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl --confirm update apply"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "confirmation_required"
+        }
+      ]
+    },
+    "diagnostics": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl diagnostics"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "telemetry grant": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl --confirm telemetry grant"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "confirmation_required"
+        }
+      ]
+    },
+    "telemetry revoke": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl telemetry revoke"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "support-bundle prepare": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl support-bundle prepare"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "support-bundle write": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl --confirm support-bundle write"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "confirmation_required"
+        }
+      ]
+    },
+    "support-inbox list-bundles": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl support-inbox list-bundles"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "support-inbox read-bundle": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl support-inbox read-bundle"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "support-inbox invite": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl support-inbox invite"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "support-inbox authorize-reader": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl support-inbox authorize-reader"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "support-inbox revoke-reader": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl support-inbox revoke-reader"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "policy explain": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl policy explain"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "crypto status": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl crypto status"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "resilience explain": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl resilience explain"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "radio status": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl radio status"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "doctor": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl doctor"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "confirmation_required"
+        }
+      ]
+    },
+    "peers": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl peers"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "requests": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl requests"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "revoke-delegation": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl --confirm revoke-delegation"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "confirmation_required"
+        }
+      ]
+    },
+    "leak-test": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl leak-test"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "messages": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl messages"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "send-message": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl send-message"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "transmit-messages": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl transmit-messages"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "ingest-message-frames": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl ingest-message-frames"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "transfers": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "for view in transfers sites media plugins"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "sites": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "for view in transfers sites media plugins"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "media": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "for view in transfers sites media plugins"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "plugins": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "for view in transfers sites media plugins"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "network": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl network"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "workloads": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl workloads"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "workload-action": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl --confirm workload-action"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "confirmation_required"
+        }
+      ]
+    },
+    "operation": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl operation"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "emergency-stop": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl --confirm emergency-stop"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "confirmation_required"
+        }
+      ]
+    },
+    "logs": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl logs"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "events": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl events"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "completion": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "completion bash"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "help": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl help >"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    }
+  },
+  "config_sections": {
+    "node": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"node\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    },
+    "network": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"network\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    },
+    "crypto": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"crypto\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    },
+    "routing": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"routing\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    },
+    "vpn": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"vpn\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    },
+    "media": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"media\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    },
+    "plugins": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"plugins\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    },
+    "resilience": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"resilience\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    },
+    "radio": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"radio\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    },
+    "store_forward": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"store_forward\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    },
+    "messaging": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"messaging\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    },
+    "secrets": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"secrets\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    }
+  },
+  "roles": {
+    "desktop": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/feature_role_matrix.rs",
+          "contains": "\"desktop\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/feature_role_matrix.rs",
+          "contains": "refused_surfaces"
+        }
+      ]
+    },
+    "headless-relay": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/feature_role_matrix.rs",
+          "contains": "\"headless-relay\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/feature_role_matrix.rs",
+          "contains": "refused_surfaces"
+        }
+      ]
+    },
+    "field-relay": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/feature_role_matrix.rs",
+          "contains": "\"field-relay\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/feature_role_matrix.rs",
+          "contains": "refused_surfaces"
+        }
+      ]
+    },
+    "appliance": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/feature_role_matrix.rs",
+          "contains": "\"appliance\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/feature_role_matrix.rs",
+          "contains": "refused_surfaces"
+        }
+      ]
+    },
+    "ci": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/feature_role_matrix.rs",
+          "contains": "\"ci\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/feature_role_matrix.rs",
+          "contains": "refused_surfaces"
+        }
+      ]
+    }
+  },
+  "services": {
+    "control-plane": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl workloads --json"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/phase27_workloads.rs",
+          "contains": "role_workload_matrix_fails_closed_for_refused_surfaces"
+        }
+      ]
+    },
+    "site-gateway": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/phase27_workloads.rs",
+          "contains": "desktop_site_blob_sync_services_persist_across_restart_and_emergency_stop"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl workloads --json"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/phase27_workloads.rs",
+          "contains": "role_workload_matrix_fails_closed_for_refused_surfaces"
+        }
+      ]
+    },
+    "blob-store": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/phase27_workloads.rs",
+          "contains": "desktop_site_blob_sync_services_persist_across_restart_and_emergency_stop"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl workloads --json"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/phase27_workloads.rs",
+          "contains": "role_workload_matrix_fails_closed_for_refused_surfaces"
+        }
+      ]
+    },
+    "sync-room": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/phase27_workloads.rs",
+          "contains": "desktop_site_blob_sync_services_persist_across_restart_and_emergency_stop"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl workloads --json"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/phase27_workloads.rs",
+          "contains": "role_workload_matrix_fails_closed_for_refused_surfaces"
+        }
+      ]
+    },
+    "media-engine": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-media/tests/phase27_media_engine.rs",
+          "contains": "portable_codecs_roundtrip_golden_samples_and_reject_tamper"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl workloads --json"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-media/tests/phase27_media_engine.rs",
+          "contains": "e0_live_media_refused_while_async_notes_plan_parcels"
+        }
+      ]
+    },
+    "plugin-host": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-plugins/tests/phase27_plugins.rs",
+          "contains": "signed_manifest_files_load_start_dispatch_and_contain_guest_errors"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl workloads --json"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/phase27_workloads.rs",
+          "contains": "field_relay_refuses_live_plugin_start_and_media_surface_denials"
+        }
+      ]
+    },
+    "dtn-custody": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/phase27_workloads.rs",
+          "contains": "field_relay_e0_dtn_contact_custody_sneakernet_and_crash_recovery"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/phase27_workloads.rs",
+          "contains": "field_relay_refuses_live_plugin_start_and_media_surface_denials"
+        }
+      ]
+    },
+    "relay-core": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "role daemon diagnostics"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/phase28_roles.rs",
+          "contains": "role_binary_listens_on_node_role_endpoint_for_netctl_clients"
+        }
+      ]
+    },
+    "tun-vpn": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/phase19_daemon.rs",
+          "contains": "daemon_fast_path_session_lifecycle_and_diagnostics_subsystem"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/phase27_workloads.rs",
+          "contains": "role_workload_matrix_fails_closed_for_refused_surfaces"
+        }
+      ]
+    },
+    "telemetry-ingest": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "telemetry ingest health"
+        },
+        {
+          "path": "crates/net-telemetry-collector/tests/http_service.rs",
+          "contains": "serves_authenticated_submissions_and_public_dataset"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-telemetry-collector/tests/http_service.rs",
+          "contains": "rejects_methods_oversized_bodies_and_disabled_admin"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "malformed submission"
+        }
+      ]
+    },
+    "mesh-links": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/src/mesh_link.rs",
+          "contains": "establishes_session_exchanges_encrypted_data_and_reports_status"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/src/mesh_link.rs",
+          "contains": "rejects_duplicate_pending_data_without_session_and_bad_frames"
+        }
+      ]
+    },
+    "fastpath-tun": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/src/fastpath.rs",
+          "contains": "registers_path_status_and_pumps_packets_between_tun_and_quic"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/src/fastpath.rs",
+          "contains": "enforces_session_limit_and_unknown_ids"
+        }
+      ]
+    },
+    "resource-transfers": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/src/resource.rs",
+          "contains": "transfer_persists_partial_chunks_and_resumes_after_reopen"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/src/resource.rs",
+          "contains": "state_byte_limit_fails_transfer_without_writing_oversized_state"
+        }
+      ]
+    },
+    "resolver-firewall": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/phase26_resolver_host.rs",
+          "contains": "file_resolver_owns_switches_and_restores_original_configuration"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/phase26_resolver_host.rs",
+          "contains": "resolver_crash_backup_is_repaired_on_next_start_and_daemon_restore"
+        }
+      ]
+    },
+    "radio-modem": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/src/radio.rs",
+          "contains": "worker_attaches_sends_receives_and_reports_counters"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/src/radio.rs",
+          "contains": "write_failure_marks_radio_failed_and_counts_error"
+        }
+      ]
+    },
+    "gateway-http3": {
+      "tiers": [
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-web/tests/phase27_web_live.rs",
+          "contains": "live_http3_gateway_serves_signed_asset_and_range_and_rejects_tamper"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-web/tests/phase27_web_live.rs",
+          "contains": "live_http3_gateway_rejects_manifest_tamper_and_path_attacks"
+        }
       ]
     }
   }
