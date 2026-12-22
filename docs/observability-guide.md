@@ -64,6 +64,23 @@ and encrypted bundle submissions between peers:
   strict magic/version/length codec, rejecting trailing, truncated, unknown,
   and oversized messages.
 
+### Support bundle package admission and storage
+
+`node-daemon::support::SupportRuntime` stores admitted encrypted packages for
+later authorized agent reads:
+
+- `submit_support_submission(invite_id, submission, now_ms)` verifies the
+  signed transport submission (grant signature, expiry/revocation, exact
+  package digest and size binding), admits the one-bundle grant through the
+  support inbox, and writes the encrypted package bytes atomically under
+  `<state-dir>/support-packages/<bundle-id>.bin` with owner-only permissions.
+- `read_bundle_package_as_agent(reader, bundle_id, now_ms)` requires the
+  reader's `Read` scope, consumes a one-time grant, and returns the bundle
+  metadata plus stored ciphertext bytes for decryption by the authorized agent.
+- `DaemonState` exposes matching `support_submit_submission` and
+  `support_read_bundle_package_as_agent` methods; package files are size-bounded
+  and survive daemon restarts.
+
 ### Support agent adapter policy
 
 `node-daemon::support_agent` wraps support-bundle reads for local CLI/API/agent
