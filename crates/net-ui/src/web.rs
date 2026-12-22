@@ -15,10 +15,11 @@ use alloc::sync::Arc;
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
     DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, IngestMessageFramesResponse,
-    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListWorkloadsResponse,
-    LogTailResponse, MessageFrame, NodeStatus, OperationHandle, RevokeDelegationResponse,
-    SendMessageResponse, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
+    ListWorkloadsResponse, LogTailResponse, MessageFrame, NodeStatus, OperationHandle,
+    RevokeDelegationResponse, SendMessageResponse, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, TransmitMessagesResponse,
+    UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
 
@@ -286,6 +287,33 @@ pub trait WebApiBackend: Send + Sync {
         expected_digest_hex: &str,
         idempotency_key: &str,
     ) -> Result<WriteSupportBundleResponse, String>;
+    /// Lists support-inbox bundles for a reader.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn list_support_bundles(
+        &self,
+        _reader_hex: &str,
+    ) -> Result<ListSupportBundlesResponse, String> {
+        Err(String::from(
+            "support bundles are not supported by this backend",
+        ))
+    }
+    /// Reads one support bundle as an authorized agent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn read_support_bundle_as_agent(
+        &self,
+        _reader_hex: &str,
+        _bundle_id_hex: &str,
+    ) -> Result<SupportAgentBundleInfo, String> {
+        Err(String::from(
+            "support bundles are not supported by this backend",
+        ))
+    }
     /// Creates a one-use support-inbox invite.
     ///
     /// # Errors
@@ -641,6 +669,15 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
         "support_reader_revoke" => {
             let reader = required_str(params, "reader_hex")?;
             to_value(&backend.revoke_support_reader(&reader)?)?
+        }
+        "support_bundle_list" => {
+            let reader = required_str(params, "reader_hex")?;
+            to_value(&backend.list_support_bundles(&reader)?)?
+        }
+        "support_bundle_read_agent" => {
+            let reader = required_str(params, "reader_hex")?;
+            let bundle = required_str(params, "bundle_id_hex")?;
+            to_value(&backend.read_support_bundle_as_agent(&reader, &bundle)?)?
         }
         "diagnostic_probes" => to_value(&backend.diagnostic_probes()?)?,
         "list_workloads" => to_value(&backend.list_workloads()?)?,

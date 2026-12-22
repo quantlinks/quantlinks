@@ -423,3 +423,15 @@ diagnostics-support-reader-authorize = Autorizar lector
 diagnostics-support-reader-authorized = Lector autorizado
 diagnostics-support-reader-revoke = Revocar lector
 diagnostics-support-reader-revoked = Lector revocado
+
+diagnostics-support-bundle-id = ID del paquete
+diagnostics-support-bundle-list = Listar paquetes
+diagnostics-support-bundle-read = Leer paquete
+diagnostics-support-bundle-sender = Remitente
+diagnostics-support-bundle-size = Tamaño
+diagnostics-support-bundle-envelope = Sobre del agente
+diagnostics-support-bundle-digest = Resumen
+diagnostics-support-bundle-untrusted = Contenido no confiable
+diagnostics-support-bundle-tools = Llamadas a herramientas permitidas
+diagnostics-support-bundle-respond = Respuesta permitida
+diagnostics-support-bundle-notice = Aviso

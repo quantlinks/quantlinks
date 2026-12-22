@@ -106,6 +106,16 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Write a reviewed support bundle (requires --confirm)",
     },
     CommandSpec {
+        command: "support-inbox list-bundles",
+        api_methods: &["ListSupportBundles"],
+        summary: "List support-inbox bundles visible to a reader",
+    },
+    CommandSpec {
+        command: "support-inbox read-bundle",
+        api_methods: &["ReadSupportBundleAsAgent"],
+        summary: "Read one support bundle as an authorized agent",
+    },
+    CommandSpec {
         command: "support-inbox invite",
         api_methods: &["CreateSupportInvite"],
         summary: "Create a one-use support-inbox invite",
@@ -385,6 +395,18 @@ pub enum Command {
         /// Reader id.
         reader_hex: String,
     },
+    /// List support-inbox bundles for a reader.
+    SupportInboxListBundles {
+        /// Reader id.
+        reader_hex: String,
+    },
+    /// Read one support bundle as an authorized agent.
+    SupportInboxReadBundle {
+        /// Reader id.
+        reader_hex: String,
+        /// Bundle id.
+        bundle_id_hex: String,
+    },
     /// Write an approved support bundle.
     SupportBundleWrite {
         /// Reviewer identifier.
@@ -515,6 +537,8 @@ impl Command {
             Self::Diagnostics => "diagnostics",
             Self::SupportBundlePrepare => "support-bundle prepare",
             Self::SupportBundleWrite { .. } => "support-bundle write",
+            Self::SupportInboxListBundles { .. } => "support-inbox list-bundles",
+            Self::SupportInboxReadBundle { .. } => "support-inbox read-bundle",
             Self::SupportInboxInvite { .. } => "support-inbox invite",
             Self::SupportInboxAuthorizeReader { .. } => "support-inbox authorize-reader",
             Self::SupportInboxRevokeReader { .. } => "support-inbox revoke-reader",
@@ -1263,11 +1287,12 @@ fn parse_support_inbox(
     }
     let Some(sub) = cursor.take() else {
         return Err(CliError::usage(
-            "support-inbox requires invite, authorize-reader, or revoke-reader",
+            "support-inbox requires invite, authorize-reader, revoke-reader, list-bundles, or read-bundle",
         ));
     };
     let mut recipient_hex: Option<String> = None;
     let mut reader_hex: Option<String> = None;
+    let mut bundle_id_hex: Option<String> = None;
     let mut scopes: Option<String> = None;
     let mut verification_code: Option<u32> = None;
     let mut ttl_seconds: Option<u64> = None;
@@ -1286,6 +1311,10 @@ fn parse_support_inbox(
             "--reader" => {
                 let _consumed = cursor.take();
                 reader_hex = Some(cursor.value("--reader")?);
+            }
+            "--bundle" => {
+                let _consumed = cursor.take();
+                bundle_id_hex = Some(cursor.value("--bundle")?);
             }
             "--scopes" => {
                 let _consumed = cursor.take();
@@ -1312,6 +1341,19 @@ fn parse_support_inbox(
         }
     }
     match sub.as_str() {
+        "list-bundles" => Ok(Command::SupportInboxListBundles {
+            reader_hex: reader_hex.ok_or_else(|| {
+                CliError::usage("support-inbox list-bundles requires --reader HEX")
+            })?,
+        }),
+        "read-bundle" => Ok(Command::SupportInboxReadBundle {
+            reader_hex: reader_hex.ok_or_else(|| {
+                CliError::usage("support-inbox read-bundle requires --reader HEX")
+            })?,
+            bundle_id_hex: bundle_id_hex.ok_or_else(|| {
+                CliError::usage("support-inbox read-bundle requires --bundle HEX")
+            })?,
+        }),
         "invite" => Ok(Command::SupportInboxInvite {
             recipient_hex: recipient_hex
                 .ok_or_else(|| CliError::usage("support-inbox invite requires --recipient HEX"))?,
