@@ -245,7 +245,8 @@ view is developed. The retained log is bounded to 4,096 entries.
   - active service metadata (name, version, role, pid, target, state dir,
     telemetry mode, update configured);
   - config generation, virtual time, workload count, subscriber count;
-  - subsystem status/details (daemon, update, role subsystems, and the `mesh`
+  - subsystem status/details (daemon, update, role subsystems, `fast-path`
+    session/TUN/datagram totals, and the `mesh`
     binding: configured/enabled interface counts, local endpoint configuration,
     learned path count with up to four `destination>next_hop@interface` route
     summaries, and received/delivered/forwarded/flooded/dropped/error

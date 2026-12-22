@@ -15,11 +15,18 @@
 use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::{String, ToString};
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 use core::net::SocketAddr;
+use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
+use std::sync::Mutex;
 
-use net_fastpath::{AuthHandshake, FastPathPath, choose_fast_path};
+use net_fastpath::{
+    AuthHandshake, FastPathPath, FastPathTunBridge, FastPathTunStats, SessionId, choose_fast_path,
+};
+use net_transport_io::LiveConnection;
 use net_vpn::{TunDevice, VpnError};
 
 use crate::error::DaemonError;
@@ -51,6 +58,7 @@ pub struct FastPathSessionStatus {
 }
 
 struct SessionState {
+    session_bytes: [u8; 16],
     path: FastPathPath,
     remote: SocketAddr,
     peer_key_prefix: String,
@@ -58,6 +66,7 @@ struct SessionState {
     mtu: usize,
     to_quic: u64,
     from_quic: u64,
+    stop: Arc<AtomicBool>,
 }
 
 /// Owns one TUN device for a fast-path session outside the shared daemon
@@ -187,6 +196,7 @@ impl FastPathRuntime {
         let _previous = self.sessions.insert(
             session_id.clone(),
             SessionState {
+                session_bytes: handshake.session,
                 path,
                 remote,
                 peer_key_prefix: peer_prefix,
@@ -194,6 +204,7 @@ impl FastPathRuntime {
                 mtu: 0,
                 to_quic: 0,
                 from_quic: 0,
+                stop: Arc::new(AtomicBool::new(false)),
             },
         );
         Ok(session_id)
@@ -231,6 +242,52 @@ impl FastPathRuntime {
         Ok(())
     }
 
+    /// Marks a TUN device as detached after a bridge loop exits.
+    pub fn detach_tun_status(&mut self, session_id: &str) -> Result<(), DaemonError> {
+        let session = self
+            .sessions
+            .get_mut(session_id)
+            .ok_or_else(|| DaemonError::Operation(String::from("unknown fast-path session")))?;
+        session.tun_attached = false;
+        session.mtu = 0;
+        Ok(())
+    }
+
+    /// Stores cumulative bridge counters for a session.
+    pub fn set_bridge_stats(
+        &mut self,
+        session_id: &str,
+        stats: FastPathTunStats,
+    ) -> Result<(), DaemonError> {
+        let session = self
+            .sessions
+            .get_mut(session_id)
+            .ok_or_else(|| DaemonError::Operation(String::from("unknown fast-path session")))?;
+        session.to_quic = stats.to_quic;
+        session.from_quic = stats.from_quic;
+        Ok(())
+    }
+
+    /// Requests cooperative shutdown of one mapped bridge loop.
+    pub fn stop_session(&mut self, session_id: &str) -> Result<(), DaemonError> {
+        let session = self
+            .sessions
+            .get_mut(session_id)
+            .ok_or_else(|| DaemonError::Operation(String::from("unknown fast-path session")))?;
+        session.stop.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Requests cooperative shutdown of every mapped bridge loop.
+    pub fn stop_all(&mut self) -> usize {
+        let mut stopped = 0_usize;
+        for session in self.sessions.values() {
+            session.stop.store(true, Ordering::Relaxed);
+            stopped = stopped.saturating_add(1);
+        }
+        stopped
+    }
+
     /// Records one datagram moved between TUN and QUIC for status accounting.
     pub fn record_datagram(&mut self, session_id: &str, to_quic: bool) -> Result<(), DaemonError> {
         let session = self
@@ -245,9 +302,14 @@ impl FastPathRuntime {
         Ok(())
     }
 
-    /// Removes a session and closes any attached TUN device.
+    /// Removes a session and signals cooperative shutdown of any bridge loop.
     pub fn remove_session(&mut self, session_id: &str) -> bool {
-        self.sessions.remove(session_id).is_some()
+        if let Some(session) = self.sessions.remove(session_id) {
+            session.stop.store(true, Ordering::Relaxed);
+            true
+        } else {
+            false
+        }
     }
 
     /// Returns bounded status rows for diagnostics/API/UI.
@@ -267,6 +329,88 @@ impl FastPathRuntime {
             })
             .collect()
     }
+}
+
+/// Runs one authenticated QUIC-to-TUN bridge against a registered session.
+///
+/// The bridge uses the session's cooperative stop flag (set by
+/// [`FastPathRuntime::stop_session`], [`FastPathRuntime::stop_all`], or session
+/// removal), updates session status counters on every round, detaches the TUN
+/// marker on exit, and closes the TUN device even when the loop errors.
+pub async fn run_fast_path_tun_bridge(
+    runtime: Arc<Mutex<FastPathRuntime>>,
+    session_id: &str,
+    tun: Box<dyn TunDevice + Send>,
+    connection: &LiveConnection,
+    max_rounds: u64,
+    poll_interval: Duration,
+) -> Result<FastPathTunStats, DaemonError> {
+    let (session_bytes, stop, base_to, base_from) = {
+        let guard = runtime
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?;
+        let session = guard
+            .sessions
+            .get(session_id)
+            .ok_or_else(|| DaemonError::Operation(String::from("unknown fast-path session")))?;
+        (
+            session.session_bytes,
+            Arc::clone(&session.stop),
+            session.to_quic,
+            session.from_quic,
+        )
+    };
+    let mut bridge = FastPathTunBridge::new(SessionId::from_bytes(session_bytes), tun)
+        .map_err(|error| DaemonError::Operation(format!("fast-path TUN bridge: {error}")))?;
+    let mtu = bridge.mtu();
+    let attached = {
+        let mut guard = runtime
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?;
+        guard.attach_tun_status(session_id, mtu)
+    };
+    if let Err(error) = attached {
+        let _closed = bridge.close();
+        return Err(error);
+    }
+    let callback_runtime = Arc::clone(&runtime);
+    let result = bridge
+        .run_until(connection, &stop, max_rounds, poll_interval, |stats| {
+            record_bridge_stats(&callback_runtime, session_id, base_to, base_from, stats);
+        })
+        .await;
+    let total = record_bridge_stats(&runtime, session_id, base_to, base_from, bridge.stats());
+    if let Ok(mut guard) = runtime.lock() {
+        let _unused = guard.detach_tun_status(session_id);
+    }
+    let close_result = bridge
+        .close()
+        .map_err(|error| DaemonError::Operation(format!("fast-path TUN bridge close: {error}")));
+    match (result, close_result) {
+        (Err(error), _) => Err(DaemonError::Operation(format!(
+            "fast-path TUN bridge: {error}"
+        ))),
+        (Ok(_), Err(error)) => Err(error),
+        (Ok(_), Ok(())) => Ok(total),
+    }
+}
+
+fn record_bridge_stats(
+    runtime: &Arc<Mutex<FastPathRuntime>>,
+    session_id: &str,
+    base_to: u64,
+    base_from: u64,
+    stats: FastPathTunStats,
+) -> FastPathTunStats {
+    let total = FastPathTunStats {
+        to_quic: base_to.saturating_add(stats.to_quic),
+        from_quic: base_from.saturating_add(stats.from_quic),
+        oversized: stats.oversized,
+    };
+    if let Ok(mut guard) = runtime.lock() {
+        let _unused = guard.set_bridge_stats(session_id, total);
+    }
+    total
 }
 
 fn vpn_error(error: VpnError) -> DaemonError {
@@ -353,6 +497,189 @@ mod tests {
         pump.close().unwrap();
         assert!(runtime.remove_session(&id));
         assert!(runtime.statuses().is_empty());
+    }
+
+    #[test]
+    fn session_stop_flags_stats_detach_and_removal() {
+        let mut runtime = FastPathRuntime::new();
+        let remote = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 4444);
+        let mut first = handshake();
+        first.session = [1; 16];
+        let second = handshake();
+        let first_id = runtime
+            .register_authenticated_session(&first, remote, true, false)
+            .unwrap();
+        let second_id = runtime
+            .register_authenticated_session(&second, remote, false, true)
+            .unwrap();
+        runtime.attach_tun_status(&first_id, 1_400).unwrap();
+        runtime
+            .set_bridge_stats(
+                &first_id,
+                FastPathTunStats {
+                    to_quic: 7,
+                    from_quic: 9,
+                    oversized: 2,
+                },
+            )
+            .unwrap();
+        let rows = runtime.statuses();
+        let first_row = rows.iter().find(|row| row.session_id == first_id).unwrap();
+        assert!(first_row.tun_attached);
+        assert_eq!(first_row.datagrams_to_quic, 7);
+        assert_eq!(first_row.datagrams_from_quic, 9);
+        runtime.detach_tun_status(&first_id).unwrap();
+        let rows = runtime.statuses();
+        assert!(
+            !rows
+                .iter()
+                .find(|row| row.session_id == first_id)
+                .unwrap()
+                .tun_attached
+        );
+        runtime.stop_session(&first_id).unwrap();
+        assert!(runtime.stop_all() >= 2);
+        assert!(runtime.remove_session(&first_id));
+        assert!(!runtime.remove_session(&first_id));
+        assert!(runtime.stop_session(&second_id).is_ok());
+        assert!(runtime.stop_session("missing").is_err());
+        assert!(runtime.update_path("missing", true, false).is_err());
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "end-to-end loopback QUIC bridge test sets up certs, server, client, and TUN fixture"
+    )]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn bridge_loop_updates_session_status_and_closes_tun() {
+        use net_crypto::identity_from_seed;
+        use net_fastpath::{
+            accept_authenticated, dial_authenticated, read_authenticated_datagram,
+            send_authenticated_datagram,
+        };
+        use net_transport_io::{
+            LiveEndpoint, build_client_config, build_server_config, root_store_from_certificates,
+        };
+        use net_transport_proto::{Plane, TransportTuning};
+        use net_vpn::{TunPlatform, VpnError};
+        use noq::rustls::pki_types::PrivatePkcs8KeyDer;
+
+        struct TestTun {
+            inbound: Arc<Mutex<Vec<Vec<u8>>>>,
+            written: Arc<Mutex<Vec<Vec<u8>>>>,
+            mtu: usize,
+        }
+
+        impl TunDevice for TestTun {
+            fn name(&self) -> &'static str {
+                "utun-daemon-test"
+            }
+
+            fn mtu(&self) -> usize {
+                self.mtu
+            }
+
+            fn platform(&self) -> TunPlatform {
+                TunPlatform::Mock
+            }
+
+            fn read_packet(&mut self, buf: &mut [u8]) -> Result<usize, VpnError> {
+                let mut queue = self.inbound.lock().unwrap();
+                if queue.is_empty() {
+                    return Ok(0);
+                }
+                let packet = queue.remove(0);
+                drop(queue);
+                if packet.len() > buf.len() {
+                    return Err(VpnError::FrameTooLarge);
+                }
+                buf[..packet.len()].copy_from_slice(&packet);
+                Ok(packet.len())
+            }
+
+            fn write_packet(&mut self, packet: &[u8]) -> Result<usize, VpnError> {
+                self.written.lock().unwrap().push(packet.to_vec());
+                Ok(packet.len())
+            }
+
+            fn close(&mut self) -> Result<(), VpnError> {
+                Ok(())
+            }
+        }
+
+        let cert =
+            rcgen::generate_simple_self_signed(vec![String::from("quantlinks.test")]).unwrap();
+        let cert_der = cert.cert.der().clone();
+        let key = PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der());
+        let server_config = build_server_config(
+            vec![cert_der.clone()],
+            key.into(),
+            &[Plane::VpnDatagrams],
+            &TransportTuning::default(),
+        )
+        .unwrap();
+        let roots = root_store_from_certificates(&[cert_der]).unwrap();
+        let client_config =
+            build_client_config(roots, &[Plane::VpnDatagrams], &TransportTuning::default())
+                .unwrap();
+        let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+        let server = LiveEndpoint::server(loopback, server_config, &[Plane::VpnDatagrams]).unwrap();
+        let client = LiveEndpoint::client(loopback, client_config, &[Plane::VpnDatagrams]).unwrap();
+        let address = server.local_addr().unwrap();
+        let server_identity = identity_from_seed(&[3_u8; 32]).unwrap();
+        let client_identity = identity_from_seed(&[4_u8; 32]).unwrap();
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
+        let server_task = tokio::spawn(async move {
+            let connection = server.accept().await.unwrap();
+            let _auth = accept_authenticated(&connection, &server_identity)
+                .await
+                .unwrap();
+            let datagram = read_authenticated_datagram(&connection).await.unwrap();
+            send_authenticated_datagram(&connection, &datagram)
+                .await
+                .unwrap();
+            let _signal = done_rx.await;
+        });
+        let (connection, handshake) =
+            dial_authenticated(&client, address, "quantlinks.test", &client_identity)
+                .await
+                .unwrap();
+        let runtime = Arc::new(Mutex::new(FastPathRuntime::new()));
+        let session_id = runtime
+            .lock()
+            .unwrap()
+            .register_authenticated_session(&handshake, address, true, false)
+            .unwrap();
+        let inbound = Arc::new(Mutex::new(vec![vec![0x45, 0, 0, 1, 2]]));
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let tun = TestTun {
+            inbound: Arc::clone(&inbound),
+            written: Arc::clone(&written),
+            mtu: 1_200,
+        };
+        let stats = run_fast_path_tun_bridge(
+            Arc::clone(&runtime),
+            &session_id,
+            Box::new(tun),
+            &connection,
+            1,
+            Duration::from_millis(50),
+        )
+        .await
+        .unwrap();
+        assert_eq!(stats.to_quic, 1);
+        assert_eq!(stats.from_quic, 1);
+        assert_eq!(
+            written.lock().unwrap().as_slice(),
+            &[vec![0x45, 0, 0, 1, 2]]
+        );
+        let rows = runtime.lock().unwrap().statuses();
+        assert_eq!(rows.len(), 1);
+        assert!(!rows[0].tun_attached);
+        assert_eq!(rows[0].datagrams_to_quic, 1);
+        assert_eq!(rows[0].datagrams_from_quic, 1);
+        let _signal = done_tx.send(());
+        server_task.await.unwrap();
     }
 
     #[test]

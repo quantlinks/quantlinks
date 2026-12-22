@@ -124,7 +124,13 @@
 <li>Bounded counters track packets sent to QUIC, written to TUN, and oversized datagrams rejected; <code>close</code> tears down the bridge and device.</li>
 <li><code>run_until(connection, stop, max_rounds, poll_interval, on_stats)</code> drives the bridge lifecycle with cooperative stop-flag shutdown, draining ready TUN packets each round and polling QUIC datagrams with a bounded timeout while reporting stats.</li>
 </ul>
-<p>End-to-end daemon session lifecycle wiring (registration/status integration, shutdown coordination, and telemetry) remains a follow-up.</p>
+<p>Daemon lifecycle integration (<code>node-daemon</code>):</p>
+<ul>
+<li><code>DaemonState</code> exposes <code>register_fast_path_session</code>, <code>update_fast_path_path</code>, <code>stop_fast_path_session</code>, <code>stop_all_fast_path_sessions</code>, <code>remove_fast_path_session</code>, <code>fast_path_sessions</code>, and <code>run_fast_path_tun_bridge</code> for authenticated session registration, path selection updates, TUN attachment, and cooperative shutdown.</li>
+<li><code>run_fast_path_tun_bridge</code> runs <code>FastPathTunBridge::run_until</code> against a registered session, records cumulative QUIC/TUN datagram counters into session status each round, detaches the TUN marker on exit, and closes the TUN device even on loop error.</li>
+<li><code>DiagnosticsSnapshot.fast_path_sessions</code> and the Diagnostics UI Fast-path tunnels card report session path, remote address, peer key prefix, TUN attachment/MTU, and datagram counters; diagnostics also include a <code>fast-path</code> subsystem summary (<code>sessions</code>, <code>tun_attached</code>, and datagram totals).</li>
+<li>Emergency stop requests cooperative shutdown of every mapped fast-path bridge loop before restoring host network state.</li>
+</ul>
 <h2 id="envelopes-and-hard-cutoffs">Envelopes and hard cutoffs</h2>
 <div class="table-wrap"><table><thead><tr><th>Envelope</th><th>Link rate</th><th>MTU</th><th>RTT</th><th>Transport</th><th>Key establishment</th><th>Discovery</th></tr></thead><tbody>
 <tr><td>E0 Constrained</td><td>5 bps–10 kbps</td><td>64–255 B</td><td>2–600 s</td><td>Parcel store-and-forward</td><td>Off-air ML-KEM/PSK ceremony + symmetric ratchet</td><td>DODAG/constrained discovery</td></tr>
