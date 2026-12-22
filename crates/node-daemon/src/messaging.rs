@@ -43,6 +43,38 @@ pub const DEFAULT_MESSAGE_EXPIRY_SECS: u64 = 30 * 24 * 60 * 60;
 const MAX_REASSEMBLY_MESSAGES: usize = 256;
 /// Maximum reassembly bytes.
 const MAX_REASSEMBLY_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum learned remote peer envelope entries.
+const MAX_PEER_ENVELOPES: usize = 256;
+/// Learned peer envelope lifetime before expiry (24 hours).
+const PEER_ENVELOPE_TTL_MS: u64 = 24 * 60 * 60 * 1_000;
+
+/// Composite key matching the reassembler's partial-message identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct PendingFragmentKey {
+    /// Original message identifier bytes.
+    message_id: [u8; 16],
+    /// Source short handle bytes.
+    source_handle: [u8; 8],
+    /// Destination short handle bytes.
+    destination_handle: [u8; 8],
+    /// Original creation TAI seconds.
+    creation_secs: u64,
+    /// Original expiry TAI seconds.
+    expiry_secs: u64,
+    /// Original priority wire tag.
+    priority: u8,
+}
+
+/// Fragment metadata retained until reassembly completes, expires, or evicts.
+#[derive(Debug, Clone)]
+struct PendingFragment {
+    /// Inbound source endpoint identifier.
+    source: String,
+    /// Inbound destination endpoint identifier.
+    destination: String,
+    /// Absolute expiry derived from the fragment header.
+    expires_ms: u64,
+}
 
 /// Persisted message runtime state.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -80,12 +112,14 @@ pub struct MessagingRuntime {
     messages: Vec<MessageRecord>,
     /// Learned remote peer envelope map (`peer -> e0/e3`).
     peer_envelopes: BTreeMap<String, String>,
+    /// Last learned/refreshed timestamp for each remote peer envelope.
+    peer_envelope_seen: BTreeMap<String, u64>,
     /// Per-message sent fragment progress.
     sent_fragments: BTreeMap<String, u32>,
     /// Bounded E0 fragment reassembler.
     reassembler: E0Reassembler,
-    /// Fragment source/destination metadata keyed by message id hex.
-    pending_fragments: BTreeMap<String, (String, String, String, u32)>,
+    /// Fragment source/destination metadata keyed by fragment metadata.
+    pending_fragments: BTreeMap<PendingFragmentKey, PendingFragment>,
     /// Optional persistence path.
     persist_path: Option<PathBuf>,
 }
@@ -119,6 +153,7 @@ impl MessagingRuntime {
             relay_enabled: false,
             messages: Vec::new(),
             peer_envelopes: BTreeMap::new(),
+            peer_envelope_seen: BTreeMap::new(),
             sent_fragments: BTreeMap::new(),
             reassembler,
             pending_fragments: BTreeMap::new(),
@@ -198,6 +233,19 @@ impl MessagingRuntime {
             self.messages.drain(0..excess);
         }
         self.peer_envelopes = stored.peer_envelopes;
+        self.peer_envelope_seen = self
+            .peer_envelopes
+            .keys()
+            .map(|peer| (peer.clone(), 0_u64))
+            .collect();
+        if self.peer_envelopes.len() > MAX_PEER_ENVELOPES {
+            let excess = self.peer_envelopes.len().saturating_sub(MAX_PEER_ENVELOPES);
+            let stale: Vec<String> = self.peer_envelopes.keys().take(excess).cloned().collect();
+            for peer in stale {
+                let _removed_envelope = self.peer_envelopes.remove(&peer);
+                let _removed_seen = self.peer_envelope_seen.remove(&peer);
+            }
+        }
         self.sent_fragments = stored.sent_fragments;
         Ok(())
     }
@@ -421,6 +469,7 @@ impl MessagingRuntime {
         } else {
             max_frames.min(MAX_TRANSMIT_BATCH)
         };
+        self.expire_peer_envelopes(now_ms);
         let mut limit = usize::try_from(limit_frames).unwrap_or(256);
         for record in &mut self.messages {
             if matches!(record.status.as_str(), "queued" | "relay_queued")
@@ -537,6 +586,9 @@ impl MessagingRuntime {
             rejected: 0,
             errors: Vec::new(),
         };
+        self.expire_peer_envelopes(now_ms);
+        let _expired_reassembly = self.reassembler.expire(now_ms);
+        self.prune_pending_fragments(now_ms);
         for frame in frames {
             match self.ingest_one(frame, now_ms, dtn) {
                 Ok(IngestOutcome::Accepted) => {
@@ -582,38 +634,55 @@ impl MessagingRuntime {
         if !matches!(envelope.as_str(), "e0" | "e1" | "e2" | "e3") {
             return Err(format!("unsupported frame envelope {}", frame.envelope));
         }
-        let _learned = self
-            .peer_envelopes
-            .insert(frame.source.clone(), envelope.clone());
         if envelope == "e0" {
             let parcel = Parcel::decode(&frame.bytes)
                 .map_err(|error| format!("invalid E0 parcel frame: {error}"))?;
-            let message_id = fragment_message_id(&parcel)
+            let _message_id = fragment_message_id(&parcel)
                 .map_err(|error| format!("invalid E0 fragment header: {error}"))?;
-            let fragment_id = message_id_hex(message_id);
-            let _meta = self
-                .pending_fragments
-                .entry(fragment_id)
-                .or_insert_with(|| (frame.source.clone(), frame.destination.clone(), envelope, 1));
-            let completed = self
-                .reassembler
-                .push(&parcel, now_ms)
-                .map_err(|error| format!("E0 reassembly rejected: {error}"))?;
+            let pending_key = fragment_pending_key(&parcel)
+                .ok_or_else(|| String::from("invalid E0 fragment header"))?;
+            let expires_ms = pending_key.expiry_secs.saturating_mul(1_000);
+            if parcel.envelope.expiry_ms <= now_ms || expires_ms <= now_ms {
+                return Err(String::from("E0 fragment already expired"));
+            }
+            let existed = self.pending_fragments.contains_key(&pending_key);
+            let reassembler_full = self.reassembler.pending_messages() >= MAX_REASSEMBLY_MESSAGES;
+            let evicted_key = if existed || !reassembler_full {
+                None
+            } else {
+                self.pending_fragments
+                    .iter()
+                    .min_by_key(|(key, _)| (key.expiry_secs, key.creation_secs))
+                    .map(|(key, _)| *key)
+            };
+            let pending_before = self.reassembler.pending_messages();
+            let completed_result = self.reassembler.push(&parcel, now_ms);
+            let pending_after = self.reassembler.pending_messages();
+            if let Some(victim_key) = evicted_key
+                && (completed_result.is_ok() || pending_after < pending_before)
+            {
+                let _evicted = self.pending_fragments.remove(&victim_key);
+            }
+            let completed =
+                completed_result.map_err(|error| format!("E0 reassembly rejected: {error}"))?;
             let Some(done) = completed else {
+                // Record fragment metadata only after the reassembler accepts the
+                // fragment; rejected or quota-overflow frames leave no state.
+                let _entry = self
+                    .pending_fragments
+                    .entry(pending_key)
+                    .or_insert_with(|| PendingFragment {
+                        source: frame.source.clone(),
+                        destination: frame.destination.clone(),
+                        expires_ms,
+                    });
                 return Ok(IngestOutcome::Accepted);
             };
-            let completed_id = message_id_hex(done.id);
-            let (source, destination, _envelope, _fragments) = self
-                .pending_fragments
-                .remove(&completed_id)
-                .unwrap_or_else(|| {
-                    (
-                        frame.source.clone(),
-                        frame.destination.clone(),
-                        String::from("e0"),
-                        1,
-                    )
-                });
+            let completed_key = completed_pending_key(&done);
+            let (source, destination) = self.pending_fragments.remove(&completed_key).map_or_else(
+                || (frame.source.clone(), frame.destination.clone()),
+                |pending| (pending.source, pending.destination),
+            );
             let body = String::from_utf8(done.body)
                 .map_err(|_| String::from("E0 message body is not UTF-8"))?;
             let message = EnvelopeMessage::new(
@@ -636,6 +705,9 @@ impl MessagingRuntime {
         } else {
             let message = EnvelopeMessage::decode(&frame.bytes)
                 .map_err(|error| format!("invalid direct message frame: {error}"))?;
+            if frame.source != message.source || frame.destination != message.destination {
+                return Err(String::from("frame envelope metadata mismatch"));
+            }
             self.complete_frame(
                 message.source.clone(),
                 message.destination.clone(),
@@ -668,6 +740,7 @@ impl MessagingRuntime {
         let expires_ms = message.expiry.secs().saturating_mul(1_000);
         let body = String::from_utf8(message.body.clone())
             .map_err(|_| String::from("message body is not UTF-8"))?;
+        self.learn_peer_envelope(&source, &inbound_envelope, now_ms);
         if destination == self.local_id {
             if !self
                 .messages
@@ -744,6 +817,56 @@ impl MessagingRuntime {
         Ok(IngestOutcome::Relayed)
     }
 
+    /// Expires learned peer envelope entries older than the retention TTL.
+    fn expire_peer_envelopes(&mut self, now_ms: u64) {
+        let expired: Vec<String> = self
+            .peer_envelopes
+            .keys()
+            .filter(|peer| {
+                self.peer_envelope_seen
+                    .get(*peer)
+                    .is_none_or(|seen| seen.saturating_add(PEER_ENVELOPE_TTL_MS) <= now_ms)
+            })
+            .cloned()
+            .collect();
+        for peer in expired {
+            let _removed_envelope = self.peer_envelopes.remove(&peer);
+            let _removed_seen = self.peer_envelope_seen.remove(&peer);
+        }
+    }
+
+    /// Learns one validated peer envelope while keeping the map bounded.
+    fn learn_peer_envelope(&mut self, peer: &str, envelope: &str, now_ms: u64) {
+        if peer.is_empty() || peer.len() > 256 || peer.chars().any(char::is_control) {
+            return;
+        }
+        self.expire_peer_envelopes(now_ms);
+        if !self.peer_envelopes.contains_key(peer)
+            && self.peer_envelopes.len() >= MAX_PEER_ENVELOPES
+        {
+            let oldest = self
+                .peer_envelope_seen
+                .iter()
+                .min_by_key(|(_, seen)| **seen)
+                .map(|(key, _)| key.clone())
+                .or_else(|| self.peer_envelopes.keys().next().cloned());
+            if let Some(evicted_peer) = oldest {
+                let _removed_envelope = self.peer_envelopes.remove(&evicted_peer);
+                let _removed_seen = self.peer_envelope_seen.remove(&evicted_peer);
+            }
+        }
+        let _previous_envelope = self
+            .peer_envelopes
+            .insert(peer.to_string(), envelope.to_string());
+        let _previous_seen = self.peer_envelope_seen.insert(peer.to_string(), now_ms);
+    }
+
+    /// Drops fragment metadata for partial messages that have expired.
+    fn prune_pending_fragments(&mut self, now_ms: u64) {
+        self.pending_fragments
+            .retain(|_, pending| pending.expires_ms > now_ms);
+    }
+
     /// Pushes one bounded record, pruning oldest rows when full.
     fn push_record(&mut self, record: MessageRecord) {
         if self.messages.len() >= MAX_MESSAGE_RECORDS {
@@ -787,6 +910,56 @@ pub fn handle_for(id: &str) -> Result<Handle, DaemonError> {
     Ok(Handle::from_bytes(bytes))
 }
 
+/// Extracts the absolute expiry from a validated E0 fragment header.
+fn fragment_pending_key(parcel: &Parcel) -> Option<PendingFragmentKey> {
+    const MESSAGE_ID_OFFSET: usize = 0;
+    const CREATION_OFFSET: usize = 20;
+    const EXPIRY_OFFSET: usize = 28;
+    const PRIORITY_OFFSET: usize = 36;
+    const HEADER_BYTES: usize = 37;
+    let payload = &parcel.payload;
+    if payload.len() < HEADER_BYTES {
+        return None;
+    }
+    let message_id: [u8; 16] = payload
+        .get(MESSAGE_ID_OFFSET..MESSAGE_ID_OFFSET + 16)?
+        .try_into()
+        .ok()?;
+    let creation_secs = u64::from_be_bytes(
+        payload
+            .get(CREATION_OFFSET..CREATION_OFFSET + 8)?
+            .try_into()
+            .ok()?,
+    );
+    let expiry_secs = u64::from_be_bytes(
+        payload
+            .get(EXPIRY_OFFSET..EXPIRY_OFFSET + 8)?
+            .try_into()
+            .ok()?,
+    );
+    let priority = payload.get(PRIORITY_OFFSET).copied()?;
+    Some(PendingFragmentKey {
+        message_id,
+        source_handle: *parcel.envelope.source.as_bytes(),
+        destination_handle: *parcel.envelope.destination.as_bytes(),
+        creation_secs,
+        expiry_secs,
+        priority,
+    })
+}
+
+/// Builds the pending-fragment key for a completed reassembled message.
+const fn completed_pending_key(done: &net_dtn::ReassembledMessage) -> PendingFragmentKey {
+    PendingFragmentKey {
+        message_id: *done.id.as_bytes(),
+        source_handle: *done.source_handle.as_bytes(),
+        destination_handle: *done.destination_handle.as_bytes(),
+        creation_secs: done.creation.secs(),
+        expiry_secs: done.expiry.secs(),
+        priority: done.priority.to_u8(),
+    }
+}
+
 /// Renders a 16-byte message id as lowercase hex.
 fn message_id_hex(id: net_dtn::BundleId) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -800,4 +973,114 @@ fn message_id_hex(id: net_dtn::BundleId) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::panic,
+        reason = "messaging regression tests assert bounded map retention and expiry"
+    )]
+
+    use alloc::vec;
+
+    use net_dtn::{BundlePriority, EnvelopeMessage, TaiTime, fragment_message_for_e0};
+
+    use super::*;
+
+    fn e0_frame(sequence: u64, body: Vec<u8>) -> MessageFrame {
+        let message = EnvelopeMessage::new(
+            "moon",
+            "desktop",
+            TaiTime::new(1),
+            TaiTime::new(3_600),
+            BundlePriority::Normal,
+            body,
+        )
+        .unwrap();
+        let parcels = fragment_message_for_e0(
+            &message,
+            handle_for("moon").unwrap(),
+            handle_for("desktop").unwrap(),
+            sequence,
+        )
+        .unwrap();
+        let first = parcels.first().unwrap();
+        MessageFrame {
+            message_id: String::from("frag"),
+            source: String::from("moon"),
+            destination: String::from("desktop"),
+            envelope: String::from("e0"),
+            bytes: first.encode().unwrap(),
+        }
+    }
+
+    #[test]
+    fn pending_fragments_follow_reassembler_quota_and_expiry() {
+        let mut runtime = MessagingRuntime::open("desktop", None, false).unwrap();
+        for sequence in 0..u64::try_from(MAX_REASSEMBLY_MESSAGES + 32).unwrap() {
+            let mut body = vec![7_u8; 300];
+            body[..8].copy_from_slice(&sequence.to_be_bytes());
+            let _response = runtime
+                .ingest_frames(&[e0_frame(sequence, body)], 1_000, &mut None)
+                .unwrap();
+        }
+        assert_eq!(
+            runtime.reassembler.pending_messages(),
+            MAX_REASSEMBLY_MESSAGES
+        );
+        assert_eq!(runtime.pending_fragments.len(), MAX_REASSEMBLY_MESSAGES);
+
+        let _response = runtime.ingest_frames(&[], 3_600_000, &mut None).unwrap();
+        assert_eq!(runtime.reassembler.pending_messages(), 0);
+        assert!(runtime.pending_fragments.is_empty());
+    }
+
+    #[test]
+    fn peer_envelopes_are_bounded_and_expire() {
+        let mut runtime = MessagingRuntime::open("desktop", None, false).unwrap();
+        let now_ms = 1_000_000;
+        for index in 0..(MAX_PEER_ENVELOPES + 32) {
+            let source = format!("peer-{index}");
+            let message = EnvelopeMessage::new(
+                source.clone(),
+                "desktop",
+                TaiTime::new(1_000),
+                TaiTime::new(2_000),
+                BundlePriority::Normal,
+                format!("body-{index}").into_bytes(),
+            )
+            .unwrap();
+            let frame = MessageFrame {
+                message_id: String::from("direct"),
+                source,
+                destination: String::from("desktop"),
+                envelope: String::from("e3"),
+                bytes: message.encode().unwrap(),
+            };
+            let _response = runtime.ingest_frames(&[frame], now_ms, &mut None).unwrap();
+        }
+        assert_eq!(runtime.peer_envelopes.len(), MAX_PEER_ENVELOPES);
+        assert_eq!(runtime.peer_envelope_seen.len(), MAX_PEER_ENVELOPES);
+
+        let _response = runtime
+            .ingest_frames(&[], now_ms.saturating_add(PEER_ENVELOPE_TTL_MS), &mut None)
+            .unwrap();
+        assert!(runtime.peer_envelopes.is_empty());
+        assert!(runtime.peer_envelope_seen.is_empty());
+
+        let invalid = MessageFrame {
+            message_id: String::from("bad"),
+            source: String::from("poison"),
+            destination: String::from("desktop"),
+            envelope: String::from("e3"),
+            bytes: vec![0_u8; 8],
+        };
+        let response = runtime
+            .ingest_frames(&[invalid], now_ms, &mut None)
+            .unwrap();
+        assert_eq!(response.rejected, 1);
+        assert!(!runtime.peer_envelopes.contains_key("poison"));
+    }
 }

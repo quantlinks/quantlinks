@@ -26,8 +26,8 @@ use std::time::Duration;
 
 use net_api::MessageFrame;
 use net_config::MessagingConfig;
-use net_mesh::{InterfaceId, LINK_PROTOCOL_VERSION, PacketKind};
-use net_resource::frame_from_mesh_packet;
+use net_mesh::{InterfaceId, LINK_PROTOCOL_VERSION, MeshPacket, PacketKind};
+use net_resource::{ResourceFrame, frame_from_mesh_packet};
 
 use crate::error::DaemonError;
 use crate::mesh::{MESH_RADIO_MAGIC, MeshRuntime};
@@ -65,6 +65,8 @@ pub struct FrameTransportStatus {
     pub tx_errors: u64,
     /// Receive/decode errors.
     pub rx_errors: u64,
+    /// Inbound frames rejected because their source was not authenticated.
+    pub rejected_frames: u64,
     /// Frames ingested into the messaging runtime.
     pub ingested_frames: u64,
     /// Messages delivered locally by the transport worker.
@@ -82,7 +84,7 @@ impl FrameTransportStatus {
     #[must_use]
     pub fn detail(&self) -> String {
         format!(
-            "udp_bound={} udp_peers={} radio_bridge={} tx={} rx={} tx_errors={} rx_errors={} ingested={} received={} relayed={} mesh_rx={} mesh_tx={}",
+            "udp_bound={} udp_peers={} radio_bridge={} tx={} rx={} tx_errors={} rx_errors={} rejected={} ingested={} received={} relayed={} mesh_rx={} mesh_tx={}",
             self.udp_bound.as_deref().unwrap_or("disabled"),
             self.udp_peers,
             self.radio_bridge,
@@ -90,6 +92,7 @@ impl FrameTransportStatus {
             self.rx_frames,
             self.tx_errors,
             self.rx_errors,
+            self.rejected_frames,
             self.ingested_frames,
             self.received_messages,
             self.relayed_messages,
@@ -143,9 +146,14 @@ impl FrameTransportRuntime {
         }
         let socket = match &config.udp_bind {
             Some(bind) => {
-                let address = bind.parse::<SocketAddr>().map_err(|error| {
+                let mut resolved = bind.to_socket_addrs().map_err(|error| {
                     DaemonError::InvalidConfig(format!(
-                        "messaging.udp_bind must be ip:port: {error}"
+                        "messaging.udp_bind must be host:port or ip:port: {error}"
+                    ))
+                })?;
+                let address = resolved.next().ok_or_else(|| {
+                    DaemonError::InvalidConfig(format!(
+                        "messaging.udp_bind {bind} resolved to no addresses"
                     ))
                 })?;
                 let socket = UdpSocket::bind(address).map_err(|error| {
@@ -298,6 +306,7 @@ fn transport_worker(
         let mut inbound_frames = Vec::new();
         let mut rx_delta = 0_u64;
         let mut rx_error_delta = 0_u64;
+        let mut rejected_delta = 0_u64;
         let mut mesh_received_delta = 0_u64;
         let mut mesh_sent_delta = 0_u64;
         if radio_enabled {
@@ -342,16 +351,25 @@ fn transport_worker(
             let mut buffer = vec![0_u8; 65_535];
             while inbound_frames.len() < MAX_INBOUND_BATCH {
                 match socket.recv_from(&mut buffer) {
-                    Ok((length, _from)) => match buffer.get(..length) {
-                        Some(bytes) => match decode_frame_wire(bytes) {
-                            Ok(frame) => {
-                                rx_delta = rx_delta.saturating_add(1);
-                                inbound_frames.push(frame);
-                            }
-                            Err(_error) => rx_error_delta = rx_error_delta.saturating_add(1),
-                        },
-                        None => rx_error_delta = rx_error_delta.saturating_add(1),
-                    },
+                    Ok((length, from)) => {
+                        // UDP has no link-layer authentication; only accept datagrams
+                        // from an operator-configured peer endpoint. Arbitrary senders
+                        // and source-spoofed traffic are rejected and counted.
+                        if !udp_source_authenticated(&peers, from) {
+                            rejected_delta = rejected_delta.saturating_add(1);
+                            continue;
+                        }
+                        match buffer.get(..length) {
+                            Some(bytes) => match decode_frame_wire(bytes) {
+                                Ok(frame) => {
+                                    rx_delta = rx_delta.saturating_add(1);
+                                    inbound_frames.push(frame);
+                                }
+                                Err(_error) => rx_error_delta = rx_error_delta.saturating_add(1),
+                            },
+                            None => rx_error_delta = rx_error_delta.saturating_add(1),
+                        }
+                    }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
                     Err(_error) => {
                         rx_error_delta = rx_error_delta.saturating_add(1);
@@ -409,9 +427,29 @@ fn transport_worker(
                                             }
                                             Ok(
                                                 LinkEvent::HandshakePending { .. }
-                                                | LinkEvent::Established { .. }
-                                                | LinkEvent::Data { .. },
+                                                | LinkEvent::Established { .. },
                                             ) => {}
+                                            Ok(LinkEvent::Data { remote, payload }) => {
+                                                // Decrypted link data is bound to an
+                                                // authenticated session for `remote`.
+                                                if inbound_frames.len() < MAX_INBOUND_BATCH
+                                                    && let Ok(frame) = decode_frame_wire(&payload)
+                                                {
+                                                    rx_delta = rx_delta.saturating_add(1);
+                                                    inbound_frames.push(frame);
+                                                } else if let Ok(resource_frame) =
+                                                    ResourceFrame::decode(&payload)
+                                                    && let Err(_error) = resources
+                                                        .lock()
+                                                        .unwrap_or_else(|poison| {
+                                                            poison.into_inner()
+                                                        })
+                                                        .handle_frame(remote, resource_frame)
+                                                {
+                                                    rx_error_delta =
+                                                        rx_error_delta.saturating_add(1);
+                                                }
+                                            }
                                             Err(_) => {
                                                 rx_error_delta = rx_error_delta.saturating_add(1);
                                             }
@@ -419,11 +457,23 @@ fn transport_worker(
                                     }
                                     continue;
                                 }
-                                if let Ok(frame) = frame_from_mesh_packet(&delivered) {
-                                    let _handled = resources
-                                        .lock()
-                                        .unwrap_or_else(|poison| poison.into_inner())
-                                        .handle_frame(delivered.source, frame);
+                                if delivered.kind == PacketKind::Link {
+                                    let accepted = {
+                                        let links = mesh_links
+                                            .lock()
+                                            .unwrap_or_else(|poison| poison.into_inner());
+                                        let mut resource_guard = resources
+                                            .lock()
+                                            .unwrap_or_else(|poison| poison.into_inner());
+                                        dispatch_authenticated_resource_frame(
+                                            &links,
+                                            &mut resource_guard,
+                                            &delivered,
+                                        )
+                                    };
+                                    if !accepted {
+                                        rejected_delta = rejected_delta.saturating_add(1);
+                                    }
                                 }
                             }
                             for transmission in dispatch.transmissions {
@@ -453,9 +503,11 @@ fn transport_worker(
                     continue;
                 }
                 match decode_frame_wire(&raw) {
-                    Ok(frame) => {
-                        rx_delta = rx_delta.saturating_add(1);
-                        inbound_frames.push(frame);
+                    Ok(_frame) => {
+                        // Raw bridged radio frames do not carry an authenticated
+                        // mesh link identity, so they must never reach messaging
+                        // inbox delivery, relay, or learned peer state.
+                        rejected_delta = rejected_delta.saturating_add(1);
                     }
                     Err(_error) => rx_error_delta = rx_error_delta.saturating_add(1),
                 }
@@ -473,6 +525,7 @@ fn transport_worker(
                 ingested = u64::from(response.accepted);
                 received = u64::from(response.received);
                 relayed = u64::from(response.relayed);
+                rejected_delta = rejected_delta.saturating_add(u64::from(response.rejected));
             } else {
                 rx_error_delta = rx_error_delta.saturating_add(1);
             }
@@ -483,6 +536,7 @@ fn transport_worker(
             guard.rx_frames = guard.rx_frames.saturating_add(rx_delta);
             guard.tx_errors = guard.tx_errors.saturating_add(tx_error_delta);
             guard.rx_errors = guard.rx_errors.saturating_add(rx_error_delta);
+            guard.rejected_frames = guard.rejected_frames.saturating_add(rejected_delta);
             guard.ingested_frames = guard.ingested_frames.saturating_add(ingested);
             guard.received_messages = guard.received_messages.saturating_add(received);
             guard.relayed_messages = guard.relayed_messages.saturating_add(relayed);
@@ -491,6 +545,35 @@ fn transport_worker(
         }
         thread::sleep(poll_interval);
     }
+}
+
+/// Returns whether a UDP datagram source is a configured peer endpoint.
+///
+/// The UDP wire format carries no cryptographic signature, so the configured
+/// peer endpoint set is the strongest source gate available at this layer.
+fn udp_source_authenticated(peers: &[SocketAddr], from: SocketAddr) -> bool {
+    peers.contains(&from)
+}
+
+/// Dispatches a mesh Link resource frame only when the source endpoint has an
+/// authenticated established mesh link session.
+///
+/// Returns `false` when the frame was rejected for lack of a session.
+fn dispatch_authenticated_resource_frame(
+    mesh_links: &MeshLinkRuntime,
+    resources: &mut ResourceRuntime,
+    delivered: &MeshPacket,
+) -> bool {
+    if delivered.kind != PacketKind::Link {
+        return true;
+    }
+    if !mesh_links.has_session(delivered.source) {
+        return false;
+    }
+    if let Ok(frame) = frame_from_mesh_packet(delivered) {
+        let _handled = resources.handle_frame(delivered.source, frame);
+    }
+    true
 }
 
 /// Encodes one messaging frame into the compact binary UDP/radio wire format.
@@ -676,6 +759,14 @@ mod tests {
         reason = "frame wire codec unit tests assert deterministic roundtrip and rejection fixtures"
     )]
 
+    use alloc::vec;
+
+    use net_crypto::identity_from_seed;
+    use net_mesh::{EndpointId, MAX_MESH_HOP_LIMIT};
+    use net_resource::{ResourceSender, frame_to_mesh_packet};
+
+    use crate::mesh_link::MeshLinkRuntime;
+
     use super::*;
 
     #[test]
@@ -700,5 +791,49 @@ mod tests {
             ..frame
         };
         assert!(encode_frame_wire(&bad_envelope).is_err());
+    }
+
+    #[test]
+    fn resource_frames_require_authenticated_mesh_link_session() {
+        let sender = ResourceSender::new(vec![7_u8; 600], 128).unwrap();
+        let offer = sender.offer_frame().unwrap();
+        let source = EndpointId::from_bytes([9; 16]);
+        let destination = EndpointId::from_bytes([8; 16]);
+        let packet =
+            frame_to_mesh_packet(source, destination, 1, MAX_MESH_HOP_LIMIT, &offer).unwrap();
+
+        let links = MeshLinkRuntime::new();
+        let mut resources = ResourceRuntime::open(None).unwrap();
+        assert!(!dispatch_authenticated_resource_frame(
+            &links,
+            &mut resources,
+            &packet
+        ));
+        assert_eq!(resources.statuses(), Vec::new());
+
+        let alice_id = identity_from_seed(&[61_u8; 32]).unwrap();
+        let bob_id = identity_from_seed(&[62_u8; 32]).unwrap();
+        let alice_ep = EndpointId::from_public_key(alice_id.public_key().as_bytes()).unwrap();
+        let bob_ep = EndpointId::from_public_key(bob_id.public_key().as_bytes()).unwrap();
+        let mut alice = MeshLinkRuntime::new();
+        let mut bob = MeshLinkRuntime::new();
+        for chunk in alice.initiate(&alice_id, bob_ep).unwrap() {
+            if let LinkEvent::HandshakeReply { chunks, .. } =
+                bob.handle_inbound(alice_ep, &chunk, &bob_id).unwrap()
+            {
+                for reply in chunks {
+                    let _event = alice.handle_inbound(bob_ep, &reply, &alice_id).unwrap();
+                }
+            }
+        }
+        assert!(bob.has_session(alice_ep));
+        let authenticated_packet =
+            frame_to_mesh_packet(alice_ep, bob_ep, 2, MAX_MESH_HOP_LIMIT, &offer).unwrap();
+        assert!(dispatch_authenticated_resource_frame(
+            &bob,
+            &mut resources,
+            &authenticated_packet
+        ));
+        assert_eq!(resources.statuses().len(), 1);
     }
 }
