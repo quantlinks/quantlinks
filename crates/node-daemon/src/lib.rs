@@ -43,6 +43,7 @@ pub mod service;
 pub mod support;
 pub mod support_agent;
 pub mod telemetry;
+pub mod telemetry_ingest;
 pub mod time_source;
 pub mod update;
 pub mod web;
@@ -93,6 +94,7 @@ pub use support_agent::{
     SupportAgentApproval, SupportAgentBundle, SupportAgentReplyAuthorization,
 };
 pub use telemetry::{TelemetryConsentStatus, TelemetryRuntime};
+pub use telemetry_ingest::{TelemetryIngestRuntime, TelemetryIngestStatus};
 pub use time_source::{
     BASE_UNCERTAINTY_MS, MAX_PEER_MEDIAN_DISAGREEMENT_MS, TimeConfidenceEstimator, TimeConfig,
     TimeSample, TimeSourceKind,
