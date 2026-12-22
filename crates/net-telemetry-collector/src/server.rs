@@ -27,7 +27,7 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::net::SocketAddr;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use core::time::Duration;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -183,6 +183,31 @@ impl CollectorServer {
             self.serve_once()?;
         }
         Ok(())
+    }
+
+    /// Serves requests until `stop` is set, polling the listener without
+    /// blocking indefinitely so daemon shutdown can join the worker.
+    ///
+    /// # Errors
+    ///
+    /// Returns accept or connection I/O errors.
+    pub fn serve_until(&self, stop: &AtomicBool) -> Result<(), std::io::Error> {
+        self.listener.set_nonblocking(true)?;
+        let result = loop {
+            if stop.load(Ordering::Relaxed) {
+                break Ok(());
+            }
+            match self.listener.accept() {
+                Ok((stream, _remote)) => self.handle_stream(stream),
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) => break Err(error),
+            }
+        };
+        let _reset = self.listener.set_nonblocking(false);
+        result
     }
 
     /// Serves requests until the listener fails.

@@ -3189,6 +3189,7 @@ dependencies = [
  "net-support",
  "net-sync",
  "net-telemetry",
+ "net-telemetry-collector",
  "net-ui",
  "net-update",
  "net-vpn",

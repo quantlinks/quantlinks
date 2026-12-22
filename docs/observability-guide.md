@@ -157,6 +157,20 @@ quantlinks-telemetry-ingest --listen 127.0.0.1:4319 \
   local/private operation; expose ingest only behind an authenticated tunnel
   until the unlinkable rotating-credential enrollment flow lands.
 
+### Daemon telemetry ingest lifecycle
+
+`node-daemon::telemetry_ingest::TelemetryIngestRuntime` owns a background
+worker around `CollectorServer` with a joinable stop flag:
+
+- `DaemonState::start_telemetry_ingest(listen, window_ms, threshold, config)`
+  binds the authenticated ingest service (rejecting invalid collector bounds or
+  duplicate starts);
+- `TelemetryIngestRuntime::status` returns listen address, window, threshold,
+  and request/accepted/rejected counters;
+- `DaemonState::telemetry_ingest_status` exposes that snapshot and
+  `stop_telemetry_ingest` / drop sets the stop flag, joins the worker, and
+  closes the listener.
+
 ### Support inbox controls
 
 The Diagnostics **Support inbox** card now exposes scoped owner controls in
