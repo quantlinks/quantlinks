@@ -4,12 +4,15 @@ This guide describes how quantlinks selects envelopes, transports packets over
 broadband and constrained paths, discovers peers, resolves names, and manages
 VPN tunnels and fail-closed network safety.
 
-> **Implementation status:** the identity-native mesh link handshake/sessions,
-> learned mesh path table, cooperative fast-path QUIC TUN bridge, and daemon
-> diagnostics/API hooks described below are implemented and covered by local
-> tests and UI diagnostics cards. Automatic interface-registry/radio mesh
-> setup, handshake retransmission, user-facing link configuration, and
-> radio/shutdown coordination remain follow-ups. The target architecture is
+> **Implementation status:** the identity-native mesh link handshake/sessions
+> with hello retransmission and pending timeouts, learned mesh path table,
+> periodic scoped announces, internal single-radio interface registry,
+> airtime-gated radio transmission, radio/frame-transport shutdown coordination,
+> cooperative fast-path QUIC TUN bridge, and daemon diagnostics/API hooks
+> described below are implemented and covered by local tests and UI diagnostics
+> cards. Multi-interface config/UI, regional presets, automatic RNode
+> discovery/link setup, role-scoped per-neighbour queues, and daemon NAT
+> rendezvous/relay fallback remain follow-ups. The target architecture is
 > specified in [mesh-links-design.md](mesh-links-design.md).
 
 ## Authenticated mesh link sessions
@@ -39,9 +42,12 @@ for identity-derived mesh endpoints:
   transport worker routes inbound `Link` handshake/data frames through
   `MeshLinkRuntime`, queues accept replies back onto mesh `Link` packets, and
   buffers bounded decrypted payloads for `DaemonState::drain_mesh_link_data`.
-- Handshake retransmission, UI link status, and radio/shutdown coordination
-  remain follow-ups; protocol and daemon session state are covered by unit
-  tests.
+- Outbound handshake hello chunks are retransmitted on a bounded interval and
+  pending handshakes time out after bounded attempts; periodic scoped announces
+  feed the learned path table, and emergency stop stops the frame-transport and
+  radio workers. Multi-interface config/UI, regional presets, automatic link
+  setup, and role-scoped per-neighbour queues remain follow-ups; protocol and
+  daemon session state are covered by unit tests.
 
 ### Fast-path QUIC datagram bridge
 

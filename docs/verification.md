@@ -75,7 +75,10 @@ accuracy).
 The repository gates cover the shipped surfaces end to end:
 
 - **Core protocol and cryptography:** KATs, fuzz smoke, simulation tests,
-  policy/envelope budgets, role surfaces, and packaging/service asset
+  policy/envelope budgets, role surfaces, radio airtime gating and shutdown
+  coordination, mesh handshake retransmission/timeouts and role-scoped flood
+  filtering, rotating unlinkable telemetry credentials and export-queue purge,
+  sender-side support share package helpers, and packaging/service asset
   validators.
 - **Management, UI, and release:** API/daemon/auth/IPC/UI/release tests,
   CSP/accessibility/locale gates, SBOM/provenance/signing tooling, reproducible
@@ -193,6 +196,11 @@ after failure artifacts have been uploaded.
 
 ## Workflow preflight, host-command hardening, and docs delivery
 
+- **PR CI split and test parallelism:** PR CI separates a Ubuntu `rust lint,
+  docs, platform` lane from per-OS `rust tests` lanes that run `cargo-nextest`
+  with `.config/nextest.toml` profiles, and builds the frontend bundle once as
+  an artifact shared by UI/desktop/live-E2E/system-integration jobs. Local
+  `scripts/lint.sh rust-lint` and `rust-tests` mirror the split.
 - **Scheduled CI reliability:** `scripts/verify/check-workflows.py` validates
   local script references, pinned action SHAs, fuzz corpus/artifact retention,
   Pages workflow deployment settings, and that the reproducible-build job

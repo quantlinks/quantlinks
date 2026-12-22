@@ -38,7 +38,7 @@ pub mod server;
 
 use net_crypto::hash::sha384;
 use net_crypto::provider::{Signature, VerifyingKey};
-use net_crypto::{SignatureKeyPair, sign, verify};
+use net_crypto::{SignatureKeyPair, random_array, sign, verify};
 use net_telemetry::PublicObservation;
 use serde::{Deserialize, Serialize};
 
@@ -135,6 +135,16 @@ impl CredentialId {
         Self(bytes)
     }
 
+    /// Generates a random unlinkable credential identifier.
+    ///
+    /// # Errors
+    ///
+    /// Returns an internal error if the system random source fails.
+    pub fn generate() -> Result<Self, CollectorError> {
+        let bytes = random_array::<16>().map_err(|_| CollectorError::Internal)?;
+        Ok(Self(bytes))
+    }
+
     /// Returns raw credential bytes.
     #[must_use]
     pub const fn as_bytes(&self) -> &[u8; 16] {
@@ -200,7 +210,8 @@ struct SubmissionBody<'a> {
 }
 
 impl TelemetrySubmission {
-    /// Signs a submission body with the node identity.
+    /// Signs a submission body with the node identity and a credential id
+    /// derived from that identity key.
     ///
     /// # Errors
     ///
@@ -211,10 +222,34 @@ impl TelemetrySubmission {
         submitted_at_ms: u64,
         observations: Vec<PublicObservation>,
     ) -> Result<Self, CollectorError> {
+        let credential_id = CredentialId::from_public_key(identity.public_key().as_bytes())?;
+        Self::sign_with_credential(
+            credential_id,
+            identity,
+            sequence,
+            submitted_at_ms,
+            observations,
+        )
+    }
+
+    /// Signs a submission body using an explicit rotating credential id. The
+    /// signing key is an ephemeral rotating key whose public half is enrolled
+    /// under the random credential id, so submissions cannot be linked back to
+    /// the node identity key.
+    ///
+    /// # Errors
+    ///
+    /// Returns an invalid-observation or internal error.
+    pub fn sign_with_credential(
+        credential_id: CredentialId,
+        identity: &SignatureKeyPair,
+        sequence: u64,
+        submitted_at_ms: u64,
+        observations: Vec<PublicObservation>,
+    ) -> Result<Self, CollectorError> {
         if observations.is_empty() || observations.len() > MAX_OBSERVATIONS_PER_SUBMISSION {
             return Err(CollectorError::InvalidObservation);
         }
-        let credential_id = CredentialId::from_public_key(identity.public_key().as_bytes())?;
         let body = SubmissionBody {
             credential_id,
             sequence,
@@ -377,6 +412,43 @@ impl TelemetryCollector {
         let verifying_key =
             VerifyingKey::from_bytes(&public_key).map_err(|_| CollectorError::InvalidSignature)?;
         let id = CredentialId::from_public_key(&public_key)?;
+        if self.credentials.contains_key(&id) {
+            return Err(CollectorError::CredentialConflict);
+        }
+        let _previous = self.credentials.insert(
+            id,
+            Credential {
+                verifying_key,
+                expires_at_ms,
+                revoked: false,
+                last_sequence: None,
+                last_window_ms: None,
+            },
+        );
+        Ok(id)
+    }
+
+    /// Enrolls a rotating ephemeral public key under a random unlinkable
+    /// credential id. The collector stores no node identity binding for this
+    /// credential, so rotating credentials cannot be correlated to the node.
+    ///
+    /// # Errors
+    ///
+    /// Returns an admin, key, expiry, or conflict error.
+    pub fn enroll_unlinkable(
+        &mut self,
+        authorization: &CollectorAdminAuthorization,
+        public_key: Vec<u8>,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<CredentialId, CollectorError> {
+        authorization.validate(now_ms)?;
+        if expires_at_ms <= now_ms {
+            return Err(CollectorError::InvalidObservation);
+        }
+        let verifying_key =
+            VerifyingKey::from_bytes(&public_key).map_err(|_| CollectorError::InvalidSignature)?;
+        let id = CredentialId::generate()?;
         if self.credentials.contains_key(&id) {
             return Err(CollectorError::CredentialConflict);
         }
@@ -994,5 +1066,55 @@ mod tests {
         let mut invalid = bad_platform;
         invalid.platform_family = String::new();
         assert!(validate_observation(&invalid).is_err());
+    }
+    #[test]
+    fn rotating_unlinkable_credentials_cannot_be_correlated() {
+        let mut collector = TelemetryCollector::new(DEFAULT_PUBLIC_WINDOW_MS, 2).unwrap();
+        let admin = CollectorAdminAuthorization {
+            scope: String::from(COLLECTOR_ADMIN_SCOPE),
+            step_up: true,
+            expires_at_ms: 10_000,
+        };
+        let node_key = identity_from_seed(&[91_u8; 32]).unwrap();
+        let derived = CredentialId::from_public_key(node_key.public_key().as_bytes()).unwrap();
+        let rotating_a = identity_from_seed(&[92_u8; 32]).unwrap();
+        let rotating_b = identity_from_seed(&[93_u8; 32]).unwrap();
+        let id_a = collector
+            .enroll_unlinkable(
+                &admin,
+                rotating_a.public_key().as_bytes().to_vec(),
+                5_000,
+                1_000,
+            )
+            .unwrap();
+        let id_b = collector
+            .enroll_unlinkable(
+                &admin,
+                rotating_b.public_key().as_bytes().to_vec(),
+                5_000,
+                1_000,
+            )
+            .unwrap();
+        assert_ne!(id_a, id_b);
+        assert_ne!(id_a, derived);
+        assert_ne!(id_b, derived);
+        let submission = TelemetrySubmission::sign_with_credential(
+            id_a,
+            &rotating_a,
+            1,
+            1_000,
+            vec![observation("linux", "915mhz")],
+        )
+        .unwrap();
+        assert!(collector.submit(submission, 1_000).is_ok());
+        let next = TelemetrySubmission::sign_with_credential(
+            id_b,
+            &rotating_b,
+            1,
+            1_000,
+            vec![observation("linux", "915mhz")],
+        )
+        .unwrap();
+        assert!(collector.submit(next, 1_000).is_ok());
     }
 }

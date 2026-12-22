@@ -79,8 +79,10 @@ firmware default unless you change it on both sides.
 E0 radio operation requires a signed deployment spectrum policy bundle (see
 [policy.md](policy.md)). The host refuses to enable a radio without a signed
 spectrum policy and rejects `[radio]` TX power or bandwidth values that exceed
-the policy limits. The airtime ledger enforces duty cycle and byte budgets on
-every transmit.
+the policy limits. All daemon radio transmit paths—the E0 DTN transmit pass,
+the automatic mesh/messaging bridge, and resource/link frames—pass through the
+signed regulatory profile and persisted airtime ledger, which enforce duty
+cycle and byte budgets before a modem write.
 
 Edit the user configuration at `<state-dir>/config.toml` (or start `netd`
 with the desired document) with a constrained role and radio section, then

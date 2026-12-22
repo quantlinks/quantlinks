@@ -7,14 +7,16 @@ and failure recovery. Telemetry is disabled by default and never required for
 core use.
 
 > **Status:** the consent-gated telemetry controls, authenticated collector
-> core, bounded HTTP ingest service, support-inbox controls, agent-read
-> envelope, and support-bundle list/read APIs described below are implemented
-> and covered by tests. Unlinkable rotating enrollment credentials for
-> anonymous public publication remain a follow-up and must land before exposing
-> public ingestion outside local/private operation. The reference OTLP
-> collector is for local development and must not be exposed as a network
-> service. See [Using the app](app-guide.md#diagnostics-and-maintenance) for
-> the exact UI workflow and confirmations.
+> core, bounded HTTP ingest service, rotating unlinkable credential primitives,
+> bounded export queue with purge-on-revoke, support-inbox controls, agent-read
+> envelope, sender-side share helper, and support-bundle list/read APIs
+> described below are implemented and covered by tests. Node-side private
+> export/public-submission runtimes, daemon ingest config/CLI exposure, and
+> collector TLS/revocation/public-data runbooks remain follow-ups and must land
+> before exposing public ingestion outside local/private operation. The
+> reference OTLP collector is for local development and must not be exposed as a
+> network service. See [Using the app](app-guide.md#diagnostics-and-maintenance)
+> for the exact UI workflow and confirmations.
 
 ## Telemetry and OTLP export
 
@@ -66,6 +68,11 @@ and encrypted bundle submissions between peers:
   grant digest/size to match the encoded package before signing.
 - `SupportSubmission::verify` checks the grant signature, revocation, expiry,
   and exact package digest/size binding before the inbox admits it.
+- `prepare_share_submission` performs the sender-side flow: verify the signed
+  invite, seal the reviewed bundle package to the recipient, bind the
+  one-bundle grant to the package digest/size, sign the submission, and encode
+  the wire message. Interactive UI/CLI wiring and network transport binding
+  remain follow-ups.
 - `SupportTransportMessage` encodes invite and submission messages with a
   strict magic/version/length codec, rejecting trailing, truncated, unknown,
   and oversized messages.
@@ -137,8 +144,12 @@ the development OTLP listener above remains loopback-only and separate.
   observations from one node cannot satisfy the threshold. Suppressed cells are
   counted, and public output contains no node ids, credential ids, public keys,
   or per-node rows.
-- Unlinkable rotating enrollment credentials for anonymous publication remain a
-  follow-up required before exposing public ingestion outside tests.
+- Rotating unlinkable credential primitives are available:
+  `CredentialId::generate`, `TelemetryCollector::enroll_unlinkable`, and
+  `TelemetrySubmission::sign_with_credential` let a node rotate ephemeral keys
+  under random credential ids without binding submissions to its identity key.
+  Node-side enrollment/submission runtimes and operator runbooks remain
+  follow-ups before exposing public ingestion outside tests.
 
 ### Authenticated public telemetry ingest service
 
@@ -166,10 +177,14 @@ quantlinks-telemetry-ingest --listen 127.0.0.1:4319 \
 
 ### Daemon telemetry ingest lifecycle
 
-`node-daemon::telemetry_ingest::TelemetryIngestRuntime` owns a background
-worker around `CollectorServer` with a joinable stop flag. The lifecycle is
-currently exposed as a Rust API (and covered by daemon runtime tests) rather
-than a `netd` flag, configuration key, or management RPC; operator deployments
+- `TelemetryExportQueue` bounds queued signed export batches by count and byte
+  budget, drops the oldest batch under backpressure, and is purged immediately
+  when telemetry consent is revoked; `TelemetryRuntime` exposes queue/drain
+  methods for the future daemon export sender.
+- `node-daemon::telemetry_ingest::TelemetryIngestRuntime` owns a background
+  worker around `CollectorServer` with a joinable stop flag. The lifecycle is
+  currently exposed as a Rust API (and covered by daemon runtime tests) rather
+  than a `netd` flag, configuration key, or management RPC; operator deployments
 that need public ingestion outside tests should run the standalone
 `quantlinks-telemetry-ingest` binary (or embed `DaemonState` and call the
 methods below):

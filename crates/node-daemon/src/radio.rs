@@ -423,6 +423,14 @@ impl RadioRuntime {
             .map_err(|_| String::from("radio transmit timed out"))?
     }
 
+    /// Stops the radio worker and closes the modem. Idempotent.
+    pub fn stop(&mut self) {
+        let _ignored = self.commands.send(Command::Shutdown);
+        if let Some(worker) = self.worker.take() {
+            let _joined = worker.join();
+        }
+    }
+
     /// Drains up to `max` received payload frames from the inbound queue.
     #[must_use]
     pub fn take_received(&self, max: usize) -> Vec<Vec<u8>> {
@@ -443,10 +451,7 @@ impl RadioRuntime {
 
 impl Drop for RadioRuntime {
     fn drop(&mut self) {
-        let _ignored = self.commands.send(Command::Shutdown);
-        if let Some(worker) = self.worker.take() {
-            let _joined = worker.join();
-        }
+        self.stop();
     }
 }
 

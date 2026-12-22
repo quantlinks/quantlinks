@@ -389,24 +389,58 @@ impl MeshRuntime {
         let local = self.local.ok_or(MeshError::InvalidEncoding(
             "mesh local endpoint is not configured",
         ))?;
-        if !self
+        self.next_sequence = self.next_sequence.saturating_add(1);
+        let packet = announcement_packet(local, self.next_sequence, payload)?;
+        self.queue_flood(local, &packet)?;
+        Ok(self.next_sequence)
+    }
+
+    /// Originates a broadcast path request for `destination`, learning reverse
+    /// paths at each forwarding neighbour so a path response can return.
+    ///
+    /// # Errors
+    ///
+    /// Returns a configuration or limit error when the local endpoint is not
+    /// configured, no enabled interface exists, or the packet is too large.
+    pub fn originate_path_request(&mut self, destination: EndpointId) -> Result<u64, MeshError> {
+        let local = self.local.ok_or(MeshError::InvalidEncoding(
+            "mesh local endpoint is not configured",
+        ))?;
+        self.next_sequence = self.next_sequence.saturating_add(1);
+        let packet = MeshPacket::new(
+            PacketKind::PathRequest,
+            local,
+            destination,
+            MAX_MESH_HOP_LIMIT,
+            self.next_sequence,
+            Vec::new(),
+        )?;
+        self.queue_flood(local, &packet)?;
+        Ok(self.next_sequence)
+    }
+
+    /// Queues one flood packet on every enabled mesh interface.
+    fn queue_flood(&mut self, local: EndpointId, packet: &MeshPacket) -> Result<(), MeshError> {
+        let enabled = self
             .registry
             .interfaces()
             .iter()
-            .any(|interface| interface.enabled && interface.id == InterfaceId(1))
-        {
-            return Err(MeshError::InvalidEncoding("no enabled radio interface"));
+            .filter(|interface| interface.enabled)
+            .map(|interface| interface.id)
+            .collect::<Vec<_>>();
+        if enabled.is_empty() {
+            return Err(MeshError::InvalidEncoding("no enabled mesh interface"));
         }
-        self.next_sequence = self.next_sequence.saturating_add(1);
-        let packet = announcement_packet(local, self.next_sequence, payload)?;
-        let bytes = encode_mesh_radio_frame(local, &packet)?;
-        self.outbound.push_back(MeshTransmission {
-            interface: InterfaceId(1),
-            next_hop: None,
-            flood: true,
-            bytes,
-        });
-        Ok(self.next_sequence)
+        let bytes = encode_mesh_radio_frame(local, packet)?;
+        for interface in enabled {
+            self.outbound.push_back(MeshTransmission {
+                interface,
+                next_hop: None,
+                flood: true,
+                bytes: bytes.clone(),
+            });
+        }
+        Ok(())
     }
 
     /// Originates a unicast data packet along the current path to
@@ -554,12 +588,19 @@ impl MeshRuntime {
                 "mesh local endpoint is not configured",
             ));
         };
+        let local = router.local();
         let actions = router.route(decoded, from, ingress, now_ms);
         self.counters.received = self.counters.received.saturating_add(1);
         let mut dispatch = MeshDispatch::default();
+        let mut path_response_to: Option<EndpointId> = None;
         for action in actions {
             match action {
                 RouteAction::Deliver(delivered) => {
+                    if delivered.kind == PacketKind::PathRequest
+                        && delivered.destination == router.local()
+                    {
+                        path_response_to = Some(delivered.source);
+                    }
                     self.counters.delivered = self.counters.delivered.saturating_add(1);
                     dispatch.delivered.push(delivered);
                 }
@@ -582,16 +623,30 @@ impl MeshRuntime {
                 }
                 RouteAction::Flood(flood_packet) => {
                     if let Ok(encoded) = flood_packet.encode() {
+                        let ingress_role = self
+                            .registry
+                            .interfaces()
+                            .iter()
+                            .find(|interface| interface.id == ingress)
+                            .map(|interface| interface.role);
                         for interface in self.registry.interfaces() {
-                            if interface.enabled && interface.id != ingress {
-                                self.counters.flooded = self.counters.flooded.saturating_add(1);
-                                dispatch.transmissions.push(MeshTransmission {
-                                    interface: interface.id,
-                                    next_hop: None,
-                                    flood: true,
-                                    bytes: encoded.clone(),
-                                });
+                            if !interface.enabled || interface.id == ingress {
+                                continue;
                             }
+                            // Scoped discovery/forwarding: a local segment must
+                            // not relay floods back onto another local segment.
+                            if ingress_role == Some(MeshInterfaceRole::Local)
+                                && interface.role == MeshInterfaceRole::Local
+                            {
+                                continue;
+                            }
+                            self.counters.flooded = self.counters.flooded.saturating_add(1);
+                            dispatch.transmissions.push(MeshTransmission {
+                                interface: interface.id,
+                                next_hop: None,
+                                flood: true,
+                                bytes: encoded.clone(),
+                            });
                         }
                     } else {
                         self.counters.errors = self.counters.errors.saturating_add(1);
@@ -603,7 +658,70 @@ impl MeshRuntime {
                 }
             }
         }
+        if let Some(destination) = path_response_to {
+            self.append_path_response(local, destination, now_ms, &mut dispatch);
+        }
         Ok(dispatch)
+    }
+
+    /// Queues a path response back to the requester along the learned reverse
+    /// path and appends the resulting transmissions to `dispatch`.
+    fn append_path_response(
+        &mut self,
+        local: EndpointId,
+        destination: EndpointId,
+        now_ms: u64,
+        dispatch: &mut MeshDispatch,
+    ) {
+        self.next_sequence = self.next_sequence.saturating_add(1);
+        let Ok(response) = MeshPacket::new(
+            PacketKind::PathResponse,
+            local,
+            destination,
+            MAX_MESH_HOP_LIMIT,
+            self.next_sequence,
+            Vec::new(),
+        ) else {
+            return;
+        };
+        let Some(response_actions) = self
+            .router
+            .as_mut()
+            .map(|mesh_router| mesh_router.route(response, local, InterfaceId(0), now_ms))
+        else {
+            return;
+        };
+        for action in response_actions {
+            match action {
+                RouteAction::Forward {
+                    interface, packet, ..
+                } => {
+                    if let Ok(encoded) = packet.encode() {
+                        dispatch.transmissions.push(MeshTransmission {
+                            interface,
+                            next_hop: Some(destination),
+                            flood: false,
+                            bytes: encoded,
+                        });
+                    }
+                }
+                RouteAction::Flood(packet) => {
+                    if let Ok(encoded) = packet.encode() {
+                        for interface in self.registry.interfaces() {
+                            if interface.enabled {
+                                dispatch.transmissions.push(MeshTransmission {
+                                    interface: interface.id,
+                                    next_hop: None,
+                                    flood: true,
+                                    bytes: encoded.clone(),
+                                });
+                            }
+                        }
+                    }
+                }
+                RouteAction::Deliver(_) | RouteAction::Drop(_) => {}
+            }
+        }
     }
 }
 

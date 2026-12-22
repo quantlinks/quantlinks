@@ -519,6 +519,71 @@ impl<'a> Cursor<'a> {
     }
 }
 
+/// Seals a reviewed support bundle into a signed transport message.
+///
+/// This is the sender-side share flow building block: it verifies the invite,
+/// encrypts the package to the recipient, binds the one-bundle grant to the
+/// package digest/size, signs the submission, and encodes the wire message.
+///
+/// # Errors
+///
+/// Returns invite, crypto, policy, or encoding errors.
+pub fn prepare_share_submission(
+    signed_invite: &SignedSupportInvite,
+    sender_identity: &SignatureKeyPair,
+    sender: SupportId,
+    bundle_id: SupportId,
+    grant_id: SupportId,
+    recipient_kem_public_key: &[u8],
+    created_at_ms: u64,
+    package_expires_at_ms: u64,
+    grant_expires_at_ms: u64,
+    now_ms: u64,
+    plaintext: &[u8],
+) -> Result<(SupportSubmission, Vec<u8>), SupportTransportError> {
+    signed_invite.verify(
+        signed_invite.invite.inbox,
+        signed_invite.invite.recipient,
+        now_ms,
+    )?;
+    if grant_expires_at_ms <= now_ms || grant_expires_at_ms > signed_invite.invite.expires_at_ms {
+        return Err(SupportTransportError::Policy("grant expiry exceeds invite"));
+    }
+    let package = crate::package::SupportPackage::seal(
+        sender_identity,
+        bundle_id,
+        signed_invite.invite.inbox,
+        sender,
+        signed_invite.invite.recipient,
+        recipient_kem_public_key,
+        created_at_ms,
+        package_expires_at_ms,
+        plaintext,
+    )?;
+    let package_bytes = package.encode()?;
+    let digest = support_package_digest(&package_bytes)?;
+    let grant = SupportBundleGrant {
+        id: grant_id,
+        bundle_id,
+        inbox: signed_invite.invite.inbox,
+        recipient: signed_invite.invite.recipient,
+        sender,
+        package_digest: digest,
+        package_size: package_bytes.len() as u64,
+        expires_at_ms: grant_expires_at_ms,
+        one_time: true,
+        revoked: false,
+    };
+    let submission = SupportSubmission::create(
+        signed_invite.invite.id,
+        grant,
+        package_bytes,
+        sender_identity,
+    )?;
+    let message = SupportTransportMessage::Submission(submission.clone()).encode()?;
+    Ok((submission, message))
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(
@@ -715,5 +780,47 @@ mod tests {
         // Magic(4)+version(1)+kind(1)+id(16)+inbox(16)+recipient(16)+code(4)+expires(8) = 66
         encoded[66] = 9;
         assert!(SupportTransportMessage::decode(&encoded).is_err());
+    }
+    #[test]
+    fn sender_share_flow_seals_signs_and_encodes_submission() {
+        let owner = identity_from_seed(&[34_u8; 32]).unwrap();
+        let sender_identity = identity_from_seed(&[35_u8; 32]).unwrap();
+        let recipient_kem = AwsLcProvider::new()
+            .kem_generate(&net_crypto::Suite::V1)
+            .unwrap();
+        let random_id = || SupportId::from_bytes(net_crypto::random_array::<16>().unwrap());
+        let signed_invite = SignedSupportInvite::create(
+            SupportInvite {
+                id: random_id(),
+                inbox: random_id(),
+                recipient: random_id(),
+                verification_code: 111_222,
+                expires_at_ms: 60_000,
+                revoked: false,
+                used: false,
+            },
+            &owner,
+        )
+        .unwrap();
+        let sender = random_id();
+        let bundle_id = random_id();
+        let grant_id = random_id();
+        let (submission, wire) = prepare_share_submission(
+            &signed_invite,
+            &sender_identity,
+            sender,
+            bundle_id,
+            grant_id,
+            recipient_kem.public_key().as_bytes(),
+            1_000,
+            40_000,
+            30_000,
+            2_000,
+            b"reviewed redacted bundle bytes",
+        )
+        .unwrap();
+        assert_eq!(submission.verify(2_000).unwrap().bundle_id, bundle_id);
+        let decoded = SupportTransportMessage::decode(&wire).unwrap();
+        assert_eq!(decoded, SupportTransportMessage::Submission(submission));
     }
 }

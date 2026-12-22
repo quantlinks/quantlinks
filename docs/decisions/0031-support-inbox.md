@@ -1,6 +1,6 @@
 # 0031 — Private support-bundle inbox and authorized agent access
 
-- **Status:** accepted; encrypted transport, scoped inbox controls, UI, and authorized agent reads landed (interactive share-flow UX and dedicated runbooks remain follow-ups)
+- **Status:** accepted; encrypted transport, scoped inbox controls, UI, authorized agent reads, and sender-side share helper landed (interactive share-flow UX, network transport binding, and dedicated runbooks remain follow-ups)
 - **Date:** 2026-12-21
 - **Deciders:** maintainers / owner
 

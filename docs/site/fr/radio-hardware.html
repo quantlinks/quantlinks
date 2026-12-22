@@ -138,7 +138,7 @@
 <li>Windows: install the board&#39;s USB serial driver if needed and use the assigned <code>COMx</code> port.</li>
 </ul>
 <h2 id="configure-quantlinks">Configure quantlinks</h2>
-<p>E0 radio operation requires a signed deployment spectrum policy bundle (see <a href="policy.html">policy.md</a>). The host refuses to enable a radio without a signed spectrum policy and rejects <code>[radio]</code> TX power or bandwidth values that exceed the policy limits. The airtime ledger enforces duty cycle and byte budgets on every transmit.</p>
+<p>E0 radio operation requires a signed deployment spectrum policy bundle (see <a href="policy.html">policy.md</a>). The host refuses to enable a radio without a signed spectrum policy and rejects <code>[radio]</code> TX power or bandwidth values that exceed the policy limits. All daemon radio transmit paths—the E0 DTN transmit pass, the automatic mesh/messaging bridge, and resource/link frames—pass through the signed regulatory profile and persisted airtime ledger, which enforce duty cycle and byte budgets before a modem write.</p>
 <p>Edit the user configuration at <code>&lt;state-dir&gt;/config.toml</code> (or start <code>netd</code> with the desired document) with a constrained role and radio section, then restart <code>netd</code> — radio changes require a daemon restart:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-toml">version = 1
 

@@ -287,6 +287,7 @@ impl DaemonState {
         let telemetry = Arc::new(Mutex::new(TelemetryRuntime::open(state_dir)?));
         let support = Arc::new(Mutex::new(SupportRuntime::open(state_dir)?));
         let telemetry_ingest = Arc::new(Mutex::new(None));
+        let delegations = load_delegations(state_dir)?;
         let inner = DaemonInner {
             role,
             profile,
@@ -303,7 +304,7 @@ impl DaemonState {
             next_log_sequence: 0,
             virtual_ms: 0,
             clock_ms,
-            delegations: Vec::new(),
+            delegations,
             supervisor,
             host,
             journal,
@@ -1221,9 +1222,10 @@ impl DaemonState {
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
         for chunk in chunks {
-            let _sequence = mesh
-                .originate_link(destination, chunk, now_ms)
-                .map_err(|error| DaemonError::Operation(error.to_string()))?;
+            if let Err(error) = mesh.originate_link(destination, chunk, now_ms) {
+                let _ignored = mesh.originate_path_request(destination);
+                return Err(DaemonError::Operation(error.to_string()));
+            }
         }
         Ok(())
     }
@@ -1377,6 +1379,46 @@ impl DaemonState {
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
         Ok(mesh.registry().interfaces().to_vec())
+    }
+
+    /// Enqueues one pending capability delegation for control-plane review.
+    ///
+    /// Duplicate delegation ids are idempotent and return `false`. The pending
+    /// inbox is bounded to 256 records.
+    ///
+    /// # Errors
+    ///
+    /// Returns an invalid-config error for a missing/oversized id or an
+    /// operation error when the pending inbox is full.
+    pub fn enqueue_delegation(
+        &self,
+        record: net_api::DelegationRecord,
+    ) -> Result<bool, DaemonError> {
+        if record.id.trim().is_empty()
+            || record.id.len() > 128
+            || record.id.chars().any(char::is_control)
+        {
+            return Err(DaemonError::InvalidConfig(String::from(
+                "delegation id must be 1-128 printable bytes",
+            )));
+        }
+        let mut inner = self.lock()?;
+        if inner.delegations.iter().any(|entry| entry.id == record.id) {
+            return Ok(false);
+        }
+        if inner.delegations.len() >= 256 {
+            return Err(DaemonError::Operation(String::from(
+                "pending delegation inbox limit reached",
+            )));
+        }
+        let id = record.id.clone();
+        inner.delegations.push(record);
+        if let Err(error) = persist_delegations(self.state_dir.as_deref(), &inner.delegations) {
+            let _removed = inner.delegations.pop();
+            return Err(error);
+        }
+        push_log(&mut inner, "info", &format!("delegation pending id={id}"));
+        Ok(true)
     }
 
     /// Returns support inbox summary counts.
@@ -2538,6 +2580,9 @@ impl ApiStateSource for DaemonState {
 
     fn emergency_stop(&self, reason: &str) -> Result<EmergencyStopResponse, ApiError> {
         let stopped_fast_paths = self.stop_all_fast_path_sessions().map_err(ApiError::from)?;
+        if let Some(transport) = &self.transport {
+            transport.stop();
+        }
         let mut guard = self.lock().map_err(ApiError::from)?;
         if let Ok(mut services) = self.services.lock() {
             services.emergency_stop();
@@ -2953,6 +2998,8 @@ impl ApiStateSource for DaemonState {
             .retain(|delegation| delegation.id != delegation_id);
         let revoked = inner.delegations.len() < before;
         if revoked {
+            persist_delegations(self.state_dir.as_deref(), &inner.delegations)
+                .map_err(ApiError::from)?;
             push_log(
                 &mut inner,
                 "info",
@@ -3267,6 +3314,75 @@ fn redaction_summary_to_api(
         total_occurrences: summary.total_occurrences(),
         by_class,
     }
+}
+
+/// Maximum persisted pending delegations.
+const MAX_PERSISTED_DELEGATIONS: usize = 256;
+/// Maximum pending delegation state file bytes.
+const MAX_DELEGATION_STATE_BYTES: u64 = 512 * 1024;
+/// Pending delegation state file name.
+const DELEGATION_STATE_FILE_NAME: &str = "pending-delegations.json";
+
+/// Loads persisted pending capability delegations from the daemon state dir.
+fn load_delegations(
+    state_dir: Option<&std::path::Path>,
+) -> Result<Vec<net_api::DelegationRecord>, DaemonError> {
+    let Some(dir) = state_dir else {
+        return Ok(Vec::new());
+    };
+    let path = dir.join(DELEGATION_STATE_FILE_NAME);
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let metadata = std::fs::metadata(&path)
+        .map_err(|error| DaemonError::Journal(format!("cannot inspect delegations: {error}")))?;
+    if metadata.len() > MAX_DELEGATION_STATE_BYTES {
+        return Err(DaemonError::Journal(String::from(
+            "delegation state file exceeds size limit",
+        )));
+    }
+    let bytes = std::fs::read(&path)
+        .map_err(|error| DaemonError::Journal(format!("cannot read delegations: {error}")))?;
+    let records: Vec<net_api::DelegationRecord> = serde_json::from_slice(&bytes)
+        .map_err(|error| DaemonError::Journal(format!("delegation state malformed: {error}")))?;
+    if records.len() > MAX_PERSISTED_DELEGATIONS {
+        return Err(DaemonError::Journal(String::from(
+            "delegation state exceeds pending inbox limit",
+        )));
+    }
+    Ok(records)
+}
+
+/// Atomically persists pending capability delegations with owner-only permissions.
+fn persist_delegations(
+    state_dir: Option<&std::path::Path>,
+    delegations: &[net_api::DelegationRecord],
+) -> Result<(), DaemonError> {
+    let Some(dir) = state_dir else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(dir).map_err(|error| {
+        DaemonError::Journal(format!("cannot create delegation state dir: {error}"))
+    })?;
+    let path = dir.join(DELEGATION_STATE_FILE_NAME);
+    let bytes = serde_json::to_vec_pretty(delegations).map_err(|error| {
+        DaemonError::Journal(format!("cannot encode delegation state: {error}"))
+    })?;
+    let temp = path.with_extension("tmp");
+    std::fs::write(&temp, &bytes)
+        .map_err(|error| DaemonError::Journal(format!("cannot write delegation state: {error}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _permissions = std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o600));
+    }
+    if std::fs::rename(&temp, &path).is_err() {
+        let _removed = std::fs::remove_file(&path);
+        std::fs::rename(&temp, &path).map_err(|error| {
+            DaemonError::Journal(format!("cannot replace delegation state: {error}"))
+        })?;
+    }
+    Ok(())
 }
 
 /// Pushes a bounded log line into daemon state after redacting sensitive text.

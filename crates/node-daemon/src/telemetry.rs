@@ -22,7 +22,8 @@ use std::path::{Path, PathBuf};
 
 use net_telemetry::{
     OwnerAuthorization, PublicObservation, PublicTelemetrySnapshot, TelemetryConsent,
-    TelemetryError, TelemetryField, TelemetryScope, project_public,
+    TelemetryError, TelemetryExportBatch, TelemetryExportQueue, TelemetryField, TelemetryScope,
+    project_public,
 };
 use serde::{Deserialize, Serialize};
 
@@ -58,6 +59,7 @@ pub struct TelemetryRuntime {
     scope: TelemetryScope,
     granted_at_ms: u64,
     expires_at_ms: u64,
+    export_queue: TelemetryExportQueue,
 }
 
 impl TelemetryRuntime {
@@ -121,6 +123,7 @@ impl TelemetryRuntime {
             scope: TelemetryScope::default(),
             granted_at_ms: 0,
             expires_at_ms: 0,
+            export_queue: TelemetryExportQueue::new(64, 1024 * 1024),
         }
     }
 
@@ -147,7 +150,51 @@ impl TelemetryRuntime {
         self.scope = TelemetryScope::default();
         self.granted_at_ms = 0;
         self.expires_at_ms = 0;
+        self.export_queue.purge();
         self.persist()
+    }
+
+    /// Queues a signed public-safe export batch under active consent. Returns
+    /// `true` when backpressure dropped an older queued batch.
+    ///
+    /// # Errors
+    ///
+    /// Returns a consent/projection error when publication is not authorized.
+    pub fn enqueue_export_batch(
+        &mut self,
+        snapshot: &PublicTelemetrySnapshot,
+        now_ms: u64,
+        sequence: u64,
+    ) -> Result<bool, DaemonError> {
+        self.consent
+            .require(&self.scope, now_ms)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        if !self.scope.public_publish {
+            return Err(DaemonError::Operation(String::from(
+                "public telemetry publication is not enabled",
+            )));
+        }
+        let payload = snapshot.encode();
+        let digest = snapshot
+            .digest()
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        Ok(self.export_queue.enqueue(TelemetryExportBatch {
+            sequence,
+            submitted_at_ms: now_ms,
+            payload,
+            digest,
+        }))
+    }
+
+    /// Drains queued export batches in sequence order.
+    pub fn drain_export_batches(&mut self) -> Vec<TelemetryExportBatch> {
+        self.export_queue.drain()
+    }
+
+    /// Returns the queued export batch count.
+    #[must_use]
+    pub fn export_queue_len(&self) -> usize {
+        self.export_queue.len()
     }
 
     /// Returns bounded consent status at `now_ms`.
@@ -415,5 +462,33 @@ mod tests {
         bad_scope.public_fields.insert(TelemetryField::NodeId);
         assert!(runtime.grant(bad_scope, &auth(100), 100, 10_000).is_err());
         let _removed = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn queues_export_batches_and_purges_them_on_revoke() {
+        let mut runtime = TelemetryRuntime::open(None).unwrap();
+        runtime.grant(scope(), &auth(100), 100, 10_000).unwrap();
+        let observation = PublicObservation {
+            protocol_version: String::from("1.1.2"),
+            platform_family: String::from("linux-x86_64"),
+            interface_class: String::from("rnode"),
+            radio_band: Some(String::from("915mhz")),
+            uptime_secs: 3_600,
+            peer_count: 2,
+            path_types: BTreeSet::new(),
+            delivered: 4,
+            dropped: 0,
+            coarse_cell: None,
+        };
+        let snapshot = runtime
+            .project_public(&observation, 200, 60_000, 900_000)
+            .unwrap();
+        assert!(!runtime.enqueue_export_batch(&snapshot, 200, 1).unwrap());
+        assert_eq!(runtime.export_queue_len(), 1);
+        let drained = runtime.drain_export_batches();
+        assert_eq!(drained.len(), 1);
+        assert_eq!(drained[0].sequence, 1);
+        assert!(!runtime.enqueue_export_batch(&snapshot, 200, 2).unwrap());
+        runtime.revoke().unwrap();
+        assert_eq!(runtime.export_queue_len(), 0);
     }
 }

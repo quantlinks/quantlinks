@@ -50,6 +50,7 @@ pub use package::{
 pub use transport::{
     MAX_SUPPORT_TRANSPORT_BYTES, SUPPORT_TRANSPORT_VERSION, SignedSupportGrant,
     SignedSupportInvite, SupportSubmission, SupportTransportError, SupportTransportMessage,
+    prepare_share_submission,
 };
 
 /// Maximum accepted support bundle bytes.

@@ -1,6 +1,6 @@
 # 0030 — Consent-based telemetry, authenticated collectors, and public datasets
 
-- **Status:** accepted; consent UI/API, collector core, and bounded ingest service landed (unlinkable rotating enrollment credentials remain a follow-up)
+- **Status:** accepted; consent UI/API, collector core, bounded ingest service, rotating unlinkable credential primitives, and bounded export-queue purge landed (node export/submission clients, ingest config/CLI, and collector runbooks remain follow-ups)
 - **Date:** 2026-12-21
 - **Deciders:** maintainers / owner
 
