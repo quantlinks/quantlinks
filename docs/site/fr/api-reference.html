@@ -135,6 +135,35 @@
 <tr><td><code>TransmitMessages</code></td><td><code>session:config</code></td><td><code>TransmitMessagesRequest</code></td><td><code>TransmitMessagesResponse</code></td><td>Drain due queued messages into canonical E0 parcel frames or direct-stream frames for transport/radio delivery.</td></tr>
 <tr><td><code>IngestMessageFrames</code></td><td><code>session:config</code></td><td><code>IngestMessageFramesRequest</code></td><td><code>IngestMessageFramesResponse</code></td><td>Ingest inbound frames, reassemble E0 parcels, deliver local messages to the inbox, and automatically relay messages addressed to other peers across envelopes.</td></tr>
 </tbody></table></div>
+<h2 id="control-actions">Control actions</h2>
+<div class="table-wrap"><table><thead><tr><th>Action</th><th>Surface</th><th>Mutating</th><th>Confirm</th><th>Idempotency</th><th>Audit</th><th>Scope</th></tr></thead><tbody>
+<tr><td><code>GetNodeStatus</code></td><td><code>overview</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>Subscribe</code></td><td><code>overview</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>PlanConfig</code></td><td><code>settings</code></td><td>false</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>ApplyConfig</code></td><td><code>settings</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>ListWorkloads</code></td><td><code>overview</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>WorkloadAction</code></td><td><code>overview</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:workload</code></td></tr>
+<tr><td><code>GetOperation</code></td><td><code>diagnostics</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>EmergencyStop</code></td><td><code>overview</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:emergency</code></td></tr>
+<tr><td><code>LogTail</code></td><td><code>diagnostics</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>ExplainConfig</code></td><td><code>settings</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>Doctor</code></td><td><code>diagnostics</code></td><td>true</td><td>true</td><td>false</td><td>true</td><td><code>session:read / session:config</code></td></tr>
+<tr><td><code>PlanUpdate</code></td><td><code>overview</code></td><td>false</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>ApplyUpdate</code></td><td><code>overview</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>GetDiagnostics</code></td><td><code>diagnostics</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>PrepareSupportBundle</code></td><td><code>diagnostics</code></td><td>false</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>WriteSupportBundle</code></td><td><code>diagnostics</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>CreateSupportInvite</code></td><td><code>support</code></td><td>true</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>AuthorizeSupportReader</code></td><td><code>support</code></td><td>true</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>RevokeSupportReader</code></td><td><code>support</code></td><td>true</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>ListDelegations</code></td><td><code>security</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>RevokeDelegation</code></td><td><code>security</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>LeakTest</code></td><td><code>diagnostics</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>SendMessage</code></td><td><code>connect</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
+<tr><td><code>ListMessages</code></td><td><code>connect</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>TransmitMessages</code></td><td><code>connect</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
+<tr><td><code>IngestMessageFrames</code></td><td><code>connect</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
+</tbody></table></div>
 <h2 id="limits-and-mutation-safety">Limits and mutation safety</h2>
 <ul>
 <li><code>LogTail.max_lines</code> is clamped to <code>1000</code> response lines.</li>
@@ -350,6 +379,7 @@
       </article>
       <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#authentication-and-scopes">Authentication and scopes</a></li>
 <li><a class="toc-link" href="#service-quantlinks-api-v1-nodeapi">Service quantlinks.api.v1.NodeApi</a></li>
+<li><a class="toc-link" href="#control-actions">Control actions</a></li>
 <li><a class="toc-link" href="#limits-and-mutation-safety">Limits and mutation safety</a></li>
 <li><a class="toc-link" href="#subscribe-event-classes">Subscribe event classes</a></li>
 <li><a class="toc-link" href="#messages">Messages</a></li>
