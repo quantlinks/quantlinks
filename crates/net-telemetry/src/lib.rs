@@ -33,6 +33,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use net_crypto::hash::sha384;
+use serde::{Deserialize, Serialize};
 
 /// Owner capability scope required to change telemetry consent.
 pub const OWNER_TELEMETRY_SCOPE: &str = "telemetry:owner";
@@ -305,7 +306,7 @@ impl TelemetryConsent {
 }
 
 /// Public-safe fields available for projection.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PublicObservation {
     /// Software protocol version.
     pub protocol_version: String,
