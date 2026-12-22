@@ -30,8 +30,8 @@ use net_api::{
     DiagnosticsUpdateSummary, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
     LeakTestResponse, ListDelegationsResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
     NodeStatus, OperationHandle, PolicyProvenanceEvent, RevokeDelegationResponse,
-    SupportBundlePreviewResponse, SupportRedactionSummary, UpdateDiffEntry, UpdateInstalledRelease,
-    UpdatePlanResponse, WriteSupportBundleResponse,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportRedactionSummary,
+    UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_ui::{
     ALL_CATALOG_LOCALES, HttpRequest, HttpResponse, LOCALE_DESCRIPTORS, LineBreakMode,
@@ -530,6 +530,40 @@ impl WebApiBackend for MockBackend {
         })
     }
 
+    fn create_support_invite(
+        &self,
+        recipient_hex: &str,
+        verification_code: u32,
+        ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, String> {
+        Ok(SupportInboxActionResponse {
+            id: format!("invite-{recipient_hex}-{verification_code}-{ttl_seconds}"),
+            inbox: None,
+        })
+    }
+
+    fn authorize_support_reader(
+        &self,
+        reader_hex: &str,
+        scopes: &[String],
+        ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, String> {
+        Ok(SupportInboxActionResponse {
+            id: format!("reader-{reader_hex}-{}-{ttl_seconds}", scopes.join("+")),
+            inbox: None,
+        })
+    }
+
+    fn revoke_support_reader(
+        &self,
+        reader_hex: &str,
+    ) -> Result<SupportInboxActionResponse, String> {
+        Ok(SupportInboxActionResponse {
+            id: format!("revoked-{reader_hex}"),
+            inbox: None,
+        })
+    }
+
     fn list_workloads(&self) -> Result<ListWorkloadsResponse, String> {
         Ok(ListWorkloadsResponse { workloads: vec![] })
     }
@@ -1019,6 +1053,38 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
             &json!({"reviewer": "alice", "expected_digest_hex": "abcd1234", "idempotency_key": "b-1"})
         )
         .is_ok()
+    );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "support_invite_create",
+            &json!({"recipient_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "verification_code": 123_456, "ttl_seconds": 3600})
+        )
+        .is_ok()
+    );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "support_reader_authorize",
+            &json!({"reader_hex": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "scopes": ["list", "read"], "ttl_seconds": 3600})
+        )
+        .is_ok()
+    );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "support_reader_revoke",
+            &json!({"reader_hex": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"})
+        )
+        .is_ok()
+    );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "support_reader_authorize",
+            &json!({"reader_hex": "bb", "scopes": "read", "ttl_seconds": 1})
+        )
+        .is_err()
     );
     assert!(dispatch_backend_call(&backend, "diagnostic_probes", &json!({})).is_ok());
     assert!(dispatch_backend_call(&backend, "status", &json!([])).is_err());

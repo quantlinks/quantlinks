@@ -10,12 +10,13 @@ use core::pin::Pin;
 use core::task::{Context, Poll};
 
 use net_api::{
-    ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyUpdateRequest, DoctorRequest,
-    EmergencyStopRequest, EventStream, ExplainConfigRequest, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, IngestMessageFramesRequest, LeakTestRequest,
-    ListDelegationsRequest, ListMessagesRequest, ListWorkloadsRequest, LogTailRequest, NodeApi,
-    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    RevokeDelegationRequest, SendMessageRequest, SubscribeRequest, TransmitMessagesRequest,
+    ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyUpdateRequest,
+    AuthorizeSupportReaderRequest, CreateSupportInviteRequest, DoctorRequest, EmergencyStopRequest,
+    EventStream, ExplainConfigRequest, GetDiagnosticsRequest, GetNodeStatusRequest,
+    GetOperationRequest, IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest,
+    ListMessagesRequest, ListWorkloadsRequest, LogTailRequest, NodeApi, OperationHandle,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest,
+    RevokeSupportReaderRequest, SendMessageRequest, SubscribeRequest, TransmitMessagesRequest,
     WorkloadActionRequest, WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
@@ -296,6 +297,44 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
                 reviewer,
                 expected_digest_hex,
                 idempotency_key,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::CreateSupportInvite {
+            session_chain,
+            recipient_hex,
+            verification_code,
+            ttl_seconds,
+        } => api
+            .create_support_invite(CreateSupportInviteRequest {
+                session_chain,
+                recipient_hex,
+                verification_code,
+                ttl_seconds,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::AuthorizeSupportReader {
+            session_chain,
+            reader_hex,
+            scopes,
+            ttl_seconds,
+        } => api
+            .authorize_support_reader(AuthorizeSupportReaderRequest {
+                session_chain,
+                reader_hex,
+                scopes,
+                ttl_seconds,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::RevokeSupportReader {
+            session_chain,
+            reader_hex,
+        } => api
+            .revoke_support_reader(RevokeSupportReaderRequest {
+                session_chain,
+                reader_hex,
             })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),

@@ -17,8 +17,8 @@ use net_api::{
     DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, IngestMessageFramesResponse,
     LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListWorkloadsResponse,
     LogTailResponse, MessageFrame, NodeStatus, OperationHandle, RevokeDelegationResponse,
-    SendMessageResponse, SupportBundlePreviewResponse, TransmitMessagesResponse,
-    UpdatePlanResponse, WriteSupportBundleResponse,
+    SendMessageResponse, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
 
@@ -286,6 +286,49 @@ pub trait WebApiBackend: Send + Sync {
         expected_digest_hex: &str,
         idempotency_key: &str,
     ) -> Result<WriteSupportBundleResponse, String>;
+    /// Creates a one-use support-inbox invite.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn create_support_invite(
+        &self,
+        _recipient_hex: &str,
+        _verification_code: u32,
+        _ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, String> {
+        Err(String::from(
+            "support inbox is not supported by this backend",
+        ))
+    }
+    /// Authorizes a scoped support-inbox reader capability.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn authorize_support_reader(
+        &self,
+        _reader_hex: &str,
+        _scopes: &[String],
+        _ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, String> {
+        Err(String::from(
+            "support inbox is not supported by this backend",
+        ))
+    }
+    /// Revokes a support-inbox reader capability.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn revoke_support_reader(
+        &self,
+        _reader_hex: &str,
+    ) -> Result<SupportInboxActionResponse, String> {
+        Err(String::from(
+            "support inbox is not supported by this backend",
+        ))
+    }
     /// Returns optional external diagnostics probe results.
     ///
     /// # Errors
@@ -583,6 +626,22 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             let key = required_str(params, "idempotency_key")?;
             to_value(&backend.write_support_bundle(&reviewer, &digest, &key)?)?
         }
+        "support_invite_create" => {
+            let recipient = required_str(params, "recipient_hex")?;
+            let verification_code = required_u32(params, "verification_code")?;
+            let ttl_seconds = required_u64(params, "ttl_seconds")?;
+            to_value(&backend.create_support_invite(&recipient, verification_code, ttl_seconds)?)?
+        }
+        "support_reader_authorize" => {
+            let reader = required_str(params, "reader_hex")?;
+            let scopes = required_str_list(params, "scopes")?;
+            let ttl_seconds = required_u64(params, "ttl_seconds")?;
+            to_value(&backend.authorize_support_reader(&reader, &scopes, ttl_seconds)?)?
+        }
+        "support_reader_revoke" => {
+            let reader = required_str(params, "reader_hex")?;
+            to_value(&backend.revoke_support_reader(&reader)?)?
+        }
         "diagnostic_probes" => to_value(&backend.diagnostic_probes()?)?,
         "list_workloads" => to_value(&backend.list_workloads()?)?,
         "workload_action" => {
@@ -693,6 +752,21 @@ fn required_u64(params: &Value, key: &str) -> Result<u64, String> {
 fn required_u32(params: &Value, key: &str) -> Result<u32, String> {
     let value = required_u64(params, key)?;
     u32::try_from(value).map_err(|_error| format!("parameter {key} is out of range"))
+}
+
+fn required_str_list(params: &Value, key: &str) -> Result<Vec<String>, String> {
+    let array = params
+        .get(key)
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("missing array parameter {key}"))?;
+    let mut out = Vec::with_capacity(array.len());
+    for item in array {
+        let value = item
+            .as_str()
+            .ok_or_else(|| format!("parameter {key} must contain strings"))?;
+        out.push(String::from(value));
+    }
+    Ok(out)
 }
 
 fn required_bool(params: &Value, key: &str) -> Result<bool, String> {

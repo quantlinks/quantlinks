@@ -185,6 +185,11 @@ export interface SupportInboxInfo {
   authorized_readers: number;
 }
 
+export interface SupportInboxActionResponse {
+  id: string;
+  inbox?: SupportInboxInfo | null;
+}
+
 export interface TelemetryConsentInfo {
   active: boolean;
   private_export: boolean;
@@ -449,6 +454,17 @@ export interface NetApiClient {
     expectedDigestHex: string,
     idempotencyKey: string,
   ): Promise<WriteSupportBundleResponse>;
+  createSupportInvite(
+    recipientHex: string,
+    verificationCode: number,
+    ttlSeconds: number,
+  ): Promise<SupportInboxActionResponse>;
+  authorizeSupportReader(
+    readerHex: string,
+    scopes: string[],
+    ttlSeconds: number,
+  ): Promise<SupportInboxActionResponse>;
+  revokeSupportReader(readerHex: string): Promise<SupportInboxActionResponse>;
   diagnosticProbes(): Promise<DiagnosticProbe[]>;
   shellDiagnostics(): Promise<ShellDiagnostics | null>;
 }
@@ -561,6 +577,20 @@ function clientFromCall(call: ApiCall): NetApiClient {
         expected_digest_hex: expectedDigestHex,
         idempotency_key: idempotencyKey,
       }),
+    createSupportInvite: (recipientHex, verificationCode, ttlSeconds) =>
+      call("support_invite_create", {
+        recipient_hex: recipientHex,
+        verification_code: verificationCode,
+        ttl_seconds: ttlSeconds,
+      }),
+    authorizeSupportReader: (readerHex, scopes, ttlSeconds) =>
+      call("support_reader_authorize", {
+        reader_hex: readerHex,
+        scopes,
+        ttl_seconds: ttlSeconds,
+      }),
+    revokeSupportReader: (readerHex) =>
+      call("support_reader_revoke", { reader_hex: readerHex }),
     diagnosticProbes: () => call("diagnostic_probes"),
     shellDiagnostics: async () => {
       if (!window.__TAURI_INTERNALS__) {

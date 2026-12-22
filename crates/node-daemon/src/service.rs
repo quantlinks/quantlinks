@@ -22,9 +22,9 @@ use net_api::{
     ExplainConfigResponse, IngestMessageFramesResponse, LeakCheckResult, LeakTestResponse,
     ListDelegationsResponse, ListMessagesResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
     MessageFrame, NodeStatus, OperationHandle, PolicyProvenanceEvent, RevokeDelegationResponse,
-    SendMessageResponse, SupportBundlePreviewResponse, SupportRedactionCount,
-    SupportRedactionSummary, TransmitMessagesResponse, UpdatePlanResponse, WorkloadStatus,
-    WorkloadTransitionEvent, WriteSupportBundleResponse,
+    SendMessageResponse, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    SupportInboxInfo, SupportRedactionCount, SupportRedactionSummary, TransmitMessagesResponse,
+    UpdatePlanResponse, WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleResponse,
 };
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
@@ -895,7 +895,7 @@ impl DaemonState {
                 expires_at_ms: telemetry_consent.expires_at_ms,
                 digest_hex: telemetry_consent.digest_hex,
             }),
-            support_inbox: Some(net_api::SupportInboxInfo {
+            support_inbox: Some(SupportInboxInfo {
                 inbox_id: support_inbox_id,
                 pending_bundles: u64::try_from(support_summary.pending_bundles).unwrap_or(u64::MAX),
                 active_invites: u64::try_from(support_summary.active_invites).unwrap_or(u64::MAX),
@@ -1458,6 +1458,41 @@ impl DaemonState {
             approval,
             now_ms,
         )
+    }
+
+    /// Revokes a support reader capability immediately.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock or persistence error.
+    pub fn support_revoke_reader(&self, reader: [u8; 16]) -> Result<(), DaemonError> {
+        let mut support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        support.revoke_reader(net_support::SupportId::from_bytes(reader))
+    }
+
+    /// Builds an API action response with the updated inbox summary.
+    fn support_action_response(
+        &self,
+        id: String,
+        now_ms: u64,
+    ) -> Result<SupportInboxActionResponse, DaemonError> {
+        let support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        let summary = support.summary(now_ms);
+        Ok(SupportInboxActionResponse {
+            id,
+            inbox: Some(SupportInboxInfo {
+                inbox_id: support.inbox_id().to_string(),
+                pending_bundles: u64::try_from(summary.pending_bundles).unwrap_or(u64::MAX),
+                active_invites: u64::try_from(summary.active_invites).unwrap_or(u64::MAX),
+                authorized_readers: u64::try_from(summary.authorized_readers).unwrap_or(u64::MAX),
+            }),
+        })
     }
 
     /// Authorizes a support reply action (requires `Respond` scope).
@@ -2445,6 +2480,79 @@ impl ApiStateSource for DaemonState {
         self.diagnostics_snapshot().map_err(ApiError::from)
     }
 
+    fn create_support_invite(
+        &self,
+        recipient_hex: &str,
+        verification_code: u32,
+        ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, ApiError> {
+        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        let recipient = parse_support_id_hex(recipient_hex).map_err(ApiError::from)?;
+        let id_bytes = net_crypto::random_array::<16>().map_err(|_| {
+            ApiError::from(DaemonError::Operation(String::from(
+                "invite identifier generation failed",
+            )))
+        })?;
+        let invite_id = net_support::SupportId::from_bytes(id_bytes);
+        let expires_at_ms = now_ms.saturating_add(ttl_seconds.saturating_mul(1_000));
+        let id = invite_id.to_string();
+        let recipient_bytes = *recipient.as_bytes();
+        self.support_create_invite(
+            *invite_id.as_bytes(),
+            recipient_bytes,
+            verification_code,
+            expires_at_ms,
+            now_ms,
+        )
+        .map_err(ApiError::from)?;
+        self.support_action_response(id, now_ms)
+            .map_err(ApiError::from)
+    }
+
+    fn authorize_support_reader(
+        &self,
+        reader_hex: &str,
+        scopes: &[String],
+        ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, ApiError> {
+        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        let reader = parse_support_id_hex(reader_hex).map_err(ApiError::from)?;
+        let mut granted = alloc::collections::BTreeSet::new();
+        for scope in scopes {
+            let parsed = match scope.trim().to_ascii_lowercase().as_str() {
+                "list" => net_support::SupportScope::List,
+                "read" => net_support::SupportScope::Read,
+                "respond" => net_support::SupportScope::Respond,
+                "delete" => net_support::SupportScope::Delete,
+                _ => {
+                    return Err(ApiError::InvalidRequest(format!(
+                        "unknown support reader scope: {scope}"
+                    )));
+                }
+            };
+            granted.insert(parsed);
+        }
+        let expires_at_ms = now_ms.saturating_add(ttl_seconds.saturating_mul(1_000));
+        let id = reader.to_string();
+        self.support_authorize_reader(*reader.as_bytes(), granted, expires_at_ms, now_ms)
+            .map_err(ApiError::from)?;
+        self.support_action_response(id, now_ms)
+            .map_err(ApiError::from)
+    }
+
+    fn revoke_support_reader(
+        &self,
+        reader_hex: &str,
+    ) -> Result<SupportInboxActionResponse, ApiError> {
+        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        let reader = parse_support_id_hex(reader_hex).map_err(ApiError::from)?;
+        let id = reader.to_string();
+        self.support_revoke_reader(*reader.as_bytes())
+            .map_err(ApiError::from)?;
+        self.support_action_response(id, now_ms)
+            .map_err(ApiError::from)
+    }
+
     fn prepare_support_bundle(&self) -> Result<SupportBundlePreviewResponse, ApiError> {
         self.prepare_support_bundle_native().map_err(ApiError::from)
     }
@@ -2883,4 +2991,51 @@ fn workload_kind(id: &str) -> WorkloadKind {
         "tun-vpn" => WorkloadKind::Tunnel,
         _ => WorkloadKind::Other,
     }
+}
+
+/// Parses a 32-character hex support identifier.
+fn parse_support_id_hex(text: &str) -> Result<net_support::SupportId, DaemonError> {
+    let trimmed = text.trim();
+    if trimmed.len() != 32 {
+        return Err(DaemonError::Operation(String::from(
+            "support identifier must be 32 hex characters",
+        )));
+    }
+    let bytes = trimmed.as_bytes();
+    let mut out = [0_u8; 16];
+    let mut index = 0_usize;
+    while index < 16 {
+        let high_offset = index.saturating_mul(2);
+        let low_offset = high_offset.saturating_add(1);
+        let Some(high) = bytes
+            .get(high_offset)
+            .copied()
+            .and_then(|byte| char::from_u32(u32::from(byte)))
+            .and_then(|character| character.to_digit(16))
+        else {
+            return Err(DaemonError::Operation(String::from(
+                "support identifier contains non-hex characters",
+            )));
+        };
+        let Some(low) = bytes
+            .get(low_offset)
+            .copied()
+            .and_then(|byte| char::from_u32(u32::from(byte)))
+            .and_then(|character| character.to_digit(16))
+        else {
+            return Err(DaemonError::Operation(String::from(
+                "support identifier contains non-hex characters",
+            )));
+        };
+        let Some(slot) = out.get_mut(index) else {
+            return Err(DaemonError::Operation(String::from(
+                "support identifier index out of range",
+            )));
+        };
+        *slot = u8::try_from((high << 4) | low).map_err(|_| {
+            DaemonError::Operation(String::from("support identifier byte overflow"))
+        })?;
+        index = index.saturating_add(1);
+    }
+    Ok(net_support::SupportId::from_bytes(out))
 }

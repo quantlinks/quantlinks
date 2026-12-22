@@ -18,17 +18,18 @@ use crate::auth::{SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_WORKLOAD, Ses
 use crate::error::ApiError;
 use crate::messages::{
     ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest, ApplyUpdateResponse,
-    ConfigPlanResponse, DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
+    AuthorizeSupportReaderRequest, ConfigPlanResponse, CreateSupportInviteRequest,
+    DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
     EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
     GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, IngestMessageFramesRequest,
     IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
     ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListWorkloadsRequest,
     ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
     PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest,
-    RevokeDelegationResponse, SendMessageRequest, SendMessageResponse, SubscribeRequest,
-    SupportBundlePreviewResponse, TransmitMessagesRequest, TransmitMessagesResponse,
-    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    RevokeDelegationResponse, RevokeSupportReaderRequest, SendMessageRequest, SendMessageResponse,
+    SubscribeRequest, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -223,6 +224,49 @@ pub trait ApiStateSource: Send + Sync {
     ) -> Result<WriteSupportBundleResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "support bundles are not supported by this state source",
+        )))
+    }
+    /// Creates a one-use support-inbox invite.
+    ///
+    /// # Errors
+    ///
+    /// Returns state or validation errors.
+    fn create_support_invite(
+        &self,
+        _recipient_hex: &str,
+        _verification_code: u32,
+        _ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "support inbox is not supported by this state source",
+        )))
+    }
+    /// Authorizes a scoped support-inbox reader capability.
+    ///
+    /// # Errors
+    ///
+    /// Returns state or validation errors.
+    fn authorize_support_reader(
+        &self,
+        _reader_hex: &str,
+        _scopes: &[String],
+        _ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "support inbox is not supported by this state source",
+        )))
+    }
+    /// Revokes a support-inbox reader capability.
+    ///
+    /// # Errors
+    ///
+    /// Returns state or validation errors.
+    fn revoke_support_reader(
+        &self,
+        _reader_hex: &str,
+    ) -> Result<SupportInboxActionResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "support inbox is not supported by this state source",
         )))
     }
     /// Lists pending capability delegations.
@@ -856,6 +900,89 @@ impl<S: ApiStateSource> NodeApi<S> {
                     .write_support_bundle(&request.reviewer, &request.expected_digest_hex)
             },
         )
+    }
+
+    /// Creates a one-use expiring support-inbox invite.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn create_support_invite(
+        &self,
+        request: CreateSupportInviteRequest,
+    ) -> Result<SupportInboxActionResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.recipient_hex.trim().is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "recipient_hex is required",
+            )));
+        }
+        if request.ttl_seconds == 0 || request.ttl_seconds > 30 * 24 * 3_600 {
+            return Err(ApiError::InvalidRequest(String::from(
+                "invite ttl_seconds must be between 1 and 2592000",
+            )));
+        }
+        self.state.create_support_invite(
+            &request.recipient_hex,
+            request.verification_code,
+            request.ttl_seconds,
+        )
+    }
+
+    /// Authorizes or replaces a scoped support-inbox reader capability.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn authorize_support_reader(
+        &self,
+        request: AuthorizeSupportReaderRequest,
+    ) -> Result<SupportInboxActionResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.reader_hex.trim().is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "reader_hex is required",
+            )));
+        }
+        if request.scopes.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "at least one support reader scope is required",
+            )));
+        }
+        if request.ttl_seconds == 0 || request.ttl_seconds > 30 * 24 * 3_600 {
+            return Err(ApiError::InvalidRequest(String::from(
+                "reader ttl_seconds must be between 1 and 2592000",
+            )));
+        }
+        self.state.authorize_support_reader(
+            &request.reader_hex,
+            &request.scopes,
+            request.ttl_seconds,
+        )
+    }
+
+    /// Revokes one support-inbox reader capability immediately.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn revoke_support_reader(
+        &self,
+        request: RevokeSupportReaderRequest,
+    ) -> Result<SupportInboxActionResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.reader_hex.trim().is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "reader_hex is required",
+            )));
+        }
+        self.state.revoke_support_reader(&request.reader_hex)
     }
 
     /// Lists pending capability delegations.
