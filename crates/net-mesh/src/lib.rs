@@ -26,12 +26,19 @@ extern crate alloc;
 
 pub mod address;
 pub mod error;
+pub mod link;
 pub mod packet;
 pub mod path;
 pub mod router;
 
 pub use address::{EndpointId, InterfaceId};
 pub use error::MeshError;
+pub use link::{
+    LINK_HANDSHAKE_CHUNK_BYTES, LINK_NONCE_BYTES, LINK_PROTOCOL_VERSION, LinkAccept,
+    LinkChunkAssembler, LinkError, LinkHandshakeKind, LinkHello, LinkSession, MAX_LINK_DATA_BYTES,
+    MAX_LINK_FRAMES, MAX_LINK_HANDSHAKE_BYTES, MAX_LINK_HANDSHAKE_CHUNKS, PendingInitiator,
+    ResponderAccepted, accept_hello, chunk_handshake,
+};
 pub use packet::{MAX_MESH_HOP_LIMIT, MAX_MESH_PAYLOAD_BYTES, MeshPacket, PacketKind};
 pub use path::{PathEntry, PathTable, RouteMetric};
 pub use router::{DropReason, MeshRouter, RouteAction};
