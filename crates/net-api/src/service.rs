@@ -23,13 +23,15 @@ use crate::messages::{
     EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
     GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, IngestMessageFramesRequest,
     IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
-    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListWorkloadsRequest,
-    ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
-    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest,
+    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
+    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
+    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
+    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
     RevokeDelegationResponse, RevokeSupportReaderRequest, SendMessageRequest, SendMessageResponse,
-    SubscribeRequest, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest,
-    WriteSupportBundleRequest, WriteSupportBundleResponse,
+    SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, TransmitMessagesRequest, TransmitMessagesResponse,
+    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
+    WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -267,6 +269,33 @@ pub trait ApiStateSource: Send + Sync {
     ) -> Result<SupportInboxActionResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "support inbox is not supported by this state source",
+        )))
+    }
+    /// Lists support-inbox bundles visible to one reader.
+    ///
+    /// # Errors
+    ///
+    /// Returns state or validation errors.
+    fn list_support_bundles(
+        &self,
+        _reader_hex: &str,
+    ) -> Result<ListSupportBundlesResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "support bundles are not supported by this state source",
+        )))
+    }
+    /// Reads one bundle as an authorized agent.
+    ///
+    /// # Errors
+    ///
+    /// Returns state or validation errors.
+    fn read_support_bundle_as_agent(
+        &self,
+        _reader_hex: &str,
+        _bundle_id_hex: &str,
+    ) -> Result<SupportAgentBundleInfo, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "support bundles are not supported by this state source",
         )))
     }
     /// Lists pending capability delegations.
@@ -963,6 +992,47 @@ impl<S: ApiStateSource> NodeApi<S> {
             &request.scopes,
             request.ttl_seconds,
         )
+    }
+
+    /// Lists support-inbox bundles visible to one reader.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn list_support_bundles(
+        &self,
+        request: ListSupportBundlesRequest,
+    ) -> Result<ListSupportBundlesResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        if request.reader_hex.trim().is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "reader_hex is required",
+            )));
+        }
+        self.state.list_support_bundles(&request.reader_hex)
+    }
+
+    /// Reads/consumes one bundle as an authorized agent.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn read_support_bundle_as_agent(
+        &self,
+        request: ReadSupportBundleAsAgentRequest,
+    ) -> Result<SupportAgentBundleInfo, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        if request.reader_hex.trim().is_empty() || request.bundle_id_hex.trim().is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "reader_hex and bundle_id_hex are required",
+            )));
+        }
+        self.state
+            .read_support_bundle_as_agent(&request.reader_hex, &request.bundle_id_hex)
     }
 
     /// Revokes one support-inbox reader capability immediately.

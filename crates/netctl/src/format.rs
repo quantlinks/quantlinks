@@ -8,10 +8,10 @@ use alloc::vec::Vec;
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigExplainEntry, ConfigPlanResponse,
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, EventClass, ExplainConfigResponse,
-    ListMessagesResponse, ListWorkloadsResponse, LogLine, LogTailResponse, NodeStatus,
-    OperationHandle, SendMessageResponse, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    SupportRedactionSummary, TransmitMessagesResponse, UpdatePlanResponse, WorkloadStatus,
-    WriteSupportBundleResponse,
+    ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogLine,
+    LogTailResponse, NodeStatus, OperationHandle, SendMessageResponse, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportRedactionSummary,
+    TransmitMessagesResponse, UpdatePlanResponse, WorkloadStatus, WriteSupportBundleResponse,
 };
 use serde::Serialize;
 
@@ -654,4 +654,41 @@ pub fn render_support_inbox_action(response: &SupportInboxActionResponse) -> Str
         ));
     }
     out
+}
+
+/// Renders a support bundle list.
+#[must_use]
+pub fn render_support_bundle_list(response: &ListSupportBundlesResponse) -> String {
+    let mut out = format!("support bundles: {}\n", response.bundles.len());
+    for bundle in &response.bundles {
+        out.push_str(&format!(
+            "  {} sender={} recipient={} size={} read={} revoked={}\n",
+            bundle.bundle_id,
+            bundle.sender,
+            bundle.recipient,
+            bundle.package_size,
+            bundle.read,
+            bundle.revoked
+        ));
+    }
+    out
+}
+
+/// Renders an agent bundle envelope.
+#[must_use]
+pub fn render_support_agent_bundle(response: &SupportAgentBundleInfo) -> String {
+    format!(
+        "support bundle: {}\ngrant: {}\nsender: {}\nrecipient: {}\nsize: {}\ndigest: {}\nread_consumed: {}\ncontent_untrusted: {}\ntool_calls_allowed: {}\nrespond_allowed: {}\nnotice: {}\n",
+        response.bundle_id,
+        response.grant_id,
+        response.sender,
+        response.recipient,
+        response.package_size,
+        response.package_digest_hex,
+        response.read_consumed,
+        response.content_untrusted,
+        response.tool_calls_allowed,
+        response.respond_allowed,
+        response.notice
+    )
 }
