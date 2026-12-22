@@ -29,6 +29,8 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `CreateSupportInvite` | `session:config` | `CreateSupportInviteRequest` | `SupportInboxActionResponse` | Create a one-use expiring support-inbox invite for a named recipient reader. |
 | `AuthorizeSupportReader` | `session:config` | `AuthorizeSupportReaderRequest` | `SupportInboxActionResponse` | Authorize or replace an expiring scoped support-inbox reader capability. |
 | `RevokeSupportReader` | `session:config` | `RevokeSupportReaderRequest` | `SupportInboxActionResponse` | Revoke one support-inbox reader capability immediately. |
+| `ListSupportBundles` | `session:read` | `ListSupportBundlesRequest` | `ListSupportBundlesResponse` | List support-inbox bundle metadata visible to one authorized reader. |
+| `ReadSupportBundleAsAgent` | `session:read` | `ReadSupportBundleAsAgentRequest` | `SupportAgentBundleInfo` | Consume one authorized one-time bundle read and return an untrusted-content agent envelope with tool calls disabled. |
 | `ListDelegations` | `session:read` | `ListDelegationsRequest` | `ListDelegationsResponse` | List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens). |
 | `RevokeDelegation` | `session:config` | `RevokeDelegationRequest` | `RevokeDelegationResponse` | Revoke one pending delegation by idempotency key; future use is rejected immediately. |
 | `LeakTest` | `session:read` | `LeakTestRequest` | `LeakTestResponse` | Run resolver/route/kill-switch leak checks and return per-check results. |
@@ -245,6 +247,14 @@ Fields: `session_chain`: `bytes`.
 
 Fields: `local_id`: `string`, `messages`: `repeated MessageRecord`, `custody_entries`: `uint32`, `store_forward_location`: `string`, `store_forward_bytes`: `uint64`, `store_forward_max_bytes`: `uint64`, `store_forward_message_expiry_secs`: `uint64`.
 
+### `ListSupportBundlesRequest`
+
+Fields: `session_chain`: `bytes`, `reader_hex`: `string`.
+
+### `ListSupportBundlesResponse`
+
+Fields: `bundles`: `repeated SupportBundleInfo`.
+
 ### `ListWorkloadsRequest`
 
 Fields: `session_chain`: `bytes`.
@@ -325,6 +335,10 @@ Fields: `session_chain`: `bytes`.
 
 Fields: `queue`: `string`, `depth`: `uint32`, `capacity`: `uint32`.
 
+### `ReadSupportBundleAsAgentRequest`
+
+Fields: `session_chain`: `bytes`, `reader_hex`: `string`, `bundle_id_hex`: `string`.
+
 ### `ResourceTransferInfo`
 
 Fields: `resource_id`: `string`, `direction`: `string`, `state`: `string`, `chunks_received`: `uint32`, `chunks_total`: `uint32`, `bytes_received`: `uint64`, `total_bytes`: `uint64`.
@@ -356,6 +370,14 @@ Fields: `session_chain`: `bytes`, `after_sequence`: `uint64`.
 ### `SuiteStatusEvent`
 
 Fields: `suite_id`: `uint32`, `state`: `string`, `overlap_until_month`: `uint64`.
+
+### `SupportAgentBundleInfo`
+
+Fields: `bundle_id`: `string`, `grant_id`: `string`, `sender`: `string`, `recipient`: `string`, `package_size`: `uint64`, `package_digest_hex`: `string`, `read_consumed`: `bool`, `content_untrusted`: `bool`, `embedded_instructions_authoritative`: `bool`, `tool_calls_allowed`: `bool`, `respond_allowed`: `bool`, `respond_requires_user_approval`: `bool`, `allowed_actions`: `repeated string`, `notice`: `string`.
+
+### `SupportBundleInfo`
+
+Fields: `bundle_id`: `string`, `grant_id`: `string`, `sender`: `string`, `recipient`: `string`, `package_size`: `uint64`, `package_digest_hex`: `string`, `one_time`: `bool`, `read`: `bool`, `revoked`: `bool`.
 
 ### `SupportBundlePreviewResponse`
 

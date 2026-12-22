@@ -81,6 +81,22 @@ later authorized agent reads:
   `support_read_bundle_package_as_agent` methods; package files are size-bounded
   and survive daemon restarts.
 
+### Support bundle list and agent read API/UI
+
+The Diagnostics **Support inbox** card now also exposes bundle inspection for
+an authorized reader:
+
+- `ListSupportBundles` (`support_bundle_list`) requires `session:read` and a
+  reader id, returning visible bundle metadata (id, sender, recipient, size,
+  digest, one-time/read/revoked flags).
+- `ReadSupportBundleAsAgent` (`support_bundle_read_agent`) consumes the
+  one-time grant under the reader's `Read` scope and returns the
+  untrusted-content agent envelope (`content_untrusted=true`,
+  `tool_calls_allowed=false`, reply capability flags, notice).
+- `netctl support-inbox list-bundles` and `read-bundle` expose the same calls
+  through the local client, and the web UI renders the list/envelope with
+  localized labels.
+
 ### Support agent adapter policy
 
 `node-daemon::support_agent` wraps support-bundle reads for local CLI/API/agent

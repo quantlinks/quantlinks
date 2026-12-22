@@ -28,8 +28,9 @@ use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsMetric,
     DiagnosticsMetricLabel, DiagnosticsService, DiagnosticsSnapshot, DiagnosticsSubsystem,
     DiagnosticsUpdateSummary, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
-    LeakTestResponse, ListDelegationsResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
-    NodeStatus, OperationHandle, PolicyProvenanceEvent, RevokeDelegationResponse,
+    LeakTestResponse, ListDelegationsResponse, ListSupportBundlesResponse, ListWorkloadsResponse,
+    LogLine, LogTailResponse, NodeStatus, OperationHandle, PolicyProvenanceEvent,
+    RevokeDelegationResponse, SupportAgentBundleInfo, SupportBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, SupportRedactionSummary,
     UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse, WriteSupportBundleResponse,
 };
@@ -528,6 +529,45 @@ impl WebApiBackend for MockBackend {
                 total_occurrences: 2,
                 by_class: vec![],
             }),
+        })
+    }
+
+    fn list_support_bundles(&self, reader_hex: &str) -> Result<ListSupportBundlesResponse, String> {
+        Ok(ListSupportBundlesResponse {
+            bundles: vec![SupportBundleInfo {
+                bundle_id: String::from("bundle-1"),
+                grant_id: String::from("grant-1"),
+                sender: String::from(reader_hex),
+                recipient: String::from(reader_hex),
+                package_size: 10,
+                package_digest_hex: String::from("abcd"),
+                one_time: true,
+                read: false,
+                revoked: false,
+            }],
+        })
+    }
+
+    fn read_support_bundle_as_agent(
+        &self,
+        reader_hex: &str,
+        bundle_id_hex: &str,
+    ) -> Result<SupportAgentBundleInfo, String> {
+        Ok(SupportAgentBundleInfo {
+            bundle_id: String::from(bundle_id_hex),
+            grant_id: String::from("grant-1"),
+            sender: String::from(reader_hex),
+            recipient: String::from(reader_hex),
+            package_size: 10,
+            package_digest_hex: String::from("abcd"),
+            read_consumed: true,
+            content_untrusted: true,
+            embedded_instructions_authoritative: false,
+            tool_calls_allowed: false,
+            respond_allowed: false,
+            respond_requires_user_approval: true,
+            allowed_actions: vec![],
+            notice: String::from("untrusted"),
         })
     }
 

@@ -137,6 +137,13 @@
 <li><code>read_bundle_package_as_agent(reader, bundle_id, now_ms)</code> requires the reader&#39;s <code>Read</code> scope, consumes a one-time grant, and returns the bundle metadata plus stored ciphertext bytes for decryption by the authorized agent.</li>
 <li><code>DaemonState</code> exposes matching <code>support_submit_submission</code> and <code>support_read_bundle_package_as_agent</code> methods; package files are size-bounded and survive daemon restarts.</li>
 </ul>
+<h3 id="support-bundle-list-and-agent-read-api-ui">Support bundle list and agent read API/UI</h3>
+<p>The Diagnostics <strong>Support inbox</strong> card now also exposes bundle inspection for an authorized reader:</p>
+<ul>
+<li><code>ListSupportBundles</code> (<code>support_bundle_list</code>) requires <code>session:read</code> and a reader id, returning visible bundle metadata (id, sender, recipient, size, digest, one-time/read/revoked flags).</li>
+<li><code>ReadSupportBundleAsAgent</code> (<code>support_bundle_read_agent</code>) consumes the one-time grant under the reader&#39;s <code>Read</code> scope and returns the untrusted-content agent envelope (<code>content_untrusted=true</code>, <code>tool_calls_allowed=false</code>, reply capability flags, notice).</li>
+<li><code>netctl support-inbox list-bundles</code> and <code>read-bundle</code> expose the same calls through the local client, and the web UI renders the list/envelope with localized labels.</li>
+</ul>
 <h3 id="support-agent-adapter-policy">Support agent adapter policy</h3>
 <p><code>node-daemon::support_agent</code> wraps support-bundle reads for local CLI/API/agent bridges:</p>
 <ul>
@@ -240,6 +247,7 @@
 <li><a class="toc-link toc-link-sub" href="#encrypted-support-packages">Encrypted support packages</a></li>
 <li><a class="toc-link toc-link-sub" href="#signed-support-inbox-transport-messages">Signed support inbox transport messages</a></li>
 <li><a class="toc-link toc-link-sub" href="#support-bundle-package-admission-and-storage">Support bundle package admission and storage</a></li>
+<li><a class="toc-link toc-link-sub" href="#support-bundle-list-and-agent-read-api-ui">Support bundle list and agent read API/UI</a></li>
 <li><a class="toc-link toc-link-sub" href="#support-agent-adapter-policy">Support agent adapter policy</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-telemetry-collector">Authenticated telemetry collector</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-public-telemetry-ingest-service">Authenticated public telemetry ingest service</a></li>

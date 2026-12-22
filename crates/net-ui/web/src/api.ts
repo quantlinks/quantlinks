@@ -201,6 +201,39 @@ export interface SupportInboxActionResponse {
   inbox?: SupportInboxInfo | null;
 }
 
+export interface SupportBundleInfo {
+  bundle_id: string;
+  grant_id: string;
+  sender: string;
+  recipient: string;
+  package_size: number;
+  package_digest_hex: string;
+  one_time: boolean;
+  read: boolean;
+  revoked: boolean;
+}
+
+export interface ListSupportBundlesResponse {
+  bundles: SupportBundleInfo[];
+}
+
+export interface SupportAgentBundleInfo {
+  bundle_id: string;
+  grant_id: string;
+  sender: string;
+  recipient: string;
+  package_size: number;
+  package_digest_hex: string;
+  read_consumed: boolean;
+  content_untrusted: boolean;
+  embedded_instructions_authoritative: boolean;
+  tool_calls_allowed: boolean;
+  respond_allowed: boolean;
+  respond_requires_user_approval: boolean;
+  allowed_actions: string[];
+  notice: string;
+}
+
 export interface TelemetryConsentInfo {
   active: boolean;
   private_export: boolean;
@@ -476,6 +509,11 @@ export interface NetApiClient {
     ttlSeconds: number,
   ): Promise<SupportInboxActionResponse>;
   revokeSupportReader(readerHex: string): Promise<SupportInboxActionResponse>;
+  listSupportBundles(readerHex: string): Promise<ListSupportBundlesResponse>;
+  readSupportBundleAsAgent(
+    readerHex: string,
+    bundleIdHex: string,
+  ): Promise<SupportAgentBundleInfo>;
   diagnosticProbes(): Promise<DiagnosticProbe[]>;
   shellDiagnostics(): Promise<ShellDiagnostics | null>;
 }
@@ -602,6 +640,13 @@ function clientFromCall(call: ApiCall): NetApiClient {
       }),
     revokeSupportReader: (readerHex) =>
       call("support_reader_revoke", { reader_hex: readerHex }),
+    listSupportBundles: (readerHex) =>
+      call("support_bundle_list", { reader_hex: readerHex }),
+    readSupportBundleAsAgent: (readerHex, bundleIdHex) =>
+      call("support_bundle_read_agent", {
+        reader_hex: readerHex,
+        bundle_id_hex: bundleIdHex,
+      }),
     diagnosticProbes: () => call("diagnostic_probes"),
     shellDiagnostics: async () => {
       if (!window.__TAURI_INTERNALS__) {

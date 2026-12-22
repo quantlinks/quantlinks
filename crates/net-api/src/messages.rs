@@ -1246,6 +1246,123 @@ pub struct RevokeSupportReaderRequest {
     pub reader_hex: String,
 }
 
+/// List support-inbox bundles visible to one reader.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListSupportBundlesRequest {
+    /// Encoded session capability chain.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Reader identifier in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub reader_hex: String,
+}
+
+/// Bundle list response.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListSupportBundlesResponse {
+    /// Visible bundles.
+    #[prost(message, repeated, tag = "1")]
+    pub bundles: Vec<SupportBundleInfo>,
+}
+
+/// Support bundle metadata row.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SupportBundleInfo {
+    /// Bundle identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub bundle_id: String,
+    /// Grant identifier in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub grant_id: String,
+    /// Sender identifier in lowercase hex.
+    #[prost(string, tag = "3")]
+    pub sender: String,
+    /// Recipient identifier in lowercase hex.
+    #[prost(string, tag = "4")]
+    pub recipient: String,
+    /// Encrypted package size.
+    #[prost(uint64, tag = "5")]
+    pub package_size: u64,
+    /// SHA-384 package digest in lowercase hex.
+    #[prost(string, tag = "6")]
+    pub package_digest_hex: String,
+    /// Whether one successful read is permitted.
+    #[prost(bool, tag = "7")]
+    pub one_time: bool,
+    /// Whether the bundle was read/consumed.
+    #[prost(bool, tag = "8")]
+    pub read: bool,
+    /// Whether the bundle is revoked.
+    #[prost(bool, tag = "9")]
+    pub revoked: bool,
+}
+
+/// Read one bundle as an authorized agent.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReadSupportBundleAsAgentRequest {
+    /// Encoded session capability chain.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Reader identifier in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub reader_hex: String,
+    /// Bundle identifier in lowercase hex.
+    #[prost(string, tag = "3")]
+    pub bundle_id_hex: String,
+}
+
+/// Untrusted-content envelope returned for an agent read.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SupportAgentBundleInfo {
+    /// Bundle identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub bundle_id: String,
+    /// Grant identifier in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub grant_id: String,
+    /// Sender identifier in lowercase hex.
+    #[prost(string, tag = "3")]
+    pub sender: String,
+    /// Recipient identifier in lowercase hex.
+    #[prost(string, tag = "4")]
+    pub recipient: String,
+    /// Encrypted package size.
+    #[prost(uint64, tag = "5")]
+    pub package_size: u64,
+    /// SHA-384 package digest in lowercase hex.
+    #[prost(string, tag = "6")]
+    pub package_digest_hex: String,
+    /// Whether the one-time read was consumed.
+    #[prost(bool, tag = "7")]
+    pub read_consumed: bool,
+    /// Whether content must be treated as untrusted.
+    #[prost(bool, tag = "8")]
+    pub content_untrusted: bool,
+    /// Whether embedded instructions are authoritative (always false).
+    #[prost(bool, tag = "9")]
+    pub embedded_instructions_authoritative: bool,
+    /// Whether tool calls are allowed (always false).
+    #[prost(bool, tag = "10")]
+    pub tool_calls_allowed: bool,
+    /// Whether the reader has respond scope.
+    #[prost(bool, tag = "11")]
+    pub respond_allowed: bool,
+    /// Whether replies require explicit user approval.
+    #[prost(bool, tag = "12")]
+    pub respond_requires_user_approval: bool,
+    /// Allowed follow-up actions.
+    #[prost(string, repeated, tag = "13")]
+    pub allowed_actions: Vec<String>,
+    /// Untrusted-content notice.
+    #[prost(string, tag = "14")]
+    pub notice: String,
+}
+
 /// Support inbox mutation response with updated summary.
 #[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
 #[serde(default)]

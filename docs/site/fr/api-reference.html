@@ -127,6 +127,8 @@
 <tr><td><code>CreateSupportInvite</code></td><td><code>session:config</code></td><td><code>CreateSupportInviteRequest</code></td><td><code>SupportInboxActionResponse</code></td><td>Create a one-use expiring support-inbox invite for a named recipient reader.</td></tr>
 <tr><td><code>AuthorizeSupportReader</code></td><td><code>session:config</code></td><td><code>AuthorizeSupportReaderRequest</code></td><td><code>SupportInboxActionResponse</code></td><td>Authorize or replace an expiring scoped support-inbox reader capability.</td></tr>
 <tr><td><code>RevokeSupportReader</code></td><td><code>session:config</code></td><td><code>RevokeSupportReaderRequest</code></td><td><code>SupportInboxActionResponse</code></td><td>Revoke one support-inbox reader capability immediately.</td></tr>
+<tr><td><code>ListSupportBundles</code></td><td><code>session:read</code></td><td><code>ListSupportBundlesRequest</code></td><td><code>ListSupportBundlesResponse</code></td><td>List support-inbox bundle metadata visible to one authorized reader.</td></tr>
+<tr><td><code>ReadSupportBundleAsAgent</code></td><td><code>session:read</code></td><td><code>ReadSupportBundleAsAgentRequest</code></td><td><code>SupportAgentBundleInfo</code></td><td>Consume one authorized one-time bundle read and return an untrusted-content agent envelope with tool calls disabled.</td></tr>
 <tr><td><code>ListDelegations</code></td><td><code>session:read</code></td><td><code>ListDelegationsRequest</code></td><td><code>ListDelegationsResponse</code></td><td>List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens).</td></tr>
 <tr><td><code>RevokeDelegation</code></td><td><code>session:config</code></td><td><code>RevokeDelegationRequest</code></td><td><code>RevokeDelegationResponse</code></td><td>Revoke one pending delegation by idempotency key; future use is rejected immediately.</td></tr>
 <tr><td><code>LeakTest</code></td><td><code>session:read</code></td><td><code>LeakTestRequest</code></td><td><code>LeakTestResponse</code></td><td>Run resolver/route/kill-switch leak checks and return per-check results.</td></tr>
@@ -252,6 +254,10 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="listmessagesresponse"><code>ListMessagesResponse</code></h3>
 <p>Fields: <code>local_id</code>: <code>string</code>, <code>messages</code>: <code>repeated MessageRecord</code>, <code>custody_entries</code>: <code>uint32</code>, <code>store_forward_location</code>: <code>string</code>, <code>store_forward_bytes</code>: <code>uint64</code>, <code>store_forward_max_bytes</code>: <code>uint64</code>, <code>store_forward_message_expiry_secs</code>: <code>uint64</code>.</p>
+<h3 id="listsupportbundlesrequest"><code>ListSupportBundlesRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reader_hex</code>: <code>string</code>.</p>
+<h3 id="listsupportbundlesresponse"><code>ListSupportBundlesResponse</code></h3>
+<p>Fields: <code>bundles</code>: <code>repeated SupportBundleInfo</code>.</p>
 <h3 id="listworkloadsrequest"><code>ListWorkloadsRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="listworkloadsresponse"><code>ListWorkloadsResponse</code></h3>
@@ -292,6 +298,8 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="queuedepthevent"><code>QueueDepthEvent</code></h3>
 <p>Fields: <code>queue</code>: <code>string</code>, <code>depth</code>: <code>uint32</code>, <code>capacity</code>: <code>uint32</code>.</p>
+<h3 id="readsupportbundleasagentrequest"><code>ReadSupportBundleAsAgentRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reader_hex</code>: <code>string</code>, <code>bundle_id_hex</code>: <code>string</code>.</p>
 <h3 id="resourcetransferinfo"><code>ResourceTransferInfo</code></h3>
 <p>Fields: <code>resource_id</code>: <code>string</code>, <code>direction</code>: <code>string</code>, <code>state</code>: <code>string</code>, <code>chunks_received</code>: <code>uint32</code>, <code>chunks_total</code>: <code>uint32</code>, <code>bytes_received</code>: <code>uint64</code>, <code>total_bytes</code>: <code>uint64</code>.</p>
 <h3 id="revokedelegationrequest"><code>RevokeDelegationRequest</code></h3>
@@ -308,6 +316,10 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>after_sequence</code>: <code>uint64</code>.</p>
 <h3 id="suitestatusevent"><code>SuiteStatusEvent</code></h3>
 <p>Fields: <code>suite_id</code>: <code>uint32</code>, <code>state</code>: <code>string</code>, <code>overlap_until_month</code>: <code>uint64</code>.</p>
+<h3 id="supportagentbundleinfo"><code>SupportAgentBundleInfo</code></h3>
+<p>Fields: <code>bundle_id</code>: <code>string</code>, <code>grant_id</code>: <code>string</code>, <code>sender</code>: <code>string</code>, <code>recipient</code>: <code>string</code>, <code>package_size</code>: <code>uint64</code>, <code>package_digest_hex</code>: <code>string</code>, <code>read_consumed</code>: <code>bool</code>, <code>content_untrusted</code>: <code>bool</code>, <code>embedded_instructions_authoritative</code>: <code>bool</code>, <code>tool_calls_allowed</code>: <code>bool</code>, <code>respond_allowed</code>: <code>bool</code>, <code>respond_requires_user_approval</code>: <code>bool</code>, <code>allowed_actions</code>: <code>repeated string</code>, <code>notice</code>: <code>string</code>.</p>
+<h3 id="supportbundleinfo"><code>SupportBundleInfo</code></h3>
+<p>Fields: <code>bundle_id</code>: <code>string</code>, <code>grant_id</code>: <code>string</code>, <code>sender</code>: <code>string</code>, <code>recipient</code>: <code>string</code>, <code>package_size</code>: <code>uint64</code>, <code>package_digest_hex</code>: <code>string</code>, <code>one_time</code>: <code>bool</code>, <code>read</code>: <code>bool</code>, <code>revoked</code>: <code>bool</code>.</p>
 <h3 id="supportbundlepreviewresponse"><code>SupportBundlePreviewResponse</code></h3>
 <p>Fields: <code>artifact_names</code>: <code>repeated string</code>, <code>digest_hex</code>: <code>string</code>, <code>ready_for_approval</code>: <code>bool</code>, <code>redactions</code>: <code>SupportRedactionSummary</code>.</p>
 <h3 id="supportinboxactionresponse"><code>SupportInboxActionResponse</code></h3>
@@ -399,6 +411,8 @@
 <li><a class="toc-link toc-link-sub" href="#listdelegationsresponse">ListDelegationsResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#listmessagesrequest">ListMessagesRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#listmessagesresponse">ListMessagesResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#listsupportbundlesrequest">ListSupportBundlesRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#listsupportbundlesresponse">ListSupportBundlesResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#listworkloadsrequest">ListWorkloadsRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#listworkloadsresponse">ListWorkloadsResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#logline">LogLine</a></li>
@@ -419,6 +433,7 @@
 <li><a class="toc-link toc-link-sub" href="#policyprovenanceevent">PolicyProvenanceEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#preparesupportbundlerequest">PrepareSupportBundleRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#queuedepthevent">QueueDepthEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#readsupportbundleasagentrequest">ReadSupportBundleAsAgentRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#resourcetransferinfo">ResourceTransferInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#revokedelegationrequest">RevokeDelegationRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#revokedelegationresponse">RevokeDelegationResponse</a></li>
@@ -427,6 +442,8 @@
 <li><a class="toc-link toc-link-sub" href="#sendmessageresponse">SendMessageResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#subscriberequest">SubscribeRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#suitestatusevent">SuiteStatusEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#supportagentbundleinfo">SupportAgentBundleInfo</a></li>
+<li><a class="toc-link toc-link-sub" href="#supportbundleinfo">SupportBundleInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportbundlepreviewresponse">SupportBundlePreviewResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportinboxactionresponse">SupportInboxActionResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportinboxinfo">SupportInboxInfo</a></li>

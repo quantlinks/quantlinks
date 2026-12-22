@@ -418,7 +418,6 @@ diagnostics-support-reader-authorize = 授权读取者
 diagnostics-support-reader-authorized = 读取者已授权
 diagnostics-support-reader-revoke = 撤销读取者
 diagnostics-support-reader-revoked = 读取者已撤销
-
 diagnostics-telemetry-ingest = 遥测接入
 diagnostics-telemetry-ingest-running = 运行中
 diagnostics-telemetry-ingest-listen = 监听
@@ -427,3 +426,15 @@ diagnostics-telemetry-ingest-threshold = 阈值
 diagnostics-telemetry-ingest-requests = 请求
 diagnostics-telemetry-ingest-accepted = 已接受
 diagnostics-telemetry-ingest-rejected = 已拒绝
+
+diagnostics-support-bundle-id = 包 ID
+diagnostics-support-bundle-list = 列出包
+diagnostics-support-bundle-read = 读取包
+diagnostics-support-bundle-sender = 发送者
+diagnostics-support-bundle-size = 大小
+diagnostics-support-bundle-envelope = 代理信封
+diagnostics-support-bundle-digest = 摘要
+diagnostics-support-bundle-untrusted = 不受信任内容
+diagnostics-support-bundle-tools = 允许工具调用
+diagnostics-support-bundle-respond = 允许回复
+diagnostics-support-bundle-notice = 提示

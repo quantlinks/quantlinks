@@ -422,7 +422,6 @@ diagnostics-support-reader-authorize = Authorize reader
 diagnostics-support-reader-authorized = Reader authorized
 diagnostics-support-reader-revoke = Revoke reader
 diagnostics-support-reader-revoked = Reader revoked
-
 diagnostics-telemetry-ingest = Telemetry ingest
 diagnostics-telemetry-ingest-running = Running
 diagnostics-telemetry-ingest-listen = Listen
@@ -431,3 +430,15 @@ diagnostics-telemetry-ingest-threshold = Threshold
 diagnostics-telemetry-ingest-requests = Requests
 diagnostics-telemetry-ingest-accepted = Accepted
 diagnostics-telemetry-ingest-rejected = Rejected
+
+diagnostics-support-bundle-id = Bundle ID
+diagnostics-support-bundle-list = List bundles
+diagnostics-support-bundle-read = Read bundle
+diagnostics-support-bundle-sender = Sender
+diagnostics-support-bundle-size = Size
+diagnostics-support-bundle-envelope = Agent bundle envelope
+diagnostics-support-bundle-digest = Digest
+diagnostics-support-bundle-untrusted = Untrusted content
+diagnostics-support-bundle-tools = Tool calls allowed
+diagnostics-support-bundle-respond = Reply allowed
+diagnostics-support-bundle-notice = Notice

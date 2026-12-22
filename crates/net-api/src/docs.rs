@@ -74,6 +74,16 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "SupportInboxActionResponse",
     ),
     (
+        "ListSupportBundles",
+        "ListSupportBundlesRequest",
+        "ListSupportBundlesResponse",
+    ),
+    (
+        "ReadSupportBundleAsAgent",
+        "ReadSupportBundleAsAgentRequest",
+        "SupportAgentBundleInfo",
+    ),
+    (
         "ListDelegations",
         "ListDelegationsRequest",
         "ListDelegationsResponse",
@@ -198,6 +208,16 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "RevokeSupportReader",
         SCOPE_CONFIG,
         "Revoke one support-inbox reader capability immediately.",
+    ),
+    (
+        "ListSupportBundles",
+        SCOPE_READ,
+        "List support-inbox bundle metadata visible to one authorized reader.",
+    ),
+    (
+        "ReadSupportBundleAsAgent",
+        SCOPE_READ,
+        "Consume one authorized one-time bundle read and return an untrusted-content agent envelope with tool calls disabled.",
     ),
     (
         "ListDelegations",
@@ -328,6 +348,11 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "FastPathSessionInfo",
     "TelemetryConsentInfo",
     "SupportInboxInfo",
+    "ListSupportBundlesRequest",
+    "ListSupportBundlesResponse",
+    "SupportBundleInfo",
+    "ReadSupportBundleAsAgentRequest",
+    "SupportAgentBundleInfo",
     "TelemetryIngestInfo",
 ];
 

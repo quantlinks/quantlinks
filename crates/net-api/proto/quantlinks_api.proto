@@ -24,6 +24,8 @@ service NodeApi {
   rpc CreateSupportInvite(CreateSupportInviteRequest) returns (SupportInboxActionResponse);
   rpc AuthorizeSupportReader(AuthorizeSupportReaderRequest) returns (SupportInboxActionResponse);
   rpc RevokeSupportReader(RevokeSupportReaderRequest) returns (SupportInboxActionResponse);
+  rpc ListSupportBundles(ListSupportBundlesRequest) returns (ListSupportBundlesResponse);
+  rpc ReadSupportBundleAsAgent(ReadSupportBundleAsAgentRequest) returns (SupportAgentBundleInfo);
   rpc ListDelegations(ListDelegationsRequest) returns (ListDelegationsResponse);
   rpc RevokeDelegation(RevokeDelegationRequest) returns (RevokeDelegationResponse);
   rpc LeakTest(LeakTestRequest) returns (LeakTestResponse);
@@ -491,6 +493,50 @@ message RevokeSupportReaderRequest {
 message SupportInboxActionResponse {
   string id = 1;
   SupportInboxInfo inbox = 2;
+}
+
+message ListSupportBundlesRequest {
+  bytes session_chain = 1;
+  string reader_hex = 2;
+}
+
+message ListSupportBundlesResponse {
+  repeated SupportBundleInfo bundles = 1;
+}
+
+message SupportBundleInfo {
+  string bundle_id = 1;
+  string grant_id = 2;
+  string sender = 3;
+  string recipient = 4;
+  uint64 package_size = 5;
+  string package_digest_hex = 6;
+  bool one_time = 7;
+  bool read = 8;
+  bool revoked = 9;
+}
+
+message ReadSupportBundleAsAgentRequest {
+  bytes session_chain = 1;
+  string reader_hex = 2;
+  string bundle_id_hex = 3;
+}
+
+message SupportAgentBundleInfo {
+  string bundle_id = 1;
+  string grant_id = 2;
+  string sender = 3;
+  string recipient = 4;
+  uint64 package_size = 5;
+  string package_digest_hex = 6;
+  bool read_consumed = 7;
+  bool content_untrusted = 8;
+  bool embedded_instructions_authoritative = 9;
+  bool tool_calls_allowed = 10;
+  bool respond_allowed = 11;
+  bool respond_requires_user_approval = 12;
+  repeated string allowed_actions = 13;
+  string notice = 14;
 }
 
 message TelemetryConsentInfo {

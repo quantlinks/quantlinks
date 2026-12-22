@@ -435,7 +435,6 @@ diagnostics-support-reader-authorize = تفويض القارئ
 diagnostics-support-reader-authorized = تم تفويض القارئ
 diagnostics-support-reader-revoke = إلغاء تفويض القارئ
 diagnostics-support-reader-revoked = تم إلغاء تفويض القارئ
-
 diagnostics-telemetry-ingest = إدخال القياسات
 diagnostics-telemetry-ingest-running = قيد التشغيل
 diagnostics-telemetry-ingest-listen = الاستماع
@@ -444,3 +443,15 @@ diagnostics-telemetry-ingest-threshold = الحد الأدنى
 diagnostics-telemetry-ingest-requests = الطلبات
 diagnostics-telemetry-ingest-accepted = المقبولة
 diagnostics-telemetry-ingest-rejected = المرفوضة
+
+diagnostics-support-bundle-id = معرف الحزمة
+diagnostics-support-bundle-list = عرض الحزم
+diagnostics-support-bundle-read = قراءة الحزمة
+diagnostics-support-bundle-sender = المرسل
+diagnostics-support-bundle-size = الحجم
+diagnostics-support-bundle-envelope = غلاف الوكيل
+diagnostics-support-bundle-digest = البصمة
+diagnostics-support-bundle-untrusted = محتوى غير موثوق
+diagnostics-support-bundle-tools = استدعاءات الأدوات مسموحة
+diagnostics-support-bundle-respond = الرد مسموح
+diagnostics-support-bundle-notice = إشعار
