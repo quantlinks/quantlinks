@@ -14,10 +14,11 @@ use net_api::{
     AuthorizeSupportReaderRequest, CreateSupportInviteRequest, DoctorRequest, EmergencyStopRequest,
     EventStream, ExplainConfigRequest, GetDiagnosticsRequest, GetNodeStatusRequest,
     GetOperationRequest, IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest,
-    ListMessagesRequest, ListWorkloadsRequest, LogTailRequest, NodeApi, OperationHandle,
-    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest,
-    RevokeSupportReaderRequest, SendMessageRequest, SubscribeRequest, TransmitMessagesRequest,
-    WorkloadActionRequest, WriteSupportBundleRequest, to_json,
+    ListMessagesRequest, ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, NodeApi,
+    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
+    SendMessageRequest, SubscribeRequest, TransmitMessagesRequest, WorkloadActionRequest,
+    WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
 
@@ -335,6 +336,28 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
             .revoke_support_reader(RevokeSupportReaderRequest {
                 session_chain,
                 reader_hex,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::ListSupportBundles {
+            session_chain,
+            reader_hex,
+        } => api
+            .list_support_bundles(ListSupportBundlesRequest {
+                session_chain,
+                reader_hex,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::ReadSupportBundleAsAgent {
+            session_chain,
+            reader_hex,
+            bundle_id_hex,
+        } => api
+            .read_support_bundle_as_agent(ReadSupportBundleAsAgentRequest {
+                session_chain,
+                reader_hex,
+                bundle_id_hex,
             })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),

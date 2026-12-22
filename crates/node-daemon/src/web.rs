@@ -19,11 +19,11 @@ use net_api::{
     ApplyConfigRequest, ApplyUpdateRequest, AuthorizeSupportReaderRequest,
     CreateSupportInviteRequest, DoctorRequest, EmergencyStopRequest, ExplainConfigRequest,
     GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest, IngestMessageFramesRequest,
-    LeakTestRequest, ListDelegationsRequest, ListMessagesRequest, ListWorkloadsRequest,
-    LogTailRequest, MessageFrame, NodeApi, PlanConfigRequest, PlanUpdateRequest,
-    PrepareSupportBundleRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
-    SendMessageRequest, SubscribeRequest, TransmitMessagesRequest, WorkloadActionRequest,
-    WriteSupportBundleRequest,
+    LeakTestRequest, ListDelegationsRequest, ListMessagesRequest, ListSupportBundlesRequest,
+    ListWorkloadsRequest, LogTailRequest, MessageFrame, NodeApi, PlanConfigRequest,
+    PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
+    RevokeDelegationRequest, RevokeSupportReaderRequest, SendMessageRequest, SubscribeRequest,
+    TransmitMessagesRequest, WorkloadActionRequest, WriteSupportBundleRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
@@ -493,6 +493,32 @@ impl WebApiBackend for NodeWebBackend {
                 reviewer: String::from(reviewer),
                 expected_digest_hex: String::from(expected_digest_hex),
                 idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn list_support_bundles(
+        &self,
+        reader_hex: &str,
+    ) -> Result<net_api::ListSupportBundlesResponse, String> {
+        self.api
+            .list_support_bundles(ListSupportBundlesRequest {
+                session_chain: self.read_chain(),
+                reader_hex: String::from(reader_hex),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn read_support_bundle_as_agent(
+        &self,
+        reader_hex: &str,
+        bundle_id_hex: &str,
+    ) -> Result<net_api::SupportAgentBundleInfo, String> {
+        self.api
+            .read_support_bundle_as_agent(ReadSupportBundleAsAgentRequest {
+                session_chain: self.read_chain(),
+                reader_hex: String::from(reader_hex),
+                bundle_id_hex: String::from(bundle_id_hex),
             })
             .map_err(|error| error.to_string())
     }

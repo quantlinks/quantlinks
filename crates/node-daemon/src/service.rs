@@ -20,11 +20,12 @@ use net_api::{
     DiagnosticsService, DiagnosticsSnapshot, DiagnosticsSubsystem, DiagnosticsUpdateSummary,
     DoctorResponse, EmergencyStopEvent, EmergencyStopResponse, EventClass, EventStream,
     ExplainConfigResponse, IngestMessageFramesResponse, LeakCheckResult, LeakTestResponse,
-    ListDelegationsResponse, ListMessagesResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
-    MessageFrame, NodeStatus, OperationHandle, PolicyProvenanceEvent, RevokeDelegationResponse,
-    SendMessageResponse, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    SupportInboxInfo, SupportRedactionCount, SupportRedactionSummary, TransmitMessagesResponse,
-    UpdatePlanResponse, WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleResponse,
+    ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
+    ListWorkloadsResponse, LogLine, LogTailResponse, MessageFrame, NodeStatus, OperationHandle,
+    PolicyProvenanceEvent, RevokeDelegationResponse, SendMessageResponse, SupportAgentBundleInfo,
+    SupportBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse, SupportInboxInfo,
+    SupportRedactionCount, SupportRedactionSummary, TransmitMessagesResponse, UpdatePlanResponse,
+    WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleResponse,
 };
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
@@ -2639,6 +2640,72 @@ impl ApiStateSource for DaemonState {
             .map_err(ApiError::from)
     }
 
+    fn list_support_bundles(
+        &self,
+        reader_hex: &str,
+    ) -> Result<ListSupportBundlesResponse, ApiError> {
+        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        let reader = parse_support_id_hex(reader_hex).map_err(ApiError::from)?;
+        let support = self.support.lock().map_err(|_| {
+            ApiError::from(DaemonError::Operation(String::from(
+                "support lock poisoned",
+            )))
+        })?;
+        let bundles = support
+            .list_bundles(reader, now_ms)
+            .map_err(|error| ApiError::InvalidRequest(error.to_string()))?;
+        Ok(ListSupportBundlesResponse {
+            bundles: bundles
+                .into_iter()
+                .map(|bundle| SupportBundleInfo {
+                    bundle_id: bundle.bundle_id.to_string(),
+                    grant_id: bundle.grant_id.to_string(),
+                    sender: bundle.sender.to_string(),
+                    recipient: bundle.recipient.to_string(),
+                    package_size: bundle.package_size,
+                    package_digest_hex: hex_bytes(&bundle.package_digest),
+                    one_time: bundle.one_time,
+                    read: bundle.read_by.is_some(),
+                    revoked: bundle.revoked,
+                })
+                .collect(),
+        })
+    }
+
+    fn read_support_bundle_as_agent(
+        &self,
+        reader_hex: &str,
+        bundle_id_hex: &str,
+    ) -> Result<SupportAgentBundleInfo, ApiError> {
+        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        let reader = parse_support_id_hex(reader_hex).map_err(ApiError::from)?;
+        let bundle_id = parse_support_id_hex(bundle_id_hex).map_err(ApiError::from)?;
+        let mut support = self.support.lock().map_err(|_| {
+            ApiError::from(DaemonError::Operation(String::from(
+                "support lock poisoned",
+            )))
+        })?;
+        let envelope =
+            crate::support_agent::read_for_agent(&mut support, reader, bundle_id, now_ms)
+                .map_err(ApiError::from)?;
+        Ok(SupportAgentBundleInfo {
+            bundle_id: envelope.bundle_id,
+            grant_id: envelope.grant_id,
+            sender: envelope.sender,
+            recipient: envelope.recipient,
+            package_size: envelope.package_size,
+            package_digest_hex: envelope.package_digest_hex,
+            read_consumed: envelope.read_consumed,
+            content_untrusted: envelope.content_untrusted,
+            embedded_instructions_authoritative: envelope.embedded_instructions_authoritative,
+            tool_calls_allowed: envelope.tool_calls_allowed,
+            respond_allowed: envelope.respond_allowed,
+            respond_requires_user_approval: envelope.respond_requires_user_approval,
+            allowed_actions: envelope.allowed_actions,
+            notice: envelope.notice,
+        })
+    }
+
     fn prepare_support_bundle(&self) -> Result<SupportBundlePreviewResponse, ApiError> {
         self.prepare_support_bundle_native().map_err(ApiError::from)
     }
@@ -3077,6 +3144,16 @@ fn workload_kind(id: &str) -> WorkloadKind {
         "tun-vpn" => WorkloadKind::Tunnel,
         _ => WorkloadKind::Other,
     }
+}
+
+/// Formats bytes as lowercase hexadecimal.
+fn hex_bytes(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().saturating_mul(2));
+    for byte in bytes {
+        use core::fmt::Write as _;
+        let _ignored = write!(&mut out, "{byte:02x}");
+    }
+    out
 }
 
 /// Parses a 32-character hex support identifier.

@@ -7,11 +7,11 @@ use alloc::vec::Vec;
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
     DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, IngestMessageFramesResponse,
-    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListWorkloadsResponse,
-    LocalCall, LocalRequest, LocalResponse, LogTailResponse, MessageFrame, NodeStatus,
-    OperationHandle, RevokeDelegationResponse, SendMessageResponse, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, TransmitMessagesResponse, UpdatePlanResponse,
-    WriteSupportBundleResponse,
+    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
+    ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse, LogTailResponse, MessageFrame,
+    NodeStatus, OperationHandle, RevokeDelegationResponse, SendMessageResponse,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -99,6 +99,33 @@ pub trait DaemonClient {
         expected_digest_hex: &str,
         idempotency_key: &str,
     ) -> Result<WriteSupportBundleResponse, CliError>;
+    /// Lists support-inbox bundles for a reader.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn list_support_bundles(
+        &self,
+        _reader_hex: &str,
+    ) -> Result<ListSupportBundlesResponse, CliError> {
+        Err(CliError::usage(
+            "support-inbox list-bundles is not supported by this client",
+        ))
+    }
+    /// Reads one support bundle as an authorized agent.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn read_support_bundle_as_agent(
+        &self,
+        _reader_hex: &str,
+        _bundle_id_hex: &str,
+    ) -> Result<SupportAgentBundleInfo, CliError> {
+        Err(CliError::usage(
+            "support-inbox read-bundle is not supported by this client",
+        ))
+    }
     /// Creates a support-inbox invite.
     ///
     /// # Errors
@@ -453,6 +480,28 @@ impl DaemonClient for LocalApiClient {
             reviewer: String::from(reviewer),
             expected_digest_hex: String::from(expected_digest_hex),
             idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn list_support_bundles(
+        &self,
+        reader_hex: &str,
+    ) -> Result<ListSupportBundlesResponse, CliError> {
+        self.call(LocalCall::ListSupportBundles {
+            session_chain: self.read_chain(),
+            reader_hex: String::from(reader_hex),
+        })
+    }
+
+    fn read_support_bundle_as_agent(
+        &self,
+        reader_hex: &str,
+        bundle_id_hex: &str,
+    ) -> Result<SupportAgentBundleInfo, CliError> {
+        self.call(LocalCall::ReadSupportBundleAsAgent {
+            session_chain: self.read_chain(),
+            reader_hex: String::from(reader_hex),
+            bundle_id_hex: String::from(bundle_id_hex),
         })
     }
 
