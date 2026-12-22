@@ -25,8 +25,15 @@ for identity-derived mesh endpoints:
   secret and transcript hash. Each encrypted data frame uses an explicit
   sequence number bound into AAD, rejects replay/gaps, and ratchets the
   directional key forward after every successful seal/open.
-- Daemon session state, handshake retransmission, and UI link status wiring are
-  follow-ups; the core protocol and security checks are covered by unit tests.
+- `node-daemon::mesh_link::MeshLinkRuntime` now owns daemon-side pending
+  handshakes, per-source chunk reassembly, established sessions, ratcheting
+  seal/open operations, and bounded diagnostics counters. `DaemonState`
+  exposes `mesh_link_initiate`, `mesh_link_receive`, `mesh_link_send`, and
+  `mesh_link_status`; handshake chunk frames and encrypted data frames are
+  queued through the mesh binding as `Link` packets.
+- Handshake retransmission, identity-custody signing integration, and UI link
+  status/frame-transport routing remain follow-ups; protocol and daemon session
+  state are covered by unit tests.
 
 ## Envelopes and hard cutoffs
 

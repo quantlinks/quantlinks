@@ -45,6 +45,7 @@ use crate::journal::{
     Doctor, JournalStore, JournaledNetworkState, ReconcileReport, reconcile_network_state,
 };
 use crate::mesh::MeshRuntime;
+use crate::mesh_link::MeshLinkRuntime;
 use crate::obs::{ObservabilityEvent, ObservabilityHook};
 use crate::policy::{PolicyEnforcer, PolicyEvaluation};
 use crate::resource::{ResourceRuntime, ResourceTransferStatus};
@@ -82,6 +83,8 @@ pub struct DaemonState {
     transport: Option<Arc<FrameTransportRuntime>>,
     /// Shared mesh interface binding and router.
     mesh: Arc<Mutex<MeshRuntime>>,
+    /// Shared authenticated mesh link sessions and handshake state.
+    mesh_links: Arc<Mutex<MeshLinkRuntime>>,
     /// Shared constrained resource runtime and resume state.
     resources: Arc<Mutex<ResourceRuntime>>,
     /// Fast-path session path status and TUN pumps.
@@ -218,6 +221,7 @@ impl DaemonState {
         let radio_enabled = document.radio.enabled;
         let clock = Arc::new(AtomicU64::new(clock_ms));
         let mesh = Arc::new(Mutex::new(MeshRuntime::from_radio_config(&document.radio)));
+        let mesh_links = Arc::new(Mutex::new(MeshLinkRuntime::new()));
         let resources = Arc::new(Mutex::new(ResourceRuntime::open(state_dir)?));
         let transport = FrameTransportRuntime::start(
             &messaging_config,
@@ -289,6 +293,7 @@ impl DaemonState {
             clock,
             transport,
             mesh,
+            mesh_links,
             resources,
             fastpath,
             telemetry,
@@ -1127,6 +1132,118 @@ impl DaemonState {
             .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
         mesh.set_local_endpoint(endpoint)
             .map_err(|error| DaemonError::Operation(error.to_string()))
+    }
+
+    /// Starts an authenticated mesh link handshake to `destination` and queues
+    /// chunked hello frames as mesh link packets.
+    ///
+    /// # Errors
+    ///
+    /// Returns link state, routing, or lock errors.
+    pub fn mesh_link_initiate(
+        &self,
+        identity: &net_crypto::SignatureKeyPair,
+        destination: net_mesh::EndpointId,
+        now_ms: u64,
+    ) -> Result<(), DaemonError> {
+        let chunks = {
+            let mut links = self
+                .mesh_links
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("mesh link lock poisoned")))?;
+            links
+                .initiate(identity, destination)
+                .map_err(|error| DaemonError::Operation(error.to_string()))?
+        };
+        let mut mesh = self
+            .mesh
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
+        for chunk in chunks {
+            let _sequence = mesh
+                .originate_link(destination, chunk, now_ms)
+                .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        }
+        Ok(())
+    }
+
+    /// Processes one inbound mesh link payload, queueing handshake replies and
+    /// decrypting established-session data frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns link authentication/state, routing, or lock errors.
+    pub fn mesh_link_receive(
+        &self,
+        source: net_mesh::EndpointId,
+        payload: &[u8],
+        identity: &net_crypto::SignatureKeyPair,
+        now_ms: u64,
+    ) -> Result<crate::mesh_link::LinkEvent, DaemonError> {
+        let event = {
+            let mut links = self
+                .mesh_links
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("mesh link lock poisoned")))?;
+            links
+                .handle_inbound(source, payload, identity)
+                .map_err(|error| DaemonError::Operation(error.to_string()))?
+        };
+        if let crate::mesh_link::LinkEvent::HandshakeReply { remote, chunks } = &event {
+            let mut mesh = self
+                .mesh
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
+            for chunk in chunks {
+                let _sequence = mesh
+                    .originate_link(*remote, chunk.clone(), now_ms)
+                    .map_err(|error| DaemonError::Operation(error.to_string()))?;
+            }
+        }
+        Ok(event)
+    }
+
+    /// Encrypts and queues one application payload on an established mesh link.
+    ///
+    /// # Errors
+    ///
+    /// Returns session, routing, or lock errors.
+    pub fn mesh_link_send(
+        &self,
+        remote: net_mesh::EndpointId,
+        payload: &[u8],
+        now_ms: u64,
+    ) -> Result<(), DaemonError> {
+        let frame = {
+            let mut links = self
+                .mesh_links
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("mesh link lock poisoned")))?;
+            links
+                .seal(remote, payload)
+                .map_err(|error| DaemonError::Operation(error.to_string()))?
+        };
+        let mut mesh = self
+            .mesh
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
+        let _sequence = mesh
+            .originate_link(remote, frame, now_ms)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        Ok(())
+    }
+
+    /// Returns mesh link session/counter status.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the mesh link lock is poisoned.
+    pub fn mesh_link_status(&self) -> Result<crate::mesh_link::MeshLinkStatus, DaemonError> {
+        let links = self
+            .mesh_links
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh link lock poisoned")))?;
+        Ok(links.status())
     }
 
     /// Returns a compact diagnostics detail line for the mesh binding.
