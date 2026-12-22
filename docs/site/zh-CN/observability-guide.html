@@ -114,6 +114,14 @@
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">quantlinks-telemetry-collector --listen 127.0.0.1:4318 --smoke
 </code></pre></div>
 <p>It enforces header/body bounds (<code>--max-body-bytes</code>), defensively redacts received payloads, and never enables telemetry by itself. On systemd installs the unit only starts when <code>/etc/quantlinks/telemetry-enabled</code> exists. Both reference services expose <code>/healthz</code> and <code>/metrics</code>.</p>
+<h3 id="encrypted-support-packages">Encrypted support packages</h3>
+<p><code>net-support::SupportPackage</code> provides the end-to-end package format for private sharing:</p>
+<ul>
+<li>Bundle plaintext is split into 16 KiB chunks encrypted with per-chunk AES-256-GCM using a random content key, with chunk sequence and package metadata bound into associated data.</li>
+<li>The content key is wrapped with a key derived from an ephemeral ML-KEM-1024 encapsulation to the recipient&#39;s public key and the signed manifest transcript.</li>
+<li>The sender signs the canonical package body (manifest, wrapped key, ciphertext chunks) with ML-DSA-87; the recipient verifies the sender signature, recipient/sender policy, expiry, KEM ciphertext, wrapped key, and every chunk before returning opaque bundle bytes.</li>
+<li><code>support_package_digest</code> yields the SHA-384 digest of the encoded package bytes for <code>SupportBundleGrant.package_digest</code> checks. Wire decoding is strict and bounded; malformed, truncated, trailing, tampered, wrong-key, and expired packages are rejected.</li>
+</ul>
 <h3 id="support-agent-adapter-policy">Support agent adapter policy</h3>
 <p><code>node-daemon::support_agent</code> wraps support-bundle reads for local CLI/API/agent bridges:</p>
 <ul>
@@ -198,6 +206,7 @@
 
       </article>
       <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#telemetry-and-otlp-export">Telemetry and OTLP export</a></li>
+<li><a class="toc-link toc-link-sub" href="#encrypted-support-packages">Encrypted support packages</a></li>
 <li><a class="toc-link toc-link-sub" href="#support-agent-adapter-policy">Support agent adapter policy</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-telemetry-collector">Authenticated telemetry collector</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-public-telemetry-ingest-service">Authenticated public telemetry ingest service</a></li>

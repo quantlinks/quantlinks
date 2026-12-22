@@ -570,9 +570,9 @@ pub trait Provider: fmt::Debug + Send + Sync {
 ///
 /// Returns [`Error::CryptographicFailure`] if the system RNG fails.
 pub fn random_array<const N: usize>() -> Result<[u8; N], Error> {
-    let mut buf = [0_u8; N];
-    aws_lc_rs::rand::fill(&mut buf).map_err(|_| Error::CryptographicFailure)?;
-    Ok(buf)
+    let random = aws_lc_rs::rand::generate::<[u8; N]>(&aws_lc_rs::rand::SystemRandom::new())
+        .map_err(|_| Error::CryptographicFailure)?;
+    Ok(random.expose())
 }
 
 /// Fills `dest` with cryptographically secure random bytes from the primary

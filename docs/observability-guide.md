@@ -27,6 +27,26 @@ received payloads, and never enables telemetry by itself. On systemd installs
 the unit only starts when `/etc/quantlinks/telemetry-enabled` exists. Both
 reference services expose `/healthz` and `/metrics`.
 
+### Encrypted support packages
+
+`net-support::SupportPackage` provides the end-to-end package format for
+private sharing:
+
+- Bundle plaintext is split into 16 KiB chunks encrypted with per-chunk
+  AES-256-GCM using a random content key, with chunk sequence and package
+  metadata bound into associated data.
+- The content key is wrapped with a key derived from an ephemeral ML-KEM-1024
+  encapsulation to the recipient's public key and the signed manifest
+  transcript.
+- The sender signs the canonical package body (manifest, wrapped key,
+  ciphertext chunks) with ML-DSA-87; the recipient verifies the sender
+  signature, recipient/sender policy, expiry, KEM ciphertext, wrapped key, and
+  every chunk before returning opaque bundle bytes.
+- `support_package_digest` yields the SHA-384 digest of the encoded package
+  bytes for `SupportBundleGrant.package_digest` checks. Wire decoding is strict
+  and bounded; malformed, truncated, trailing, tampered, wrong-key, and expired
+  packages are rejected.
+
 ### Support agent adapter policy
 
 `node-daemon::support_agent` wraps support-bundle reads for local CLI/API/agent
