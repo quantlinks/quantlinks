@@ -47,6 +47,23 @@ private sharing:
   and bounded; malformed, truncated, trailing, tampered, wrong-key, and expired
   packages are rejected.
 
+### Signed support inbox transport messages
+
+`net-support::transport` defines the signed wire messages used to move invites
+and encrypted bundle submissions between peers:
+
+- `SignedSupportInvite` carries the owner's ML-DSA-87 identity key and
+  signature over the canonical invite fields; receivers verify the signature
+  and check inbox, recipient, expiry, and unused/revoked state.
+- `SignedSupportGrant` signs all one-bundle grant fields including package
+  digest, size, recipient, and expiry; `SupportSubmission::create` requires the
+  grant digest/size to match the encoded package before signing.
+- `SupportSubmission::verify` checks the grant signature, revocation, expiry,
+  and exact package digest/size binding before the inbox admits it.
+- `SupportTransportMessage` encodes invite and submission messages with a
+  strict magic/version/length codec, rejecting trailing, truncated, unknown,
+  and oversized messages.
+
 ## Control-plane audit trail
 
 Configuration plans and applies append hash-chained records to
