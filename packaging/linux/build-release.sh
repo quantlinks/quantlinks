@@ -24,7 +24,7 @@ if [[ "${USE_CARGO_AUDITABLE:-0}" == "1" ]]; then
   cargo_args=(auditable build --locked --release --target "$target")
 fi
 
-cargo "${cargo_args[@]}" -p node-daemon -p netctl -p net-release -p net-obs --features node-daemon/hardware
+cargo "${cargo_args[@]}" -p node-daemon -p netctl -p net-release -p net-obs -p net-telemetry-collector --features node-daemon/hardware
 if [[ "$with_compio" == "1" ]]; then
   cargo "${cargo_args[@]}" -p net-transport-io --features compio
 fi
@@ -37,7 +37,7 @@ mkdir -p "$dist/bin" "$dist/share/applications" "$dist/share/mime/packages" \
 bin_dir="target/${target}/release"
 for binary in netd netctl net-release quantlinks-transport quantlinks-relay quantlinks-gateway \
   quantlinks-bootstrap quantlinks-propagation quantlinks-identity quantlinks-update-server \
-  quantlinks-telemetry-collector; do
+  quantlinks-telemetry-collector quantlinks-telemetry-ingest; do
   if [[ ! -x "$bin_dir/$binary" ]]; then
     echo "error: missing built binary $bin_dir/$binary" >&2
     exit 1

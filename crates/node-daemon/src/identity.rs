@@ -82,13 +82,9 @@ impl OsKeystoreBackend for DaemonKeystoreBackend {
     fn store_secret(&mut self, key_id: &str, secret: &[u8]) -> Result<(), KeystoreError> {
         match self {
             Self::Memory(backend) => backend.store_secret(key_id, secret),
-            Self::Platform { primary, fallback } => match primary.store_secret(key_id, secret) {
-                Ok(()) => match fallback.delete_secret(key_id) {
-                    Ok(()) | Err(KeystoreError::KeyNotFound) => Ok(()),
-                    Err(error) => Err(error),
-                },
-                Err(_) => fallback.store_secret(key_id, secret),
-            },
+            Self::Platform { primary, fallback } => {
+                net_keystore::backend::store_primary_or_fallback(primary, fallback, key_id, secret)
+            }
         }
     }
 

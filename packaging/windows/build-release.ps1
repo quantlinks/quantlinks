@@ -50,7 +50,7 @@ if ($env:USE_CARGO_AUDITABLE -eq "1") {
 } else {
     $cargoArgs += @("build")
 }
-$workspaceArgs = $cargoArgs + @("--locked", "--release", "--target", $Target, "-p", "node-daemon", "-p", "netctl", "-p", "net-release", "-p", "net-obs", "-p", "net-vpn", "--features", "net-vpn/wintun-embed,node-daemon/hardware")
+$workspaceArgs = $cargoArgs + @("--locked", "--release", "--target", $Target, "-p", "node-daemon", "-p", "netctl", "-p", "net-release", "-p", "net-obs", "-p", "net-telemetry-collector", "-p", "net-vpn", "--features", "net-vpn/wintun-embed,node-daemon/hardware")
 & cargo @workspaceArgs
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 # The Tauri shell lives in its own locked workspace and consumes the built frontend bundle.
@@ -72,7 +72,8 @@ $requiredBins = @(
     "netd.exe", "netctl.exe", "net-release.exe", "quantlinks-desktop.exe",
     "quantlinks-transport.exe", "quantlinks-relay.exe", "quantlinks-gateway.exe",
     "quantlinks-bootstrap.exe", "quantlinks-propagation.exe", "quantlinks-identity.exe",
-    "quantlinks-update-server.exe", "quantlinks-telemetry-collector.exe"
+    "quantlinks-update-server.exe", "quantlinks-telemetry-collector.exe",
+    "quantlinks-telemetry-ingest.exe"
 )
 foreach ($name in $requiredBins) {
     $path = Join-Path $binDir $name
@@ -145,4 +146,6 @@ if ($LASTEXITCODE -ne 0) { throw "deterministic archive creation failed" }
 if ($LASTEXITCODE -ne 0) { throw "netd.exe smoke check failed" }
 & (Join-Path $binOut "quantlinks-desktop.exe") --help | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "quantlinks-desktop.exe smoke check failed" }
+& (Join-Path $binOut "quantlinks-telemetry-ingest.exe") --help | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "quantlinks-telemetry-ingest.exe smoke check failed" }
 Write-Output "built $archive (PE machine 0x$($netdMachine.ToString('X4')))"

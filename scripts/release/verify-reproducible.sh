@@ -5,7 +5,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 
-packages="${REPRO_PACKAGES:-netctl net-release node-daemon net-obs}"
+packages="${REPRO_PACKAGES:-netctl net-release node-daemon net-obs net-telemetry-collector}"
 include_desktop="${REPRO_INCLUDE_DESKTOP:-1}"
 source_date_epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
 repo_a="${CARGO_TARGET_DIR:-target}/repro/a"
@@ -78,7 +78,7 @@ compare_file() {
 
 for binary in netd netctl net-release quantlinks-transport quantlinks-relay \
   quantlinks-gateway quantlinks-bootstrap quantlinks-propagation quantlinks-identity \
-  quantlinks-update-server quantlinks-telemetry-collector; do
+  quantlinks-update-server quantlinks-telemetry-collector quantlinks-telemetry-ingest; do
   if [[ -f "$root/$repo_a/release/$binary" || -f "$root/$repo_b/release/$binary" ]]; then
     compare_file "release/$binary" "$repo_a" "$repo_b"
   fi

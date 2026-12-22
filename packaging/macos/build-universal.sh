@@ -22,7 +22,7 @@ if [[ "${USE_CARGO_AUDITABLE:-0}" == "1" ]]; then
   cargo_args=(auditable build --locked --release)
 fi
 for target in x86_64-apple-darwin aarch64-apple-darwin; do
-  cargo "${cargo_args[@]}" --target "$target" -p node-daemon -p netctl -p net-release -p net-obs --features node-daemon/hardware
+  cargo "${cargo_args[@]}" --target "$target" -p node-daemon -p netctl -p net-release -p net-obs -p net-telemetry-collector --features node-daemon/hardware
   scripts/release/build-desktop.sh "$target" "target/desktop-${target}" >/dev/null
 done
 
@@ -36,7 +36,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" \
 binaries=(
   netd netctl net-release quantlinks-transport quantlinks-relay quantlinks-gateway
   quantlinks-bootstrap quantlinks-propagation quantlinks-identity
-  quantlinks-update-server quantlinks-telemetry-collector quantlinks-desktop
+  quantlinks-update-server quantlinks-telemetry-collector quantlinks-telemetry-ingest
+  quantlinks-desktop
 )
 for binary in "${binaries[@]}"; do
   left="target/x86_64-apple-darwin/release/${binary}"
