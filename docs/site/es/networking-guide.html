@@ -111,7 +111,8 @@
 <li>Initiator and responder exchange chunked hello/accept messages carrying ML-DSA-87 identity proofs, an ephemeral ML-KEM-1024 exchange, and random nonces. Endpoint IDs are checked against the identity public key before any data is accepted, and both sides sign the handshake transcript.</li>
 <li>Handshake messages are split into bounded chunks (1,024-byte payloads, up to 32 chunks / 16 KiB) and reassembled out of order with duplicate, truncation, and consistency checks so they fit constrained mesh packet payloads.</li>
 <li>Directional AES-256-GCM session keys are derived from the ML-KEM shared secret and transcript hash. Each encrypted data frame uses an explicit sequence number bound into AAD, rejects replay/gaps, and ratchets the directional key forward after every successful seal/open.</li>
-<li>Daemon session state, handshake retransmission, and UI link status wiring are follow-ups; the core protocol and security checks are covered by unit tests.</li>
+<li><code>node-daemon::mesh_link::MeshLinkRuntime</code> now owns daemon-side pending handshakes, per-source chunk reassembly, established sessions, ratcheting seal/open operations, and bounded diagnostics counters. <code>DaemonState</code> exposes <code>mesh_link_initiate</code>, <code>mesh_link_receive</code>, <code>mesh_link_send</code>, and <code>mesh_link_status</code>; handshake chunk frames and encrypted data frames are queued through the mesh binding as <code>Link</code> packets.</li>
+<li>Handshake retransmission, identity-custody signing integration, and UI link status/frame-transport routing remain follow-ups; protocol and daemon session state are covered by unit tests.</li>
 </ul>
 <h2 id="envelopes-and-hard-cutoffs">Envelopes and hard cutoffs</h2>
 <div class="table-wrap"><table><thead><tr><th>Envelope</th><th>Link rate</th><th>MTU</th><th>RTT</th><th>Transport</th><th>Key establishment</th><th>Discovery</th></tr></thead><tbody>
