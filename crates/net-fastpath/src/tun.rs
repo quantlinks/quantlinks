@@ -16,6 +16,8 @@
 use alloc::boxed::Box;
 use alloc::format;
 use core::fmt;
+use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
 
 use net_transport_io::LiveConnection;
 use net_vpn::{TunDevice, VpnError};
@@ -174,6 +176,40 @@ impl FastPathTunBridge {
         Ok(written)
     }
 
+    /// Runs a bounded bridge loop until `stop` is set or `max_rounds`
+    /// iterations complete (`0` means unlimited rounds). Each round drains up
+    /// to 16 ready TUN packets, waits up to `poll_interval` for one QUIC
+    /// datagram, and reports stats through the callback.
+    pub async fn run_until<F>(
+        &mut self,
+        connection: &LiveConnection,
+        stop: &AtomicBool,
+        max_rounds: u64,
+        poll_interval: Duration,
+        mut on_stats: F,
+    ) -> Result<FastPathTunStats, FastPathError>
+    where
+        F: FnMut(FastPathTunStats),
+    {
+        let mut rounds = 0_u64;
+        while !stop.load(Ordering::Relaxed) && (max_rounds == 0 || rounds < max_rounds) {
+            rounds = rounds.saturating_add(1);
+            for _ in 0..16 {
+                if !self.pump_tun_to_quic_once(connection).await? {
+                    break;
+                }
+            }
+            match tokio::time::timeout(poll_interval, self.pump_quic_to_tun_once(connection)).await
+            {
+                Ok(Ok(_written)) => {}
+                Ok(Err(error)) => return Err(error),
+                Err(_elapsed) => {}
+            }
+            on_stats(self.stats);
+        }
+        Ok(self.stats)
+    }
+
     /// Closes the bridge and underlying TUN device.
     pub fn close(mut self) -> Result<(), FastPathError> {
         self.closed = true;
@@ -324,10 +360,12 @@ mod tests {
             let _auth = accept_authenticated(&connection, &server_identity)
                 .await
                 .unwrap();
-            let datagram = read_authenticated_datagram(&connection).await.unwrap();
-            send_authenticated_datagram(&connection, &datagram)
-                .await
-                .unwrap();
+            for _ in 0..2 {
+                let datagram = read_authenticated_datagram(&connection).await.unwrap();
+                send_authenticated_datagram(&connection, &datagram)
+                    .await
+                    .unwrap();
+            }
             let _signal = done_rx.await;
         });
         let (connection, _auth) =
@@ -354,6 +392,31 @@ mod tests {
         );
         assert_eq!(bridge.stats().to_quic, 1);
         assert_eq!(bridge.stats().from_quic, 1);
+        inbound.lock().unwrap().push(vec![0x60, 0, 0, 1, 3]);
+        let stop = AtomicBool::new(false);
+        let mut callbacks = 0_u32;
+        let stats = bridge
+            .run_until(&connection, &stop, 3, Duration::from_millis(50), |_stats| {
+                callbacks = callbacks.saturating_add(1);
+            })
+            .await
+            .unwrap();
+        assert_eq!(stats.to_quic, 2);
+        assert_eq!(stats.from_quic, 2);
+        assert!(callbacks >= 1);
+        assert_eq!(written.lock().unwrap().len(), 2);
+        stop.store(true, Ordering::Relaxed);
+        let final_stats = bridge
+            .run_until(
+                &connection,
+                &stop,
+                0,
+                Duration::from_millis(50),
+                |_stats| {},
+            )
+            .await
+            .unwrap();
+        assert_eq!(final_stats, stats);
         let _signal = done_tx.send(());
         server_task.await.unwrap();
         bridge.close().unwrap();
