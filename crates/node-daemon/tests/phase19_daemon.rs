@@ -1104,3 +1104,58 @@ fn headless_daemon_binary_starts_and_runs_local_smoke_and_doctor() {
     assert!(doctor_stdout.contains("\"healthy\": true"));
     cleanup(&dir);
 }
+
+#[test]
+fn daemon_fast_path_session_lifecycle_and_diagnostics_subsystem() {
+    let host = MockHostNetwork::new();
+    let daemon = start_daemon(
+        NodeRole::HeadlessRelay,
+        &host,
+        Box::new(MemoryJournal::new()),
+        vec![],
+    )
+    .unwrap();
+    let handshake = net_fastpath::AuthHandshake {
+        session: [0x5a; 16],
+        peer_public_key: vec![0x11; 32],
+        transcript: net_fastpath::AuthTranscript {
+            client_nonce: [1; 32],
+            server_nonce: [2; 32],
+            client_public_key: vec![0x11; 32],
+            server_public_key: vec![0x22; 32],
+        },
+    };
+    let remote = core::net::SocketAddr::from((Ipv4Addr::LOCALHOST, 5555));
+    let id = daemon
+        .state()
+        .register_fast_path_session(&handshake, remote, false, true)
+        .unwrap();
+    assert_eq!(id, "5a".repeat(16));
+    daemon
+        .state()
+        .update_fast_path_path(&id, true, false)
+        .unwrap();
+    let rows = daemon.state().fast_path_sessions().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].path, "direct");
+    assert_eq!(rows[0].remote, "127.0.0.1:5555");
+    let snapshot = daemon.state().diagnostics_snapshot().unwrap();
+    let subsystem = snapshot
+        .subsystems
+        .iter()
+        .find(|subsystem| subsystem.name == "fast-path")
+        .unwrap();
+    assert_eq!(subsystem.status, "ok");
+    assert!(subsystem.detail.contains("sessions=1"));
+    assert_eq!(daemon.state().stop_all_fast_path_sessions().unwrap(), 1);
+    daemon.state().stop_fast_path_session(&id).unwrap();
+    assert!(daemon.state().remove_fast_path_session(&id).unwrap());
+    assert!(!daemon.state().remove_fast_path_session(&id).unwrap());
+    let snapshot = daemon.state().diagnostics_snapshot().unwrap();
+    let subsystem = snapshot
+        .subsystems
+        .iter()
+        .find(|subsystem| subsystem.name == "fast-path")
+        .unwrap();
+    assert_eq!(subsystem.status, "disabled");
+}

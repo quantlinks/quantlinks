@@ -58,8 +58,24 @@ authenticated QUIC fast-path connection:
   packets each round and polling QUIC datagrams with a bounded timeout while
   reporting stats.
 
-End-to-end daemon session lifecycle wiring (registration/status integration,
-shutdown coordination, and telemetry) remains a follow-up.
+Daemon lifecycle integration (`node-daemon`):
+
+- `DaemonState` exposes `register_fast_path_session`, `update_fast_path_path`,
+  `stop_fast_path_session`, `stop_all_fast_path_sessions`,
+  `remove_fast_path_session`, `fast_path_sessions`, and
+  `run_fast_path_tun_bridge` for authenticated session registration, path
+  selection updates, TUN attachment, and cooperative shutdown.
+- `run_fast_path_tun_bridge` runs `FastPathTunBridge::run_until` against a
+  registered session, records cumulative QUIC/TUN datagram counters into
+  session status each round, detaches the TUN marker on exit, and closes the
+  TUN device even on loop error.
+- `DiagnosticsSnapshot.fast_path_sessions` and the Diagnostics UI Fast-path
+  tunnels card report session path, remote address, peer key prefix, TUN
+  attachment/MTU, and datagram counters; diagnostics also include a
+  `fast-path` subsystem summary (`sessions`, `tun_attached`, and datagram
+  totals).
+- Emergency stop requests cooperative shutdown of every mapped fast-path
+  bridge loop before restoring host network state.
 
 ## Envelopes and hard cutoffs
 

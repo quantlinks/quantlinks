@@ -751,6 +751,16 @@ impl DaemonState {
             telemetry_mode: obs.telemetry_mode.clone(),
             update_configured: self.update.is_some(),
         };
+        let fast_path_attached = fast_path_sessions
+            .iter()
+            .filter(|session| session.tun_attached)
+            .count();
+        let fast_path_to_quic = fast_path_sessions.iter().fold(0_u64, |total, session| {
+            total.saturating_add(session.datagrams_to_quic)
+        });
+        let fast_path_from_quic = fast_path_sessions.iter().fold(0_u64, |total, session| {
+            total.saturating_add(session.datagrams_from_quic)
+        });
         let mut subsystems = vec![
             DiagnosticsSubsystem {
                 name: String::from("daemon"),
@@ -855,6 +865,21 @@ impl DaemonState {
                 detail: String::from("automatic UDP/radio frame transport not configured"),
             });
         }
+        subsystems.push(DiagnosticsSubsystem {
+            name: String::from("fast-path"),
+            status: if fast_path_sessions.is_empty() {
+                String::from("disabled")
+            } else {
+                String::from("ok")
+            },
+            detail: format!(
+                "sessions={} tun_attached={} datagrams_to_quic={} datagrams_from_quic={}",
+                fast_path_sessions.len(),
+                fast_path_attached,
+                fast_path_to_quic,
+                fast_path_from_quic
+            ),
+        });
         subsystems.push(DiagnosticsSubsystem {
             name: String::from("host"),
             status: if host_available {
@@ -1761,6 +1786,89 @@ impl DaemonState {
         Ok(runtime.statuses())
     }
 
+    /// Registers an authenticated fast-path session after handshake and selects
+    /// its direct or relayed path.
+    pub fn register_fast_path_session(
+        &self,
+        handshake: &net_fastpath::AuthHandshake,
+        remote: core::net::SocketAddr,
+        direct_confirmed: bool,
+        relay_available: bool,
+    ) -> Result<String, DaemonError> {
+        let mut runtime = self
+            .fastpath
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?;
+        runtime.register_authenticated_session(handshake, remote, direct_confirmed, relay_available)
+    }
+
+    /// Updates the selected fast-path path for an existing session.
+    pub fn update_fast_path_path(
+        &self,
+        session_id: &str,
+        direct_confirmed: bool,
+        relay_available: bool,
+    ) -> Result<(), DaemonError> {
+        let mut runtime = self
+            .fastpath
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?;
+        runtime.update_path(session_id, direct_confirmed, relay_available)
+    }
+
+    /// Requests cooperative shutdown of one fast-path bridge loop.
+    pub fn stop_fast_path_session(&self, session_id: &str) -> Result<(), DaemonError> {
+        let mut runtime = self
+            .fastpath
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?;
+        runtime.stop_session(session_id)
+    }
+
+    /// Requests cooperative shutdown of every fast-path bridge loop.
+    pub fn stop_all_fast_path_sessions(&self) -> Result<usize, DaemonError> {
+        let mut runtime = self
+            .fastpath
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?;
+        Ok(runtime.stop_all())
+    }
+
+    /// Removes a fast-path session and signals any bridge loop to stop.
+    pub fn remove_fast_path_session(&self, session_id: &str) -> Result<bool, DaemonError> {
+        let mut runtime = self
+            .fastpath
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?;
+        Ok(runtime.remove_session(session_id))
+    }
+
+    /// Runs one authenticated QUIC-to-TUN bridge tied to a registered session,
+    /// updating session counters and detaching the TUN marker on exit.
+    ///
+    /// # Errors
+    ///
+    /// Returns unknown-session, MTU, bridge, TUN, or lock errors.
+    pub async fn run_fast_path_tun_bridge(
+        &self,
+        session_id: &str,
+        tun: Box<dyn net_vpn::TunDevice + Send>,
+        connection: &net_transport_io::LiveConnection,
+        max_rounds: u64,
+        poll_interval: core::time::Duration,
+    ) -> Result<net_fastpath::FastPathTunStats, DaemonError> {
+        let runtime = Arc::clone(&self.fastpath);
+        crate::fastpath::run_fast_path_tun_bridge(
+            runtime,
+            session_id,
+            tun,
+            connection,
+            max_rounds,
+            poll_interval,
+        )
+        .await
+    }
+
     /// Returns the retained control-plane audit entries in sequence order.
     ///
     /// # Errors
@@ -2408,6 +2516,7 @@ impl ApiStateSource for DaemonState {
     }
 
     fn emergency_stop(&self, reason: &str) -> Result<EmergencyStopResponse, ApiError> {
+        let stopped_fast_paths = self.stop_all_fast_path_sessions().map_err(ApiError::from)?;
         let mut guard = self.lock().map_err(ApiError::from)?;
         if let Ok(mut services) = self.services.lock() {
             services.emergency_stop();
@@ -2451,7 +2560,7 @@ impl ApiStateSource for DaemonState {
             timestamp_ms: inner.virtual_ms,
             level: String::from("warn"),
             message: format!(
-                "emergency stop reason={reason} completed={}",
+                "emergency stop reason={reason} completed={} stopped_fast_paths={stopped_fast_paths}",
                 response.completed
             ),
         });
