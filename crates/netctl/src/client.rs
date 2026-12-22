@@ -11,7 +11,7 @@ use net_api::{
     ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse, LogTailResponse, MessageFrame,
     NodeStatus, OperationHandle, RevokeDelegationResponse, SendMessageResponse,
     SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -99,6 +99,34 @@ pub trait DaemonClient {
         expected_digest_hex: &str,
         idempotency_key: &str,
     ) -> Result<WriteSupportBundleResponse, CliError>;
+    /// Grants opt-in telemetry consent.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn grant_telemetry_consent(
+        &self,
+        _private_export: bool,
+        _public_publish: bool,
+        _public_fields: &[String],
+        _expires_at_ms: u64,
+        _owner_step_up: bool,
+        _authorization_expires_at_ms: u64,
+    ) -> Result<TelemetryConsentInfo, CliError> {
+        Err(CliError::usage(
+            "telemetry grant is not supported by this client",
+        ))
+    }
+    /// Revokes telemetry consent immediately.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn revoke_telemetry_consent(&self) -> Result<TelemetryConsentInfo, CliError> {
+        Err(CliError::usage(
+            "telemetry revoke is not supported by this client",
+        ))
+    }
     /// Lists support-inbox bundles for a reader.
     ///
     /// # Errors
@@ -460,6 +488,32 @@ impl DaemonClient for LocalApiClient {
     fn diagnostics(&self) -> Result<DiagnosticsSnapshot, CliError> {
         self.call(LocalCall::GetDiagnostics {
             session_chain: self.read_chain(),
+        })
+    }
+
+    fn grant_telemetry_consent(
+        &self,
+        private_export: bool,
+        public_publish: bool,
+        public_fields: &[String],
+        expires_at_ms: u64,
+        owner_step_up: bool,
+        authorization_expires_at_ms: u64,
+    ) -> Result<TelemetryConsentInfo, CliError> {
+        self.call(LocalCall::GrantTelemetryConsent {
+            session_chain: self.admin_chain(),
+            private_export,
+            public_publish,
+            public_fields: public_fields.to_vec(),
+            expires_at_ms,
+            owner_step_up,
+            authorization_expires_at_ms,
+        })
+    }
+
+    fn revoke_telemetry_consent(&self) -> Result<TelemetryConsentInfo, CliError> {
+        self.call(LocalCall::RevokeTelemetryConsent {
+            session_chain: self.admin_chain(),
         })
     }
 

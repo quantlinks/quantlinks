@@ -32,7 +32,8 @@ use net_api::{
     LogLine, LogTailResponse, NodeStatus, OperationHandle, PolicyProvenanceEvent,
     RevokeDelegationResponse, SupportAgentBundleInfo, SupportBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, SupportRedactionSummary,
-    UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse, WriteSupportBundleResponse,
+    TelemetryConsentInfo, UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use net_ui::{
     ALL_CATALOG_LOCALES, HttpRequest, HttpResponse, LOCALE_DESCRIPTORS, LineBreakMode,
@@ -286,6 +287,8 @@ impl WebAuthorizer for MockAuthorizer {
     }
 }
 
+type TelemetryGrantCall = (bool, bool, Vec<String>, u64, bool, u64);
+
 #[derive(Default)]
 struct MockBackend {
     plan_calls: Mutex<Vec<(u64, String)>>,
@@ -293,6 +296,8 @@ struct MockBackend {
     plan_update_calls: Mutex<Vec<String>>,
     apply_update_calls: Mutex<Vec<(String, String, String)>>,
     support_bundle_writes: Mutex<Vec<(String, String, String)>>,
+    telemetry_grants: Mutex<Vec<TelemetryGrantCall>>,
+    telemetry_revokes: AtomicUsize,
     emergency_calls: AtomicUsize,
 }
 
@@ -529,6 +534,45 @@ impl WebApiBackend for MockBackend {
                 total_occurrences: 2,
                 by_class: vec![],
             }),
+        })
+    }
+
+    fn grant_telemetry_consent(
+        &self,
+        private_export: bool,
+        public_publish: bool,
+        public_fields: &[String],
+        expires_at_ms: u64,
+        owner_step_up: bool,
+        authorization_expires_at_ms: u64,
+    ) -> Result<TelemetryConsentInfo, String> {
+        self.telemetry_grants.lock().unwrap().push((
+            private_export,
+            public_publish,
+            public_fields.to_vec(),
+            expires_at_ms,
+            owner_step_up,
+            authorization_expires_at_ms,
+        ));
+        Ok(TelemetryConsentInfo {
+            active: true,
+            private_export,
+            public_publish,
+            public_fields: public_fields.to_vec(),
+            expires_at_ms,
+            digest_hex: String::from("digest"),
+        })
+    }
+
+    fn revoke_telemetry_consent(&self) -> Result<TelemetryConsentInfo, String> {
+        self.telemetry_revokes.fetch_add(1, Ordering::Relaxed);
+        Ok(TelemetryConsentInfo {
+            active: false,
+            private_export: false,
+            public_publish: false,
+            public_fields: Vec::new(),
+            expires_at_ms: 0,
+            digest_hex: String::new(),
         })
     }
 
@@ -930,6 +974,36 @@ fn web_bridge_requires_token_and_origin_and_dispatches_api_calls() {
             .any(|metric| metric["name"] == "host_cpu_count")
     );
 
+    let telemetry_grant = handler.handle(&request(
+        "POST",
+        "/api/telemetry_consent_grant",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        r#"{"private_export":true,"public_publish":false,"public_fields":[],"expires_at_ms":9000,"owner_step_up":true,"authorization_expires_at_ms":5000}"#,
+    ));
+    let telemetry_grant_json: Value = serde_json::from_slice(&telemetry_grant.body).unwrap();
+    assert_eq!(telemetry_grant_json["ok"], Value::Bool(true));
+    assert_eq!(telemetry_grant_json["result"]["active"], Value::Bool(true));
+    let telemetry_revoke = handler.handle(&request(
+        "POST",
+        "/api/telemetry_consent_revoke",
+        &[
+            ("Host", "127.0.0.1:9443"),
+            ("Origin", origin),
+            ("Authorization", auth),
+        ],
+        "{}",
+    ));
+    let telemetry_revoke_json: Value = serde_json::from_slice(&telemetry_revoke.body).unwrap();
+    assert_eq!(telemetry_revoke_json["ok"], Value::Bool(true));
+    assert_eq!(
+        telemetry_revoke_json["result"]["active"],
+        Value::Bool(false)
+    );
+
     let support_prepare = handler.handle(&request(
         "POST",
         "/api/support_bundle_prepare",
@@ -1086,6 +1160,30 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
     assert!(dispatch_backend_call(&backend, "subscribe", &json!({"after_sequence": 0})).is_ok());
     assert!(dispatch_backend_call(&backend, "doctor", &json!({"repair": false})).is_ok());
     assert!(dispatch_backend_call(&backend, "diagnostics", &json!({})).is_ok());
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "telemetry_consent_grant",
+            &json!({
+                "private_export": true,
+                "public_publish": false,
+                "public_fields": [],
+                "expires_at_ms": 9000,
+                "owner_step_up": true,
+                "authorization_expires_at_ms": 5000
+            })
+        )
+        .is_ok()
+    );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "telemetry_consent_grant",
+            &json!({"private_export": true})
+        )
+        .is_err()
+    );
+    assert!(dispatch_backend_call(&backend, "telemetry_consent_revoke", &json!({})).is_ok());
     assert!(dispatch_backend_call(&backend, "support_bundle_prepare", &json!({})).is_ok());
     assert!(
         dispatch_backend_call(
@@ -1136,6 +1234,8 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
     assert_eq!(backend.plan_update_calls.lock().unwrap().len(), 1);
     assert_eq!(backend.apply_update_calls.lock().unwrap().len(), 1);
     assert_eq!(backend.support_bundle_writes.lock().unwrap().len(), 1);
+    assert_eq!(backend.telemetry_grants.lock().unwrap().len(), 1);
+    assert_eq!(backend.telemetry_revokes.load(Ordering::Relaxed), 1);
     assert!(
         dispatch_backend_call(&backend, "plan_update", &json!({"signed_manifest_json": 7}))
             .is_err()

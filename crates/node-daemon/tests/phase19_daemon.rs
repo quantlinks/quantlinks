@@ -35,8 +35,9 @@ use std::process::Command;
 use std::sync::Mutex;
 
 use net_api::{
-    ApiError, ApplyConfigRequest, EmergencyStopRequest, ExplainConfigRequest, GetNodeStatusRequest,
-    NodeStatus, PlanConfigRequest,
+    ApiError, ApplyConfigRequest, EmergencyStopRequest, ExplainConfigRequest,
+    GetDiagnosticsRequest, GetNodeStatusRequest, GrantTelemetryConsentRequest, NodeStatus,
+    PlanConfigRequest, RevokeTelemetryConsentRequest,
 };
 use net_config::{ConfigDocument, NodeRoleName, PresetName, RoutingProfileName};
 use net_keystore::{KeyClass, SecretBytes, UnlockPolicy};
@@ -1103,6 +1104,82 @@ fn headless_daemon_binary_starts_and_runs_local_smoke_and_doctor() {
     let doctor_stdout = String::from_utf8_lossy(&doctor.stdout);
     assert!(doctor_stdout.contains("\"healthy\": true"));
     cleanup(&dir);
+}
+
+#[test]
+fn telemetry_consent_api_grant_revoke_uses_owner_scope_and_persists() {
+    let dir = temp_dir("telemetry-consent");
+    let host = MockHostNetwork::new();
+    let journal = FileJournal::new(dir.join("journal.json"));
+    let mut config = DaemonConfig::new(NodeRole::HeadlessRelay, Box::new(host), Box::new(journal))
+        .with_signing_seed([7_u8; 32]);
+    config = config.with_state_dir(dir.clone());
+    let daemon = Daemon::start(config).unwrap();
+    let api = daemon.api();
+    api.state().set_clock_ms(1_000).unwrap();
+    assert!(!api.state().telemetry_consent_status(1_000).unwrap().active);
+
+    let grant = api.grant_telemetry_consent(GrantTelemetryConsentRequest {
+        session_chain: daemon.credentials().read_only_chain.clone(),
+        private_export: true,
+        public_publish: false,
+        public_fields: Vec::new(),
+        expires_at_ms: 9_000,
+        owner_step_up: true,
+        authorization_expires_at_ms: 2_000,
+    });
+    assert!(matches!(grant, Err(ApiError::Unauthorized(_))));
+
+    let grant = api
+        .grant_telemetry_consent(GrantTelemetryConsentRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            private_export: true,
+            public_publish: true,
+            public_fields: vec![String::from("protocol_version")],
+            expires_at_ms: 9_000,
+            owner_step_up: true,
+            authorization_expires_at_ms: 2_000,
+        })
+        .unwrap();
+    assert!(grant.active);
+    assert!(grant.private_export);
+    assert!(grant.public_publish);
+    assert_eq!(grant.public_fields, vec![String::from("protocol_version")]);
+    assert!(!grant.digest_hex.is_empty());
+
+    let snapshot = api
+        .get_diagnostics(GetDiagnosticsRequest {
+            session_chain: daemon.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    assert!(snapshot.telemetry_consent.as_ref().unwrap().active);
+    let persisted = std::fs::read_to_string(dir.join("telemetry-consent.json")).unwrap();
+    assert!(persisted.contains("protocol_version"));
+
+    let bad_field = api.grant_telemetry_consent(GrantTelemetryConsentRequest {
+        session_chain: daemon.credentials().admin_chain.clone(),
+        private_export: false,
+        public_publish: true,
+        public_fields: vec![String::from("node_id")],
+        expires_at_ms: 9_000,
+        owner_step_up: true,
+        authorization_expires_at_ms: 2_000,
+    });
+    assert!(matches!(bad_field, Err(ApiError::InvalidRequest(_))));
+
+    let read_only_revoke = api.revoke_telemetry_consent(RevokeTelemetryConsentRequest {
+        session_chain: daemon.credentials().read_only_chain.clone(),
+    });
+    assert!(matches!(read_only_revoke, Err(ApiError::Unauthorized(_))));
+
+    let revoked = api
+        .revoke_telemetry_consent(RevokeTelemetryConsentRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+        })
+        .unwrap();
+    assert!(!revoked.active);
+    assert!(!revoked.private_export);
+    let _removed = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

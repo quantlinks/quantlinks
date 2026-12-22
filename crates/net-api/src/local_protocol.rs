@@ -153,6 +153,28 @@ pub enum LocalCall {
         /// Encoded E1 admin session chain.
         session_chain: Vec<u8>,
     },
+    /// Grant opt-in telemetry consent.
+    GrantTelemetryConsent {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Enable private/operator export.
+        private_export: bool,
+        /// Enable public dataset publication.
+        public_publish: bool,
+        /// Selected public-safe telemetry field names.
+        public_fields: Vec<String>,
+        /// Consent expiry timestamp in milliseconds.
+        expires_at_ms: u64,
+        /// Explicit owner step-up confirmation.
+        owner_step_up: bool,
+        /// Owner authorization expiry timestamp in milliseconds.
+        authorization_expires_at_ms: u64,
+    },
+    /// Revoke telemetry consent immediately.
+    RevokeTelemetryConsent {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+    },
     /// Prepare a redacted support-bundle preview.
     PrepareSupportBundle {
         /// Encoded E1 admin session chain.

@@ -400,6 +400,17 @@ diagnostics-telemetry-public = 公开发布
 diagnostics-telemetry-fields = 公开字段
 diagnostics-telemetry-expires = 过期时间（毫秒）
 diagnostics-telemetry-digest = 范围摘要
+diagnostics-telemetry-enable-private = 启用私有导出
+diagnostics-telemetry-enable-public = 启用公开发布
+diagnostics-telemetry-fields-input = 公开字段（逗号分隔）
+diagnostics-telemetry-expires-at = 同意到期时间（毫秒）
+diagnostics-telemetry-authorization-expires = 授权到期时间（毫秒）
+diagnostics-telemetry-step-up = 已确认所有者强认证
+diagnostics-telemetry-grant = 授予同意
+diagnostics-telemetry-revoke = 撤销同意
+diagnostics-telemetry-granted = 已授予遥测同意
+diagnostics-telemetry-revoked = 已撤销遥测同意
+diagnostics-telemetry-step-up-required = 需要所有者强认证确认
 
 diagnostics-support-inbox = 支持收件箱
 diagnostics-support-inbox-id = 收件箱 ID

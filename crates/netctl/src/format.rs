@@ -11,7 +11,8 @@ use net_api::{
     ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogLine,
     LogTailResponse, NodeStatus, OperationHandle, SendMessageResponse, SupportAgentBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, SupportRedactionSummary,
-    TransmitMessagesResponse, UpdatePlanResponse, WorkloadStatus, WriteSupportBundleResponse,
+    TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse, WorkloadStatus,
+    WriteSupportBundleResponse,
 };
 use serde::Serialize;
 
@@ -641,6 +642,20 @@ pub fn render_transmit_messages(response: &TransmitMessagesResponse) -> String {
         ));
     }
     out
+}
+
+/// Renders telemetry consent status.
+#[must_use]
+pub fn render_telemetry_consent(response: &TelemetryConsentInfo) -> String {
+    format!(
+        "telemetry consent: active={}\nprivate_export: {}\npublic_publish: {}\npublic_fields: {}\nexpires_at_ms: {}\ndigest_hex: {}\n",
+        response.active,
+        response.private_export,
+        response.public_publish,
+        response.public_fields.join(", "),
+        response.expires_at_ms,
+        response.digest_hex
+    )
 }
 
 /// Renders a support-inbox action response.

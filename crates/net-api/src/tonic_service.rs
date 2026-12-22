@@ -19,16 +19,17 @@ use crate::messages::{
     AuthorizeSupportReaderRequest, ConfigPlanResponse, CreateSupportInviteRequest,
     DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
     EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, IngestMessageFramesRequest,
-    IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
-    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
-    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
-    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
-    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
-    RevokeDelegationResponse, RevokeSupportReaderRequest, SendMessageRequest, SendMessageResponse,
-    SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, TransmitMessagesRequest, TransmitMessagesResponse,
-    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
+    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, GrantTelemetryConsentRequest,
+    IngestMessageFramesRequest, IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse,
+    ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
+    ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
+    ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
+    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SendMessageRequest,
+    SendMessageResponse, SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, TelemetryConsentInfo, TransmitMessagesRequest,
+    TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
     WriteSupportBundleResponse,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
@@ -271,6 +272,28 @@ where
                     >::default());
                     grpc.unary(
                         UnaryAdapter::new(move |req| api.get_diagnostics(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/GrantTelemetryConsent" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        TelemetryConsentInfo,
+                        GrantTelemetryConsentRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.grant_telemetry_consent(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/RevokeTelemetryConsent" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        TelemetryConsentInfo,
+                        RevokeTelemetryConsentRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.revoke_telemetry_consent(req)),
                         request,
                     )
                     .await

@@ -4,7 +4,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::auth::{SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_WORKLOAD};
+use crate::auth::{SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_TELEMETRY, SCOPE_WORKLOAD};
 use crate::error::ApiError;
 use crate::messages::EventClass;
 use crate::service::{
@@ -47,6 +47,16 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "GetDiagnostics",
         "GetDiagnosticsRequest",
         "DiagnosticsSnapshot",
+    ),
+    (
+        "GrantTelemetryConsent",
+        "GrantTelemetryConsentRequest",
+        "TelemetryConsentInfo",
+    ),
+    (
+        "RevokeTelemetryConsent",
+        "RevokeTelemetryConsentRequest",
+        "TelemetryConsentInfo",
     ),
     (
         "PrepareSupportBundle",
@@ -185,6 +195,16 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts.",
     ),
     (
+        "GrantTelemetryConsent",
+        SCOPE_TELEMETRY,
+        "Grant opt-in telemetry consent for an explicit scope and expiry after owner-scoped step-up authorization.",
+    ),
+    (
+        "RevokeTelemetryConsent",
+        SCOPE_TELEMETRY,
+        "Revoke telemetry consent immediately and clear persisted owner grant state.",
+    ),
+    (
         "PrepareSupportBundle",
         SCOPE_CONFIG,
         "Assemble and defensively redact support-bundle artifacts and return digest/redaction preview for review.",
@@ -297,6 +317,8 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "ApplyUpdateRequest",
     "ApplyUpdateResponse",
     "GetDiagnosticsRequest",
+    "GrantTelemetryConsentRequest",
+    "RevokeTelemetryConsentRequest",
     "DiagnosticsMetricLabel",
     "DiagnosticsMetric",
     "DiagnosticsSubsystem",
@@ -533,8 +555,10 @@ pub fn reference_markdown() -> String {
     out.push_str("## Authentication and scopes\n\n");
     out.push_str(
         "Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to \
-         `session:read`, `session:config`, `session:workload`, or \
-         `session:emergency`. The daemon mints a per-launch bearer token and \
+         `session:read`, `session:config`, `session:workload`, \
+         `session:emergency`, or the separate owner capability \
+         `telemetry:owner` (admin chain only; the read-only chain cannot \
+         change telemetry consent). The daemon mints a per-launch bearer token and \
          scoped admin/read-only chains in its user-private session file; the \
          loopback web bridge and desktop shell inject them server-side and \
          never expose them to renderer code. Chain verification enforces \

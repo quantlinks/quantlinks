@@ -19,6 +19,8 @@ service NodeApi {
   rpc PlanUpdate(PlanUpdateRequest) returns (UpdatePlanResponse);
   rpc ApplyUpdate(ApplyUpdateRequest) returns (ApplyUpdateResponse);
   rpc GetDiagnostics(GetDiagnosticsRequest) returns (DiagnosticsSnapshot);
+  rpc GrantTelemetryConsent(GrantTelemetryConsentRequest) returns (TelemetryConsentInfo);
+  rpc RevokeTelemetryConsent(RevokeTelemetryConsentRequest) returns (TelemetryConsentInfo);
   rpc PrepareSupportBundle(PrepareSupportBundleRequest) returns (SupportBundlePreviewResponse);
   rpc WriteSupportBundle(WriteSupportBundleRequest) returns (WriteSupportBundleResponse);
   rpc CreateSupportInvite(CreateSupportInviteRequest) returns (SupportInboxActionResponse);
@@ -546,6 +548,20 @@ message TelemetryConsentInfo {
   repeated string public_fields = 4;
   uint64 expires_at_ms = 5;
   string digest_hex = 6;
+}
+
+message GrantTelemetryConsentRequest {
+  bytes session_chain = 1;
+  bool private_export = 2;
+  bool public_publish = 3;
+  repeated string public_fields = 4;
+  uint64 expires_at_ms = 5;
+  bool owner_step_up = 6;
+  uint64 authorization_expires_at_ms = 7;
+}
+
+message RevokeTelemetryConsentRequest {
+  bytes session_chain = 1;
 }
 
 message ResourceTransferInfo {

@@ -420,6 +420,34 @@ function handleApi(req, res) {
           },
           workload_count: 5,
           subscriber_count: 1,
+          telemetry_consent: {
+            active: false,
+            private_export: false,
+            public_publish: false,
+            public_fields: [],
+            expires_at_ms: 0,
+            digest_hex: "",
+          },
+        };
+        break;
+      case "telemetry_consent_grant":
+        result = {
+          active: true,
+          private_export: Boolean(params.private_export),
+          public_publish: Boolean(params.public_publish),
+          public_fields: Array.isArray(params.public_fields) ? params.public_fields : [],
+          expires_at_ms: Number(params.expires_at_ms ?? 0),
+          digest_hex: "abcd1234ef567890",
+        };
+        break;
+      case "telemetry_consent_revoke":
+        result = {
+          active: false,
+          private_export: false,
+          public_publish: false,
+          public_fields: [],
+          expires_at_ms: 0,
+          digest_hex: "",
         };
         break;
       case "diagnostic_probes":

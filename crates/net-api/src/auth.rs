@@ -17,6 +17,8 @@ pub const SCOPE_CONFIG: &str = "session:config";
 pub const SCOPE_WORKLOAD: &str = "session:workload";
 /// Required scope for emergency stop.
 pub const SCOPE_EMERGENCY: &str = "session:emergency";
+/// Required owner scope for telemetry consent changes.
+pub const SCOPE_TELEMETRY: &str = "telemetry:owner";
 
 /// Verifies admin session chains against injected time/revocation state.
 #[derive(Debug, Clone)]

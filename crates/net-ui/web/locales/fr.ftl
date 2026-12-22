@@ -405,6 +405,17 @@ diagnostics-telemetry-public = Publication publique
 diagnostics-telemetry-fields = Champs publics
 diagnostics-telemetry-expires = Expiration (ms)
 diagnostics-telemetry-digest = Empreinte de portée
+diagnostics-telemetry-enable-private = Activer l'export privé
+diagnostics-telemetry-enable-public = Activer la publication publique
+diagnostics-telemetry-fields-input = Champs publics (séparés par des virgules)
+diagnostics-telemetry-expires-at = Expiration du consentement (ms)
+diagnostics-telemetry-authorization-expires = Expiration de l'autorisation (ms)
+diagnostics-telemetry-step-up = Authentification renforcée du propriétaire confirmée
+diagnostics-telemetry-grant = Accorder le consentement
+diagnostics-telemetry-revoke = Révoquer le consentement
+diagnostics-telemetry-granted = Consentement télémétrie accordé
+diagnostics-telemetry-revoked = Consentement télémétrie révoqué
+diagnostics-telemetry-step-up-required = La confirmation d'authentification renforcée du propriétaire est requise
 
 diagnostics-support-inbox = Boîte de support
 diagnostics-support-inbox-id = ID de boîte

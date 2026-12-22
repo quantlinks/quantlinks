@@ -105,6 +105,25 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#main-content")).toContainText(/fd00::\/8 via tun0/);
   });
 
+  test("diagnostics telemetry consent requires step-up and supports grant/revoke", async ({ page }) => {
+    await openApp(page, { route: "diagnostics" });
+    await page.locator("#telemetry-public-publish").check();
+    await page.locator("#telemetry-public-fields").fill("protocol_version,platform_family");
+    await page.locator("#telemetry-expires-at").fill("1800000000000");
+    await page.locator("#telemetry-authorization-expires-at").fill("1800000000000");
+    const grantButton = page.getByRole("button", { name: /Grant consent/i });
+    await expect(grantButton).toBeDisabled();
+    await page.locator("#telemetry-owner-step-up").check();
+    await expect(grantButton).toBeEnabled();
+    await grantButton.click();
+    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent granted/i);
+    await expect(page.locator("#main-content")).toContainText(/Public publication\s*Yes/i);
+    await expect(page.locator("#main-content")).toContainText(/protocol_version,\s*platform_family/i);
+    await page.getByRole("button", { name: /Revoke consent/i }).click();
+    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent revoked/i);
+    await expect(page.locator("#main-content")).toContainText(/Public publication\s*No/i);
+  });
+
   test("diagnostics update plan, confirmation, apply, and rollback", async ({ page }) => {
     await openApp(page, { route: "diagnostics" });
     await page.locator("#update-manifest-json").fill('{"manifest":{"release_id":"v2.0.0"}}');

@@ -14,23 +14,26 @@ use std::sync::Mutex;
 
 use tokio_stream::Stream;
 
-use crate::auth::{SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_WORKLOAD, SessionAuthority};
+use crate::auth::{
+    SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_TELEMETRY, SCOPE_WORKLOAD, SessionAuthority,
+};
 use crate::error::ApiError;
 use crate::messages::{
     ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest, ApplyUpdateResponse,
     AuthorizeSupportReaderRequest, ConfigPlanResponse, CreateSupportInviteRequest,
     DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
     EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, IngestMessageFramesRequest,
-    IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
-    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
-    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
-    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
-    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
-    RevokeDelegationResponse, RevokeSupportReaderRequest, SendMessageRequest, SendMessageResponse,
-    SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, TransmitMessagesRequest, TransmitMessagesResponse,
-    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
+    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, GrantTelemetryConsentRequest,
+    IngestMessageFramesRequest, IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse,
+    ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
+    ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
+    ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
+    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SendMessageRequest,
+    SendMessageResponse, SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, TelemetryConsentInfo, TransmitMessagesRequest,
+    TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
     WriteSupportBundleResponse,
 };
 
@@ -202,6 +205,34 @@ pub trait ApiStateSource: Send + Sync {
     fn get_diagnostics(&self) -> Result<DiagnosticsSnapshot, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "diagnostics are not supported by this state source",
+        )))
+    }
+    /// Grants telemetry consent after owner-scoped step-up authorization.
+    ///
+    /// # Errors
+    ///
+    /// Returns scope, expiry, persistence, or state errors.
+    fn grant_telemetry_consent(
+        &self,
+        _private_export: bool,
+        _public_publish: bool,
+        _public_fields: &[String],
+        _expires_at_ms: u64,
+        _owner_step_up: bool,
+        _authorization_expires_at_ms: u64,
+    ) -> Result<TelemetryConsentInfo, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "telemetry consent is not supported by this state source",
+        )))
+    }
+    /// Revokes telemetry consent immediately.
+    ///
+    /// # Errors
+    ///
+    /// Returns scope, persistence, or state errors.
+    fn revoke_telemetry_consent(&self) -> Result<TelemetryConsentInfo, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "telemetry consent is not supported by this state source",
         )))
     }
     /// Prepares a redacted support-bundle preview.
@@ -929,6 +960,53 @@ impl<S: ApiStateSource> NodeApi<S> {
                     .write_support_bundle(&request.reviewer, &request.expected_digest_hex)
             },
         )
+    }
+
+    /// Grants opt-in telemetry consent for an explicit scope and expiry.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, persistence, or state errors.
+    pub fn grant_telemetry_consent(
+        &self,
+        request: GrantTelemetryConsentRequest,
+    ) -> Result<TelemetryConsentInfo, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_TELEMETRY)?;
+        if !request.owner_step_up {
+            return Err(ApiError::Unauthorized(String::from(
+                "owner step-up authorization is required",
+            )));
+        }
+        if request.expires_at_ms == 0 {
+            return Err(ApiError::InvalidRequest(String::from(
+                "expires_at_ms must be non-zero",
+            )));
+        }
+        self.state.grant_telemetry_consent(
+            request.private_export,
+            request.public_publish,
+            &request.public_fields,
+            request.expires_at_ms,
+            request.owner_step_up,
+            request.authorization_expires_at_ms,
+        )
+    }
+
+    /// Revokes telemetry consent immediately.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, persistence, or state errors.
+    pub fn revoke_telemetry_consent(
+        &self,
+        request: RevokeTelemetryConsentRequest,
+    ) -> Result<TelemetryConsentInfo, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_TELEMETRY)?;
+        self.state.revoke_telemetry_consent()
     }
 
     /// Creates a one-use expiring support-inbox invite.

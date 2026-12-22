@@ -16,7 +16,8 @@ use crate::format::{
     render_operation, render_peers, render_plan, render_policy, render_radio, render_send_message,
     render_status, render_support_agent_bundle, render_support_bundle_list,
     render_support_inbox_action, render_support_preview, render_support_write,
-    render_transmit_messages, render_update_apply, render_update_plan, render_workloads,
+    render_telemetry_consent, render_transmit_messages, render_update_apply, render_update_plan,
+    render_workloads,
 };
 
 /// Renders commands that do not require connecting to a daemon.
@@ -108,6 +109,28 @@ pub fn execute<C: DaemonClient>(
         Command::Diagnostics => {
             let snapshot = client.diagnostics()?;
             output(&snapshot, render_diagnostics(&snapshot))
+        }
+        Command::TelemetryGrant {
+            private_export,
+            public_publish,
+            public_fields,
+            expires_at_ms,
+            owner_step_up,
+            authorization_expires_at_ms,
+        } => {
+            let response = client.grant_telemetry_consent(
+                *private_export,
+                *public_publish,
+                public_fields,
+                *expires_at_ms,
+                *owner_step_up,
+                *authorization_expires_at_ms,
+            )?;
+            output(&response, render_telemetry_consent(&response))
+        }
+        Command::TelemetryRevoke => {
+            let response = client.revoke_telemetry_consent()?;
+            output(&response, render_telemetry_consent(&response))
         }
         Command::SupportBundlePrepare => {
             let preview = client.prepare_support_bundle()?;

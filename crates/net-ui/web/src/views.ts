@@ -1560,19 +1560,146 @@ function renderDiagnosticsResourceTransfersCard(ctx: ViewContext): HTMLElement {
 }
 
 function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
-  const { i18n, state } = ctx;
+  const { i18n, state, client } = ctx;
   const consent = state.diagnostics?.telemetry_consent;
-  if (!consent) {
-    return card(i18n.t("diagnostics-telemetry-consent"), [emptyMessage(i18n, "diagnostics-none")]);
-  }
+  const privateId = "telemetry-private-export";
+  const privateCheckbox = el("input", {
+    id: privateId,
+    type: "checkbox",
+    name: "telemetry_private_export",
+    ariaLabel: i18n.t("diagnostics-telemetry-enable-private"),
+  });
+  privateCheckbox.checked = consent?.private_export ?? false;
+  const publicId = "telemetry-public-publish";
+  const publicCheckbox = el("input", {
+    id: publicId,
+    type: "checkbox",
+    name: "telemetry_public_publish",
+    ariaLabel: i18n.t("diagnostics-telemetry-enable-public"),
+  });
+  publicCheckbox.checked = consent?.public_publish ?? false;
+  const fieldsInput = el("input", {
+    id: "telemetry-public-fields",
+    type: "text",
+    name: "telemetry_public_fields",
+    ariaLabel: i18n.t("diagnostics-telemetry-fields-input"),
+  });
+  fieldsInput.value = (consent?.public_fields ?? []).join(",");
+  const expiresInput = el("input", {
+    id: "telemetry-expires-at",
+    type: "number",
+    name: "telemetry_expires_at_ms",
+    ariaLabel: i18n.t("diagnostics-telemetry-expires-at"),
+  });
+  expiresInput.value = String(consent?.expires_at_ms ?? 0);
+  const authorizationExpiresInput = el("input", {
+    id: "telemetry-authorization-expires-at",
+    type: "number",
+    name: "telemetry_authorization_expires_at_ms",
+    ariaLabel: i18n.t("diagnostics-telemetry-authorization-expires"),
+  });
+  authorizationExpiresInput.value = String(consent?.expires_at_ms ?? 0);
+  const stepUpId = "telemetry-owner-step-up";
+  const stepUp = el("input", {
+    id: stepUpId,
+    type: "checkbox",
+    name: "telemetry_owner_step_up",
+    ariaLabel: i18n.t("diagnostics-telemetry-step-up"),
+  });
+  const grantButton = el(
+    "button",
+    {
+      type: "button",
+      id: "telemetry-consent-grant",
+      ariaLabel: i18n.t("diagnostics-telemetry-grant"),
+      disabled: true,
+    },
+    [i18n.t("diagnostics-telemetry-grant")],
+  );
+  stepUp.addEventListener("change", () => {
+    grantButton.disabled = !stepUp.checked;
+  });
+  const revokeButton = el(
+    "button",
+    {
+      type: "button",
+      id: "telemetry-consent-revoke",
+      class: "danger-button",
+      ariaLabel: i18n.t("diagnostics-telemetry-revoke"),
+    },
+    [i18n.t("diagnostics-telemetry-revoke")],
+  );
+  grantButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (!stepUp.checked) throw new Error(i18n.t("diagnostics-telemetry-step-up-required"));
+      const expiresAtMs = Number.parseInt(expiresInput.value, 10);
+      const authorizationExpiresAtMs = Number.parseInt(authorizationExpiresInput.value, 10);
+      if (!Number.isFinite(expiresAtMs) || !Number.isFinite(authorizationExpiresAtMs)) {
+        throw new Error(i18n.t("diagnostics-telemetry-expires-at"));
+      }
+      const fields = fieldsInput.value
+        .split(",")
+        .map((field) => field.trim())
+        .filter((field) => field.length > 0);
+      const updated = await client.grantTelemetryConsent(
+        privateCheckbox.checked,
+        publicCheckbox.checked,
+        fields,
+        expiresAtMs,
+        stepUp.checked,
+        authorizationExpiresAtMs,
+      );
+      state.diagnostics = state.diagnostics
+        ? { ...state.diagnostics, telemetry_consent: updated }
+        : state.diagnostics;
+      ctx.setNotice(i18n.t("diagnostics-telemetry-granted"));
+    });
+  });
+  revokeButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const updated = await client.revokeTelemetryConsent();
+      state.diagnostics = state.diagnostics
+        ? { ...state.diagnostics, telemetry_consent: updated }
+        : state.diagnostics;
+      ctx.setNotice(i18n.t("diagnostics-telemetry-revoked"));
+    });
+  });
   return card(i18n.t("diagnostics-telemetry-consent"), [
     definitionList([
-      [i18n.t("diagnostics-telemetry-active"), consent.active ? i18n.t("yes") : i18n.t("no")],
-      [i18n.t("diagnostics-telemetry-private"), consent.private_export ? i18n.t("yes") : i18n.t("no")],
-      [i18n.t("diagnostics-telemetry-public"), consent.public_publish ? i18n.t("yes") : i18n.t("no")],
-      [i18n.t("diagnostics-telemetry-fields"), consent.public_fields.join(", ") || "—"],
-      [i18n.t("diagnostics-telemetry-expires"), String(consent.expires_at_ms)],
-      [i18n.t("diagnostics-telemetry-digest"), consent.digest_hex || "—"],
+      [i18n.t("diagnostics-telemetry-active"), consent?.active ? i18n.t("yes") : i18n.t("no")],
+      [i18n.t("diagnostics-telemetry-private"), consent?.private_export ? i18n.t("yes") : i18n.t("no")],
+      [i18n.t("diagnostics-telemetry-public"), consent?.public_publish ? i18n.t("yes") : i18n.t("no")],
+      [i18n.t("diagnostics-telemetry-fields"), consent?.public_fields.join(", ") || "—"],
+      [i18n.t("diagnostics-telemetry-expires"), String(consent?.expires_at_ms ?? 0)],
+      [i18n.t("diagnostics-telemetry-digest"), consent?.digest_hex || "—"],
+    ]),
+    el("h3", {}, [i18n.t("diagnostics-telemetry-grant")]),
+    el("div", { class: "form-row" }, [
+      el("div", { class: "form-row" }, [
+        privateCheckbox,
+        el("label", { class: "field-label", for: privateId }, [
+          i18n.t("diagnostics-telemetry-enable-private"),
+        ]),
+      ]),
+      el("div", { class: "form-row" }, [
+        publicCheckbox,
+        el("label", { class: "field-label", for: publicId }, [
+          i18n.t("diagnostics-telemetry-enable-public"),
+        ]),
+      ]),
+    ]),
+    el("div", { class: "form-row" }, [
+      fieldsInput,
+      expiresInput,
+      authorizationExpiresInput,
+    ]),
+    el("div", { class: "form-row" }, [
+      stepUp,
+      el("label", { class: "field-label", for: stepUpId }, [
+        i18n.t("diagnostics-telemetry-step-up"),
+      ]),
+      grantButton,
+      revokeButton,
     ]),
   ]);
 }

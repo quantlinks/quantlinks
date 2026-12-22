@@ -292,7 +292,7 @@ const fn field_key(field: TelemetryField) -> &'static str {
     }
 }
 
-fn parse_field(name: &str) -> Option<TelemetryField> {
+pub(crate) fn parse_field(name: &str) -> Option<TelemetryField> {
     Some(match name {
         "protocol_version" => TelemetryField::ProtocolVersion,
         "platform_family" => TelemetryField::PlatformFamily,

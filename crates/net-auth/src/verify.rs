@@ -138,9 +138,14 @@ pub fn mint_session_admin_token(
         daemon_key,
         session_audience,
         subject,
-        vec![Capability::AdminSession {
-            scope: "session:*".into(),
-        }],
+        vec![
+            Capability::AdminSession {
+                scope: "session:*".into(),
+            },
+            Capability::AdminSession {
+                scope: "telemetry:owner".into(),
+            },
+        ],
         lease,
         None,
     )

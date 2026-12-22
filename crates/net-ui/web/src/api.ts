@@ -492,6 +492,15 @@ export interface NetApiClient {
   sendMessage(destination: string, body: string, expiresInSecs?: number): Promise<SendMessageResponse>;
   listMessages(): Promise<ListMessagesResponse>;
   diagnostics(): Promise<DiagnosticsSnapshot>;
+  grantTelemetryConsent(
+    privateExport: boolean,
+    publicPublish: boolean,
+    publicFields: string[],
+    expiresAtMs: number,
+    ownerStepUp: boolean,
+    authorizationExpiresAtMs: number,
+  ): Promise<TelemetryConsentInfo>;
+  revokeTelemetryConsent(): Promise<TelemetryConsentInfo>;
   prepareSupportBundle(): Promise<SupportBundlePreviewResponse>;
   writeSupportBundle(
     reviewer: string,
@@ -619,6 +628,23 @@ function clientFromCall(call: ApiCall): NetApiClient {
       }),
     listMessages: () => call("list_messages"),
     diagnostics: () => call("diagnostics"),
+    grantTelemetryConsent: (
+      privateExport,
+      publicPublish,
+      publicFields,
+      expiresAtMs,
+      ownerStepUp,
+      authorizationExpiresAtMs,
+    ) =>
+      call("telemetry_consent_grant", {
+        private_export: privateExport,
+        public_publish: publicPublish,
+        public_fields: publicFields,
+        expires_at_ms: expiresAtMs,
+        owner_step_up: ownerStepUp,
+        authorization_expires_at_ms: authorizationExpiresAtMs,
+      }),
+    revokeTelemetryConsent: () => call("telemetry_consent_revoke"),
     prepareSupportBundle: () => call("support_bundle_prepare"),
     writeSupportBundle: (reviewer, expectedDigestHex, idempotencyKey) =>
       call("support_bundle_write", {

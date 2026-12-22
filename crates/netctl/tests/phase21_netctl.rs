@@ -140,6 +140,16 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 ]);
             }
         }
+        "telemetry grant" => {
+            parts.extend([
+                String::from("--private-export"),
+                String::from("--expires-at-ms"),
+                String::from("9000"),
+                String::from("--step-up"),
+                String::from("--authorization-expires-at-ms"),
+                String::from("5000"),
+            ]);
+        }
         "support-bundle write" => {
             parts.extend([
                 String::from("--reviewer"),
@@ -270,6 +280,11 @@ fn cli_covers_every_api_rpc_and_command_schema_parses() {
     let update_apply = parse_args(update_apply_args).unwrap();
     assert!(update_apply.globals.confirm);
     assert!(update_apply.command.requires_confirmation());
+    let mut telemetry_args = command_args_for_spec("telemetry grant");
+    telemetry_args.insert(0, String::from("--confirm"));
+    let telemetry_grant = parse_args(telemetry_args).unwrap();
+    assert!(telemetry_grant.globals.confirm);
+    assert!(telemetry_grant.command.requires_confirmation());
     let mut bundle_write_args = command_args_for_spec("support-bundle write");
     bundle_write_args.insert(0, String::from("--confirm"));
     let bundle_write = parse_args(bundle_write_args).unwrap();

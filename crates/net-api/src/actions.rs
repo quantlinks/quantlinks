@@ -5,7 +5,7 @@
 //! ownership, and summary. The proto completeness gate verifies that this table,
 //! the RPC metadata table, and the checked-in proto schema stay in sync.
 
-use crate::auth::{SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_WORKLOAD};
+use crate::auth::{SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_TELEMETRY, SCOPE_WORKLOAD};
 use crate::docs::REQUIRED_RPCS;
 use crate::error::ApiError;
 
@@ -171,6 +171,26 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         audit: false,
         ui_surface: "diagnostics",
         summary: "Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts.",
+    },
+    ActionDescriptor {
+        rpc: "GrantTelemetryConsent",
+        scope: SCOPE_TELEMETRY,
+        mutating: true,
+        requires_confirmation: true,
+        idempotency_key: false,
+        audit: true,
+        ui_surface: "diagnostics",
+        summary: "Grant opt-in telemetry consent for an explicit scope and expiry after owner-scoped step-up authorization.",
+    },
+    ActionDescriptor {
+        rpc: "RevokeTelemetryConsent",
+        scope: SCOPE_TELEMETRY,
+        mutating: true,
+        requires_confirmation: false,
+        idempotency_key: false,
+        audit: true,
+        ui_surface: "diagnostics",
+        summary: "Revoke telemetry consent immediately and clear persisted owner grant state.",
     },
     ActionDescriptor {
         rpc: "PrepareSupportBundle",
