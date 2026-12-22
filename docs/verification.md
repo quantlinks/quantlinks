@@ -80,6 +80,13 @@ The repository gates cover the shipped surfaces end to end:
 - **Management, UI, and release:** API/daemon/auth/IPC/UI/release tests,
   CSP/accessibility/locale gates, SBOM/provenance/signing tooling, reproducible
   packaging, and docs-site validation.
+- **Action coverage gate:** `scripts/verify/check-feature-coverage.py` maps
+  every `net-api` action RPC to at least one test tier and existing evidence
+  file in `scripts/verify/feature-coverage.json` (live `netd --web`, isolated
+  system integration, or Rust tests). New or removed RPCs fail `./scripts/lint.sh
+  policy` until the acceptance matrix is updated; tracked gaps (for example
+  agent bundle reads before a sender-side submission API exists) are printed
+  explicitly rather than silently treated as live coverage.
 - **Verification pipeline:** all eight stages, Kani/Bolero/fuzz, virtual-time
   simulators, conformance vectors, commons acceptance, and threat-model
   synchronization.
@@ -91,7 +98,10 @@ The repository gates cover the shipped surfaces end to end:
   suites and run in the workspace Rust gate. External Opus/AV1/VP9 codecs and
   RFC 6330 interoperability are explicitly not claimed (ADRs 0013 and 0014).
 - **Desktop and packaging:** desktop/Tauri and packaging asset validation, live
-  Playwright E2E against loopback `netd --web`, docs-site Playwright smoke
+  Playwright E2E against loopback `netd --web` (launch token redaction,
+  workloads, locales/RTL, network plan/apply and emergency stop, messages,
+  telemetry consent, support inbox, support bundle, leak test/doctor, and API
+  authorization), docs-site Playwright smoke
   (search resolution across root and nested pages, theme persistence, code-copy,
   mobile navigation, RTL/locale layout), macOS app/plist/entitlements/
   notarization container checks, Windows NSIS installer
@@ -147,6 +157,23 @@ The repository gates cover the shipped surfaces end to end:
 - **Soak and abuse coverage:** bounded tests cover daemon journal
   restart/recovery, A/B file-slot upgrade/rollback/restart, handle rotation/
   recovery, replay windows, and plugin resource quota abuse.
+
+## Local test cleanup
+
+Local test and integration runs leave ignored artifacts under the repository
+(for example Playwright reports, `target/system-integration*`, and auxiliary
+integration build directories). Preview and remove them with:
+
+```sh
+./scripts/dev.sh clean --dry-run   # list what would be deleted
+./scripts/dev.sh clean             # remove test/runtime/generated junk
+./scripts/dev.sh clean --all       # also remove Cargo targets, fuzz/property
+                                   # targets, node_modules, and Tauri outputs
+```
+
+The default cleanup never removes tracked files or the main Cargo build cache;
+`--all` is the full reset for a clean rebuild. In CI, run the cleanup only
+after failure artifacts have been uploaded.
 
 ## Workflow preflight, host-command hardening, and docs delivery
 
@@ -208,12 +235,19 @@ target directory and runs them together with isolated temporary state:
 `netd` (desktop role), `netctl` CLI workflows, role daemons and smoke
 entrypoints, `quantlinks-update-server`, `quantlinks-telemetry-collector`,
 signed update manifest/artifact fetch via an allowlisted source URL, config
-plan/apply, support-bundle prepare/review/write, metrics/diagnostics snapshots,
-restart persistence with replay rejection, and optional Tauri shell
-`--diagnostics-smoke` probing plus live `netd --web` Playwright coverage.
+plan/apply/explain plus policy/crypto/resilience views, leak test, telemetry
+consent grant/revoke, support-inbox invite/authorize/list/revoke, cross-envelope
+message send/list/transmit/ingest, workload and diagnostics views,
+support-bundle prepare/review/write, metrics/diagnostics snapshots, restart
+persistence with replay rejection, and optional Tauri shell
+`--diagnostics-smoke` probing. When `SYSTEM_SKIP_UI` is not set and UI
+prerequisites are built, it also runs the live `netd --web` Playwright suite.
 
 `.github/workflows/ci.yml` runs the isolated harness on every Linux PR/push
-with frontend/Playwright prerequisites and uploaded failure artifacts.
-`.github/workflows/continuous-verification.yml` runs the same harness in a
-scheduled Ubuntu/macOS/Windows matrix. `scripts/verify/check-workflows.py`
+with frontend/Playwright prerequisites and uploaded failure artifacts; the
+system-integration job sets `SYSTEM_SKIP_UI=1` because the separate
+`live-e2e` job runs the Playwright suite against a real `netd --web` process.
+`.github/workflows/continuous-verification.yml` runs the service/CLI harness
+in a scheduled Ubuntu/macOS/Windows matrix with UI skipped (no browser
+prerequisites on Windows/macOS runners). `scripts/verify/check-workflows.py`
 fails if the PR job, scheduled OS matrix, or artifact upload is removed.

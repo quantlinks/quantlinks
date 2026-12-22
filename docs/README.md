@@ -21,7 +21,7 @@ in-app documentation, whitepaper, and localized static site.
 - `features.md` — implemented feature catalog, exposure, and restrictions.
 - `programs.md` — every binary/script, purpose, defaults, and restrictions.
 - `networking-guide.md` — envelopes, transport, routing profiles, resolver, VPN, and kill switch.
-- `mesh-links-design.md` — proposed identity-native mesh, fast-link, consent-based telemetry, web control, and private support-sharing design.
+- `mesh-links-design.md` — identity-native mesh, fast-link, consent-based telemetry, web control, and private support-sharing design with stage status and remaining gaps.
 - `content-guide.md` — blobs/transfers, `p2p://` sites, CRDT sync, and media.
 - `plugins-guide.md` — plugin manifests, tokens, sandbox, limits, and IPC.
 - `constrained-guide.md` — E0 radio framing, airtime/regulatory, custody, DTN, and resilience.

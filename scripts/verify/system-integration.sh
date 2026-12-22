@@ -206,6 +206,108 @@ json_assert "$artifacts/config-plan.json" 'v["next_generation"] == 1' "config pl
 ctl --confirm config apply --expected-generation 0 --desired $'[network]\nmax_peers = 32\n' --idempotency-key sysint-config --json > "$artifacts/config-apply.json"
 json_assert "$artifacts/config-apply.json" 'v["generation"] == 1' "config apply generation"
 
+echo "system-integration: explain views, leak test, telemetry consent, support inbox, messages, workloads"
+ctl config explain --json > "$artifacts/config-explain.json"
+json_assert "$artifacts/config-explain.json" \
+  'any(e["key"] == "node.role" and len(e["layers"]) > 0 for e in v["entries"])' \
+  "config explain provenance"
+ctl policy explain --json > "$artifacts/policy-explain.json"
+json_assert "$artifacts/policy-explain.json" \
+  'isinstance(v, list) and all(isinstance(e["layers"], list) for e in v)' \
+  "policy provenance"
+ctl crypto status --json > "$artifacts/crypto-status.json"
+json_assert "$artifacts/crypto-status.json" \
+  'v["node_status"]["suite_id"] == 1 and any(e["key"].startswith("crypto.") for e in v["explain"]["entries"])' \
+  "crypto status"
+ctl resilience explain --json > "$artifacts/resilience-explain.json"
+json_assert "$artifacts/resilience-explain.json" \
+  'isinstance(v["entries"], list) and any(e["key"].startswith(("resilience.", "store_forward.")) for e in v["entries"])' \
+  "resilience provenance"
+ctl network --json > "$artifacts/network.json"
+json_assert "$artifacts/network.json" \
+  'v["node_status"]["role"] == "desktop" and isinstance(v["explain"]["entries"], list)' \
+  "network view"
+ctl radio status --json > "$artifacts/radio-status.json"
+json_assert "$artifacts/radio-status.json" 'isinstance(v["metrics"], list) and "radio" in v' "radio status"
+ctl leak-test --json > "$artifacts/leak-test.json"
+json_assert "$artifacts/leak-test.json" 'v["passed"] and len(v["checks"]) >= 3' "leak test"
+ctl requests --json > "$artifacts/requests.json"
+json_assert "$artifacts/requests.json" 'isinstance(v["delegations"], list)' "delegation listing"
+
+ctl --confirm telemetry grant --private-export --public-publish \
+  --fields protocol_version,platform_family --expires-at-ms 2000000000000 \
+  --step-up --authorization-expires-at-ms 2000000000000 --json > "$artifacts/telemetry-grant.json"
+json_assert "$artifacts/telemetry-grant.json" \
+  'v["active"] and v["private_export"] and v["public_publish"] and v["public_fields"] == ["protocol_version", "platform_family"]' \
+  "telemetry consent grant"
+ctl diagnostics --json > "$artifacts/diagnostics-telemetry.json"
+json_assert "$artifacts/diagnostics-telemetry.json" \
+  'v["telemetry_consent"]["active"] and v["telemetry_consent"]["digest_hex"]' \
+  "diagnostics telemetry consent"
+ctl telemetry revoke --json > "$artifacts/telemetry-revoke.json"
+json_assert "$artifacts/telemetry-revoke.json" 'not v["active"]' "telemetry consent revoke"
+
+support_recipient="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+support_reader="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+ctl support-inbox invite --recipient "$support_recipient" --code 123456 \
+  --ttl-seconds 86400 --json > "$artifacts/support-invite.json"
+json_assert "$artifacts/support-invite.json" \
+  'len(v["id"]) == 32 and v["inbox"]["active_invites"] >= 1' \
+  "support inbox invite"
+ctl support-inbox authorize-reader --reader "$support_reader" --scopes list,read \
+  --ttl-seconds 86400 --json > "$artifacts/support-authorize.json"
+json_assert "$artifacts/support-authorize.json" \
+  'v["id"] == "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" and v["inbox"]["authorized_readers"] >= 1' \
+  "support inbox authorize reader"
+ctl support-inbox list-bundles --reader "$support_reader" --json > "$artifacts/support-list.json"
+json_assert "$artifacts/support-list.json" 'isinstance(v["bundles"], list) and len(v["bundles"]) == 0' \
+  "support inbox list bundles"
+ctl support-inbox revoke-reader --reader "$support_reader" --json > "$artifacts/support-revoke.json"
+json_assert "$artifacts/support-revoke.json" 'v["inbox"]["authorized_readers"] == 0' \
+  "support inbox revoke reader"
+
+ctl send-message --to moon --body "hello from system integration" --expires-in 3600 \
+  --json > "$artifacts/message-send.json"
+json_assert "$artifacts/message-send.json" 'v["envelope"] == "e3" and v["status"] == "queued" and v["fragments"] == 1' \
+  "send message"
+ctl messages --json > "$artifacts/messages.json"
+json_assert "$artifacts/messages.json" \
+  'any(m["body"] == "hello from system integration" and m["direction"] == "outbound" for m in v["messages"])' \
+  "list messages"
+ctl transmit-messages --max-frames 64 --json > "$artifacts/messages-transmit.json"
+json_assert "$artifacts/messages-transmit.json" \
+  'len(v["frames"]) >= 1 and any(f["destination"] == "moon" and f["envelope"] == "e3" for f in v["frames"])' \
+  "transmit messages"
+"$python_bin" - "$artifacts/messages-transmit.json" "$artifacts/messages-frames.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    payload = json.load(handle)
+frames = payload.get("frames", [])
+if not frames:
+    raise SystemExit("expected at least one transmitted frame")
+with open(sys.argv[2], "w", encoding="utf-8") as handle:
+    json.dump(frames, handle, separators=(",", ":"))
+PY
+ctl ingest-message-frames --frames-json "$(cat "$artifacts/messages-frames.json")" --json \
+  > "$artifacts/messages-ingest.json"
+json_assert "$artifacts/messages-ingest.json" 'v["accepted"] >= 1 and v["rejected"] == 0' \
+  "ingest transmitted frame"
+
+ctl workloads --json > "$artifacts/workloads.json"
+json_assert "$artifacts/workloads.json" \
+  'all(any(w["id"] == expected and w["state"] == "running" for w in v["workloads"]) for expected in ("blob-store", "site-gateway", "sync-room", "media-engine", "plugin-host", "dtn-custody"))' \
+  "workload listing"
+ctl --confirm workload-action blob-store restart --idempotency-key sysint-workload-1 \
+  --json > "$artifacts/workload-action.json"
+json_assert "$artifacts/workload-action.json" \
+  'v["state"] == "completed" and "restart:blob-store" == v["kind"]' \
+  "workload action"
+workload_operation="$(json_value "$artifacts/workload-action.json" operation_id)"
+ctl operation "$workload_operation" --json > "$artifacts/workload-operation.json"
+json_assert "$artifacts/workload-operation.json" \
+  'v["operation_id"] == "'"$workload_operation"'" and v["state"] == "completed"' \
+  "operation handle"
+
 ctl update plan --manifest-url "http://127.0.0.1:$update_port/signed-manifest.json" --json > "$artifacts/update-plan.json"
 json_assert "$artifacts/update-plan.json" 'v["release_id"] == "v9.0.0" and v["proposed_counter"] == 9' "update plan via URL"
 ctl update plan --manifest-url "http://127.0.0.1:1/outside.json" --json > "$artifacts/update-outside.json" 2> "$artifacts/update-outside.err" && {
@@ -298,6 +400,119 @@ if ! grep -q "rollback/replay rejected" "$artifacts/replay.err"; then
   cat "$artifacts/replay.err" >&2
   exit 1
 fi
+
+echo "system-integration: two real netd processes exchange a live UDP message"
+alpha_port="$(free_port)"
+beta_port="$(free_port)"
+for peer in alpha beta; do
+  if [[ "$peer" == "alpha" ]]; then
+    peer_state="$work/state-alpha"
+    peer_session="$work/alpha-session.json"
+  else
+    peer_state="$work/state-beta"
+    peer_session="$work/beta-session.json"
+  fi
+  mkdir -p "$peer_state"
+  if [[ "$peer" == "alpha" ]]; then
+    cat > "$peer_state/config.toml" <<EOF
+[node]
+display_name = "alpha"
+
+[messaging]
+udp_bind = "127.0.0.1:${alpha_port}"
+udp_peers = ["127.0.0.1:${beta_port}"]
+poll_interval_ms = 20
+max_frames_per_poll = 256
+EOF
+  else
+    cat > "$peer_state/config.toml" <<EOF
+[node]
+display_name = "beta"
+
+[messaging]
+udp_bind = "127.0.0.1:${beta_port}"
+udp_peers = ["127.0.0.1:${alpha_port}"]
+poll_interval_ms = 20
+max_frames_per_poll = 256
+EOF
+  fi
+  "$netd" --role desktop --state-dir "$peer_state" --session-file "$peer_session" \
+    --time-unix 1800000000 >> "$artifacts/${peer}-peer.log" 2>&1 &
+  pids+=("$!")
+done
+for peer in alpha beta; do
+  if [[ "$peer" == "alpha" ]]; then
+    peer_state="$work/state-alpha"
+    peer_session="$work/alpha-session.json"
+  else
+    peer_state="$work/state-beta"
+    peer_session="$work/beta-session.json"
+  fi
+  ready=0
+  for _ in $(seq 1 150); do
+    if "$netctl_bin" --state-dir "$peer_state" --role desktop \
+      --session-file "$peer_session" status --json >/dev/null 2>&1; then
+      ready=1
+      break
+    fi
+    sleep 0.1
+  done
+  if [[ "$ready" != "1" ]]; then
+    echo "error: peer daemon $peer did not become ready" >&2
+    exit 1
+  fi
+done
+"$netctl_bin" --state-dir "$work/state-alpha" --role desktop \
+  --session-file "$work/alpha-session.json" send-message --to beta \
+  --body "live process hello" --expires-in 3600 --json \
+  > "$artifacts/alpha-send.json"
+json_assert "$artifacts/alpha-send.json" \
+  'v["envelope"] == "e3" and v["status"] == "queued" and v["local_id"] == "alpha"' \
+  "alpha sends message to beta"
+delivered=0
+for _ in $(seq 1 100); do
+  if "$netctl_bin" --state-dir "$work/state-beta" --role desktop \
+    --session-file "$work/beta-session.json" messages --json \
+    > "$artifacts/beta-messages.json" 2>/dev/null \
+    && "$python_bin" - "$artifacts/beta-messages.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    data = json.load(handle)
+records = data.get("messages", [])
+sys.exit(0 if any(
+    record.get("direction") == "inbound"
+    and record.get("source") == "alpha"
+    and record.get("body") == "live process hello"
+    and record.get("envelope") == "e3"
+    for record in records
+) else 1)
+PY
+  then
+    delivered=1
+    break
+  fi
+  sleep 0.1
+done
+if [[ "$delivered" != "1" ]]; then
+  echo "error: two-process UDP message was not delivered to beta" >&2
+  cat "$artifacts/alpha-peer.log" "$artifacts/beta-peer.log" >&2 || true
+  exit 1
+fi
+for peer in alpha beta; do
+  if [[ "$peer" == "alpha" ]]; then
+    peer_state="$work/state-alpha"
+    peer_session="$work/alpha-session.json"
+  else
+    peer_state="$work/state-beta"
+    peer_session="$work/beta-session.json"
+  fi
+  "$netctl_bin" --state-dir "$peer_state" --role desktop \
+    --session-file "$peer_session" diagnostics --json \
+    > "$artifacts/${peer}-peer-diagnostics.json"
+  json_assert "$artifacts/${peer}-peer-diagnostics.json" \
+    'any(s["name"] == "frame-transport" for s in v["subsystems"])' \
+    "${peer} frame transport diagnostics"
+done
 
 if [[ -n "${QUANTLINKS_DESKTOP_BIN:-}" ]]; then
   if [[ ! -x "$QUANTLINKS_DESKTOP_BIN" ]]; then

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { requestWithHost } from "./helpers";
+import { requestWithHost, stripIsolation } from "./helpers";
 
 const BASE = process.env.QUANTLINKS_LIVE_URL ?? "http://127.0.0.1:19443";
 const LIVE_CONFIGURED = Boolean(process.env.QUANTLINKS_LIVE_URL && process.env.QUANTLINKS_LIVE_TOKEN);
@@ -61,6 +61,89 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
       const text = await page.locator("#main-content").innerText();
       expect(text).not.toMatch(/\b(?:overview-title|overview-role|nav-overview)\b/);
     }
+  });
+
+  test("connect messages composer sends and lists live daemon messages", async ({ page }) => {
+    const errors = await openLive(page, "en", "connect");
+    expect(errors).toEqual([]);
+    await page.locator("#messages-destination").fill("moon");
+    await page.locator("#messages-body").fill("live ui message from desktop");
+    await page.locator("#messages-send").click();
+    await expect
+      .poll(async () => stripIsolation(await page.locator("#notice-region").innerText()))
+      .toMatch(/Message\s+\S+\s+queued over e3\./);
+    await expect(page.locator("#main-content")).toContainText("live ui message from desktop");
+    await expect(page.locator("#main-content")).toContainText("moon");
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+  });
+
+  test("diagnostics leak test, doctor inspect, and support bundle review work live", async ({ page }) => {
+    const errors = await openLive(page, "en", "diagnostics");
+    expect(errors).toEqual([]);
+    await page.locator("#leak-test-button").click();
+    await expect(page.locator("#notice-region")).toContainText(/Leak test passed/i);
+    await expect(page.locator(".leak-detail")).toContainText(/kill_switch_firewall/);
+
+    await page.locator("#doctor-inspect").click();
+    await expect(page.locator("#notice-region")).toContainText(/Doctor result updated/i);
+    await expect(page.locator("#main-content")).toContainText(/Healthy/);
+
+    await page.locator("#support-bundle-prepare").click();
+    await expect(page.locator("#support-bundle-preview")).toContainText(/service\.json/);
+    await page.locator("#support-bundle-reviewer").fill("live-reviewer");
+    await page
+      .getByRole("checkbox", { name: /I reviewed the redacted support bundle/i })
+      .check();
+    const write = page.locator("#support-bundle-write");
+    await expect(write).toBeEnabled();
+    await write.click();
+    await expect(page.locator("#support-bundle-written")).toContainText(/support-bundles\//);
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+  });
+
+  test("telemetry consent grant and revoke work live with owner step-up", async ({ page }) => {
+    const errors = await openLive(page, "en", "diagnostics");
+    expect(errors).toEqual([]);
+    await page.locator("#telemetry-public-publish").check();
+    await page.locator("#telemetry-public-fields").fill("protocol_version,platform_family");
+    await page.locator("#telemetry-expires-at").fill("2000000000000");
+    await page.locator("#telemetry-authorization-expires-at").fill("2000000000000");
+    const grantButton = page.locator("#telemetry-consent-grant");
+    await expect(grantButton).toBeDisabled();
+    await page.locator("#telemetry-owner-step-up").check();
+    await expect(grantButton).toBeEnabled();
+    await grantButton.click();
+    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent granted/i);
+    await expect(page.locator("#main-content")).toContainText(/Public publication\s*Yes/i);
+    await expect(page.locator("#main-content")).toContainText(/protocol_version,\s*platform_family/i);
+    await page.locator("#telemetry-consent-revoke").click();
+    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent revoked/i);
+    await expect(page.locator("#main-content")).toContainText(/Public publication\s*No/i);
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+  });
+
+  test("support inbox invite, authorize, list, and revoke work live", async ({ page }) => {
+    const errors = await openLive(page, "en", "diagnostics");
+    expect(errors).toEqual([]);
+    const recipient = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const reader = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    await page.locator("#support-invite-recipient").fill(recipient);
+    await page.locator("#support-invite-code").fill("123456");
+    await page.locator("#support-invite-ttl").fill("24");
+    await page.locator("#support-invite-create").click();
+    await expect(page.locator("#notice-region")).toContainText(/Invite created/i);
+
+    await page.locator("#support-reader-id").fill(reader);
+    await page.locator("#support-reader-scopes").fill("list,read");
+    await page.locator("#support-reader-ttl").fill("24");
+    await page.locator("#support-reader-authorize").click();
+    await expect(page.locator("#notice-region")).toContainText(/Reader authorized/i);
+    await page.locator("#support-bundle-list").click();
+    await expect(page.locator("#notice-region")).toContainText(/List bundles/i);
+    await page.locator("#support-reader-revoke").click();
+    await expect(page.locator("#notice-region")).toContainText(/Reader revoked/i);
+    await expect(page.locator("#main-content")).toContainText(/Authorized readers\s*0/i);
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
   });
 
   test("network plan/apply refreshes generation and emergency stop completes", async ({ page }) => {

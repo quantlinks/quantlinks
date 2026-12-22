@@ -429,6 +429,7 @@ for python_asset in [
     "scripts/verify/check-release-process.py",
     "scripts/verify/supply-chain-diff.py",
     "scripts/verify/check-workflows.py",
+    "scripts/verify/check-feature-coverage.py",
     "scripts/verify/upstream-upgrade-plan.py",
     "scripts/verify/check-docs-links.py",
     "scripts/release/cut-release.py",
@@ -814,6 +815,7 @@ run_policy() {
   python3 scripts/verify/cargo-policy.py
   python3 scripts/verify/check-kani-compat.py
   python3 scripts/verify/check-country-branches.py
+  python3 scripts/verify/check-feature-coverage.py
   cargo test --locked -p net-policy --test policy
   cargo test --locked -p net-verification --test conformance
 }

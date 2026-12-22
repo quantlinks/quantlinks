@@ -45,10 +45,13 @@ Commands:
       stale dev lock/socket files.
 
   clean [--dry-run] [--all]
-      Remove local/runtime artifacts that should not be committed. Defaults to
-      deleting .dev/, Playwright/test output, fuzz corpus/artifacts, Python
-      caches, and integration artifacts. --all also removes Cargo target
-      directories, node_modules, and generated Tauri/frontend directories.
+      Remove local/runtime/test artifacts that should not be committed. Defaults
+      to deleting .dev/, Playwright/test output, fuzz corpus/artifacts, Python
+      caches, generated frontend files, and auxiliary integration/test build
+      directories under target/ (system-integration, kani, commons, benchmarks,
+      supply-chain, hardware, repro, desktop diagnostic checks, temp). --all
+      also removes the main Cargo target directories, node_modules, and Tauri
+      generated/build directories.
 EOF
 }
 
@@ -372,16 +375,25 @@ cmd_clean() {
 
   local -a paths=(
     ".dev"
+    "target/system-integration"
     "target/system-integration-artifacts"
     "target/commons"
+    "target/commons-fork"
     "target/benchmarks"
     "target/supply-chain"
     "target/hardware"
+    "target/kani"
+    "target/desktop-phase28-check"
+    "target/repro"
+    "target/flycheck0"
+    "target/tmp"
     "fuzz/corpus"
     "fuzz/artifacts"
     "crates/net-ui/web/test-results"
     "crates/net-ui/web/playwright-report"
     "crates/net-ui/web/blob-report"
+    "crates/net-ui/web/.generated"
+    "crates/net-ui/src-tauri/gen"
   )
   if [[ "$all" == "1" ]]; then
     paths+=(
@@ -390,8 +402,6 @@ cmd_clean() {
       "property-tests/target"
       "crates/net-ui/src-tauri/target"
       "crates/net-ui/web/node_modules"
-      "crates/net-ui/web/.generated"
-      "crates/net-ui/src-tauri/gen"
     )
   fi
 

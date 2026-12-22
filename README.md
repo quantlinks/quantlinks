@@ -181,9 +181,9 @@ git):
 ./scripts/dev.sh run --no-build -- --once
 ./scripts/dev.sh stop                   # stop a dev web netd and clear stale lock/socket
 ./scripts/dev.sh desktop                # build and run the Tauri desktop shell
-./scripts/dev.sh clean --dry-run        # preview generated artifacts to remove
+./scripts/dev.sh clean --dry-run        # preview generated/test artifacts to remove
 ./scripts/dev.sh clean                  # remove .dev/, test output, fuzz corpus, caches
-./scripts/dev.sh clean --all            # also remove target/ and node_modules/
+./scripts/dev.sh clean --all            # also remove target/, node_modules/, generated outputs
 ```
 
 With no command, `dev.sh` builds the frontend and every workspace binary, prints
