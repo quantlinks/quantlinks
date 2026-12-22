@@ -122,6 +122,7 @@
 <li><code>pump_tun_to_quic_once</code> reads one TUN IP packet and sends it as an authenticated QUIC datagram; it returns <code>false</code> when no packet is ready.</li>
 <li><code>pump_quic_to_tun_once</code> receives one authenticated datagram, rejects oversized/empty packets, and writes it into TUN.</li>
 <li>Bounded counters track packets sent to QUIC, written to TUN, and oversized datagrams rejected; <code>close</code> tears down the bridge and device.</li>
+<li><code>run_until(connection, stop, max_rounds, poll_interval, on_stats)</code> drives the bridge lifecycle with cooperative stop-flag shutdown, draining ready TUN packets each round and polling QUIC datagrams with a bounded timeout while reporting stats.</li>
 </ul>
 <p>End-to-end daemon session lifecycle wiring (registration/status integration, shutdown coordination, and telemetry) remains a follow-up.</p>
 <h2 id="envelopes-and-hard-cutoffs">Envelopes and hard cutoffs</h2>
