@@ -3143,6 +3143,7 @@ dependencies = [
  "net-api",
  "net-crypto",
  "net-local-ipc",
+ "net-policy",
  "net-update",
  "node-daemon",
  "serde",

@@ -201,7 +201,16 @@ def classify(
         or any_pkg({"net-crypto-fuzz"})
     )
     lanes["verification"] = (
-        any_path("scripts/verify/", "property-tests/", "docs/vectors/")
+        any_path(
+            "scripts/verify/",
+            "property-tests/",
+            "docs/vectors/",
+            "crates/net-api/src/actions.rs",
+            "crates/netctl/src/command.rs",
+            "crates/net-config/src/schema.rs",
+            "crates/node-daemon/src/role.rs",
+            "crates/net-ui/web/src/views.ts",
+        )
         or any(path == "docs/policy.md" for path in changed)
         or any_pkg(VERIFICATION_CRATES)
     )

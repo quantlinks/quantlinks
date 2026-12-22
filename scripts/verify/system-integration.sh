@@ -133,26 +133,50 @@ PY
 
 echo "system-integration: building all runtime binaries and fixture"
 cargo build --locked --target-dir "$target_dir" \
-  -p node-daemon -p netctl -p net-release -p net-obs --bins --examples >/dev/null
+  -p node-daemon -p netctl -p net-release -p net-obs -p net-telemetry-collector \
+  --bins --examples >/dev/null
 debug_dir="$target_dir/debug"
 netd="$debug_dir/netd${exe_suffix}"
 netctl_bin="$debug_dir/netctl${exe_suffix}"
 update_server_bin="$debug_dir/quantlinks-update-server${exe_suffix}"
 collector_bin="$debug_dir/quantlinks-telemetry-collector${exe_suffix}"
+ingest_bin="$debug_dir/quantlinks-telemetry-ingest${exe_suffix}"
 fixture_bin="$debug_dir/examples/update_fixture${exe_suffix}"
-for binary in "$netd" "$netctl_bin" "$update_server_bin" "$collector_bin" "$fixture_bin"; do
+policy_fixture_bin="$debug_dir/examples/policy_fixture${exe_suffix}"
+for binary in "$netd" "$netctl_bin" "$update_server_bin" "$collector_bin" "$ingest_bin" "$fixture_bin" "$policy_fixture_bin"; do
   if [[ ! -x "$binary" ]]; then
     echo "error: missing binary $binary" >&2
     exit 1
   fi
 done
 
+echo "system-integration: corrupt configuration fails closed"
+corrupt_state="$work/state-corrupt-config"
+mkdir -p "$corrupt_state"
+printf '[network\nmax_peers = not-a-number\n' > "$corrupt_state/config.toml"
+if "$netd" --role desktop --state-dir "$corrupt_state" \
+  --session-file "$work/corrupt-session.json" --once \
+  > "$artifacts/corrupt-config.json" 2> "$artifacts/corrupt-config.err"; then
+  echo "error: daemon accepted a corrupt config file" >&2
+  exit 1
+fi
+grep -qiE "toml|config|parse|invalid" "$artifacts/corrupt-config.err"
+
 update_root="$work/update-root"
 mkdir -p "$update_root"
 "$fixture_bin" "$update_root"
+spectrum_policy="$work/spectrum-policy.json"
+"$policy_fixture_bin" "$spectrum_policy"
 update_port="$(free_port)"
 collector_port="$(free_port)"
+ingest_port="$(free_port)"
 web_port="$(free_port)"
+admin_token_file="$work/telemetry-admin-token.hex"
+"$python_bin" - "$admin_token_file" <<'PY'
+import sys
+with open(sys.argv[1], "w", encoding="utf-8") as handle:
+    handle.write("09" * 32)
+PY
 "$update_server_bin" --root "$update_root" --listen "127.0.0.1:$update_port" \
   > "$artifacts/update-server.log" 2>&1 &
 pids+=("$!")
@@ -161,6 +185,10 @@ wait_http "http://127.0.0.1:$update_port/healthz" "update server"
   > "$artifacts/collector.log" 2>&1 &
 pids+=("$!")
 wait_http "http://127.0.0.1:$collector_port/healthz" "telemetry collector"
+"$ingest_bin" --listen "127.0.0.1:$ingest_port" --window-ms 1000 --threshold 2 \
+  --admin-token-file "$admin_token_file" > "$artifacts/telemetry-ingest.log" 2>&1 &
+pids+=("$!")
+wait_http "http://127.0.0.1:$ingest_port/healthz" "telemetry ingest service"
 
 state="$work/state-desktop"
 session="$work/desktop-session.json"
@@ -227,13 +255,57 @@ ctl network --json > "$artifacts/network.json"
 json_assert "$artifacts/network.json" \
   'v["node_status"]["role"] == "desktop" and isinstance(v["explain"]["entries"], list)' \
   "network view"
+ctl peers --json > "$artifacts/peers.json"
+json_assert "$artifacts/peers.json" 'v["role"] == "desktop"' "peers view"
+for view in transfers sites media plugins; do
+  ctl "$view" --json > "$artifacts/$view.json"
+  json_assert "$artifacts/$view.json" 'isinstance(v["workloads"], list)' "$view workload view"
+done
+ctl help > "$artifacts/help.txt"
+grep -q "config plan" "$artifacts/help.txt"
+"$netctl_bin" completion bash > "$artifacts/completion.bash"
+grep -q "netctl" "$artifacts/completion.bash"
 ctl radio status --json > "$artifacts/radio-status.json"
 json_assert "$artifacts/radio-status.json" 'isinstance(v["metrics"], list) and "radio" in v' "radio status"
 ctl leak-test --json > "$artifacts/leak-test.json"
 json_assert "$artifacts/leak-test.json" 'v["passed"] and len(v["checks"]) >= 3' "leak test"
 ctl requests --json > "$artifacts/requests.json"
 json_assert "$artifacts/requests.json" 'isinstance(v["delegations"], list)' "delegation listing"
+ctl --confirm revoke-delegation missing-delegation --idempotency-key sysint-revoke-1 \
+  --json > "$artifacts/revoke-delegation.json"
+json_assert "$artifacts/revoke-delegation.json" \
+  'v["delegation_id"] == "missing-delegation" and v["revoked"] == False' \
+  "revoke missing delegation"
 
+ctl config apply --expected-generation 1 --desired $'[network]\nmax_peers = 33\n' \
+  --idempotency-key sysint-missing-confirm --json \
+  > "$artifacts/negative-config-confirm.json" 2> "$artifacts/negative-config-confirm.err" && {
+  echo "error: config apply without --confirm was accepted" >&2
+  exit 1
+}
+grep -qi "confirm" "$artifacts/negative-config-confirm.err"
+ctl --confirm config apply --expected-generation 0 --desired $'[network]\nmax_peers = 33\n' \
+  --idempotency-key sysint-stale-generation --json \
+  > "$artifacts/negative-config-stale.json" 2> "$artifacts/negative-config-stale.err" && {
+  echo "error: stale config generation was accepted" >&2
+  exit 1
+}
+grep -qi "generation" "$artifacts/negative-config-stale.err"
+ctl workload-action blob-store restart --idempotency-key sysint-missing-confirm-workload \
+  --json > "$artifacts/negative-workload-confirm.json" 2> "$artifacts/negative-workload-confirm.err" && {
+  echo "error: workload action without --confirm was accepted" >&2
+  exit 1
+}
+grep -qi "confirm" "$artifacts/negative-workload-confirm.err"
+
+ctl telemetry grant --private-export --public-publish \
+  --fields protocol_version --expires-at-ms 2000000000000 \
+  --step-up --authorization-expires-at-ms 2000000000000 --json \
+  > "$artifacts/negative-telemetry-confirm.json" 2> "$artifacts/negative-telemetry-confirm.err" && {
+  echo "error: telemetry grant without --confirm was accepted" >&2
+  exit 1
+}
+grep -qi "confirm" "$artifacts/negative-telemetry-confirm.err"
 ctl --confirm telemetry grant --private-export --public-publish \
   --fields protocol_version,platform_family --expires-at-ms 2000000000000 \
   --step-up --authorization-expires-at-ms 2000000000000 --json > "$artifacts/telemetry-grant.json"
@@ -262,6 +334,12 @@ json_assert "$artifacts/support-authorize.json" \
 ctl support-inbox list-bundles --reader "$support_reader" --json > "$artifacts/support-list.json"
 json_assert "$artifacts/support-list.json" 'isinstance(v["bundles"], list) and len(v["bundles"]) == 0' \
   "support inbox list bundles"
+ctl support-inbox read-bundle --reader "$support_reader" --bundle \
+  00000000000000000000000000000000 --json \
+  > "$artifacts/support-read-agent.json" 2> "$artifacts/support-read-agent.err" && {
+  echo "error: unknown support bundle read was accepted" >&2
+  exit 1
+}
 ctl support-inbox revoke-reader --reader "$support_reader" --json > "$artifacts/support-revoke.json"
 json_assert "$artifacts/support-revoke.json" 'v["inbox"]["authorized_readers"] == 0' \
   "support inbox revoke reader"
@@ -303,6 +381,11 @@ json_assert "$artifacts/workload-action.json" \
   'v["state"] == "completed" and "restart:blob-store" == v["kind"]' \
   "workload action"
 workload_operation="$(json_value "$artifacts/workload-action.json" operation_id)"
+ctl --confirm workload-action blob-store restart --idempotency-key sysint-workload-1 \
+  --json > "$artifacts/workload-action-replay.json"
+json_assert "$artifacts/workload-action-replay.json" \
+  'v["operation_id"] == "'"$workload_operation"'" and v["state"] == "completed"' \
+  "workload action idempotent replay"
 ctl operation "$workload_operation" --json > "$artifacts/workload-operation.json"
 json_assert "$artifacts/workload-operation.json" \
   'v["operation_id"] == "'"$workload_operation"'" and v["state"] == "completed"' \
@@ -319,6 +402,14 @@ if ! grep -q "outside the configured update source" "$artifacts/update-outside.e
   cat "$artifacts/update-outside.err" >&2
   exit 1
 fi
+ctl update apply --manifest-url "http://127.0.0.1:$update_port/signed-manifest.json" \
+  --artifact-url "http://127.0.0.1:$update_port/artifact.bin" \
+  --idempotency-key sysint-missing-confirm-update --json \
+  > "$artifacts/negative-update-confirm.json" 2> "$artifacts/negative-update-confirm.err" && {
+  echo "error: update apply without --confirm was accepted" >&2
+  exit 1
+}
+grep -qi "confirm" "$artifacts/negative-update-confirm.err"
 ctl --confirm update apply --manifest-url "http://127.0.0.1:$update_port/signed-manifest.json" \
   --artifact-url "http://127.0.0.1:$update_port/artifact.bin" \
   --idempotency-key sysint-update-1 --json > "$artifacts/update-apply.json"
@@ -328,6 +419,12 @@ test -f "$state/update/slots/slot-b/artifact.bin"
 ctl support-bundle prepare --json > "$artifacts/support-preview.json"
 json_assert "$artifacts/support-preview.json" 'v["ready_for_approval"] and len(v["artifact_names"]) >= 4' "support bundle preview"
 digest="$(json_value "$artifacts/support-preview.json" digest_hex)"
+ctl support-bundle write --reviewer sysint --expected-digest "$digest" --json \
+  > "$artifacts/negative-support-confirm.json" 2> "$artifacts/negative-support-confirm.err" && {
+  echo "error: support bundle write without --confirm was accepted" >&2
+  exit 1
+}
+grep -qi "confirm" "$artifacts/negative-support-confirm.err"
 ctl --confirm support-bundle write --reviewer sysint --expected-digest "$digest" --json > "$artifacts/support-written.json"
 json_assert "$artifacts/support-written.json" 'v["reviewer"] == "sysint"' "support bundle write"
 if [[ "$(json_value "$artifacts/support-written.json" digest_hex)" != "$digest" ]]; then
@@ -345,11 +442,85 @@ json_assert "$artifacts/logs.json" 'len(v["lines"]) > 0' "bounded logs"
 ctl events --after-sequence 0 --json > "$artifacts/events.json"
 json_assert "$artifacts/events.json" 'isinstance(v, list)' "events list"
 
-echo "system-integration: checking update server, collector, and role metrics"
+ctl emergency-stop --reason "missing confirmation" --idempotency-key sysint-missing-confirm-stop \
+  --json > "$artifacts/negative-emergency-confirm.json" 2> "$artifacts/negative-emergency-confirm.err" && {
+  echo "error: emergency stop without --confirm was accepted" >&2
+  exit 1
+}
+grep -qi "confirm" "$artifacts/negative-emergency-confirm.err"
+ctl --confirm emergency-stop --reason sysint --idempotency-key sysint-emergency-1 \
+  --json > "$artifacts/emergency-stop.json"
+json_assert "$artifacts/emergency-stop.json" \
+  'v["completed"] and v["identity_preserved"] and v["ledger_preserved"] and len(v["steps"]) >= 1' \
+  "emergency stop"
+
+echo "system-integration: checking update server, collector, ingest service, and role metrics"
 http_assert "http://127.0.0.1:$update_port/healthz" 'v["role"] == "update-server" and v["status"] == "ok"' "update server health"
 http_assert "http://127.0.0.1:$update_port/metrics" 'v["stats"]["requests"] >= 4 and any(m["name"] == "host_cpu_count" for m in v["metrics"])' "update server metrics"
 http_assert "http://127.0.0.1:$collector_port/healthz" 'v["role"] == "telemetry-collector" and v["requests"] >= 2' "collector health"
 http_assert "http://127.0.0.1:$collector_port/metrics" 'any(m["name"] == "host_cpu_count" for m in v["metrics"])' "collector metrics"
+http_assert "http://127.0.0.1:$ingest_port/healthz" \
+  'v["status"] == "ok" and v["admin_enabled"] and v["accepted"] == 0' \
+  "telemetry ingest health"
+"$python_bin" - "$ingest_port" "$admin_token_file" "$state" <<'PY'
+import glob, json, sys, urllib.error, urllib.request
+port = int(sys.argv[1])
+token = open(sys.argv[2], encoding="utf-8").read().strip()
+state = sys.argv[3]
+base = f"http://127.0.0.1:{port}"
+
+metadata_files = glob.glob(f"{state}/keystore-fallback/*/__ql_keystore_meta")
+if not metadata_files:
+    raise SystemExit("missing fallback keystore metadata for telemetry enrollment key")
+records = json.load(open(metadata_files[0], encoding="utf-8"))
+node_record = next(record for record in records if record.get("key_id") == "node")
+public_key_hex = bytes(node_record["public_key"]).hex()
+
+def request(method, path, body=None, headers=None):
+    data = None if body is None else body.encode("utf-8")
+    req = urllib.request.Request(base + path, data=data, method=method)
+    req.add_header("Content-Type", "application/json")
+    for key, value in (headers or {}).items():
+        req.add_header(key, value)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return response.status, response.read().decode("utf-8")
+    except urllib.error.HTTPError as error:
+        return error.code, error.read().decode("utf-8")
+
+enroll = json.dumps({"public_key_hex": public_key_hex, "expires_at_ms": 2000000000000})
+status, _ = request("POST", "/v1/admin/enroll", enroll)
+assert status == 401, f"enroll without admin token returned {status}"
+status, _ = request("POST", "/v1/admin/enroll", enroll, {"x-quantlinks-admin-token": "00"})
+assert status == 401, f"enroll with wrong admin token returned {status}"
+status, _ = request("POST", "/v1/telemetry/submissions", "{not json")
+assert status == 400, f"malformed submission returned {status}"
+status, _ = request("POST", "/v1/telemetry/submissions", json.dumps({
+    "credential_id": [],
+    "sequence": 1,
+    "submitted_at_ms": 1,
+    "observations": [],
+    "signature": [],
+}))
+assert status in (400, 401), f"unauthenticated submission returned {status}"
+status, _ = request("GET", "/v1/telemetry/public/not-a-number")
+assert status == 400, f"invalid public window returned {status}"
+status, body = request(
+    "POST",
+    "/v1/admin/enroll",
+    enroll,
+    {"x-quantlinks-admin-token": token},
+)
+assert status == 201, f"valid admin enrollment returned {status}: {body}"
+credential_id = json.loads(body)["credential_id"]
+status, body = request(
+    "POST",
+    "/v1/admin/revoke",
+    json.dumps({"credential_id": credential_id}),
+    {"x-quantlinks-admin-token": token},
+)
+assert status == 200, f"valid admin revocation returned {status}: {body}"
+PY
 
 role_state="$work/state-relay"
 role_session="$work/relay-session.json"
@@ -372,6 +543,59 @@ json_assert "$artifacts/relay-diagnostics.json" \
 kill "$relay_pid" >/dev/null 2>&1 || true
 wait "$relay_pid" 2>/dev/null || true
 
+echo "system-integration: live field-relay role refusal matrix"
+field_state="$work/state-field-relay"
+field_session="$work/field-relay-session.json"
+mkdir -p "$field_state"
+cat > "$field_state/config.toml" <<'EOF'
+[node]
+role = "field-relay"
+preset = "field"
+
+[routing]
+default_profile = "constrained-parcel"
+
+[network]
+allowed_routing_profiles = ["constrained-parcel"]
+EOF
+"$netd" --role field-relay --state-dir "$field_state" --session-file "$field_session" \
+  --policy-bundle "$spectrum_policy" > "$artifacts/field-relay.log" 2>&1 &
+field_pid="$!"
+pids+=("$field_pid")
+wait_file "$field_session" "field-relay session"
+field_ready=0
+for _ in $(seq 1 150); do
+  if "$netctl_bin" --state-dir "$field_state" --role field-relay \
+    --session-file "$field_session" workloads --json \
+    > "$artifacts/field-relay-workloads.json" 2>/dev/null; then
+    field_ready=1
+    break
+  fi
+  if ! kill -0 "$field_pid" >/dev/null 2>&1; then
+    echo "error: field-relay exited early" >&2
+    cat "$artifacts/field-relay.log" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+if [[ "$field_ready" != "1" ]]; then
+  echo "error: field-relay daemon did not become ready" >&2
+  cat "$artifacts/field-relay.log" >&2
+  exit 1
+fi
+json_assert "$artifacts/field-relay-workloads.json" \
+  'sorted(w["id"] for w in v["workloads"]) == ["control-plane", "dtn-custody"]' \
+  "field-relay workload scope"
+if "$netctl_bin" --state-dir "$field_state" --role field-relay \
+  --session-file "$field_session" --confirm workload-action plugin-host start \
+  --idempotency-key sysint-field-deny --json \
+  > "$artifacts/field-relay-deny.json" 2> "$artifacts/field-relay-deny.err"; then
+  echo "error: field-relay started a refused plugin workload" >&2
+  exit 1
+fi
+kill "$field_pid" >/dev/null 2>&1 || true
+wait "$field_pid" 2>/dev/null || true
+
 for role in transport gateway bootstrap propagation identity; do
   output="$("$debug_dir/quantlinks-$role${exe_suffix}" --smoke)"
   if [[ "$output" != *"\"role\": \"$role\""* || "$output" != *"\"status\": \"ready\""* ]]; then
@@ -381,16 +605,29 @@ for role in transport gateway bootstrap propagation identity; do
   printf '%s\n' "$output" > "$artifacts/role-$role-smoke.json"
 done
 
-echo "system-integration: restart persistence and replay rejection"
-kill "$netd_pid" >/dev/null 2>&1 || true
+echo "system-integration: restart persistence, crash recovery, and replay rejection"
+desktop_token="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["bearer_token"])' "$session")"
+if grep -q "$desktop_token" "$artifacts/netd.log"; then
+  echo "error: launch bearer token leaked into netd log" >&2
+  exit 1
+fi
+if grep -R -q "$desktop_token" "$artifacts/support-bundle"; then
+  echo "error: launch bearer token leaked into support bundle" >&2
+  exit 1
+fi
+if "$netd" --role desktop --state-dir "$state" --session-file "$work/second-session.json" --once \
+  > "$artifacts/duplicate-daemon.json" 2> "$artifacts/duplicate-daemon.err"; then
+  echo "error: second daemon acquired an already-locked state directory" >&2
+  exit 1
+fi
+kill -9 "$netd_pid" >/dev/null 2>&1 || true
 wait "$netd_pid" 2>/dev/null || true
-: > "$artifacts/netd-restart.log"
 start_netd
 wait_daemon
 ctl diagnostics --json > "$artifacts/diagnostics-restart.json"
 json_assert "$artifacts/diagnostics-restart.json" \
   'v["update"]["active_release_id"] == "v9.0.0" and v["update"]["stored_counter"] == 9 and v["config_generation"] == 1' \
-  "restart persistence"
+  "restart persistence after crash"
 if ctl update plan --manifest-url "http://127.0.0.1:$update_port/signed-manifest.json" --json > "$artifacts/replay.json" 2> "$artifacts/replay.err"; then
   echo "error: replayed update manifest was accepted after restart" >&2
   exit 1
@@ -438,6 +675,9 @@ EOF
   fi
   "$netd" --role desktop --state-dir "$peer_state" --session-file "$peer_session" \
     --time-unix 1800000000 >> "$artifacts/${peer}-peer.log" 2>&1 &
+  if [[ "$peer" == "beta" ]]; then
+    beta_pid="$!"
+  fi
   pids+=("$!")
 done
 for peer in alpha beta; do
@@ -513,6 +753,42 @@ for peer in alpha beta; do
     'any(s["name"] == "frame-transport" for s in v["subsystems"])' \
     "${peer} frame transport diagnostics"
 done
+
+echo "system-integration: restart beta peer and verify message history persistence"
+kill -9 "$beta_pid" >/dev/null 2>&1 || true
+wait "$beta_pid" 2>/dev/null || true
+"$netd" --role desktop --state-dir "$work/state-beta" \
+  --session-file "$work/beta-session.json" --time-unix 1800000000 \
+  >> "$artifacts/beta-peer.log" 2>&1 &
+beta_pid="$!"
+pids+=("$beta_pid")
+beta_ready=0
+for _ in $(seq 1 150); do
+  if "$netctl_bin" --state-dir "$work/state-beta" --role desktop \
+    --session-file "$work/beta-session.json" messages --json \
+    > "$artifacts/beta-messages-restart.json" 2>/dev/null \
+    && "$python_bin" - "$artifacts/beta-messages-restart.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    data = json.load(handle)
+records = data.get("messages", [])
+sys.exit(0 if any(
+    record.get("direction") == "inbound"
+    and record.get("source") == "alpha"
+    and record.get("body") == "live process hello"
+    for record in records
+) else 1)
+PY
+  then
+    beta_ready=1
+    break
+  fi
+  sleep 0.1
+done
+if [[ "$beta_ready" != "1" ]]; then
+  echo "error: beta peer did not retain inbound message after crash restart" >&2
+  exit 1
+fi
 
 if [[ -n "${QUANTLINKS_DESKTOP_BIN:-}" ]]; then
   if [[ ! -x "$QUANTLINKS_DESKTOP_BIN" ]]; then

@@ -97,6 +97,17 @@ def main() -> int:
             errors.append("ci.yml system-integration job must run scripts/verify/system-integration.sh")
         if "target/system-integration-artifacts" not in integration:
             errors.append("ci.yml system-integration job must upload system integration artifacts")
+        if "SYSTEM_SKIP_UI" in integration:
+            errors.append("ci.yml system-integration job must run the full UI-enabled harness, not skip UI")
+        live_e2e = jobs.get("live-e2e", "")
+        if "scripts/release/live-e2e.sh" not in live_e2e:
+            errors.append("ci.yml live-e2e job must run scripts/release/live-e2e.sh")
+        if "live-e2e" not in jobs.get("ci-required", ""):
+            errors.append("ci-required must depend on the live-e2e job")
+        if "QUANTLINKS_DESKTOP_BIN" not in (jobs.get("desktop", "") + integration):
+            errors.append("ci.yml must run desktop --diagnostics-smoke with QUANTLINKS_DESKTOP_BIN")
+        if "feature-coverage-report.json" not in jobs.get("verification", ""):
+            errors.append("ci.yml verification job must upload feature-coverage-report.json")
         package_json = (root / "crates/net-ui/web/package.json").read_text(encoding="utf-8")
         if "playwright.docs.config.ts" not in package_json:
             errors.append("net-ui package.json must expose the docs-site Playwright script")

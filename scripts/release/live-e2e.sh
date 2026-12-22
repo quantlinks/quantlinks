@@ -74,6 +74,44 @@ if [[ -z "$token" ]]; then
   echo "error: missing launch token in netd session file" >&2
   exit 1
 fi
+api_ready=0
+for _attempt in $(seq 1 100); do
+  if python3 - "$port" "$token" <<'PY' >/dev/null 2>&1
+import sys, urllib.request
+port = int(sys.argv[1])
+token = sys.argv[2]
+for method in ("status", "diagnostics"):
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/{method}",
+        data=b"{}",
+        method="POST",
+        headers={
+            "Origin": f"http://127.0.0.1:{port}",
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=10.0) as response:
+        if response.status != 200:
+            sys.exit(1)
+sys.exit(0)
+PY
+  then
+    api_ready=1
+    break
+  fi
+  if ! kill -0 "$pid" >/dev/null 2>&1; then
+    echo "error: netd --web exited before its API became ready" >&2
+    cat "$work/netd.log" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+if [[ "$api_ready" != "1" ]]; then
+  echo "error: netd --web API did not become ready" >&2
+  cat "$work/netd.log" >&2
+  exit 1
+fi
 (
   cd crates/net-ui/web
   QUANTLINKS_LIVE_URL="http://127.0.0.1:${port}" \

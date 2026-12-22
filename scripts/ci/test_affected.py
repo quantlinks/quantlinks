@@ -66,6 +66,19 @@ class ClassifyTests(unittest.TestCase):
                 self.assertTrue(result["lanes"]["rust"])
                 self.assertTrue(result["lanes"]["verification"])
 
+    def test_feature_metadata_changes_select_verification_lane(self) -> None:
+        for path in (
+            "crates/net-api/src/actions.rs",
+            "crates/netctl/src/command.rs",
+            "crates/net-config/src/schema.rs",
+            "crates/node-daemon/src/role.rs",
+            "crates/net-ui/web/src/views.ts",
+            "scripts/verify/feature-coverage.json",
+        ):
+            with self.subTest(path=path):
+                result = affected.classify([path], DIRS, REVERSE)
+                self.assertTrue(result["lanes"]["verification"])
+
     def test_leaf_crate_selects_reverse_dependencies(self) -> None:
         result = affected.classify(["crates/net-crypto/src/lib.rs"], DIRS, REVERSE)
         self.assertTrue(result["lanes"]["rust"])

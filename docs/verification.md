@@ -80,13 +80,23 @@ The repository gates cover the shipped surfaces end to end:
 - **Management, UI, and release:** API/daemon/auth/IPC/UI/release tests,
   CSP/accessibility/locale gates, SBOM/provenance/signing tooling, reproducible
   packaging, and docs-site validation.
-- **Action coverage gate:** `scripts/verify/check-feature-coverage.py` maps
-  every `net-api` action RPC to at least one test tier and existing evidence
-  file in `scripts/verify/feature-coverage.json` (live `netd --web`, isolated
-  system integration, or Rust tests). New or removed RPCs fail `./scripts/lint.sh
-  policy` until the acceptance matrix is updated; tracked gaps (for example
-  agent bundle reads before a sender-side submission API exists) are printed
-  explicitly rather than silently treated as live coverage.
+- **Feature acceptance coverage gate:** `scripts/verify/check-feature-coverage.py`
+  derives the shipped surface from source metadata and requires
+  `scripts/verify/feature-coverage.json` to cover every `net-api` action RPC,
+  UI route, `netctl` command, config section, node role, and workload/service
+  lane, with positive and negative evidence anchored in test files or
+  verification scripts. Evidence
+  must be a test path, verification script, or inline `#[cfg(test)]` module and
+  must contain the recorded test/assertion anchor, so stale or source-only
+  evidence fails. The gate also checks that the frontend API method table, the
+  real web dispatch table, and the Playwright mock server cannot drift apart.
+  New or removed surfaces fail `./scripts/lint.sh policy` until the matrix is
+  updated, the machine-readable report is written to
+  `target/feature-coverage-report.json` and uploaded from CI, and remaining
+  tracked gaps (for example agent bundle reads before a sender-side submission
+  API exists) are printed explicitly rather than silently treated as live
+  coverage. The verification lane is selected whenever action, command, schema,
+  role, or UI-surface metadata changes.
 - **Verification pipeline:** all eight stages, Kani/Bolero/fuzz, virtual-time
   simulators, conformance vectors, commons acceptance, and threat-model
   synchronization.
@@ -99,9 +109,10 @@ The repository gates cover the shipped surfaces end to end:
   RFC 6330 interoperability are explicitly not claimed (ADRs 0013 and 0014).
 - **Desktop and packaging:** desktop/Tauri and packaging asset validation, live
   Playwright E2E against loopback `netd --web` (launch token redaction,
-  workloads, locales/RTL, network plan/apply and emergency stop, messages,
-  telemetry consent, support inbox, support bundle, leak test/doctor, and API
-  authorization), docs-site Playwright smoke
+  every shipped UI route, workloads, locales/RTL, network plan/apply and
+  emergency stop, messages, telemetry consent, support inbox, support bundle,
+  leak test/doctor, and per-method API authorization refusals), docs-site
+  Playwright smoke
   (search resolution across root and nested pages, theme persistence, code-copy,
   mobile navigation, RTL/locale layout), macOS app/plist/entitlements/
   notarization container checks, Windows NSIS installer
@@ -154,9 +165,14 @@ The repository gates cover the shipped surfaces end to end:
   records advisory/license/ban/source checks and pinned upstream diffs;
   `docs/supply-chain-pins.json` and the upgrade checklist cover noq, wasmtime,
   libcrux, Typst, and Kani, with a documented cargo-vet equivalent.
-- **Soak and abuse coverage:** bounded tests cover daemon journal
+- **Soak, abuse, and chaos coverage:** bounded tests cover daemon journal
   restart/recovery, A/B file-slot upgrade/rollback/restart, handle rotation/
-  recovery, replay windows, and plugin resource quota abuse.
+  recovery, replay windows, and plugin resource quota abuse. The isolated
+  system harness also rejects corrupt configuration files, refuses duplicate
+  daemons on a locked state directory, crashes (`SIGKILL`) and restarts the
+  desktop and peer daemons, verifies persisted config/update/message state,
+  and checks that the launch bearer token never appears in logs or support
+  bundles.
 
 ## Local test cleanup
 
@@ -232,22 +248,31 @@ after failure artifacts have been uploaded.
 
 `scripts/verify/system-integration.sh` builds all runtime binaries from a clean
 target directory and runs them together with isolated temporary state:
-`netd` (desktop role), `netctl` CLI workflows, role daemons and smoke
-entrypoints, `quantlinks-update-server`, `quantlinks-telemetry-collector`,
-signed update manifest/artifact fetch via an allowlisted source URL, config
+`netd` (desktop, headless-relay, and field-relay roles), `netctl` CLI command
+matrix including negative confirmation/idempotency/stale-generation refusals,
+role daemons and smoke entrypoints, `quantlinks-update-server`,
+`quantlinks-telemetry-collector`, `quantlinks-telemetry-ingest` authenticated
+HTTP admin/refusal paths, allowlisted signed update fetch, config
 plan/apply/explain plus policy/crypto/resilience views, leak test, telemetry
-consent grant/revoke, support-inbox invite/authorize/list/revoke, cross-envelope
-message send/list/transmit/ingest, workload and diagnostics views,
-support-bundle prepare/review/write, metrics/diagnostics snapshots, restart
-persistence with replay rejection, and optional Tauri shell
-`--diagnostics-smoke` probing. When `SYSTEM_SKIP_UI` is not set and UI
-prerequisites are built, it also runs the live `netd --web` Playwright suite.
+consent grant/revoke, support-inbox invite/authorize/list/revoke and agent
+read refusal, cross-envelope message send/list/transmit/ingest, workload and
+diagnostics views, support-bundle prepare/review/write, metrics/diagnostics
+snapshots, two-process live UDP messaging with peer crash/restart persistence,
+desktop crash recovery with replay rejection, corrupt-config and state-lock
+refusals, secret-redaction checks in logs/support bundles, and optional Tauri
+shell `--diagnostics-smoke` probing. When `SYSTEM_SKIP_UI` is not set and UI
+prerequisites are built, it also runs the full live `netd --web` Playwright
+suite.
 
 `.github/workflows/ci.yml` runs the isolated harness on every Linux PR/push
 with frontend/Playwright prerequisites and uploaded failure artifacts; the
-system-integration job sets `SYSTEM_SKIP_UI=1` because the separate
-`live-e2e` job runs the Playwright suite against a real `netd --web` process.
+system-integration job runs the UI-enabled harness, while the separate
+`live-e2e` job independently runs Playwright against a real `netd --web`
+process. The desktop job builds the Tauri shell and runs the isolated harness
+with `QUANTLINKS_DESKTOP_BIN` so `--diagnostics-smoke` executes in CI.
 `.github/workflows/continuous-verification.yml` runs the service/CLI harness
 in a scheduled Ubuntu/macOS/Windows matrix with UI skipped (no browser
 prerequisites on Windows/macOS runners). `scripts/verify/check-workflows.py`
-fails if the PR job, scheduled OS matrix, or artifact upload is removed.
+fails if the PR job, scheduled OS matrix, artifact upload, live E2E job, or
+desktop diagnostics smoke wiring is removed or if the PR harness silently
+skips UI again.
