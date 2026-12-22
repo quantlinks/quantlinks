@@ -53,6 +53,10 @@ authenticated QUIC fast-path connection:
   oversized/empty packets, and writes it into TUN.
 - Bounded counters track packets sent to QUIC, written to TUN, and oversized
   datagrams rejected; `close` tears down the bridge and device.
+- `run_until(connection, stop, max_rounds, poll_interval, on_stats)` drives the
+  bridge lifecycle with cooperative stop-flag shutdown, draining ready TUN
+  packets each round and polling QUIC datagrams with a bounded timeout while
+  reporting stats.
 
 End-to-end daemon session lifecycle wiring (registration/status integration,
 shutdown coordination, and telemetry) remains a follow-up.
