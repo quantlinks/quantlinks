@@ -39,6 +39,39 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `TransmitMessages` | `session:config` | `TransmitMessagesRequest` | `TransmitMessagesResponse` | Drain due queued messages into canonical E0 parcel frames or direct-stream frames for transport/radio delivery. |
 | `IngestMessageFrames` | `session:config` | `IngestMessageFramesRequest` | `IngestMessageFramesResponse` | Ingest inbound frames, reassemble E0 parcels, deliver local messages to the inbox, and automatically relay messages addressed to other peers across envelopes. |
 
+## Control actions
+
+| Action | Surface | Mutating | Confirm | Idempotency | Audit | Scope |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GetNodeStatus` | `overview` | false | false | false | false | `session:read` |
+| `Subscribe` | `overview` | false | false | false | false | `session:read` |
+| `PlanConfig` | `settings` | false | false | false | true | `session:config` |
+| `ApplyConfig` | `settings` | true | true | true | true | `session:config` |
+| `ListWorkloads` | `overview` | false | false | false | false | `session:read` |
+| `WorkloadAction` | `overview` | true | true | true | true | `session:workload` |
+| `GetOperation` | `diagnostics` | false | false | false | false | `session:read` |
+| `EmergencyStop` | `overview` | true | true | true | true | `session:emergency` |
+| `LogTail` | `diagnostics` | false | false | false | false | `session:read` |
+| `ExplainConfig` | `settings` | false | false | false | false | `session:read` |
+| `Doctor` | `diagnostics` | true | true | false | true | `session:read / session:config` |
+| `PlanUpdate` | `overview` | false | false | false | true | `session:config` |
+| `ApplyUpdate` | `overview` | true | true | true | true | `session:config` |
+| `GetDiagnostics` | `diagnostics` | false | false | false | false | `session:read` |
+| `PrepareSupportBundle` | `diagnostics` | false | false | false | true | `session:config` |
+| `WriteSupportBundle` | `diagnostics` | true | true | true | true | `session:config` |
+| `CreateSupportInvite` | `support` | true | false | false | true | `session:config` |
+| `AuthorizeSupportReader` | `support` | true | false | false | true | `session:config` |
+| `RevokeSupportReader` | `support` | true | false | false | true | `session:config` |
+| `ListSupportBundles` | `support` | false | false | false | false | `session:read` |
+| `ReadSupportBundleAsAgent` | `support` | false | false | false | false | `session:read` |
+| `ListDelegations` | `security` | false | false | false | false | `session:read` |
+| `RevokeDelegation` | `security` | true | true | true | true | `session:config` |
+| `LeakTest` | `diagnostics` | false | false | false | false | `session:read` |
+| `SendMessage` | `connect` | true | false | false | false | `session:config` |
+| `ListMessages` | `connect` | false | false | false | false | `session:read` |
+| `TransmitMessages` | `connect` | true | false | false | false | `session:config` |
+| `IngestMessageFrames` | `connect` | true | false | false | false | `session:config` |
+
 ## Limits and mutation safety
 
 - `LogTail.max_lines` is clamped to `1000` response lines.
