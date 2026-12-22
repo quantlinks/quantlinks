@@ -4,7 +4,7 @@ Generated from `crates/net-api/proto/quantlinks_api.proto`.
 
 ## Authentication and scopes
 
-Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`, `session:config`, `session:workload`, or `session:emergency`. The daemon mints a per-launch bearer token and scoped admin/read-only chains in its user-private session file; the loopback web bridge and desktop shell inject them server-side and never expose them to renderer code. Chain verification enforces attenuation, lease time confidence, and revocation; mutating RPCs require the matching scope and write idempotency keys.
+Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`, `session:config`, `session:workload`, `session:emergency`, or the separate owner capability `telemetry:owner` (admin chain only; the read-only chain cannot change telemetry consent). The daemon mints a per-launch bearer token and scoped admin/read-only chains in its user-private session file; the loopback web bridge and desktop shell inject them server-side and never expose them to renderer code. Chain verification enforces attenuation, lease time confidence, and revocation; mutating RPCs require the matching scope and write idempotency keys.
 
 ## Service `quantlinks.api.v1.NodeApi`
 
@@ -24,6 +24,8 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `PlanUpdate` | `session:config` | `PlanUpdateRequest` | `UpdatePlanResponse` | Verify a signed release manifest (inline or checked-in signed manifest JSON) and return the anti-rollback plan and diff without mutating slots. |
 | `ApplyUpdate` | `session:config` | `ApplyUpdateRequest` | `ApplyUpdateResponse` | Apply a reviewed signed release update from inline bytes, a bounded local artifact path, or an allowlisted URL; activates only after health checks and rolls back on failure. |
 | `GetDiagnostics` | `session:read` | `GetDiagnosticsRequest` | `DiagnosticsSnapshot` | Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts. |
+| `GrantTelemetryConsent` | `telemetry:owner` | `GrantTelemetryConsentRequest` | `TelemetryConsentInfo` | Grant opt-in telemetry consent for an explicit scope and expiry after owner-scoped step-up authorization. |
+| `RevokeTelemetryConsent` | `telemetry:owner` | `RevokeTelemetryConsentRequest` | `TelemetryConsentInfo` | Revoke telemetry consent immediately and clear persisted owner grant state. |
 | `PrepareSupportBundle` | `session:config` | `PrepareSupportBundleRequest` | `SupportBundlePreviewResponse` | Assemble and defensively redact support-bundle artifacts and return digest/redaction preview for review. |
 | `WriteSupportBundle` | `session:config` | `WriteSupportBundleRequest` | `WriteSupportBundleResponse` | Write a reviewed support bundle after matching its expected digest, naming the reviewer, and using an idempotency key. |
 | `CreateSupportInvite` | `session:config` | `CreateSupportInviteRequest` | `SupportInboxActionResponse` | Create a one-use expiring support-inbox invite for a named recipient reader. |
@@ -211,6 +213,10 @@ Fields: `session_chain`: `bytes`, `operation_id`: `string`.
 
 Fields: `operation`: `OperationHandle`.
 
+### `GrantTelemetryConsentRequest`
+
+Fields: `session_chain`: `bytes`, `private_export`: `bool`, `public_publish`: `bool`, `public_fields`: `repeated string`, `expires_at_ms`: `uint64`, `owner_step_up`: `bool`, `authorization_expires_at_ms`: `uint64`.
+
 ### `IngestMessageFramesRequest`
 
 Fields: `session_chain`: `bytes`, `frames`: `repeated MessageFrame`, `now_ms`: `uint64`.
@@ -354,6 +360,10 @@ Fields: `revoked`: `bool`, `delegation_id`: `string`.
 ### `RevokeSupportReaderRequest`
 
 Fields: `session_chain`: `bytes`, `reader_hex`: `string`.
+
+### `RevokeTelemetryConsentRequest`
+
+Fields: `session_chain`: `bytes`.
 
 ### `SendMessageRequest`
 

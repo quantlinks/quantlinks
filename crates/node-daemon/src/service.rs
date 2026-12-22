@@ -2,7 +2,7 @@
 //! emergency-stop, log-tail, and subscribe contracts over real daemon policy,
 //! journal, host, and supervisor components.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
@@ -24,8 +24,8 @@ use net_api::{
     ListWorkloadsResponse, LogLine, LogTailResponse, MessageFrame, NodeStatus, OperationHandle,
     PolicyProvenanceEvent, RevokeDelegationResponse, SendMessageResponse, SupportAgentBundleInfo,
     SupportBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse, SupportInboxInfo,
-    SupportRedactionCount, SupportRedactionSummary, TransmitMessagesResponse, UpdatePlanResponse,
-    WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleResponse,
+    SupportRedactionCount, SupportRedactionSummary, TelemetryConsentInfo, TransmitMessagesResponse,
+    UpdatePlanResponse, WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleResponse,
 };
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
@@ -36,6 +36,7 @@ use net_supervisor::{
     BudgetGovernor, EmergencyStopHooks, HealthConfig, ResourceGovernor, RestartPolicy,
     WorkloadKind, WorkloadState, WorkloadSupervisor,
 };
+use net_telemetry::{OWNER_TELEMETRY_SCOPE, OwnerAuthorization, TelemetryScope};
 
 use crate::audit::{ControlAuditEntry, ControlAuditLog};
 use crate::error::DaemonError;
@@ -904,7 +905,7 @@ impl DaemonState {
                     datagrams_from_quic: row.datagrams_from_quic,
                 })
                 .collect(),
-            telemetry_consent: Some(net_api::TelemetryConsentInfo {
+            telemetry_consent: Some(TelemetryConsentInfo {
                 active: telemetry_consent.active,
                 private_export: telemetry_consent.private_export,
                 public_publish: telemetry_consent.public_publish,
@@ -1412,7 +1413,7 @@ impl DaemonState {
     pub fn support_authorize_reader(
         &self,
         reader: [u8; 16],
-        scopes: alloc::collections::BTreeSet<net_support::SupportScope>,
+        scopes: BTreeSet<net_support::SupportScope>,
         expires_at_ms: u64,
         now_ms: u64,
     ) -> Result<(), DaemonError> {
@@ -1643,8 +1644,8 @@ impl DaemonState {
     /// Returns an authorization, validation, or persistence error.
     pub fn grant_telemetry_consent(
         &self,
-        scope: net_telemetry::TelemetryScope,
-        authorization: &net_telemetry::OwnerAuthorization,
+        scope: TelemetryScope,
+        authorization: &OwnerAuthorization,
         now_ms: u64,
         expires_at_ms: u64,
     ) -> Result<(), DaemonError> {
@@ -2586,6 +2587,77 @@ impl ApiStateSource for DaemonState {
         self.diagnostics_snapshot().map_err(ApiError::from)
     }
 
+    fn grant_telemetry_consent(
+        &self,
+        private_export: bool,
+        public_publish: bool,
+        public_fields: &[String],
+        expires_at_ms: u64,
+        owner_step_up: bool,
+        authorization_expires_at_ms: u64,
+    ) -> Result<TelemetryConsentInfo, ApiError> {
+        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        let authorization = OwnerAuthorization {
+            scope: OWNER_TELEMETRY_SCOPE.to_string(),
+            step_up: owner_step_up,
+            expires_at_ms: authorization_expires_at_ms,
+        };
+        authorization.validate(now_ms).map_err(|_| {
+            ApiError::Unauthorized(String::from(
+                "telemetry owner authorization is expired or lacks step-up",
+            ))
+        })?;
+        let mut fields = BTreeSet::new();
+        for name in public_fields {
+            let field = crate::telemetry::parse_field(name).ok_or_else(|| {
+                ApiError::InvalidRequest(format!("unknown telemetry field: {name}"))
+            })?;
+            fields.insert(field);
+        }
+        let scope = TelemetryScope {
+            private_export,
+            public_publish,
+            public_fields: fields,
+        };
+        scope
+            .validate()
+            .map_err(|error| ApiError::InvalidRequest(error.to_string()))?;
+        if expires_at_ms <= now_ms {
+            return Err(ApiError::InvalidRequest(String::from(
+                "consent expires_at_ms must be after the current time",
+            )));
+        }
+        self.grant_telemetry_consent(scope, &authorization, now_ms, expires_at_ms)
+            .map_err(ApiError::from)?;
+        let status = self
+            .telemetry_consent_status(now_ms)
+            .map_err(ApiError::from)?;
+        Ok(TelemetryConsentInfo {
+            active: status.active,
+            private_export: status.private_export,
+            public_publish: status.public_publish,
+            public_fields: status.public_fields,
+            expires_at_ms: status.expires_at_ms,
+            digest_hex: status.digest_hex,
+        })
+    }
+
+    fn revoke_telemetry_consent(&self) -> Result<TelemetryConsentInfo, ApiError> {
+        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        self.revoke_telemetry_consent().map_err(ApiError::from)?;
+        let status = self
+            .telemetry_consent_status(now_ms)
+            .map_err(ApiError::from)?;
+        Ok(TelemetryConsentInfo {
+            active: status.active,
+            private_export: status.private_export,
+            public_publish: status.public_publish,
+            public_fields: status.public_fields,
+            expires_at_ms: status.expires_at_ms,
+            digest_hex: status.digest_hex,
+        })
+    }
+
     fn create_support_invite(
         &self,
         recipient_hex: &str,
@@ -2623,7 +2695,7 @@ impl ApiStateSource for DaemonState {
     ) -> Result<SupportInboxActionResponse, ApiError> {
         let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
         let reader = parse_support_id_hex(reader_hex).map_err(ApiError::from)?;
-        let mut granted = alloc::collections::BTreeSet::new();
+        let mut granted = BTreeSet::new();
         for scope in scopes {
             let parsed = match scope.trim().to_ascii_lowercase().as_str() {
                 "list" => net_support::SupportScope::List,

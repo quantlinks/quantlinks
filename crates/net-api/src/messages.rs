@@ -1417,6 +1417,42 @@ pub struct TelemetryConsentInfo {
     pub digest_hex: String,
 }
 
+/// Owner grant of telemetry consent with step-up authorization.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GrantTelemetryConsentRequest {
+    /// Encoded session capability chain carrying `telemetry:owner`.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Enable private/operator export.
+    #[prost(bool, tag = "2")]
+    pub private_export: bool,
+    /// Enable public dataset publication.
+    #[prost(bool, tag = "3")]
+    pub public_publish: bool,
+    /// Selected public-safe telemetry field names.
+    #[prost(string, repeated, tag = "4")]
+    pub public_fields: Vec<String>,
+    /// Consent expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "5")]
+    pub expires_at_ms: u64,
+    /// Explicit owner step-up confirmation.
+    #[prost(bool, tag = "6")]
+    pub owner_step_up: bool,
+    /// Owner authorization expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "7")]
+    pub authorization_expires_at_ms: u64,
+}
+
+/// Immediate revocation of telemetry consent.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RevokeTelemetryConsentRequest {
+    /// Encoded session capability chain carrying `telemetry:owner`.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
 /// One constrained resource transfer status row.
 #[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
 #[serde(default)]

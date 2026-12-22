@@ -189,6 +189,26 @@ the web UI, backed by `CreateSupportInvite`, `AuthorizeSupportReader`, and
 - each response returns the updated inbox summary, and every action uses
   server-held admin chains so the renderer never sees token material.
 
+### Telemetry consent grant and revoke controls
+
+Telemetry consent can be granted or revoked through the management API, CLI,
+and Diagnostics UI:
+
+- `GrantTelemetryConsent` requires the separate `telemetry:owner` admin
+  capability (the daemon's root admin chain carries it; the read-only chain
+  does not), an explicit `owner_step_up=true` acknowledgement, and an unexpired
+  `authorization_expires_at_ms`. It validates the requested private/public
+  scope, public-safe field names, and future consent expiry before persisting
+  the grant atomically.
+- `RevokeTelemetryConsent` requires `telemetry:owner`, clears persisted consent
+  immediately, and returns the updated `TelemetryConsentInfo`.
+- CLI coverage: `netctl --confirm telemetry grant --private-export
+  --public-publish --fields protocol_version,platform_family --expires-at-ms N
+  --step-up --authorization-expires-at-ms N` and `netctl telemetry revoke`.
+- The Diagnostics UI **Telemetry consent** card renders the same controls with
+  localized labels in all shipped locales; grant/revoke responses update the
+  card immediately.
+
 ## Control-plane audit trail
 
 Configuration plans and applies append hash-chained records to
@@ -242,7 +262,7 @@ view is developed. The retained log is bounded to 4,096 entries.
     resume. `DiagnosticsSnapshot.resource_transfers` and the Diagnostics UI's
     Resource transfers card show direction, state, chunk progress, and byte
     progress for active and recent transfers.
-  - telemetry owner-consent status (`DiagnosticsSnapshot.telemetry_consent` and the Diagnostics UI Telemetry consent card): active flag, private/public modes, selected public fields, expiry, and pinned scope digest. Consent is disabled by default, requires an owner-scoped step-up grant, persists atomically under `<state-dir>/telemetry-consent.json`, and can be revoked immediately;
+  - telemetry owner-consent status (`DiagnosticsSnapshot.telemetry_consent` and the Diagnostics UI Telemetry consent card): active flag, private/public modes, selected public fields, expiry, and pinned scope digest. Consent is disabled by default, requires an owner-scoped step-up grant, persists atomically under `<state-dir>/telemetry-consent.json`, and can be revoked immediately; the card exposes private/public toggles, public-field selection, consent and authorization expiry inputs, an explicit owner step-up confirmation, and grant/revoke buttons backed by `GrantTelemetryConsent` and `RevokeTelemetryConsent`;
   - support-inbox status (`DiagnosticsSnapshot.support_inbox` and the Diagnostics UI Support inbox card): stable inbox id, pending bundle count, active invites, and authorized readers. Inbox policy and reader capabilities persist under `<state-dir>/support-inbox.json`; reader grants are scoped (`list`, `read`, `respond`, `delete`), expiring, and revocable, and the agent-read path requires `Read` scope while replies require separate `Respond` scope;
   - metrics with labels, kind, and value;
   - logs, qlog retained records/bytes, anomalies, dropped records;

@@ -417,6 +417,17 @@ diagnostics-telemetry-public = نشر عام
 diagnostics-telemetry-fields = الحقول العامة
 diagnostics-telemetry-expires = ينتهي (مللي ثانية)
 diagnostics-telemetry-digest = ملخص النطاق
+diagnostics-telemetry-enable-private = تفعيل التصدير الخاص
+diagnostics-telemetry-enable-public = تفعيل النشر العام
+diagnostics-telemetry-fields-input = الحقول العامة (مفصولة بفواصل)
+diagnostics-telemetry-expires-at = انتهاء الموافقة (مللي ثانية)
+diagnostics-telemetry-authorization-expires = انتهاء التفويض (مللي ثانية)
+diagnostics-telemetry-step-up = تم تأكيد التحقق الإضافي للمالك
+diagnostics-telemetry-grant = منح الموافقة
+diagnostics-telemetry-revoke = سحب الموافقة
+diagnostics-telemetry-granted = تم منح موافقة القياس عن بُعد
+diagnostics-telemetry-revoked = تم سحب موافقة القياس عن بُعد
+diagnostics-telemetry-step-up-required = يلزم تأكيد التحقق الإضافي للمالك
 
 diagnostics-support-inbox = صندوق الدعم
 diagnostics-support-inbox-id = معرف الصندوق

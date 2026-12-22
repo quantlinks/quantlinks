@@ -13,12 +13,13 @@ use net_api::{
     ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyUpdateRequest,
     AuthorizeSupportReaderRequest, CreateSupportInviteRequest, DoctorRequest, EmergencyStopRequest,
     EventStream, ExplainConfigRequest, GetDiagnosticsRequest, GetNodeStatusRequest,
-    GetOperationRequest, IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest,
-    ListMessagesRequest, ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, NodeApi,
-    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
-    SendMessageRequest, SubscribeRequest, TransmitMessagesRequest, WorkloadActionRequest,
-    WriteSupportBundleRequest, to_json,
+    GetOperationRequest, GrantTelemetryConsentRequest, IngestMessageFramesRequest, LeakTestRequest,
+    ListDelegationsRequest, ListMessagesRequest, ListSupportBundlesRequest, ListWorkloadsRequest,
+    LogTailRequest, NodeApi, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
+    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
+    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SendMessageRequest,
+    SubscribeRequest, TransmitMessagesRequest, WorkloadActionRequest, WriteSupportBundleRequest,
+    to_json,
 };
 use tokio_stream::Stream;
 
@@ -281,6 +282,30 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
         LocalCall::GetDiagnostics { session_chain } => api
             .get_diagnostics(GetDiagnosticsRequest { session_chain })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::GrantTelemetryConsent {
+            session_chain,
+            private_export,
+            public_publish,
+            public_fields,
+            expires_at_ms,
+            owner_step_up,
+            authorization_expires_at_ms,
+        } => api
+            .grant_telemetry_consent(GrantTelemetryConsentRequest {
+                session_chain,
+                private_export,
+                public_publish,
+                public_fields,
+                expires_at_ms,
+                owner_step_up,
+                authorization_expires_at_ms,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::RevokeTelemetryConsent { session_chain } => api
+            .revoke_telemetry_consent(RevokeTelemetryConsentRequest { session_chain })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
         LocalCall::PrepareSupportBundle { session_chain } => api

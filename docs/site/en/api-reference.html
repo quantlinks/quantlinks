@@ -105,7 +105,7 @@
 <h1>quantlinks API reference</h1>
 <p>Generated from <code>crates/net-api/proto/quantlinks_api.proto</code>.</p>
 <h2 id="authentication-and-scopes">Authentication and scopes</h2>
-<p>Every RPC carries an encoded E1 pq-UCAN <code>session_chain</code> scoped to <code>session:read</code>, <code>session:config</code>, <code>session:workload</code>, or <code>session:emergency</code>. The daemon mints a per-launch bearer token and scoped admin/read-only chains in its user-private session file; the loopback web bridge and desktop shell inject them server-side and never expose them to renderer code. Chain verification enforces attenuation, lease time confidence, and revocation; mutating RPCs require the matching scope and write idempotency keys.</p>
+<p>Every RPC carries an encoded E1 pq-UCAN <code>session_chain</code> scoped to <code>session:read</code>, <code>session:config</code>, <code>session:workload</code>, <code>session:emergency</code>, or the separate owner capability <code>telemetry:owner</code> (admin chain only; the read-only chain cannot change telemetry consent). The daemon mints a per-launch bearer token and scoped admin/read-only chains in its user-private session file; the loopback web bridge and desktop shell inject them server-side and never expose them to renderer code. Chain verification enforces attenuation, lease time confidence, and revocation; mutating RPCs require the matching scope and write idempotency keys.</p>
 <h2 id="service-quantlinks-api-v1-nodeapi">Service <code>quantlinks.api.v1.NodeApi</code></h2>
 <div class="table-wrap"><table><thead><tr><th>RPC</th><th>Scope</th><th>Request</th><th>Response</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>GetNodeStatus</code></td><td><code>session:read</code></td><td><code>GetNodeStatusRequest</code></td><td><code>NodeStatus</code></td><td>Read node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, and policy provenance.</td></tr>
@@ -122,6 +122,8 @@
 <tr><td><code>PlanUpdate</code></td><td><code>session:config</code></td><td><code>PlanUpdateRequest</code></td><td><code>UpdatePlanResponse</code></td><td>Verify a signed release manifest (inline or checked-in signed manifest JSON) and return the anti-rollback plan and diff without mutating slots.</td></tr>
 <tr><td><code>ApplyUpdate</code></td><td><code>session:config</code></td><td><code>ApplyUpdateRequest</code></td><td><code>ApplyUpdateResponse</code></td><td>Apply a reviewed signed release update from inline bytes, a bounded local artifact path, or an allowlisted URL; activates only after health checks and rolls back on failure.</td></tr>
 <tr><td><code>GetDiagnostics</code></td><td><code>session:read</code></td><td><code>GetDiagnosticsRequest</code></td><td><code>DiagnosticsSnapshot</code></td><td>Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts.</td></tr>
+<tr><td><code>GrantTelemetryConsent</code></td><td><code>telemetry:owner</code></td><td><code>GrantTelemetryConsentRequest</code></td><td><code>TelemetryConsentInfo</code></td><td>Grant opt-in telemetry consent for an explicit scope and expiry after owner-scoped step-up authorization.</td></tr>
+<tr><td><code>RevokeTelemetryConsent</code></td><td><code>telemetry:owner</code></td><td><code>RevokeTelemetryConsentRequest</code></td><td><code>TelemetryConsentInfo</code></td><td>Revoke telemetry consent immediately and clear persisted owner grant state.</td></tr>
 <tr><td><code>PrepareSupportBundle</code></td><td><code>session:config</code></td><td><code>PrepareSupportBundleRequest</code></td><td><code>SupportBundlePreviewResponse</code></td><td>Assemble and defensively redact support-bundle artifacts and return digest/redaction preview for review.</td></tr>
 <tr><td><code>WriteSupportBundle</code></td><td><code>session:config</code></td><td><code>WriteSupportBundleRequest</code></td><td><code>WriteSupportBundleResponse</code></td><td>Write a reviewed support bundle after matching its expected digest, naming the reviewer, and using an idempotency key.</td></tr>
 <tr><td><code>CreateSupportInvite</code></td><td><code>session:config</code></td><td><code>CreateSupportInviteRequest</code></td><td><code>SupportInboxActionResponse</code></td><td>Create a one-use expiring support-inbox invite for a named recipient reader.</td></tr>
@@ -236,6 +238,8 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>operation_id</code>: <code>string</code>.</p>
 <h3 id="getoperationresponse"><code>GetOperationResponse</code></h3>
 <p>Fields: <code>operation</code>: <code>OperationHandle</code>.</p>
+<h3 id="granttelemetryconsentrequest"><code>GrantTelemetryConsentRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>private_export</code>: <code>bool</code>, <code>public_publish</code>: <code>bool</code>, <code>public_fields</code>: <code>repeated string</code>, <code>expires_at_ms</code>: <code>uint64</code>, <code>owner_step_up</code>: <code>bool</code>, <code>authorization_expires_at_ms</code>: <code>uint64</code>.</p>
 <h3 id="ingestmessageframesrequest"><code>IngestMessageFramesRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>frames</code>: <code>repeated MessageFrame</code>, <code>now_ms</code>: <code>uint64</code>.</p>
 <h3 id="ingestmessageframesresponse"><code>IngestMessageFramesResponse</code></h3>
@@ -308,6 +312,8 @@
 <p>Fields: <code>revoked</code>: <code>bool</code>, <code>delegation_id</code>: <code>string</code>.</p>
 <h3 id="revokesupportreaderrequest"><code>RevokeSupportReaderRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reader_hex</code>: <code>string</code>.</p>
+<h3 id="revoketelemetryconsentrequest"><code>RevokeTelemetryConsentRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="sendmessagerequest"><code>SendMessageRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>destination</code>: <code>string</code>, <code>body</code>: <code>string</code>, <code>expires_in_secs</code>: <code>uint64</code>.</p>
 <h3 id="sendmessageresponse"><code>SendMessageResponse</code></h3>
@@ -402,6 +408,7 @@
 <li><a class="toc-link toc-link-sub" href="#getnodestatusrequest">GetNodeStatusRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#getoperationrequest">GetOperationRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#getoperationresponse">GetOperationResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#granttelemetryconsentrequest">GrantTelemetryConsentRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#ingestmessageframesrequest">IngestMessageFramesRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#ingestmessageframesresponse">IngestMessageFramesResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#leakcheckresult">LeakCheckResult</a></li>
@@ -438,6 +445,7 @@
 <li><a class="toc-link toc-link-sub" href="#revokedelegationrequest">RevokeDelegationRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#revokedelegationresponse">RevokeDelegationResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#revokesupportreaderrequest">RevokeSupportReaderRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#revoketelemetryconsentrequest">RevokeTelemetryConsentRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#sendmessagerequest">SendMessageRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#sendmessageresponse">SendMessageResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#subscriberequest">SubscribeRequest</a></li>

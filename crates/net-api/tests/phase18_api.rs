@@ -32,12 +32,13 @@ use net_api::{
     AirtimeEvent, ApiError, ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyConfigResponse,
     ApplyUpdateRequest, ApplyUpdateResponse, ConfigChange, ConfigPlanResponse, ContactWindowEvent,
     DutyCycleEvent, EmergencyStopEvent, EmergencyStopRequest, EmergencyStopResponse, EventClass,
-    EventStream, GetNodeStatusRequest, GetOperationRequest, ListWorkloadsRequest,
-    ListWorkloadsResponse, LogLine, LogTailEvent, LogTailRequest, LogTailResponse, MediaStateEvent,
-    NODE_API_SERVICE_NAME, NodeApi, NodeApiServer, NodeStatus, OperationHandle, PathChurnEvent,
-    PeerPathEvent, PlanConfigRequest, PlanUpdateRequest, PluginLifecycleEvent,
-    PolicyProvenanceEvent, QueueDepthEvent, SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ,
-    SCOPE_WORKLOAD, SessionAuthority, SubscribeRequest, SuiteStatusEvent, TimeToCompleteEvent,
+    EventStream, GetNodeStatusRequest, GetOperationRequest, GrantTelemetryConsentRequest,
+    ListWorkloadsRequest, ListWorkloadsResponse, LogLine, LogTailEvent, LogTailRequest,
+    LogTailResponse, MediaStateEvent, NODE_API_SERVICE_NAME, NodeApi, NodeApiServer, NodeStatus,
+    OperationHandle, PathChurnEvent, PeerPathEvent, PlanConfigRequest, PlanUpdateRequest,
+    PluginLifecycleEvent, PolicyProvenanceEvent, QueueDepthEvent, RevokeTelemetryConsentRequest,
+    SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_TELEMETRY, SCOPE_WORKLOAD, SessionAuthority,
+    SubscribeRequest, SuiteStatusEvent, TelemetryConsentInfo, TimeToCompleteEvent,
     TransferProgressEvent, UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse,
     WorkloadActionRequest, WorkloadStatus, WorkloadTransitionEvent, check_proto_schema,
     encode_session_chain, from_json, proto_text, reference_markdown, scope_covers, to_json,
@@ -241,6 +242,7 @@ struct MockInner {
     operations: BTreeMap<String, OperationHandle>,
     events: Vec<ApiEvent>,
     logs: Vec<LogLine>,
+    telemetry_consent: Option<TelemetryConsentInfo>,
 }
 
 struct MockState {
@@ -497,6 +499,57 @@ impl ApiStateSource for MockState {
         })
     }
 
+    fn grant_telemetry_consent(
+        &self,
+        private_export: bool,
+        public_publish: bool,
+        public_fields: &[String],
+        expires_at_ms: u64,
+        owner_step_up: bool,
+        authorization_expires_at_ms: u64,
+    ) -> Result<TelemetryConsentInfo, ApiError> {
+        if !owner_step_up || authorization_expires_at_ms <= 1_000 {
+            return Err(ApiError::Unauthorized(String::from(
+                "owner step-up authorization is required",
+            )));
+        }
+        if public_publish && public_fields.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "public publication requires public fields",
+            )));
+        }
+        let info = TelemetryConsentInfo {
+            active: true,
+            private_export,
+            public_publish,
+            public_fields: public_fields.to_vec(),
+            expires_at_ms,
+            digest_hex: String::from("digest"),
+        };
+        let mut inner = self
+            .inner
+            .lock()
+            .map_err(|_| ApiError::Internal(String::from("lock")))?;
+        inner.telemetry_consent = Some(info.clone());
+        Ok(info)
+    }
+
+    fn revoke_telemetry_consent(&self) -> Result<TelemetryConsentInfo, ApiError> {
+        let mut inner = self
+            .inner
+            .lock()
+            .map_err(|_| ApiError::Internal(String::from("lock")))?;
+        inner.telemetry_consent = None;
+        Ok(TelemetryConsentInfo {
+            active: false,
+            private_export: false,
+            public_publish: false,
+            public_fields: Vec::new(),
+            expires_at_ms: 0,
+            digest_hex: String::new(),
+        })
+    }
+
     fn apply_update(
         &self,
         _signed_manifest_json: &str,
@@ -670,6 +723,64 @@ fn session_authority_admin_tokens_scope_attenuation_and_tamper() {
         revoked_authority.authorize(&revoked_chain, SCOPE_READ),
         Err(ApiError::Auth(AuthError::Revoked))
     ));
+}
+
+#[test]
+fn telemetry_consent_rpc_requires_owner_scope_and_step_up() {
+    let service = NodeApi::new(MockState::new(0), authority());
+    let (full_chain, _, _) = admin_chain(None);
+    let (read_chain, _, _) = admin_chain(Some(SCOPE_READ));
+    assert!(authority().authorize(&full_chain, SCOPE_TELEMETRY).is_ok());
+    assert!(matches!(
+        authority().authorize(&read_chain, SCOPE_TELEMETRY),
+        Err(ApiError::Unauthorized(_))
+    ));
+    let request = GrantTelemetryConsentRequest {
+        session_chain: read_chain,
+        private_export: true,
+        public_publish: false,
+        public_fields: Vec::new(),
+        expires_at_ms: 9_000,
+        owner_step_up: true,
+        authorization_expires_at_ms: 2_000,
+    };
+    assert!(matches!(
+        service.grant_telemetry_consent(request),
+        Err(ApiError::Unauthorized(_))
+    ));
+    let no_step_up = GrantTelemetryConsentRequest {
+        session_chain: full_chain.clone(),
+        private_export: true,
+        public_publish: false,
+        public_fields: Vec::new(),
+        expires_at_ms: 9_000,
+        owner_step_up: false,
+        authorization_expires_at_ms: 2_000,
+    };
+    assert!(matches!(
+        service.grant_telemetry_consent(no_step_up),
+        Err(ApiError::Unauthorized(_))
+    ));
+    let grant = service
+        .grant_telemetry_consent(GrantTelemetryConsentRequest {
+            session_chain: full_chain.clone(),
+            private_export: false,
+            public_publish: true,
+            public_fields: vec![String::from("protocol_version")],
+            expires_at_ms: 9_000,
+            owner_step_up: true,
+            authorization_expires_at_ms: 2_000,
+        })
+        .unwrap();
+    assert!(grant.active);
+    assert!(grant.public_publish);
+    assert_eq!(grant.public_fields, vec![String::from("protocol_version")]);
+    let revoked = service
+        .revoke_telemetry_consent(RevokeTelemetryConsentRequest {
+            session_chain: full_chain,
+        })
+        .unwrap();
+    assert!(!revoked.active);
 }
 
 #[test]

@@ -18,8 +18,8 @@ use net_api::{
     LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
     ListWorkloadsResponse, LogTailResponse, MessageFrame, NodeStatus, OperationHandle,
     RevokeDelegationResponse, SendMessageResponse, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, TransmitMessagesResponse,
-    UpdatePlanResponse, WriteSupportBundleResponse,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
+    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
 
@@ -287,6 +287,34 @@ pub trait WebApiBackend: Send + Sync {
         expected_digest_hex: &str,
         idempotency_key: &str,
     ) -> Result<WriteSupportBundleResponse, String>;
+    /// Grants opt-in telemetry consent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn grant_telemetry_consent(
+        &self,
+        _private_export: bool,
+        _public_publish: bool,
+        _public_fields: &[String],
+        _expires_at_ms: u64,
+        _owner_step_up: bool,
+        _authorization_expires_at_ms: u64,
+    ) -> Result<TelemetryConsentInfo, String> {
+        Err(String::from(
+            "telemetry consent is not supported by this backend",
+        ))
+    }
+    /// Revokes telemetry consent immediately.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn revoke_telemetry_consent(&self) -> Result<TelemetryConsentInfo, String> {
+        Err(String::from(
+            "telemetry consent is not supported by this backend",
+        ))
+    }
     /// Lists support-inbox bundles for a reader.
     ///
     /// # Errors
@@ -670,6 +698,23 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             let reader = required_str(params, "reader_hex")?;
             to_value(&backend.revoke_support_reader(&reader)?)?
         }
+        "telemetry_consent_grant" => {
+            let private_export = required_bool(params, "private_export")?;
+            let public_publish = required_bool(params, "public_publish")?;
+            let public_fields = required_str_list(params, "public_fields")?;
+            let expires_at_ms = required_u64(params, "expires_at_ms")?;
+            let owner_step_up = required_bool(params, "owner_step_up")?;
+            let authorization_expires_at_ms = required_u64(params, "authorization_expires_at_ms")?;
+            to_value(&backend.grant_telemetry_consent(
+                private_export,
+                public_publish,
+                &public_fields,
+                expires_at_ms,
+                owner_step_up,
+                authorization_expires_at_ms,
+            )?)?
+        }
+        "telemetry_consent_revoke" => to_value(&backend.revoke_telemetry_consent()?)?,
         "support_bundle_list" => {
             let reader = required_str(params, "reader_hex")?;
             to_value(&backend.list_support_bundles(&reader)?)?

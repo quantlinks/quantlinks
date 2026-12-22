@@ -96,6 +96,16 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Show comprehensive service metrics and diagnostics snapshot",
     },
     CommandSpec {
+        command: "telemetry grant",
+        api_methods: &["GrantTelemetryConsent"],
+        summary: "Grant opt-in telemetry consent (requires --confirm and --step-up)",
+    },
+    CommandSpec {
+        command: "telemetry revoke",
+        api_methods: &["RevokeTelemetryConsent"],
+        summary: "Revoke telemetry consent immediately",
+    },
+    CommandSpec {
         command: "support-bundle prepare",
         api_methods: &["PrepareSupportBundle"],
         summary: "Prepare a redacted support-bundle preview for review",
@@ -370,6 +380,23 @@ pub enum Command {
     },
     /// Fetch comprehensive diagnostics/metrics.
     Diagnostics,
+    /// Grant opt-in telemetry consent.
+    TelemetryGrant {
+        /// Enable private/operator export.
+        private_export: bool,
+        /// Enable public dataset publication.
+        public_publish: bool,
+        /// Selected public-safe telemetry field names.
+        public_fields: Vec<String>,
+        /// Consent expiry timestamp in milliseconds.
+        expires_at_ms: u64,
+        /// Explicit owner step-up confirmation.
+        owner_step_up: bool,
+        /// Owner authorization expiry timestamp in milliseconds.
+        authorization_expires_at_ms: u64,
+    },
+    /// Revoke telemetry consent immediately.
+    TelemetryRevoke,
     /// Prepare a redacted support-bundle preview.
     SupportBundlePrepare,
     /// Create a support-inbox invite.
@@ -535,6 +562,8 @@ impl Command {
             Self::UpdatePlan { .. } => "update plan",
             Self::UpdateApply { .. } => "update apply",
             Self::Diagnostics => "diagnostics",
+            Self::TelemetryGrant { .. } => "telemetry grant",
+            Self::TelemetryRevoke => "telemetry revoke",
             Self::SupportBundlePrepare => "support-bundle prepare",
             Self::SupportBundleWrite { .. } => "support-bundle write",
             Self::SupportInboxListBundles { .. } => "support-inbox list-bundles",
@@ -579,6 +608,7 @@ impl Command {
             Self::ConfigApply { .. }
                 | Self::UpdateApply { .. }
                 | Self::SupportBundleWrite { .. }
+                | Self::TelemetryGrant { .. }
                 | Self::WorkloadAction { .. }
                 | Self::EmergencyStop { .. }
                 | Self::Doctor { repair: true }
@@ -705,6 +735,7 @@ fn parse_command(
             drain_only_globals(cursor, globals)?;
             Ok(Command::Diagnostics)
         }
+        "telemetry" => parse_telemetry(cursor, globals),
         "support-bundle" => parse_support_bundle(cursor, globals),
         "support-inbox" => parse_support_inbox(cursor, globals),
         "policy" => {
@@ -1391,6 +1422,90 @@ fn parse_support_inbox(
         }),
         other => Err(CliError::usage(format!(
             "unknown support-inbox subcommand {other}; expected invite|authorize-reader|revoke-reader"
+        ))),
+    }
+}
+
+fn parse_telemetry(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    while cursor.try_global(globals)? {
+        if globals.help {
+            return Ok(Command::Help);
+        }
+    }
+    let Some(sub) = cursor.take() else {
+        return Err(CliError::usage("telemetry requires grant or revoke"));
+    };
+    let mut private_export = false;
+    let mut public_publish = false;
+    let mut public_fields: Vec<String> = Vec::new();
+    let mut expires_at_ms: Option<u64> = None;
+    let mut owner_step_up = false;
+    let mut authorization_expires_at_ms: Option<u64> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--private-export" => {
+                let _consumed = cursor.take();
+                private_export = true;
+            }
+            "--public-publish" => {
+                let _consumed = cursor.take();
+                public_publish = true;
+            }
+            "--step-up" => {
+                let _consumed = cursor.take();
+                owner_step_up = true;
+            }
+            "--fields" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--fields")?;
+                public_fields = value
+                    .split(',')
+                    .map(|field| field.trim().to_string())
+                    .filter(|field| !field.is_empty())
+                    .collect();
+            }
+            "--expires-at-ms" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--expires-at-ms")?;
+                expires_at_ms =
+                    Some(value.parse::<u64>().map_err(|_| {
+                        CliError::usage("--expires-at-ms must be an unsigned integer")
+                    })?);
+            }
+            "--authorization-expires-at-ms" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--authorization-expires-at-ms")?;
+                authorization_expires_at_ms = Some(value.parse::<u64>().map_err(|_| {
+                    CliError::usage("--authorization-expires-at-ms must be an unsigned integer")
+                })?);
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    match sub.as_str() {
+        "grant" => Ok(Command::TelemetryGrant {
+            private_export,
+            public_publish,
+            public_fields,
+            expires_at_ms: expires_at_ms
+                .ok_or_else(|| CliError::usage("telemetry grant requires --expires-at-ms N"))?,
+            owner_step_up,
+            authorization_expires_at_ms: authorization_expires_at_ms.ok_or_else(|| {
+                CliError::usage("telemetry grant requires --authorization-expires-at-ms N")
+            })?,
+        }),
+        "revoke" => Ok(Command::TelemetryRevoke),
+        other => Err(CliError::usage(format!(
+            "unknown telemetry subcommand {other}; expected grant or revoke"
         ))),
     }
 }

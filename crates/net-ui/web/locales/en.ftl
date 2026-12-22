@@ -404,6 +404,17 @@ diagnostics-telemetry-public = Public publication
 diagnostics-telemetry-fields = Public fields
 diagnostics-telemetry-expires = Expires (ms)
 diagnostics-telemetry-digest = Scope digest
+diagnostics-telemetry-enable-private = Enable private export
+diagnostics-telemetry-enable-public = Enable public publication
+diagnostics-telemetry-fields-input = Public fields (comma-separated)
+diagnostics-telemetry-expires-at = Consent expires (ms)
+diagnostics-telemetry-authorization-expires = Authorization expires (ms)
+diagnostics-telemetry-step-up = Owner step-up confirmed
+diagnostics-telemetry-grant = Grant consent
+diagnostics-telemetry-revoke = Revoke consent
+diagnostics-telemetry-granted = Telemetry consent granted
+diagnostics-telemetry-revoked = Telemetry consent revoked
+diagnostics-telemetry-step-up-required = Owner step-up confirmation is required
 
 diagnostics-support-inbox = Support inbox
 diagnostics-support-inbox-id = Inbox ID

@@ -18,12 +18,13 @@ const MAX_WEB_CONNECTIONS: usize = 64;
 use net_api::{
     ApplyConfigRequest, ApplyUpdateRequest, AuthorizeSupportReaderRequest,
     CreateSupportInviteRequest, DoctorRequest, EmergencyStopRequest, ExplainConfigRequest,
-    GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest, IngestMessageFramesRequest,
-    LeakTestRequest, ListDelegationsRequest, ListMessagesRequest, ListSupportBundlesRequest,
-    ListWorkloadsRequest, LogTailRequest, MessageFrame, NodeApi, PlanConfigRequest,
-    PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
-    RevokeDelegationRequest, RevokeSupportReaderRequest, SendMessageRequest, SubscribeRequest,
-    TransmitMessagesRequest, WorkloadActionRequest, WriteSupportBundleRequest,
+    GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest, GrantTelemetryConsentRequest,
+    IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest, ListMessagesRequest,
+    ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, MessageFrame, NodeApi,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
+    RevokeTelemetryConsentRequest, SendMessageRequest, SubscribeRequest, TransmitMessagesRequest,
+    WorkloadActionRequest, WriteSupportBundleRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
@@ -469,6 +470,36 @@ impl WebApiBackend for NodeWebBackend {
         self.api
             .get_diagnostics(GetDiagnosticsRequest {
                 session_chain: self.read_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn grant_telemetry_consent(
+        &self,
+        private_export: bool,
+        public_publish: bool,
+        public_fields: &[String],
+        expires_at_ms: u64,
+        owner_step_up: bool,
+        authorization_expires_at_ms: u64,
+    ) -> Result<net_api::TelemetryConsentInfo, String> {
+        self.api
+            .grant_telemetry_consent(GrantTelemetryConsentRequest {
+                session_chain: self.admin_chain(),
+                private_export,
+                public_publish,
+                public_fields: public_fields.to_vec(),
+                expires_at_ms,
+                owner_step_up,
+                authorization_expires_at_ms,
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn revoke_telemetry_consent(&self) -> Result<net_api::TelemetryConsentInfo, String> {
+        self.api
+            .revoke_telemetry_consent(RevokeTelemetryConsentRequest {
+                session_chain: self.admin_chain(),
             })
             .map_err(|error| error.to_string())
     }

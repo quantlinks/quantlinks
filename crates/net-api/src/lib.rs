@@ -25,7 +25,8 @@ pub mod service;
 pub mod tonic_service;
 
 pub use auth::{
-    SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_WORKLOAD, SessionAuthority, scope_covers,
+    SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_TELEMETRY, SCOPE_WORKLOAD, SessionAuthority,
+    scope_covers,
 };
 pub use docs::{
     REQUIRED_MESSAGES, REQUIRED_RPCS, check_proto_schema, proto_text, reference_markdown,
@@ -42,22 +43,23 @@ pub use messages::{
     DiagnosticsUpdateSummary, DoctorRequest, DoctorResponse, DutyCycleEvent, EmergencyStopEvent,
     EmergencyStopRequest, EmergencyStopResponse, EventClass, ExplainConfigRequest,
     ExplainConfigResponse, FastPathSessionInfo, GetDiagnosticsRequest, GetNodeStatusRequest,
-    GetOperationRequest, GetOperationResponse, IngestMessageFramesRequest,
-    IngestMessageFramesResponse, LeakCheckResult, LeakTestRequest, LeakTestResponse,
-    ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
-    ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
-    ListWorkloadsResponse, LogLine, LogTailEvent, LogTailRequest, LogTailResponse, MediaStateEvent,
-    MeshPathInfo, MessageFrame, MessageRecord, NodeStatus, OperationHandle, PathChurnEvent,
-    PeerPathEvent, PlanConfigRequest, PlanUpdateRequest, PluginLifecycleEvent,
-    PolicyProvenanceEvent, PrepareSupportBundleRequest, QueueDepthEvent,
+    GetOperationRequest, GetOperationResponse, GrantTelemetryConsentRequest,
+    IngestMessageFramesRequest, IngestMessageFramesResponse, LeakCheckResult, LeakTestRequest,
+    LeakTestResponse, ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest,
+    ListMessagesResponse, ListSupportBundlesRequest, ListSupportBundlesResponse,
+    ListWorkloadsRequest, ListWorkloadsResponse, LogLine, LogTailEvent, LogTailRequest,
+    LogTailResponse, MediaStateEvent, MeshPathInfo, MessageFrame, MessageRecord, NodeStatus,
+    OperationHandle, PathChurnEvent, PeerPathEvent, PlanConfigRequest, PlanUpdateRequest,
+    PluginLifecycleEvent, PolicyProvenanceEvent, PrepareSupportBundleRequest, QueueDepthEvent,
     ReadSupportBundleAsAgentRequest, ResourceTransferInfo, RevokeDelegationRequest,
-    RevokeDelegationResponse, RevokeSupportReaderRequest, SendMessageRequest, SendMessageResponse,
-    SubscribeRequest, SuiteStatusEvent, SupportAgentBundleInfo, SupportBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportInboxInfo,
-    SupportRedactionCount, SupportRedactionSummary, TelemetryConsentInfo, TelemetryIngestInfo,
-    TimeToCompleteEvent, TransferProgressEvent, TransmitMessagesRequest, TransmitMessagesResponse,
-    UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse, WorkloadActionRequest,
-    WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleRequest, WriteSupportBundleResponse,
+    RevokeDelegationResponse, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
+    SendMessageRequest, SendMessageResponse, SubscribeRequest, SuiteStatusEvent,
+    SupportAgentBundleInfo, SupportBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, SupportInboxInfo, SupportRedactionCount, SupportRedactionSummary,
+    TelemetryConsentInfo, TelemetryIngestInfo, TimeToCompleteEvent, TransferProgressEvent,
+    TransmitMessagesRequest, TransmitMessagesResponse, UpdateDiffEntry, UpdateInstalledRelease,
+    UpdatePlanResponse, WorkloadActionRequest, WorkloadStatus, WorkloadTransitionEvent,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 pub use service::{
     ApiStateSource, EventStream, MAX_LOG_TAIL_LINES, MAX_UPDATE_ARTIFACT_BYTES,
