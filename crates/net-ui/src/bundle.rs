@@ -2,6 +2,10 @@
 
 use alloc::string::String;
 use alloc::vec::Vec;
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+static ASSET_INDEX: OnceLock<HashMap<&'static str, EmbeddedAsset>> = OnceLock::new();
 
 /// One embedded static asset from `web/dist`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +51,17 @@ pub fn find_asset(request_path: &str) -> Option<EmbeddedAsset> {
     {
         return None;
     }
+    if let Some(asset) = ASSET_INDEX
+        .get_or_init(|| {
+            EMBEDDED_ASSETS
+                .iter()
+                .map(|asset| (asset.path, *asset))
+                .collect()
+        })
+        .get(normalized)
+    {
+        return Some(*asset);
+    }
     EMBEDDED_ASSETS
         .iter()
         .find(|asset| asset.path == normalized)
@@ -71,27 +86,26 @@ pub fn app_css() -> &'static [u8] {
     find_asset("app.css").map_or(&[], |asset| asset.bytes)
 }
 
+const STATIC_SECURITY_HEADERS: &[(&str, &str)] = &[
+    ("Content-Security-Policy", WEB_CSP),
+    ("X-Content-Type-Options", "nosniff"),
+    ("Referrer-Policy", "no-referrer"),
+    ("Cross-Origin-Opener-Policy", "same-origin"),
+    ("Cross-Origin-Resource-Policy", "same-origin"),
+    ("Cache-Control", "no-store"),
+];
+
+/// Returns the static security header table without allocating.
+#[must_use]
+pub const fn security_headers_static() -> &'static [(&'static str, &'static str)] {
+    STATIC_SECURITY_HEADERS
+}
+
 /// Returns standard response headers for every static asset.
 #[must_use]
 pub fn security_headers() -> Vec<(String, String)> {
-    alloc::vec![
-        (
-            String::from("Content-Security-Policy"),
-            String::from(WEB_CSP)
-        ),
-        (
-            String::from("X-Content-Type-Options"),
-            String::from("nosniff")
-        ),
-        (String::from("Referrer-Policy"), String::from("no-referrer")),
-        (
-            String::from("Cross-Origin-Opener-Policy"),
-            String::from("same-origin")
-        ),
-        (
-            String::from("Cross-Origin-Resource-Policy"),
-            String::from("same-origin")
-        ),
-        (String::from("Cache-Control"), String::from("no-store")),
-    ]
+    STATIC_SECURITY_HEADERS
+        .iter()
+        .map(|(name, value)| (String::from(*name), String::from(*value)))
+        .collect()
 }

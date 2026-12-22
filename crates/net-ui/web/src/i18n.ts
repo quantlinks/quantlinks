@@ -8,6 +8,10 @@ export interface TranslateArgs {
 export class I18n {
   private bundle: FluentBundle;
   private current: LocaleMetadata;
+  private readonly numberFormats = new Map<string, Intl.NumberFormat>();
+  private readonly dateFormats = new Map<string, Intl.DateTimeFormat>();
+  private readonly relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
+  private readonly translations = new Map<string, string>();
 
   constructor(localeId: string) {
     this.current = lookupLocale(localeId);
@@ -21,34 +25,63 @@ export class I18n {
   setLocale(localeId: string): void {
     this.current = lookupLocale(localeId);
     this.bundle = buildBundle(this.current.id);
+    this.numberFormats.clear();
+    this.dateFormats.clear();
+    this.relativeFormats.clear();
+    this.translations.clear();
     document.documentElement.lang = this.current.id;
     document.documentElement.dir = this.current.dir;
     document.documentElement.dataset.cjk = this.current.id === "zh-CN" ? "true" : "false";
   }
 
   t(id: string, args: TranslateArgs = {}): string {
+    const argKeys = Object.keys(args);
+    const cacheKey = argKeys.length === 0 ? id : `${id}|${JSON.stringify(args)}`;
+    const cached = this.translations.get(cacheKey);
+    if (cached !== undefined) return cached;
     const message = this.bundle.getMessage(id);
     if (!message) return id;
     const errors: Error[] = [];
     const value = this.bundle.formatPattern(message.value ?? "", args, errors);
+    if (this.translations.size < 4096) this.translations.set(cacheKey, value);
     return value;
   }
 
+  private numberFormat(key: string, options?: Intl.NumberFormatOptions): Intl.NumberFormat {
+    const cached = this.numberFormats.get(key);
+    if (cached) return cached;
+    const formatter = new Intl.NumberFormat(this.intlLocale(), options);
+    this.numberFormats.set(key, formatter);
+    return formatter;
+  }
+
   richNumber(value: number, options?: Intl.NumberFormatOptions): string {
-    return new Intl.NumberFormat(this.intlLocale(), options).format(value);
+    const key = options ? `rich:${JSON.stringify(options)}` : "rich";
+    return this.numberFormat(key, options).format(value);
   }
 
   dateTime(epochMs: number): string {
-    return new Intl.DateTimeFormat(this.intlLocale(), {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date(epochMs));
+    const key = "datetime";
+    let formatter = this.dateFormats.get(key);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat(this.intlLocale(), {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+      this.dateFormats.set(key, formatter);
+    }
+    return formatter.format(new Date(epochMs));
   }
 
   relativeTime(epochMs: number, nowMs: number): string {
     const deltaSeconds = Math.round((epochMs - nowMs) / 1000);
     const abs = Math.abs(deltaSeconds);
-    const formatter = new Intl.RelativeTimeFormat(this.intlLocale(), { numeric: "auto" });
+    const key = "relative";
+    let formatter = this.relativeFormats.get(key);
+    if (!formatter) {
+      formatter = new Intl.RelativeTimeFormat(this.intlLocale(), { numeric: "auto" });
+      this.relativeFormats.set(key, formatter);
+    }
     if (abs < 60) return formatter.format(deltaSeconds, "second");
     if (abs < 3600) return formatter.format(Math.round(deltaSeconds / 60), "minute");
     if (abs < 86400) return formatter.format(Math.round(deltaSeconds / 3600), "hour");
@@ -63,16 +96,17 @@ export class I18n {
       value /= 1024;
       unitIndex += 1;
     }
-    return new Intl.NumberFormat(this.intlLocale(), {
+    const digits = value >= 10 ? 0 : 1;
+    return this.numberFormat(`bytes:${unitIndex}:${digits}`, {
       style: "unit",
       unit: units[unitIndex],
       unitDisplay: "short",
-      maximumFractionDigits: value >= 10 ? 0 : 1,
+      maximumFractionDigits: digits,
     }).format(value);
   }
 
   rtt(milliseconds: number): string {
-    return new Intl.NumberFormat(this.intlLocale(), {
+    return this.numberFormat("rtt", {
       style: "unit",
       unit: "millisecond",
       unitDisplay: "short",
@@ -81,7 +115,7 @@ export class I18n {
   }
 
   throughput(megabitsPerSecond: number): string {
-    return new Intl.NumberFormat(this.intlLocale(), {
+    return this.numberFormat("throughput", {
       style: "unit",
       unit: "megabit-per-second",
       unitDisplay: "short",
@@ -90,7 +124,7 @@ export class I18n {
   }
 
   percent(permille: number): string {
-    return new Intl.NumberFormat(this.intlLocale(), {
+    return this.numberFormat("percent", {
       style: "percent",
       maximumFractionDigits: 1,
     }).format(permille / 1000);

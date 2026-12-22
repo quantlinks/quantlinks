@@ -31,6 +31,7 @@ pub mod web;
 
 pub use bundle::{
     EmbeddedAsset, WEB_CSP, app_css, app_js, assets, find_asset, index_html, security_headers,
+    security_headers_static,
 };
 pub use docs::{
     DOCS_VERSION, DocSection, REQUIRED_DOC_ANCHORS, UI_GUIDE_MARKDOWN, help_deep_link,
