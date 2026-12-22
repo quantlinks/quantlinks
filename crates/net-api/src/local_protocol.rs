@@ -169,6 +169,35 @@ pub enum LocalCall {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Create a one-use support-inbox invite.
+    CreateSupportInvite {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Recipient reader identifier in lowercase hex.
+        recipient_hex: String,
+        /// Verification code.
+        verification_code: u32,
+        /// Invite lifetime in seconds.
+        ttl_seconds: u64,
+    },
+    /// Authorize a scoped support-inbox reader capability.
+    AuthorizeSupportReader {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Reader identifier in lowercase hex.
+        reader_hex: String,
+        /// Granted scopes.
+        scopes: Vec<String>,
+        /// Capability lifetime in seconds.
+        ttl_seconds: u64,
+    },
+    /// Revoke a support-inbox reader capability.
+    RevokeSupportReader {
+        /// Encoded E1 admin session chain.
+        session_chain: Vec<u8>,
+        /// Reader identifier in lowercase hex.
+        reader_hex: String,
+    },
     /// List pending capability delegations.
     ListDelegations {
         /// Encoded E1 admin session chain.

@@ -411,3 +411,15 @@ diagnostics-support-inbox-id = ID de boîte
 diagnostics-support-pending = Colis en attente
 diagnostics-support-invites = Invitations actives
 diagnostics-support-readers = Lecteurs autorisés
+
+diagnostics-support-recipient = ID du lecteur destinataire
+diagnostics-support-code = Code de vérification
+diagnostics-support-ttl-hours = Durée de vie (heures)
+diagnostics-support-invite-create = Créer une invitation
+diagnostics-support-invite-created = Invitation créée
+diagnostics-support-reader-id = ID du lecteur
+diagnostics-support-reader-scopes = Portées (séparées par des virgules)
+diagnostics-support-reader-authorize = Autoriser le lecteur
+diagnostics-support-reader-authorized = Lecteur autorisé
+diagnostics-support-reader-revoke = Révoquer le lecteur
+diagnostics-support-reader-revoked = Lecteur révoqué

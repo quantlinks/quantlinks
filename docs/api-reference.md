@@ -26,6 +26,9 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `GetDiagnostics` | `session:read` | `GetDiagnosticsRequest` | `DiagnosticsSnapshot` | Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts. |
 | `PrepareSupportBundle` | `session:config` | `PrepareSupportBundleRequest` | `SupportBundlePreviewResponse` | Assemble and defensively redact support-bundle artifacts and return digest/redaction preview for review. |
 | `WriteSupportBundle` | `session:config` | `WriteSupportBundleRequest` | `WriteSupportBundleResponse` | Write a reviewed support bundle after matching its expected digest, naming the reviewer, and using an idempotency key. |
+| `CreateSupportInvite` | `session:config` | `CreateSupportInviteRequest` | `SupportInboxActionResponse` | Create a one-use expiring support-inbox invite for a named recipient reader. |
+| `AuthorizeSupportReader` | `session:config` | `AuthorizeSupportReaderRequest` | `SupportInboxActionResponse` | Authorize or replace an expiring scoped support-inbox reader capability. |
+| `RevokeSupportReader` | `session:config` | `RevokeSupportReaderRequest` | `SupportInboxActionResponse` | Revoke one support-inbox reader capability immediately. |
 | `ListDelegations` | `session:read` | `ListDelegationsRequest` | `ListDelegationsResponse` | List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens). |
 | `RevokeDelegation` | `session:config` | `RevokeDelegationRequest` | `RevokeDelegationResponse` | Revoke one pending delegation by idempotency key; future use is rejected immediately. |
 | `LeakTest` | `session:read` | `LeakTestRequest` | `LeakTestResponse` | Run resolver/route/kill-switch leak checks and return per-check results. |
@@ -74,6 +77,10 @@ Fields: `interface`: `string`, `utilization_permille`: `uint32`, `duty_cycle_per
 
 Fields: `sequence`: `uint64`, `timestamp_ms`: `uint64`, `class`: `EventClass`, `peer_path`: `PeerPathEvent`, `workload`: `WorkloadTransitionEvent`, `transfer`: `TransferProgressEvent`, `media`: `MediaStateEvent`, `plugin`: `PluginLifecycleEvent`, `log_tail`: `LogTailEvent`, `airtime`: `AirtimeEvent`, `duty_cycle`: `DutyCycleEvent`, `queue_depth`: `QueueDepthEvent`, `path_churn`: `PathChurnEvent`, `time_to_complete`: `TimeToCompleteEvent`, `suite`: `SuiteStatusEvent`, `contact_window`: `ContactWindowEvent`, `policy`: `PolicyProvenanceEvent`, `emergency_stop`: `EmergencyStopEvent`.
 
+### `ApplyConfigRequest`
+
+Fields: `session_chain`: `bytes`, `expected_generation`: `uint64`, `desired_toml`: `string`, `idempotency_key`: `string`.
+
 ### `ApplyConfigResponse`
 
 Fields: `operation`: `OperationHandle`, `generation`: `uint64`, `changed_keys`: `repeated string`.
@@ -85,6 +92,10 @@ Fields: `session_chain`: `bytes`, `signed_manifest_json`: `string`, `artifact`: 
 ### `ApplyUpdateResponse`
 
 Fields: `activated`: `bool`, `slot`: `string`, `release`: `UpdateInstalledRelease`, `previous`: `UpdateInstalledRelease`, `cause`: `string`, `stored_counter`: `uint64`.
+
+### `AuthorizeSupportReaderRequest`
+
+Fields: `session_chain`: `bytes`, `reader_hex`: `string`, `scopes`: `repeated string`, `ttl_seconds`: `uint64`.
 
 ### `ConfigChange`
 
@@ -101,6 +112,10 @@ Fields: `expected_generation`: `uint64`, `next_generation`: `uint64`, `changes`:
 ### `ContactWindowEvent`
 
 Fields: `peer_id`: `string`, `start_ms`: `uint64`, `end_ms`: `uint64`, `active`: `bool`.
+
+### `CreateSupportInviteRequest`
+
+Fields: `session_chain`: `bytes`, `recipient_hex`: `string`, `verification_code`: `uint32`, `ttl_seconds`: `uint64`.
 
 ### `DelegationDisclosure`
 
@@ -142,6 +157,10 @@ Fields: `name`: `string`, `status`: `string`, `detail`: `string`.
 
 Fields: `configured`: `bool`, `source_configured`: `bool`, `allowed_channel`: `string`, `active_slot`: `string`, `active_release_id`: `string`, `stored_counter`: `uint64`.
 
+### `DoctorRequest`
+
+Fields: `session_chain`: `bytes`, `repair`: `bool`.
+
 ### `DoctorResponse`
 
 Fields: `healthy`: `bool`, `restored_from_journal`: `bool`, `restored_generation`: `uint64`, `orphan_routes_removed`: `repeated string`, `resolver_repaired`: `bool`, `firewall_repaired`: `bool`.
@@ -154,9 +173,25 @@ Fields: `interface`: `string`, `used_permille`: `uint32`, `limit_permille`: `uin
 
 Fields: `reason`: `string`, `completed`: `bool`, `steps`: `repeated string`.
 
+### `EmergencyStopRequest`
+
+Fields: `session_chain`: `bytes`, `reason`: `string`, `idempotency_key`: `string`.
+
 ### `EmergencyStopResponse`
 
 Fields: `completed`: `bool`, `steps`: `repeated string`, `identity_preserved`: `bool`, `ledger_preserved`: `bool`.
+
+### `ExplainConfigRequest`
+
+Fields: `session_chain`: `bytes`.
+
+### `ExplainConfigResponse`
+
+Fields: `entries`: `repeated ConfigExplainEntry`.
+
+### `FastPathSessionInfo`
+
+Fields: `session_id`: `string`, `path`: `string`, `remote`: `string`, `peer_key_prefix`: `string`, `tun_attached`: `bool`, `tun_mtu`: `uint32`, `datagrams_to_quic`: `uint64`, `datagrams_from_quic`: `uint64`.
 
 ### `GetDiagnosticsRequest`
 
@@ -165,6 +200,14 @@ Fields: `session_chain`: `bytes`.
 ### `GetNodeStatusRequest`
 
 Fields: `session_chain`: `bytes`.
+
+### `GetOperationRequest`
+
+Fields: `session_chain`: `bytes`, `operation_id`: `string`.
+
+### `GetOperationResponse`
+
+Fields: `operation`: `OperationHandle`.
 
 ### `IngestMessageFramesRequest`
 
@@ -202,6 +245,14 @@ Fields: `session_chain`: `bytes`.
 
 Fields: `local_id`: `string`, `messages`: `repeated MessageRecord`, `custody_entries`: `uint32`, `store_forward_location`: `string`, `store_forward_bytes`: `uint64`, `store_forward_max_bytes`: `uint64`, `store_forward_message_expiry_secs`: `uint64`.
 
+### `ListWorkloadsRequest`
+
+Fields: `session_chain`: `bytes`.
+
+### `ListWorkloadsResponse`
+
+Fields: `workloads`: `repeated WorkloadStatus`.
+
 ### `LogLine`
 
 Fields: `sequence`: `uint64`, `timestamp_ms`: `uint64`, `level`: `string`, `message`: `string`.
@@ -210,9 +261,21 @@ Fields: `sequence`: `uint64`, `timestamp_ms`: `uint64`, `level`: `string`, `mess
 
 Fields: `lines`: `repeated LogLine`, `dropped_lines`: `uint32`.
 
+### `LogTailRequest`
+
+Fields: `session_chain`: `bytes`, `max_lines`: `uint32`.
+
+### `LogTailResponse`
+
+Fields: `lines`: `repeated LogLine`, `dropped_lines`: `uint32`.
+
 ### `MediaStateEvent`
 
 Fields: `session_id`: `string`, `kind`: `string`, `state`: `string`, `bitrate_bps`: `uint32`, `fps`: `uint32`.
+
+### `MeshPathInfo`
+
+Fields: `destination`: `string`, `next_hop`: `string`, `interface_id`: `uint32`, `hops`: `uint32`, `sequence`: `uint64`, `expires_at_ms`: `uint64`.
 
 ### `MessageFrame`
 
@@ -238,6 +301,10 @@ Fields: `window_ms`: `uint64`, `added`: `uint32`, `removed`: `uint32`, `migratio
 
 Fields: `peer_id`: `string`, `path_id`: `string`, `kind`: `string`, `rtt_ms`: `uint64`.
 
+### `PlanConfigRequest`
+
+Fields: `session_chain`: `bytes`, `expected_generation`: `uint64`, `desired_toml`: `string`.
+
 ### `PlanUpdateRequest`
 
 Fields: `session_chain`: `bytes`, `signed_manifest_json`: `string`, `manifest_url`: `string`.
@@ -258,6 +325,10 @@ Fields: `session_chain`: `bytes`.
 
 Fields: `queue`: `string`, `depth`: `uint32`, `capacity`: `uint32`.
 
+### `ResourceTransferInfo`
+
+Fields: `resource_id`: `string`, `direction`: `string`, `state`: `string`, `chunks_received`: `uint32`, `chunks_total`: `uint32`, `bytes_received`: `uint64`, `total_bytes`: `uint64`.
+
 ### `RevokeDelegationRequest`
 
 Fields: `session_chain`: `bytes`, `delegation_id`: `string`, `idempotency_key`: `string`.
@@ -265,6 +336,10 @@ Fields: `session_chain`: `bytes`, `delegation_id`: `string`, `idempotency_key`: 
 ### `RevokeDelegationResponse`
 
 Fields: `revoked`: `bool`, `delegation_id`: `string`.
+
+### `RevokeSupportReaderRequest`
+
+Fields: `session_chain`: `bytes`, `reader_hex`: `string`.
 
 ### `SendMessageRequest`
 
@@ -286,6 +361,14 @@ Fields: `suite_id`: `uint32`, `state`: `string`, `overlap_until_month`: `uint64`
 
 Fields: `artifact_names`: `repeated string`, `digest_hex`: `string`, `ready_for_approval`: `bool`, `redactions`: `SupportRedactionSummary`.
 
+### `SupportInboxActionResponse`
+
+Fields: `id`: `string`, `inbox`: `SupportInboxInfo`.
+
+### `SupportInboxInfo`
+
+Fields: `inbox_id`: `string`, `pending_bundles`: `uint64`, `active_invites`: `uint64`, `authorized_readers`: `uint64`.
+
 ### `SupportRedactionCount`
 
 Fields: `class`: `string`, `count`: `uint64`.
@@ -293,6 +376,10 @@ Fields: `class`: `string`, `count`: `uint64`.
 ### `SupportRedactionSummary`
 
 Fields: `fields_redacted`: `uint64`, `total_occurrences`: `uint64`, `by_class`: `repeated SupportRedactionCount`.
+
+### `TelemetryConsentInfo`
+
+Fields: `active`: `bool`, `private_export`: `bool`, `public_publish`: `bool`, `public_fields`: `repeated string`, `expires_at_ms`: `uint64`, `digest_hex`: `string`.
 
 ### `TimeToCompleteEvent`
 
@@ -321,6 +408,10 @@ Fields: `slot`: `string`, `release_id`: `string`, `counter`: `uint64`, `full_rel
 ### `UpdatePlanResponse`
 
 Fields: `release_id`: `string`, `channel`: `string`, `proposed_counter`: `uint64`, `stored_counter`: `uint64`, `action`: `string`, `current_release`: `UpdateInstalledRelease`, `diff`: `repeated UpdateDiffEntry`, `health_check_required`: `bool`.
+
+### `WorkloadActionRequest`
+
+Fields: `session_chain`: `bytes`, `workload_id`: `string`, `action`: `string`, `idempotency_key`: `string`.
 
 ### `WorkloadStatus`
 
