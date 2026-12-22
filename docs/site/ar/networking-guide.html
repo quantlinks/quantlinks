@@ -46,6 +46,7 @@
     <nav class="sidebar-nav" aria-label="تنقل الوثائق">
 <section class="nav-section"><p class="section-label">البدء</p><ul class="nav-list"><li><a class="nav-link" href="../ar/index.html">الرئيسية</a></li>
 <li><a class="nav-link" href="../ar/quickstart.html">البدء السريع</a></li>
+<li><a class="nav-link" href="../ar/app-guide.html">استخدام التطبيق</a></li>
 <li><a class="nav-link" href="../ar/install.html">التثبيت</a></li>
 <li><a class="nav-link" href="../ar/features.html">فهرس الميزات</a></li>
 <li><a class="nav-link" href="../ar/user-guide.html">دليل المستخدم</a></li>
@@ -104,7 +105,7 @@
       <article class="article" lang="en" dir="ltr">
 <h1>Networking, routing, and VPN guide</h1>
 <p>This guide describes how quantlinks selects envelopes, transports packets over broadband and constrained paths, discovers peers, resolves names, and manages VPN tunnels and fail-closed network safety.</p>
-<blockquote><p><strong>Proposed design:</strong> an identity-native multi-hop mesh, constrained and fast link API, and direct QUIC peer paths are specified in <a href="mesh-links-design.html">mesh-links-design.md</a>. That work is not implemented yet; this guide describes current behavior.</p></blockquote>
+<blockquote><p><strong>Implementation status:</strong> the identity-native mesh link handshake/sessions, learned mesh path table, cooperative fast-path QUIC TUN bridge, and daemon diagnostics/API hooks described below are implemented and covered by local tests and UI diagnostics cards. Automatic interface-registry/radio mesh setup, handshake retransmission, user-facing link configuration, and radio/shutdown coordination remain follow-ups. The target architecture is specified in <a href="mesh-links-design.html">mesh-links-design.md</a>.</p></blockquote>
 <h2 id="authenticated-mesh-link-sessions">Authenticated mesh link sessions</h2>
 <p><code>net-mesh::link</code> provides the sans-io encrypted link handshake and frame layer for identity-derived mesh endpoints:</p>
 <ul>
@@ -201,7 +202,7 @@
 <li>Reference update server: <code>127.0.0.1:8080</code> (HTTP; put behind TLS proxy).</li>
 <li>Telemetry collector: <code>127.0.0.1:4318</code>.</li>
 </ul>
-<p>Symmetric CGNAT environments select Profile B mesh CGNAT fallback or Profile A relay fallback instead of leaking metadata through direct broadcasts. Check <code>netctl network</code>, <code>netctl peers</code>, <code>netctl diagnostics</code>, and <a href="troubleshooting.html">troubleshooting.md</a> for path, auth, and leak failures. Residual privacy risks and non-goals are recorded in <a href="threat-model.html">threat-model.md</a>.</p>
+<p>Symmetric CGNAT environments select Profile B mesh CGNAT fallback or Profile A relay fallback instead of leaking metadata through direct broadcasts. Check <code>netctl network</code>, <code>netctl peers</code>, <code>netctl diagnostics</code>, and <a href="troubleshooting.html">troubleshooting.md</a> for path, auth, and leak failures. The Diagnostics surface exposes fast-path tunnel, mesh path, and resource transfer cards alongside link-budget and leak-test results; see <a href="app-guide.html#fast-path-tunnels-mesh-paths-and-resource-transfers">Using the app</a> for what each card reports. Residual privacy risks and non-goals are recorded in <a href="threat-model.html">threat-model.md</a>.</p>
 
       </article>
       <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#authenticated-mesh-link-sessions">Authenticated mesh link sessions</a></li>

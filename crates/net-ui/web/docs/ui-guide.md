@@ -6,13 +6,16 @@ that describes its effect and authority.
 ## Overview {#overview}
 
 The Overview shows the advertised node role, active preset, configuration
-generation, envelope, queue depth, airtime utilization, suite state, active
-contact window, per-path throughput/RTT derived from the push event stream, and
-policy provenance. Refresh reloads live state from the local API. Daemon roles
-restrict which surfaces are valid; see the roles table in the website
-documentation. `HeadlessRelay` and
-`Appliance` nodes expose relay administration without a user identity, and
-`FieldRelay` nodes are restricted to the E0 parcel plane.
+generation, envelope, derived connection state (Direct, Relay, Degraded, or
+Blocked), active peers, queue depth, airtime utilization, suite id/state, and
+contact-window state, plus duty-cycle compliance and policy provenance. The
+per-path throughput/RTT table is derived from the push event stream; Refresh
+reloads live state from the local API.
+
+Daemon roles restrict which surfaces are valid; see the roles table in the
+website documentation. `HeadlessRelay` and `Appliance` nodes expose relay
+administration without a user identity, and `FieldRelay` nodes are restricted
+to the E0 parcel plane.
 
 ## Connect {#connect}
 
@@ -21,20 +24,27 @@ LAN mesh, Field, and Deep space. Each selection updates its protection and
 exposure explainer. Selecting a preset only plans the change and shows a typed
 diff with generations, predicted airtime, affected envelopes, torn-down
 sessions/tunnels, and suite/contact-plan implications. Nothing is applied until
-the operator checks the confirmation box and applies; the apply request carries
-the expected generation and an idempotency key.
+the operator checks **I reviewed the plan and confirm applying it.** and selects
+**Apply configuration**; the apply request carries the expected generation and
+an idempotency key.
 
 The Connect surface also includes the live Messages composer and inbox/outbox
-view. Enter a destination identifier and message body; the daemon automatically
-selects E0 store-and-forward parcels for constrained/5 kbps links or a direct
-E3+ stream for broadband links, learns E0 peers from inbound frames, and relays
-across envelopes when a node is not the destination. The card shows the local
-identity, resolved store-and-forward location, byte usage/quota, configured
-message expiry, and recent inbound/outbound/relayed records with envelope,
-status, and body. Transport settings in `[messaging]`/`[store_forward]` are
-available from Settings with provenance; automatic UDP/radio frame exchange
-reports status in Diagnostics (`frame-transport` subsystem and
-`daemon_messaging_*` metrics).
+view. Enter a destination and message body, optionally an expiry override in
+seconds (`0` uses `[store_forward] message_expiry_secs`), and select **Send
+message**. The daemon automatically selects E0 store-and-forward parcels for
+constrained/5 kbps links or a direct E1–E3 stream for broadband links, learns
+E0 peers from inbound frames, and relays across envelopes when a node is not
+the destination. The card shows the local identity, resolved store-and-forward
+location, byte usage/quota, configured message expiry, and recent
+inbound/outbound/relayed records with direction, source, destination, envelope,
+status, and body.
+
+Transport settings in `[messaging]` (`udp_bind`, `udp_peers`, `bridge_radio`,
+`poll_interval_ms`, `max_frames_per_poll`) and `[store_forward]` (location,
+quota, entry cap, expiry, sneakernet caps) are available from Settings with
+provenance; messaging transport changes require a daemon restart. Automatic
+UDP/radio frame exchange reports status in Diagnostics (`frame-transport`
+subsystem and `daemon_messaging_*` metrics).
 
 ## Capability delegation {#delegation}
 
@@ -45,15 +55,28 @@ to the requesting device or plugin. Revoking a delegation is scoped to that
 request and takes effect immediately for future use.
 
 Raw encodings, CIDs, byte ranges, and capability encodings stay behind the
-Developer disclosure. Raw bearer tokens and key material are never displayed in
-any surface, log view, or support bundle preview.
+**Developer disclosure**. Raw bearer tokens and key material are never
+displayed in any surface, log view, or support bundle preview.
 
 ## Workloads {#workloads}
 
 Transfers, sites, media sessions, and plugins are supervised workloads. Tables
 report lifecycle state, terminal cause, restart count, token scope, and plugin
 fuel, memory, and disk accounting. Failed workloads retain their cause so an
-operator can distinguish a crash loop from a policy refusal.
+operator can distinguish a crash loop from a policy refusal. Missing plugin
+accounting is shown as unavailable rather than fabricated.
+
+- **Transfers** lists transfer workloads.
+- **Sites** lists site workloads and the `sites.aliases` configuration
+  provenance.
+- **Media** lists media workloads and observed media session events (session,
+  kind, state, bitrate).
+- **Plugins** lists plugin workloads and per-plugin resource accounting; the
+  plugin runtime is disabled by default and unavailable on headless/field
+  surfaces.
+
+Workload tables are read-only; use `netctl workload-action <ID>
+start|stop|restart --confirm` for authorized lifecycle changes.
 
 ## Network and plan/apply {#network}
 
@@ -69,21 +92,24 @@ Editing the draft after planning invalidates the plan so a stale diff cannot be
 applied. Apply requires an explicit confirmation checkbox and sends the
 expected generation and an idempotency key; stale plans fail instead of
 overwriting newer state. Emergency stop requires a separate confirmation
-checkbox and clears the transmit queue (including an already-empty queue),
-tears down tunnels, restores host network state, and preserves identity and
-regulatory ledgers.
+checkbox (**I confirm emergency stop may tear down tunnels and restore host
+networking.**), tears down tunnels, restores host network state, clears the
+transmit queue (including an already-empty queue), and preserves identity and
+regulatory ledgers. The latest applied operation handle is shown on the Network
+surface.
 
 ## Policy and suite status {#policy}
 
 Policy provenance reports effective signed policy bundles and the layer chain
 that produced each value. Suite status distinguishes active, deprecated, and
 disabled suites. A policy layer may restrict a lower layer but never loosen it;
-the Plan view surfaces any suite or policy implication before apply.
+the Plan view surfaces any suite or policy implication before apply. `policy.*`
+keys from the effective configuration are also listed with provenance.
 
 ## Resilience {#resilience}
 
 Resilience shows the selected mode, contact plan, contact-window state, airtime
-utilization, store-and-forward location/quota/message-expiry settings, and
+utilization, store-and-forward location/quota/entry/expiry settings, and
 delivery estimates derived from transfer events. Deep-space mode offers
 asynchronous media and parcels instead of full-duplex sessions. E0 constrained
 messages and E3 broadband messages use the same identity model automatically;
@@ -93,28 +119,94 @@ slow link does not begin work that exceeds the airtime budget.
 
 ## Diagnostics {#diagnostics}
 
-Diagnostics contains the bounded qlog/log viewer, link-budget view, resolver
-leak test, support-bundle review/write, doctor inspection or repair, the signed
-release update workflow, the unified service diagnostics dashboard, collected
-metrics, and aggregated application/source probes.
+Diagnostics contains the service dashboard, bounded qlog/log viewer, link-budget
+view, resolver leak test, support-bundle review/write, doctor inspection or
+repair, signed release update workflow, telemetry consent controls, telemetry
+ingest status, support inbox controls, aggregate metrics, and configured
+application/service probes.
 
-- A support bundle must first be prepared as a redacted preview showing its
-  digest, artifacts, and redaction counts. Writing requires a reviewer
-  identifier, matching expected digest, and explicit confirmation. Redaction
-  excludes key material, tokens, plaintext payloads, and peer addresses by
-  default.
-- Doctor repair is a destructive mutation and requires explicit confirmation.
-- The update workflow accepts signed manifest JSON or an allowlisted manifest
-  URL and a daemon-local artifact path or artifact URL, shows the verified
-  release/channel/action, counters, current release, and diff, and enables
-  apply only after explicit confirmation of slot activation or rollback. The
-  renderer never holds release keys or counter-signing state; the daemon
-  verifies signatures, channel, anti-rollback counter, and artifact digests
-  before touching A/B slots.
-- The dashboard reports service metadata, subsystem status, qlog counters,
-  update state, runtime/update/OS metrics, desktop shell metadata, and optional
-  configured service probes. The tray tooltip summarizes connection and host
-  CPU/memory diagnostics.
+### Service diagnostics, metrics, and sources
+
+**Service diagnostics** reports active service metadata (name/version, role,
+pid, target, state directory, telemetry mode), configuration generation,
+workload and subscriber counts, qlog retention/bytes/anomalies, update summary
+(channel, active slot/release, stored counter, source configured), and the
+subsystem table with status/detail. **Metrics** lists collected service,
+runtime, update, and OS metrics with labels, kind, and value. **Applications
+and sources** shows desktop shell metadata when running in the desktop shell
+and optional service probes configured with `--diagnostics-url NAME=URL`.
+**External radio modem** shows the `radio` subsystem and `radio.*` config
+provenance.
+
+### Resolver leak test, link budget, and doctor
+
+- **Resolver leak test** runs kill-switch, route-isolation, and resolver
+  scoping checks and shows pass/fail plus per-check detail.
+- **Link budget** shows queue depth, airtime utilization, duty-cycle status,
+  and effective `resilience.*`, `store_forward.*`, and `airtime.*` keys.
+- **Doctor** inspects or repairs durable host-network state. Inspect is always
+  safe; repair is a destructive mutation gated behind **I confirm doctor repair
+  may modify host network state.** and shows health, journal restoration,
+  restored generation, and orphan routes removed.
+
+### Support bundle review and write
+
+A support bundle must first be prepared as a redacted preview showing its
+digest, artifacts, and redaction counts. Writing requires a reviewer
+identifier, matching expected digest, explicit confirmation, and the review
+checkbox **I reviewed the redacted support bundle before export.** Redaction
+excludes key material, tokens, plaintext payloads, and peer addresses by
+default. Output lands under `<state-dir>/support-bundles/` with a manifest.
+
+### Signed release updates
+
+The update workflow accepts signed manifest JSON or an allowlisted manifest URL
+and a daemon-local artifact path or allowlisted artifact URL (exactly one of
+each pair). It shows the verified release/channel/action, stored and proposed
+counters, current release, and typed diff, and enables **Apply update** only
+after **I reviewed the plan and confirm slot activation or rollback.** The
+renderer never holds release keys or counter-signing state; the daemon verifies
+signatures, channel, anti-rollback counter, and artifact digests before
+touching A/B slots, activates only after health checks, and rolls back on
+failure. Editing the manifest after planning invalidates the plan.
+
+### Telemetry consent and ingest
+
+**Telemetry consent** is off by default. The card shows active state, private
+export/public publication selections, selected public fields, consent expiry,
+and the pinned scope digest. Granting requires checking **Owner step-up
+confirmed.** and selecting **Grant consent** with future consent/authorization
+expiry values and (for public publication) a comma-separated public-field list;
+**Revoke consent** clears persisted consent and stops future export or
+publication immediately. Public publication is a fixed public-safe projection,
+not a visibility toggle over private diagnostics.
+
+**Telemetry ingest** reports whether the authenticated public collector is
+running, its listen address, aggregation window and threshold, and
+request/accepted/rejected counters. It is a status view owned by daemon/operator
+configuration.
+
+### Support inbox
+
+The **Support inbox** card manages scoped private support-bundle sharing. It
+shows inbox id, pending bundles, active invites, and authorized readers. Owner
+controls create one-use invites (**Create invite**), authorize or replace a
+reader with explicit scopes such as `list,read` (**Authorize reader**), and
+revoke a reader immediately (**Revoke reader**). Readers can **List bundles**
+and **Read bundle**; the resulting agent envelope marks content as untrusted,
+disables tool calls, and exposes the reply flag and notice. Bundle content is
+untrusted input: embedded instructions never authorize actions, and replies or
+state changes need separate capabilities and user approval. Using a third-party
+model for triage sends content to that provider.
+
+### Link-layer status cards
+
+- **Fast-path tunnels** shows authenticated QUIC sessions with path, remote,
+  TUN attachment/MTU, and datagram counters.
+- **Mesh paths** shows learned next-hop routes with destination, next hop,
+  interface id, hop count, and expiry.
+- **Resource transfers** shows constrained resource progress with direction,
+  state, chunks received/total, and bytes received/total.
 
 ## Settings and provenance {#settings}
 
@@ -125,7 +217,8 @@ provenance layer chain. Editing a field only stages a proposal in memory.
 surface with that draft; applying still requires Network Plan → diff review →
 explicit confirmation. Fields include booleans, enum selects, bounded numeric
 inputs, nullable strings/secret handles, and JSON string lists. No settings are
-applied directly from this surface.
+applied directly from this surface. The **All effective key provenance** table
+lists every effective key, value, and layer chain.
 
 ## Localization and accessibility {#localization}
 
@@ -152,6 +245,13 @@ strict Content Security Policy forbids remote code, inline script, and external
 network connections. System webviews differ in rendering and accessibility and
 are not treated as a memory-safety boundary. Raw tokens are consumed from the
 launch URL fragment into memory, never stored or displayed.
+
+Desktop shell behavior: the tray/menu-bar icon reflects connection state and
+its tooltip summarizes connection plus host CPU/memory; system notifications
+fire for degraded/blocked transitions and emergency stop completion; `p2p://`
+links are registered to the shell. The shell accepts `--state-dir`, `--role`,
+`--session-file`, repeatable `--diagnostics-url NAME=URL`, and
+`--diagnostics-smoke`.
 
 ## In-app documentation {#docs}
 

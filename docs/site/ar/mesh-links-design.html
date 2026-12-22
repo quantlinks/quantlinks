@@ -46,6 +46,7 @@
     <nav class="sidebar-nav" aria-label="تنقل الوثائق">
 <section class="nav-section"><p class="section-label">البدء</p><ul class="nav-list"><li><a class="nav-link" href="../ar/index.html">الرئيسية</a></li>
 <li><a class="nav-link" href="../ar/quickstart.html">البدء السريع</a></li>
+<li><a class="nav-link" href="../ar/app-guide.html">استخدام التطبيق</a></li>
 <li><a class="nav-link" href="../ar/install.html">التثبيت</a></li>
 <li><a class="nav-link" href="../ar/features.html">فهرس الميزات</a></li>
 <li><a class="nav-link" href="../ar/user-guide.html">دليل المستخدم</a></li>
@@ -103,7 +104,7 @@
     <div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Identity-native mesh, fast links, telemetry, and support sharing</h1>
-<blockquote><p><strong>Status:</strong> proposed design; not implemented. This document specifies the target architecture and delivery gates for an identity-native mesh and link layer, consent-based telemetry, a schema-driven web control plane, and private support-bundle sharing. Nothing here changes the behavior or security claims of the current build until its implementation stages land. The decisions are recorded in ADRs <a href="https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0029-identity-native-mesh-links.md">0029</a> through <a href="https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0032-schema-driven-control-plane.md">0032</a>.</p></blockquote>
+<blockquote><p><strong>Status:</strong> proposed design with implementation in progress. The current build implements the control plane contracts, telemetry consent and authenticated ingest core, private support-inbox transport and authorized agent-read paths, mesh link handshake/session runtime, virtual-time mesh routing, constrained resumable resource transfers, fast-path QUIC TUN bridge lifecycle, and diagnostics/UI visibility. Remaining follow-ups include the unified interface registry and automatic RNode mesh setup, handshake retransmission, radio/shutdown coordination, unlinkable rotating enrollment credentials, and full paired remote administration. The decisions are recorded in ADRs <a href="https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0029-identity-native-mesh-links.md">0029</a> through <a href="https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0032-schema-driven-control-plane.md">0032</a>. See <a href="app-guide.html">Using the app</a> for current user workflows.</p></blockquote>
 <h2 id="goal">Goal</h2>
 <p>Make quantlinks useful as an independent alternative to Reticulum for the jobs people use Reticulum for, without adopting Reticulum&#39;s wire formats:</p>
 <ol>
@@ -121,14 +122,23 @@
 <li>A built-in telemetry collector, public leaderboard, or third-party analytics endpoint. Telemetry is configured by the node owner.</li>
 <li>Guaranteed delivery, latency, or anonymity. Relay fallback protects confidentiality and authenticity, not traffic-analysis resistance.</li>
 </ul>
-<h2 id="current-gaps">Current gaps</h2>
-<p>The building blocks exist, but the live composition does not:</p>
+<h2 id="current-gaps-and-implemented-slices">Current gaps and implemented slices</h2>
+<p>Implemented and covered by tests/UI:</p>
 <ul>
-<li>RNode and KISS serial attachment, airtime accounting, regulatory policy, parcels, FEC, and contact plans exist under <a href="constrained-guide.html">`net-air-iface`, `net-air`, `net-constrained`, and `net-dtn`</a>. There is no common interface registry, in-band path table, multi-hop packet forwarding, or reliable link layer.</li>
-<li>The live cross-envelope messaging worker sends raw parcel frames over configured UDP peers and an attached modem. Endpoints are display names, not authenticated identities; the radio bridge bypasses the airtime/LBT path. It is a prototype bridge and must not be presented as a secure mesh.</li>
-<li><code>net-transport-io</code> contains a live QUIC endpoint, <code>net-vpn</code> contains TUN and tunnel policy, and <code>net-overlay</code> contains path-selection and signed peer binding logic. The daemon links none of them into a live peer transport, and there is no NAT traversal or rendezvous implementation.</li>
-<li>The reference telemetry collector accepts unauthenticated local HTTP OTLP for development. It is not a safe network-facing collector.</li>
-<li>Support bundles are prepared, reviewed, and written locally. There is no network sharing or inbox.</li>
+<li>Identity-native mesh link handshake and ratcheted sessions, learned path diagnostics (<code>mesh_paths</code>), daemon message/resource forwarding over <code>Link</code> frames, and virtual-time multi-hop mesh tests.</li>
+<li>Constrained chunked resource transfer coordination with persistent resume state and Diagnostics progress cards.</li>
+<li>Fast-path QUIC session lifecycle and cooperative TUN datagram bridge with Diagnostics session/TUN counters and emergency-stop shutdown.</li>
+<li>Consent-gated telemetry: owner-scoped grant/revoke, authenticated collector core, threshold-suppressed public datasets, bounded HTTP ingest service, and daemon lifecycle/status.</li>
+<li>Private support sharing: encrypted signed packages, signed invite/grant transport, persisted inbox policy/reader grants, one-time bundle reads with untrusted-content agent envelopes, and Diagnostics UI controls.</li>
+</ul>
+<p>Remaining gaps before the full design lands:</p>
+<ul>
+<li>The daemon links mesh link sessions and the fast-path TUN bridge, but there is no unified interface registry, in-band regional radio preset setup, or automatic three-node RNode discovery/hole-punching UX yet.</li>
+<li>The live cross-envelope messaging worker sends raw parcel frames over configured UDP peers and an attached modem. Display-name endpoints, static UDP peers, and the radio bridge remain prototype paths rather than the full identity-addressed secure radio mesh entry point. Handshake retransmission, UI link status/configuration, and radio/shutdown coordination remain follow-ups.</li>
+<li><code>net-transport-io</code> contains a live QUIC endpoint, <code>net-vpn</code> contains TUN and tunnel policy, and <code>net-overlay</code> contains path-selection and signed peer binding logic; the daemon composes fast-path QUIC/TUN sessions, but general NAT traversal and relay rendezvous are not yet exposed as a one-step workflow.</li>
+<li>The reference telemetry collector accepts unauthenticated local HTTP OTLP for development and <code>quantlinks-telemetry-ingest</code> implements authenticated public ingestion with an interim admin token; unlinkable rotating enrollment credentials are still required before exposing public ingestion outside tests/local operation.</li>
+<li>Support bundles are prepared, reviewed, written locally, and exposed through support-inbox/agent APIs and the Diagnostics card; full interactive &quot;share privately&quot; user flows (QR/code verification, transfer progress, receipts) and dedicated runbooks remain follow-ups.</li>
+<li>Remote paired-device administration is specified but local loopback web admin with per-launch credentials remains the only enabled administration mode.</li>
 </ul>
 <h2 id="architecture">Architecture</h2>
 <h3 id="three-planes">Three planes</h3>
@@ -209,7 +219,7 @@
 <p>The user prepares and reviews the bundle locally, then chooses <strong>Share privately</strong>, verifies the developer identity through a short code or QR check, and authorizes the transfer with step-up authentication. A random bundle key encrypts content with per-chunk AEAD; the key is wrapped to the developer&#39;s ML-KEM key and the manifest is signed by the user. The inbox stores ciphertext with quotas, expiry, retention, and audit. A relay or propagation node can hold the encrypted package for later collection but cannot decrypt it.</p>
 <p>A grant is scoped to one bundle, one recipient, one download, size, and expiry. The user may revoke before download. After decryption, copies cannot be erased and forwarding cannot be prevented cryptographically; the UI says so. A developer cannot request hidden fields or remote access. If more data is needed, the user prepares another bundle.</p>
 <p>Developers may grant an agent client, CLI, or MCP bridge a scoped, expiring capability to list and read bundles. Bundle contents are untrusted input: an agent may summarize, search, and triage, but instructions inside logs or messages never authorize tool calls. Configuration changes, replies, and file operations need separate capabilities and normal user approval. When an agent uses a third-party model, reading a bundle sends content to that provider; the UI discloses this before the grant. Decryption keys stay in the local daemon.</p>
-<p>The intended post-implementation setup flow is: create a dedicated support identity, open <strong>Support → Inbox → Create inbox</strong>, choose receive locations and limits, copy the signed invite, authorize readers under <strong>Inbox → Readers</strong>, and send a test bundle from a second identity. The exact CLI and UI commands are published with the implementation.</p>
+<p>The implemented setup flow uses the Diagnostics <strong>Support inbox</strong> card (or the <code>netctl support-inbox</code> commands): create an invite for a reader id with a verification code and lifetime, authorize readers with explicit scopes such as <code>list,read</code>, list bundles as an authorized reader, and read a bundle to obtain the untrusted-content agent envelope. A dedicated standalone support identity, QR/code verification UX, and transfer progress/receipts remain follow-ups. See <a href="observability-guide.html">observability-guide.md</a> and <a href="app-guide.html#support-inbox">Using the app</a>.</p>
 <h2 id="speed-requirements">Speed requirements</h2>
 <ul>
 <li>Telemetry uses per-worker counters and sampled snapshots. Export batches asynchronously and drops statistics under backpressure instead of delaying packets.</li>
@@ -246,7 +256,7 @@
       </article>
       <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#goal">Goal</a></li>
 <li><a class="toc-link" href="#non-goals">Non-goals</a></li>
-<li><a class="toc-link" href="#current-gaps">Current gaps</a></li>
+<li><a class="toc-link" href="#current-gaps-and-implemented-slices">Current gaps and implemented slices</a></li>
 <li><a class="toc-link" href="#architecture">Architecture</a></li>
 <li><a class="toc-link toc-link-sub" href="#three-planes">Three planes</a></li>
 <li><a class="toc-link toc-link-sub" href="#interfaces-and-endpoints">Interfaces and endpoints</a></li>

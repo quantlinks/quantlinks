@@ -19,6 +19,9 @@ routing profile, wire cost, and authority.
   release/verification tools, and development scripts.
 - **[User guide](user-guide.md):** start a node, use the shared UI and CLI, and
   review capabilities and plan/apply safety.
+- **[Using the app](app-guide.md):** step-by-step desktop and web workflows for
+  connect presets, messages, delegations, workloads, network, diagnostics,
+  telemetry consent, support sharing, and updates.
 - **[Operator guide](operator-guide.md):** roles, services, state layout,
   updates, telemetry, recovery, and emergency stop.
 - **[Settings reference](settings-reference.md):** every configuration field
@@ -42,8 +45,10 @@ routing profile, wire cost, and authority.
 ## Quick paths
 
 - [Quick start](quickstart.md) — install, run a local node, and verify setup.
+- [Using the app](app-guide.md) — step-by-step walkthrough of every control-plane workflow and control label.
 - [Install and upgrade](install.md) — packages, platform integration, source
   builds, and reproducibility prerequisites.
+- [User guide](user-guide.md) — UI summary, CLI workflows, and privacy defaults.
 - [CLI reference](cli-reference.md) — commands, flags, defaults, and exit codes.
 - [Configuration guide](configuration-guide.md) — layered TOML, policy, and
   plan/apply semantics.

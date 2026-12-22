@@ -20,6 +20,28 @@ signature verification instructions in `release-engineering.md` and
 | macOS 13+ (`x86_64` + `arm64`) | `Quantlinks.app`, `.dmg`, notary-ready `.zip` | LaunchDaemon plist + `SMAppService` registrar helper |
 | Windows x86_64/arm64 MSVC | NSIS installer (`.exe`) + zip payload | SCM `quantlinks-netd` service, Wintun DLL, shortcuts, `p2p://` protocol |
 
+## Using the installed app
+
+The installed services and the desktop shell use explicit state directories and
+roles. The packaged service units run `headless-relay` under a service account
+(`/var/lib/quantlinks` on Linux); the desktop shell defaults to `--role desktop`
+and `--state-dir quantlinks-state`. To use the full desktop control plane with
+your own node, run `netd` as your user with a matching state directory and role,
+then launch the shell with the same flags:
+
+```sh
+netd --role desktop --state-dir "$HOME/.local/share/quantlinks"
+quantlinks-desktop --state-dir "$HOME/.local/share/quantlinks" --role desktop
+```
+
+The desktop app can also reach an installed service if it has access to that
+service's local socket and user-private session file; pass the matching
+`--state-dir`/`--role` or `--session-file`. For remote or admin web access, add
+`--web --web-port 9443` to a user-run `netd` and open the authenticated
+loopback URL described in [Using the app](app-guide.md). See
+[quickstart.md](quickstart.md) for a minimal first run and
+[operator-guide.md](operator-guide.md) for service-account operation.
+
 ## Linux packages
 
 ```sh

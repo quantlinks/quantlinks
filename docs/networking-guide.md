@@ -4,10 +4,13 @@ This guide describes how quantlinks selects envelopes, transports packets over
 broadband and constrained paths, discovers peers, resolves names, and manages
 VPN tunnels and fail-closed network safety.
 
-> **Proposed design:** an identity-native multi-hop mesh, constrained and fast
-> link API, and direct QUIC peer paths are specified in
-> [mesh-links-design.md](mesh-links-design.md). That work is not implemented
-> yet; this guide describes current behavior.
+> **Implementation status:** the identity-native mesh link handshake/sessions,
+> learned mesh path table, cooperative fast-path QUIC TUN bridge, and daemon
+> diagnostics/API hooks described below are implemented and covered by local
+> tests and UI diagnostics cards. Automatic interface-registry/radio mesh
+> setup, handshake retransmission, user-facing link configuration, and
+> radio/shutdown coordination remain follow-ups. The target architecture is
+> specified in [mesh-links-design.md](mesh-links-design.md).
 
 ## Authenticated mesh link sessions
 
@@ -237,5 +240,8 @@ Symmetric CGNAT environments select Profile B mesh CGNAT fallback or Profile A
 relay fallback instead of leaking metadata through direct broadcasts. Check
 `netctl network`, `netctl peers`, `netctl diagnostics`, and
 [troubleshooting.md](troubleshooting.md) for path, auth, and leak failures.
-Residual privacy risks and non-goals are recorded in
+The Diagnostics surface exposes fast-path tunnel, mesh path, and resource
+transfer cards alongside link-budget and leak-test results; see
+[Using the app](app-guide.md#fast-path-tunnels-mesh-paths-and-resource-transfers)
+for what each card reports. Residual privacy risks and non-goals are recorded in
 [threat-model.md](threat-model.md).

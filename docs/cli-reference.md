@@ -38,10 +38,17 @@ credentials, `4` API error, `5` authorization.
 | `crypto status` | — | — | Suite/suite state plus crypto config provenance |
 | `resilience explain` | — | — | Resilience, contact-plan, and store-and-forward settings provenance |
 | `messages` | — | — | List inbound, outbound, and relayed messages with envelope and store-and-forward status |
-| `send-message` | — | — | Send a cross-envelope message automatically (E0 parcels or direct stream) |
-| `transmit-messages` | — | — | Drain queued messages into transport frames for radio/transport delivery |
-| `ingest-message-frames` | — | — | Ingest inbound frames for reassembly, local delivery, and relay forwarding |
+| `send-message` | `--to DESTINATION`, `--body TEXT`, optional `--expires-in SECS` (positional destination/body also accepted) | — | Send a cross-envelope message automatically (E0 parcels or direct stream) |
+| `transmit-messages` | optional `--now-ms N`, `--max-frames N` | — | Drain queued messages into transport frames for radio/transport delivery |
+| `ingest-message-frames` | `--frames-json JSON` (default `[]`), optional `--now-ms N` | — | Ingest inbound frames for reassembly, local delivery, and relay forwarding |
 | `radio status` | — | — | External RNode/KISS radio modem status, counters, and diagnostics detail |
+| `telemetry grant` | `--private-export`, `--public-publish`, `--fields f1,f2`, `--expires-at-ms N`, `--step-up`, `--authorization-expires-at-ms N` | `--confirm` | Grant opt-in telemetry consent with owner step-up and expiry |
+| `telemetry revoke` | — | — | Revoke telemetry consent immediately |
+| `support-inbox list-bundles` | `--reader HEX` | — | List support-inbox bundles visible to an authorized reader |
+| `support-inbox read-bundle` | `--reader HEX`, `--bundle HEX` | — | Read one bundle as an authorized agent (returns untrusted-content envelope) |
+| `support-inbox invite` | `--recipient HEX`, `--code N`, `--ttl-seconds N` | — | Create a one-use expiring support-inbox invite |
+| `support-inbox authorize-reader` | `--reader HEX`, `--scopes list,read[,respond,delete]`, `--ttl-seconds N` | — | Authorize or replace a scoped support-inbox reader |
+| `support-inbox revoke-reader` | `--reader HEX` | — | Revoke a support-inbox reader immediately |
 | `doctor` | optional `--repair` | `--repair` requires `--confirm` | Inspect or repair journaled network state |
 | `peers` | — | — | Peer summary from node status |
 | `requests` | — | — | List pending capability delegations |
@@ -50,7 +57,7 @@ credentials, `4` API error, `5` authorization.
 | `transfers`, `sites`, `media`, `plugins` | — | — | List workloads filtered by kind |
 | `network` | — | — | Network/routing/VPN config with provenance and peer summary |
 | `workloads` | — | — | List all supervised workloads |
-| `workload-action` (or `workloads action`) | `WORKLOAD_ID ACTION` (`start`, `stop`, `restart`), optional `--idempotency-key KEY` | `--confirm` | Supervised workload lifecycle action |
+| `workload-action` (or `workloads action`) | `WORKLOAD_ID ACTION` (`start`, `stop`, `restart`), optional `--idempotency-key KEY` | `--confirm` | Supervised workload lifecycle action (read-only UI workloads tables; use CLI for lifecycle changes) |
 | `operation` | `OPERATION_ID` | — | Fetch an operation handle |
 | `emergency-stop` | `--reason TEXT`, optional `--idempotency-key KEY` | `--confirm` | Idempotent abort/teardown/restore/queue-clear |
 | `logs` (alias `log-tail`) | `--max-lines N` (default 100, non-zero; API clamps to 1000), `--follow`, optional `--follow-polls N` | — | Bounded log tail; follow polls every 200 ms |
@@ -64,9 +71,9 @@ credentials, `4` API error, `5` authorization.
 | `help` | — | — | Show usage |
 
 Mutation safety: `config apply`, `update apply`, `support-bundle write`,
-`workload-action`, `emergency-stop`, `doctor --repair`, and
-`revoke-delegation` require `--confirm` or `--yes`. Raw tokens, session chains,
-and keys are never displayed.
+`workload-action`, `emergency-stop`, `doctor --repair`, `revoke-delegation`,
+and `telemetry grant` require `--confirm` or `--yes`. Raw tokens, session
+chains, and keys are never displayed.
 
 ### Examples
 
@@ -97,6 +104,29 @@ netctl --state-dir "$STATE" --role desktop logs --follow --max-lines 200
 netctl --state-dir "$STATE" --role desktop doctor --json
 netctl --state-dir "$STATE" --role desktop doctor --repair --confirm
 netctl --state-dir "$STATE" --role desktop emergency-stop --reason "operator" --confirm
+
+netctl --state-dir "$STATE" --role desktop send-message \
+  --to moon --body "hello from the desktop" --expires-in 3600 --json
+netctl --state-dir "$STATE" --role desktop messages --json
+netctl --state-dir "$STATE" --role desktop radio status --json
+
+netctl --state-dir "$STATE" --role desktop --confirm telemetry grant \
+  --private-export --public-publish \
+  --fields protocol_version,platform_family \
+  --expires-at-ms 1800000000000 --step-up \
+  --authorization-expires-at-ms 1800000000000
+netctl --state-dir "$STATE" --role desktop telemetry revoke
+
+netctl --state-dir "$STATE" --role desktop support-inbox invite \
+  --recipient <READER_HEX> --code 123456 --ttl-seconds 86400
+netctl --state-dir "$STATE" --role desktop support-inbox authorize-reader \
+  --reader <READER_HEX> --scopes list,read --ttl-seconds 86400
+netctl --state-dir "$STATE" --role desktop support-inbox list-bundles \
+  --reader <READER_HEX> --json
+netctl --state-dir "$STATE" --role desktop support-inbox read-bundle \
+  --reader <READER_HEX> --bundle <BUNDLE_HEX> --json
+netctl --state-dir "$STATE" --role desktop support-inbox revoke-reader \
+  --reader <READER_HEX>
 ```
 
 ## `netd`
@@ -116,6 +146,10 @@ netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
   policy bundles (including signed spectrum policy for field/E0 operation).
   Files must be regular JSON bundles ≤1,048,576 bytes with valid signatures.
 - `--web --web-port N`: explicit loopback web admin opt-in on `127.0.0.1:N`.
+  Open `http://127.0.0.1:N/#token=<bearer_token>` using the user-private
+  `<state-dir>/netd-session.json` token; the fragment token is consumed into
+  memory and stripped from the URL. See [app-guide.md](app-guide.md) for the
+  UI walkthrough and `scripts/dev.sh` for automatic authenticated launch.
 - `--doctor [--repair]`: inspect or repair journaled host-network state; repair
   mutates host state only after review and requires `--confirm` through
   `netctl doctor --repair`.
@@ -212,6 +246,24 @@ quantlinks-telemetry-collector [--listen ADDR:PORT] [--max-body-bytes N]
 Defaults: listen `127.0.0.1:4318`, body limit 1 MiB. Accepts opt-in OTLP/HTTP
 JSON, defensively redacts payloads, and never enables telemetry itself.
 Exposes `/healthz` and `/metrics`.
+
+## `quantlinks-telemetry-ingest`
+
+Authenticated public telemetry collector over bounded HTTP/1.1:
+
+```text
+quantlinks-telemetry-ingest --listen 127.0.0.1:4319 [--window-ms N]
+  [--threshold N] [--admin-token-file PATH] [--help]
+```
+
+Serves `GET /healthz`, `POST /v1/telemetry/submissions` (signed
+`TelemetrySubmission` JSON), `GET /v1/telemetry/public/{window_start_ms}`
+(threshold-suppressed aggregate), and admin `POST /v1/admin/enroll` /
+`/revoke` guarded by `x-quantlinks-admin-token` matching the 32-byte hex token
+file. Requests/bodies are bounded; default bind is loopback. The admin token is
+an interim owner capability: expose ingest only behind an authenticated tunnel
+until unlinkable rotating enrollment credentials ship. See
+[observability-guide.md](observability-guide.md).
 
 ## Desktop and packaging helpers
 

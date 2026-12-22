@@ -1,14 +1,20 @@
 # Observability and diagnostics
 
 This guide covers logging, qlog, metrics, opt-in OTLP export, the reference
-collector, diagnostics snapshots, support bundles, doctor repair, and failure
-recovery. Telemetry is disabled by default and never required for core use.
+collector, authenticated public telemetry ingest, telemetry consent, the
+private support inbox, diagnostics snapshots, support bundles, doctor repair,
+and failure recovery. Telemetry is disabled by default and never required for
+core use.
 
-> **Proposed design:** authenticated private telemetry, opt-in public datasets,
-> a private support inbox, and agent reader capabilities are specified in
-> [mesh-links-design.md](mesh-links-design.md). They are not implemented yet;
-> this guide describes current behavior. The reference OTLP collector is for
-> local development and must not be exposed as a network service.
+> **Status:** the consent-gated telemetry controls, authenticated collector
+> core, bounded HTTP ingest service, support-inbox controls, agent-read
+> envelope, and support-bundle list/read APIs described below are implemented
+> and covered by tests. Unlinkable rotating enrollment credentials for
+> anonymous public publication remain a follow-up and must land before exposing
+> public ingestion outside local/private operation. The reference OTLP
+> collector is for local development and must not be exposed as a network
+> service. See [Using the app](app-guide.md#diagnostics-and-maintenance) for
+> the exact UI workflow and confirmations.
 
 ## Telemetry and OTLP export
 
@@ -83,8 +89,8 @@ later authorized agent reads:
 
 ### Support bundle list and agent read API/UI
 
-The Diagnostics **Support inbox** card now also exposes bundle inspection for
-an authorized reader:
+The Diagnostics **Support inbox** card also exposes bundle inspection for an
+authorized reader:
 
 - `ListSupportBundles` (`support_bundle_list`) requires `session:read` and a
   reader id, returning visible bundle metadata (id, sender, recipient, size,
@@ -95,7 +101,8 @@ an authorized reader:
   `tool_calls_allowed=false`, reply capability flags, notice).
 - `netctl support-inbox list-bundles` and `read-bundle` expose the same calls
   through the local client, and the web UI renders the list/envelope with
-  localized labels.
+  localized labels. `netctl support-inbox invite`, `authorize-reader`, and
+  `revoke-reader` cover the owner controls described below.
 
 ### Support agent adapter policy
 
@@ -207,7 +214,8 @@ and Diagnostics UI:
   --step-up --authorization-expires-at-ms N` and `netctl telemetry revoke`.
 - The Diagnostics UI **Telemetry consent** card renders the same controls with
   localized labels in all shipped locales; grant/revoke responses update the
-  card immediately.
+  card immediately. See [Using the app](app-guide.md#telemetry-consent) for
+  the exact field-by-field workflow.
 
 ## Control-plane audit trail
 

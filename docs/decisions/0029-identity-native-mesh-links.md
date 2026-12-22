@@ -1,6 +1,6 @@
 # 0029 — Identity-native mesh and link layer, wire-incompatible with Reticulum
 
-- **Status:** proposed
+- **Status:** accepted; implementation in progress (see [mesh-links-design.md](../mesh-links-design.md))
 - **Date:** 2026-12-21
 - **Deciders:** maintainers / owner
 

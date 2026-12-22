@@ -91,15 +91,47 @@ strings fail before any OS command runs.
 
 ## Control-plane UI issues
 
-- Settings forms come from `docs/config-schema.json`; if the UI build reports a
-  missing schema or stale generated content, run
+- **Desktop shell shows no data / auth errors:** the shell derives its local
+  socket and session file from `--state-dir` and `--role` (defaults
+  `quantlinks-state` and `desktop`) unless `--session-file` is passed. Start
+  `netd` with matching `--state-dir`/`--role`, or launch the shell with the
+  same flags as the running daemon. Restarting `netd` issues a fresh per-launch
+  token and rewrites the session file; the shell re-reads it on each call.
+- **Web admin URL rejects the token:** web mode is disabled unless `--web` is
+  passed, binds loopback only, and expects
+  `http://127.0.0.1:<port>/#token=<bearer_token>` where the token is the
+  `bearer_token` value from `<state-dir>/netd-session.json` (`0600`). Host and
+  Origin must match the loopback origin, cookies are rejected, and the token is
+  stripped from the address bar once consumed. `./scripts/dev.sh` prints and
+  opens the correct URL for the development state directory.
+- **Messages show as queued but do not move:** queued messages are drained by
+  the `[messaging]` transport worker, which is disabled when `udp_bind` is
+  unset and no radio bridge is available. Set `udp_bind`/`udp_peers` (and
+  matching `[radio]`/`bridge_radio` if using a modem), restart `netd`, then
+  check the `frame-transport` subsystem and `daemon_messaging_*` metrics on
+  Diagnostics or run `netctl logs`.
+- **Settings forms come from `docs/config-schema.json`;** if the UI build
+  reports a missing schema or stale generated content, run
   `cargo run --locked -p net-release --bin quantlinks-docs -- references --root . --write`
   then rebuild the frontend (`cd crates/net-ui/web && npm ci && npm run build`).
-- Connect preset apply and Network kill-switch changes require Plan, review,
-  confirmation checkbox, and Apply; a missing apply button means no fresh plan
-  is present.
+- Connect preset apply, Network kill-switch changes, and Settings proposals
+  require a fresh Plan, diff review, confirmation checkbox, and Apply; a
+  missing apply button means no fresh plan is present or the draft/preset was
+  changed after planning.
 - Support-bundle write requires prepare preview, reviewer id, matching digest,
-  and confirmation; update apply requires a fresh plan and explicit confirm.
+  review checkbox, and confirmation; update apply requires a fresh plan,
+  confirmation checkbox, and exactly one manifest source and one artifact
+  source.
+- **Telemetry consent grant is rejected:** the grant requires the
+  `telemetry:owner` admin capability, **Owner step-up confirmed.** checked,
+  a future consent expiry and authorization expiry, valid public-safe field
+  names, and `--confirm` on the CLI. Revoke works immediately and disables
+  further export/publication.
+- **Support inbox actions fail:** the reader must be authorized with the
+  requested scope (`list` to list bundles, `read` to read a bundle), the grant
+  must be unexpired, and a one-time grant is consumed by the first read.
+  Replies need separate `respond` scope plus explicit user approval. Content is
+  always marked untrusted and tool calls remain disabled.
 - Raw tokens/key material are never displayed; developer disclosure only shows
   encodings/CIDs/byte ranges.
 

@@ -1,12 +1,18 @@
 # Identity-native mesh, fast links, telemetry, and support sharing
 
-> **Status:** proposed design; not implemented. This document specifies the
-> target architecture and delivery gates for an identity-native mesh and link
-> layer, consent-based telemetry, a schema-driven web control plane, and private
-> support-bundle sharing. Nothing here changes the behavior or security claims
-> of the current build until its implementation stages land. The decisions are
-> recorded in ADRs [0029](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0029-identity-native-mesh-links.md)
-> through [0032](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0032-schema-driven-control-plane.md).
+> **Status:** proposed design with implementation in progress. The current
+> build implements the control plane contracts, telemetry consent and
+> authenticated ingest core, private support-inbox transport and authorized
+> agent-read paths, mesh link handshake/session runtime, virtual-time mesh
+> routing, constrained resumable resource transfers, fast-path QUIC TUN bridge
+> lifecycle, and diagnostics/UI visibility. Remaining follow-ups include the
+> unified interface registry and automatic RNode mesh setup, handshake
+> retransmission, radio/shutdown coordination, unlinkable rotating enrollment
+> credentials, and full paired remote administration. The decisions are
+> recorded in ADRs
+> [0029](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0029-identity-native-mesh-links.md)
+> through [0032](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0032-schema-driven-control-plane.md). See
+> [Using the app](app-guide.md) for current user workflows.
 
 ## Goal
 
@@ -39,27 +45,50 @@ the UI or telemetry, and no per-packet asymmetric cryptography.
 - Guaranteed delivery, latency, or anonymity. Relay fallback protects
   confidentiality and authenticity, not traffic-analysis resistance.
 
-## Current gaps
+## Current gaps and implemented slices
 
-The building blocks exist, but the live composition does not:
+Implemented and covered by tests/UI:
 
-- RNode and KISS serial attachment, airtime accounting, regulatory policy,
-  parcels, FEC, and contact plans exist under
-  [`net-air-iface`, `net-air`, `net-constrained`, and `net-dtn`](constrained-guide.md).
-  There is no common interface registry, in-band path table, multi-hop packet
-  forwarding, or reliable link layer.
+- Identity-native mesh link handshake and ratcheted sessions, learned path
+  diagnostics (`mesh_paths`), daemon message/resource forwarding over `Link`
+  frames, and virtual-time multi-hop mesh tests.
+- Constrained chunked resource transfer coordination with persistent resume
+  state and Diagnostics progress cards.
+- Fast-path QUIC session lifecycle and cooperative TUN datagram bridge with
+  Diagnostics session/TUN counters and emergency-stop shutdown.
+- Consent-gated telemetry: owner-scoped grant/revoke, authenticated collector
+  core, threshold-suppressed public datasets, bounded HTTP ingest service, and
+  daemon lifecycle/status.
+- Private support sharing: encrypted signed packages, signed invite/grant
+  transport, persisted inbox policy/reader grants, one-time bundle reads with
+  untrusted-content agent envelopes, and Diagnostics UI controls.
+
+Remaining gaps before the full design lands:
+
+- The daemon links mesh link sessions and the fast-path TUN bridge, but there
+  is no unified interface registry, in-band regional radio preset setup, or
+  automatic three-node RNode discovery/hole-punching UX yet.
 - The live cross-envelope messaging worker sends raw parcel frames over
-  configured UDP peers and an attached modem. Endpoints are display names, not
-  authenticated identities; the radio bridge bypasses the airtime/LBT path.
-  It is a prototype bridge and must not be presented as a secure mesh.
+  configured UDP peers and an attached modem. Display-name endpoints, static
+  UDP peers, and the radio bridge remain prototype paths rather than the full
+  identity-addressed secure radio mesh entry point. Handshake retransmission,
+  UI link status/configuration, and radio/shutdown coordination remain
+  follow-ups.
 - `net-transport-io` contains a live QUIC endpoint, `net-vpn` contains TUN and
   tunnel policy, and `net-overlay` contains path-selection and signed peer
-  binding logic. The daemon links none of them into a live peer transport, and
-  there is no NAT traversal or rendezvous implementation.
+  binding logic; the daemon composes fast-path QUIC/TUN sessions, but general
+  NAT traversal and relay rendezvous are not yet exposed as a one-step workflow.
 - The reference telemetry collector accepts unauthenticated local HTTP OTLP for
-  development. It is not a safe network-facing collector.
-- Support bundles are prepared, reviewed, and written locally. There is no
-  network sharing or inbox.
+  development and `quantlinks-telemetry-ingest` implements authenticated public
+  ingestion with an interim admin token; unlinkable rotating enrollment
+  credentials are still required before exposing public ingestion outside
+  tests/local operation.
+- Support bundles are prepared, reviewed, written locally, and exposed through
+  support-inbox/agent APIs and the Diagnostics card; full interactive "share
+  privately" user flows (QR/code verification, transfer progress, receipts) and
+  dedicated runbooks remain follow-ups.
+- Remote paired-device administration is specified but local loopback web admin
+  with per-launch credentials remains the only enabled administration mode.
 
 ## Architecture
 
@@ -259,11 +288,14 @@ operations need separate capabilities and normal user approval. When an agent
 uses a third-party model, reading a bundle sends content to that provider; the
 UI discloses this before the grant. Decryption keys stay in the local daemon.
 
-The intended post-implementation setup flow is: create a dedicated support
-identity, open **Support → Inbox → Create inbox**, choose receive locations and
-limits, copy the signed invite, authorize readers under **Inbox → Readers**, and
-send a test bundle from a second identity. The exact CLI and UI commands are
-published with the implementation.
+The implemented setup flow uses the Diagnostics **Support inbox** card (or the
+`netctl support-inbox` commands): create an invite for a reader id with a
+verification code and lifetime, authorize readers with explicit scopes such as
+`list,read`, list bundles as an authorized reader, and read a bundle to obtain
+the untrusted-content agent envelope. A dedicated standalone support identity,
+QR/code verification UX, and transfer progress/receipts remain follow-ups. See
+[observability-guide.md](observability-guide.md) and
+[Using the app](app-guide.md#support-inbox).
 
 ## Speed requirements
 

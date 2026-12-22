@@ -46,6 +46,7 @@
     <nav class="sidebar-nav" aria-label="Navigation de la documentation">
 <section class="nav-section"><p class="section-label">Commencer</p><ul class="nav-list"><li><a class="nav-link" href="../fr/index.html">Accueil</a></li>
 <li><a class="nav-link" href="../fr/quickstart.html">Démarrage rapide</a></li>
+<li><a class="nav-link" href="../fr/app-guide.html">Utilisation de l’application</a></li>
 <li><a class="nav-link" href="../fr/install.html">Installation</a></li>
 <li><a class="nav-link" href="../fr/features.html">Catalogue des fonctionnalités</a></li>
 <li><a class="nav-link" href="../fr/user-guide.html">Guide utilisateur</a></li>
@@ -127,10 +128,17 @@
 <tr><td><code>crypto status</code></td><td>—</td><td>—</td><td>Suite/suite state plus crypto config provenance</td></tr>
 <tr><td><code>resilience explain</code></td><td>—</td><td>—</td><td>Resilience, contact-plan, and store-and-forward settings provenance</td></tr>
 <tr><td><code>messages</code></td><td>—</td><td>—</td><td>List inbound, outbound, and relayed messages with envelope and store-and-forward status</td></tr>
-<tr><td><code>send-message</code></td><td>—</td><td>—</td><td>Send a cross-envelope message automatically (E0 parcels or direct stream)</td></tr>
-<tr><td><code>transmit-messages</code></td><td>—</td><td>—</td><td>Drain queued messages into transport frames for radio/transport delivery</td></tr>
-<tr><td><code>ingest-message-frames</code></td><td>—</td><td>—</td><td>Ingest inbound frames for reassembly, local delivery, and relay forwarding</td></tr>
+<tr><td><code>send-message</code></td><td><code>--to DESTINATION</code>, <code>--body TEXT</code>, optional <code>--expires-in SECS</code> (positional destination/body also accepted)</td><td>—</td><td>Send a cross-envelope message automatically (E0 parcels or direct stream)</td></tr>
+<tr><td><code>transmit-messages</code></td><td>optional <code>--now-ms N</code>, <code>--max-frames N</code></td><td>—</td><td>Drain queued messages into transport frames for radio/transport delivery</td></tr>
+<tr><td><code>ingest-message-frames</code></td><td><code>--frames-json JSON</code> (default <code>[]</code>), optional <code>--now-ms N</code></td><td>—</td><td>Ingest inbound frames for reassembly, local delivery, and relay forwarding</td></tr>
 <tr><td><code>radio status</code></td><td>—</td><td>—</td><td>External RNode/KISS radio modem status, counters, and diagnostics detail</td></tr>
+<tr><td><code>telemetry grant</code></td><td><code>--private-export</code>, <code>--public-publish</code>, <code>--fields f1,f2</code>, <code>--expires-at-ms N</code>, <code>--step-up</code>, <code>--authorization-expires-at-ms N</code></td><td><code>--confirm</code></td><td>Grant opt-in telemetry consent with owner step-up and expiry</td></tr>
+<tr><td><code>telemetry revoke</code></td><td>—</td><td>—</td><td>Revoke telemetry consent immediately</td></tr>
+<tr><td><code>support-inbox list-bundles</code></td><td><code>--reader HEX</code></td><td>—</td><td>List support-inbox bundles visible to an authorized reader</td></tr>
+<tr><td><code>support-inbox read-bundle</code></td><td><code>--reader HEX</code>, <code>--bundle HEX</code></td><td>—</td><td>Read one bundle as an authorized agent (returns untrusted-content envelope)</td></tr>
+<tr><td><code>support-inbox invite</code></td><td><code>--recipient HEX</code>, <code>--code N</code>, <code>--ttl-seconds N</code></td><td>—</td><td>Create a one-use expiring support-inbox invite</td></tr>
+<tr><td><code>support-inbox authorize-reader</code></td><td><code>--reader HEX</code>, <code>--scopes list,read[,respond,delete]</code>, <code>--ttl-seconds N</code></td><td>—</td><td>Authorize or replace a scoped support-inbox reader</td></tr>
+<tr><td><code>support-inbox revoke-reader</code></td><td><code>--reader HEX</code></td><td>—</td><td>Revoke a support-inbox reader immediately</td></tr>
 <tr><td><code>doctor</code></td><td>optional <code>--repair</code></td><td><code>--repair</code> requires <code>--confirm</code></td><td>Inspect or repair journaled network state</td></tr>
 <tr><td><code>peers</code></td><td>—</td><td>—</td><td>Peer summary from node status</td></tr>
 <tr><td><code>requests</code></td><td>—</td><td>—</td><td>List pending capability delegations</td></tr>
@@ -139,7 +147,7 @@
 <tr><td><code>transfers</code>, <code>sites</code>, <code>media</code>, <code>plugins</code></td><td>—</td><td>—</td><td>List workloads filtered by kind</td></tr>
 <tr><td><code>network</code></td><td>—</td><td>—</td><td>Network/routing/VPN config with provenance and peer summary</td></tr>
 <tr><td><code>workloads</code></td><td>—</td><td>—</td><td>List all supervised workloads</td></tr>
-<tr><td><code>workload-action</code> (or <code>workloads action</code>)</td><td><code>WORKLOAD_ID ACTION</code> (<code>start</code>, <code>stop</code>, <code>restart</code>), optional <code>--idempotency-key KEY</code></td><td><code>--confirm</code></td><td>Supervised workload lifecycle action</td></tr>
+<tr><td><code>workload-action</code> (or <code>workloads action</code>)</td><td><code>WORKLOAD_ID ACTION</code> (<code>start</code>, <code>stop</code>, <code>restart</code>), optional <code>--idempotency-key KEY</code></td><td><code>--confirm</code></td><td>Supervised workload lifecycle action (read-only UI workloads tables; use CLI for lifecycle changes)</td></tr>
 <tr><td><code>operation</code></td><td><code>OPERATION_ID</code></td><td>—</td><td>Fetch an operation handle</td></tr>
 <tr><td><code>emergency-stop</code></td><td><code>--reason TEXT</code>, optional <code>--idempotency-key KEY</code></td><td><code>--confirm</code></td><td>Idempotent abort/teardown/restore/queue-clear</td></tr>
 <tr><td><code>logs</code> (alias <code>log-tail</code>)</td><td><code>--max-lines N</code> (default 100, non-zero; API clamps to 1000), <code>--follow</code>, optional <code>--follow-polls N</code></td><td>—</td><td>Bounded log tail; follow polls every 200 ms</td></tr>
@@ -152,7 +160,7 @@
 <tr><td><code>completion</code></td><td><code>bash</code>, <code>zsh</code>, <code>fish</code>, or <code>powershell</code></td><td>—</td><td>Emit shell completion script</td></tr>
 <tr><td><code>help</code></td><td>—</td><td>—</td><td>Show usage</td></tr>
 </tbody></table></div>
-<p>Mutation safety: <code>config apply</code>, <code>update apply</code>, <code>support-bundle write</code>, <code>workload-action</code>, <code>emergency-stop</code>, <code>doctor --repair</code>, and <code>revoke-delegation</code> require <code>--confirm</code> or <code>--yes</code>. Raw tokens, session chains, and keys are never displayed.</p>
+<p>Mutation safety: <code>config apply</code>, <code>update apply</code>, <code>support-bundle write</code>, <code>workload-action</code>, <code>emergency-stop</code>, <code>doctor --repair</code>, <code>revoke-delegation</code>, and <code>telemetry grant</code> require <code>--confirm</code> or <code>--yes</code>. Raw tokens, session chains, and keys are never displayed.</p>
 <h3 id="examples">Examples</h3>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop status --json
 netctl --state-dir &quot;$STATE&quot; --role desktop config explain --json
@@ -180,6 +188,29 @@ netctl --state-dir &quot;$STATE&quot; --role desktop logs --follow --max-lines 2
 netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
 netctl --state-dir &quot;$STATE&quot; --role desktop doctor --repair --confirm
 netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --reason &quot;operator&quot; --confirm
+
+netctl --state-dir &quot;$STATE&quot; --role desktop send-message \
+  --to moon --body &quot;hello from the desktop&quot; --expires-in 3600 --json
+netctl --state-dir &quot;$STATE&quot; --role desktop messages --json
+netctl --state-dir &quot;$STATE&quot; --role desktop radio status --json
+
+netctl --state-dir &quot;$STATE&quot; --role desktop --confirm telemetry grant \
+  --private-export --public-publish \
+  --fields protocol_version,platform_family \
+  --expires-at-ms 1800000000000 --step-up \
+  --authorization-expires-at-ms 1800000000000
+netctl --state-dir &quot;$STATE&quot; --role desktop telemetry revoke
+
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox invite \
+  --recipient &lt;READER_HEX&gt; --code 123456 --ttl-seconds 86400
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox authorize-reader \
+  --reader &lt;READER_HEX&gt; --scopes list,read --ttl-seconds 86400
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox list-bundles \
+  --reader &lt;READER_HEX&gt; --json
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox read-bundle \
+  --reader &lt;READER_HEX&gt; --bundle &lt;BUNDLE_HEX&gt; --json
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox revoke-reader \
+  --reader &lt;READER_HEX&gt;
 </code></pre></div>
 <h2 id="netd"><code>netd</code></h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-text">netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
@@ -192,7 +223,7 @@ netctl --state-dir &quot;$STATE&quot; --role desktop emergency-stop --reason &qu
 <li>Defaults: <code>--role headless-relay</code>, <code>--state-dir quantlinks-state</code>, web mode disabled, web port <code>9443</code>, update channel <code>stable</code>.</li>
 <li><code>--role</code>: <code>desktop</code>, <code>headless-relay</code>, <code>field-relay</code>, <code>appliance</code>, <code>ci</code>.</li>
 <li><code>--policy-bundle PATH</code> is repeatable and verifies/merges signed deployment policy bundles (including signed spectrum policy for field/E0 operation). Files must be regular JSON bundles ≤1,048,576 bytes with valid signatures.</li>
-<li><code>--web --web-port N</code>: explicit loopback web admin opt-in on <code>127.0.0.1:N</code>.</li>
+<li><code>--web --web-port N</code>: explicit loopback web admin opt-in on <code>127.0.0.1:N</code>. Open <code>http://127.0.0.1:N/#token=&lt;bearer_token&gt;</code> using the user-private <code>&lt;state-dir&gt;/netd-session.json</code> token; the fragment token is consumed into memory and stripped from the URL. See <a href="app-guide.html">app-guide.md</a> for the UI walkthrough and <code>scripts/dev.sh</code> for automatic authenticated launch.</li>
 <li><code>--doctor [--repair]</code>: inspect or repair journaled host-network state; repair mutates host state only after review and requires <code>--confirm</code> through <code>netctl doctor --repair</code>.</li>
 <li><code>--session-file PATH</code>: override the user-private credential output path (default <code>&lt;state-dir&gt;/netd-session.json</code>).</li>
 <li><code>--otlp-endpoint URL</code>: opt-in OTLP/HTTP export; disabled when omitted.</li>
@@ -246,6 +277,12 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
   [--once] [--smoke] [--help]
 </code></pre></div>
 <p>Defaults: listen <code>127.0.0.1:4318</code>, body limit 1 MiB. Accepts opt-in OTLP/HTTP JSON, defensively redacts payloads, and never enables telemetry itself. Exposes <code>/healthz</code> and <code>/metrics</code>.</p>
+<h2 id="quantlinks-telemetry-ingest"><code>quantlinks-telemetry-ingest</code></h2>
+<p>Authenticated public telemetry collector over bounded HTTP/1.1:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-text">quantlinks-telemetry-ingest --listen 127.0.0.1:4319 [--window-ms N]
+  [--threshold N] [--admin-token-file PATH] [--help]
+</code></pre></div>
+<p>Serves <code>GET /healthz</code>, <code>POST /v1/telemetry/submissions</code> (signed <code>TelemetrySubmission</code> JSON), <code>GET /v1/telemetry/public/{window_start_ms}</code> (threshold-suppressed aggregate), and admin <code>POST /v1/admin/enroll</code> / <code>/revoke</code> guarded by <code>x-quantlinks-admin-token</code> matching the 32-byte hex token file. Requests/bodies are bounded; default bind is loopback. The admin token is an interim owner capability: expose ingest only behind an authenticated tunnel until unlinkable rotating enrollment credentials ship. See <a href="observability-guide.html">observability-guide.md</a>.</p>
 <h2 id="desktop-and-packaging-helpers">Desktop and packaging helpers</h2>
 <ul>
 <li><code>quantlinks-desktop</code> — Tauri v2 shell; <code>--state-dir</code>, <code>--role</code>, <code>--session-file</code>, repeatable <code>--diagnostics-url NAME=URL</code>, <code>--diagnostics-smoke</code>; <code>--help</code>/<code>--version</code> work without a window.</li>
@@ -269,6 +306,7 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
 <li><a class="toc-link" href="#quantlinks-verify">quantlinks-verify</a></li>
 <li><a class="toc-link" href="#quantlinks-update-server">quantlinks-update-server</a></li>
 <li><a class="toc-link" href="#quantlinks-telemetry-collector">quantlinks-telemetry-collector</a></li>
+<li><a class="toc-link" href="#quantlinks-telemetry-ingest">quantlinks-telemetry-ingest</a></li>
 <li><a class="toc-link" href="#desktop-and-packaging-helpers">Desktop and packaging helpers</a></li>
 </ul></aside>
     </div>

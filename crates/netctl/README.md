@@ -21,16 +21,30 @@ Global options may appear before or after a command:
 netctl --state-dir quantlinks-state status
 netctl --json --socket /path/to/netd-headless-relay.sock \
   --session-file /path/to/netd-session.json config explain
-netctl config plan --expected-generation 0 --desired '[network]\nmax_peers = 32\n'
+netctl config plan --expected-generation 0 --desired $'[network]\nmax_peers = 32'
 netctl --confirm config apply --expected-generation 0 \
-  --desired '[network]\nmax_peers = 32\n' --idempotency-key apply-1
+  --desired $'[network]\nmax_peers = 32' --idempotency-key apply-1
 netctl --confirm emergency-stop --reason "operator test" --idempotency-key em-1
 netctl logs --max-lines 100
 netctl events --after-sequence 0
 netctl completion bash
 ```
 
-`config apply`, `workload-action`, `emergency-stop`, and `doctor --repair`
-require explicit `--confirm` (or `--yes`). Structured errors exit with stable
-codes: usage/confirmation `2`, connection/credentials `3`, API errors `4`,
-authorization `5`.
+`netctl` also exposes schema-driven `net-api` control actions:
+
+- `telemetry grant --confirm --step-up ...` and `telemetry revoke`
+- `support-bundle prepare` / `support-bundle write --confirm --reviewer X --expected-digest HEX`
+- `support-inbox invite|authorize-reader|revoke-reader|list-bundles|read-bundle`
+- `messages`, `send-message --to DEST --body TEXT [--expires-in SECS]`,
+  `transmit-messages`, and `ingest-message-frames`
+- `radio status`, `workloads`, `workload-action`, `operation`, `diagnostics`,
+  `doctor [--repair --confirm]`, `revoke-delegation --confirm`,
+  `emergency-stop --confirm`, `completion bash|zsh|fish|powershell`, and
+  `help`
+
+`config apply`, `update apply`, `telemetry grant`, `support-bundle write`,
+`workload-action`, `emergency-stop`, `doctor --repair`, and
+`revoke-delegation` require explicit `--confirm` (or `--yes`). Structured errors
+exit with stable codes: internal `1`, usage/confirmation `2`,
+connection/credentials `3`, API errors `4`, authorization `5`. See
+`docs/cli-reference.md` and `docs/app-guide.md` for full usage.
