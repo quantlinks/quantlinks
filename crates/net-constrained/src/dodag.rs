@@ -28,7 +28,7 @@ pub const DEFAULT_PATH_CACHE_TTL_MS: u64 = 300_000;
 pub const MAX_POW_ATTEMPTS: u32 = 1_000_000;
 /// Domain separator for path-request `PoW`.
 const POW_DOMAIN: &[u8] = b"quantlinks.e0.path-request-pow.v1";
-/// Fixed encoded length of requester (4) + target (4) + nonce (8) + difficulty (1).
+/// Fixed encoded length: requester 4 bytes + target 4 bytes + nonce field 8 bytes + difficulty 1 byte.
 const POW_REQUEST_LEN: usize = 4 + 4 + 8 + 1;
 /// Fixed `PoW` hash input length.
 const POW_INPUT_LEN: usize = POW_DOMAIN.len() + POW_REQUEST_LEN;

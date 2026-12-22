@@ -234,7 +234,7 @@ impl SupportPackage {
         )
         .map_err(|_| SupportCryptoError::Crypto)?;
         let mut chunks = Vec::with_capacity(chunk_count);
-        let mut nonce_input = build_chunk_nonce_prefix(&manifest)?;
+        let mut nonce_input = build_chunk_input_prefix(&manifest)?;
         let mut chunk_aad = build_chunk_aad_prefix(&manifest)?;
         for (index, chunk) in plaintext.chunks(SUPPORT_PACKAGE_CHUNK_BYTES).enumerate() {
             let sequence = u64::try_from(index)
@@ -658,7 +658,7 @@ fn write_sequence_tail(buffer: &mut [u8], sequence: u64) -> Result<(), SupportCr
 }
 
 /// Builds the manifest-independent prefix of the per-chunk nonce hash input.
-fn build_chunk_nonce_prefix(
+fn build_chunk_input_prefix(
     manifest: &SupportPackageManifest,
 ) -> Result<[u8; CHUNK_NONCE_INPUT_LEN], SupportCryptoError> {
     let mut out = [0_u8; CHUNK_NONCE_INPUT_LEN];

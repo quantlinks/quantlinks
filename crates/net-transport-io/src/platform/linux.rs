@@ -236,6 +236,10 @@ impl PlatformDriver {
     }
 
     /// Sends a run of equal-sized datagrams with a single GSO `sendmsg`.
+    #[allow(
+        clippy::significant_drop_tightening,
+        reason = "the send scratch guard must stay held until sendmsg completes because the iovec points into scratch.combined"
+    )]
     fn send_gso(&self, run: &[OutboundDatagram<'_>]) -> Result<(), io::Error> {
         let first = run[0];
         let segment_len = first.payload.len();

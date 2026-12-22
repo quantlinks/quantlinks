@@ -36,14 +36,25 @@ const MEDIA_AAD_METADATA_LEN: usize = 9;
 const MEDIA_AAD_STACK_CAPACITY: usize = 128;
 /// Maximum inline capacity for concatenated frame ciphertext and tag.
 const MAX_SEALED_MEDIA_BYTES: usize = MAX_MEDIA_FRAME_PAYLOAD + MEDIA_TAG_LEN;
-/// HKDF info for per-frame media nonce derivation.
-const MEDIA_NONCE_INFO: &[u8] = b"quantlinks.media.nonce.v1";
+/// HKDF info label for per-frame media derivation.
+const MEDIA_FRAME_HKDF_LABEL: &[u8] = b"quantlinks.media.nonce.v1";
 /// Length of the per-frame media nonce derivation input.
 const MEDIA_NONCE_INPUT_LEN: usize = 5;
 /// Domain prefix for media key derivation info.
 const MEDIA_KEY_INFO_PREFIX: &[u8] = b"quantlinks.media.key.v1";
 /// Length of media key derivation info: prefix + class tag + direction tag.
 const MEDIA_KEY_INFO_LEN: usize = MEDIA_KEY_INFO_PREFIX.len() + 2;
+
+/// Builds the per-frame derivation input from sequence and direction.
+fn frame_derivation_input(
+    sequence: u32,
+    direction: MediaDirection,
+) -> Result<[u8; MEDIA_NONCE_INPUT_LEN], MediaError> {
+    let mut input = [0_u8; MEDIA_NONCE_INPUT_LEN];
+    write_at(&mut input, 0, &sequence.to_be_bytes())?;
+    write_at(&mut input, size_of::<u32>(), &[direction.to_u8()])?;
+    Ok(input)
+}
 
 /// Copies `bytes` into `out` at `offset`, returning an encoding error if out of bounds.
 fn write_at(out: &mut [u8], offset: usize, bytes: &[u8]) -> Result<(), MediaError> {
@@ -190,10 +201,8 @@ impl MediaKey {
 
     /// Derives the per-frame nonce from key, sequence, and direction.
     fn derive_nonce(&self, sequence: u32, direction: MediaDirection) -> Result<Nonce, MediaError> {
-        let mut input = [0_u8; MEDIA_NONCE_INPUT_LEN];
-        write_at(&mut input, 0, &sequence.to_be_bytes())?;
-        write_at(&mut input, size_of::<u32>(), &[direction.to_u8()])?;
-        let derived = hkdf_sha384(self.key.as_bytes(), &input, MEDIA_NONCE_INFO, 12)
+        let input = frame_derivation_input(sequence, direction)?;
+        let derived = hkdf_sha384(self.key.as_bytes(), &input, MEDIA_FRAME_HKDF_LABEL, 12)
             .map_err(|_| MediaError::InvalidEncoding("media nonce derivation failed"))?;
         Nonce::from_bytes(&derived)
             .map_err(|_| MediaError::InvalidEncoding("media nonce length invalid"))

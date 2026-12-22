@@ -1,8 +1,8 @@
 //! Optional Linux compio `io_uring` completion worker for disk-to-socket bulk
 //! transfers.
 
+use core::cell::RefCell;
 use core::net::SocketAddr;
-use std::cell::RefCell;
 use std::path::Path;
 
 use compio::BufResult;
@@ -21,12 +21,12 @@ thread_local! {
 
 /// Runs a closure on the thread-local compio runtime, creating it lazily once.
 fn with_runtime<T>(operation: impl FnOnce(&Runtime) -> Result<T, IoError>) -> Result<T, IoError> {
-    COMPIO_RUNTIME.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        if slot.is_none() {
-            *slot = Some(Runtime::new().map_err(IoError::Io)?);
+    COMPIO_RUNTIME.with(|cell| {
+        let mut runtime_slot = cell.borrow_mut();
+        if runtime_slot.is_none() {
+            *runtime_slot = Some(Runtime::new().map_err(IoError::Io)?);
         }
-        let Some(runtime) = slot.as_ref() else {
+        let Some(runtime) = runtime_slot.as_ref() else {
             return Err(IoError::Io(std::io::Error::other(
                 "compio runtime unavailable",
             )));
