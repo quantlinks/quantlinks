@@ -1,5 +1,7 @@
 //! Delegation tokens, token identifiers, and invocation bindings.
 
+use alloc::string::String;
+
 use net_crypto::hash::sha384;
 use net_crypto::{Signature, SignatureKeyPair};
 
@@ -63,16 +65,16 @@ pub struct Delegation {
     signature: Signature,
 }
 
-/// Builds the signed payload for a delegation.
+/// Builds the signed payload for a delegation from pre-encoded DID strings.
 #[allow(
     clippy::too_many_arguments,
     reason = "canonical payload builder mirrors the token fields"
 )]
-fn delegation_payload(
+fn delegation_payload_with_dids(
     version: u8,
-    issuer: &DidKey,
-    audience: &DidKey,
-    subject: &DidKey,
+    issuer: &str,
+    audience: &str,
+    subject: &str,
     capabilities: &[Capability],
     lease: Lease,
     parent: Option<TokenId>,
@@ -81,9 +83,9 @@ fn delegation_payload(
     let mut payload = Vec::new();
     payload.extend_from_slice(TOKEN_DOMAIN);
     payload.push(version);
-    put_str(&mut payload, &issuer.to_did_string())?;
-    put_str(&mut payload, &audience.to_did_string())?;
-    put_str(&mut payload, &subject.to_did_string())?;
+    put_str(&mut payload, issuer)?;
+    put_str(&mut payload, audience)?;
+    put_str(&mut payload, subject)?;
     encode_capabilities(&mut payload, capabilities)?;
     match lease.not_before() {
         Some(start) => {
@@ -102,6 +104,67 @@ fn delegation_payload(
     }
     payload.extend_from_slice(nonce);
     Ok(payload)
+}
+
+/// Canonical DID strings used to sign and identify a delegation.
+struct DelegationDids {
+    /// Issuer DID string.
+    issuer: String,
+    /// Audience DID string.
+    audience: String,
+    /// Subject DID string.
+    subject: String,
+}
+
+impl DelegationDids {
+    /// Encodes all three principal DIDs once.
+    fn from_token(token: &Delegation) -> Self {
+        Self {
+            issuer: token.issuer.to_did_string(),
+            audience: token.audience.to_did_string(),
+            subject: token.subject.to_did_string(),
+        }
+    }
+}
+
+/// Appends canonical token bytes using pre-encoded DID strings.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "canonical token encoder mirrors the signed token fields"
+)]
+fn encode_token_into_with_dids(
+    out: &mut Vec<u8>,
+    version: u8,
+    dids: &DelegationDids,
+    capabilities: &[Capability],
+    lease: Lease,
+    parent: Option<TokenId>,
+    nonce: &[u8; INVOCATION_NONCE_LEN],
+    signature: &Signature,
+) -> Result<(), AuthError> {
+    out.push(version);
+    put_str(out, &dids.issuer)?;
+    put_str(out, &dids.audience)?;
+    put_str(out, &dids.subject)?;
+    encode_capabilities(out, capabilities)?;
+    match lease.not_before() {
+        Some(start) => {
+            out.push(1);
+            put_u64(out, start);
+        }
+        None => out.push(0),
+    }
+    put_u64(out, lease.not_after());
+    match parent {
+        Some(id) => {
+            out.push(1);
+            out.extend_from_slice(id.as_bytes());
+        }
+        None => out.push(0),
+    }
+    out.extend_from_slice(nonce);
+    put_bytes(out, signature.as_bytes())?;
+    Ok(())
 }
 
 impl Delegation {
@@ -155,11 +218,16 @@ impl Delegation {
             capability.validate()?;
         }
         let issuer = DidKey::from_verifying_key(issuer_key.public_key().clone());
-        let payload = delegation_payload(
+        let dids = DelegationDids {
+            issuer: issuer.to_did_string(),
+            audience: audience.to_did_string(),
+            subject: subject.to_did_string(),
+        };
+        let payload = delegation_payload_with_dids(
             TOKEN_VERSION,
-            &issuer,
-            &audience,
-            &subject,
+            &dids.issuer,
+            &dids.audience,
+            &dids.subject,
             &capabilities,
             lease,
             parent,
@@ -267,11 +335,12 @@ impl Delegation {
         if self.version != TOKEN_VERSION {
             return Err(AuthError::InvalidEncoding("unsupported token version"));
         }
-        let payload = delegation_payload(
+        let dids = DelegationDids::from_token(self);
+        let payload = delegation_payload_with_dids(
             self.version,
-            &self.issuer,
-            &self.audience,
-            &self.subject,
+            &dids.issuer,
+            &dids.audience,
+            &dids.subject,
             &self.capabilities,
             self.lease,
             self.parent,
@@ -281,14 +350,62 @@ impl Delegation {
             .map_err(|_| AuthError::InvalidSignature)
     }
 
+    /// Verifies the signature and computes the token identifier with one
+    /// canonical encoding pass.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, version, or encoding errors.
+    pub fn verify_signature_with_id(&self) -> Result<TokenId, AuthError> {
+        if self.version != TOKEN_VERSION {
+            return Err(AuthError::InvalidEncoding("unsupported token version"));
+        }
+        let dids = DelegationDids::from_token(self);
+        let payload = delegation_payload_with_dids(
+            self.version,
+            &dids.issuer,
+            &dids.audience,
+            &dids.subject,
+            &self.capabilities,
+            self.lease,
+            self.parent,
+            &self.nonce,
+        )?;
+        net_crypto::verify(self.issuer.verifying_key(), &payload, &self.signature)
+            .map_err(|_| AuthError::InvalidSignature)?;
+        let mut out = Vec::new();
+        encode_token_into_with_dids(
+            &mut out,
+            self.version,
+            &dids,
+            &self.capabilities,
+            self.lease,
+            self.parent,
+            &self.nonce,
+            &self.signature,
+        )?;
+        let digest = sha384(&out).map_err(|_| AuthError::CryptographicFailure)?;
+        Ok(TokenId::from_bytes(digest))
+    }
+
     /// Computes the token's SHA-384 identifier.
     ///
     /// # Errors
     ///
     /// Returns an encoding error if the token cannot be encoded.
     pub fn id(&self) -> Result<TokenId, AuthError> {
+        let dids = DelegationDids::from_token(self);
         let mut out = Vec::new();
-        self.encode_into(&mut out)?;
+        encode_token_into_with_dids(
+            &mut out,
+            self.version,
+            &dids,
+            &self.capabilities,
+            self.lease,
+            self.parent,
+            &self.nonce,
+            &self.signature,
+        )?;
         let digest = sha384(&out).map_err(|_| AuthError::CryptographicFailure)?;
         Ok(TokenId::from_bytes(digest))
     }
@@ -306,29 +423,17 @@ impl Delegation {
 
     /// Appends the canonical token encoding to `out`.
     fn encode_into(&self, out: &mut Vec<u8>) -> Result<(), AuthError> {
-        out.push(self.version);
-        put_str(out, &self.issuer.to_did_string())?;
-        put_str(out, &self.audience.to_did_string())?;
-        put_str(out, &self.subject.to_did_string())?;
-        encode_capabilities(out, &self.capabilities)?;
-        match self.lease.not_before() {
-            Some(start) => {
-                out.push(1);
-                put_u64(out, start);
-            }
-            None => out.push(0),
-        }
-        put_u64(out, self.lease.not_after());
-        match self.parent {
-            Some(id) => {
-                out.push(1);
-                out.extend_from_slice(id.as_bytes());
-            }
-            None => out.push(0),
-        }
-        out.extend_from_slice(&self.nonce);
-        put_bytes(out, self.signature.as_bytes())?;
-        Ok(())
+        let dids = DelegationDids::from_token(self);
+        encode_token_into_with_dids(
+            out,
+            self.version,
+            &dids,
+            &self.capabilities,
+            self.lease,
+            self.parent,
+            &self.nonce,
+            &self.signature,
+        )
     }
 
     /// Decodes and structurally validates a token.
@@ -387,6 +492,15 @@ impl Delegation {
             signature,
         })
     }
+}
+
+/// Computes the SHA-384 digest of encoded E1 session chain bytes.
+///
+/// # Errors
+///
+/// Returns [`AuthError::CryptographicFailure`] if hashing fails.
+pub fn session_chain_digest(bytes: &[u8]) -> Result<[u8; 48], AuthError> {
+    sha384(bytes).map_err(|_| AuthError::CryptographicFailure)
 }
 
 /// Builds the signed payload for an invocation binding.

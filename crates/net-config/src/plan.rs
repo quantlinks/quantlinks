@@ -165,8 +165,8 @@ impl ConfigPlanner {
                 actual: current_generation,
             });
         }
-        let current_values = current.flattened()?;
-        let desired_values = desired.flattened()?;
+        let current_values = current.flattened_map();
+        let desired_values = desired.flattened_map();
         let keys: BTreeSet<&String> = current_values.keys().chain(desired_values.keys()).collect();
         let mut changes = Vec::new();
         for key in keys {

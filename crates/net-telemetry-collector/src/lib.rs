@@ -279,7 +279,8 @@ pub struct PublicDataset {
 
 #[derive(Debug, Clone)]
 struct Credential {
-    public_key: Vec<u8>,
+    /// Parsed ML-DSA-87 verifying key cached at enrollment.
+    verifying_key: VerifyingKey,
     expires_at_ms: u64,
     revoked: bool,
     last_sequence: Option<u64>,
@@ -373,7 +374,7 @@ impl TelemetryCollector {
         if expires_at_ms <= now_ms {
             return Err(CollectorError::InvalidObservation);
         }
-        let _key =
+        let verifying_key =
             VerifyingKey::from_bytes(&public_key).map_err(|_| CollectorError::InvalidSignature)?;
         let id = CredentialId::from_public_key(&public_key)?;
         if self.credentials.contains_key(&id) {
@@ -382,7 +383,7 @@ impl TelemetryCollector {
         let _previous = self.credentials.insert(
             id,
             Credential {
-                public_key,
+                verifying_key,
                 expires_at_ms,
                 revoked: false,
                 last_sequence: None,
@@ -423,62 +424,119 @@ impl TelemetryCollector {
         submission: TelemetrySubmission,
         now_ms: u64,
     ) -> Result<(), CollectorError> {
+        let verifying_key = {
+            let credential = self
+                .credentials
+                .get(&submission.credential_id)
+                .ok_or(CollectorError::InvalidCredential)?;
+            if credential.revoked || now_ms >= credential.expires_at_ms {
+                return Err(CollectorError::InvalidCredential);
+            }
+            if submission.observations.is_empty()
+                || submission.observations.len() > MAX_OBSERVATIONS_PER_SUBMISSION
+            {
+                return Err(CollectorError::InvalidObservation);
+            }
+            if submission.submitted_at_ms > now_ms.saturating_add(MAX_SUBMISSION_SKEW_MS) {
+                return Err(CollectorError::InvalidObservation);
+            }
+            let window_start = submission.submitted_at_ms / self.window_ms * self.window_ms;
+            let retention_floor = now_ms.saturating_sub(MAX_WINDOW_RETENTION_MS);
+            if window_start < retention_floor
+                || window_start > now_ms.saturating_add(MAX_SUBMISSION_SKEW_MS)
+            {
+                return Err(CollectorError::InvalidObservation);
+            }
+            if submission.sequence.checked_sub(1).is_some_and(|previous| {
+                credential.last_sequence.is_some_and(|last| previous < last)
+            }) {
+                return Err(CollectorError::Replay);
+            }
+            if credential
+                .last_sequence
+                .is_some_and(|last| submission.sequence <= last)
+            {
+                return Err(CollectorError::Replay);
+            }
+            if credential
+                .last_window_ms
+                .is_some_and(|last| window_start <= last)
+            {
+                return Err(CollectorError::Replay);
+            }
+            credential.verifying_key.clone()
+        };
+        let prepared = prepare_submission(submission, &verifying_key, self.window_ms, now_ms)?;
+        self.commit_prepared(prepared, now_ms)
+    }
+
+    /// Returns the aggregation window size in milliseconds.
+    pub(crate) const fn window_ms(&self) -> u64 {
+        self.window_ms
+    }
+
+    /// Returns the cached verifying key for a live, unrevoked, unexpired
+    /// credential snapshot.
+    pub(crate) fn credential_verifying_key(
+        &self,
+        credential_id: CredentialId,
+        now_ms: u64,
+    ) -> Result<VerifyingKey, CollectorError> {
         let credential = self
             .credentials
-            .get(&submission.credential_id)
+            .get(&credential_id)
             .ok_or(CollectorError::InvalidCredential)?;
         if credential.revoked || now_ms >= credential.expires_at_ms {
             return Err(CollectorError::InvalidCredential);
         }
-        if submission.observations.is_empty()
-            || submission.observations.len() > MAX_OBSERVATIONS_PER_SUBMISSION
-        {
-            return Err(CollectorError::InvalidObservation);
-        }
-        if submission.submitted_at_ms > now_ms.saturating_add(MAX_SUBMISSION_SKEW_MS) {
-            return Err(CollectorError::InvalidObservation);
-        }
-        let window_start = submission.submitted_at_ms / self.window_ms * self.window_ms;
+        Ok(credential.verifying_key.clone())
+    }
+
+    /// Rechecks replay/revocation state under the collector lock and commits a
+    /// signature-verified submission into the public aggregate.
+    pub(crate) fn commit_prepared(
+        &mut self,
+        prepared: PreparedSubmission,
+        now_ms: u64,
+    ) -> Result<(), CollectorError> {
+        let PreparedSubmission {
+            submission,
+            window_start,
+        } = prepared;
         let retention_floor = now_ms.saturating_sub(MAX_WINDOW_RETENTION_MS);
-        if window_start < retention_floor
-            || window_start > now_ms.saturating_add(MAX_SUBMISSION_SKEW_MS)
         {
-            return Err(CollectorError::InvalidObservation);
+            let credential = self
+                .credentials
+                .get_mut(&submission.credential_id)
+                .ok_or(CollectorError::InvalidCredential)?;
+            if credential.revoked || now_ms >= credential.expires_at_ms {
+                return Err(CollectorError::InvalidCredential);
+            }
+            if window_start < retention_floor
+                || window_start > now_ms.saturating_add(MAX_SUBMISSION_SKEW_MS)
+            {
+                return Err(CollectorError::InvalidObservation);
+            }
+            if submission.sequence.checked_sub(1).is_some_and(|previous| {
+                credential.last_sequence.is_some_and(|last| previous < last)
+            }) {
+                return Err(CollectorError::Replay);
+            }
+            if credential
+                .last_sequence
+                .is_some_and(|last| submission.sequence <= last)
+            {
+                return Err(CollectorError::Replay);
+            }
+            if credential
+                .last_window_ms
+                .is_some_and(|last| window_start <= last)
+            {
+                return Err(CollectorError::Replay);
+            }
+            credential.last_sequence = Some(submission.sequence);
+            credential.last_window_ms = Some(window_start);
         }
-        if submission
-            .sequence
-            .checked_sub(1)
-            .is_some_and(|previous| credential.last_sequence.is_some_and(|last| previous < last))
-        {
-            return Err(CollectorError::Replay);
-        }
-        if credential
-            .last_sequence
-            .is_some_and(|last| submission.sequence <= last)
-        {
-            return Err(CollectorError::Replay);
-        }
-        if credential
-            .last_window_ms
-            .is_some_and(|last| window_start <= last)
-        {
-            return Err(CollectorError::Replay);
-        }
-        let key = VerifyingKey::from_bytes(&credential.public_key)
-            .map_err(|_| CollectorError::InvalidSignature)?;
-        let signature = Signature::from_bytes(&submission.signature)
-            .map_err(|_| CollectorError::InvalidSignature)?;
-        let body = submission.body_bytes()?;
-        verify(&key, &body, &signature).map_err(|_| CollectorError::InvalidSignature)?;
-        for observation in &submission.observations {
-            validate_observation(observation)?;
-        }
-        let credential = self
-            .credentials
-            .get_mut(&submission.credential_id)
-            .ok_or(CollectorError::InvalidCredential)?;
-        credential.last_sequence = Some(submission.sequence);
-        credential.last_window_ms = Some(window_start);
         self.windows.retain(|start, _| *start >= retention_floor);
         if !self.windows.contains_key(&window_start) && self.windows.len() >= MAX_RETAINED_WINDOWS {
             while self.windows.len() >= MAX_RETAINED_WINDOWS {
@@ -487,9 +545,10 @@ impl TelemetryCollector {
                 }
             }
         }
+        let credential_id = submission.credential_id;
         let aggregate = self.windows.entry(window_start).or_default();
         for observation in &submission.observations {
-            aggregate.record(submission.credential_id, observation);
+            aggregate.record(credential_id, observation);
         }
         Ok(())
     }
@@ -549,6 +608,53 @@ impl TelemetryCollector {
             suppressed_cells: suppressed,
         }
     }
+}
+
+/// Signature-verified submission awaiting an atomic replay/revocation commit.
+pub(crate) struct PreparedSubmission {
+    /// Original submission payload that verified successfully.
+    submission: TelemetrySubmission,
+    /// Aggregation window start derived from `submitted_at_ms`.
+    window_start: u64,
+}
+
+/// Validates observations, serializes the canonical body, and verifies the
+/// ML-DSA-87 signature outside the collector mutex.
+pub(crate) fn prepare_submission(
+    submission: TelemetrySubmission,
+    verifying_key: &VerifyingKey,
+    window_ms: u64,
+    now_ms: u64,
+) -> Result<PreparedSubmission, CollectorError> {
+    if window_ms == 0 {
+        return Err(CollectorError::InvalidObservation);
+    }
+    if submission.observations.is_empty()
+        || submission.observations.len() > MAX_OBSERVATIONS_PER_SUBMISSION
+    {
+        return Err(CollectorError::InvalidObservation);
+    }
+    if submission.submitted_at_ms > now_ms.saturating_add(MAX_SUBMISSION_SKEW_MS) {
+        return Err(CollectorError::InvalidObservation);
+    }
+    let window_start = submission.submitted_at_ms / window_ms * window_ms;
+    let retention_floor = now_ms.saturating_sub(MAX_WINDOW_RETENTION_MS);
+    if window_start < retention_floor
+        || window_start > now_ms.saturating_add(MAX_SUBMISSION_SKEW_MS)
+    {
+        return Err(CollectorError::InvalidObservation);
+    }
+    let signature = Signature::from_bytes(&submission.signature)
+        .map_err(|_| CollectorError::InvalidSignature)?;
+    let body = submission.body_bytes()?;
+    verify(verifying_key, &body, &signature).map_err(|_| CollectorError::InvalidSignature)?;
+    for observation in &submission.observations {
+        validate_observation(observation)?;
+    }
+    Ok(PreparedSubmission {
+        submission,
+        window_start,
+    })
 }
 
 fn validate_text(value: &str) -> bool {

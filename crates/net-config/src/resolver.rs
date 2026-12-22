@@ -3,6 +3,7 @@
 
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
+use alloc::vec;
 use alloc::vec::Vec;
 
 use net_envelope::PresetRequest;
@@ -10,7 +11,7 @@ use serde_json::Value;
 
 use crate::error::ConfigError;
 use crate::patch::ConfigPatch;
-use crate::policy::{ConfigPolicy, SignedConfigPolicy};
+use crate::policy::{ConfigPolicy, SignedConfigPolicy, VerifiedConfigPolicy};
 use crate::provenance::{
     ConfigLayer, ConfigProvenanceEntry, CryptoExplainView, ExplainValue, PolicyExplainView,
     ResilienceExplainView,
@@ -26,13 +27,22 @@ pub struct ConfigPolicyLayer {
     pub signed: SignedConfigPolicy,
 }
 
+/// One verified system-policy layer retained by the resolver.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct VerifiedPolicyLayer {
+    /// Source label (policy issuer DID, MDM, GPO, etc.).
+    source: String,
+    /// Trusted, already-verified signed policy.
+    signed: VerifiedConfigPolicy,
+}
+
 /// Resolver input layers in precedence order.
 #[derive(Debug, Clone)]
 pub struct ConfigResolver {
     /// Compiled defaults.
     defaults: ConfigDocument,
-    /// System policy layers in application order.
-    policies: Vec<ConfigPolicyLayer>,
+    /// Verified system policy layers in application order.
+    policies: Vec<VerifiedPolicyLayer>,
     /// User configuration patch.
     user: Option<ConfigPatch>,
     /// Session override patch.
@@ -71,16 +81,27 @@ impl ConfigResolver {
     ///
     /// Returns signature/validation errors.
     pub fn with_named_policy(
-        mut self,
+        self,
         source: &str,
         signed: SignedConfigPolicy,
     ) -> Result<Self, ConfigError> {
-        signed.verify()?;
-        self.policies.push(ConfigPolicyLayer {
+        let verified = VerifiedConfigPolicy::verify(signed)?;
+        Ok(self.with_verified_policy(source, verified))
+    }
+
+    /// Adds a system policy layer that was already verified by the loader.
+    pub(crate) fn with_verified_signed_policy(self, signed: VerifiedConfigPolicy) -> Self {
+        let source = alloc::format!("system-policy:{}", signed.issuer());
+        self.with_verified_policy(&source, signed)
+    }
+
+    /// Adds a named policy layer that already passed signature verification.
+    fn with_verified_policy(mut self, source: &str, signed: VerifiedConfigPolicy) -> Self {
+        self.policies.push(VerifiedPolicyLayer {
             source: String::from(source),
             signed,
         });
-        Ok(self)
+        self
     }
 
     /// Adds a user configuration patch.
@@ -104,35 +125,21 @@ impl ConfigResolver {
     /// Returns policy signature/loosening/violation or config validation errors.
     pub fn resolve(&self) -> Result<EffectiveConfig, ConfigError> {
         let mut document = self.defaults.clone();
-        let mut provenance: BTreeMap<String, Vec<ConfigProvenanceEntry>> = BTreeMap::new();
-        let default_entry = ConfigProvenanceEntry {
-            layer: ConfigLayer::CompiledDefaults,
-            source: String::from("compiled-defaults"),
-            detail: None,
-        };
-        for key in flatten_document(&document)?.keys() {
-            provenance
-                .entry(key.clone())
-                .or_default()
-                .push(default_entry.clone());
-        }
+        let mut policy_entries: BTreeMap<String, Vec<ConfigProvenanceEntry>> = BTreeMap::new();
 
         let mut effective_policy = ConfigPolicy::default();
         let mut policy_provenance = Vec::new();
         for layer in &self.policies {
-            layer.signed.verify()?;
-            layer.signed.policy.validate()?;
-            effective_policy = effective_policy.merge_restrictive(&layer.signed.policy)?;
+            let policy = layer.signed.policy();
+            effective_policy = effective_policy.merge_restrictive(policy)?;
             let entry = ConfigProvenanceEntry {
                 layer: ConfigLayer::SystemPolicy,
                 source: layer.source.clone(),
                 detail: Some(layer.signed.issuer().to_string()),
             };
             policy_provenance.push(entry.clone());
-            let touched = layer.signed.policy.enforce_on(&mut document)?;
-            for key in touched {
-                provenance.entry(key).or_default().push(entry.clone());
-            }
+            let touched = policy.enforce_on(&mut document)?;
+            append_provenance(&mut policy_entries, touched, core::slice::from_ref(&entry));
         }
 
         if let Some(user) = &self.user {
@@ -143,13 +150,13 @@ impl ConfigResolver {
                 detail: None,
             };
             append_provenance(
-                &mut provenance,
+                &mut policy_entries,
                 touched.clone(),
                 core::slice::from_ref(&entry),
             );
             let policy_touched = effective_policy.enforce_on(&mut document)?;
             append_provenance(
-                &mut provenance,
+                &mut policy_entries,
                 overlapping_keys(policy_touched, &touched),
                 &policy_provenance,
             );
@@ -163,24 +170,42 @@ impl ConfigResolver {
                 detail: None,
             };
             append_provenance(
-                &mut provenance,
+                &mut policy_entries,
                 touched.clone(),
                 core::slice::from_ref(&entry),
             );
             let policy_touched = effective_policy.enforce_on(&mut document)?;
             append_provenance(
-                &mut provenance,
+                &mut policy_entries,
                 overlapping_keys(policy_touched, &touched),
                 &policy_provenance,
             );
             document.validate()?;
         }
         document.validate()?;
+
+        // Flatten once and reuse the map as the EffectiveConfig cache and as
+        // the key set for compiled-default provenance entries.
+        let flattened = flatten_document(&document)?;
+        let default_entry = ConfigProvenanceEntry {
+            layer: ConfigLayer::CompiledDefaults,
+            source: String::from("compiled-defaults"),
+            detail: None,
+        };
+        let mut provenance: BTreeMap<String, Vec<ConfigProvenanceEntry>> = BTreeMap::new();
+        for key in flattened.keys() {
+            provenance.insert(key.clone(), vec![default_entry.clone()]);
+        }
+        for (key, entries) in policy_entries {
+            provenance.entry(key).or_default().extend(entries);
+        }
+
         Ok(EffectiveConfig {
             document,
             policy: effective_policy,
             provenance,
             policy_provenance,
+            flattened,
         })
     }
 }
@@ -196,6 +221,8 @@ pub struct EffectiveConfig {
     provenance: BTreeMap<String, Vec<ConfigProvenanceEntry>>,
     /// Policy-layer provenance.
     policy_provenance: Vec<ConfigProvenanceEntry>,
+    /// Cached flattened key/value view of the effective document.
+    flattened: BTreeMap<String, String>,
 }
 
 impl EffectiveConfig {
@@ -223,7 +250,12 @@ impl EffectiveConfig {
     ///
     /// Returns [`ConfigError::Serialization`] when the document cannot be encoded.
     pub fn flattened(&self) -> Result<BTreeMap<String, String>, ConfigError> {
-        flatten_document(&self.document)
+        Ok(self.flattened.clone())
+    }
+
+    /// Returns the cached flattened map without cloning.
+    pub(crate) const fn flattened_map(&self) -> &BTreeMap<String, String> {
+        &self.flattened
     }
 
     /// Explains one key with effective value and provenance chain.
@@ -232,7 +264,7 @@ impl EffectiveConfig {
     ///
     /// Returns [`ConfigError::Serialization`] when the document cannot be encoded.
     pub fn explain(&self, key: &str) -> Result<Option<ExplainValue>, ConfigError> {
-        let Some(value) = self.flattened()?.remove(key) else {
+        let Some(value) = self.flattened.get(key).cloned() else {
             return Ok(None);
         };
         let chain = self.provenance.get(key).cloned().unwrap_or_default();

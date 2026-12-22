@@ -19,6 +19,8 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
 
+use serde::de::IgnoredAny;
+
 use crate::redaction::Redactor;
 
 /// Maximum accepted HTTP header bytes for the reference collector.
@@ -221,7 +223,7 @@ impl TelemetryCollector {
                 write_json_response(&mut stream, 400, b"{\"error\":\"invalid UTF-8\"}");
             return;
         };
-        if serde_json::from_str::<serde_json::Value>(text).is_err() {
+        if serde_json::from_str::<IgnoredAny>(text).is_err() {
             let _ignored =
                 write_json_response(&mut stream, 400, b"{\"error\":\"invalid OTLP JSON\"}");
             return;

@@ -1,5 +1,8 @@
 //! Delegation chain verification and attenuation enforcement.
 
+use alloc::sync::Arc;
+use alloc::vec::Vec;
+
 use crate::capability::{Capability, verify_attenuation};
 use crate::did::DidKey;
 use crate::error::AuthError;
@@ -11,13 +14,13 @@ use crate::token::{Delegation, MAX_CHAIN_LEN, TokenId};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerifiedChain {
     /// Tokens in root-to-leaf order.
-    chain: Vec<Delegation>,
+    chain: Arc<[Delegation]>,
     /// Token IDs in root-to-leaf order.
-    token_ids: Vec<TokenId>,
+    token_ids: Arc<[TokenId]>,
     /// Subject/resource owner at the root.
-    subject: DidKey,
+    subject: Arc<DidKey>,
     /// Leaf audience/delegate.
-    leaf_audience: DidKey,
+    leaf_audience: Arc<DidKey>,
 }
 
 impl VerifiedChain {
@@ -35,13 +38,13 @@ impl VerifiedChain {
 
     /// Returns the resource owner/subject.
     #[must_use]
-    pub const fn subject(&self) -> &DidKey {
+    pub fn subject(&self) -> &DidKey {
         &self.subject
     }
 
     /// Returns the leaf delegate/audience.
     #[must_use]
-    pub const fn leaf_audience(&self) -> &DidKey {
+    pub fn leaf_audience(&self) -> &DidKey {
         &self.leaf_audience
     }
 
@@ -59,6 +62,27 @@ impl VerifiedChain {
             None => &[],
         }
     }
+
+    /// Rechecks time leases and revocation status without re-verifying immutable
+    /// signatures or attenuation proofs.
+    ///
+    /// # Errors
+    ///
+    /// Returns lease/time-confidence or revocation errors when the previously
+    /// verified chain is no longer valid for the supplied context.
+    pub fn recheck_context(
+        &self,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
+    ) -> Result<(), AuthError> {
+        for (token, id) in self.chain.iter().zip(self.token_ids.iter()) {
+            token.lease().check_time(time)?;
+            if revocations.is_revoked(id) {
+                return Err(AuthError::Revoked);
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Verifies a delegation chain at `time` against `revocations`.
@@ -75,6 +99,19 @@ pub fn verify_chain(
     time: &TimeConfidence,
     revocations: &RevocationState,
 ) -> Result<VerifiedChain, AuthError> {
+    verify_chain_owned(chain.to_vec(), time, revocations)
+}
+
+/// Verifies an owned delegation chain without copying it again into the result.
+///
+/// # Errors
+///
+/// Returns the first failed check as an [`AuthError`].
+pub fn verify_chain_owned(
+    chain: Vec<Delegation>,
+    time: &TimeConfidence,
+    revocations: &RevocationState,
+) -> Result<VerifiedChain, AuthError> {
     if chain.is_empty() {
         return Err(AuthError::EmptyChain);
     }
@@ -82,10 +119,9 @@ pub fn verify_chain(
         return Err(AuthError::ChainTooDeep);
     }
     let mut token_ids = Vec::with_capacity(chain.len());
-    for token in chain {
-        token.verify_signature()?;
+    for token in &chain {
+        let id = token.verify_signature_with_id()?;
         token.lease().check_time(time)?;
-        let id = token.id()?;
         if revocations.is_revoked(&id) {
             return Err(AuthError::Revoked);
         }
@@ -97,8 +133,8 @@ pub fn verify_chain(
     }
     let subject = root.subject().clone();
     let mut previous = root;
-    for token in chain.iter().skip(1) {
-        let previous_id = previous.id()?;
+    let mut previous_id = token_ids.first().copied().ok_or(AuthError::EmptyChain)?;
+    for (token, current_id) in chain.iter().skip(1).zip(token_ids.iter().skip(1)) {
         if token.parent() != Some(previous_id) {
             return Err(AuthError::InvalidProofLink);
         }
@@ -113,13 +149,15 @@ pub fn verify_chain(
             return Err(AuthError::LeaseExpansion);
         }
         previous = token;
+        previous_id = *current_id;
     }
     let leaf = chain.last().ok_or(AuthError::EmptyChain)?;
+    let leaf_audience = leaf.audience().clone();
     Ok(VerifiedChain {
-        chain: chain.to_vec(),
-        token_ids,
-        subject,
-        leaf_audience: leaf.audience().clone(),
+        chain: Arc::from(chain),
+        token_ids: Arc::from(token_ids),
+        subject: Arc::new(subject),
+        leaf_audience: Arc::new(leaf_audience),
     })
 }
 

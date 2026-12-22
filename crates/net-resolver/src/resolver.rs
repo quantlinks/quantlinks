@@ -349,6 +349,8 @@ pub struct ResolverStats {
 pub struct SplitDnsResolver {
     /// Resolver configuration.
     config: ResolverConfig,
+    /// Name/type index of local peer-zone records (first-zone wins).
+    peer_zone_index: BTreeMap<String, BTreeMap<RecordType, (usize, DnsRecord)>>,
     /// Local cache.
     cache: ResolverCache,
     /// Stats.
@@ -363,11 +365,32 @@ impl SplitDnsResolver {
     /// Returns config validation errors.
     pub fn new(config: ResolverConfig) -> Result<Self, ResolverError> {
         config.validate()?;
+        let mut peer_zone_index: BTreeMap<String, BTreeMap<RecordType, (usize, DnsRecord)>> =
+            BTreeMap::new();
+        for (zone_index, zone) in config.peer_zones.iter().enumerate() {
+            for ((name, record_type), record) in zone.entries() {
+                let by_type = peer_zone_index.entry(name.clone()).or_default();
+                let _previous = by_type
+                    .entry(*record_type)
+                    .or_insert_with(|| (zone_index, record.clone()));
+            }
+        }
         Ok(Self {
             config,
+            peer_zone_index,
             cache: ResolverCache::new(),
             stats: ResolverStats::default(),
         })
+    }
+
+    /// Looks up a local peer-zone record using the prebuilt name/type index.
+    fn local_record(
+        &self,
+        canonical: &str,
+        record_type: RecordType,
+    ) -> Option<(&DnsRecord, usize)> {
+        let (zone_index, record) = self.peer_zone_index.get(canonical)?.get(&record_type)?;
+        Some((record, *zone_index))
     }
 
     /// Returns the configuration.
@@ -478,13 +501,17 @@ impl SplitDnsResolver {
             return Err(ResolverError::E0AirForbidden);
         }
         let canonical = canonical_name(name)?;
-        for zone in &self.config.peer_zones {
-            if let Some(record) = zone.resolve(&canonical, record_type)? {
-                return Ok(QueryPlan::LocalZone {
-                    peer: zone.peer().clone(),
-                    record: record.clone(),
-                });
-            }
+        if let Some((record, zone_index)) = self.local_record(&canonical, record_type) {
+            let peer = self
+                .config
+                .peer_zones
+                .get(zone_index)
+                .map(|zone| zone.peer().clone())
+                .ok_or(ResolverError::InvalidConfig("local peer zone missing"))?;
+            return Ok(QueryPlan::LocalZone {
+                peer,
+                record: record.clone(),
+            });
         }
         match self.plan_upstream(&canonical, tunnel_id)? {
             UpstreamPlan::Scoped {
@@ -516,8 +543,9 @@ impl SplitDnsResolver {
                 if resolver.tunnel_id != id {
                     continue;
                 }
-                let matches = canonical == resolver.suffix
-                    || canonical.ends_with(&alloc::format!(".{}", resolver.suffix));
+                let matches = canonical
+                    .strip_suffix(&resolver.suffix)
+                    .is_some_and(|prefix| prefix.is_empty() || prefix.ends_with('.'));
                 if matches
                     && best.is_none_or(|current| resolver.suffix.len() > current.suffix.len())
                 {
@@ -560,16 +588,19 @@ impl SplitDnsResolver {
             return Err(ResolverError::E0AirForbidden);
         }
         let canonical = canonical_name(name)?;
-        for zone in &self.config.peer_zones {
-            if let Some(record) = zone.resolve(&canonical, record_type)? {
-                self.stats.local_hits = self.stats.local_hits.saturating_add(1);
-                return Ok(ResolvedRecord {
-                    record: record.clone(),
-                    route: ResolveRoute::LocalZone {
-                        peer: zone.peer().clone(),
-                    },
-                });
-            }
+        if let Some((found, zone_index)) = self.local_record(&canonical, record_type) {
+            let peer = self
+                .config
+                .peer_zones
+                .get(zone_index)
+                .map(|zone| zone.peer().clone())
+                .ok_or(ResolverError::InvalidConfig("local peer zone missing"))?;
+            let record = found.clone();
+            self.stats.local_hits = self.stats.local_hits.saturating_add(1);
+            return Ok(ResolvedRecord {
+                record,
+                route: ResolveRoute::LocalZone { peer },
+            });
         }
         if let Some(record) = self.cache.peek(&canonical, record_type, now_secs)? {
             self.stats.cache_hits = self.stats.cache_hits.saturating_add(1);

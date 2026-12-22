@@ -12,7 +12,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
@@ -96,32 +96,94 @@ impl ShellConfig {
     }
 }
 
+/// Cached local API client with the credential file modification time.
+#[derive(Debug)]
+struct CachedSession {
+    /// Credential file mtime observed when this client was built.
+    modified: Option<SystemTime>,
+    /// Shared local API client holding loaded session credentials.
+    client: Arc<LocalApiClient>,
+}
+
 /// Adapter exposing the thin `netctl` local API client to the shared dispatcher.
 #[derive(Debug)]
 struct ShellBackend {
     config: ShellConfig,
+    session: Mutex<Option<CachedSession>>,
 }
 
 impl ShellBackend {
-    fn client(&self) -> Result<LocalApiClient, String> {
+    fn new(config: ShellConfig) -> Self {
+        Self {
+            config,
+            session: Mutex::new(None),
+        }
+    }
+
+    fn session_mtime(&self) -> Option<SystemTime> {
+        std::fs::metadata(self.config.credentials_path())
+            .ok()
+            .and_then(|metadata| metadata.modified().ok())
+    }
+
+    fn load_client(&self, observed: Option<SystemTime>) -> Result<Arc<LocalApiClient>, String> {
         let credentials = SessionCredentials::load(&self.config.credentials_path())
             .map_err(|error| error.to_string())?;
         let endpoint = LocalEndpoint::for_state_dir(&self.config.state_dir, &self.config.role);
-        Ok(LocalApiClient::new(endpoint, credentials))
+        let client = Arc::new(LocalApiClient::new(endpoint, credentials));
+        let modified = self.session_mtime().or(observed);
+        if let Ok(mut guard) = self.session.lock() {
+            *guard = Some(CachedSession {
+                modified,
+                client: Arc::clone(&client),
+            });
+        }
+        Ok(client)
+    }
+
+    fn client(&self) -> Result<Arc<LocalApiClient>, String> {
+        let observed = self.session_mtime();
+        if let Ok(guard) = self.session.lock()
+            && let Some(cached) = guard.as_ref()
+            && observed.is_some()
+            && cached.modified == observed
+        {
+            return Ok(Arc::clone(&cached.client));
+        }
+        self.load_client(observed)
+    }
+
+    fn invalidate_session(&self) {
+        if let Ok(mut guard) = self.session.lock() {
+            *guard = None;
+        }
+    }
+
+    fn call<T>(
+        &self,
+        operation: impl Fn(&LocalApiClient) -> Result<T, netctl::CliError>,
+    ) -> Result<T, String> {
+        let client = self.client()?;
+        match operation(client.as_ref()) {
+            Ok(value) => Ok(value),
+            Err(first) => {
+                self.invalidate_session();
+                match self.client() {
+                    Ok(refreshed) => operation(refreshed.as_ref()).map_err(|error| error.to_string()),
+                    Err(_) => Err(first.to_string()),
+                }
+            }
+        }
     }
 }
 
 impl WebApiBackend for ShellBackend {
     fn get_node_status(&self) -> Result<NodeStatus, String> {
-        self.client()?
-            .get_node_status()
-            .map_err(|error| error.to_string())
+        self.call(|client| client.get_node_status())
     }
 
     fn explain_config(&self) -> Result<ExplainConfigResponse, String> {
-        self.client()?
-            .explain_config()
-            .map_err(|error| error.to_string())
+        self.call(|client| client.explain_config())
     }
 
     fn plan_config(
@@ -129,9 +191,7 @@ impl WebApiBackend for ShellBackend {
         expected_generation: u64,
         desired_toml: &str,
     ) -> Result<ConfigPlanResponse, String> {
-        self.client()?
-            .plan_config(expected_generation, desired_toml)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.plan_config(expected_generation, desired_toml))
     }
 
     fn apply_config(
@@ -140,9 +200,7 @@ impl WebApiBackend for ShellBackend {
         desired_toml: &str,
         idempotency_key: &str,
     ) -> Result<ApplyConfigResponse, String> {
-        self.client()?
-            .apply_config(expected_generation, desired_toml, idempotency_key)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.apply_config(expected_generation, desired_toml, idempotency_key))
     }
 
     fn plan_update(
@@ -150,9 +208,7 @@ impl WebApiBackend for ShellBackend {
         signed_manifest_json: &str,
         manifest_url: &str,
     ) -> Result<UpdatePlanResponse, String> {
-        self.client()?
-            .plan_update(signed_manifest_json, manifest_url)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.plan_update(signed_manifest_json, manifest_url))
     }
 
     fn apply_update(
@@ -163,8 +219,7 @@ impl WebApiBackend for ShellBackend {
         artifact_url: &str,
         idempotency_key: &str,
     ) -> Result<ApplyUpdateResponse, String> {
-        self.client()?
-            .apply_update(
+        self.call(|client| client.apply_update(
                 signed_manifest_json,
                 manifest_url,
                 if artifact_path.is_empty() {
@@ -174,20 +229,15 @@ impl WebApiBackend for ShellBackend {
                 },
                 artifact_url,
                 idempotency_key,
-            )
-            .map_err(|error| error.to_string())
+            ))
     }
 
     fn diagnostics(&self) -> Result<DiagnosticsSnapshot, String> {
-        self.client()?
-            .diagnostics()
-            .map_err(|error| error.to_string())
+        self.call(|client| client.diagnostics())
     }
 
     fn prepare_support_bundle(&self) -> Result<SupportBundlePreviewResponse, String> {
-        self.client()?
-            .prepare_support_bundle()
-            .map_err(|error| error.to_string())
+        self.call(|client| client.prepare_support_bundle())
     }
 
     fn write_support_bundle(
@@ -196,9 +246,7 @@ impl WebApiBackend for ShellBackend {
         expected_digest_hex: &str,
         idempotency_key: &str,
     ) -> Result<WriteSupportBundleResponse, String> {
-        self.client()?
-            .write_support_bundle(reviewer, expected_digest_hex, idempotency_key)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.write_support_bundle(reviewer, expected_digest_hex, idempotency_key))
     }
 
     fn grant_telemetry_consent(
@@ -210,28 +258,22 @@ impl WebApiBackend for ShellBackend {
         owner_step_up: bool,
         authorization_expires_at_ms: u64,
     ) -> Result<TelemetryConsentInfo, String> {
-        self.client()?
-            .grant_telemetry_consent(
+        self.call(|client| client.grant_telemetry_consent(
                 private_export,
                 public_publish,
                 public_fields,
                 expires_at_ms,
                 owner_step_up,
                 authorization_expires_at_ms,
-            )
-            .map_err(|error| error.to_string())
+            ))
     }
 
     fn revoke_telemetry_consent(&self) -> Result<TelemetryConsentInfo, String> {
-        self.client()?
-            .revoke_telemetry_consent()
-            .map_err(|error| error.to_string())
+        self.call(|client| client.revoke_telemetry_consent())
     }
 
     fn list_support_bundles(&self, reader_hex: &str) -> Result<ListSupportBundlesResponse, String> {
-        self.client()?
-            .list_support_bundles(reader_hex)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.list_support_bundles(reader_hex))
     }
 
     fn read_support_bundle_as_agent(
@@ -239,9 +281,7 @@ impl WebApiBackend for ShellBackend {
         reader_hex: &str,
         bundle_id_hex: &str,
     ) -> Result<SupportAgentBundleInfo, String> {
-        self.client()?
-            .read_support_bundle_as_agent(reader_hex, bundle_id_hex)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.read_support_bundle_as_agent(reader_hex, bundle_id_hex))
     }
 
     fn create_support_invite(
@@ -250,9 +290,7 @@ impl WebApiBackend for ShellBackend {
         verification_code: u32,
         ttl_seconds: u64,
     ) -> Result<SupportInboxActionResponse, String> {
-        self.client()?
-            .create_support_invite(recipient_hex, verification_code, ttl_seconds)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.create_support_invite(recipient_hex, verification_code, ttl_seconds))
     }
 
     fn authorize_support_reader(
@@ -261,18 +299,14 @@ impl WebApiBackend for ShellBackend {
         scopes: &[String],
         ttl_seconds: u64,
     ) -> Result<SupportInboxActionResponse, String> {
-        self.client()?
-            .authorize_support_reader(reader_hex, scopes, ttl_seconds)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.authorize_support_reader(reader_hex, scopes, ttl_seconds))
     }
 
     fn revoke_support_reader(
         &self,
         reader_hex: &str,
     ) -> Result<SupportInboxActionResponse, String> {
-        self.client()?
-            .revoke_support_reader(reader_hex)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.revoke_support_reader(reader_hex))
     }
 
     fn diagnostic_probes(&self) -> Result<Vec<DiagnosticProbe>, String> {
@@ -284,9 +318,7 @@ impl WebApiBackend for ShellBackend {
     }
 
     fn list_workloads(&self) -> Result<ListWorkloadsResponse, String> {
-        self.client()?
-            .list_workloads()
-            .map_err(|error| error.to_string())
+        self.call(|client| client.list_workloads())
     }
 
     fn workload_action(
@@ -295,15 +327,11 @@ impl WebApiBackend for ShellBackend {
         action: &str,
         idempotency_key: &str,
     ) -> Result<OperationHandle, String> {
-        self.client()?
-            .workload_action(workload_id, action, idempotency_key)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.workload_action(workload_id, action, idempotency_key))
     }
 
     fn get_operation(&self, operation_id: &str) -> Result<OperationHandle, String> {
-        self.client()?
-            .get_operation(operation_id)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.get_operation(operation_id))
     }
 
     fn emergency_stop(
@@ -311,33 +339,23 @@ impl WebApiBackend for ShellBackend {
         reason: &str,
         idempotency_key: &str,
     ) -> Result<EmergencyStopResponse, String> {
-        self.client()?
-            .emergency_stop(reason, idempotency_key)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.emergency_stop(reason, idempotency_key))
     }
 
     fn log_tail(&self, max_lines: u32) -> Result<LogTailResponse, String> {
-        self.client()?
-            .log_tail(max_lines)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.log_tail(max_lines))
     }
 
     fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, String> {
-        self.client()?
-            .subscribe(after_sequence)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.subscribe(after_sequence))
     }
 
     fn doctor(&self, repair: bool) -> Result<DoctorResponse, String> {
-        self.client()?
-            .doctor(repair)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.doctor(repair))
     }
 
     fn list_delegations(&self) -> Result<ListDelegationsResponse, String> {
-        self.client()?
-            .list_delegations()
-            .map_err(|error| error.to_string())
+        self.call(|client| client.list_delegations())
     }
 
     fn revoke_delegation(
@@ -345,15 +363,11 @@ impl WebApiBackend for ShellBackend {
         delegation_id: &str,
         idempotency_key: &str,
     ) -> Result<RevokeDelegationResponse, String> {
-        self.client()?
-            .revoke_delegation(delegation_id, idempotency_key)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.revoke_delegation(delegation_id, idempotency_key))
     }
 
     fn leak_test(&self) -> Result<LeakTestResponse, String> {
-        self.client()?
-            .leak_test()
-            .map_err(|error| error.to_string())
+        self.call(|client| client.leak_test())
     }
 
     fn send_message(
@@ -362,15 +376,11 @@ impl WebApiBackend for ShellBackend {
         body: &str,
         expires_in_secs: u64,
     ) -> Result<SendMessageResponse, String> {
-        self.client()?
-            .send_message(destination, body, expires_in_secs)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.send_message(destination, body, expires_in_secs))
     }
 
     fn list_messages(&self) -> Result<ListMessagesResponse, String> {
-        self.client()?
-            .list_messages()
-            .map_err(|error| error.to_string())
+        self.call(|client| client.list_messages())
     }
 
     fn transmit_messages(
@@ -378,9 +388,7 @@ impl WebApiBackend for ShellBackend {
         now_ms: u64,
         max_frames: u32,
     ) -> Result<TransmitMessagesResponse, String> {
-        self.client()?
-            .transmit_messages(now_ms, max_frames)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.transmit_messages(now_ms, max_frames))
     }
 
     fn ingest_message_frames(
@@ -388,9 +396,7 @@ impl WebApiBackend for ShellBackend {
         frames: &[MessageFrame],
         now_ms: u64,
     ) -> Result<IngestMessageFramesResponse, String> {
-        self.client()?
-            .ingest_message_frames(frames, now_ms)
-            .map_err(|error| error.to_string())
+        self.call(|client| client.ingest_message_frames(frames, now_ms))
     }
 }
 
@@ -731,7 +737,7 @@ fn main() {
         return;
     }
     let config = ShellConfig::from_process_args();
-    let backend = Arc::new(ShellBackend { config });
+    let backend = Arc::new(ShellBackend::new(config));
     #[cfg(target_os = "macos")]
     register_launch_daemon();
     if std::env::args().any(|arg| arg == "--diagnostics-smoke") {

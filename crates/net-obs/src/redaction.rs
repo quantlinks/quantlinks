@@ -1,6 +1,7 @@
 //! Redaction pipeline with a tested denylist for key material, session tokens,
 //! plaintext payloads, and peer addresses.
 
+use alloc::borrow::Cow;
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use core::net::{Ipv4Addr, Ipv6Addr};
@@ -212,7 +213,7 @@ impl Redactor {
     /// Internal text redaction with summary accounting.
     fn redact_text_into(text: &str, summary: &mut RedactionSummary) -> String {
         let without_pem = redact_pem_blocks(text, summary);
-        let without_json_pairs = redact_quoted_json_keys(&without_pem, summary);
+        let without_json_pairs = redact_quoted_json_keys(without_pem.as_ref(), summary);
         let mut output = String::new();
         let mut redact_bearer = false;
         for segment in without_json_pairs.split_inclusive(char::is_whitespace) {
@@ -244,7 +245,7 @@ pub fn redact_text(text: &str) -> String {
 pub fn contains_unredacted_sensitive(text: &str) -> bool {
     let mut summary = RedactionSummary::new();
     let without_pem = redact_pem_blocks(text, &mut summary);
-    let _without_json_pairs = redact_quoted_json_keys(&without_pem, &mut summary);
+    let _without_json_pairs = redact_quoted_json_keys(without_pem.as_ref(), &mut summary);
     if summary.total_occurrences() > 0 {
         return true;
     }
@@ -305,8 +306,11 @@ fn classify_field(name: &str) -> Option<RedactionClass> {
     None
 }
 
-/// Redacts PEM private-key blocks.
-fn redact_pem_blocks(text: &str, summary: &mut RedactionSummary) -> String {
+/// Redacts PEM private-key blocks, borrowing unchanged text without copying.
+fn redact_pem_blocks<'a>(text: &'a str, summary: &mut RedactionSummary) -> Cow<'a, str> {
+    if !text.contains("-----BEGIN ") {
+        return Cow::Borrowed(text);
+    }
     let mut output = String::new();
     let mut cursor = 0_usize;
     while let Some(relative_start) = text.get(cursor..).and_then(|rest| rest.find("-----BEGIN ")) {
@@ -330,7 +334,7 @@ fn redact_pem_blocks(text: &str, summary: &mut RedactionSummary) -> String {
             }
             output.push_str(RedactionClass::KeyMaterial.marker());
             summary.count(RedactionClass::KeyMaterial);
-            return output;
+            return Cow::Owned(output);
         };
         let end_start = header_end.saturating_add(end_rel);
         let footer_tail_start = end_start.saturating_add("-----END ".len());
@@ -352,12 +356,19 @@ fn redact_pem_blocks(text: &str, summary: &mut RedactionSummary) -> String {
     if let Some(tail) = text.get(cursor..) {
         output.push_str(tail);
     }
-    output
+    Cow::Owned(output)
 }
 
 /// Redacts values of quoted JSON-like keys with sensitive names.
-fn redact_quoted_json_keys(text: &str, summary: &mut RedactionSummary) -> String {
-    let mut out = String::new();
+///
+/// Unchanged documents are returned borrowed; the owned copy is only allocated
+/// once a redaction replacement is actually applied.
+fn redact_quoted_json_keys<'a>(text: &'a str, summary: &mut RedactionSummary) -> Cow<'a, str> {
+    if !text.contains('"') {
+        return Cow::Borrowed(text);
+    }
+    let mut out: Option<String> = None;
+    let mut emitted = 0_usize;
     let mut cursor = 0_usize;
     let bytes = text.as_bytes();
     while let Some(relative) = text.get(cursor..).and_then(|rest| rest.find('"')) {
@@ -379,7 +390,6 @@ fn redact_quoted_json_keys(text: &str, summary: &mut RedactionSummary) -> String
             break;
         };
         if !after_ws.starts_with(':') {
-            out.push_str(text.get(cursor..after_key_start).unwrap_or(""));
             cursor = after_key_start;
             continue;
         }
@@ -395,63 +405,93 @@ fn redact_quoted_json_keys(text: &str, summary: &mut RedactionSummary) -> String
             let value_text = text.get(value_start..).unwrap_or("");
             let unquoted = value_text.strip_prefix('"').unwrap_or(value_text);
             if unquoted.starts_with("[REDACTED:") {
-                out.push_str(text.get(cursor..after_key_start).unwrap_or(""));
                 cursor = after_key_start;
                 continue;
             }
-            if value_text.starts_with('"') {
-                let mut index = value_start.saturating_add(1);
-                let mut escaped = false;
-                while index < bytes.len() {
-                    let Some(current) = bytes.get(index) else {
-                        break;
-                    };
-                    if escaped {
-                        escaped = false;
-                        index = index.saturating_add(1);
-                        continue;
-                    }
-                    if *current == b'\\' {
-                        escaped = true;
-                        index = index.saturating_add(1);
-                        continue;
-                    }
-                    if *current == b'"' {
-                        break;
-                    }
-                    index = index.saturating_add(1);
-                }
-                let end = index.saturating_add(1).min(text.len());
-                out.push_str(text.get(cursor..value_start).unwrap_or(""));
-                out.push('"');
-                out.push_str(class.marker());
-                out.push('"');
+            let (end, quoted) = quoted_json_value_end(bytes, value_start, value_text);
+            if end > value_start {
+                push_redaction(
+                    &mut out,
+                    text,
+                    &mut emitted,
+                    value_start,
+                    end,
+                    class,
+                    quoted,
+                );
                 summary.count(class);
                 cursor = end;
                 continue;
             }
-            let mut index = value_start;
-            while let Some(current) = bytes.get(index) {
-                if matches!(*current, b',' | b'}' | b']' | b' ' | b'\n' | b'\r' | b'\t') {
-                    break;
-                }
-                index = index.saturating_add(1);
-            }
-            if index > value_start {
-                out.push_str(text.get(cursor..value_start).unwrap_or(""));
-                out.push_str(class.marker());
-                summary.count(class);
-                cursor = index;
-                continue;
-            }
         }
-        out.push_str(text.get(cursor..after_key_start).unwrap_or(""));
         cursor = after_key_start;
     }
-    if let Some(tail) = text.get(cursor..) {
-        out.push_str(tail);
+    out.map_or(Cow::Borrowed(text), |mut owned| {
+        if let Some(tail) = text.get(emitted..) {
+            owned.push_str(tail);
+        }
+        Cow::Owned(owned)
+    })
+}
+
+/// Finds the end byte offset of a quoted or bare JSON-like value.
+fn quoted_json_value_end(bytes: &[u8], value_start: usize, value_text: &str) -> (usize, bool) {
+    if value_text.starts_with('"') {
+        let mut index = value_start.saturating_add(1);
+        let mut escaped = false;
+        while index < bytes.len() {
+            let Some(current) = bytes.get(index) else {
+                break;
+            };
+            if escaped {
+                escaped = false;
+                index = index.saturating_add(1);
+                continue;
+            }
+            if *current == b'\\' {
+                escaped = true;
+                index = index.saturating_add(1);
+                continue;
+            }
+            if *current == b'"' {
+                break;
+            }
+            index = index.saturating_add(1);
+        }
+        return (index.saturating_add(1).min(bytes.len()), true);
     }
-    out
+    let mut index = value_start;
+    while let Some(current) = bytes.get(index) {
+        if matches!(*current, b',' | b'}' | b']' | b' ' | b'\n' | b'\r' | b'\t') {
+            break;
+        }
+        index = index.saturating_add(1);
+    }
+    (index, false)
+}
+
+/// Appends unchanged text plus one replacement marker to a lazy owned buffer.
+fn push_redaction(
+    out: &mut Option<String>,
+    text: &str,
+    emitted: &mut usize,
+    value_start: usize,
+    end: usize,
+    class: RedactionClass,
+    quoted: bool,
+) {
+    let owned = out.get_or_insert_with(String::new);
+    if let Some(unchanged) = text.get(*emitted..value_start) {
+        owned.push_str(unchanged);
+    }
+    if quoted {
+        owned.push('"');
+    }
+    owned.push_str(class.marker());
+    if quoted {
+        owned.push('"');
+    }
+    *emitted = end;
 }
 
 /// Redacts one whitespace-delimited token, preserving key prefixes.

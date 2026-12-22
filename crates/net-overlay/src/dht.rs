@@ -585,6 +585,16 @@ impl DhtNode {
     pub fn put_record(&mut self, record: DhtRecord) -> Result<PutOutcome, OverlayError> {
         ensure_dht_envelope(self.envelope)?;
         record.verify()?;
+        self.put_verified(record)
+    }
+
+    /// Stores a record whose key/signature was already verified once at ingress.
+    ///
+    /// # Errors
+    ///
+    /// Returns cutoff, key mismatch, or rollback errors.
+    pub(crate) fn put_verified(&mut self, record: DhtRecord) -> Result<PutOutcome, OverlayError> {
+        ensure_dht_envelope(self.envelope)?;
         let key = record.key();
         if let DhtRecord::Mutable(incoming) = &record
             && let Some(existing) = self.tombstones.get(&key).copied()

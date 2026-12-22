@@ -9,6 +9,7 @@
 
 use alloc::collections::BTreeMap;
 use alloc::string::String;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 
@@ -195,8 +196,9 @@ impl KeyRecord {
 
 /// Unlocked in-memory session; all secret fields are redacted from Debug.
 struct UnlockedSession {
-    /// Derived software ML-DSA-87 keypair.
-    keypair: SignatureKeyPair,
+    /// Derived software ML-DSA-87 keypair shared with callers without
+    /// re-running key derivation.
+    keypair: Arc<SignatureKeyPair>,
     /// Seed used to derive keypair (for recovery shares/rotation).
     seed: Zeroizing<Vec<u8>>,
     /// Cached KEK for user keys (for rotation re-wrap).
@@ -444,7 +446,7 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             None => None,
         };
         let session = UnlockedSession {
-            keypair,
+            keypair: Arc::new(keypair),
             seed,
             kek: None,
             last_used_ms: now_ms,
@@ -492,7 +494,7 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             .checked_add(self.policy.user_session_ttl_ms)
             .ok_or(KeystoreError::InvalidConfig("session time overflow"))?;
         let session = UnlockedSession {
-            keypair,
+            keypair: Arc::new(keypair),
             seed,
             kek: Some(kek),
             last_used_ms: now_ms,
@@ -567,20 +569,21 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             .map_err(|_| KeystoreError::Crypto("ML-DSA-87 signing failed"))
     }
 
-    /// Derives an unlocked ML-DSA-87 signing keypair for an active session.
+    /// Returns the cached ML-DSA-87 signing keypair for an active session.
     ///
-    /// The returned keypair is freshly derived from the session seed and
-    /// enforces the same expiry/idle checks as [`Self::sign`].
+    /// The session keypair derived at unlock/rotation time is shared without
+    /// re-deriving it, and the same expiry/idle checks as [`Self::sign`] are
+    /// enforced.
     ///
     /// # Errors
     ///
-    /// Returns [`KeystoreError::KeyNotFound`], [`KeystoreError::Locked`], session
-    /// expiry/idle errors, or crypto errors.
+    /// Returns [`KeystoreError::KeyNotFound`], [`KeystoreError::Locked`], or
+    /// session expiry/idle errors.
     pub fn signing_keypair(
         &mut self,
         key_id: &str,
         now_ms: u64,
-    ) -> Result<SignatureKeyPair, KeystoreError> {
+    ) -> Result<Arc<SignatureKeyPair>, KeystoreError> {
         if !self.records.contains_key(key_id) {
             return Err(KeystoreError::KeyNotFound);
         }
@@ -594,10 +597,8 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
         let Some(session) = self.sessions.get_mut(key_id) else {
             return Err(KeystoreError::Locked);
         };
-        let keypair = identity_from_seed(&session.seed[..])
-            .map_err(|_| KeystoreError::Crypto("ML-DSA-87 key derivation failed"))?;
         session.last_used_ms = now_ms;
-        Ok(keypair)
+        Ok(Arc::clone(&session.keypair))
     }
 
     /// Returns public metadata for a key without secret material.
@@ -690,7 +691,7 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             return Err(error);
         }
         if let Some(entry) = self.sessions.get_mut(key_id) {
-            entry.keypair = new_keypair;
+            entry.keypair = Arc::new(new_keypair);
             entry.seed = new_seed;
             entry.last_used_ms = now_ms;
             entry.expires_at_ms = expires_at_ms;

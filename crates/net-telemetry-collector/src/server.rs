@@ -31,7 +31,8 @@ use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use core::time::Duration;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Mutex;
+use std::sync::{Mutex, mpsc};
+use std::thread;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -54,6 +55,10 @@ pub const MAX_REQUEST_DURATION: Duration = Duration::from_secs(5);
 /// Maximum concurrent connections served at once.
 pub const MAX_SERVICE_CONNECTIONS: usize = 32;
 const READ_CHUNK_BYTES: usize = 2048;
+/// Number of bounded HTTP connection worker threads.
+const SERVICE_WORKER_THREADS: usize = 8;
+/// Maximum accepted connections queued for workers.
+const SERVICE_CONNECTION_QUEUE: usize = MAX_SERVICE_CONNECTIONS;
 
 /// Service configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -192,47 +197,98 @@ impl CollectorServer {
         Ok(())
     }
 
-    /// Serves requests until `stop` is set, polling the listener without
-    /// blocking indefinitely so daemon shutdown can join the worker.
+    /// Serves requests until `stop` is set, using a bounded worker pool.
+    /// Call [`Self::wake`] after setting `stop` to interrupt blocking accept.
     ///
     /// # Errors
     ///
     /// Returns accept or connection I/O errors.
     pub fn serve_until(&self, stop: &AtomicBool) -> Result<(), std::io::Error> {
-        self.listener.set_nonblocking(true)?;
-        let result = loop {
-            if stop.load(Ordering::Relaxed) {
-                break Ok(());
-            }
-            match self.listener.accept() {
-                Ok((stream, _remote)) => self.serve_connection(stream),
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(error) => break Err(error),
-            }
-        };
-        let _reset = self.listener.set_nonblocking(false);
-        result
+        self.serve_pool(Some(stop), None)
     }
 
-    /// Serves requests until the listener fails.
+    /// Serves requests until the listener fails using a bounded worker pool.
     ///
     /// # Errors
     ///
     /// Returns accept or connection I/O errors.
     pub fn serve_forever(&self) -> Result<(), std::io::Error> {
-        loop {
-            match self.listener.accept() {
-                Ok((stream, _remote)) => self.serve_connection(stream),
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(error) => return Err(error),
-            }
+        self.serve_pool(None, None)
+    }
+
+    /// Wakes a blocked `serve_until` accept loop so shutdown can join it.
+    pub fn wake(&self) {
+        if let Ok(addr) = self.listener.local_addr() {
+            let target = match addr {
+                SocketAddr::V4(v4) if v4.ip().is_unspecified() => {
+                    SocketAddr::from(([127, 0, 0, 1], v4.port()))
+                }
+                SocketAddr::V6(v6) if v6.ip().is_unspecified() => {
+                    SocketAddr::from(([0, 0, 0, 0, 0, 0, 0, 1], v6.port()))
+                }
+                other => other,
+            };
+            let _ignored = TcpStream::connect_timeout(&target, Duration::from_millis(100));
         }
     }
 
-    fn serve_connection(&self, mut stream: TcpStream) {
+    /// Dispatches accepted connections to a fixed bounded worker pool.
+    fn serve_pool(
+        &self,
+        stop: Option<&AtomicBool>,
+        limit: Option<u64>,
+    ) -> Result<(), std::io::Error> {
+        thread::scope(|scope| {
+            let (sender, receiver) = mpsc::sync_channel::<TcpStream>(SERVICE_CONNECTION_QUEUE);
+            let receiver = Arc::new(Mutex::new(receiver));
+            for index in 0..SERVICE_WORKER_THREADS {
+                let worker_receiver = Arc::clone(&receiver);
+                thread::Builder::new()
+                    .name(format!("ql-telemetry-conn-{index}"))
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let stream = {
+                                let Ok(guard) = worker_receiver.lock() else {
+                                    break;
+                                };
+                                match guard.recv() {
+                                    Ok(stream) => stream,
+                                    Err(_) => break,
+                                }
+                            };
+                            self.process_connection(stream);
+                        }
+                    })?;
+            }
+            let mut served = 0_u64;
+            loop {
+                if stop.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+                    break;
+                }
+                if limit.is_some_and(|max| served >= max) {
+                    break;
+                }
+                match self.listener.accept() {
+                    Ok((stream, _remote)) => {
+                        if stop.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+                            break;
+                        }
+                        if sender.send(stream).is_err() {
+                            break;
+                        }
+                        served = served.saturating_add(1);
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            drop(sender);
+            Ok(())
+        })
+    }
+
+    /// Enforces the configured active-connection bound before handling.
+    fn process_connection(&self, mut stream: TcpStream) {
         let previous = self
             .state
             .active_connections
@@ -246,23 +302,11 @@ impl CollectorServer {
             let _ignored = write_json(&mut stream, 503, &error_json("service busy"));
             return;
         }
-        let state = Arc::clone(&self.state);
-        let config = self.config.clone();
-        let worker_state = Arc::clone(&self.state);
-        let spawn = std::thread::Builder::new()
-            .name(String::from("ql-telemetry-conn"))
-            .spawn(move || {
-                handle_stream(&state, &config, stream);
-                let _finished = worker_state
-                    .active_connections
-                    .fetch_sub(1, Ordering::Relaxed);
-            });
-        if spawn.is_err() {
-            let _finished = self
-                .state
-                .active_connections
-                .fetch_sub(1, Ordering::Relaxed);
-        }
+        handle_stream(&self.state, &self.config, stream);
+        let _finished = self
+            .state
+            .active_connections
+            .fetch_sub(1, Ordering::Relaxed);
     }
 }
 
@@ -308,10 +352,41 @@ impl ServiceState {
         let Ok(submission) = serde_json::from_slice::<TelemetrySubmission>(&request.body) else {
             return (400, error_json("invalid submission JSON"));
         };
-        let Ok(mut collector) = self.collector.lock() else {
-            return (500, error_json("collector lock poisoned"));
+        let credential_id = submission.credential_id;
+        let key_result = {
+            let Ok(collector) = self.collector.lock() else {
+                return (500, error_json("collector lock poisoned"));
+            };
+            collector
+                .credential_verifying_key(credential_id, now_ms)
+                .map(|key| (key, collector.window_ms()))
         };
-        match collector.submit(submission, now_ms) {
+        let (verifying_key, window_ms) = match key_result {
+            Ok(pair) => pair,
+            Err(error) => {
+                return (
+                    collector_error_status(&error),
+                    error_json(&error.to_string()),
+                );
+            }
+        };
+        let prepared =
+            match crate::prepare_submission(submission, &verifying_key, window_ms, now_ms) {
+                Ok(prepared) => prepared,
+                Err(error) => {
+                    return (
+                        collector_error_status(&error),
+                        error_json(&error.to_string()),
+                    );
+                }
+            };
+        let commit_result = {
+            let Ok(mut collector) = self.collector.lock() else {
+                return (500, error_json("collector lock poisoned"));
+            };
+            collector.commit_prepared(prepared, now_ms)
+        };
+        match commit_result {
             Ok(()) => {
                 let accepted = self
                     .accepted
@@ -735,13 +810,11 @@ mod tests {
     #[test]
     fn slow_dribbled_headers_hit_absolute_request_deadline() {
         use std::io::Write as _;
-        use std::sync::mpsc;
-        use std::time::Instant;
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (result_tx, result_rx) = mpsc::channel();
-        let server = std::thread::spawn(move || {
+        let server = thread::spawn(move || {
             let (mut stream, _remote) = listener.accept().unwrap();
             let deadline = Instant::now()
                 .checked_add(Duration::from_millis(150))
@@ -755,7 +828,7 @@ mod tests {
             .write_all(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\n")
             .unwrap();
         while started.elapsed() < Duration::from_millis(600) {
-            std::thread::sleep(Duration::from_millis(25));
+            thread::sleep(Duration::from_millis(25));
             if client.write_all(b"X-Dribble: a\r\n").is_err() {
                 break;
             }

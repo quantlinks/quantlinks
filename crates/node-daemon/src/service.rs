@@ -2,14 +2,16 @@
 //! emergency-stop, log-tail, and subscribe contracts over real daemon policy,
 //! journal, host, and supervisor components.
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 use core::sync::atomic::{AtomicU64, Ordering};
+use core::time::Duration;
 use std::sync::Mutex;
+use std::time::Instant;
 
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::ReceiverStream;
@@ -64,6 +66,10 @@ use crate::workloads::{
 
 /// Maximum retained log lines in daemon memory.
 pub const MAX_RETAINED_LOG_LINES: usize = 4_096;
+/// Maximum retained push events in daemon memory.
+const MAX_RETAINED_EVENTS: usize = 1_024;
+/// Host metrics cache lifetime for diagnostics requests.
+const HOST_METRICS_TTL: Duration = Duration::from_secs(1);
 
 /// Daemon state shared between API, local socket, and lifecycle controllers.
 #[derive(Clone)]
@@ -100,6 +106,17 @@ pub struct DaemonState {
     support: Arc<Mutex<SupportRuntime>>,
     /// Optional daemon-owned authenticated public telemetry ingest worker.
     telemetry_ingest: Arc<Mutex<Option<TelemetryIngestRuntime>>>,
+    /// Rate-limited host metrics cache.
+    host_metrics: Arc<Mutex<HostMetricsCache>>,
+}
+
+/// Cached host metric samples with collection timestamp.
+#[derive(Default)]
+struct HostMetricsCache {
+    /// When the cached samples were collected.
+    collected_at: Option<Instant>,
+    /// Last collected samples.
+    samples: Vec<net_obs::MetricSample>,
 }
 
 /// Mutable daemon state protected by one mutex.
@@ -120,14 +137,14 @@ struct DaemonInner {
     operations: BTreeMap<String, OperationHandle>,
     /// Next operation sequence.
     next_operation: u64,
-    /// Push events.
-    events: Vec<ApiEvent>,
+    /// Push events (bounded ring retention).
+    events: VecDeque<ApiEvent>,
     /// Live subscription senders; closed channels are pruned on publish.
     subscribers: Vec<tokio::sync::mpsc::Sender<ApiEvent>>,
     /// Next event sequence.
     next_event_sequence: u64,
-    /// Bounded log lines.
-    logs: Vec<LogLine>,
+    /// Bounded log lines (oldest dropped from the front).
+    logs: VecDeque<LogLine>,
     /// Next log sequence.
     next_log_sequence: u64,
     /// Virtual time in milliseconds for deterministic records.
@@ -279,10 +296,10 @@ impl DaemonState {
             policy_provenance: evaluation.provenance,
             operations: BTreeMap::new(),
             next_operation: 0,
-            events: Vec::new(),
+            events: VecDeque::new(),
             subscribers: Vec::new(),
             next_event_sequence: 0,
-            logs: Vec::new(),
+            logs: VecDeque::new(),
             next_log_sequence: 0,
             virtual_ms: 0,
             clock_ms,
@@ -311,6 +328,7 @@ impl DaemonState {
             telemetry,
             support,
             telemetry_ingest,
+            host_metrics: Arc::new(Mutex::new(HostMetricsCache::default())),
         };
         {
             let mut guard = state.lock()?;
@@ -348,6 +366,25 @@ impl DaemonState {
     #[must_use]
     pub fn frame_transport_status(&self) -> Option<FrameTransportStatus> {
         self.transport.as_ref().map(|runtime| runtime.status())
+    }
+
+    /// Returns host metric samples, refreshing at most once per cache TTL.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "host metrics cache TTL uses monotonic wall time independent of the injected daemon virtual clock"
+    )]
+    fn cached_host_metrics(&self) -> Vec<net_obs::MetricSample> {
+        let Ok(mut cache) = self.host_metrics.lock() else {
+            return collect_host_metrics("netd");
+        };
+        let stale = cache
+            .collected_at
+            .is_none_or(|collected_at| collected_at.elapsed() >= HOST_METRICS_TTL);
+        if stale {
+            cache.samples = collect_host_metrics("netd");
+            cache.collected_at = Some(Instant::now());
+        }
+        cache.samples.clone()
     }
 
     /// Attaches a configured live signed-update engine.
@@ -494,76 +531,14 @@ impl DaemonState {
             workload_count,
             obs,
             host_available,
-            mesh_detail,
-            mesh_counters,
-            mesh_interfaces,
-            mesh_paths,
-            resource_transfers,
-            fast_path_sessions,
-            telemetry_consent,
-            support_summary,
-            support_inbox_id,
-            telemetry_ingest,
         ) = {
             let inner = self.lock()?;
             let obs = inner.observability.diagnostics();
-            let fast_path_sessions = self
-                .fastpath
-                .lock()
-                .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?
-                .statuses();
-            let telemetry_consent = self
-                .telemetry
-                .lock()
-                .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?
-                .status(inner.virtual_ms);
-            let support = self
-                .support
-                .lock()
-                .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
-            let support_summary = support.summary(inner.virtual_ms);
-            let support_inbox_id = support.inbox_id().to_string();
-            drop(support);
-            let telemetry_ingest = self
-                .telemetry_ingest
-                .lock()
-                .map_err(|_| {
-                    DaemonError::Operation(String::from("telemetry ingest lock poisoned"))
-                })?
-                .as_ref()
-                .map(TelemetryIngestRuntime::status);
-            let mesh = self
-                .mesh
-                .lock()
-                .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
-            let mesh_detail = mesh.diagnostics_detail();
-            let mesh_counters = mesh.counters();
-            let mesh_interfaces =
-                u64::try_from(mesh.registry().interfaces().len()).unwrap_or(u64::MAX);
-            let mesh_paths = mesh
-                .paths_at(inner.virtual_ms)
-                .into_iter()
-                .map(|path| net_api::MeshPathInfo {
-                    destination: path.destination,
-                    next_hop: path.next_hop,
-                    interface_id: path.interface,
-                    hops: u32::from(path.hops),
-                    sequence: path.sequence,
-                    expires_at_ms: path.expires_at_ms,
-                })
-                .collect();
-            drop(mesh);
-            let resource_transfers = self
-                .resources
-                .lock()
-                .map_err(|_| {
-                    DaemonError::Operation(String::from("resource runtime lock poisoned"))
-                })?
-                .statuses();
             let host_available = inner.host.snapshot().is_ok();
             let log_total = inner.logs.len();
             let log_start = log_total.saturating_sub(200);
-            let logs: Vec<LogLine> = inner.logs.iter().skip(log_start).cloned().collect();
+            let mut logs = Vec::with_capacity(log_total.saturating_sub(log_start));
+            logs.extend(inner.logs.iter().skip(log_start).cloned());
             (
                 inner.role.key().to_string(),
                 inner.generation,
@@ -573,26 +548,67 @@ impl DaemonState {
                 u64::try_from(inner.supervisor.workloads().len()).unwrap_or(u64::MAX),
                 obs,
                 host_available,
-                mesh_detail,
-                mesh_counters,
-                mesh_interfaces,
-                mesh_paths,
-                resource_transfers,
-                fast_path_sessions,
-                telemetry_consent,
-                support_summary,
-                support_inbox_id,
-                telemetry_ingest,
             )
         };
+        let fast_path_sessions = self
+            .fastpath
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?
+            .statuses();
+        let telemetry_consent = self
+            .telemetry
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?
+            .status(virtual_ms);
+        let (support_summary, support_inbox_id) = {
+            let support = self
+                .support
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+            (support.summary(virtual_ms), support.inbox_id().to_string())
+        };
+        let telemetry_ingest = self
+            .telemetry_ingest
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry ingest lock poisoned")))?
+            .as_ref()
+            .map(TelemetryIngestRuntime::status);
+        let (mesh_detail, mesh_counters, mesh_interfaces, mesh_paths) = {
+            let mesh = self
+                .mesh
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
+            (
+                mesh.diagnostics_detail(),
+                mesh.counters(),
+                u64::try_from(mesh.registry().interfaces().len()).unwrap_or(u64::MAX),
+                mesh.paths_at(virtual_ms)
+                    .into_iter()
+                    .map(|path| net_api::MeshPathInfo {
+                        destination: path.destination,
+                        next_hop: path.next_hop,
+                        interface_id: path.interface,
+                        hops: u32::from(path.hops),
+                        sequence: path.sequence,
+                        expires_at_ms: path.expires_at_ms,
+                    })
+                    .collect(),
+            )
+        };
+        let resource_transfers = self
+            .resources
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("resource runtime lock poisoned")))?
+            .statuses();
         let service_snapshot = self.service_snapshot().ok();
         let update_summary = self.update_diagnostics()?;
+        let transport_status = self.frame_transport_status();
         let mut metrics: Vec<DiagnosticsMetric> = obs
             .metrics
             .iter()
             .map(diagnostics_metric_from_sample)
             .collect();
-        for sample in collect_host_metrics("netd") {
+        for sample in self.cached_host_metrics() {
             metrics.push(diagnostics_metric_from_sample(&sample));
         }
         push_runtime_metric(&mut metrics, "daemon_config_generation", generation);
@@ -676,11 +692,9 @@ impl DaemonState {
                 u64::try_from(snapshot.plugins).unwrap_or(u64::MAX),
             );
         }
-        let radio_status = self
-            .services()
-            .lock()
-            .ok()
-            .and_then(|guard| guard.radio_status());
+        let radio_status = service_snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.radio.clone());
         if let Some(radio) = &radio_status {
             push_runtime_metric(
                 &mut metrics,
@@ -697,7 +711,7 @@ impl DaemonState {
                 u64::try_from(radio.rx_queue).unwrap_or(u64::MAX),
             );
         }
-        if let Some(transport) = self.frame_transport_status() {
+        if let Some(transport) = &transport_status {
             push_runtime_metric(
                 &mut metrics,
                 "daemon_messaging_tx_frames",
@@ -843,7 +857,7 @@ impl DaemonState {
                 detail: String::from("store-and-forward runtime not configured"),
             });
         }
-        if let Some(transport) = self.frame_transport_status() {
+        if let Some(transport) = &transport_status {
             subsystems.push(DiagnosticsSubsystem {
                 name: String::from("frame-transport"),
                 status: String::from("ok"),
@@ -1301,12 +1315,12 @@ impl DaemonState {
     /// Returns an operation error if the identity lock is poisoned.
     pub fn set_mesh_link_identity(
         &self,
-        identity: net_crypto::SignatureKeyPair,
+        identity: Arc<net_crypto::SignatureKeyPair>,
     ) -> Result<(), DaemonError> {
         let mut slot = self.mesh_link_identity.lock().map_err(|_| {
             DaemonError::Operation(String::from("mesh link identity lock poisoned"))
         })?;
-        *slot = Some(Arc::new(identity));
+        *slot = Some(identity);
         Ok(())
     }
 
@@ -1846,7 +1860,7 @@ impl DaemonState {
         tun: Box<dyn net_vpn::TunDevice + Send>,
         connection: &net_transport_io::LiveConnection,
         max_rounds: u64,
-        poll_interval: core::time::Duration,
+        poll_interval: Duration,
     ) -> Result<net_fastpath::FastPathTunStats, DaemonError> {
         let runtime = Arc::clone(&self.fastpath);
         crate::fastpath::run_fast_path_tun_bridge(
@@ -2137,39 +2151,55 @@ fn bring_down(
 
 impl ApiStateSource for DaemonState {
     fn node_status(&self) -> Result<NodeStatus, ApiError> {
-        let inner = self.lock().map_err(ApiError::from)?;
-        let envelope =
-            if inner.profile.e0_only || inner.config.node.preset == net_config::PresetName::Field {
+        let (
+            role,
+            envelope,
+            preset,
+            generation,
+            suite_id,
+            config_contact_plan_active,
+            policy_provenance,
+        ) = {
+            let inner = self.lock().map_err(ApiError::from)?;
+            let envelope = if inner.profile.e0_only
+                || inner.config.node.preset == net_config::PresetName::Field
+            {
                 String::from("e0")
             } else {
                 String::from("e2")
             };
-        let suite_id = u32::from(inner.config.crypto.suite_floor);
-        let service_snapshot = self.services.lock().map_or_else(
-            |_| WorkloadServiceSnapshot::default(),
-            |services| services.snapshot(),
+            (
+                inner.role.key().to_string(),
+                envelope,
+                inner.config.node.preset.key().to_string(),
+                inner.generation,
+                u32::from(inner.config.crypto.suite_floor),
+                inner.config.resilience.contact_plan_id.is_some(),
+                inner.policy_provenance.clone(),
+            )
+        };
+        let (service_snapshot, contact_plan_active) = self.services.lock().map_or_else(
+            |_| (WorkloadServiceSnapshot::default(), false),
+            |services| {
+                let snapshot = services.snapshot();
+                let contact_plan_active = services.dtn_contact_plan().ok().flatten().is_some();
+                (snapshot, contact_plan_active)
+            },
         );
         let queue_depth = u32::try_from(service_snapshot.dtn_entries).unwrap_or(u32::MAX);
-        let contact_plan_active = self
-            .services
-            .lock()
-            .ok()
-            .and_then(|services| services.dtn_contact_plan().ok().flatten().map(|_| true))
-            .unwrap_or(false);
         Ok(NodeStatus {
-            role: inner.role.key().to_string(),
+            role,
             envelope,
-            preset: inner.config.node.preset.key().to_string(),
-            generation: inner.generation,
+            preset,
+            generation,
             active_peers: 0,
             queue_depth,
             airtime_utilization_permille: 0,
             duty_cycle_compliant: true,
             suite_id,
             suite_state: String::from("active"),
-            contact_window_active: inner.config.resilience.contact_plan_id.is_some()
-                || contact_plan_active,
-            policy_provenance: inner.policy_provenance.clone(),
+            contact_window_active: config_contact_plan_active || contact_plan_active,
+            policy_provenance,
         })
     }
 
@@ -2177,9 +2207,9 @@ impl ApiStateSource for DaemonState {
         let mut inner = self.lock().map_err(ApiError::from)?;
         let (sender, receiver) = tokio::sync::mpsc::channel::<ApiEvent>(256);
         inner.subscribers.push(sender);
-        let mut initial = Vec::with_capacity(inner.events.len());
+        let mut initial = Vec::with_capacity(inner.events.len().min(MAX_RETAINED_EVENTS));
         for event in &inner.events {
-            if event.sequence > after_sequence {
+            if event.sequence > after_sequence && initial.len() < MAX_RETAINED_EVENTS {
                 initial.push(event.clone());
             }
         }
@@ -2533,30 +2563,28 @@ impl ApiStateSource for DaemonState {
             identity_preserved: report.identity_preserved,
             ledger_preserved: report.ledger_preserved,
         };
-        inner.next_event_sequence = inner.next_event_sequence.saturating_add(1);
-        inner.events.push(ApiEvent {
-            sequence: inner.next_event_sequence,
-            timestamp_ms: inner.virtual_ms,
-            class: EventClass::EmergencyStop.code(),
-            emergency_stop: Some(EmergencyStopEvent {
+        let event_completed = response.completed;
+        push_event(inner, EventClass::EmergencyStop, move |event| {
+            event.emergency_stop = Some(EmergencyStopEvent {
                 reason: reason.to_string(),
-                completed: response.completed,
+                completed: event_completed,
                 steps,
-            }),
-            ..ApiEvent::default()
+            });
         });
         inner.next_log_sequence = inner.next_log_sequence.saturating_add(1);
         let message = Redactor::new().redact_text(&format!(
             "emergency stop reason={reason} completed={} stopped_fast_paths={stopped_fast_paths}",
             response.completed
         ));
-        inner.logs.push(LogLine {
+        inner.logs.push_back(LogLine {
             sequence: inner.next_log_sequence,
             timestamp_ms: inner.virtual_ms,
             level: String::from("warn"),
             message,
         });
-        inner.logs.truncate(MAX_RETAINED_LOG_LINES);
+        while inner.logs.len() > MAX_RETAINED_LOG_LINES {
+            let _dropped = inner.logs.pop_front();
+        }
         inner.observability.set_clock_ms(inner.clock_ms);
         inner
             .observability
@@ -2997,7 +3025,8 @@ impl ApiStateSource for DaemonState {
         let max = usize::try_from(max_lines).unwrap_or(usize::MAX);
         let total = inner.logs.len();
         let start = total.saturating_sub(max);
-        let lines: Vec<LogLine> = inner.logs.iter().skip(start).cloned().collect();
+        let mut lines = Vec::with_capacity(total.saturating_sub(start));
+        lines.extend(inner.logs.iter().skip(start).cloned());
         let dropped = total.saturating_sub(lines.len());
         Ok(LogTailResponse {
             lines,
@@ -3020,6 +3049,9 @@ impl ApiStateSource for DaemonState {
                 services.send_message(destination, body, expires_in_secs, now_ms)
             })
             .map_err(ApiError::from)?;
+        if let Some(transport) = &self.transport {
+            transport.wake();
+        }
         let mut inner = self.lock().map_err(ApiError::from)?;
         let message = format!(
             "message queued id={} destination={} envelope={} status={} fragments={}",
@@ -3067,6 +3099,9 @@ impl ApiStateSource for DaemonState {
         let response = self
             .with_services(|services| services.ingest_message_frames(frames, now))
             .map_err(ApiError::from)?;
+        if let Some(transport) = &self.transport {
+            transport.wake();
+        }
         let mut inner = self.lock().map_err(ApiError::from)?;
         let message = format!(
             "message frames accepted={} received={} relayed={} rejected={}",
@@ -3238,15 +3273,14 @@ fn redaction_summary_to_api(
 fn push_log(inner: &mut DaemonInner, level: &str, message: &str) {
     inner.next_log_sequence = inner.next_log_sequence.saturating_add(1);
     let redacted = Redactor::new().redact_text(message);
-    inner.logs.push(LogLine {
+    inner.logs.push_back(LogLine {
         sequence: inner.next_log_sequence,
         timestamp_ms: inner.virtual_ms,
         level: level.to_string(),
         message: redacted,
     });
-    if inner.logs.len() > MAX_RETAINED_LOG_LINES {
-        let excess = inner.logs.len().saturating_sub(MAX_RETAINED_LOG_LINES);
-        inner.logs.drain(..excess);
+    while inner.logs.len() > MAX_RETAINED_LOG_LINES {
+        let _dropped = inner.logs.pop_front();
     }
     inner.virtual_ms = inner.virtual_ms.saturating_add(1);
 }
@@ -3257,7 +3291,7 @@ fn notify(inner: &mut DaemonInner, event: &ObservabilityEvent) {
     inner.observability.on_event(event);
 }
 
-/// Pushes one API push event.
+/// Pushes one API push event with bounded ring-buffer retention.
 fn push_event(inner: &mut DaemonInner, class: EventClass, populate: impl FnOnce(&mut ApiEvent)) {
     inner.next_event_sequence = inner.next_event_sequence.saturating_add(1);
     let mut event = ApiEvent {
@@ -3267,15 +3301,27 @@ fn push_event(inner: &mut DaemonInner, class: EventClass, populate: impl FnOnce(
         ..ApiEvent::default()
     };
     populate(&mut event);
-    inner.events.push(event.clone());
-    let mut retained = Vec::with_capacity(inner.subscribers.len());
-    for sender in inner.subscribers.drain(..) {
-        match sender.try_send(event.clone()) {
-            Ok(()) | Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => retained.push(sender),
-            Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {}
-        }
+    let delivery = if inner.subscribers.is_empty() {
+        None
+    } else {
+        Some(event.clone())
+    };
+    inner.events.push_back(event);
+    while inner.events.len() > MAX_RETAINED_EVENTS {
+        let _dropped = inner.events.pop_front();
     }
-    inner.subscribers = retained;
+    if let Some(subscriber_event) = delivery {
+        let mut retained = Vec::with_capacity(inner.subscribers.len());
+        for sender in inner.subscribers.drain(..) {
+            match sender.try_send(subscriber_event.clone()) {
+                Ok(()) | Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => {
+                    retained.push(sender);
+                }
+                Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {}
+            }
+        }
+        inner.subscribers = retained;
+    }
 }
 
 /// Maps a native config plan to the proto API response.

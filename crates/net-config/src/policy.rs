@@ -299,6 +299,54 @@ impl ConfigPolicy {
     }
 }
 
+/// Verified signed config policy that can only be built at a trust boundary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct VerifiedConfigPolicy {
+    /// Signed policy that already passed issuer, signature, and bound checks.
+    signed: SignedConfigPolicy,
+}
+
+impl VerifiedConfigPolicy {
+    /// Verifies an untrusted signed policy once at the trust boundary.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::PolicySignatureInvalid`] or validation errors.
+    pub(crate) fn verify(signed: SignedConfigPolicy) -> Result<Self, ConfigError> {
+        signed.verify()?;
+        Ok(Self { signed })
+    }
+
+    /// Parses and verifies untrusted encoded policy bytes once.
+    ///
+    /// # Errors
+    ///
+    /// Returns parse, size, signature, or validation errors.
+    pub(crate) fn decode(bytes: &[u8]) -> Result<Self, ConfigError> {
+        if bytes.len() > MAX_CONFIG_POLICY_BYTES {
+            return Err(ConfigError::InvalidConfig("config policy too large"));
+        }
+        let signed: SignedConfigPolicy = serde_json::from_slice(bytes)
+            .map_err(|error| ConfigError::Serialization(error.to_string()))?;
+        Self::verify(signed)
+    }
+
+    /// Returns the validated policy constraints.
+    pub(crate) const fn policy(&self) -> &ConfigPolicy {
+        &self.signed.policy
+    }
+
+    /// Returns the issuer DID string.
+    pub(crate) fn issuer(&self) -> &str {
+        self.signed.issuer()
+    }
+
+    /// Consumes the wrapper and returns the verified signed policy.
+    pub(crate) fn into_signed(self) -> SignedConfigPolicy {
+        self.signed
+    }
+}
+
 /// ML-DSA-87-signed config policy bundle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -368,13 +416,7 @@ impl SignedConfigPolicy {
     ///
     /// Returns parse, size, or signature errors.
     pub fn decode(bytes: &[u8]) -> Result<Self, ConfigError> {
-        if bytes.len() > MAX_CONFIG_POLICY_BYTES {
-            return Err(ConfigError::InvalidConfig("config policy too large"));
-        }
-        let signed: Self = serde_json::from_slice(bytes)
-            .map_err(|error| ConfigError::Serialization(error.to_string()))?;
-        signed.verify()?;
-        Ok(signed)
+        VerifiedConfigPolicy::decode(bytes).map(VerifiedConfigPolicy::into_signed)
     }
 
     /// Returns the issuer DID string.

@@ -244,6 +244,64 @@ impl EventLog {
         })
     }
 
+    /// Loads a log trusting a signed-checkpointed prefix and verifying only the
+    /// untrusted tail events.
+    ///
+    /// The trusted prefix still validates room, sequence, and hash chaining by
+    /// recomputing entry hashes and comparing the prefix head with
+    /// `trusted_prefix_head`; individual ML-DSA signatures are skipped because
+    /// the checkpoint already authenticates the chain head.
+    ///
+    /// # Errors
+    ///
+    /// Returns checkpoint coverage, chain, sequence, room, signature, or
+    /// encoding errors.
+    pub(crate) fn from_events_trusted_prefix(
+        room_id: &str,
+        events: Vec<SignedEvent>,
+        trusted_prefix_len: usize,
+        trusted_prefix_head: Option<[u8; 48]>,
+    ) -> Result<Self, SyncError> {
+        if trusted_prefix_len > events.len() {
+            return Err(SyncError::SnapshotInvalid(
+                "checkpoint covers more events than stored log",
+            ));
+        }
+        if trusted_prefix_len == 0 && trusted_prefix_head.is_some() {
+            return Err(SyncError::SnapshotInvalid("checkpoint head hash mismatch"));
+        }
+        let mut head: Option<[u8; 48]> = None;
+        for (index, signed) in events.iter().enumerate() {
+            if index >= trusted_prefix_len {
+                signed.verify_signature()?;
+            }
+            if signed.event.room_id != room_id {
+                return Err(SyncError::InvalidChain("event room does not match log"));
+            }
+            let expected_seq =
+                u64::try_from(index).map_err(|_| SyncError::InvalidChain("sequence overflow"))?;
+            if signed.event.seq != expected_seq {
+                return Err(SyncError::InvalidChain("non-contiguous event sequence"));
+            }
+            let expected_prev = head.unwrap_or([0_u8; 48]);
+            if signed.event.prev_hash != expected_prev {
+                return Err(SyncError::InvalidChain("event prev_hash mismatch"));
+            }
+            let entry_hash = signed.entry_hash()?;
+            head = Some(entry_hash);
+            if index.saturating_add(1) == trusted_prefix_len
+                && Some(entry_hash) != trusted_prefix_head
+            {
+                return Err(SyncError::SnapshotInvalid("checkpoint head hash mismatch"));
+            }
+        }
+        Ok(Self {
+            room_id: String::from(room_id),
+            events,
+            head_hash: head,
+        })
+    }
+
     /// Returns the room ID.
     #[must_use]
     pub const fn room_id(&self) -> &str {
@@ -273,6 +331,34 @@ impl EventLog {
         op: SyncDocumentOp,
         author_key: &SignatureKeyPair,
     ) -> Result<SignedEvent, SyncError> {
+        let signed = self.sign_next_owned(document_id, op, author_key)?;
+        let hash = self.validate_next_event(&signed)?;
+        self.events.push(signed.clone());
+        self.head_hash = Some(hash);
+        Ok(signed)
+    }
+
+    /// Signs the next event without mutating the log.
+    ///
+    /// # Errors
+    ///
+    /// Returns configuration, sequence, encoding, or signing errors.
+    pub(crate) fn prepare_append(
+        &self,
+        document_id: &str,
+        op: &SyncDocumentOp,
+        author_key: &SignatureKeyPair,
+    ) -> Result<SignedEvent, SyncError> {
+        self.sign_next_owned(document_id, op.clone(), author_key)
+    }
+
+    /// Signs an event body for the next sequence without mutating the log.
+    fn sign_next_owned(
+        &self,
+        document_id: &str,
+        op: SyncDocumentOp,
+        author_key: &SignatureKeyPair,
+    ) -> Result<SignedEvent, SyncError> {
         if document_id.is_empty() {
             return Err(SyncError::InvalidConfig("document id must be non-empty"));
         }
@@ -285,18 +371,18 @@ impl EventLog {
             prev_hash: self.head_hash.unwrap_or([0_u8; 48]),
             op,
         };
-        let signed = SignedEvent::sign(event, author_key)?;
-        self.append_signed(signed.clone())?;
-        Ok(signed)
+        SignedEvent::sign(event, author_key)
     }
 
-    /// Verifies and appends an externally signed event.
+    /// Validates that an event is the next chain element and returns its hash.
+    ///
+    /// Signature verification is deliberately left to the caller so locally
+    /// signed events and already-verified remote events are not verified twice.
     ///
     /// # Errors
     ///
-    /// Returns chain, sequence, room, signature, or encoding errors.
-    pub fn append_signed(&mut self, signed: SignedEvent) -> Result<(), SyncError> {
-        signed.verify_signature()?;
+    /// Returns chain, sequence, room, or encoding errors.
+    pub(crate) fn validate_next_event(&self, signed: &SignedEvent) -> Result<[u8; 48], SyncError> {
         if signed.event.room_id != self.room_id {
             return Err(SyncError::InvalidChain("event room does not match log"));
         }
@@ -308,7 +394,24 @@ impl EventLog {
         if signed.event.prev_hash != self.head_hash.unwrap_or([0_u8; 48]) {
             return Err(SyncError::InvalidChain("event prev_hash mismatch"));
         }
-        let hash = signed.entry_hash()?;
+        signed.entry_hash()
+    }
+
+    /// Appends an event whose chain position and signature were already
+    /// validated by the caller.
+    pub(crate) fn push_prevalidated(&mut self, signed: SignedEvent, hash: [u8; 48]) {
+        self.events.push(signed);
+        self.head_hash = Some(hash);
+    }
+
+    /// Verifies and appends an externally signed event.
+    ///
+    /// # Errors
+    ///
+    /// Returns chain, sequence, room, signature, or encoding errors.
+    pub fn append_signed(&mut self, signed: SignedEvent) -> Result<(), SyncError> {
+        signed.verify_signature()?;
+        let hash = self.validate_next_event(&signed)?;
         self.events.push(signed);
         self.head_hash = Some(hash);
         Ok(())

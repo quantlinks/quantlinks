@@ -1,8 +1,11 @@
 //! Wasmtime Component Model host with WASI 0.3 deny-by-default sandbox.
 
+use alloc::collections::BTreeMap;
 use alloc::string::ToString;
+use std::sync::{Mutex, OnceLock};
 
 use net_auth::{RevocationState, TimeConfidence};
+use net_crypto::hash::sha384;
 use wasmtime::component::{Component, HasSelf, Instance, Linker, Val};
 use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -13,7 +16,51 @@ use crate::limits::{PluginLimits, ResourceAccounting};
 use crate::manifest::PluginWorld;
 use crate::manifest::SignedPluginManifest;
 use crate::sandbox::{HostResourceTable, SandboxConfig};
-use crate::token::BoundPluginToken;
+use crate::token::{BoundPluginToken, VerifiedPluginAuthorization};
+
+/// Maximum compiled components retained in the process cache.
+const COMPONENT_CACHE_CAPACITY: usize = 32;
+/// Shared Wasmtime engine with fuel and component-model features configured.
+static SHARED_ENGINE: OnceLock<Result<Engine, String>> = OnceLock::new();
+/// Compiled components keyed by SHA-384 of the wasm/module input bytes.
+static COMPONENT_CACHE: OnceLock<Mutex<BTreeMap<[u8; 48], Component>>> = OnceLock::new();
+
+/// Returns the process-wide Wasmtime engine, creating it once.
+fn shared_engine() -> Result<Engine, PluginError> {
+    let configured = SHARED_ENGINE.get_or_init(|| {
+        let mut config = Config::new();
+        config.consume_fuel(true);
+        config.wasm_component_model(true);
+        config.wasm_component_model_async(true);
+        Engine::new(&config).map_err(|error| error.to_string())
+    });
+    match configured {
+        Ok(engine) => Ok(engine.clone()),
+        Err(message) => Err(PluginError::Wasm(message.clone())),
+    }
+}
+
+/// Compiles or returns a cached component keyed by wasm content hash.
+fn compile_component(engine: &Engine, wasm: &[u8]) -> Result<Component, PluginError> {
+    let Ok(digest) = sha384(wasm) else {
+        return Component::new(engine, wasm).map_err(|error| wasm_error(&error));
+    };
+    if let Some(cache) = COMPONENT_CACHE.get()
+        && let Ok(guard) = cache.lock()
+        && let Some(component) = guard.get(&digest)
+    {
+        return Ok(component.clone());
+    }
+    let component = Component::new(engine, wasm).map_err(|error| wasm_error(&error))?;
+    let cache = COMPONENT_CACHE.get_or_init(|| Mutex::new(BTreeMap::new()));
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= COMPONENT_CACHE_CAPACITY {
+            guard.clear();
+        }
+        let _previous = guard.insert(digest, component.clone());
+    }
+    Ok(component)
+}
 
 /// Per-store WASI, resource table, limits, and accounting state.
 pub struct PluginStoreState {
@@ -91,11 +138,7 @@ impl WasmPluginRuntime {
     pub fn new(limits: PluginLimits, policy: SandboxConfig) -> Result<Self, PluginError> {
         limits.validate()?;
         policy.validate()?;
-        let mut config = Config::new();
-        config.consume_fuel(true);
-        config.wasm_component_model(true);
-        config.wasm_component_model_async(true);
-        let engine = Engine::new(&config).map_err(|error| wasm_error(&error))?;
+        let engine = shared_engine()?;
         Ok(Self {
             engine,
             limits,
@@ -121,7 +164,7 @@ impl WasmPluginRuntime {
     ///
     /// Returns [`PluginError::Wasm`] for compilation failures.
     pub fn compile(&self, wasm: &[u8]) -> Result<Component, PluginError> {
-        Component::new(&self.engine, wasm).map_err(|error| wasm_error(&error))
+        compile_component(&self.engine, wasm)
     }
 
     /// Instantiates a compiled component after verifying manifest and bound token.
@@ -137,12 +180,23 @@ impl WasmPluginRuntime {
         time: &TimeConfidence,
         revocations: &RevocationState,
     ) -> Result<SandboxedInstance, PluginError> {
-        manifest.verify()?;
-        let _verified = token.authorize_start(manifest, time, revocations)?;
+        let verified =
+            VerifiedPluginAuthorization::verify_signed(manifest, token, time, revocations)?;
+        self.instantiate_verified(component, verified, *time, revocations)
+    }
+
+    /// Instantiates a component using already verified authorization state.
+    pub(crate) fn instantiate_verified(
+        &self,
+        component: &Component,
+        verified: VerifiedPluginAuthorization,
+        time: TimeConfidence,
+        revocations: &RevocationState,
+    ) -> Result<SandboxedInstance, PluginError> {
         let mut linker = Linker::<PluginStoreState>::new(&self.engine);
         wasmtime_wasi::p3::add_to_linker::<PluginStoreState>(&mut linker)
             .map_err(|error| wasm_error(&error))?;
-        match manifest.manifest.world {
+        match verified.world() {
             PluginWorld::Chat => {
                 crate::wit::chat::p2p::service::chat_api::add_to_linker::<
                     PluginStoreState,
@@ -170,12 +224,7 @@ impl WasmPluginRuntime {
             limits: self.limits,
             accounting: ResourceAccounting::new(),
             policy: self.policy,
-            authorization: HostAuthorization::new(
-                manifest.clone(),
-                token.clone(),
-                *time,
-                revocations.clone(),
-            ),
+            authorization: HostAuthorization::new(verified, time, revocations.clone()),
             chat: HostChatState::new(),
         };
         let mut store = Store::new(&self.engine, state);
@@ -445,7 +494,7 @@ mod host_tests {
     use crate::host::{HostAuthorization, HostChatState, MAX_HOST_CHANNEL_QUEUE};
     use crate::manifest::{PluginManifest, PluginWorld};
     use crate::sandbox::HostResource;
-    use crate::token::BoundPluginToken;
+    use crate::token::{BoundPluginToken, VerifiedPluginAuthorization};
     use crate::wit::blobs::p2p::service::blobs_api::{Host as BlobsHost, HostBlobHandle};
     use crate::wit::chat::p2p::service::chat_api::{Host as ChatHost, HostChannel};
     use net_auth::{DidKey, Lease};
@@ -486,6 +535,10 @@ mod host_tests {
         SignedPluginManifest::sign(manifest, publisher).unwrap()
     }
 
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "test helper takes manifest ownership to mirror supervisor load fixtures"
+    )]
     fn test_state(manifest: SignedPluginManifest, resource: &str) -> PluginStoreState {
         let issuer = key(2);
         let plugin_key = key(3);
@@ -501,7 +554,18 @@ mod host_tests {
             limits: PluginLimits::default(),
             accounting: ResourceAccounting::new(),
             policy,
-            authorization: HostAuthorization::new(manifest, token, time(), RevocationState::new()),
+            authorization: {
+                let current_time = time();
+                let revocations = RevocationState::new();
+                let verified = VerifiedPluginAuthorization::verify_signed(
+                    &manifest,
+                    &token,
+                    &current_time,
+                    &revocations,
+                )
+                .unwrap();
+                HostAuthorization::new(verified, current_time, revocations)
+            },
             chat: HostChatState::new(),
         }
     }
@@ -593,7 +657,7 @@ mod host_tests {
             crate::sandbox::OpaqueResourceHandle::from_rep(handle.rep())
         );
         assert!(!debug.contains("55"));
-        let invalid_digest = net_crypto::hash::sha384(b"invalid-blob-root-hash").unwrap();
+        let invalid_digest = sha384(b"invalid-blob-root-hash").unwrap();
         let invalid_root = invalid_digest
             .get(..47)
             .map_or_else(Vec::new, <[u8]>::to_vec);

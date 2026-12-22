@@ -452,17 +452,17 @@ impl MeshRuntime {
         let local = self.local.ok_or(MeshError::InvalidEncoding(
             "mesh local endpoint is not configured",
         ))?;
-        let route = self
+        let (route_interface, route_next_hop) = self
             .router
             .as_ref()
             .and_then(|router| router.paths().lookup(destination, now_ms))
-            .cloned()
+            .map(|route| (route.interface, route.next_hop))
             .ok_or(MeshError::InvalidEncoding("no route to mesh destination"))?;
         if !self
             .registry
             .interfaces()
             .iter()
-            .any(|interface| interface.enabled && interface.id == route.interface)
+            .any(|interface| interface.enabled && interface.id == route_interface)
         {
             return Err(MeshError::InvalidEncoding("route interface is disabled"));
         }
@@ -477,8 +477,8 @@ impl MeshRuntime {
         )?;
         let bytes = encode_mesh_radio_frame(local, &packet)?;
         self.outbound.push_back(MeshTransmission {
-            interface: route.interface,
-            next_hop: Some(route.next_hop),
+            interface: route_interface,
+            next_hop: Some(route_next_hop),
             flood: false,
             bytes,
         });
@@ -524,8 +524,8 @@ impl MeshRuntime {
         bytes: &[u8],
         now_ms: u64,
     ) -> Result<MeshDispatch, MeshError> {
-        let (from, packet) = decode_mesh_radio_frame(bytes)?;
-        self.ingest_wire(from, InterfaceId(1), &packet, now_ms)
+        let (from, packet) = decode_mesh_radio_parts(bytes)?;
+        self.ingest_wire(from, InterfaceId(1), packet, now_ms)
     }
 
     /// Decodes and routes one inbound mesh frame from `from` on `ingress`.
@@ -640,6 +640,14 @@ pub fn encode_mesh_radio_frame(
 ///
 /// Returns a decoding or limit error for malformed or oversized frames.
 pub fn decode_mesh_radio_frame(bytes: &[u8]) -> Result<(EndpointId, Vec<u8>), MeshError> {
+    let (sender, packet) = decode_mesh_radio_parts(bytes)?;
+    let _decoded = MeshPacket::decode(packet)?;
+    Ok((sender, packet.to_vec()))
+}
+
+/// Splits a radio-carried mesh frame into `(sender, packet_bytes)` without
+/// decoding the inner mesh packet.
+fn decode_mesh_radio_parts(bytes: &[u8]) -> Result<(EndpointId, &[u8]), MeshError> {
     if bytes.len() > MAX_MESH_RADIO_FRAME_BYTES {
         return Err(MeshError::LimitExceeded("radio frame"));
     }
@@ -660,9 +668,7 @@ pub fn decode_mesh_radio_frame(bytes: &[u8]) -> Result<(EndpointId, Vec<u8>), Me
     }
     let packet = bytes
         .get(20..)
-        .ok_or(MeshError::InvalidEncoding("missing radio packet"))?
-        .to_vec();
-    let _decoded = MeshPacket::decode(&packet)?;
+        .ok_or(MeshError::InvalidEncoding("missing radio packet"))?;
     Ok((sender, packet))
 }
 

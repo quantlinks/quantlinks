@@ -20,7 +20,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -108,8 +108,54 @@ pub struct FrameTransportRuntime {
     stop: Arc<AtomicBool>,
     /// Shared counters/status.
     status: Arc<Mutex<FrameTransportStatus>>,
+    /// Work/shutdown wake signal for the worker wait.
+    wakeup: Arc<Wakeup>,
     /// Worker thread handle.
     worker: Option<JoinHandle<()>>,
+}
+
+/// Condvar-backed bounded wait that can be interrupted by new outbound work
+/// or shutdown without polling.
+struct Wakeup {
+    /// Whether a notification is pending.
+    signaled: Mutex<bool>,
+    /// Condition variable paired with `signaled`.
+    condvar: Condvar,
+}
+
+impl Wakeup {
+    /// Creates an unsignaled wait handle.
+    const fn new() -> Self {
+        Self {
+            signaled: Mutex::new(false),
+            condvar: Condvar::new(),
+        }
+    }
+
+    /// Wakes a waiting worker immediately.
+    fn notify(&self) {
+        let mut guard = self
+            .signaled
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        *guard = true;
+        self.condvar.notify_one();
+    }
+
+    /// Waits up to `timeout` unless notified, clearing any pending signal.
+    fn wait_timeout(&self, timeout: Duration) {
+        let mut guard = self
+            .signaled
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        if *guard {
+            *guard = false;
+            return;
+        }
+        if let Ok((mut guard, _timeout)) = self.condvar.wait_timeout(guard, timeout) {
+            *guard = false;
+        }
+    }
 }
 
 impl core::fmt::Debug for FrameTransportRuntime {
@@ -191,6 +237,8 @@ impl FrameTransportRuntime {
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = Arc::clone(&stop);
         let worker_status = Arc::clone(&status);
+        let wakeup = Arc::new(Wakeup::new());
+        let worker_wakeup = Arc::clone(&wakeup);
         let poll_interval = Duration::from_millis(config.poll_interval_ms.clamp(1, 5_000));
         let max_frames = config.max_frames_per_poll.clamp(1, 1_024);
         let worker = thread::Builder::new()
@@ -211,6 +259,7 @@ impl FrameTransportRuntime {
                     radio_enabled,
                     worker_stop,
                     worker_status,
+                    worker_wakeup,
                 );
             })
             .map_err(|error| {
@@ -219,6 +268,7 @@ impl FrameTransportRuntime {
         Ok(Some(Self {
             stop,
             status,
+            wakeup,
             worker: Some(worker),
         }))
     }
@@ -231,11 +281,17 @@ impl FrameTransportRuntime {
             .unwrap_or_else(|poison| poison.into_inner())
             .clone()
     }
+
+    /// Wakes the worker after outbound message state changes.
+    pub(crate) fn wake(&self) {
+        self.wakeup.notify();
+    }
 }
 
 impl Drop for FrameTransportRuntime {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        self.wakeup.notify();
         if let Some(worker) = self.worker.take() {
             let _joined = worker.join();
         }
@@ -260,6 +316,7 @@ fn transport_worker(
     radio_enabled: bool,
     stop: Arc<AtomicBool>,
     status: Arc<Mutex<FrameTransportStatus>>,
+    wakeup: Arc<Wakeup>,
 ) {
     while !stop.load(Ordering::Relaxed) {
         let now_ms = clock.load(Ordering::Relaxed);
@@ -543,7 +600,7 @@ fn transport_worker(
             guard.mesh_rx_frames = guard.mesh_rx_frames.saturating_add(mesh_received_delta);
             guard.mesh_tx_frames = guard.mesh_tx_frames.saturating_add(mesh_sent_delta);
         }
-        thread::sleep(poll_interval);
+        wakeup.wait_timeout(poll_interval);
     }
 }
 

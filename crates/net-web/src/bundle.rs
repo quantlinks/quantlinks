@@ -101,8 +101,7 @@ impl SiteBundle {
         signer_key: &SignatureKeyPair,
         policy: BundlePolicy,
     ) -> Result<Option<Self>, WebError> {
-        cached_manifest.verify()?;
-        cached_manifest.matches_site(&site)?;
+        let manifest_digest = cached_manifest.verify_matches_site(&site)?;
         let asset = cached_manifest
             .manifest
             .asset(asset_path)
@@ -131,7 +130,7 @@ impl SiteBundle {
         let compressed = CompressedBlob::compress(plaintext, &config, signer_key)?;
         Ok(Some(Self {
             site,
-            manifest_digest: cached_manifest.digest()?,
+            manifest_digest,
             path: String::from(asset_path),
             content_type: asset.content_type.clone(),
             compression_manifest: compressed.signed_manifest,
@@ -150,9 +149,8 @@ impl SiteBundle {
         cached_manifest: &SignedSiteManifest,
         max_output: u64,
     ) -> Result<Vec<u8>, WebError> {
-        cached_manifest.verify()?;
-        cached_manifest.matches_site(&self.site)?;
-        if self.manifest_digest != cached_manifest.digest()? {
+        let manifest_digest = cached_manifest.verify_matches_site(&self.site)?;
+        if self.manifest_digest != manifest_digest {
             return Err(WebError::BundleInvalid(
                 "bundle manifest digest does not match cached manifest",
             ));

@@ -122,6 +122,8 @@ pub struct MessagingRuntime {
     pending_fragments: BTreeMap<PendingFragmentKey, PendingFragment>,
     /// Optional persistence path.
     persist_path: Option<PathBuf>,
+    /// Whether in-memory persisted fields changed since the last save.
+    dirty: bool,
 }
 
 impl core::fmt::Debug for MessagingRuntime {
@@ -158,6 +160,7 @@ impl MessagingRuntime {
             reassembler,
             pending_fragments: BTreeMap::new(),
             persist_path,
+            dirty: false,
         };
         runtime.load()?;
         Ok(runtime)
@@ -188,7 +191,8 @@ impl MessagingRuntime {
         self.auto_e0 = auto_e0;
         self.relay_enabled = relay_enabled;
         if changed {
-            self.save()?;
+            self.dirty = true;
+            self.persist_if_dirty()?;
         }
         Ok(())
     }
@@ -201,8 +205,20 @@ impl MessagingRuntime {
     pub fn set_persist_path(&mut self, path: Option<PathBuf>) -> Result<(), DaemonError> {
         if self.persist_path != path {
             self.persist_path = path;
-            self.save()?;
+            self.dirty = true;
+            self.persist_if_dirty()?;
         }
+        Ok(())
+    }
+
+    /// Writes pending persisted fields only when they changed since the last
+    /// successful save.
+    fn persist_if_dirty(&mut self) -> Result<(), DaemonError> {
+        if !self.dirty {
+            return Ok(());
+        }
+        self.save()?;
+        self.dirty = false;
         Ok(())
     }
 
@@ -346,7 +362,7 @@ impl MessagingRuntime {
                 created_ms: now_ms,
                 expires_ms,
             });
-            self.save()?;
+            self.persist_if_dirty()?;
             return Ok(SendMessageResponse {
                 message_id: id,
                 envelope: envelope.to_string(),
@@ -404,7 +420,7 @@ impl MessagingRuntime {
             created_ms: now_ms,
             expires_ms,
         });
-        self.save()?;
+        self.persist_if_dirty()?;
         Ok(SendMessageResponse {
             message_id: id,
             envelope: envelope.to_string(),
@@ -469,18 +485,26 @@ impl MessagingRuntime {
         } else {
             max_frames.min(MAX_TRANSMIT_BATCH)
         };
-        self.expire_peer_envelopes(now_ms);
+        let mut changed = self.expire_peer_envelopes(now_ms);
         let mut limit = usize::try_from(limit_frames).unwrap_or(256);
         for record in &mut self.messages {
             if matches!(record.status.as_str(), "queued" | "relay_queued")
                 && record.expires_ms <= now_ms
             {
                 record.status = String::from("expired");
+                changed = true;
             }
         }
         let mut frames = Vec::new();
         if let Some(runtime) = dtn.as_mut() {
-            while frames.len() < limit {
+            let has_e0_candidates = self.messages.iter().any(|record| {
+                record.envelope == "e0"
+                    && matches!(
+                        record.status.as_str(),
+                        "queued" | "relay_queued" | "transmitting"
+                    )
+            });
+            while has_e0_candidates && frames.len() < limit {
                 let Some(parcel) = runtime.deliver_next(now_ms)? else {
                     break;
                 };
@@ -509,6 +533,7 @@ impl MessagingRuntime {
                 });
                 let sent = self.sent_fragments.entry(id).or_insert(0);
                 *sent = sent.saturating_add(1);
+                changed = true;
                 if *sent >= record.fragments {
                     if let Some(entry) = self.messages.get_mut(index) {
                         entry.status = String::from("transmitted");
@@ -530,6 +555,7 @@ impl MessagingRuntime {
             }
             if record.expires_ms <= now_ms {
                 record.status = String::from("expired");
+                changed = true;
                 continue;
             }
             let expiry_secs = record.expires_ms.div_ceil(1_000).max(2);
@@ -555,6 +581,7 @@ impl MessagingRuntime {
                 bytes,
             });
             record.status = String::from("transmitted");
+            changed = true;
         }
         let remaining = dtn
             .as_ref()
@@ -562,7 +589,10 @@ impl MessagingRuntime {
             .map_or(0, |accounting| {
                 u32::try_from(accounting.entries).unwrap_or(u32::MAX)
             });
-        self.save()?;
+        if changed {
+            self.dirty = true;
+        }
+        self.persist_if_dirty()?;
         Ok(TransmitMessagesResponse { frames, remaining })
     }
 
@@ -610,7 +640,7 @@ impl MessagingRuntime {
                 }
             }
         }
-        self.save()?;
+        self.persist_if_dirty()?;
         Ok(response)
     }
 
@@ -818,21 +848,20 @@ impl MessagingRuntime {
     }
 
     /// Expires learned peer envelope entries older than the retention TTL.
-    fn expire_peer_envelopes(&mut self, now_ms: u64) {
-        let expired: Vec<String> = self
-            .peer_envelopes
-            .keys()
-            .filter(|peer| {
-                self.peer_envelope_seen
-                    .get(*peer)
-                    .is_none_or(|seen| seen.saturating_add(PEER_ENVELOPE_TTL_MS) <= now_ms)
-            })
-            .cloned()
-            .collect();
-        for peer in expired {
-            let _removed_envelope = self.peer_envelopes.remove(&peer);
-            let _removed_seen = self.peer_envelope_seen.remove(&peer);
+    fn expire_peer_envelopes(&mut self, now_ms: u64) -> bool {
+        let before = self.peer_envelopes.len();
+        let seen = &self.peer_envelope_seen;
+        self.peer_envelopes.retain(|peer, _| {
+            seen.get(peer)
+                .is_some_and(|seen_at| seen_at.saturating_add(PEER_ENVELOPE_TTL_MS) > now_ms)
+        });
+        self.peer_envelope_seen
+            .retain(|peer, _| self.peer_envelopes.contains_key(peer));
+        let changed = self.peer_envelopes.len() != before;
+        if changed {
+            self.dirty = true;
         }
+        changed
     }
 
     /// Learns one validated peer envelope while keeping the map bounded.
@@ -853,11 +882,15 @@ impl MessagingRuntime {
             if let Some(evicted_peer) = oldest {
                 let _removed_envelope = self.peer_envelopes.remove(&evicted_peer);
                 let _removed_seen = self.peer_envelope_seen.remove(&evicted_peer);
+                self.dirty = true;
             }
         }
-        let _previous_envelope = self
+        let previous_envelope = self
             .peer_envelopes
             .insert(peer.to_string(), envelope.to_string());
+        if previous_envelope.as_deref() != Some(envelope) {
+            self.dirty = true;
+        }
         let _previous_seen = self.peer_envelope_seen.insert(peer.to_string(), now_ms);
     }
 
@@ -877,6 +910,7 @@ impl MessagingRuntime {
             self.messages.drain(0..excess);
         }
         self.messages.push(record);
+        self.dirty = true;
     }
 }
 

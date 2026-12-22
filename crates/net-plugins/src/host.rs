@@ -16,10 +16,9 @@ use net_blobs::Hash;
 use wasmtime::component::Resource;
 
 use crate::error::PluginError;
-use crate::manifest::SignedPluginManifest;
 use crate::runtime::PluginStoreState;
 use crate::sandbox::{HostResource, OpaqueResourceHandle};
-use crate::token::BoundPluginToken;
+use crate::token::VerifiedPluginAuthorization;
 use crate::wit::blobs::p2p::service::blobs_api::{BlobHandle, Host as BlobsHost, HostBlobHandle};
 use crate::wit::chat::p2p::service::chat_api::{Channel, Host as ChatHost, HostChannel};
 
@@ -28,40 +27,37 @@ pub const MAX_HOST_CHANNEL_QUEUE: usize = 64;
 /// Maximum chat message bytes accepted by host channels.
 pub const MAX_HOST_CHAT_MESSAGE_BYTES: usize = 4_096;
 
-/// Manifest/token/time/revocation authority checked on every host resource call.
+/// Cached plugin authorization checked on every host resource call.
 #[derive(Debug, Clone)]
 pub(crate) struct HostAuthorization {
-    /// Signed plugin manifest.
-    manifest: SignedPluginManifest,
-    /// Attenuated manifest-bound token.
-    token: BoundPluginToken,
-    /// Time confidence at instantiation.
+    /// Verified manifest/token authorization cache created at instantiation.
+    verified: VerifiedPluginAuthorization,
+    /// Time confidence last refreshed for this instance.
     time: TimeConfidence,
-    /// Revocation state snapshot at instantiation.
+    /// Revocation state snapshot last refreshed for this instance.
     revocations: RevocationState,
     /// Known verified blob sizes for opaque blob handles.
     blob_sizes: BTreeMap<Hash, u64>,
 }
 
 impl HostAuthorization {
-    /// Creates host call authorization from manifest/token context.
+    /// Creates host call authorization from a verified authorization snapshot.
     #[must_use]
     pub(crate) const fn new(
-        manifest: SignedPluginManifest,
-        token: BoundPluginToken,
+        verified: VerifiedPluginAuthorization,
         time: TimeConfidence,
         revocations: RevocationState,
     ) -> Self {
         Self {
-            manifest,
-            token,
+            verified,
             time,
             revocations,
             blob_sizes: BTreeMap::new(),
         }
     }
 
-    /// Refreshes the time and revocation context before a guest call.
+    /// Refreshes time/revocation checks before a guest call using cached keys,
+    /// token IDs, capabilities, and leases.
     ///
     /// # Errors
     ///
@@ -72,10 +68,7 @@ impl HostAuthorization {
         time: &TimeConfidence,
         revocations: &RevocationState,
     ) -> Result<(), PluginError> {
-        self.manifest.verify()?;
-        let _verified = self
-            .token
-            .authorize_start(&self.manifest, time, revocations)?;
+        self.verified.recheck(time, revocations)?;
         self.time = *time;
         self.revocations = revocations.clone();
         Ok(())
@@ -83,13 +76,8 @@ impl HostAuthorization {
 
     /// Authorizes a specific host resource access with the attenuated token.
     pub(crate) fn authorize(&self, resource: &str) -> Result<(), PluginError> {
-        let _verified = self.token.authorize_resource(
-            &self.manifest,
-            &self.time,
-            &self.revocations,
-            resource,
-        )?;
-        Ok(())
+        self.verified.recheck(&self.time, &self.revocations)?;
+        self.verified.authorize_resource(resource)
     }
 
     /// Registers a known blob size for resource handles.

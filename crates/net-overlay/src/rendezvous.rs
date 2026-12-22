@@ -206,6 +206,15 @@ impl SignedPeerBinding {
     /// Returns record verification, key, or binding decode errors.
     pub fn from_record(record: &MutableRecord) -> Result<Self, OverlayError> {
         record.verify()?;
+        Self::from_verified_record(record)
+    }
+
+    /// Builds a signed peer binding from an already verified mutable record.
+    ///
+    /// # Errors
+    ///
+    /// Returns binding decoding or identity/key mismatch errors.
+    pub(crate) fn from_verified_record(record: &MutableRecord) -> Result<Self, OverlayError> {
         let binding = PeerBinding::decode_value(record.value())?;
         if binding.identity != *record.signer() {
             return Err(OverlayError::RecordKeyMismatch);

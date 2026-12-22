@@ -147,6 +147,20 @@ impl RelationalProjection {
         Ok(projection)
     }
 
+    /// Builds a projection by replaying a log whose events were already
+    /// signature-verified or checkpoint-authenticated by the caller.
+    ///
+    /// # Errors
+    ///
+    /// Returns room or chain errors.
+    pub(crate) fn from_log_trusted(log: &EventLog) -> Result<Self, SyncError> {
+        let mut projection = Self::new(log.room_id())?;
+        for signed in log.events() {
+            projection.apply_verified_event(signed)?;
+        }
+        Ok(projection)
+    }
+
     /// Returns projected event rows.
     #[must_use]
     pub fn events(&self) -> &[EventRow] {
@@ -178,6 +192,38 @@ impl RelationalProjection {
     /// Returns chain, sequence, room, signature, or document errors.
     pub fn apply_event(&mut self, signed: &SignedEvent) -> Result<(), SyncError> {
         signed.verify_signature()?;
+        self.apply_checked_event(signed, None)
+    }
+
+    /// Applies one event whose signature was already verified or authenticated
+    /// by a checkpoint.
+    ///
+    /// # Errors
+    ///
+    /// Returns chain, sequence, room, or document errors.
+    pub(crate) fn apply_verified_event(&mut self, signed: &SignedEvent) -> Result<(), SyncError> {
+        self.apply_checked_event(signed, None)
+    }
+
+    /// Applies one pre-verified event with a precomputed entry hash.
+    ///
+    /// # Errors
+    ///
+    /// Returns chain, sequence, room, or document errors.
+    pub(crate) fn apply_prehashed_event(
+        &mut self,
+        signed: &SignedEvent,
+        event_hash: [u8; 48],
+    ) -> Result<(), SyncError> {
+        self.apply_checked_event(signed, Some(event_hash))
+    }
+
+    /// Applies one event after checking its chain position.
+    fn apply_checked_event(
+        &mut self,
+        signed: &SignedEvent,
+        precomputed_hash: Option<[u8; 48]>,
+    ) -> Result<(), SyncError> {
         if signed.event.room_id != self.room_id {
             return Err(SyncError::InvalidChain("event room mismatch"));
         }
@@ -190,7 +236,10 @@ impl RelationalProjection {
         if signed.event.document_id.is_empty() {
             return Err(SyncError::InvalidChain("event document id empty"));
         }
-        let event_hash = signed.entry_hash()?;
+        let event_hash = match precomputed_hash {
+            Some(hash) => hash,
+            None => signed.entry_hash()?,
+        };
         let author = signed.author.to_did_string();
         let document_id = signed.event.document_id.clone();
         match &signed.event.op {

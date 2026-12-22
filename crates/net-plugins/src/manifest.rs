@@ -1,7 +1,10 @@
 //! Signed plugin manifests bound to WIT worlds, resources, and limits.
 
+use alloc::collections::BTreeMap;
+use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
+use std::sync::{Mutex, OnceLock};
 
 use net_auth::DidKey;
 use net_crypto::hash::sha384;
@@ -17,6 +20,31 @@ pub const PLUGIN_MANIFEST_VERSION: u8 = 1;
 pub const MAX_PLUGIN_MANIFEST_BYTES: usize = 1_048_576;
 /// Domain separator for manifest signatures.
 const MANIFEST_DOMAIN: &[u8] = b"quantlinks.plugin.manifest.v1";
+/// Maximum verified manifest digests retained in the process cache.
+const VERIFIED_CACHE_CAPACITY: usize = 64;
+/// Content-addressed cache of verified manifests and parsed publisher keys.
+static VERIFIED_MANIFESTS: OnceLock<Mutex<BTreeMap<[u8; 48], DidKey>>> = OnceLock::new();
+
+/// Looks up a verified manifest digest and cached publisher key.
+fn verified_cache_get(digest: &[u8; 48]) -> Option<DidKey> {
+    VERIFIED_MANIFESTS.get().and_then(|cache| {
+        cache
+            .lock()
+            .ok()
+            .and_then(|guard| guard.get(digest).cloned())
+    })
+}
+
+/// Records a verified manifest digest and parsed publisher key.
+fn verified_cache_insert(digest: [u8; 48], publisher: DidKey) {
+    let cache = VERIFIED_MANIFESTS.get_or_init(|| Mutex::new(BTreeMap::new()));
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= VERIFIED_CACHE_CAPACITY {
+            guard.clear();
+        }
+        let _previous = guard.insert(digest, publisher);
+    }
+}
 
 /// Typed WIT world exposed to a plugin.
 #[non_exhaustive]
@@ -107,6 +135,12 @@ impl PluginManifest {
     ///
     /// Returns [`PluginError::ManifestInvalid`] when invalid.
     pub fn validate(&self) -> Result<(), PluginError> {
+        let _publisher = self.validate_with_publisher()?;
+        Ok(())
+    }
+
+    /// Validates the manifest and returns its parsed publisher DID once.
+    fn validate_with_publisher(&self) -> Result<DidKey, PluginError> {
         if self.schema_version != PLUGIN_MANIFEST_VERSION {
             return Err(PluginError::ManifestInvalid(
                 "unsupported plugin manifest schema version",
@@ -121,14 +155,14 @@ impl PluginManifest {
         if !valid_identifier(&self.entry, 64) {
             return Err(PluginError::ManifestInvalid("invalid plugin entry name"));
         }
-        let _publisher = DidKey::parse(&self.publisher)
+        let publisher = DidKey::parse(&self.publisher)
             .map_err(|_| PluginError::ManifestInvalid("invalid publisher did:key"))?;
         if self.resources.is_empty() || self.resources.len() > 64 {
             return Err(PluginError::ManifestInvalid(
                 "plugin must declare 1-64 resource patterns",
             ));
         }
-        let mut seen = alloc::collections::BTreeSet::new();
+        let mut seen = BTreeSet::new();
         for resource in &self.resources {
             if !valid_resource_pattern(resource) {
                 return Err(PluginError::ManifestInvalid(
@@ -140,7 +174,7 @@ impl PluginManifest {
             }
         }
         self.limits.validate()?;
-        Ok(())
+        Ok(publisher)
     }
 
     /// Parses and returns the publisher DID.
@@ -167,11 +201,13 @@ impl PluginManifest {
             .map_err(|_| PluginError::InvalidEncoding("manifest serialization failed"))
     }
 
-    /// Returns the bytes signed by the publisher.
-    fn signing_payload(&self) -> Result<Vec<u8>, PluginError> {
-        let mut payload = Vec::from(MANIFEST_DOMAIN);
-        payload.extend_from_slice(&self.canonical_bytes()?);
-        Ok(payload)
+    /// Builds the domain-separated signing payload from canonical manifest bytes.
+    fn signing_payload_from_canonical(manifest_bytes: &[u8]) -> Vec<u8> {
+        let mut payload =
+            Vec::with_capacity(MANIFEST_DOMAIN.len().saturating_add(manifest_bytes.len()));
+        payload.extend_from_slice(MANIFEST_DOMAIN);
+        payload.extend_from_slice(manifest_bytes);
+        payload
     }
 }
 
@@ -192,19 +228,66 @@ impl SignedPluginManifest {
     ///
     /// Returns validation, key-mismatch, or signing errors.
     pub fn sign(manifest: PluginManifest, key: &SignatureKeyPair) -> Result<Self, PluginError> {
-        manifest.validate()?;
+        let publisher = manifest.validate_with_publisher()?;
         let signer = DidKey::from_verifying_key(key.public_key().clone());
-        if signer != manifest.publisher_did()? {
+        if signer != publisher {
             return Err(PluginError::ManifestInvalid(
                 "signing key does not match publisher did:key",
             ));
         }
-        let signature = sign(key.secret_key(), &manifest.signing_payload()?)
-            .map_err(|_| PluginError::ManifestSignatureInvalid)?;
+        let manifest_bytes = manifest.canonical_bytes()?;
+        let payload = PluginManifest::signing_payload_from_canonical(&manifest_bytes);
+        let signature =
+            sign(key.secret_key(), &payload).map_err(|_| PluginError::ManifestSignatureInvalid)?;
         Ok(Self {
             manifest,
             signature: signature.as_bytes().to_vec(),
         })
+    }
+
+    /// Builds canonical signed manifest JSON from pre-serialized manifest bytes.
+    fn encode_signed_from_manifest_bytes(
+        &self,
+        manifest_bytes: &[u8],
+    ) -> Result<Vec<u8>, PluginError> {
+        let mut out = Vec::with_capacity(manifest_bytes.len().saturating_add(64));
+        out.extend_from_slice(b"{\"manifest\":");
+        out.extend_from_slice(manifest_bytes);
+        out.extend_from_slice(b",\"signature\":");
+        serde_json::to_writer(&mut out, &self.signature)
+            .map_err(|_| PluginError::InvalidEncoding("signed manifest serialization failed"))?;
+        out.push(b'}');
+        if out.len() > MAX_PLUGIN_MANIFEST_BYTES {
+            return Err(PluginError::ManifestInvalid(
+                "signed plugin manifest exceeds size limit",
+            ));
+        }
+        Ok(out)
+    }
+
+    /// Verifies schema and signature, returning parsed publisher and digest.
+    fn verify_with_publisher(&self) -> Result<(DidKey, [u8; 48]), PluginError> {
+        let canonical = serde_json::to_vec(self)
+            .map_err(|_| PluginError::InvalidEncoding("signed manifest serialization failed"))?;
+        if canonical.len() > MAX_PLUGIN_MANIFEST_BYTES {
+            return Err(PluginError::ManifestInvalid(
+                "signed plugin manifest exceeds size limit",
+            ));
+        }
+        let digest = sha384(&canonical)
+            .map_err(|_| PluginError::InvalidEncoding("plugin manifest digest failed"))?;
+        if let Some(publisher) = verified_cache_get(&digest) {
+            return Ok((publisher, digest));
+        }
+        let publisher = self.manifest.validate_with_publisher()?;
+        let signature = Signature::from_bytes(&self.signature)
+            .map_err(|_| PluginError::ManifestSignatureInvalid)?;
+        let manifest_bytes = self.manifest.canonical_bytes()?;
+        let payload = PluginManifest::signing_payload_from_canonical(&manifest_bytes);
+        verify(publisher.verifying_key(), &payload, &signature)
+            .map_err(|_| PluginError::ManifestSignatureInvalid)?;
+        verified_cache_insert(digest, publisher.clone());
+        Ok((publisher, digest))
     }
 
     /// Verifies schema and signature.
@@ -213,15 +296,18 @@ impl SignedPluginManifest {
     ///
     /// Returns [`PluginError::ManifestSignatureInvalid`] on failure.
     pub fn verify(&self) -> Result<(), PluginError> {
-        self.manifest.validate()?;
-        let signature = Signature::from_bytes(&self.signature)
-            .map_err(|_| PluginError::ManifestSignatureInvalid)?;
-        verify(
-            self.manifest.publisher_did()?.verifying_key(),
-            &self.manifest.signing_payload()?,
-            &signature,
-        )
-        .map_err(|_| PluginError::ManifestSignatureInvalid)
+        let _verified = self.verify_with_publisher()?;
+        Ok(())
+    }
+
+    /// Verifies schema and signature, returning the canonical manifest digest.
+    ///
+    /// # Errors
+    ///
+    /// Returns schema, encoding, or signature errors.
+    pub fn verify_with_digest(&self) -> Result<[u8; 48], PluginError> {
+        self.verify_with_publisher()
+            .map(|(_publisher, digest)| digest)
     }
 
     /// Encodes the signed manifest as JSON.
@@ -230,15 +316,9 @@ impl SignedPluginManifest {
     ///
     /// Returns encoding or size-limit errors.
     pub fn encode(&self) -> Result<Vec<u8>, PluginError> {
-        self.manifest.validate()?;
-        let bytes = serde_json::to_vec(self)
-            .map_err(|_| PluginError::InvalidEncoding("signed manifest serialization failed"))?;
-        if bytes.len() > MAX_PLUGIN_MANIFEST_BYTES {
-            return Err(PluginError::ManifestInvalid(
-                "signed plugin manifest exceeds size limit",
-            ));
-        }
-        Ok(bytes)
+        let _publisher = self.manifest.validate_with_publisher()?;
+        let manifest_bytes = self.manifest.canonical_bytes()?;
+        self.encode_signed_from_manifest_bytes(&manifest_bytes)
     }
 
     /// Decodes and verifies a signed plugin manifest.
@@ -308,8 +388,89 @@ impl SignedPluginManifest {
     ///
     /// Returns encoding or hashing errors.
     pub fn digest(&self) -> Result<[u8; 48], PluginError> {
-        sha384(&self.encode()?)
-            .map_err(|_| PluginError::InvalidEncoding("plugin manifest digest failed"))
+        let _publisher = self.manifest.validate_with_publisher()?;
+        let manifest_bytes = self.manifest.canonical_bytes()?;
+        let encoded = self.encode_signed_from_manifest_bytes(&manifest_bytes)?;
+        sha384(&encoded).map_err(|_| PluginError::InvalidEncoding("plugin manifest digest failed"))
+    }
+}
+
+/// Verified signed plugin manifest with cached publisher key and digest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct VerifiedPluginManifest {
+    /// Verified signed manifest.
+    signed: SignedPluginManifest,
+    /// Parsed publisher key.
+    publisher: DidKey,
+    /// Canonical signed manifest digest.
+    digest: [u8; 48],
+}
+
+impl VerifiedPluginManifest {
+    /// Verifies a signed manifest once and caches parsed key and digest.
+    ///
+    /// # Errors
+    ///
+    /// Returns schema, encoding, or signature errors.
+    pub(crate) fn verify(signed: SignedPluginManifest) -> Result<Self, PluginError> {
+        let (publisher, digest) = signed.verify_with_publisher()?;
+        Ok(Self {
+            signed,
+            publisher,
+            digest,
+        })
+    }
+
+    /// Returns the signed manifest.
+    #[allow(
+        dead_code,
+        reason = "cached verification metadata is retained for trust-boundary introspection"
+    )]
+    pub(crate) const fn signed(&self) -> &SignedPluginManifest {
+        &self.signed
+    }
+
+    /// Returns the manifest payload.
+    pub(crate) const fn manifest(&self) -> &PluginManifest {
+        &self.signed.manifest
+    }
+
+    /// Returns the parsed publisher key.
+    #[allow(
+        dead_code,
+        reason = "cached verification metadata is retained for trust-boundary introspection"
+    )]
+    pub(crate) const fn publisher(&self) -> &DidKey {
+        &self.publisher
+    }
+
+    /// Returns the cached canonical signed manifest digest.
+    pub(crate) const fn digest(&self) -> [u8; 48] {
+        self.digest
+    }
+
+    /// Returns the plugin identifier.
+    pub(crate) fn plugin_id(&self) -> &str {
+        &self.signed.manifest.plugin_id
+    }
+
+    /// Returns the declared WIT world.
+    pub(crate) const fn world(&self) -> PluginWorld {
+        self.signed.manifest.world
+    }
+
+    /// Returns configured plugin limits.
+    pub(crate) const fn limits(&self) -> PluginLimits {
+        self.signed.manifest.limits
+    }
+
+    /// Returns whether the manifest declares a resource pattern covering `resource`.
+    #[allow(
+        dead_code,
+        reason = "cached verification metadata is retained for trust-boundary introspection"
+    )]
+    pub(crate) fn allows_resource(&self, resource: &str) -> bool {
+        self.signed.manifest.allows_resource(resource)
     }
 }
 

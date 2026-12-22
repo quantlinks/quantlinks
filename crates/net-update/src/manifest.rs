@@ -215,6 +215,11 @@ impl ReleaseManifest {
     /// Returns [`UpdateError::Serialization`] if serialization fails.
     pub fn signing_bytes(&self) -> Result<Vec<u8>, UpdateError> {
         self.validate()?;
+        self.encode_signing_bytes()
+    }
+
+    /// Serializes canonical signing bytes after validation has passed.
+    pub(crate) fn encode_signing_bytes(&self) -> Result<Vec<u8>, UpdateError> {
         let body = serde_json::to_vec(self)
             .map_err(|error| UpdateError::Serialization(error.to_string()))?;
         let mut payload =
@@ -342,7 +347,7 @@ pub fn verify_signed_manifest(
     trust_root: &ReleaseTrustRoot,
 ) -> Result<(), UpdateError> {
     signed.manifest.validate()?;
-    let payload = signed.manifest.signing_bytes()?;
+    let payload = signed.manifest.encode_signing_bytes()?;
     let verifying_key =
         VerifyingKey::from_bytes(&trust_root.ml_dsa_public_key).map_err(|_error| {
             UpdateError::InvalidSignature(String::from("invalid ML-DSA-87 public key"))
@@ -374,4 +379,59 @@ fn validate_digest(digest: &[u8], field: &'static str) -> Result<(), UpdateError
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        clippy::unwrap_used,
+        reason = "manifest tests use fixed digests and direct vector assertions"
+    )]
+
+    use super::*;
+
+    #[test]
+    fn signing_bytes_are_domain_prefixed_canonical_json() {
+        let artifact_sha384 = alloc::vec![0x11_u8; DIGEST_LEN];
+        let manifest =
+            ReleaseManifest::new_full("v1.2.3", 7, UpdateChannel::Stable, artifact_sha384, None)
+                .unwrap();
+        let body = serde_json::to_vec(&manifest).unwrap();
+        let mut expected = MANIFEST_SIGNING_DOMAIN.to_vec();
+        expected.extend_from_slice(&body);
+        assert_eq!(manifest.signing_bytes().unwrap(), expected);
+        assert_eq!(manifest.encode_signing_bytes().unwrap(), expected);
+
+        let mut invalid = manifest;
+        invalid.release_id.clear();
+        assert!(matches!(
+            invalid.signing_bytes(),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+    }
+
+    #[test]
+    fn verification_validates_manifest_before_keys_or_signatures() {
+        let artifact_sha384 = alloc::vec![0x22_u8; DIGEST_LEN];
+        let mut manifest =
+            ReleaseManifest::new_full("v1.2.4", 8, UpdateChannel::Beta, artifact_sha384, None)
+                .unwrap();
+        manifest.schema_version = RELEASE_MANIFEST_VERSION.saturating_add(1);
+        let signed = SignedReleaseManifest::new(
+            manifest,
+            Vec::new(),
+            StatefulSignature::new(StatefulScheme::XmssSha256H10, Vec::new()),
+        );
+        let root = ReleaseTrustRoot {
+            ml_dsa_public_key: Vec::new(),
+            lms_public_key: None,
+            xmss_public_key: None,
+        };
+        assert!(matches!(
+            verify_signed_manifest(&signed, &root),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+    }
 }

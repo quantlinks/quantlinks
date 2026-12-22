@@ -618,7 +618,33 @@ impl SyncRoom {
             snapshot.backend_kind,
             &snapshot.snapshot,
         )?;
-        self.documents.insert(snapshot.document_id.clone(), doc);
+        let _previous = self.documents.insert(snapshot.document_id.clone(), doc);
+        Ok(())
+    }
+
+    /// Restores a document from a persisted snapshot after validating its
+    /// backend state vector matches the recorded snapshot metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns backend decoding or state-vector mismatch errors.
+    pub(crate) fn restore_verified_document(
+        &mut self,
+        snapshot: &DocumentSnapshot,
+    ) -> Result<(), SyncError> {
+        let mut doc = SyncDocument::from_snapshot(
+            &snapshot.document_id,
+            snapshot.document_type,
+            snapshot.backend_kind,
+            &snapshot.snapshot,
+        )?;
+        let state_vector = doc.state_vector()?;
+        if state_vector != snapshot.state_vector {
+            return Err(SyncError::SnapshotInvalid(
+                "document state vector differs from snapshot record",
+            ));
+        }
+        let _previous = self.documents.insert(snapshot.document_id.clone(), doc);
         Ok(())
     }
 
@@ -676,19 +702,41 @@ impl SyncRoom {
     ///
     /// Returns decoding, not-found, or backend errors.
     pub fn apply_delta_message(&mut self, bytes: &[u8]) -> Result<(), SyncError> {
+        let _document_id = self.apply_delta_message_to_document(bytes)?;
+        Ok(())
+    }
+
+    /// Applies a binary delta message and returns the affected document ID.
+    ///
+    /// # Errors
+    ///
+    /// Returns decoding, not-found, or backend errors.
+    pub(crate) fn apply_delta_message_to_document(
+        &mut self,
+        bytes: &[u8],
+    ) -> Result<String, SyncError> {
         let message = DeltaMessage::decode(bytes)?;
         let doc = self
             .documents
             .get_mut(&message.document_id)
             .ok_or(SyncError::InvalidConfig("document not found"))?;
-        doc.apply_delta(&message.delta)
+        doc.apply_delta(&message.delta)?;
+        Ok(message.document_id)
     }
 
     /// Applies a local operation, appends a signed event, and updates projection.
     ///
+    /// The signed event is prepared before mutating the document, so failures
+    /// during event construction leave the document untouched without capturing
+    /// a full CRDT snapshot.
+    ///
     /// # Errors
     ///
     /// Returns backend, signing, chain, or projection errors.
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "public API accepts owned operations and pre-signing clones the operation instead of snapshotting the document"
+    )]
     pub fn apply_local_op(
         &mut self,
         document_id: &str,
@@ -698,30 +746,17 @@ impl SyncRoom {
         if !self.documents.contains_key(document_id) {
             return Err(SyncError::InvalidConfig("document not found"));
         }
-        let (snapshot, document_type, backend_kind) = {
+        let signed = self.log.prepare_append(document_id, &op, author_key)?;
+        let event_hash = self.log.validate_next_event(&signed)?;
+        {
             let doc = self
                 .documents
                 .get_mut(document_id)
                 .ok_or(SyncError::InvalidConfig("document not found"))?;
-            (doc.snapshot()?, doc.document_type(), doc.backend_kind())
-        };
-        self.documents
-            .get_mut(document_id)
-            .ok_or(SyncError::InvalidConfig("document not found"))?
-            .apply(&op)?;
-        let signed = match self.log.append(document_id, op, author_key) {
-            Ok(signed) => signed,
-            Err(error) => {
-                self.restore_document_snapshot(
-                    document_id,
-                    document_type,
-                    backend_kind,
-                    &snapshot,
-                )?;
-                return Err(error);
-            }
-        };
-        self.projection.apply_event(&signed)?;
+            doc.apply(&op)?;
+        }
+        self.projection.apply_prehashed_event(&signed, event_hash)?;
+        self.log.push_prevalidated(signed.clone(), event_hash);
         Ok(signed)
     }
 
@@ -736,51 +771,17 @@ impl SyncRoom {
     )]
     pub fn apply_remote_event(&mut self, signed: SignedEvent) -> Result<(), SyncError> {
         signed.verify_signature()?;
-        if signed.event.room_id != self.room_id {
-            return Err(SyncError::InvalidChain("event room does not match log"));
-        }
-        let expected_seq = u64::try_from(self.log.events().len())
-            .map_err(|_| SyncError::InvalidChain("sequence overflow"))?;
-        if signed.event.seq != expected_seq {
-            return Err(SyncError::InvalidChain("non-contiguous event sequence"));
-        }
-        if signed.event.prev_hash != self.log.head_hash().unwrap_or([0_u8; 48]) {
-            return Err(SyncError::InvalidChain("event prev_hash mismatch"));
-        }
-        if !self.documents.contains_key(&signed.event.document_id) {
-            return Err(SyncError::InvalidConfig("document not found"));
-        }
-        let document_id = signed.event.document_id.clone();
-        let (snapshot, document_type, backend_kind) = {
+        let event_hash = self.log.validate_next_event(&signed)?;
+        let document_id = signed.event.document_id.as_str();
+        {
             let doc = self
                 .documents
-                .get_mut(&document_id)
+                .get_mut(document_id)
                 .ok_or(SyncError::InvalidConfig("document not found"))?;
-            (doc.snapshot()?, doc.document_type(), doc.backend_kind())
-        };
-        self.documents
-            .get_mut(&document_id)
-            .ok_or(SyncError::InvalidConfig("document not found"))?
-            .apply(&signed.event.op)?;
-        if let Err(error) = self.log.append_signed(signed.clone()) {
-            self.restore_document_snapshot(&document_id, document_type, backend_kind, &snapshot)?;
-            return Err(error);
+            doc.apply(&signed.event.op)?;
         }
-        self.projection.apply_event(&signed)?;
-        Ok(())
-    }
-
-    /// Restores a document from a previously captured backend snapshot.
-    fn restore_document_snapshot(
-        &mut self,
-        document_id: &str,
-        document_type: DocumentType,
-        backend_kind: CrdtBackendKind,
-        snapshot: &[u8],
-    ) -> Result<(), SyncError> {
-        let restored =
-            SyncDocument::from_snapshot(document_id, document_type, backend_kind, snapshot)?;
-        let _previous = self.documents.insert(String::from(document_id), restored);
+        self.projection.apply_prehashed_event(&signed, event_hash)?;
+        self.log.push_prevalidated(signed, event_hash);
         Ok(())
     }
 
@@ -827,7 +828,30 @@ impl SyncRoom {
         events: Vec<SignedEvent>,
     ) -> Result<Self, SyncError> {
         let log = EventLog::from_events(room_id, events)?;
-        let projection = RelationalProjection::from_log(&log)?;
+        Self::from_log_and_snapshots(room_id, snapshots, log)
+    }
+
+    /// Restores a room from snapshots and a log that was already verified by
+    /// the caller (including a checkpoint-authenticated prefix).
+    ///
+    /// # Errors
+    ///
+    /// Returns snapshot, backend, or projection replay errors.
+    pub(crate) fn from_verified_parts(
+        room_id: &str,
+        snapshots: &[DocumentSnapshot],
+        log: EventLog,
+    ) -> Result<Self, SyncError> {
+        Self::from_log_and_snapshots(room_id, snapshots, log)
+    }
+
+    /// Builds a room from a validated log and document snapshots.
+    fn from_log_and_snapshots(
+        room_id: &str,
+        snapshots: &[DocumentSnapshot],
+        log: EventLog,
+    ) -> Result<Self, SyncError> {
+        let projection = RelationalProjection::from_log_trusted(&log)?;
         let mut documents = BTreeMap::new();
         for snapshot in snapshots {
             let mut doc = SyncDocument::from_snapshot(
@@ -874,6 +898,30 @@ impl SyncRoom {
         Ok(snapshots)
     }
 
+    /// Snapshots a single named document for incremental persistence.
+    ///
+    /// # Errors
+    ///
+    /// Returns not-found or backend errors.
+    pub(crate) fn document_snapshot_one(
+        &mut self,
+        document_id: &str,
+    ) -> Result<DocumentSnapshot, SyncError> {
+        let document = self
+            .documents
+            .get_mut(document_id)
+            .ok_or(SyncError::InvalidConfig("document not found"))?;
+        let snapshot = document.snapshot()?;
+        let state_vector = document.state_vector()?;
+        Ok(DocumentSnapshot {
+            document_id: String::from(document_id),
+            document_type: document.document_type(),
+            backend_kind: document.backend_kind(),
+            snapshot,
+            state_vector,
+        })
+    }
+
     /// Returns the relational projection.
     #[must_use]
     pub const fn projection(&self) -> &RelationalProjection {
@@ -890,6 +938,22 @@ impl SyncRoom {
             return Err(SyncError::ReceiptInvalid("receipt room mismatch"));
         }
         self.receipts.record(receipt)
+    }
+
+    /// Records a persisted receipt whose signature was already verified or
+    /// checkpoint-authenticated.
+    ///
+    /// # Errors
+    ///
+    /// Returns room or monotonicity errors.
+    pub(crate) fn record_restored_receipt(
+        &mut self,
+        receipt: &DeliveryReceipt,
+    ) -> Result<bool, SyncError> {
+        if receipt.room_id != self.room_id {
+            return Err(SyncError::ReceiptInvalid("receipt room mismatch"));
+        }
+        self.receipts.record_verified(receipt)
     }
 
     /// Returns the highest delivered sequence for a recipient/document.

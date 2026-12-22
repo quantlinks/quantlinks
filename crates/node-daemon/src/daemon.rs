@@ -339,17 +339,13 @@ impl Daemon {
         };
         let session_key = net_crypto::generate_identity()
             .map_err(|error| DaemonError::Identity(error.to_string()))?;
-        let read_audience = net_crypto::generate_identity()
-            .map_err(|error| DaemonError::Identity(error.to_string()))?;
         let session_did = net_auth::DidKey::from_verifying_key(session_key.public_key().clone());
-        let root =
-            mint_session_admin_token(&daemon_key, session_did, lease).map_err(DaemonError::from)?;
-        let read_audience_did =
-            net_auth::DidKey::from_verifying_key(read_audience.public_key().clone());
+        let root = mint_session_admin_token(&daemon_key, session_did.clone(), lease)
+            .map_err(DaemonError::from)?;
         let read_child = root
             .attenuate(
                 &session_key,
-                read_audience_did,
+                session_did,
                 vec![Capability::AdminSession {
                     scope: String::from(SCOPE_READ),
                 }],
@@ -474,7 +470,7 @@ impl Daemon {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|error| DaemonError::Io(error.to_string()))?;
         }
-        let mut encoded = serde_json::to_vec_pretty(&serde_json::json!({
+        let mut encoded = serde_json::to_vec(&serde_json::json!({
             "bearer_token": self.credentials.bearer_token.expose(),
             "admin_chain": self.credentials.admin_chain,
             "read_only_chain": self.credentials.read_only_chain,

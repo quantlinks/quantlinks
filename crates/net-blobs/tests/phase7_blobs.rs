@@ -208,6 +208,27 @@ fn bitfield_transitions_decode_padding_and_union() {
     ));
 }
 
+#[test]
+fn bitfield_set_range_handles_unaligned_boundaries_without_padding_bits() {
+    let mut bitfield = ChunkBitfield::new(23).unwrap();
+    bitfield.set_range(3, 14).unwrap();
+    assert_eq!(bitfield.present_count().unwrap(), 14);
+    for index in 0..23_u32 {
+        let expected = (3..17).contains(&index);
+        assert_eq!(bitfield.contains(index).unwrap(), expected);
+    }
+    assert_eq!(bitfield.first_missing().unwrap(), Some(0));
+    bitfield.set_range(0, 3).unwrap();
+    assert_eq!(bitfield.first_missing().unwrap(), Some(17));
+    bitfield.set_range(17, 6).unwrap();
+    assert!(bitfield.is_complete().unwrap());
+    assert_eq!(bitfield.first_missing().unwrap(), None);
+    let encoded = bitfield.encode();
+    assert_eq!(ChunkBitfield::decode(&encoded).unwrap(), bitfield);
+    assert!(bitfield.set_range(24, 0).is_err());
+    assert!(bitfield.set_range(23, 0).is_ok());
+}
+
 struct MockPeer {
     root: [u8; 48],
     chunks: Vec<Vec<u8>>,
@@ -767,4 +788,60 @@ fn blob_ticket_ucan_attenuation_and_e0_raptorq_compat() {
         E0RaptorQObject::from_blob(&payload, 0),
         Err(BlobError::InvalidConfig(_))
     ));
+}
+
+#[test]
+fn resumable_download_skips_saved_present_chunks_in_noncontiguous_bitfield() {
+    let data = pattern(4 * CHUNK_SIZE + 123);
+    let tree = MerkleTree::from_data(&data).unwrap();
+    let outboard = tree.outboard_bytes();
+    let chunks: Vec<Vec<u8>> = data.chunks(CHUNK_SIZE).map(<[u8]>::to_vec).collect();
+    let mut saved = ChunkBitfield::new(tree.chunk_count()).unwrap();
+    saved.set(0).unwrap();
+    saved.set(2).unwrap();
+    let saved_bytes = saved.encode();
+    let mut download = ResumableDownload::new(&outboard, Some(&saved_bytes), 4).unwrap();
+    assert_eq!(download.first_missing().unwrap(), Some(1));
+    let mut writer = MemoryChunkWriter::with_capacity(data.len());
+    assert!(download.accept_chunk(1, &chunks[1], &mut writer).unwrap());
+    assert_eq!(writer.indices(), &[1]);
+    assert_eq!(download.first_missing().unwrap(), Some(3));
+    assert!(download.accept_chunk(4, &chunks[4], &mut writer).unwrap());
+    assert!(download.accept_chunk(3, &chunks[3], &mut writer).unwrap());
+    assert_eq!(writer.indices(), &[1, 3, 4]);
+    assert!(download.is_complete().unwrap());
+    assert_eq!(download.first_missing().unwrap(), None);
+}
+
+#[test]
+fn blob_store_open_defers_outboard_verification_and_fails_closed_on_tamper() {
+    let root = temp_root("lazy-open");
+    drop(std::fs::remove_dir_all(&root));
+    let data = pattern(2 * CHUNK_SIZE + 17);
+    let mut store = BlobStore::open(&root, QuotaConfig::new(1024 * 1024, BTreeMap::new())).unwrap();
+    let stored = store.put(&data, "lazy").unwrap();
+    drop(store);
+    let paths = BlobStore::open(&root, QuotaConfig::new(1024 * 1024, BTreeMap::new()))
+        .unwrap()
+        .paths(&stored.root_hash);
+    let original = std::fs::read(&paths.outboard).unwrap();
+    let mut tampered = original.clone();
+    let last = tampered.len() - 1;
+    tampered[last] ^= 0x01;
+    std::fs::write(&paths.outboard, &tampered).unwrap();
+    let mut reopened =
+        BlobStore::open(&root, QuotaConfig::new(1024 * 1024, BTreeMap::new())).unwrap();
+    assert_eq!(reopened.len(), 1);
+    assert_eq!(
+        reopened.read(&stored.root_hash),
+        Err(BlobError::HashMismatch)
+    );
+    assert_eq!(
+        reopened.read_range(&stored.root_hash, 0, u64::try_from(CHUNK_SIZE).unwrap()),
+        Err(BlobError::HashMismatch)
+    );
+    std::fs::write(&paths.outboard, &original).unwrap();
+    assert_eq!(reopened.read(&stored.root_hash).unwrap(), data);
+    drop(reopened);
+    drop(std::fs::remove_dir_all(&root));
 }

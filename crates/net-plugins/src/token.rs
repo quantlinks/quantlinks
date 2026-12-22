@@ -10,7 +10,7 @@ use net_auth::{
 use net_crypto::SignatureKeyPair;
 
 use crate::error::PluginError;
-use crate::manifest::{SignedPluginManifest, resource_covers};
+use crate::manifest::{PluginWorld, SignedPluginManifest, VerifiedPluginManifest, resource_covers};
 
 /// Attenuated pq-UCAN chain bound to a specific signed plugin manifest digest.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,12 +31,12 @@ impl BoundPluginToken {
         manifest: &SignedPluginManifest,
         chain: Vec<Delegation>,
     ) -> Result<Self, PluginError> {
-        manifest.verify()?;
+        let manifest_digest = manifest.verify_with_digest()?;
         if chain.is_empty() {
             return Err(PluginError::TokenInvalid("empty plugin token chain"));
         }
         Ok(Self {
-            manifest_digest: manifest.digest()?,
+            manifest_digest,
             chain,
         })
     }
@@ -53,7 +53,6 @@ impl BoundPluginToken {
         resource: &str,
         lease: Lease,
     ) -> Result<Self, PluginError> {
-        manifest.verify()?;
         let issuer = DidKey::from_verifying_key(issuer_key.public_key().clone());
         let capability = Capability::PluginInvoke {
             plugin_id: manifest.manifest.plugin_id.clone(),
@@ -76,8 +75,8 @@ impl BoundPluginToken {
         resource: &str,
         lease: Lease,
     ) -> Result<Self, PluginError> {
-        manifest.verify()?;
-        if manifest.digest()? != self.manifest_digest {
+        let digest = manifest.verify_with_digest()?;
+        if digest != self.manifest_digest {
             return Err(PluginError::TokenInvalid("token manifest digest mismatch"));
         }
         let leaf = self
@@ -126,32 +125,11 @@ impl BoundPluginToken {
         revocations: &RevocationState,
     ) -> Result<VerifiedChain, PluginError> {
         let verified = self.verify_binding(manifest, time, revocations)?;
-        if verified.capabilities().is_empty() {
-            return Err(PluginError::Unauthorized(
-                "plugin token has no capabilities",
-            ));
-        }
-        for capability in verified.capabilities() {
-            let Capability::PluginInvoke {
-                plugin_id,
-                resource,
-            } = capability
-            else {
-                return Err(PluginError::Unauthorized(
-                    "plugin token must grant only plugin/invoke",
-                ));
-            };
-            if plugin_id != &manifest.manifest.plugin_id {
-                return Err(PluginError::Unauthorized(
-                    "plugin token grants another plugin id",
-                ));
-            }
-            if !manifest.manifest.allows_resource(resource) {
-                return Err(PluginError::Unauthorized(
-                    "plugin token resource exceeds manifest resources",
-                ));
-            }
-        }
+        check_start_capabilities(
+            &verified,
+            &manifest.manifest.plugin_id,
+            &manifest.manifest.resources,
+        )?;
         Ok(verified)
     }
 
@@ -168,30 +146,30 @@ impl BoundPluginToken {
         resource: &str,
     ) -> Result<VerifiedChain, PluginError> {
         let verified = self.verify_binding(manifest, time, revocations)?;
-        if !manifest.manifest.allows_resource(resource) {
-            return Err(PluginError::Unauthorized(
-                "requested resource is not declared by manifest",
-            ));
+        check_resource_capability(
+            &verified,
+            &manifest.manifest.plugin_id,
+            &manifest.manifest.resources,
+            resource,
+        )?;
+        Ok(verified)
+    }
+
+    /// Verifies the chain against an already verified manifest wrapper.
+    ///
+    /// # Errors
+    ///
+    /// Returns digest, chain, revocation, or lease errors.
+    pub(crate) fn verify_against_verified(
+        &self,
+        manifest: &VerifiedPluginManifest,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
+    ) -> Result<VerifiedChain, PluginError> {
+        if manifest.digest() != self.manifest_digest {
+            return Err(PluginError::TokenInvalid("token manifest digest mismatch"));
         }
-        let allowed = verified
-            .capabilities()
-            .iter()
-            .any(|capability| match capability {
-                Capability::PluginInvoke {
-                    plugin_id,
-                    resource: granted,
-                } => {
-                    plugin_id == &manifest.manifest.plugin_id && resource_covers(granted, resource)
-                }
-                _ => false,
-            });
-        if allowed {
-            Ok(verified)
-        } else {
-            Err(PluginError::Unauthorized(
-                "no plugin/invoke capability covers resource",
-            ))
-        }
+        verify_chain(&self.chain, time, revocations).map_err(PluginError::Auth)
     }
 
     /// Verifies digest binding and the full chain.
@@ -201,10 +179,209 @@ impl BoundPluginToken {
         time: &TimeConfidence,
         revocations: &RevocationState,
     ) -> Result<VerifiedChain, PluginError> {
-        manifest.verify()?;
-        if manifest.digest()? != self.manifest_digest {
+        let digest = manifest.verify_with_digest()?;
+        if digest != self.manifest_digest {
             return Err(PluginError::TokenInvalid("token manifest digest mismatch"));
         }
         verify_chain(&self.chain, time, revocations).map_err(PluginError::Auth)
+    }
+}
+
+/// Checks all leaf plugin/invoke capabilities at plugin start authorization.
+fn check_start_capabilities(
+    verified: &VerifiedChain,
+    plugin_id: &str,
+    resources: &[String],
+) -> Result<(), PluginError> {
+    if verified.capabilities().is_empty() {
+        return Err(PluginError::Unauthorized(
+            "plugin token has no capabilities",
+        ));
+    }
+    for capability in verified.capabilities() {
+        let Capability::PluginInvoke {
+            plugin_id: granted_plugin,
+            resource,
+        } = capability
+        else {
+            return Err(PluginError::Unauthorized(
+                "plugin token must grant only plugin/invoke",
+            ));
+        };
+        if granted_plugin != plugin_id {
+            return Err(PluginError::Unauthorized(
+                "plugin token grants another plugin id",
+            ));
+        }
+        if !manifest_resources_cover(resources, resource) {
+            return Err(PluginError::Unauthorized(
+                "plugin token resource exceeds manifest resources",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Checks that token and manifest capabilities cover one requested resource.
+fn check_resource_capability(
+    verified: &VerifiedChain,
+    plugin_id: &str,
+    resources: &[String],
+    resource: &str,
+) -> Result<(), PluginError> {
+    if !manifest_resources_cover(resources, resource) {
+        return Err(PluginError::Unauthorized(
+            "requested resource is not declared by manifest",
+        ));
+    }
+    let allowed = verified
+        .capabilities()
+        .iter()
+        .any(|capability| match capability {
+            Capability::PluginInvoke {
+                plugin_id: granted_plugin,
+                resource: granted,
+            } => granted_plugin == plugin_id && resource_covers(granted, resource),
+            _ => false,
+        });
+    if allowed {
+        Ok(())
+    } else {
+        Err(PluginError::Unauthorized(
+            "no plugin/invoke capability covers resource",
+        ))
+    }
+}
+
+/// Returns whether any manifest resource pattern covers `resource`.
+fn manifest_resources_cover(resources: &[String], resource: &str) -> bool {
+    resources
+        .iter()
+        .any(|pattern| resource_covers(pattern, resource))
+}
+
+/// Verified manifest and token authorization cached at the trust boundary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct VerifiedPluginAuthorization {
+    /// Cached manifest digest bound to the token chain.
+    manifest_digest: [u8; 48],
+    /// Plugin identifier from the manifest.
+    plugin_id: String,
+    /// Manifest-declared resource patterns.
+    resources: Vec<String>,
+    /// Manifest-typed WIT world.
+    world: PluginWorld,
+    /// Verified token chain with cached token IDs, capabilities, and leases.
+    verified_chain: VerifiedChain,
+}
+
+impl VerifiedPluginAuthorization {
+    /// Verifies a signed manifest and token once, caching authorization state.
+    ///
+    /// # Errors
+    ///
+    /// Returns manifest, token binding, chain, capability, lease, or revocation errors.
+    pub(crate) fn verify_signed(
+        manifest: &SignedPluginManifest,
+        token: &BoundPluginToken,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
+    ) -> Result<Self, PluginError> {
+        let digest = manifest.verify_with_digest()?;
+        if token.manifest_digest() != digest {
+            return Err(PluginError::TokenInvalid("token manifest digest mismatch"));
+        }
+        let verified = verify_chain(token.chain(), time, revocations).map_err(PluginError::Auth)?;
+        Self::from_parts(
+            digest,
+            manifest.manifest.plugin_id.clone(),
+            manifest.manifest.resources.clone(),
+            manifest.manifest.world,
+            verified,
+        )
+    }
+
+    /// Builds authorization cache state from a verified manifest and token.
+    ///
+    /// # Errors
+    ///
+    /// Returns digest, chain, capability, lease, or revocation errors.
+    pub(crate) fn verify_verified_manifest(
+        manifest: &VerifiedPluginManifest,
+        token: &BoundPluginToken,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
+    ) -> Result<Self, PluginError> {
+        let verified = token.verify_against_verified(manifest, time, revocations)?;
+        Self::from_parts(
+            manifest.digest(),
+            manifest.manifest().plugin_id.clone(),
+            manifest.manifest().resources.clone(),
+            manifest.world(),
+            verified,
+        )
+    }
+
+    /// Validates start capabilities and builds cached authorization.
+    fn from_parts(
+        manifest_digest: [u8; 48],
+        plugin_id: String,
+        resources: Vec<String>,
+        world: PluginWorld,
+        verified_chain: VerifiedChain,
+    ) -> Result<Self, PluginError> {
+        check_start_capabilities(&verified_chain, &plugin_id, &resources)?;
+        Ok(Self {
+            manifest_digest,
+            plugin_id,
+            resources,
+            world,
+            verified_chain,
+        })
+    }
+
+    /// Rechecks lease time confidence and revocation state without signatures.
+    ///
+    /// # Errors
+    ///
+    /// Returns lease, time-confidence, or revocation errors.
+    pub(crate) fn recheck(
+        &self,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
+    ) -> Result<(), PluginError> {
+        self.verified_chain
+            .recheck_context(time, revocations)
+            .map_err(PluginError::Auth)
+    }
+
+    /// Authorizes a host resource using cached capabilities and manifest policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns capability or resource authorization errors.
+    pub(crate) fn authorize_resource(&self, resource: &str) -> Result<(), PluginError> {
+        check_resource_capability(
+            &self.verified_chain,
+            &self.plugin_id,
+            &self.resources,
+            resource,
+        )
+    }
+
+    /// Returns the cached manifest digest.
+    #[must_use]
+    #[allow(
+        dead_code,
+        reason = "cached manifest digest is retained for trust-boundary introspection"
+    )]
+    pub(crate) const fn manifest_digest(&self) -> [u8; 48] {
+        self.manifest_digest
+    }
+
+    /// Returns the manifest-typed WIT world.
+    #[must_use]
+    pub(crate) const fn world(&self) -> PluginWorld {
+        self.world
     }
 }

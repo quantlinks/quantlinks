@@ -13,8 +13,13 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use net_constrained::wire::{WireReader, put_bytes, put_u8, put_u16, put_u32, put_u64};
-use net_constrained::{FountainDecoder, FountainEncoder, FountainSymbol, ParcelPriority};
+use net_constrained::wire::{
+    MAX_WIRE_FIELD_LEN, WireReader, put_bytes, put_u8, put_u16, put_u32, put_u64,
+};
+use net_constrained::{
+    FountainDecoder, FountainEncoder, FountainSymbol, MAX_FOUNTAIN_SYMBOL_LEN,
+    MIN_FOUNTAIN_SYMBOL_LEN, ParcelPriority,
+};
 use net_crypto::hash::sha384;
 use net_envelope::Envelope;
 
@@ -160,7 +165,12 @@ impl MediaTranscript {
     /// Returns encoding/validation errors.
     pub fn encode(&self) -> Result<Vec<u8>, MediaError> {
         self.validate()?;
-        let mut out = Vec::new();
+        let capacity = self
+            .language
+            .len()
+            .saturating_add(self.text.len())
+            .saturating_add(8);
+        let mut out = Vec::with_capacity(capacity);
         put_media_bytes(&mut out, self.language.as_bytes())?;
         put_media_bytes(&mut out, self.text.as_bytes())?;
         Ok(out)
@@ -343,44 +353,85 @@ impl MediaBundle {
         Err(MediaError::TamperDetected)
     }
 
-    /// Serializes bundle metadata and symbols without the integrity digest.
+    /// Computes the encoded body length in bytes before allocation.
+    fn encoded_body_len(&self) -> usize {
+        let mut len = BUNDLE_DOMAIN.len();
+        len = len.saturating_add(1); // version
+        len = len.saturating_add(16); // bundle id
+        len = len.saturating_add(1); // kind
+        len = len.saturating_add(4).saturating_add(self.codec.len());
+        len = len.saturating_add(4); // duration
+        len = len.saturating_add(1); // priority
+        len = len.saturating_add(8); // expiry
+        len = len.saturating_add(1); // custody
+        len = len.saturating_add(12); // transcript length prefix + field lengths
+        len = len.saturating_add(self.transcript.language.len());
+        len = len.saturating_add(self.transcript.text.len());
+        len = len.saturating_add(4).saturating_add(self.thumbnail.len());
+        len = len.saturating_add(2); // symbol size
+        len = len.saturating_add(4); // total payload length
+        len = len.saturating_add(48); // object hash
+        len = len.saturating_add(2); // symbol count
+        for symbol in &self.symbols {
+            len = len.saturating_add(8).saturating_add(symbol.payload.len());
+        }
+        len
+    }
+
+    /// Appends the serialized bundle metadata and symbols without the integrity digest.
     ///
     /// # Errors
     ///
     /// Returns encoding errors.
-    fn encode_body(&self) -> Result<Vec<u8>, MediaError> {
-        let mut out = Vec::new();
+    fn encode_body_into(&self, out: &mut Vec<u8>) -> Result<(), MediaError> {
         out.extend_from_slice(BUNDLE_DOMAIN);
-        put_u8(&mut out, BUNDLE_VERSION);
+        put_u8(out, BUNDLE_VERSION);
         out.extend_from_slice(self.id.as_bytes());
-        put_u8(&mut out, self.kind.to_u8());
-        put_media_bytes(&mut out, self.codec.as_bytes())?;
-        put_u32(&mut out, self.duration_ms);
-        put_u8(&mut out, self.priority.to_u8());
-        put_u64(&mut out, self.expiry_ms);
-        put_u8(&mut out, u8::from(self.custody));
-        let transcript = self.transcript.encode()?;
-        put_media_bytes(&mut out, &transcript)?;
-        put_media_bytes(&mut out, &self.thumbnail)?;
-        put_u16(&mut out, self.symbol_size);
-        put_u32(&mut out, self.total_payload_len);
+        put_u8(out, self.kind.to_u8());
+        put_media_bytes(out, self.codec.as_bytes())?;
+        put_u32(out, self.duration_ms);
+        put_u8(out, self.priority.to_u8());
+        put_u64(out, self.expiry_ms);
+        put_u8(out, u8::from(self.custody));
+        self.transcript.validate()?;
+        let transcript_len = self
+            .transcript
+            .language
+            .len()
+            .saturating_add(self.transcript.text.len())
+            .saturating_add(8);
+        let transcript_len_u32 =
+            u32::try_from(transcript_len).map_err(|_| MediaError::FrameTooLarge)?;
+        out.extend_from_slice(&transcript_len_u32.to_be_bytes());
+        put_media_bytes(out, self.transcript.language.as_bytes())?;
+        put_media_bytes(out, self.transcript.text.as_bytes())?;
+        put_media_bytes(out, &self.thumbnail)?;
+        put_u16(out, self.symbol_size);
+        put_u32(out, self.total_payload_len);
         out.extend_from_slice(&self.object_hash);
         let count = u16::try_from(self.symbols.len())
             .map_err(|_| MediaError::InvalidEncoding("too many media symbols"))?;
-        put_u16(&mut out, count);
+        put_u16(out, count);
         for symbol in &self.symbols {
-            let encoded = symbol
-                .encode()
-                .map_err(|_| MediaError::InvalidEncoding("invalid media symbol"))?;
-            put_media_bytes(&mut out, &encoded)?;
+            if !(MIN_FOUNTAIN_SYMBOL_LEN..=MAX_FOUNTAIN_SYMBOL_LEN).contains(&symbol.payload.len())
+            {
+                return Err(MediaError::InvalidEncoding("invalid media symbol"));
+            }
+            let encoded_len = 4_usize.saturating_add(symbol.payload.len());
+            let encoded_len_u32 =
+                u32::try_from(encoded_len).map_err(|_| MediaError::FrameTooLarge)?;
+            out.extend_from_slice(&encoded_len_u32.to_be_bytes());
+            out.extend_from_slice(&symbol.symbol_id.to_be_bytes());
+            out.extend_from_slice(&symbol.payload);
         }
-        Ok(out)
+        Ok(())
     }
 
     /// Computes the integrity digest over bundle metadata and symbols.
     fn compute_integrity(&self) -> Result<[u8; 48], MediaError> {
-        sha384(&self.encode_body()?)
-            .map_err(|_| MediaError::InvalidEncoding("media integrity hash failed"))
+        let mut body = Vec::with_capacity(self.encoded_body_len());
+        self.encode_body_into(&mut body)?;
+        sha384(&body).map_err(|_| MediaError::InvalidEncoding("media integrity hash failed"))
     }
 
     /// Encodes the bundle canonically including integrity digest.
@@ -390,7 +441,14 @@ impl MediaBundle {
     /// Returns encoding/validation errors.
     pub fn encode(&self) -> Result<Vec<u8>, MediaError> {
         self.validate()?;
-        let mut out = self.encode_body()?;
+        let total_len = self.encoded_body_len().saturating_add(48);
+        let capacity = if total_len <= MAX_MEDIA_BUNDLE_BYTES {
+            total_len
+        } else {
+            0
+        };
+        let mut out = Vec::with_capacity(capacity);
+        self.encode_body_into(&mut out)?;
         out.extend_from_slice(&self.integrity);
         if out.len() > MAX_MEDIA_BUNDLE_BYTES {
             return Err(MediaError::FrameTooLarge);
@@ -453,10 +511,8 @@ impl MediaBundle {
             1 => true,
             _ => return Err(MediaError::InvalidEncoding("invalid media custody flag")),
         };
-        let transcript_bytes = reader
-            .bytes()
-            .map_err(|_| MediaError::InvalidEncoding("truncated transcript"))?;
-        let transcript = MediaTranscript::decode(&transcript_bytes)?;
+        let transcript_bytes = read_field_slice(&mut reader, "truncated transcript")?;
+        let transcript = MediaTranscript::decode(transcript_bytes)?;
         let thumbnail = reader
             .bytes()
             .map_err(|_| MediaError::InvalidEncoding("truncated thumbnail"))?;
@@ -486,11 +542,9 @@ impl MediaBundle {
         }
         let mut symbols = Vec::with_capacity(count);
         for _ in 0..count {
-            let encoded = reader
-                .bytes()
-                .map_err(|_| MediaError::InvalidEncoding("truncated media symbol"))?;
+            let encoded = read_field_slice(&mut reader, "truncated media symbol")?;
             symbols.push(
-                FountainSymbol::decode(&encoded)
+                FountainSymbol::decode(encoded)
                     .map_err(|_| MediaError::InvalidEncoding("invalid media symbol"))?,
             );
         }
@@ -519,7 +573,15 @@ impl MediaBundle {
             integrity,
         };
         bundle.validate()?;
-        let expected = bundle.compute_integrity()?;
+        let body_len = bytes
+            .len()
+            .checked_sub(48)
+            .ok_or(MediaError::InvalidEncoding("truncated media integrity"))?;
+        let body = bytes
+            .get(..body_len)
+            .ok_or(MediaError::InvalidEncoding("truncated media integrity"))?;
+        let expected =
+            sha384(body).map_err(|_| MediaError::InvalidEncoding("media integrity hash failed"))?;
         if expected != bundle.integrity {
             return Err(MediaError::TamperDetected);
         }
@@ -545,6 +607,25 @@ impl MediaBundle {
 /// Appends a bounded length-prefixed field, mapping wire limits to media errors.
 fn put_media_bytes(out: &mut Vec<u8>, bytes: &[u8]) -> Result<(), MediaError> {
     put_bytes(out, bytes).map_err(|_| MediaError::FrameTooLarge)
+}
+
+/// Borrows a length-prefixed wire field without copying it.
+fn read_field_slice<'a>(
+    reader: &mut WireReader<'a>,
+    truncated_message: &'static str,
+) -> Result<&'a [u8], MediaError> {
+    let len = usize::try_from(
+        reader
+            .u32()
+            .map_err(|_| MediaError::InvalidEncoding(truncated_message))?,
+    )
+    .map_err(|_| MediaError::InvalidEncoding(truncated_message))?;
+    if len > MAX_WIRE_FIELD_LEN {
+        return Err(MediaError::InvalidEncoding(truncated_message));
+    }
+    reader
+        .take(len)
+        .map_err(|_| MediaError::InvalidEncoding(truncated_message))
 }
 
 /// Decodes a length-prefixed UTF-8 string field.

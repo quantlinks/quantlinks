@@ -36,6 +36,15 @@ pub trait OsKeystoreBackend: Send {
     ///
     /// Returns [`KeystoreError::Backend`] on OS/mock failures.
     fn delete_secret(&mut self, key_id: &str) -> Result<(), KeystoreError>;
+
+    /// Returns whether this backend can plausibly store a secret of `len` raw
+    /// bytes. Backends with hard payload limits (for example the macOS
+    /// Keychain CLI stdin cap) override this so callers can avoid spawning
+    /// cleanup subprocesses for secrets that could never have been stored.
+    #[must_use]
+    fn can_store_secret(&self, _len: usize) -> bool {
+        true
+    }
 }
 
 /// Deletes a secret blob from the fallback after a primary store succeeds or
@@ -50,13 +59,19 @@ pub fn store_primary_or_fallback(
     key_id: &str,
     secret: &[u8],
 ) -> Result<(), KeystoreError> {
-    if primary.store_secret(key_id, secret).is_ok() {
+    let primary_can_store = primary.can_store_secret(secret.len());
+    if primary_can_store && primary.store_secret(key_id, secret).is_ok() {
         return match fallback.delete_secret(key_id) {
             Ok(()) | Err(KeystoreError::KeyNotFound) => Ok(()),
             Err(error) => Err(error),
         };
     }
     fallback.store_secret(key_id, secret)?;
+    if !primary_can_store {
+        // The primary backend rejects this payload size before touching its
+        // store, so there is no stale primary entry to clear.
+        return Ok(());
+    }
     match primary.delete_secret(key_id) {
         Ok(()) | Err(KeystoreError::KeyNotFound) => Ok(()),
         Err(error) => Err(error),
@@ -315,6 +330,10 @@ impl OsKeystoreBackend for PlatformOsStore {
         validate_name(key_id, "key id")?;
         platform_delete(&self.service, key_id)
     }
+
+    fn can_store_secret(&self, len: usize) -> bool {
+        platform_can_store_secret(len)
+    }
 }
 
 /// Validates service/key identifiers used in platform commands.
@@ -399,6 +418,26 @@ fn macos_has_controlling_tty() -> bool {
         .write(true)
         .open("/dev/tty")
         .is_ok()
+}
+
+/// Returns whether the macOS `security` CLI stdin hex payload fits its 128-byte
+/// password cap. Payloads above this immutable cap can never have been stored
+/// by the platform backend, so fallback cleanup can skip spawning `security`.
+#[cfg(target_os = "macos")]
+const fn macos_secret_fits(len: usize) -> bool {
+    len.saturating_mul(2) <= 128
+}
+
+/// Reports whether the platform backend can store a secret of `len` raw bytes.
+#[cfg(target_os = "macos")]
+const fn platform_can_store_secret(len: usize) -> bool {
+    macos_secret_fits(len)
+}
+
+/// Reports whether the platform backend can store a secret of `len` raw bytes.
+#[cfg(not(target_os = "macos"))]
+const fn platform_can_store_secret(_len: usize) -> bool {
+    true
 }
 
 /// Stores a secret in macOS Keychain.

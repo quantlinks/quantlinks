@@ -29,6 +29,8 @@ pub const OUTBOARD_MAGIC: [u8; 4] = *b"QLOB";
 pub const OUTBOARD_VERSION: u8 = 1;
 /// Maximum sibling hashes in a group proof.
 const MAX_PROOF_DEPTH: usize = 64;
+/// Fixed serialized outboard header length in bytes.
+pub(crate) const OUTBOARD_HEADER_LEN: usize = 73;
 /// Domain separator for empty-blob root.
 const EMPTY_ROOT_DOMAIN: &[u8] = b"quantlinks.blob.empty.v1";
 /// Domain separator for group hashes.
@@ -68,6 +70,123 @@ pub fn chunk_count_for_len(total_len: u64) -> Result<u32, BlobError> {
         return Err(BlobError::InvalidConfig("blob exceeds maximum chunk count"));
     }
     u32::try_from(chunks).map_err(|_| BlobError::InvalidConfig("chunk count overflow"))
+}
+
+/// Metadata parsed from a validated outboard header prefix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct OutboardHeader {
+    /// Declared blob root hash.
+    pub(crate) root_hash: Hash,
+    /// Declared total plaintext length.
+    pub(crate) total_len: u64,
+    /// Declared chunk count.
+    pub(crate) chunk_count: u32,
+}
+
+/// Parses and validates fixed outboard header fields without hashing chunks.
+///
+/// # Errors
+///
+/// Returns [`BlobError::InvalidEncoding`] for malformed headers.
+pub(crate) fn parse_outboard_header(bytes: &[u8]) -> Result<OutboardHeader, BlobError> {
+    let mut reader = WireReader::new(bytes);
+    let magic = reader.take(4)?;
+    if magic != OUTBOARD_MAGIC {
+        return Err(BlobError::InvalidEncoding("invalid outboard magic"));
+    }
+    let version = reader.u8()?;
+    if version != OUTBOARD_VERSION {
+        return Err(BlobError::InvalidEncoding("unsupported outboard version"));
+    }
+    let chunk_size = reader.u32()?;
+    if chunk_size != u32::try_from(CHUNK_SIZE).unwrap_or(0) {
+        return Err(BlobError::InvalidEncoding("invalid outboard chunk size"));
+    }
+    let group_chunks = reader.u32()?;
+    if group_chunks != u32::try_from(GROUP_CHUNKS).unwrap_or(0) {
+        return Err(BlobError::InvalidEncoding("invalid outboard group size"));
+    }
+    let total_len = reader.u64()?;
+    let root_hash = reader.hash()?;
+    let chunk_count = reader.u32()?;
+    if chunk_count > MAX_CHUNKS {
+        return Err(BlobError::InvalidEncoding(
+            "outboard chunk count exceeds limit",
+        ));
+    }
+    let expected_chunks = chunk_count_for_len(total_len)?;
+    if chunk_count != expected_chunks {
+        return Err(BlobError::InvalidEncoding(
+            "outboard chunk count does not match length",
+        ));
+    }
+    Ok(OutboardHeader {
+        root_hash,
+        total_len,
+        chunk_count,
+    })
+}
+
+/// Returns the expected serialized outboard length for `chunk_count`.
+pub(crate) fn outboard_encoded_len(chunk_count: u32) -> Option<u64> {
+    let hash_bytes = u64::from(chunk_count).checked_mul(u64::try_from(HASH_LEN).ok()?)?;
+    u64::try_from(OUTBOARD_HEADER_LEN)
+        .ok()?
+        .checked_add(hash_bytes)
+}
+
+/// Computes a blob Merkle root incrementally without retaining full tree levels.
+///
+/// # Errors
+///
+/// Returns configuration, backend, or hash-chain errors.
+pub(crate) fn root_hash_for_data(data: &[u8]) -> Result<Hash, BlobError> {
+    let total_len =
+        u64::try_from(data.len()).map_err(|_| BlobError::InvalidConfig("blob length overflow"))?;
+    let chunk_count = chunk_count_for_len(total_len)?;
+    if chunk_count == 0 {
+        return empty_root();
+    }
+    let group_count = group_count_for_chunks(chunk_count);
+    let group_capacity = usize::try_from(group_count)
+        .map_err(|_| BlobError::InvalidEncoding("group count overflow"))?;
+    let mut leaves = Vec::with_capacity(group_capacity);
+    let mut chunk_hashes = Vec::with_capacity(GROUP_CHUNKS);
+    let mut group_index = 0_u32;
+    for chunk in data.chunks(CHUNK_SIZE) {
+        chunk_hashes.push(hash_bytes(chunk)?);
+        if chunk_hashes.len() == GROUP_CHUNKS {
+            let group_hash = hash_group(group_index, &chunk_hashes)?;
+            leaves.push(hash_leaf(group_index, &group_hash)?);
+            chunk_hashes.clear();
+            group_index = group_index.saturating_add(1);
+        }
+    }
+    if !chunk_hashes.is_empty() {
+        let group_hash = hash_group(group_index, &chunk_hashes)?;
+        leaves.push(hash_leaf(group_index, &group_hash)?);
+    }
+    let mut current = leaves;
+    while current.len() > 1 {
+        let next_len = current.len().div_ceil(2);
+        let mut next = Vec::with_capacity(next_len);
+        let mut index = 0_usize;
+        while index < current.len() {
+            let left = current[index];
+            let right = current
+                .get(index.saturating_add(1))
+                .copied()
+                .unwrap_or(left);
+            next.push(hash_node(&left, &right)?);
+            index = index.saturating_add(2);
+        }
+        current = next;
+    }
+    let tree_root = current
+        .first()
+        .copied()
+        .ok_or(BlobError::InvalidEncoding("missing tree root"))?;
+    compute_root_from_tree_root(group_count, &tree_root)
 }
 
 /// Returns the number of chunk groups for `chunk_count`.
@@ -316,6 +435,51 @@ impl MerkleTree {
             .ok_or(BlobError::RangeOutOfBounds)
     }
 
+    /// Validates chunk alignment and bounds for a range, returning chunk bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BlobError::RangeOutOfBounds`] when offset or length is invalid.
+    pub fn chunk_range(&self, offset: u64, length: u64) -> Result<(u32, u32), BlobError> {
+        validate_range(self, offset, length)
+    }
+
+    /// Validates a chunk-aligned range and verifies supplied range bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns range, length, encoding, or hash mismatch errors.
+    pub fn verify_range_slice(
+        &self,
+        offset: u64,
+        length: u64,
+        range_data: &[u8],
+    ) -> Result<(), BlobError> {
+        let (start_chunk, end_chunk) = validate_range(self, offset, length)?;
+        if u64::try_from(range_data.len()).ok() != Some(length) {
+            return Err(BlobError::InvalidEncoding("range data length mismatch"));
+        }
+        for chunk_index in start_chunk..end_chunk {
+            let chunk_offset =
+                u64::from(chunk_index).saturating_mul(u64::try_from(CHUNK_SIZE).unwrap_or(1));
+            let chunk_len = self
+                .chunk_len(chunk_index)
+                .ok_or(BlobError::RangeOutOfBounds)?;
+            let relative = usize::try_from(chunk_offset.saturating_sub(offset))
+                .map_err(|_| BlobError::RangeOutOfBounds)?;
+            let slice = range_data
+                .get(relative..relative.saturating_add(chunk_len))
+                .ok_or(BlobError::RangeOutOfBounds)?;
+            let expected = self
+                .chunk_hash(chunk_index)
+                .ok_or(BlobError::RangeOutOfBounds)?;
+            if hash_bytes(slice)? != *expected {
+                return Err(BlobError::HashMismatch);
+            }
+        }
+        Ok(())
+    }
+
     /// Builds a bounded Merkle range proof for a chunk-aligned range.
     ///
     /// # Errors
@@ -323,9 +487,16 @@ impl MerkleTree {
     /// Returns range or backend errors.
     pub fn range_proof(&self, offset: u64, length: u64) -> Result<RangeProof, BlobError> {
         let (start_chunk, end_chunk) = validate_range(self, offset, length)?;
-        let mut groups = Vec::new();
+        let group_size = u32::try_from(GROUP_CHUNKS).unwrap_or(1);
+        let touched_groups = if start_chunk < end_chunk {
+            end_chunk
+                .div_ceil(group_size)
+                .saturating_sub(start_chunk / group_size)
+        } else {
+            0
+        };
+        let mut groups = Vec::with_capacity(usize::try_from(touched_groups).unwrap_or(0));
         if start_chunk < end_chunk {
-            let group_size = u32::try_from(GROUP_CHUNKS).unwrap_or(1);
             let start_group = start_chunk / group_size;
             let end_group = end_chunk.div_ceil(group_size);
             for group_index in start_group..end_group {
@@ -364,7 +535,7 @@ impl MerkleTree {
     /// Builds a binary tree inclusion proof for one group hash.
     fn group_proof(&self, group_index: u32, group_hash: Hash) -> Result<GroupProof, BlobError> {
         let leaf = hash_leaf(group_index, &group_hash)?;
-        let mut siblings = Vec::new();
+        let mut siblings = Vec::with_capacity(self.levels.len());
         let mut index = usize::try_from(group_index)
             .map_err(|_| BlobError::InvalidEncoding("group index overflow"))?;
         let mut current = leaf;

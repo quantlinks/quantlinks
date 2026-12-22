@@ -1,7 +1,7 @@
 //! Observability pipeline wiring redacted logs, metrics, qlog, opt-in OTLP
 //! export, and telemetry-disabled operation.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, VecDeque};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -277,14 +277,23 @@ impl OtlpTransport for HttpOtlpTransport {
     }
 }
 
+/// Fallback record used only if the non-empty log ring is unexpectedly empty.
+static EMPTY_LOG: LogRecord = LogRecord {
+    timestamp_ms: 0,
+    level: LogLevel::Info,
+    target: String::new(),
+    message: String::new(),
+    fields: BTreeMap::new(),
+};
+
 /// Combined observability pipeline.
 pub struct ObservabilityPipeline {
     /// Configuration (default telemetry disabled).
     config: ObservabilityConfig,
     /// Metrics registry.
     metrics: MetricsRegistry,
-    /// Redacted structured logs.
-    logs: Vec<LogRecord>,
+    /// Redacted structured logs retained in a bounded ring buffer.
+    logs: VecDeque<LogRecord>,
     /// Budgeted qlog store.
     qlog: QlogStore,
     /// Redactor for logs and payloads.
@@ -311,7 +320,7 @@ impl ObservabilityPipeline {
         Self {
             config,
             metrics: MetricsRegistry::new(),
-            logs: Vec::new(),
+            logs: VecDeque::new(),
             qlog,
             redactor: Redactor::new(),
             redactions: RedactionSummary::new(),
@@ -368,16 +377,25 @@ impl ObservabilityPipeline {
         let (sanitized, summary) = self.redactor.redact_log(&raw);
         self.redactions.merge(&summary);
         if self.logs.len() >= 4_096 {
-            let _removed = self.logs.remove(0);
+            let _removed = self.logs.pop_front();
         }
-        self.logs.push(sanitized);
-        self.logs.last().unwrap_or(&self.logs[0])
+        self.logs.push_back(sanitized);
+        let records = self.logs.make_contiguous();
+        records.last().unwrap_or(&EMPTY_LOG)
     }
 
     /// Returns redacted logs.
+    ///
+    /// The ring is kept contiguous after each mutation so callers can borrow a
+    /// single slice without copying.
     #[must_use]
     pub fn logs(&self) -> &[LogRecord] {
-        &self.logs
+        self.log_records()
+    }
+
+    /// Returns the contiguous view of retained log records.
+    fn log_records(&self) -> &[LogRecord] {
+        self.logs.as_slices().0
     }
 
     /// Returns aggregate redaction summary.
@@ -401,7 +419,7 @@ impl ObservabilityPipeline {
         let payload = OtlpPayload {
             resource: "quantlinks.node",
             metrics: &self.metrics.snapshot(),
-            logs: &self.logs,
+            logs: self.log_records(),
         };
         let bytes = serde_json::to_vec(&payload)
             .map_err(|error| ObsError::Serialization(error.to_string()))?;
@@ -450,5 +468,33 @@ mod tests {
         assert_eq!(http_status_code("HTTP/1.1 204 No Content"), Some(204));
         assert_ne!(http_status_code("HTTP/1.1 1200 OK"), Some(200));
         assert_eq!(http_status_code("HTTP/1.1 2000 OK"), None);
+    }
+
+    #[test]
+    fn log_ring_evicts_oldest_and_keeps_contiguous_order() {
+        let mut pipeline = super::ObservabilityPipeline::new(
+            super::ObservabilityConfig::disabled(),
+            crate::qlog::QlogStore::new(crate::qlog::QlogStoreConfig::new(64, 1).unwrap()),
+        );
+        let mut last_timestamp = 0_u64;
+        for timestamp in 0..4_097_u64 {
+            let record = pipeline.log(
+                timestamp,
+                super::LogLevel::Info,
+                "test",
+                "message",
+                super::BTreeMap::new(),
+            );
+            last_timestamp = record.timestamp_ms;
+        }
+        let logs = pipeline.logs();
+        assert_eq!(logs.len(), 4_096);
+        assert_eq!(logs.first().map(|record| record.timestamp_ms), Some(1));
+        assert_eq!(logs.last().map(|record| record.timestamp_ms), Some(4_096));
+        assert_eq!(last_timestamp, 4_096);
+        assert!(
+            logs.windows(2)
+                .all(|pair| pair[0].timestamp_ms < pair[1].timestamp_ms)
+        );
     }
 }

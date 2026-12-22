@@ -367,7 +367,7 @@ fn execute_logs<C: DaemonClient>(
     let mut responses = Vec::new();
     responses.push(first);
     for _index in 1..polls {
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(10));
         responses.push(client.log_tail(max_lines)?);
     }
     let merged = merge_log_tails(&responses);

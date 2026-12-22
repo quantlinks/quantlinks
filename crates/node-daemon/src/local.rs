@@ -5,9 +5,10 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
-
 use core::pin::Pin;
 use core::task::{Context, Poll};
+use std::sync::{Mutex, mpsc};
+use std::thread;
 
 use net_api::{
     ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyUpdateRequest,
@@ -89,16 +90,55 @@ impl<S: ApiStateSource + 'static> LocalServer<S> {
         self.handle_connection(connection)
     }
 
-    /// Serves local clients until an accept error occurs.
+    /// Serves local clients until an accept error occurs using bounded
+    /// concurrent worker threads.
     ///
     /// # Errors
     ///
     /// Returns local IPC errors.
     pub fn serve_forever(&self) -> Result<(), DaemonError> {
-        loop {
-            let connection = self.listener.accept()?;
-            let _outcome = self.handle_connection(connection);
-        }
+        const WORKERS: usize = 4;
+        const QUEUE: usize = 64;
+        thread::scope(|scope| {
+            let (sender, receiver) = mpsc::sync_channel::<LocalConnection>(QUEUE);
+            let shared_receiver = Arc::new(Mutex::new(receiver));
+            for index in 0..WORKERS {
+                let worker_receiver = Arc::clone(&shared_receiver);
+                thread::Builder::new()
+                    .name(alloc::format!("ql-local-conn-{index}"))
+                    .spawn_scoped(scope, move || {
+                        loop {
+                            let connection = {
+                                let Ok(guard) = worker_receiver.lock() else {
+                                    break;
+                                };
+                                match guard.recv() {
+                                    Ok(connection) => connection,
+                                    Err(_) => break,
+                                }
+                            };
+                            let _outcome = self.handle_connection(connection);
+                        }
+                    })
+                    .map_err(|error| {
+                        DaemonError::Operation(alloc::format!(
+                            "local IPC worker spawn failed: {error}"
+                        ))
+                    })?;
+            }
+            let result = loop {
+                match self.listener.accept() {
+                    Ok(connection) => {
+                        if sender.send(connection).is_err() {
+                            break Ok(());
+                        }
+                    }
+                    Err(error) => break Err(DaemonError::from(error)),
+                }
+            };
+            drop(sender);
+            result
+        })
     }
 
     /// Validates and dispatches one local connection.
