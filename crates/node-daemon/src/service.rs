@@ -1290,6 +1290,54 @@ impl DaemonState {
         )
     }
 
+    /// Reads one bundle through the scoped agent adapter, returning an
+    /// untrusted-content envelope with tool calls disabled.
+    ///
+    /// # Errors
+    ///
+    /// Returns unauthorized/already-read/unavailable or lock errors.
+    pub fn support_agent_read_bundle(
+        &self,
+        reader: [u8; 16],
+        bundle_id: [u8; 16],
+        now_ms: u64,
+    ) -> Result<crate::support_agent::SupportAgentBundle, DaemonError> {
+        let mut support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        crate::support_agent::read_for_agent(
+            &mut support,
+            net_support::SupportId::from_bytes(reader),
+            net_support::SupportId::from_bytes(bundle_id),
+            now_ms,
+        )
+    }
+
+    /// Authorizes an agent reply with separate `Respond` scope and fresh
+    /// explicit user approval.
+    ///
+    /// # Errors
+    ///
+    /// Returns unauthorized, invalid/stale approval, or lock errors.
+    pub fn support_agent_authorize_reply(
+        &self,
+        reader: [u8; 16],
+        approval: &crate::support_agent::SupportAgentApproval,
+        now_ms: u64,
+    ) -> Result<crate::support_agent::SupportAgentReplyAuthorization, DaemonError> {
+        let support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        crate::support_agent::authorize_reply(
+            &support,
+            net_support::SupportId::from_bytes(reader),
+            approval,
+            now_ms,
+        )
+    }
+
     /// Authorizes a support reply action (requires `Respond` scope).
     ///
     /// # Errors
