@@ -115,6 +115,15 @@
 <li>Daemon startup derives the node signing keypair from unlocked identity custody and installs it for mesh link handshakes. The automatic frame transport worker routes inbound <code>Link</code> handshake/data frames through <code>MeshLinkRuntime</code>, queues accept replies back onto mesh <code>Link</code> packets, and buffers bounded decrypted payloads for <code>DaemonState::drain_mesh_link_data</code>.</li>
 <li>Handshake retransmission, UI link status, and radio/shutdown coordination remain follow-ups; protocol and daemon session state are covered by unit tests.</li>
 </ul>
+<h3 id="fast-path-quic-datagram-bridge">Fast-path QUIC datagram bridge</h3>
+<p><code>net-fastpath::tun::FastPathTunBridge</code> binds one <code>net-vpn</code> TUN device to an authenticated QUIC fast-path connection:</p>
+<ul>
+<li><code>FastPathTunBridge::new</code> validates the TUN MTU floor (576–65,535 bytes) and session id before any packets move.</li>
+<li><code>pump_tun_to_quic_once</code> reads one TUN IP packet and sends it as an authenticated QUIC datagram; it returns <code>false</code> when no packet is ready.</li>
+<li><code>pump_quic_to_tun_once</code> receives one authenticated datagram, rejects oversized/empty packets, and writes it into TUN.</li>
+<li>Bounded counters track packets sent to QUIC, written to TUN, and oversized datagrams rejected; <code>close</code> tears down the bridge and device.</li>
+</ul>
+<p>End-to-end daemon session lifecycle wiring (registration/status integration, shutdown coordination, and telemetry) remains a follow-up.</p>
 <h2 id="envelopes-and-hard-cutoffs">Envelopes and hard cutoffs</h2>
 <div class="table-wrap"><table><thead><tr><th>Envelope</th><th>Link rate</th><th>MTU</th><th>RTT</th><th>Transport</th><th>Key establishment</th><th>Discovery</th></tr></thead><tbody>
 <tr><td>E0 Constrained</td><td>5 bps–10 kbps</td><td>64–255 B</td><td>2–600 s</td><td>Parcel store-and-forward</td><td>Off-air ML-KEM/PSK ceremony + symmetric ratchet</td><td>DODAG/constrained discovery</td></tr>
@@ -189,6 +198,7 @@
 
       </article>
       <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#authenticated-mesh-link-sessions">Authenticated mesh link sessions</a></li>
+<li><a class="toc-link toc-link-sub" href="#fast-path-quic-datagram-bridge">Fast-path QUIC datagram bridge</a></li>
 <li><a class="toc-link" href="#envelopes-and-hard-cutoffs">Envelopes and hard cutoffs</a></li>
 <li><a class="toc-link" href="#transport-engine">Transport engine</a></li>
 <li><a class="toc-link toc-link-sub" href="#platform-udp-datapaths">Platform UDP datapaths</a></li>
