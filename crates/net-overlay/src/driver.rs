@@ -456,17 +456,26 @@ impl OverlayDriver {
                         incoming: tombstone.seq(),
                     });
                 }
-                if let Some(node) = self.dht.as_ref()
-                    && let Some(DhtRecord::Mutable(existing)) = node.get_record(&key)
-                    && tombstone.seq() <= existing.seq()
-                {
-                    return Err(OverlayError::SeqRollback {
-                        existing: existing.seq(),
-                        incoming: tombstone.seq(),
-                    });
+                if let Some(node) = self.dht.as_ref() {
+                    if let Some(existing) = node.tombstone_sequence(&key)
+                        && tombstone.seq() <= existing
+                    {
+                        return Err(OverlayError::SeqRollback {
+                            existing,
+                            incoming: tombstone.seq(),
+                        });
+                    }
+                    if let Some(DhtRecord::Mutable(existing)) = node.get_record(&key)
+                        && tombstone.seq() <= existing.seq()
+                    {
+                        return Err(OverlayError::SeqRollback {
+                            existing: existing.seq(),
+                            incoming: tombstone.seq(),
+                        });
+                    }
                 }
                 if let Some(node) = self.dht.as_mut() {
-                    let _removed = node.remove_record(&key);
+                    node.record_tombstone(&key, tombstone.seq())?;
                 }
                 let _removed = self.bindings.remove(&key);
                 Ok(Vec::new())
@@ -507,5 +516,92 @@ impl OverlayDriver {
                 Ok(Vec::new())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::assert_is_empty,
+        clippy::indexing_slicing,
+        clippy::missing_docs_in_private_items,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        reason = "overlay tombstone replay regression tests use deterministic keys and packets"
+    )]
+
+    use core::net::SocketAddr;
+
+    use net_crypto::identity_from_seed;
+
+    use super::*;
+
+    #[test]
+    fn unannounce_tombstone_blocks_replayed_announce_and_dht_put() {
+        let node_a = identity_from_seed(&[1_u8; 32]).unwrap();
+        let node_b = identity_from_seed(&[2_u8; 32]).unwrap();
+        let mut a = OverlayDriver::new(Envelope::E2, node_a.public_key(), 8).unwrap();
+        let mut b = OverlayDriver::new(Envelope::E2, node_b.public_key(), 8).unwrap();
+        let direct: SocketAddr = "192.0.2.1:4433".parse().unwrap();
+        let binding = SignedPeerBinding::mint(&node_a, 2, vec![direct], vec![]).unwrap();
+        let key = binding.dht_key();
+
+        a.queue_announcement(&binding).unwrap();
+        let announce = OverlayPacket::decode(&a.drain_outbound()[0].encode().unwrap()).unwrap();
+        assert!(b.handle_packet(announce.clone(), 100).unwrap().is_empty());
+        assert!(b.binding(&key).is_some());
+
+        a.queue_unannounce(&node_a, 3).unwrap();
+        let unannounce = OverlayPacket::decode(&a.drain_outbound()[0].encode().unwrap()).unwrap();
+        assert!(b.handle_packet(unannounce, 100).unwrap().is_empty());
+        assert!(b.binding(&key).is_none());
+        assert!(b.dht().unwrap().get_record(&key).is_none());
+        assert_eq!(b.dht().unwrap().tombstone_sequence(&key), Some(3));
+
+        // Replaying the older signed announce cannot resurrect the binding.
+        assert!(matches!(
+            b.handle_packet(announce, 100),
+            Err(OverlayError::SeqRollback {
+                existing: 3,
+                incoming: 2
+            })
+        ));
+        assert!(b.binding(&key).is_none());
+        assert!(b.dht().unwrap().get_record(&key).is_none());
+
+        // Replaying the stale record through DhtPut or DhtValue is also blocked.
+        let stale_record = DhtRecord::Mutable(binding.record().clone());
+        let stale_bytes = stale_record.encode().unwrap();
+        assert!(matches!(
+            b.handle_packet(OverlayPacket::DhtPut(stale_bytes.clone()), 100),
+            Err(OverlayError::SeqRollback {
+                existing: 3,
+                incoming: 2
+            })
+        ));
+        assert!(matches!(
+            b.handle_packet(
+                OverlayPacket::DhtValue {
+                    key,
+                    record: Some(stale_bytes),
+                },
+                100
+            ),
+            Err(OverlayError::SeqRollback {
+                existing: 3,
+                incoming: 2
+            })
+        ));
+        assert!(b.binding(&key).is_none());
+        assert!(b.dht().unwrap().get_record(&key).is_none());
+
+        // A newer higher-sequence announce is accepted.
+        let newer = SignedPeerBinding::mint(&node_a, 4, vec![direct], vec![]).unwrap();
+        a.queue_announcement(&newer).unwrap();
+        let newer_packet = OverlayPacket::decode(&a.drain_outbound()[0].encode().unwrap()).unwrap();
+        assert!(b.handle_packet(newer_packet, 100).unwrap().is_empty());
+        assert_eq!(b.binding(&key).unwrap().sequence(), 4);
+        assert!(b.dht().unwrap().get_record(&key).is_some());
     }
 }

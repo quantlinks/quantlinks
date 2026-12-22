@@ -527,6 +527,8 @@ pub struct DhtNode {
     routing: RoutingTable,
     /// Stored verified records.
     records: BTreeMap<DhtKey, DhtRecord>,
+    /// Highest authenticated tombstone sequence per mutable DHT key.
+    tombstones: BTreeMap<DhtKey, u64>,
 }
 
 impl DhtNode {
@@ -548,6 +550,7 @@ impl DhtNode {
             local_key,
             routing,
             records: BTreeMap::new(),
+            tombstones: BTreeMap::new(),
         })
     }
 
@@ -583,6 +586,15 @@ impl DhtNode {
         ensure_dht_envelope(self.envelope)?;
         record.verify()?;
         let key = record.key();
+        if let DhtRecord::Mutable(incoming) = &record
+            && let Some(existing) = self.tombstones.get(&key).copied()
+            && incoming.seq() <= existing
+        {
+            return Err(OverlayError::SeqRollback {
+                existing,
+                incoming: incoming.seq(),
+            });
+        }
         if let Some(existing) = self.records.get(&key) {
             let outcome = match (existing, &record) {
                 (DhtRecord::Mutable(old), DhtRecord::Mutable(new)) => {
@@ -628,6 +640,30 @@ impl DhtNode {
     /// Removes a record, if present.
     pub fn remove_record(&mut self, key: &DhtKey) -> Option<DhtRecord> {
         self.records.remove(key)
+    }
+
+    /// Returns the retained tombstone sequence for a mutable key, if any.
+    #[must_use]
+    pub fn tombstone_sequence(&self, key: &DhtKey) -> Option<u64> {
+        self.tombstones.get(key).copied()
+    }
+
+    /// Records an authenticated unannounce watermark and removes the record.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OverlayError::PolicyRejected`] when the tombstone store is full.
+    pub fn record_tombstone(&mut self, key: &DhtKey, sequence: u64) -> Result<(), OverlayError> {
+        if let Some(existing) = self.tombstones.get_mut(key) {
+            *existing = (*existing).max(sequence);
+        } else {
+            if self.tombstones.len() >= MAX_DHT_RECORDS {
+                return Err(OverlayError::PolicyRejected("DHT tombstone store is full"));
+            }
+            let _inserted = self.tombstones.insert(*key, sequence);
+        }
+        let _removed = self.records.remove(key);
+        Ok(())
     }
 
     /// Returns stored record count.

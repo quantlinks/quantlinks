@@ -79,6 +79,8 @@ struct ManagedPlugin {
     instance: Option<SandboxedInstance>,
     /// Accounting retained after stop/failure.
     accounting: ResourceAccounting,
+    /// Known verified blob sizes registered for Blobs-world host authorization.
+    blob_sizes: BTreeMap<[u8; 48], u64>,
     /// Restart attempts.
     restart_count: u32,
     /// Last failure message.
@@ -154,6 +156,7 @@ impl PluginSupervisor {
                 status: PluginStatus::Loaded,
                 instance: None,
                 accounting: ResourceAccounting::new(),
+                blob_sizes: BTreeMap::new(),
                 restart_count: 0,
                 last_error: None,
             },
@@ -228,7 +231,10 @@ impl PluginSupervisor {
             runtime.instantiate(&component, &entry.manifest, &entry.token, time, revocations)
         });
         match result {
-            Ok(instance) => {
+            Ok(mut instance) => {
+                for (root_hash, size) in &entry.blob_sizes {
+                    instance.register_blob_size(*root_hash, *size);
+                }
                 entry.instance = Some(instance);
                 entry.status = PluginStatus::Running;
                 entry.last_error = None;
@@ -292,6 +298,32 @@ impl PluginSupervisor {
             return Err(PluginError::Lifecycle("unknown plugin id"));
         }
         self.start(plugin_id, role, envelope, time, revocations)
+    }
+
+    /// Registers a verified blob size for a plugin's Blobs-world authorization.
+    ///
+    /// The size is applied immediately when the plugin is running and retained
+    /// so it is re-applied after restarts. Callers must register every blob
+    /// hash before invoking guest code that opens that blob.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PluginError::Lifecycle`] for an unknown plugin id.
+    pub fn register_blob_size(
+        &mut self,
+        plugin_id: &str,
+        root_hash: [u8; 48],
+        size: u64,
+    ) -> Result<(), PluginError> {
+        let entry = self
+            .plugins
+            .get_mut(plugin_id)
+            .ok_or(PluginError::Lifecycle("unknown plugin id"))?;
+        let _previous = entry.blob_sizes.insert(root_hash, size);
+        if let Some(instance) = entry.instance.as_mut() {
+            instance.register_blob_size(root_hash, size);
+        }
+        Ok(())
     }
 
     /// Calls an export on a running plugin, containing failures.
@@ -422,5 +454,126 @@ impl PluginSupervisor {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.plugins.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::missing_docs_in_private_items,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        reason = "supervisor blob-size registration regression uses deterministic manifest and WAT fixture"
+    )]
+
+    use net_auth::{DidKey, Lease};
+    use net_crypto::{SignatureKeyPair, identity_from_seed};
+
+    use super::*;
+    use crate::manifest::PluginManifest;
+
+    fn key(seed: u8) -> SignatureKeyPair {
+        identity_from_seed(&[seed; 32]).unwrap()
+    }
+
+    fn did(key: &SignatureKeyPair) -> DidKey {
+        DidKey::from_verifying_key(key.public_key().clone())
+    }
+
+    #[test]
+    fn supervisor_registers_blob_sizes_for_running_instances_and_restarts() {
+        let publisher = key(1);
+        let issuer = key(2);
+        let plugin_key = key(3);
+        let manifest = PluginManifest::new(
+            "blob-bot",
+            "1.0.0",
+            PluginWorld::Blobs,
+            &did(&publisher),
+            "handle-blobs",
+            vec![String::from("blob/*")],
+            PluginLimits::default(),
+        )
+        .unwrap();
+        let signed = SignedPluginManifest::sign(manifest, &publisher).unwrap();
+        let token = BoundPluginToken::issue(
+            &issuer,
+            &signed,
+            did(&plugin_key),
+            "blob/*",
+            Lease::new(Some(100), 10_000).unwrap(),
+        )
+        .unwrap();
+        let simple_wat = br#"(component
+            (core module $m
+                (func (export "run") (result i32) i32.const 7))
+            (core instance $i (instantiate $m))
+            (func (export "run") (result u32)
+                (canon lift (core func $i "run"))))"#;
+        let mut supervisor = PluginSupervisor::new(Box::new(NoopHooks));
+        supervisor
+            .load(signed, token, simple_wat, NodeRole::Desktop, Envelope::E2)
+            .unwrap();
+        assert!(
+            supervisor
+                .register_blob_size("missing", [0x33; 48], 4_096)
+                .is_err()
+        );
+        supervisor
+            .register_blob_size("blob-bot", [0x11; 48], 1_024)
+            .unwrap();
+        let time = TimeConfidence::new(1_000, 10).unwrap();
+        let revocations = RevocationState::new();
+        supervisor
+            .start(
+                "blob-bot",
+                NodeRole::Desktop,
+                Envelope::E2,
+                &time,
+                &revocations,
+            )
+            .unwrap();
+        {
+            let instance = supervisor
+                .plugins
+                .get("blob-bot")
+                .unwrap()
+                .instance
+                .as_ref()
+                .unwrap();
+            assert_eq!(instance.registered_blob_size([0x11; 48]), Some(1_024));
+        }
+        supervisor
+            .register_blob_size("blob-bot", [0x22; 48], 4_096)
+            .unwrap();
+        {
+            let instance = supervisor
+                .plugins
+                .get("blob-bot")
+                .unwrap()
+                .instance
+                .as_ref()
+                .unwrap();
+            assert_eq!(instance.registered_blob_size([0x22; 48]), Some(4_096));
+        }
+        supervisor
+            .restart(
+                "blob-bot",
+                NodeRole::Desktop,
+                Envelope::E2,
+                &time,
+                &revocations,
+            )
+            .unwrap();
+        let instance = supervisor
+            .plugins
+            .get("blob-bot")
+            .unwrap()
+            .instance
+            .as_ref()
+            .unwrap();
+        assert_eq!(instance.registered_blob_size([0x11; 48]), Some(1_024));
+        assert_eq!(instance.registered_blob_size([0x22; 48]), Some(4_096));
     }
 }

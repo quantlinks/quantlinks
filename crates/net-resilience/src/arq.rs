@@ -16,6 +16,8 @@ const MAX_ARQ_WINDOW: u64 = 1_024;
 const MAX_NACK_RANGES: usize = 64;
 /// Maximum total missing sequences accepted in one NACK message.
 const MAX_NACK_SEQUENCES: u64 = 4_096;
+/// Maximum retransmit-count entries retained across the ARQ window.
+const MAX_RETRANSMIT_COUNTS: usize = 1_024;
 
 /// Contiguous missing sequence range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +96,14 @@ impl NackOnlyArq {
             let _removed = self.retransmit_counts.remove(&self.expected_start);
             self.expected_start = self.expected_start.saturating_add(1);
         }
+        self.prune_retransmit_counts();
+    }
+
+    /// Drops retransmit counts outside the active bounded ARQ window.
+    fn prune_retransmit_counts(&mut self) {
+        let window_end = self.expected_start.saturating_add(MAX_ARQ_WINDOW);
+        self.retransmit_counts
+            .retain(|sequence, _| *sequence >= self.expected_start && *sequence < window_end);
     }
 
     /// Returns whether a sequence has been received.
@@ -155,7 +165,10 @@ impl NackOnlyArq {
         if message.ranges.len() > MAX_NACK_RANGES {
             return Err(ResilienceError::Arq("too many NACK ranges"));
         }
+        self.prune_retransmit_counts();
+        let window_end = self.expected_start.saturating_add(MAX_ARQ_WINDOW);
         let mut total_sequences = 0_u64;
+        let mut unique = BTreeSet::new();
         for range in &message.ranges {
             if range.len == 0 || range.len > 1_024 {
                 return Err(ResilienceError::Arq("invalid NACK range length"));
@@ -164,25 +177,114 @@ impl NackOnlyArq {
             if total_sequences > MAX_NACK_SEQUENCES {
                 return Err(ResilienceError::Arq("NACK sequence span exceeds limit"));
             }
+            let range_end = range
+                .start
+                .checked_add(range.len)
+                .ok_or(ResilienceError::Arq("NACK range overflow"))?;
+            if range.start < self.expected_start {
+                return Err(ResilienceError::Arq("NACK range before ARQ window"));
+            }
+            if range_end > window_end {
+                return Err(ResilienceError::Arq("NACK range beyond ARQ window"));
+            }
             for offset in 0..range.len {
                 let sequence = range.start.saturating_add(offset);
                 let count = self.retransmit_counts.get(&sequence).copied().unwrap_or(0);
                 if count >= self.max_retransmits {
                     return Err(ResilienceError::Arq("NACK retransmit limit reached"));
                 }
+                let _inserted = unique.insert(sequence);
             }
         }
-        let mut retransmit = Vec::new();
-        for range in &message.ranges {
-            for offset in 0..range.len {
-                let sequence = range.start.saturating_add(offset);
-                let count = self.retransmit_counts.get(&sequence).copied().unwrap_or(0);
-                let _inserted = self
-                    .retransmit_counts
-                    .insert(sequence, count.saturating_add(1));
-                retransmit.push(sequence);
-            }
+        let new_entries = unique
+            .iter()
+            .filter(|sequence| !self.retransmit_counts.contains_key(sequence))
+            .count();
+        if self.retransmit_counts.len().saturating_add(new_entries) > MAX_RETRANSMIT_COUNTS {
+            return Err(ResilienceError::Arq("NACK retransmit state limit reached"));
+        }
+        let mut retransmit = Vec::with_capacity(unique.len());
+        for sequence in unique {
+            let count = self.retransmit_counts.get(&sequence).copied().unwrap_or(0);
+            let _inserted = self
+                .retransmit_counts
+                .insert(sequence, count.saturating_add(1));
+            retransmit.push(sequence);
         }
         Ok(retransmit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::missing_docs_in_private_items,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        reason = "ARQ window regression tests assert deterministic retransmit bounds"
+    )]
+
+    use alloc::vec;
+
+    use super::*;
+
+    #[test]
+    fn on_nack_rejects_out_of_window_ranges_and_bounds_state() {
+        let mut arq = NackOnlyArq::new(1, 3).unwrap();
+        let full_window = NackMessage {
+            ranges: vec![NackRange {
+                start: 1,
+                len: 1_024,
+            }],
+        };
+        let retransmit = arq.on_nack(&full_window).unwrap();
+        assert_eq!(retransmit.len(), 1_024);
+        assert!(arq.retransmit_counts.len() <= MAX_RETRANSMIT_COUNTS);
+
+        assert!(matches!(
+            arq.on_nack(&NackMessage {
+                ranges: vec![NackRange {
+                    start: 1_025,
+                    len: 1_024,
+                }],
+            }),
+            Err(ResilienceError::Arq(_))
+        ));
+        assert!(matches!(
+            arq.on_nack(&NackMessage {
+                ranges: vec![NackRange {
+                    start: 2_049,
+                    len: 1_024,
+                }],
+            }),
+            Err(ResilienceError::Arq(_))
+        ));
+        assert_eq!(arq.retransmit_counts.len(), 1_024);
+
+        // Ranges before expected_start are rejected and progress prunes state.
+        arq.observe(1);
+        assert_eq!(arq.expected_start(), 2);
+        assert!(!arq.retransmit_counts.contains_key(&1));
+        assert!(matches!(
+            arq.on_nack(&NackMessage {
+                ranges: vec![NackRange { start: 1, len: 1 }],
+            }),
+            Err(ResilienceError::Arq(_))
+        ));
+    }
+
+    #[test]
+    fn on_nack_deduplicates_overlapping_ranges() {
+        let mut arq = NackOnlyArq::new(10, 2).unwrap();
+        let overlapping = NackMessage {
+            ranges: vec![
+                NackRange { start: 10, len: 2 },
+                NackRange { start: 11, len: 2 },
+            ],
+        };
+        assert_eq!(arq.on_nack(&overlapping).unwrap(), vec![10, 11, 12]);
+        assert_eq!(arq.retransmit_counts.get(&11), Some(&1));
+        assert_eq!(arq.retransmit_counts.len(), 3);
     }
 }

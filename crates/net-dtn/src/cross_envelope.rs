@@ -39,6 +39,8 @@ const MESSAGE_DOMAIN: &[u8] = b"quantlinks.cross-envelope.message.v1";
 const MAX_ENDPOINT_ID_BYTES: usize = 256;
 /// Domain label used to derive per-fragment parcel message ids.
 const FRAGMENT_ID_LABEL: &str = "cross-envelope-fragment";
+/// Maximum fragment TTL accepted by the E0 reassembler relative to now.
+const MAX_E0_FRAGMENT_TTL_SECS: u64 = 30 * 24 * 60 * 60;
 
 /// Envelope chosen for a link/path.
 #[non_exhaustive]
@@ -468,6 +470,23 @@ impl ReassembledMessage {
     }
 }
 
+/// Composite key distinguishing partial messages by content id and metadata.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct PartialMessageKey {
+    /// Original message identifier.
+    message_id: BundleId,
+    /// Source short handle.
+    source_handle: Handle,
+    /// Destination short handle.
+    destination_handle: Handle,
+    /// Creation TAI seconds.
+    creation_secs: u64,
+    /// Expiry TAI seconds.
+    expiry_secs: u64,
+    /// Priority.
+    priority: BundlePriority,
+}
+
 /// Pending partial cross-envelope message.
 #[derive(Debug)]
 struct PartialMessage {
@@ -492,8 +511,8 @@ struct PartialMessage {
 /// Bounded E0 fragment reassembler with deduplication and expiry cleanup.
 #[derive(Debug)]
 pub struct E0Reassembler {
-    /// Partial messages keyed by original message id.
-    pending: BTreeMap<BundleId, PartialMessage>,
+    /// Partial messages keyed by full fragment metadata tuple.
+    pending: BTreeMap<PartialMessageKey, PartialMessage>,
     /// Maximum concurrent partial messages.
     max_messages: usize,
     /// Maximum total buffered bytes across partial messages.
@@ -536,15 +555,15 @@ impl E0Reassembler {
 
     /// Drops expired partial messages and returns how many were removed.
     pub fn expire(&mut self, now_ms: u64) -> usize {
-        let expired: Vec<BundleId> = self
+        let expired: Vec<PartialMessageKey> = self
             .pending
             .iter()
             .filter(|(_, partial)| partial.expiry_secs.saturating_mul(1_000) <= now_ms)
-            .map(|(id, _)| *id)
+            .map(|(key, _)| *key)
             .collect();
         let mut removed = 0_usize;
-        for id in expired {
-            if let Some(partial) = self.pending.remove(&id) {
+        for key in expired {
+            if let Some(partial) = self.pending.remove(&key) {
                 self.total_bytes = self.total_bytes.saturating_sub(partial.bytes);
                 removed = removed.saturating_add(1);
             }
@@ -569,39 +588,58 @@ impl E0Reassembler {
             return Ok(None);
         }
         let (header, chunk) = decode_fragment_header(&parcel.payload)?;
-        if header.expiry_secs.saturating_mul(1_000) <= now_ms {
+        let header_expiry_ms = header.expiry_secs.saturating_mul(1_000);
+        if header_expiry_ms <= now_ms {
             return Ok(None);
         }
-        if !self.pending.contains_key(&header.message_id) && self.pending.len() >= self.max_messages
-        {
+        let now_secs = now_ms / 1_000;
+        if header.expiry_secs > now_secs.saturating_add(MAX_E0_FRAGMENT_TTL_SECS) {
             return Err(DtnError::PolicyRejected(
-                "reassembly partial-message limit exceeded",
+                "fragment expiry exceeds reassembly TTL bound",
             ));
         }
-        let missing = !self.pending.contains_key(&header.message_id);
+        if parcel.envelope.expiry_ms != header_expiry_ms {
+            return Err(DtnError::InvalidEncoding(
+                "inconsistent cross-envelope fragment expiry",
+            ));
+        }
+        let key = PartialMessageKey {
+            message_id: header.message_id,
+            source_handle: parcel.envelope.source,
+            destination_handle: parcel.envelope.destination,
+            creation_secs: header.creation_secs,
+            expiry_secs: header.expiry_secs,
+            priority: header.priority,
+        };
+        if !self.pending.contains_key(&key) && self.pending.len() >= self.max_messages {
+            // Reclaim the soonest-expiring partial so bounded quotas cannot
+            // permanently pin all reassembly slots.
+            let victim = self
+                .pending
+                .iter()
+                .min_by_key(|(_, partial)| (partial.expiry_secs, partial.creation_secs))
+                .map(|(pending_key, _)| *pending_key);
+            if let Some(victim_key) = victim
+                && let Some(removed) = self.pending.remove(&victim_key)
+            {
+                self.total_bytes = self.total_bytes.saturating_sub(removed.bytes);
+            }
+        }
+        let missing = !self.pending.contains_key(&key);
         if missing && self.total_bytes.saturating_add(chunk.len()) > self.max_bytes {
             return Err(DtnError::PolicyRejected("reassembly byte quota exceeded"));
         }
-        let pending_entry =
-            self.pending
-                .entry(header.message_id)
-                .or_insert_with(|| PartialMessage {
-                    total: header.total,
-                    creation_secs: header.creation_secs,
-                    expiry_secs: header.expiry_secs,
-                    priority: header.priority,
-                    source_handle: parcel.envelope.source,
-                    destination_handle: parcel.envelope.destination,
-                    fragments: BTreeMap::new(),
-                    bytes: 0,
-                });
-        if pending_entry.total != header.total
-            || pending_entry.creation_secs != header.creation_secs
-            || pending_entry.expiry_secs != header.expiry_secs
-            || pending_entry.priority != header.priority
-            || pending_entry.source_handle != parcel.envelope.source
-            || pending_entry.destination_handle != parcel.envelope.destination
-        {
+        let pending_entry = self.pending.entry(key).or_insert_with(|| PartialMessage {
+            total: header.total,
+            creation_secs: header.creation_secs,
+            expiry_secs: header.expiry_secs,
+            priority: header.priority,
+            source_handle: parcel.envelope.source,
+            destination_handle: parcel.envelope.destination,
+            fragments: BTreeMap::new(),
+            bytes: 0,
+        });
+        if pending_entry.total != header.total {
             return Err(DtnError::InvalidEncoding(
                 "inconsistent cross-envelope fragment metadata",
             ));
@@ -617,7 +655,7 @@ impl E0Reassembler {
             .fold(0_usize, |sum, value| sum.saturating_add(value.len()));
         let delta = pending_entry.bytes.saturating_sub(previous_bytes);
         if self.total_bytes.saturating_add(delta) > self.max_bytes {
-            if let Some(restored) = self.pending.get_mut(&header.message_id) {
+            if let Some(restored) = self.pending.get_mut(&key) {
                 let _removed = restored.fragments.remove(&header.index);
                 restored.bytes = previous_bytes;
             }
@@ -629,7 +667,7 @@ impl E0Reassembler {
         if !complete {
             return Ok(None);
         }
-        let Some(completed) = self.pending.remove(&header.message_id) else {
+        let Some(completed) = self.pending.remove(&key) else {
             return Ok(None);
         };
         self.total_bytes = self.total_bytes.saturating_sub(completed.bytes);
@@ -989,21 +1027,21 @@ impl CrossEnvelopeNetwork {
         }
         let direct_size = u64::try_from(message.encode()?.len())
             .map_err(|_| DtnError::InvalidConfig("message size overflow"))?;
-        if direct_size > self.limits.max_bytes {
-            return Ok(DeliveryReport {
-                message_id,
-                status: MessageDeliveryStatus::QuotaExceeded,
-                delivered: None,
-                arrived_at: None,
-                hop_envelopes: Vec::new(),
-                hops: Vec::new(),
-                fragments_transmitted: 0,
-                bytes_transmitted: 0,
-                queued_until: None,
-            });
-        }
         let route = self.route(message, message.expiry.secs())?;
         let Some(route_hops) = route else {
+            if direct_size > self.limits.max_bytes {
+                return Ok(DeliveryReport {
+                    message_id,
+                    status: MessageDeliveryStatus::QuotaExceeded,
+                    delivered: None,
+                    arrived_at: None,
+                    hop_envelopes: Vec::new(),
+                    hops: Vec::new(),
+                    fragments_transmitted: 0,
+                    bytes_transmitted: 0,
+                    queued_until: None,
+                });
+            }
             let status = if message.creation.secs() >= message.expiry.secs()
                 || self.route(message, u64::MAX)?.is_some()
             {
@@ -1023,6 +1061,22 @@ impl CrossEnvelopeNetwork {
                 queued_until: None,
             });
         };
+        let route_wire_bytes = route_hops
+            .iter()
+            .fold(0_u64, |total, hop| total.saturating_add(hop.wire_bytes));
+        if route_wire_bytes > self.limits.max_bytes {
+            return Ok(DeliveryReport {
+                message_id,
+                status: MessageDeliveryStatus::QuotaExceeded,
+                delivered: None,
+                arrived_at: None,
+                hop_envelopes: Vec::new(),
+                hops: Vec::new(),
+                fragments_transmitted: 0,
+                bytes_transmitted: 0,
+                queued_until: None,
+            });
+        }
         let mut current = message.clone();
         let mut hop_envelopes = Vec::with_capacity(route_hops.len());
         let mut hops = Vec::with_capacity(route_hops.len().saturating_add(1));
@@ -1220,5 +1274,223 @@ fn wire_bytes_for(envelope: Envelope, message: &EnvelopeMessage) -> Result<u64, 
         }
         _ => u64::try_from(message.encode()?.len())
             .map_err(|_| DtnError::InvalidConfig("wire size overflow")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::missing_docs_in_private_items,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        reason = "cross-envelope regression tests assert deterministic framing and quota bounds"
+    )]
+
+    use alloc::vec;
+
+    use super::*;
+    use net_envelope::PathProfile;
+
+    fn handle(byte: u8) -> Handle {
+        Handle::from_bytes([byte; 8])
+    }
+
+    fn reassemble_all(
+        reassembler: &mut E0Reassembler,
+        parcels: &[Parcel],
+        now_ms: u64,
+    ) -> Option<ReassembledMessage> {
+        let mut completed = None;
+        for parcel in parcels {
+            if let Some(done) = reassembler.push(parcel, now_ms).unwrap() {
+                completed = Some(done);
+            }
+        }
+        completed
+    }
+
+    #[test]
+    fn reassembler_rejects_unbounded_expiry_and_mismatched_parcel_expiry() {
+        let hostile = EnvelopeMessage::new(
+            "peer-a",
+            "peer-b",
+            TaiTime::new(1),
+            TaiTime::new(u64::MAX),
+            BundlePriority::Normal,
+            vec![0xAB; 300],
+        )
+        .unwrap();
+        let parcels = fragment_message_for_e0(&hostile, handle(1), handle(2), 0).unwrap();
+        let mut reassembler = E0Reassembler::new(1, 64 * 1024).unwrap();
+        assert!(matches!(
+            reassembler.push(&parcels[0], 2_000),
+            Err(DtnError::PolicyRejected(_))
+        ));
+        assert_eq!(reassembler.pending_messages(), 0);
+
+        let normal = EnvelopeMessage::with_ttl(
+            "peer-a",
+            "peer-b",
+            TaiTime::new(100),
+            3_600,
+            BundlePriority::Normal,
+            vec![0xCD; 300],
+        )
+        .unwrap();
+        let mut normal_parcels = fragment_message_for_e0(&normal, handle(1), handle(2), 0).unwrap();
+        normal_parcels[0].envelope.expiry_ms =
+            normal_parcels[0].envelope.expiry_ms.saturating_sub(1);
+        assert!(matches!(
+            reassembler.push(&normal_parcels[0], 100_000),
+            Err(DtnError::InvalidEncoding(_))
+        ));
+    }
+
+    #[test]
+    fn reassembler_evicts_soonest_expiring_partial_when_message_quota_is_full() {
+        let first = EnvelopeMessage::with_ttl(
+            "peer-a",
+            "peer-b",
+            TaiTime::new(100),
+            3_600,
+            BundlePriority::Normal,
+            vec![0x11; 300],
+        )
+        .unwrap();
+        let second = EnvelopeMessage::with_ttl(
+            "peer-c",
+            "peer-d",
+            TaiTime::new(100),
+            7_200,
+            BundlePriority::High,
+            vec![0x22; 300],
+        )
+        .unwrap();
+        let first_parcels = fragment_message_for_e0(&first, handle(1), handle(2), 0).unwrap();
+        let second_parcels = fragment_message_for_e0(&second, handle(3), handle(4), 0).unwrap();
+        let mut reassembler = E0Reassembler::new(1, 64 * 1024).unwrap();
+        assert!(
+            reassembler
+                .push(&first_parcels[0], 100_000)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(reassembler.pending_messages(), 1);
+        // Quota is reclaimed by evicting the oldest/soonest-expiring partial.
+        assert!(
+            reassembler
+                .push(&second_parcels[0], 100_000)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(reassembler.pending_messages(), 1);
+        let done = reassembler
+            .push(&second_parcels[1], 100_000)
+            .unwrap()
+            .unwrap();
+        assert_eq!(done.body, second.body);
+        assert_eq!(done.source_handle, handle(3));
+        assert_eq!(done.destination_handle, handle(4));
+    }
+
+    #[test]
+    fn reassembler_keeps_same_body_messages_with_distinct_metadata_separate() {
+        let body = vec![0x5A; 500];
+        let first = EnvelopeMessage::new(
+            "peer-a",
+            "peer-b",
+            TaiTime::new(100),
+            TaiTime::new(3_700),
+            BundlePriority::Normal,
+            body.clone(),
+        )
+        .unwrap();
+        let second = EnvelopeMessage::new(
+            "peer-c",
+            "peer-d",
+            TaiTime::new(101),
+            TaiTime::new(3_801),
+            BundlePriority::High,
+            body.clone(),
+        )
+        .unwrap();
+        let first_parcels = fragment_message_for_e0(&first, handle(1), handle(2), 0).unwrap();
+        let second_parcels = fragment_message_for_e0(&second, handle(3), handle(4), 0).unwrap();
+        assert!(first_parcels.len() > 2);
+        assert_eq!(first_parcels.len(), second_parcels.len());
+        let mut reassembler = E0Reassembler::new(4, 64 * 1024).unwrap();
+        assert!(
+            reassembler
+                .push(&first_parcels[0], 100_000)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            reassembler
+                .push(&second_parcels[0], 100_000)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(reassembler.pending_messages(), 2);
+        let done_first = reassemble_all(&mut reassembler, &first_parcels[1..], 100_000).unwrap();
+        assert_eq!(done_first.id, first.id);
+        assert_eq!(done_first.body, body);
+        assert_eq!(done_first.source_handle, handle(1));
+        assert_eq!(done_first.priority, BundlePriority::Normal);
+        let done_second = reassemble_all(&mut reassembler, &second_parcels[1..], 100_000).unwrap();
+        assert_eq!(done_second.id, second.id);
+        assert_eq!(done_second.body, body);
+        assert_eq!(done_second.source_handle, handle(3));
+        assert_eq!(done_second.priority, BundlePriority::High);
+    }
+
+    #[test]
+    fn store_forward_quota_charges_selected_e0_wire_bytes() {
+        let moon = String::from("peer-moon");
+        let relay = String::from("peer-relay");
+        let mut network =
+            CrossEnvelopeNetwork::new(StoreForwardLimits::new(1_000, 100, 3_600).unwrap()).unwrap();
+        network.add_node(EnvelopeNode::new(moon.clone(), handle(1)));
+        network.add_node(EnvelopeNode::new(relay.clone(), handle(2)));
+        let profile = PathProfile::new(5_000, 2_560, 255).unwrap();
+        let window = vec![ContactWindow::new(TaiTime::new(0), TaiTime::new(100_000)).unwrap()];
+        network.add_link(
+            EnvelopeLink::new(moon.clone(), relay.clone(), profile, 0, 0, window).unwrap(),
+        );
+
+        let oversized = EnvelopeMessage::with_ttl(
+            moon.clone(),
+            relay.clone(),
+            TaiTime::new(0),
+            3_600,
+            BundlePriority::Normal,
+            vec![0x41; 900],
+        )
+        .unwrap();
+        assert!(oversized.encode().unwrap().len() <= 1_000);
+        let rejected = network.send_message(&oversized).unwrap();
+        assert_eq!(rejected.status, MessageDeliveryStatus::QuotaExceeded);
+        assert!(rejected.delivered.is_none());
+        assert_eq!(rejected.bytes_transmitted, 0);
+
+        let accepted = EnvelopeMessage::with_ttl(
+            moon,
+            relay,
+            TaiTime::new(0),
+            3_600,
+            BundlePriority::Normal,
+            vec![0x41; 500],
+        )
+        .unwrap();
+        let report = network.send_message(&accepted).unwrap();
+        assert_eq!(report.status, MessageDeliveryStatus::Delivered);
+        assert_eq!(
+            report.bytes_transmitted,
+            wire_bytes_for(Envelope::E0, &accepted).unwrap()
+        );
+        assert!(
+            report.bytes_transmitted > u64::try_from(accepted.encode().unwrap().len()).unwrap()
+        );
     }
 }
