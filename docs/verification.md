@@ -158,6 +158,23 @@ The repository gates cover the shipped surfaces end to end:
   restart/recovery, A/B file-slot upgrade/rollback/restart, handle rotation/
   recovery, replay windows, and plugin resource quota abuse.
 
+## Local test cleanup
+
+Local test and integration runs leave ignored artifacts under the repository
+(for example Playwright reports, `target/system-integration*`, and auxiliary
+integration build directories). Preview and remove them with:
+
+```sh
+./scripts/dev.sh clean --dry-run   # list what would be deleted
+./scripts/dev.sh clean             # remove test/runtime/generated junk
+./scripts/dev.sh clean --all       # also remove Cargo targets, fuzz/property
+                                   # targets, node_modules, and Tauri outputs
+```
+
+The default cleanup never removes tracked files or the main Cargo build cache;
+`--all` is the full reset for a clean rebuild. In CI, run the cleanup only
+after failure artifacts have been uploaded.
+
 ## Workflow preflight, host-command hardening, and docs delivery
 
 - **Scheduled CI reliability:** `scripts/verify/check-workflows.py` validates

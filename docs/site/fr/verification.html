@@ -152,6 +152,14 @@
 <li><strong>Security/supply-chain closure:</strong> live attack surfaces are audited in <code>docs/threat-model.md</code>; <code>scripts/verify/supply-chain-review.sh</code> records advisory/license/ban/source checks and pinned upstream diffs; <code>docs/supply-chain-pins.json</code> and the upgrade checklist cover noq, wasmtime, libcrux, Typst, and Kani, with a documented cargo-vet equivalent.</li>
 <li><strong>Soak and abuse coverage:</strong> bounded tests cover daemon journal restart/recovery, A/B file-slot upgrade/rollback/restart, handle rotation/ recovery, replay windows, and plugin resource quota abuse.</li>
 </ul>
+<h2 id="local-test-cleanup">Local test cleanup</h2>
+<p>Local test and integration runs leave ignored artifacts under the repository (for example Playwright reports, <code>target/system-integration*</code>, and auxiliary integration build directories). Preview and remove them with:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">./scripts/dev.sh clean --dry-run   # list what would be deleted
+./scripts/dev.sh clean             # remove test/runtime/generated junk
+./scripts/dev.sh clean --all       # also remove Cargo targets, fuzz/property
+                                   # targets, node_modules, and Tauri outputs
+</code></pre></div>
+<p>The default cleanup never removes tracked files or the main Cargo build cache; <code>--all</code> is the full reset for a clean rebuild. In CI, run the cleanup only after failure artifacts have been uploaded.</p>
 <h2 id="workflow-preflight-host-command-hardening-and-docs-delivery">Workflow preflight, host-command hardening, and docs delivery</h2>
 <ul>
 <li><strong>Scheduled CI reliability:</strong> <code>scripts/verify/check-workflows.py</code> validates local script references, pinned action SHAs, fuzz corpus/artifact retention, Pages workflow deployment settings, and that the reproducible-build job installs Node and builds <code>crates/net-ui/web</code> before running <code>verify-reproducible.sh</code>. The node-daemon workflow-preflight integration test runs the preflight in the Rust gate. <code>fuzz-smoke.sh</code> checks release-profile fuzz-bin compilation, and <code>verify-reproducible.sh</code> fails fast with an actionable message when the embedded frontend bundle is absent and prints captured build logs on failure.</li>
@@ -183,6 +191,7 @@
 <li><a class="toc-link" href="#threat-model-and-open-risks">Threat model and open risks</a></li>
 <li><a class="toc-link" href="#verification-coverage">Verification coverage</a></li>
 <li><a class="toc-link" href="#adversarial-coverage-hardware-evidence-and-security-review">Adversarial coverage, hardware evidence, and security review</a></li>
+<li><a class="toc-link" href="#local-test-cleanup">Local test cleanup</a></li>
 <li><a class="toc-link" href="#workflow-preflight-host-command-hardening-and-docs-delivery">Workflow preflight, host-command hardening, and docs delivery</a></li>
 <li><a class="toc-link" href="#documentation-link-integrity-and-locale-review-ledger">Documentation link integrity and locale review ledger</a></li>
 <li><a class="toc-link" href="#bounded-retention-and-quota-soak-coverage">Bounded retention and quota soak coverage</a></li>
