@@ -46,7 +46,7 @@ const PACKAGE_MAGIC: &[u8; 4] = b"QLSP";
 const PACKAGE_SIGN_DOMAIN: &[u8] = b"quantlinks.support.package.sign.v1";
 const PACKAGE_WRAP_DOMAIN: &[u8] = b"quantlinks.support.package.wrap.v1";
 const PACKAGE_CHUNK_DOMAIN: &[u8] = b"quantlinks.support.package.chunk.v1";
-const PACKAGE_CHUNK_NONCE_DOMAIN: &[u8] = b"quantlinks.support.package.nonce.v1";
+const PACKAGE_CHUNK_CONTEXT: &[u8] = b"quantlinks.support.package.nonce.v1";
 
 /// Support package cryptography, validation, or expiry error.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -486,7 +486,7 @@ fn chunk_nonce(
     manifest: &SupportPackageManifest,
     sequence: u64,
 ) -> Result<Nonce, SupportCryptoError> {
-    let mut input = Vec::from(PACKAGE_CHUNK_NONCE_DOMAIN);
+    let mut input = Vec::from(PACKAGE_CHUNK_CONTEXT);
     input.extend_from_slice(manifest.bundle_id.as_bytes());
     input.extend_from_slice(&sequence.to_be_bytes());
     let digest = sha384(&input).map_err(|_| SupportCryptoError::Crypto)?;
