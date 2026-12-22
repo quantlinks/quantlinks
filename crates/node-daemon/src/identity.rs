@@ -261,6 +261,25 @@ impl IdentityCustody {
         self.store.public_key_bytes(id).map(<[u8]>::to_vec)
     }
 
+    /// Derives the node ML-DSA-87 signing keypair while its session is unlocked.
+    ///
+    /// # Errors
+    ///
+    /// Returns an identity error if the node key is locked, expired, or cannot
+    /// be derived.
+    pub fn node_signing_keypair(
+        &mut self,
+        now_ms: u64,
+    ) -> Result<Option<net_crypto::SignatureKeyPair>, DaemonError> {
+        let Some(id) = self.node_key_id.clone() else {
+            return Ok(None);
+        };
+        self.store
+            .signing_keypair(&id, now_ms)
+            .map(Some)
+            .map_err(DaemonError::from)
+    }
+
     /// Returns the node key metadata when present.
     #[must_use]
     pub fn node_metadata(&self) -> Option<KeyMetadata> {
@@ -307,5 +326,30 @@ impl IdentityCustody {
             .into_iter()
             .map(|key| key.class)
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        reason = "identity custody test uses deterministic in-memory keystore bootstrap"
+    )]
+
+    use super::*;
+
+    #[test]
+    fn node_signing_keypair_derives_matching_public_key() {
+        let mut custody =
+            IdentityCustody::bootstrap(NodeRole::Desktop, UnlockPolicy::default(), 1_000, None)
+                .unwrap();
+        let keypair = custody.node_signing_keypair(1_000).unwrap().unwrap();
+        assert_eq!(
+            keypair.public_key().as_bytes(),
+            custody.node_public_key_bytes().unwrap().as_slice()
+        );
+        let mut ci =
+            IdentityCustody::bootstrap(NodeRole::Ci, UnlockPolicy::default(), 1_000, None).unwrap();
+        assert!(ci.node_signing_keypair(1_000).unwrap().is_none());
     }
 }
