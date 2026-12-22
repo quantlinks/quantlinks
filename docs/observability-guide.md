@@ -64,6 +64,21 @@ and encrypted bundle submissions between peers:
   strict magic/version/length codec, rejecting trailing, truncated, unknown,
   and oversized messages.
 
+### Support agent adapter policy
+
+`node-daemon::support_agent` wraps support-bundle reads for local CLI/API/agent
+bridges:
+
+- `DaemonState::support_agent_read_bundle` consumes a one-time grant through the
+  reader's `Read` scope and returns metadata plus explicit
+  `content_untrusted=true`, `embedded_instructions_authoritative=false`, and
+  `tool_calls_allowed=false` markers; `allowed_actions` only advertises
+  `respond_after_user_approval` when the same reader also holds `Respond`.
+- `DaemonState::support_agent_authorize_reply` requires the independent
+  `Respond` scope plus a fresh explicit `SupportAgentApproval` (approved flag,
+  bounded non-empty approver id, approval timestamp within five minutes); the
+  returned authorization keeps content untrusted and tool calls disabled.
+
 ### Authenticated telemetry collector
 
 `net-telemetry-collector` provides the authenticated ingestion and public

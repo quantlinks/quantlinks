@@ -130,6 +130,12 @@
 <li><code>SupportSubmission::verify</code> checks the grant signature, revocation, expiry, and exact package digest/size binding before the inbox admits it.</li>
 <li><code>SupportTransportMessage</code> encodes invite and submission messages with a strict magic/version/length codec, rejecting trailing, truncated, unknown, and oversized messages.</li>
 </ul>
+<h3 id="support-agent-adapter-policy">Support agent adapter policy</h3>
+<p><code>node-daemon::support_agent</code> wraps support-bundle reads for local CLI/API/agent bridges:</p>
+<ul>
+<li><code>DaemonState::support_agent_read_bundle</code> consumes a one-time grant through the reader&#39;s <code>Read</code> scope and returns metadata plus explicit <code>content_untrusted=true</code>, <code>embedded_instructions_authoritative=false</code>, and <code>tool_calls_allowed=false</code> markers; <code>allowed_actions</code> only advertises <code>respond_after_user_approval</code> when the same reader also holds <code>Respond</code>.</li>
+<li><code>DaemonState::support_agent_authorize_reply</code> requires the independent <code>Respond</code> scope plus a fresh explicit <code>SupportAgentApproval</code> (approved flag, bounded non-empty approver id, approval timestamp within five minutes); the returned authorization keeps content untrusted and tool calls disabled.</li>
+</ul>
 <h3 id="authenticated-telemetry-collector">Authenticated telemetry collector</h3>
 <p><code>net-telemetry-collector</code> provides the authenticated ingestion and public aggregation core for opt-in public telemetry. It is a library protocol layer; the development OTLP listener above remains loopback-only and separate.</p>
 <ul>
@@ -210,6 +216,7 @@
       <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#telemetry-and-otlp-export">Telemetry and OTLP export</a></li>
 <li><a class="toc-link toc-link-sub" href="#encrypted-support-packages">Encrypted support packages</a></li>
 <li><a class="toc-link toc-link-sub" href="#signed-support-inbox-transport-messages">Signed support inbox transport messages</a></li>
+<li><a class="toc-link toc-link-sub" href="#support-agent-adapter-policy">Support agent adapter policy</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-telemetry-collector">Authenticated telemetry collector</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-public-telemetry-ingest-service">Authenticated public telemetry ingest service</a></li>
 <li><a class="toc-link" href="#control-plane-audit-trail">Control-plane audit trail</a></li>
