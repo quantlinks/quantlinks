@@ -167,7 +167,12 @@ quantlinks-telemetry-ingest --listen 127.0.0.1:4319 \
 ### Daemon telemetry ingest lifecycle
 
 `node-daemon::telemetry_ingest::TelemetryIngestRuntime` owns a background
-worker around `CollectorServer` with a joinable stop flag:
+worker around `CollectorServer` with a joinable stop flag. The lifecycle is
+currently exposed as a Rust API (and covered by daemon runtime tests) rather
+than a `netd` flag, configuration key, or management RPC; operator deployments
+that need public ingestion outside tests should run the standalone
+`quantlinks-telemetry-ingest` binary (or embed `DaemonState` and call the
+methods below):
 
 - `DaemonState::start_telemetry_ingest(listen, window_ms, threshold, config)`
   binds the authenticated ingest service (rejecting invalid collector bounds or
@@ -180,7 +185,8 @@ worker around `CollectorServer` with a joinable stop flag:
 - `DiagnosticsSnapshot.telemetry_ingest` (proto field 19) and the Diagnostics
   UI Telemetry ingest card display running state, listen address, window,
   threshold, and request/accepted/rejected counters, localized across six
-  catalogs.
+  catalogs; the card shows an empty/disabled state when no embedded ingest
+  worker has been started.
 
 ### Support inbox controls
 

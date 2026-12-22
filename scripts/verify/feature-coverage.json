@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "actions": {
+    "GetNodeStatus": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "Subscribe": {
+      "tiers": ["system-integration", "rust-integration"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/node-daemon/tests/phase25_runtime.rs"
+      ]
+    },
+    "PlanConfig": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "ApplyConfig": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "ListWorkloads": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "WorkloadAction": {
+      "tiers": ["system-integration", "rust-integration"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/node-daemon/tests/wave2_daemon_safety.rs"
+      ]
+    },
+    "GetOperation": {
+      "tiers": ["system-integration", "rust-integration"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/node-daemon/tests/wave2_daemon_safety.rs"
+      ]
+    },
+    "EmergencyStop": {
+      "tiers": ["live-e2e", "rust-integration"],
+      "evidence": [
+        "crates/net-ui/web/tests/live-e2e.spec.ts",
+        "crates/node-daemon/tests/wave2_daemon_safety.rs"
+      ],
+      "gap": "CLI emergency-stop is covered by Rust tests and the live UI flow is covered by Playwright; system-integration does not invoke it against the shared desktop daemon."
+    },
+    "LogTail": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "ExplainConfig": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "Doctor": {
+      "tiers": ["system-integration", "live-e2e", "rust-integration"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts",
+        "crates/node-daemon/tests/wave2_daemon_safety.rs"
+      ],
+      "gap": "Inspect runs live against netd; repair is covered by mocked-host Rust integration and must not mutate a developer/CI host."
+    },
+    "PlanUpdate": {
+      "tiers": ["system-integration", "rust-integration"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/netctl/tests/phase36_update_control.rs"
+      ]
+    },
+    "ApplyUpdate": {
+      "tiers": ["system-integration", "rust-integration"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/netctl/tests/phase36_update_control.rs"
+      ]
+    },
+    "GetDiagnostics": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "GrantTelemetryConsent": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "RevokeTelemetryConsent": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "PrepareSupportBundle": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "WriteSupportBundle": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "CreateSupportInvite": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "AuthorizeSupportReader": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "RevokeSupportReader": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "ListSupportBundles": {
+      "tiers": ["system-integration", "live-e2e"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts"
+      ]
+    },
+    "ReadSupportBundleAsAgent": {
+      "tiers": ["rust-unit"],
+      "evidence": [
+        "crates/node-daemon/src/support.rs",
+        "crates/net-support/src/lib.rs"
+      ],
+      "gap": "No CLI/UI success path until the sender-side encrypted submission flow is exposed over the API."
+    },
+    "ListDelegations": {
+      "tiers": ["system-integration", "rust-integration"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/node-daemon/tests/phase25_runtime.rs"
+      ],
+      "gap": "Live listing only observes an empty inbox because there is no public path to enqueue a pending delegation."
+    },
+    "RevokeDelegation": {
+      "tiers": ["rust-unit"],
+      "evidence": [
+        "crates/netctl/tests/phase21_netctl.rs"
+      ],
+      "gap": "No daemon-level live revocation fixture exists until a pending-delegation creation/enqueue path is exposed."
+    },
+    "LeakTest": {
+      "tiers": ["system-integration", "live-e2e", "rust-integration"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts",
+        "crates/node-daemon/tests/audit_host_security.rs"
+      ]
+    },
+    "SendMessage": {
+      "tiers": ["system-integration", "live-e2e", "rust-integration"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts",
+        "crates/node-daemon/tests/live_messaging.rs"
+      ]
+    },
+    "ListMessages": {
+      "tiers": ["system-integration", "live-e2e", "rust-integration"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/net-ui/web/tests/live-e2e.spec.ts",
+        "crates/node-daemon/tests/live_messaging.rs"
+      ]
+    },
+    "TransmitMessages": {
+      "tiers": ["system-integration", "rust-integration"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/node-daemon/tests/live_messaging.rs"
+      ]
+    },
+    "IngestMessageFrames": {
+      "tiers": ["system-integration", "rust-integration"],
+      "evidence": [
+        "scripts/verify/system-integration.sh",
+        "crates/node-daemon/tests/live_messaging.rs"
+      ]
+    }
+  }
+}

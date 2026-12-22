@@ -1,15 +1,16 @@
 # Identity-native mesh, fast links, telemetry, and support sharing
 
-> **Status:** proposed design with implementation in progress. The current
-> build implements the control plane contracts, telemetry consent and
+> **Status:** partially implemented; this document is the target design and
+> the table below tracks which stages have landed and what remains open. The
+> current build implements the control plane contracts, telemetry consent and
 > authenticated ingest core, private support-inbox transport and authorized
 > agent-read paths, mesh link handshake/session runtime, virtual-time mesh
 > routing, constrained resumable resource transfers, fast-path QUIC TUN bridge
 > lifecycle, and diagnostics/UI visibility. Remaining follow-ups include the
 > unified interface registry and automatic RNode mesh setup, handshake
 > retransmission, radio/shutdown coordination, unlinkable rotating enrollment
-> credentials, and full paired remote administration. The decisions are
-> recorded in ADRs
+> credentials, sender-side private sharing UX, and full paired remote
+> administration. The decisions are recorded in ADRs
 > [0029](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0029-identity-native-mesh-links.md)
 > through [0032](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0032-schema-driven-control-plane.md). See
 > [Using the app](app-guide.md) for current user workflows.
@@ -339,16 +340,16 @@ and UI surfaces to the lane map as part of its exit gate.
 
 ## Delivery stages
 
-| Stage | Deliverables | Exit gate |
-| --- | --- | --- |
-| Step 0. Affected CI | Change classifier, conditional workflow lanes, required fan-out check, full-suite schedule/override, changed pre-commit, selector tests, contributor docs | Docs-only selects only docs; affected Rust packages and dependents run; shared changes run full; full suite remains on main/nightly |
-| 0. Contracts | These ADRs; telemetry schema and privacy classes; capability scopes; performance baselines; threat-model update | Every new field has validation, privacy class, capability, and UI metadata; insecure prototype messaging is fenced off from radio mesh use |
-| 1. Control plane | Capability authentication, plan/apply/rollback, complete API, local web shell, generated forms, audit log, paired remote administration | Negative authorization tests pass; UI and CLI exercise the same API |
-| 2. RNode mesh slice | Interface registry, radio presets, discovery, path routing, multi-hop authenticated messaging, store-and-forward; interface/peer/route UI; local metrics; docs | Three RNodes discover automatically; A messages C through B; B cannot read it; offline delivery works; airtime limits hold |
-| 3. Constrained links | Reliable links, resumable resources, backpressure; transfer UI; metrics; docs | Multi-hop radio transfer survives interruption and resumes; bulk traffic yields to messages |
-| 4. Fast path and tunnels | Authenticated QUIC endpoint, relay rendezvous, hole punching, relay fallback, stream transfer, TUN/VPN; tunnel UI; metrics; docs | NATed peers connect directly when possible, fall back to relay, and sustain measured high throughput; LoRa paths refuse tunnels |
-| 5. Telemetry and support sharing | Private authenticated collector, public ingestion and aggregates, consent UI, support inbox, private share flow, agent reader capability | No unauthenticated writes or private reads; public payloads pass schema and inference tests; unauthorized bundle reads fail; disabling purges queued data |
-| 6. Hardening | Hardware matrix, fuzzing, independent security review, load/soak tests, localization, release docs | Security findings resolved; performance gates met; operator runbooks tested |
+| Stage | Deliverables | Status | Exit gate |
+| --- | --- | --- | --- |
+| Step 0. Affected CI | Change classifier, conditional workflow lanes, required fan-out check, full-suite schedule/override, changed pre-commit, selector tests, contributor docs | Implemented | Docs-only selects only docs; affected Rust packages and dependents run; shared changes run full; full suite remains on main/nightly |
+| 0. Contracts | These ADRs; telemetry schema and privacy classes; capability scopes; performance baselines; threat-model update | Partial: ADRs, action/schema metadata, privacy classes, and threat-model updates landed; baseline-dependent performance gates remain proposals | Every new field has validation, privacy class, capability, and UI metadata; insecure prototype messaging is fenced off from radio mesh use |
+| 1. Control plane | Capability authentication, plan/apply/rollback, complete API, local web shell, generated forms, audit log, paired remote administration | Partial: auth, plan/apply, schema-driven API/forms, audit, loopback admin, telemetry/support controls landed; paired remote administration is open | Negative authorization tests pass; UI and CLI exercise the same API |
+| 2. RNode mesh slice | Interface registry, radio presets, discovery, path routing, multi-hop authenticated messaging, store-and-forward; interface/peer/route UI; local metrics; docs | Partial: link handshake/sessions, learned paths, daemon routing/forwarding, virtual-time multi-hop tests landed; interface registry, automatic RNode discovery/presets, handshake retransmission, and link UI are open | Three RNodes discover automatically; A messages C through B; B cannot read it; offline delivery works; airtime limits hold |
+| 3. Constrained links | Reliable links, resumable resources, backpressure; transfer UI; metrics; docs | Partial: resumable resource chunk transfer, persistence, diagnostics, and virtual-time tests landed; live radio interruption/resume hardware validation is open | Multi-hop radio transfer survives interruption and resumes; bulk traffic yields to messages |
+| 4. Fast path and tunnels | Authenticated QUIC endpoint, relay rendezvous, hole punching, relay fallback, stream transfer, TUN/VPN; tunnel UI; metrics; docs | Partial: authenticated fast-path session lifecycle, cooperative TUN datagram bridge, and diagnostics landed; general NAT rendezvous/hole-punching workflow is open | NATed peers connect directly when possible, fall back to relay, and sustain measured high throughput; LoRa paths refuse tunnels |
+| 5. Telemetry and support sharing | Private authenticated collector, public ingestion and aggregates, consent UI, support inbox, private share flow, agent reader capability | Partial: consent UI/API, collector core, bounded public ingest, support inbox, agent read envelope, and UI controls landed; rotating enrollment credentials and sender-side private share flow remain open | No unauthenticated writes or private reads; public payloads pass schema and inference tests; unauthorized bundle reads fail; disabling purges queued data |
+| 6. Hardening | Hardware matrix, fuzzing, independent security review, load/soak tests, localization, release docs | Partial: fuzz/property/sanitizers/soaks/localization exist; board matrix, independent security review, and measured performance gates are open | Security findings resolved; performance gates met; operator runbooks tested |
 
 Documentation, web UI coverage, local telemetry, and tests are part of each
 stage's exit gate, not follow-up work. Generated settings and API references

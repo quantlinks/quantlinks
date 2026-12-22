@@ -8,10 +8,19 @@ disclosure, [limits.md](limits.md) for hard limits/cutoffs, and
 [observability-guide.md](observability-guide.md) for redaction and support
 bundle handling.
 
-Proposed identity-native mesh links, consent-based telemetry, and private
-support sharing are specified in [mesh-links-design.md](mesh-links-design.md).
-They are not implemented and do not change the boundaries below until their
-delivery gates land.
+The identity-native mesh, consent-based telemetry, and private support-sharing
+slices specified in [mesh-links-design.md](mesh-links-design.md) and ADRs
+0029–0032 are partially implemented: mesh link handshake/sessions and daemon
+mesh routing/forwarding, consent-gated telemetry with authenticated public
+ingest, fast-path QUIC TUN bridge lifecycle, resumable constrained resource
+transfers, and scoped support-inbox/agent-read paths have landed and are
+covered by Rust integration tests and the expanded live `netd --web` suite.
+The remaining follow-ups recorded in the design—unified interface registry and
+automatic RNode mesh setup, handshake retransmission, radio/shutdown
+coordination, unlinkable rotating telemetry enrollment credentials, full
+sender-side "Share privately" UX with verification/progress/receipts, and
+paired remote administration—are not claimed here and do not change the
+boundaries below until their delivery gates land.
 
 ## Profile C garlic/onion routing
 
@@ -92,6 +101,37 @@ the verification evidence and residual risk for each:
   recovery are exercised by daemon journal restart soaks and resolver/TUN
   lanes. Residual risk: mutable host network configuration can be changed by
   other privileged software outside the daemon.
+- **Identity-native mesh links (`net-mesh`, `node-daemon`):** chunked
+  ML-DSA-87 + ephemeral ML-KEM-1024 handshakes verify endpoint IDs against
+  identity public keys before accepting data; data frames are AES-256-GCM
+  ratcheted per directional key with replay/gap rejection, and the daemon
+  routes bounded `Link` frames through its mesh binding and `MeshLinkRuntime`.
+  Handshake/chunk and forwarding tests cover malformed, replayed, and
+  out-of-order inputs. Residual risk: unified interface registry, automatic
+  RNode discovery, handshake retransmission, and radio/shutdown coordination
+  remain follow-ups; the UDP/modem bridge is a prototype and not the
+  identity-addressed secure radio mesh entrypoint.
+- **Consent-gated telemetry and authenticated ingest (`net-telemetry`,
+  `net-telemetry-collector`, `node-daemon`, `quantlinks-telemetry-ingest`):**
+  telemetry is disabled by default; enabling private export or public
+  publication requires an owner-scoped `telemetry:owner` grant with explicit
+  step-up, expiry, and persisted consent, and public datasets use a fixed
+  public-safe projection with threshold suppression. The reference collector
+  and bounded HTTP/1.1 ingest reject oversized/malformed payloads and
+  unauthorized writes; standalone `quantlinks-telemetry-ingest` requires an
+  admin token for enroll/revoke. Residual risk: the daemon-owned ingest
+  lifecycle is currently a Rust API rather than a `netd` CLI/config surface,
+  and unlinkable rotating enrollment credentials plus deployable TLS/proxy
+  runbooks remain follow-ups before public ingestion outside local/private
+  operation.
+- **Private support sharing (`net-support`, `node-daemon`):** bundle packages
+  are chunked AES-256-GCM ciphertext with an ML-KEM-wrapped content key,
+  ML-DSA-87 sender signatures, strict bounded decoding, and one-time scoped
+  reader grants persisted under the state directory; agent reads return an
+  untrusted-content envelope with tool calls disabled. Residual risk: the
+  sender-side "Share privately" submission UI/CLI, QR/code verification UX,
+  transfer progress/receipts, and dedicated runbooks remain follow-ups; after
+  decryption copies cannot be erased or forwarding prevented.
 - **Updater/signed manifests (`net-update`, `net-release`):**
   ML-DSA-87 + LMS/XMSS signature verification, anti-rollback counters stored
   outside the installation, delta target/base binding, SBOM attachment checks,
