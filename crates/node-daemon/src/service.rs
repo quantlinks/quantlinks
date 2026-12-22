@@ -85,6 +85,8 @@ pub struct DaemonState {
     mesh: Arc<Mutex<MeshRuntime>>,
     /// Shared authenticated mesh link sessions and handshake state.
     mesh_links: Arc<Mutex<MeshLinkRuntime>>,
+    /// Shared node signing identity for inbound link handshakes.
+    mesh_link_identity: Arc<Mutex<Option<Arc<net_crypto::SignatureKeyPair>>>>,
     /// Shared constrained resource runtime and resume state.
     resources: Arc<Mutex<ResourceRuntime>>,
     /// Fast-path session path status and TUN pumps.
@@ -222,6 +224,7 @@ impl DaemonState {
         let clock = Arc::new(AtomicU64::new(clock_ms));
         let mesh = Arc::new(Mutex::new(MeshRuntime::from_radio_config(&document.radio)));
         let mesh_links = Arc::new(Mutex::new(MeshLinkRuntime::new()));
+        let mesh_link_identity = Arc::new(Mutex::new(None));
         let resources = Arc::new(Mutex::new(ResourceRuntime::open(state_dir)?));
         let transport = FrameTransportRuntime::start(
             &messaging_config,
@@ -229,6 +232,8 @@ impl DaemonState {
             Arc::clone(&services),
             Arc::clone(&clock),
             Arc::clone(&mesh),
+            Arc::clone(&mesh_links),
+            Arc::clone(&mesh_link_identity),
             Arc::clone(&resources),
         )?
         .map(Arc::new);
@@ -294,6 +299,7 @@ impl DaemonState {
             transport,
             mesh,
             mesh_links,
+            mesh_link_identity,
             resources,
             fastpath,
             telemetry,
@@ -1244,6 +1250,39 @@ impl DaemonState {
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("mesh link lock poisoned")))?;
         Ok(links.status())
+    }
+
+    /// Installs the node signing identity used for inbound mesh link
+    /// handshakes processed by the transport worker.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error if the identity lock is poisoned.
+    pub fn set_mesh_link_identity(
+        &self,
+        identity: net_crypto::SignatureKeyPair,
+    ) -> Result<(), DaemonError> {
+        let mut slot = self.mesh_link_identity.lock().map_err(|_| {
+            DaemonError::Operation(String::from("mesh link identity lock poisoned"))
+        })?;
+        *slot = Some(Arc::new(identity));
+        Ok(())
+    }
+
+    /// Drains bounded decrypted mesh link data payloads received by the
+    /// transport worker.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the mesh link lock is poisoned.
+    pub fn drain_mesh_link_data(
+        &self,
+    ) -> Result<Vec<(net_mesh::EndpointId, Vec<u8>)>, DaemonError> {
+        let mut links = self
+            .mesh_links
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh link lock poisoned")))?;
+        Ok(links.drain_received_data())
     }
 
     /// Returns a compact diagnostics detail line for the mesh binding.
