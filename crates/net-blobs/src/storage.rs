@@ -30,6 +30,8 @@ pub const BITFIELD_EXT: &str = ".bitfield";
 const METADATA_FILE: &str = "blob-metadata.json";
 /// Current sidecar metadata schema version.
 const METADATA_VERSION: u8 = 1;
+/// Default attribution assigned to legacy or crash-recovered blobs.
+const LEGACY_WORKLOAD: &str = "unattributed";
 
 /// Persisted per-blob metadata entry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -214,6 +216,7 @@ impl BlobStore {
                 }
             }
         }
+        let mut metadata_synthesized = false;
         for root_hash in discovered {
             let paths = store.paths(&root_hash);
             let data_len = fs::metadata(&paths.data).map_or(0, |m| m.len());
@@ -226,21 +229,37 @@ impl BlobStore {
                 .and_then(|bytes| ChunkBitfield::decode(&bytes).ok())
                 .is_some();
             if outboard_ok && bitfield_ok {
-                let saved = metadata
-                    .entries
-                    .get(&hex_encode(&root_hash))
-                    .ok_or(BlobError::Backend("blob metadata missing for stored blob"))?;
-                store.tick = store.tick.max(saved.last_access_tick).saturating_add(1);
+                // Legacy stores and crash-interrupted puts may have a complete
+                // triple without a sidecar entry. Recover with default
+                // attribution and rewrite the sidecar below.
+                let metadata_entry = metadata.entries.get(&hex_encode(&root_hash));
+                let (workload, pins, last_access_tick) = metadata_entry.map_or_else(
+                    || {
+                        metadata_synthesized = true;
+                        (String::from(LEGACY_WORKLOAD), BTreeSet::new(), 0)
+                    },
+                    |saved| {
+                        (
+                            saved.workload.clone(),
+                            saved.pins.iter().cloned().collect(),
+                            saved.last_access_tick,
+                        )
+                    },
+                );
+                store.tick = store.tick.max(last_access_tick).saturating_add(1);
                 store.entries.insert(
                     root_hash,
                     StoreEntry {
                         total_len: data_len,
-                        workload: saved.workload.clone(),
-                        pins: saved.pins.iter().cloned().collect(),
-                        last_access_tick: saved.last_access_tick,
+                        workload,
+                        pins,
+                        last_access_tick,
                     },
                 );
             }
+        }
+        if metadata_synthesized {
+            store.persist_metadata()?;
         }
         Ok(store)
     }
@@ -304,6 +323,7 @@ impl BlobStore {
             if let Some(entry) = self.entries.get_mut(&root_hash) {
                 entry.last_access_tick = self.tick;
             }
+            self.persist_metadata()?;
             return self.describe(&root_hash);
         }
         let outboard = tree.outboard_bytes();
@@ -340,7 +360,11 @@ impl BlobStore {
                 last_access_tick: self.tick,
             },
         );
-        self.persist_metadata()?;
+        if let Err(error) = self.persist_metadata() {
+            let _removed = self.entries.remove(&root_hash);
+            let _ignored = remove_files(&paths);
+            return Err(error);
+        }
         self.describe(&root_hash)
     }
 
@@ -822,5 +846,124 @@ const fn hex_nibble(byte: u8) -> Option<u8> {
         b'0'..=b'9' => Some(byte.saturating_sub(b'0')),
         b'a'..=b'f' => Some(byte.saturating_sub(b'a').saturating_add(10)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::missing_docs_in_private_items,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        reason = "storage recovery and persistence regression fixtures use unwrap on deterministic temp paths"
+    )]
+
+    use core::sync::atomic::{AtomicU64, Ordering};
+    use std::path::PathBuf;
+
+    use super::*;
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn temp_root(label: &str) -> PathBuf {
+        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "quantlinks-blobs-storage-{label}-{}-{id}",
+            std::process::id()
+        ))
+    }
+
+    fn unused_quotas() -> QuotaConfig {
+        QuotaConfig::new(1024 * 1024, BTreeMap::new())
+    }
+
+    #[test]
+    fn open_recovers_legacy_or_missing_metadata_entries_and_persists_sidecar() {
+        let root = temp_root("legacy");
+        let _ignored = fs::remove_dir_all(&root);
+        let data = b"legacy blob payload";
+        let mut store = BlobStore::open(&root, unused_quotas()).unwrap();
+        let stored = store.put(data, "chat").unwrap();
+        let metadata_path = root.join(METADATA_FILE);
+        assert!(metadata_path.is_file());
+        drop(store);
+
+        // Legacy store: sidecar entirely absent while a complete triple exists.
+        fs::remove_file(&metadata_path).unwrap();
+        let mut reopened = BlobStore::open(&root, unused_quotas()).unwrap();
+        assert_eq!(reopened.len(), 1);
+        let described = reopened.describe(&stored.root_hash).unwrap();
+        assert_eq!(described.workload, "unattributed");
+        assert!(!described.pinned);
+        assert!(metadata_path.is_file());
+        drop(reopened);
+
+        // Crash window: sidecar exists but lacks the triple's entry.
+        let empty = PersistedMetadata {
+            version: METADATA_VERSION,
+            entries: BTreeMap::new(),
+        };
+        fs::write(&metadata_path, serde_json::to_vec(&empty).unwrap()).unwrap();
+        let reopened_again = BlobStore::open(&root, unused_quotas()).unwrap();
+        assert_eq!(reopened_again.len(), 1);
+        let saved: PersistedMetadata =
+            serde_json::from_slice(&fs::read(&metadata_path).unwrap()).unwrap();
+        assert_eq!(
+            saved
+                .entries
+                .get(&hex_encode(&stored.root_hash))
+                .unwrap()
+                .workload,
+            "unattributed"
+        );
+        drop(reopened_again);
+
+        // Corrupt or incompatible metadata still fails closed.
+        fs::write(&metadata_path, b"not-json").unwrap();
+        assert!(matches!(
+            BlobStore::open(&root, unused_quotas()),
+            Err(BlobError::Backend("invalid blob metadata file"))
+        ));
+        let future = PersistedMetadata {
+            version: METADATA_VERSION.saturating_add(1),
+            entries: BTreeMap::new(),
+        };
+        fs::write(&metadata_path, serde_json::to_vec(&future).unwrap()).unwrap();
+        assert!(matches!(
+            BlobStore::open(&root, unused_quotas()),
+            Err(BlobError::Backend("unsupported blob metadata version"))
+        ));
+        let _ignored = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn put_failure_rolls_back_and_existing_hash_retry_persists_metadata() {
+        let root = temp_root("retry");
+        let _ignored = fs::remove_dir_all(&root);
+        let data = b"retry blob payload";
+        let mut store = BlobStore::open(&root, unused_quotas()).unwrap();
+
+        // Block the atomic sidecar temp path so the put's metadata persist fails.
+        let temp_path = root.join("blob-metadata.json.tmp");
+        fs::create_dir(&temp_path).unwrap();
+        assert!(store.put(data, "chat").is_err());
+        assert!(store.is_empty());
+        fs::remove_dir(&temp_path).unwrap();
+
+        let stored = store.put(data, "chat").unwrap();
+        assert_eq!(store.len(), 1);
+        assert!(root.join(METADATA_FILE).is_file());
+
+        // Existing-hash dedup path rewrites a missing sidecar before success.
+        fs::remove_file(root.join(METADATA_FILE)).unwrap();
+        let retried = store.put(data, "chat").unwrap();
+        assert_eq!(retried.root_hash, stored.root_hash);
+        assert!(root.join(METADATA_FILE).is_file());
+        drop(store);
+
+        let reopened = BlobStore::open(&root, unused_quotas()).unwrap();
+        assert_eq!(reopened.len(), 1);
+        let _ignored = fs::remove_dir_all(&root);
     }
 }

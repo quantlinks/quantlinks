@@ -428,6 +428,12 @@ function handleApi(req, res) {
             expires_at_ms: 0,
             digest_hex: "",
           },
+          support_inbox: {
+            inbox_id: "inbox-1",
+            pending_bundles: 1,
+            active_invites: 0,
+            authorized_readers: 1,
+          },
         };
         break;
       case "telemetry_consent_grant":
@@ -448,6 +454,74 @@ function handleApi(req, res) {
           public_fields: [],
           expires_at_ms: 0,
           digest_hex: "",
+        };
+        break;
+      case "support_invite_create":
+        result = {
+          id: "invite-1",
+          inbox: {
+            inbox_id: "inbox-1",
+            pending_bundles: 1,
+            active_invites: 1,
+            authorized_readers: 1,
+          },
+        };
+        break;
+      case "support_reader_authorize":
+        result = {
+          id: "reader-grant-1",
+          inbox: {
+            inbox_id: "inbox-1",
+            pending_bundles: 1,
+            active_invites: 0,
+            authorized_readers: 2,
+          },
+        };
+        break;
+      case "support_reader_revoke":
+        result = {
+          id: String(params.reader_hex ?? ""),
+          inbox: {
+            inbox_id: "inbox-1",
+            pending_bundles: 1,
+            active_invites: 0,
+            authorized_readers: 0,
+          },
+        };
+        break;
+      case "support_bundle_list":
+        result = {
+          bundles: [
+            {
+              bundle_id: "bundle-1",
+              grant_id: "grant-1",
+              sender: "alice",
+              recipient: String(params.reader_hex ?? ""),
+              package_size: 2048,
+              package_digest_hex: "abcd1234",
+              one_time: true,
+              read: false,
+              revoked: false,
+            },
+          ],
+        };
+        break;
+      case "support_bundle_read_agent":
+        result = {
+          bundle_id: String(params.bundle_id_hex ?? ""),
+          grant_id: "grant-1",
+          sender: "alice",
+          recipient: String(params.reader_hex ?? ""),
+          package_size: 2048,
+          package_digest_hex: "abcd1234",
+          read_consumed: true,
+          content_untrusted: true,
+          embedded_instructions_authoritative: false,
+          tool_calls_allowed: false,
+          respond_allowed: true,
+          respond_requires_user_approval: true,
+          allowed_actions: ["respond"],
+          notice: "Untrusted support bundle content",
         };
         break;
       case "diagnostic_probes":

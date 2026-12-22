@@ -27,12 +27,12 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::net::SocketAddr;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use core::time::Duration;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +49,11 @@ pub const DEFAULT_MAX_SERVICE_BODY_BYTES: usize = 512 * 1024;
 pub const ADMIN_TOKEN_HEADER: &str = "x-quantlinks-admin-token";
 /// Admin token bytes required by admin endpoints.
 pub const ADMIN_TOKEN_BYTES: usize = 32;
+/// Maximum wall-clock duration allowed to receive a complete request.
+pub const MAX_REQUEST_DURATION: Duration = Duration::from_secs(5);
+/// Maximum concurrent connections served at once.
+pub const MAX_SERVICE_CONNECTIONS: usize = 32;
+const READ_CHUNK_BYTES: usize = 2048;
 
 /// Service configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,6 +98,7 @@ struct ServiceState {
     requests: AtomicU64,
     accepted: AtomicU64,
     rejected: AtomicU64,
+    active_connections: AtomicUsize,
 }
 
 impl core::fmt::Debug for CollectorServer {
@@ -130,6 +136,7 @@ impl CollectorServer {
                 requests: AtomicU64::new(0),
                 accepted: AtomicU64::new(0),
                 rejected: AtomicU64::new(0),
+                active_connections: AtomicUsize::new(0),
             }),
             config,
         })
@@ -169,7 +176,7 @@ impl CollectorServer {
     /// Returns accept or connection I/O errors.
     pub fn serve_once(&self) -> Result<(), std::io::Error> {
         let (stream, _remote) = self.listener.accept()?;
-        self.handle_stream(stream);
+        handle_stream(&self.state, &self.config, stream);
         Ok(())
     }
 
@@ -198,7 +205,7 @@ impl CollectorServer {
                 break Ok(());
             }
             match self.listener.accept() {
-                Ok((stream, _remote)) => self.handle_stream(stream),
+                Ok((stream, _remote)) => self.serve_connection(stream),
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                     std::thread::sleep(Duration::from_millis(10));
                 }
@@ -217,50 +224,63 @@ impl CollectorServer {
     /// Returns accept or connection I/O errors.
     pub fn serve_forever(&self) -> Result<(), std::io::Error> {
         loop {
-            if let Err(error) = self.serve_once() {
-                if error.kind() == std::io::ErrorKind::Interrupted {
-                    continue;
-                }
-                return Err(error);
+            match self.listener.accept() {
+                Ok((stream, _remote)) => self.serve_connection(stream),
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
             }
         }
     }
 
-    fn handle_stream(&self, mut stream: TcpStream) {
-        let _read_timeout = stream.set_read_timeout(Some(Duration::from_secs(5)));
-        let _write_timeout = stream.set_write_timeout(Some(Duration::from_secs(5)));
-        let _previous = self.state.requests.fetch_add(1, Ordering::Relaxed);
-        let request = match read_request(&mut stream, self.config.max_body_bytes) {
-            Ok(request) => request,
-            Err((status, message)) => {
-                self.mark_rejected(status);
-                let _ignored = write_json(&mut stream, status, &error_json(&message));
-                return;
-            }
-        };
-        let now_ms = unix_ms();
-        let (status, body) = self.route(&request, now_ms);
-        if status >= 400 {
-            self.mark_rejected(status);
+    fn serve_connection(&self, mut stream: TcpStream) {
+        let previous = self
+            .state
+            .active_connections
+            .fetch_add(1, Ordering::Relaxed);
+        if previous >= MAX_SERVICE_CONNECTIONS {
+            let _finished = self
+                .state
+                .active_connections
+                .fetch_sub(1, Ordering::Relaxed);
+            let _write_timeout = stream.set_write_timeout(Some(Duration::from_secs(5)));
+            let _ignored = write_json(&mut stream, 503, &error_json("service busy"));
+            return;
         }
-        let _ignored = write_json(&mut stream, status, &body);
-    }
-
-    fn mark_rejected(&self, status: u16) {
-        if status >= 400 {
-            let _previous = self.state.rejected.fetch_add(1, Ordering::Relaxed);
+        let state = Arc::clone(&self.state);
+        let config = self.config.clone();
+        let worker_state = Arc::clone(&self.state);
+        let spawn = std::thread::Builder::new()
+            .name(String::from("ql-telemetry-conn"))
+            .spawn(move || {
+                handle_stream(&state, &config, stream);
+                let _finished = worker_state
+                    .active_connections
+                    .fetch_sub(1, Ordering::Relaxed);
+            });
+        if spawn.is_err() {
+            let _finished = self
+                .state
+                .active_connections
+                .fetch_sub(1, Ordering::Relaxed);
         }
     }
+}
 
-    fn route(&self, request: &HttpRequest, now_ms: u64) -> (u16, String) {
+impl ServiceState {
+    fn route(
+        &self,
+        config: &CollectorServiceConfig,
+        request: &HttpRequest,
+        now_ms: u64,
+    ) -> (u16, String) {
         match (request.method.as_str(), request.path.as_str()) {
-            ("GET", "/healthz") => (200, self.health_json()),
+            ("GET", "/healthz") => (200, self.health_json(config)),
             ("POST", "/v1/telemetry/submissions") => self.handle_submission(request, now_ms),
             ("GET", path) if path.starts_with("/v1/telemetry/public/") => {
                 self.handle_public_dataset(path)
             }
-            ("POST", "/v1/admin/enroll") => self.handle_enroll(request, now_ms),
-            ("POST", "/v1/admin/revoke") => self.handle_revoke(request, now_ms),
+            ("POST", "/v1/admin/enroll") => self.handle_enroll(config, request, now_ms),
+            ("POST", "/v1/admin/revoke") => self.handle_revoke(config, request, now_ms),
             ("GET", "/v1/telemetry/submissions" | "/v1/admin/enroll" | "/v1/admin/revoke") => {
                 (405, error_json("method not allowed"))
             }
@@ -268,10 +288,10 @@ impl CollectorServer {
         }
     }
 
-    fn health_json(&self) -> String {
-        let accepted = self.state.accepted.load(Ordering::Relaxed);
-        let rejected = self.state.rejected.load(Ordering::Relaxed);
-        let requests = self.state.requests.load(Ordering::Relaxed);
+    fn health_json(&self, config: &CollectorServiceConfig) -> String {
+        let accepted = self.accepted.load(Ordering::Relaxed);
+        let rejected = self.rejected.load(Ordering::Relaxed);
+        let requests = self.requests.load(Ordering::Relaxed);
         serde_json::json!({
             "status": "ok",
             "role": "telemetry-ingest",
@@ -279,7 +299,7 @@ impl CollectorServer {
             "requests": requests,
             "accepted": accepted,
             "rejected": rejected,
-            "admin_enabled": self.config.admin_token.is_some(),
+            "admin_enabled": config.admin_token.is_some(),
         })
         .to_string()
     }
@@ -288,16 +308,18 @@ impl CollectorServer {
         let Ok(submission) = serde_json::from_slice::<TelemetrySubmission>(&request.body) else {
             return (400, error_json("invalid submission JSON"));
         };
-        let Ok(mut collector) = self.state.collector.lock() else {
+        let Ok(mut collector) = self.collector.lock() else {
             return (500, error_json("collector lock poisoned"));
         };
         match collector.submit(submission, now_ms) {
             Ok(()) => {
-                let _previous = self.state.accepted.fetch_add(1, Ordering::Relaxed);
+                let accepted = self
+                    .accepted
+                    .fetch_add(1, Ordering::Relaxed)
+                    .saturating_add(1);
                 (
                     202,
-                    serde_json::json!({"status": "accepted", "accepted": self.accepted_count()})
-                        .to_string(),
+                    serde_json::json!({"status": "accepted", "accepted": accepted}).to_string(),
                 )
             }
             Err(error) => (
@@ -318,7 +340,7 @@ impl CollectorServer {
             );
         };
         let dataset = {
-            let Ok(collector) = self.state.collector.lock() else {
+            let Ok(collector) = self.collector.lock() else {
                 return (500, error_json("collector lock poisoned"));
             };
             collector.public_dataset(window_start_ms)
@@ -329,8 +351,13 @@ impl CollectorServer {
         )
     }
 
-    fn handle_enroll(&self, request: &HttpRequest, now_ms: u64) -> (u16, String) {
-        if let Err(response) = self.authorize_admin(request) {
+    fn handle_enroll(
+        &self,
+        config: &CollectorServiceConfig,
+        request: &HttpRequest,
+        now_ms: u64,
+    ) -> (u16, String) {
+        if let Err(response) = authorize_admin(config, request) {
             return response;
         }
         let Ok(body) = serde_json::from_slice::<EnrollRequest>(&request.body) else {
@@ -340,7 +367,7 @@ impl CollectorServer {
             return (400, error_json("public_key_hex must be even-length hex"));
         };
         let authorization = admin_authorization(now_ms);
-        let Ok(mut collector) = self.state.collector.lock() else {
+        let Ok(mut collector) = self.collector.lock() else {
             return (500, error_json("collector lock poisoned"));
         };
         match collector.enroll(&authorization, public_key, body.expires_at_ms, now_ms) {
@@ -355,8 +382,13 @@ impl CollectorServer {
         }
     }
 
-    fn handle_revoke(&self, request: &HttpRequest, now_ms: u64) -> (u16, String) {
-        if let Err(response) = self.authorize_admin(request) {
+    fn handle_revoke(
+        &self,
+        config: &CollectorServiceConfig,
+        request: &HttpRequest,
+        now_ms: u64,
+    ) -> (u16, String) {
+        if let Err(response) = authorize_admin(config, request) {
             return response;
         }
         let Ok(body) = serde_json::from_slice::<RevokeRequest>(&request.body) else {
@@ -369,7 +401,7 @@ impl CollectorServer {
             return (400, error_json("credential_id must be 16 bytes"));
         };
         let authorization = admin_authorization(now_ms);
-        let Ok(mut collector) = self.state.collector.lock() else {
+        let Ok(mut collector) = self.collector.lock() else {
             return (500, error_json("collector lock poisoned"));
         };
         match collector.revoke(&authorization, CredentialId::from_bytes(id_array), now_ms) {
@@ -380,24 +412,51 @@ impl CollectorServer {
             ),
         }
     }
+}
 
-    fn authorize_admin(&self, request: &HttpRequest) -> Result<(), (u16, String)> {
-        let Some(expected) = self.config.admin_token else {
-            return Err((403, error_json("admin endpoints are disabled")));
-        };
-        let Some(provided) = request.header(ADMIN_TOKEN_HEADER) else {
-            return Err((401, error_json("missing admin token")));
-        };
-        let Ok(provided_bytes) = decode_hex(provided.trim()) else {
-            return Err((401, error_json("invalid admin token")));
-        };
-        if provided_bytes.len() != ADMIN_TOKEN_BYTES
-            || !constant_time_eq(&provided_bytes, &expected)
-        {
-            return Err((401, error_json("invalid admin token")));
+fn handle_stream(state: &ServiceState, config: &CollectorServiceConfig, mut stream: TcpStream) {
+    let _read_timeout = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let _write_timeout = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    let _previous = state.requests.fetch_add(1, Ordering::Relaxed);
+    let request = match read_request(&mut stream, config.max_body_bytes) {
+        Ok(request) => request,
+        Err((status, message)) => {
+            mark_rejected(state, status);
+            let _ignored = write_json(&mut stream, status, &error_json(&message));
+            return;
         }
-        Ok(())
+    };
+    let now_ms = unix_ms();
+    let (status, body) = state.route(config, &request, now_ms);
+    if status >= 400 {
+        mark_rejected(state, status);
     }
+    let _ignored = write_json(&mut stream, status, &body);
+}
+
+fn mark_rejected(state: &ServiceState, status: u16) {
+    if status >= 400 {
+        let _previous = state.rejected.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+fn authorize_admin(
+    config: &CollectorServiceConfig,
+    request: &HttpRequest,
+) -> Result<(), (u16, String)> {
+    let Some(expected) = config.admin_token else {
+        return Err((403, error_json("admin endpoints are disabled")));
+    };
+    let Some(provided) = request.header(ADMIN_TOKEN_HEADER) else {
+        return Err((401, error_json("missing admin token")));
+    };
+    let Ok(provided_bytes) = decode_hex(provided.trim()) else {
+        return Err((401, error_json("invalid admin token")));
+    };
+    if provided_bytes.len() != ADMIN_TOKEN_BYTES || !constant_time_eq(&provided_bytes, &expected) {
+        return Err((401, error_json("invalid admin token")));
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -506,12 +565,21 @@ fn read_request(
     stream: &mut TcpStream,
     max_body_bytes: usize,
 ) -> Result<HttpRequest, (u16, String)> {
+    let deadline = Instant::now()
+        .checked_add(MAX_REQUEST_DURATION)
+        .unwrap_or_else(Instant::now);
+    read_request_with_deadline(stream, max_body_bytes, deadline)
+}
+
+fn read_request_with_deadline(
+    stream: &mut TcpStream,
+    max_body_bytes: usize,
+    deadline: Instant,
+) -> Result<HttpRequest, (u16, String)> {
     let mut raw = Vec::new();
-    let mut buffer = [0_u8; 2048];
+    let mut buffer = [0_u8; READ_CHUNK_BYTES];
     let header_end = loop {
-        let read = stream
-            .read(&mut buffer)
-            .map_err(|_| (400, String::from("bad request")))?;
+        let read = read_until_deadline(stream, &mut buffer, deadline)?;
         if read == 0 {
             return Err((400, String::from("truncated request")));
         }
@@ -528,6 +596,9 @@ fn read_request(
             return Err((431, String::from("request headers too large")));
         }
     };
+    if Instant::now() >= deadline {
+        return Err((408, String::from("request timed out")));
+    }
     let head = core::str::from_utf8(raw.get(..header_end).unwrap_or(&[]))
         .map_err(|_| (400, String::from("headers must be UTF-8")))?;
     let mut lines = head.split("\r\n");
@@ -568,9 +639,7 @@ fn read_request(
     let body_start = header_end.saturating_add(4);
     let mut body = raw.get(body_start..).unwrap_or(&[]).to_vec();
     while body.len() < content_length {
-        let read = stream
-            .read(&mut buffer)
-            .map_err(|_| (400, String::from("bad request body")))?;
+        let read = read_until_deadline(stream, &mut buffer, deadline)?;
         if read == 0 {
             return Err((400, String::from("truncated request body")));
         }
@@ -590,6 +659,27 @@ fn read_request(
     })
 }
 
+fn read_until_deadline(
+    stream: &mut TcpStream,
+    buffer: &mut [u8],
+    deadline: Instant,
+) -> Result<usize, (u16, String)> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err((408, String::from("request timed out")));
+    }
+    let timeout = remaining.min(Duration::from_secs(5));
+    stream
+        .set_read_timeout(Some(timeout))
+        .map_err(|_| (400, String::from("bad request")))?;
+    stream.read(buffer).map_err(|error| match error.kind() {
+        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => {
+            (408, String::from("request timed out"))
+        }
+        _ => (400, String::from("bad request")),
+    })
+}
+
 fn find_header_end(raw: &[u8]) -> Option<usize> {
     raw.windows(4).position(|window| window == b"\r\n\r\n")
 }
@@ -604,10 +694,12 @@ fn write_json(stream: &mut TcpStream, status: u16, body: &str) -> std::io::Resul
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        408 => "Request Timeout",
         409 => "Conflict",
         413 => "Payload Too Large",
         431 => "Request Header Fields Too Large",
         500 => "Internal Server Error",
+        503 => "Service Unavailable",
         _ => "Status",
     };
     let response = format!(
@@ -638,5 +730,41 @@ mod tests {
         );
         assert!(decode_admin_token_hex("abcd").is_err());
         assert!(decode_admin_token_hex("zz").is_err());
+    }
+
+    #[test]
+    fn slow_dribbled_headers_hit_absolute_request_deadline() {
+        use std::io::Write as _;
+        use std::sync::mpsc;
+        use std::time::Instant;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let (result_tx, result_rx) = mpsc::channel();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _remote) = listener.accept().unwrap();
+            let deadline = Instant::now()
+                .checked_add(Duration::from_millis(150))
+                .unwrap();
+            let result = read_request_with_deadline(&mut stream, 1024, deadline);
+            result_tx.send(result.map(|_| ())).unwrap();
+        });
+        let mut client = TcpStream::connect(address).unwrap();
+        let started = Instant::now();
+        client
+            .write_all(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\n")
+            .unwrap();
+        while started.elapsed() < Duration::from_millis(600) {
+            std::thread::sleep(Duration::from_millis(25));
+            if client.write_all(b"X-Dribble: a\r\n").is_err() {
+                break;
+            }
+        }
+        let result = result_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("server should finish after the absolute deadline");
+        assert_eq!(result, Err((408, String::from("request timed out"))));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        server.join().unwrap();
     }
 }

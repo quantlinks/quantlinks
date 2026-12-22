@@ -9,11 +9,15 @@
     clippy::missing_docs_in_private_items,
     clippy::missing_errors_doc,
     clippy::needless_pass_by_value,
-    reason = "mesh link runtime wraps sans-io link state and endpoint maps for daemon diagnostics"
+    clippy::disallowed_methods,
+    reason = "mesh link runtime wraps sans-io link state, endpoint maps, and monotonic partial-handshake TTLs for daemon diagnostics"
 )]
 
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::vec::Vec;
+use core::cell::RefCell;
+use core::time::Duration;
+use std::time::Instant;
 
 use net_crypto::SignatureKeyPair;
 use net_mesh::{
@@ -23,8 +27,21 @@ use net_mesh::{
 
 const FRAME_TYPE_CHUNK: u8 = 1;
 const FRAME_TYPE_DATA: u8 = 2;
+/// Maximum concurrent partial inbound handshake assemblers.
+pub const MAX_PARTIAL_HANDSHAKES: usize = 64;
+/// Maximum idle lifetime of one partial inbound handshake assembler.
+const PARTIAL_HANDSHAKE_TTL: Duration = Duration::from_secs(30);
 /// Maximum decrypted application payloads buffered for daemon consumers.
 pub const MAX_RECEIVED_LINK_DATA: usize = 64;
+
+/// One partial inbound handshake stream and its last-activity timestamp.
+#[derive(Debug)]
+struct PartialHandshake {
+    /// Bounded chunk assembler for the handshake message.
+    assembler: LinkChunkAssembler,
+    /// Last time a chunk was accepted for this source.
+    updated_at: Instant,
+}
 
 /// Counters for daemon mesh link activity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -89,7 +106,7 @@ pub enum LinkEvent {
 #[derive(Debug, Default)]
 pub struct MeshLinkRuntime {
     pending: BTreeMap<EndpointId, PendingInitiator>,
-    assemblers: BTreeMap<EndpointId, LinkChunkAssembler>,
+    assemblers: RefCell<BTreeMap<EndpointId, PartialHandshake>>,
     sessions: BTreeMap<EndpointId, LinkSession>,
     received_data: VecDeque<(EndpointId, Vec<u8>)>,
     counters: MeshLinkCounters,
@@ -105,12 +122,26 @@ impl MeshLinkRuntime {
     /// Returns diagnostic counters and session counts.
     #[must_use]
     pub fn status(&self) -> MeshLinkStatus {
+        {
+            let mut assemblers = self.assemblers.borrow_mut();
+            Self::retain_live_assemblers(&mut assemblers, Instant::now());
+        }
         MeshLinkStatus {
             sessions: self.sessions.len(),
             pending_handshakes: self.pending.len(),
-            partial_handshakes: self.assemblers.len(),
+            partial_handshakes: self.assemblers.borrow().len(),
             counters: self.counters,
         }
+    }
+
+    /// Removes partial handshake assemblers older than the configured TTL.
+    fn retain_live_assemblers(
+        assemblers: &mut BTreeMap<EndpointId, PartialHandshake>,
+        now: Instant,
+    ) {
+        assemblers.retain(|_, entry| {
+            now.saturating_duration_since(entry.updated_at) < PARTIAL_HANDSHAKE_TTL
+        });
     }
 
     /// Drains bounded decrypted application payloads received from peers.
@@ -184,47 +215,7 @@ impl MeshLinkRuntime {
             .copied()
             .ok_or(LinkError::InvalidEncoding("missing link frame type"))?;
         match frame_type {
-            FRAME_TYPE_CHUNK => {
-                let assembler = self.assemblers.entry(source).or_default();
-                let Some(message) = assembler.push(payload)? else {
-                    return Ok(LinkEvent::HandshakePending { remote: source });
-                };
-                let kind = assembler
-                    .kind()
-                    .ok_or(LinkError::InvalidEncoding("missing handshake kind"))?;
-                let _removed = self.assemblers.remove(&source);
-                match kind {
-                    LinkHandshakeKind::Hello => {
-                        let hello = LinkHello::decode(&message)?;
-                        let accepted = accept_hello(identity, source, &hello)?;
-                        let encoded = accepted.accept.encode()?;
-                        let chunks = chunk_handshake(LinkHandshakeKind::Accept, &encoded)?;
-                        let _previous = self.sessions.insert(source, accepted.session);
-                        self.counters.sessions_established =
-                            self.counters.sessions_established.saturating_add(1);
-                        self.counters.handshake_replies =
-                            self.counters.handshake_replies.saturating_add(1);
-                        Ok(LinkEvent::HandshakeReply {
-                            remote: source,
-                            chunks,
-                        })
-                    }
-                    LinkHandshakeKind::Accept => {
-                        let pending =
-                            self.pending
-                                .remove(&source)
-                                .ok_or(LinkError::InvalidEncoding(
-                                    "unexpected link accept without pending handshake",
-                                ))?;
-                        let accept = LinkAccept::decode(&message)?;
-                        let session = pending.finish(&accept)?;
-                        let _previous = self.sessions.insert(source, session);
-                        self.counters.sessions_established =
-                            self.counters.sessions_established.saturating_add(1);
-                        Ok(LinkEvent::Established { remote: source })
-                    }
-                }
-            }
+            FRAME_TYPE_CHUNK => self.handle_chunk_frame(source, payload, identity),
             FRAME_TYPE_DATA => {
                 let Some(session) = self.sessions.get_mut(&source) else {
                     return Err(LinkError::InvalidEncoding(
@@ -243,6 +234,81 @@ impl MeshLinkRuntime {
                 })
             }
             _ => Err(LinkError::InvalidEncoding("unknown link frame type")),
+        }
+    }
+
+    /// Processes one chunked handshake frame for `source`.
+    fn handle_chunk_frame(
+        &mut self,
+        source: EndpointId,
+        payload: &[u8],
+        identity: &SignatureKeyPair,
+    ) -> Result<LinkEvent, LinkError> {
+        let now = Instant::now();
+        {
+            let mut assemblers = self.assemblers.borrow_mut();
+            Self::retain_live_assemblers(&mut assemblers, now);
+        }
+        let (kind, message) = {
+            let mut assemblers = self.assemblers.borrow_mut();
+            if !assemblers.contains_key(&source) && assemblers.len() >= MAX_PARTIAL_HANDSHAKES {
+                return Err(LinkError::LimitExceeded("partial handshake assemblers"));
+            }
+            let push_result = {
+                let entry = assemblers
+                    .entry(source)
+                    .or_insert_with(|| PartialHandshake {
+                        assembler: LinkChunkAssembler::new(),
+                        updated_at: now,
+                    });
+                entry.updated_at = now;
+                entry.assembler.push(payload)
+            };
+            let Some(message) = (match push_result {
+                Ok(message) => message,
+                Err(error) => {
+                    let _removed = assemblers.remove(&source);
+                    return Err(error);
+                }
+            }) else {
+                return Ok(LinkEvent::HandshakePending { remote: source });
+            };
+            let kind = assemblers
+                .get(&source)
+                .and_then(|entry| entry.assembler.kind())
+                .ok_or(LinkError::InvalidEncoding("missing handshake kind"))?;
+            let _removed = assemblers.remove(&source);
+            (kind, message)
+        };
+        match kind {
+            LinkHandshakeKind::Hello => {
+                let hello = LinkHello::decode(&message)?;
+                let accepted = accept_hello(identity, source, &hello)?;
+                let encoded = accepted.accept.encode()?;
+                let chunks = chunk_handshake(LinkHandshakeKind::Accept, &encoded)?;
+                let _previous_session = self.sessions.insert(source, accepted.session);
+                self.counters.sessions_established =
+                    self.counters.sessions_established.saturating_add(1);
+                self.counters.handshake_replies = self.counters.handshake_replies.saturating_add(1);
+                Ok(LinkEvent::HandshakeReply {
+                    remote: source,
+                    chunks,
+                })
+            }
+            LinkHandshakeKind::Accept => {
+                let pending = self
+                    .pending
+                    .remove(&source)
+                    .ok_or(LinkError::InvalidEncoding(
+                        "unexpected link accept without pending handshake",
+                    ))?;
+                let accept = LinkAccept::decode(&message)?;
+                let session = pending.finish(&accept)?;
+                let _previous_session = self.sessions.insert(source, session);
+                self.counters.sessions_established =
+                    self.counters.sessions_established.saturating_add(1);
+                Ok(LinkEvent::Established { remote: source })
+            }
         }
     }
 
@@ -267,6 +333,8 @@ mod tests {
         clippy::panic,
         reason = "mesh link runtime tests use fixed seeds and deterministic link endpoint fixtures"
     )]
+
+    use alloc::vec;
 
     use net_crypto::identity_from_seed;
 
@@ -363,5 +431,44 @@ mod tests {
         );
         assert!(bob.status().counters.rejected >= 2);
         assert_eq!(alice.status().pending_handshakes, 1);
+    }
+
+    #[test]
+    fn bounds_and_expires_partial_handshake_assemblers() {
+        let bob_id = identity_from_seed(&[45_u8; 32]).unwrap();
+        let mut bob = MeshLinkRuntime::new();
+        let chunks = chunk_handshake(LinkHandshakeKind::Hello, &vec![0_u8; 2_048]).unwrap();
+        let first = chunks.first().unwrap();
+        for index in 0..MAX_PARTIAL_HANDSHAKES {
+            let byte = u8::try_from(index).unwrap();
+            let source = EndpointId::from_bytes([byte; 16]);
+            assert_eq!(
+                bob.handle_inbound(source, first, &bob_id).unwrap(),
+                LinkEvent::HandshakePending { remote: source }
+            );
+        }
+        assert_eq!(bob.status().partial_handshakes, MAX_PARTIAL_HANDSHAKES);
+        let extra = EndpointId::from_bytes([0xaa; 16]);
+        assert!(matches!(
+            bob.handle_inbound(extra, first, &bob_id),
+            Err(LinkError::LimitExceeded(_))
+        ));
+        assert_eq!(bob.status().counters.rejected, 1);
+
+        let stale = Instant::now()
+            .checked_sub(PARTIAL_HANDSHAKE_TTL + Duration::from_secs(1))
+            .unwrap();
+        {
+            let mut assemblers = bob.assemblers.borrow_mut();
+            let oldest = EndpointId::from_bytes([0; 16]);
+            let entry = assemblers.get_mut(&oldest).unwrap();
+            entry.updated_at = stale;
+        }
+        assert_eq!(bob.status().partial_handshakes, MAX_PARTIAL_HANDSHAKES - 1);
+        assert!(matches!(
+            bob.handle_inbound(extra, first, &bob_id).unwrap(),
+            LinkEvent::HandshakePending { .. }
+        ));
+        assert_eq!(bob.status().partial_handshakes, MAX_PARTIAL_HANDSHAKES);
     }
 }

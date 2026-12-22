@@ -38,6 +38,31 @@ pub trait OsKeystoreBackend: Send {
     fn delete_secret(&mut self, key_id: &str) -> Result<(), KeystoreError>;
 }
 
+/// Deletes a secret blob from the fallback after a primary store succeeds or
+/// clears a stale primary entry after falling back to the private file store.
+///
+/// # Errors
+///
+/// Returns [`KeystoreError`] when the fallback or stale-entry cleanup fails.
+pub fn store_primary_or_fallback(
+    primary: &mut dyn OsKeystoreBackend,
+    fallback: &mut dyn OsKeystoreBackend,
+    key_id: &str,
+    secret: &[u8],
+) -> Result<(), KeystoreError> {
+    if primary.store_secret(key_id, secret).is_ok() {
+        return match fallback.delete_secret(key_id) {
+            Ok(()) | Err(KeystoreError::KeyNotFound) => Ok(()),
+            Err(error) => Err(error),
+        };
+    }
+    fallback.store_secret(key_id, secret)?;
+    match primary.delete_secret(key_id) {
+        Ok(()) | Err(KeystoreError::KeyNotFound) => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
 /// In-memory mock OS keystore used by tests and headless mock profiles.
 ///
 /// Clones share the same backing map so a restart test can drop one keystore
@@ -450,17 +475,21 @@ fn platform_load(service: &str, key_id: &str) -> Result<Vec<u8>, KeystoreError> 
 #[cfg(target_os = "macos")]
 fn platform_delete(service: &str, key_id: &str) -> Result<(), KeystoreError> {
     use std::process::Command;
-    let status = Command::new("security")
+    let output = Command::new("security")
         .args(["delete-generic-password", "-a", key_id, "-s", service])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
+        .output()
         .map_err(|error| KeystoreError::Backend(error.to_string()))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(KeystoreError::KeyNotFound)
+    if output.status.success() {
+        return Ok(());
     }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if output.status.code() == Some(44) || stderr.contains("could not be found") {
+        return Err(KeystoreError::KeyNotFound);
+    }
+    Err(KeystoreError::Backend(alloc::format!(
+        "macOS Keychain delete failed: {}",
+        stderr.trim()
+    )))
 }
 
 /// Stores a secret in Linux Secret Service.
@@ -520,16 +549,18 @@ fn platform_load(service: &str, key_id: &str) -> Result<Vec<u8>, KeystoreError> 
 #[cfg(target_os = "linux")]
 fn platform_delete(service: &str, key_id: &str) -> Result<(), KeystoreError> {
     use std::process::Command;
-    let status = Command::new("secret-tool")
+    match Command::new("secret-tool")
         .args(["clear", "service", service, "key_id", key_id])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
-        .map_err(|error| KeystoreError::Backend(error.to_string()))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(KeystoreError::KeyNotFound)
+    {
+        Ok(status) if status.success() => Ok(()),
+        Ok(_) => Err(KeystoreError::KeyNotFound),
+        // With no secret-tool binary there can be no stale Secret Service
+        // primary entry to clear; fallback custody is already authoritative.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(KeystoreError::Backend(error.to_string())),
     }
 }
 

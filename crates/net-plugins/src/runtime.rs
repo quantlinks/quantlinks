@@ -329,11 +329,20 @@ impl SandboxedInstance {
     }
 
     /// Registers a verified host blob size for opaque blob-resource handles.
+    ///
+    /// Callers must register every blob hash a Blobs-world plugin may open
+    /// before invoking guest code that calls `open-blob`.
     pub fn register_blob_size(&mut self, root_hash: [u8; 48], size: u64) {
         self.store
             .data_mut()
             .authorization
             .register_blob_size(root_hash, size);
+    }
+
+    /// Returns a registered blob size for tests and supervisor verification.
+    #[cfg(test)]
+    pub(crate) fn registered_blob_size(&self, root_hash: [u8; 48]) -> Option<u64> {
+        self.store.data().authorization.blob_size(&root_hash)
     }
 
     /// Calls the typed `p2p:service/chat` world export.

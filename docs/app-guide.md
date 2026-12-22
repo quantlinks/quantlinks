@@ -344,8 +344,8 @@ netctl --state-dir "$STATE" --role desktop config apply \
 
 **Diagnostics** aggregates service health, logs, probes, operator safety
 actions, telemetry controls, and support workflow. Cards appear in this order:
-Service diagnostics, External radio modem, Fast-path tunnels, Resource
-transfers, Telemetry consent, Telemetry ingest, Support inbox, Metrics,
+Service diagnostics, External radio modem, Mesh paths, Resource transfers,
+Fast-path tunnels, Telemetry consent, Telemetry ingest, Support inbox, Metrics,
 Applications and sources, qlog viewer, Link budget, Resolver leak test,
 Support bundle review, Doctor, and Signed release update.
 

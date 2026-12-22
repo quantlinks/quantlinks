@@ -145,7 +145,7 @@ External LoRa modem (USB serial `RNode` or KISS TNC) settings.
 | `kind` | `RadioKind` | Modem serial protocol. | one of: `rnode`, `kiss` | `rnode` |
 | `mtu` | `integer` | E0 payload MTU in bytes (1-255). | range 1-255 | `255` |
 | `spreading_factor` | `integer` or `null` | LoRa spreading factor (7-12). | range 7-12 | `null` |
-| `tx_power_dbm` | `integer` or `null` | Transmit power in dBm (-20 to 30). | maximum 30 | `null` |
+| `tx_power_dbm` | `integer` or `null` | Transmit power in dBm (-20 to 30). | range -20-30 | `null` |
 
 ### `RadioKind`
 

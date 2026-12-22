@@ -2,7 +2,7 @@ import type { ApplyConfigResponse, ConfigPlanResponse, NetApiClient, WorkloadSta
 import { el } from "./dom";
 import type { I18n } from "./i18n";
 import { parseDocSections, renderMarkdownBody } from "./markdown";
-import type { AppState, DelegationRequest } from "./state";
+import type { AppState, DelegationRequest, SupportInboxDraft, TelemetryConsentDraft } from "./state";
 import {
   PRESETS,
   derivedConnectionKind,
@@ -620,11 +620,11 @@ function renderConnect(ctx: ViewContext): HTMLElement {
       void runAction(ctx, async () => {
         if (!state.status) throw new Error(i18n.t("loading"));
         state.selectedPreset = preset;
+        if (state.planSource === "connect") invalidatePlan(state, "connect");
+        ctx.rerender();
         const desired = `[node]\npreset = "${preset}"\n`;
         const plan = await client.planConfig(state.status.generation, desired);
-        if (state.selectedPreset !== preset) {
-          throw new Error(i18n.t("plan-stale"));
-        }
+        if (state.selectedPreset !== preset) return;
         state.plan = plan;
         state.plannedToml = desired;
         state.planSource = "connect";
@@ -1562,6 +1562,18 @@ function renderDiagnosticsResourceTransfersCard(ctx: ViewContext): HTMLElement {
 function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
   const consent = state.diagnostics?.telemetry_consent;
+  const defaultDraft: TelemetryConsentDraft = {
+    privateExport: consent?.private_export ?? false,
+    publicPublish: consent?.public_publish ?? false,
+    publicFields: (consent?.public_fields ?? []).join(","),
+    expiresAtMs: String(consent?.expires_at_ms ?? 0),
+    authorizationExpiresAtMs: String(consent?.expires_at_ms ?? 0),
+    ownerStepUp: false,
+  };
+  const draft = state.telemetryDraft ?? defaultDraft;
+  const updateDraft = (patch: Partial<TelemetryConsentDraft>): void => {
+    state.telemetryDraft = { ...(state.telemetryDraft ?? draft), ...patch };
+  };
   const privateId = "telemetry-private-export";
   const privateCheckbox = el("input", {
     id: privateId,
@@ -1569,7 +1581,10 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
     name: "telemetry_private_export",
     ariaLabel: i18n.t("diagnostics-telemetry-enable-private"),
   });
-  privateCheckbox.checked = consent?.private_export ?? false;
+  privateCheckbox.checked = draft.privateExport;
+  privateCheckbox.addEventListener("change", () => {
+    updateDraft({ privateExport: privateCheckbox.checked });
+  });
   const publicId = "telemetry-public-publish";
   const publicCheckbox = el("input", {
     id: publicId,
@@ -1577,28 +1592,40 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
     name: "telemetry_public_publish",
     ariaLabel: i18n.t("diagnostics-telemetry-enable-public"),
   });
-  publicCheckbox.checked = consent?.public_publish ?? false;
+  publicCheckbox.checked = draft.publicPublish;
+  publicCheckbox.addEventListener("change", () => {
+    updateDraft({ publicPublish: publicCheckbox.checked });
+  });
   const fieldsInput = el("input", {
     id: "telemetry-public-fields",
     type: "text",
     name: "telemetry_public_fields",
     ariaLabel: i18n.t("diagnostics-telemetry-fields-input"),
   });
-  fieldsInput.value = (consent?.public_fields ?? []).join(",");
+  fieldsInput.value = draft.publicFields;
+  fieldsInput.addEventListener("input", () => {
+    updateDraft({ publicFields: fieldsInput.value });
+  });
   const expiresInput = el("input", {
     id: "telemetry-expires-at",
     type: "number",
     name: "telemetry_expires_at_ms",
     ariaLabel: i18n.t("diagnostics-telemetry-expires-at"),
   });
-  expiresInput.value = String(consent?.expires_at_ms ?? 0);
+  expiresInput.value = draft.expiresAtMs;
+  expiresInput.addEventListener("input", () => {
+    updateDraft({ expiresAtMs: expiresInput.value });
+  });
   const authorizationExpiresInput = el("input", {
     id: "telemetry-authorization-expires-at",
     type: "number",
     name: "telemetry_authorization_expires_at_ms",
     ariaLabel: i18n.t("diagnostics-telemetry-authorization-expires"),
   });
-  authorizationExpiresInput.value = String(consent?.expires_at_ms ?? 0);
+  authorizationExpiresInput.value = draft.authorizationExpiresAtMs;
+  authorizationExpiresInput.addEventListener("input", () => {
+    updateDraft({ authorizationExpiresAtMs: authorizationExpiresInput.value });
+  });
   const stepUpId = "telemetry-owner-step-up";
   const stepUp = el("input", {
     id: stepUpId,
@@ -1606,17 +1633,19 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
     name: "telemetry_owner_step_up",
     ariaLabel: i18n.t("diagnostics-telemetry-step-up"),
   });
+  stepUp.checked = draft.ownerStepUp;
   const grantButton = el(
     "button",
     {
       type: "button",
       id: "telemetry-consent-grant",
       ariaLabel: i18n.t("diagnostics-telemetry-grant"),
-      disabled: true,
+      disabled: !draft.ownerStepUp,
     },
     [i18n.t("diagnostics-telemetry-grant")],
   );
   stepUp.addEventListener("change", () => {
+    updateDraft({ ownerStepUp: stepUp.checked });
     grantButton.disabled = !stepUp.checked;
   });
   const revokeButton = el(
@@ -1631,27 +1660,29 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
   );
   grantButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      if (!stepUp.checked) throw new Error(i18n.t("diagnostics-telemetry-step-up-required"));
-      const expiresAtMs = Number.parseInt(expiresInput.value, 10);
-      const authorizationExpiresAtMs = Number.parseInt(authorizationExpiresInput.value, 10);
+      const current = state.telemetryDraft ?? draft;
+      if (!current.ownerStepUp) throw new Error(i18n.t("diagnostics-telemetry-step-up-required"));
+      const expiresAtMs = Number.parseInt(current.expiresAtMs, 10);
+      const authorizationExpiresAtMs = Number.parseInt(current.authorizationExpiresAtMs, 10);
       if (!Number.isFinite(expiresAtMs) || !Number.isFinite(authorizationExpiresAtMs)) {
         throw new Error(i18n.t("diagnostics-telemetry-expires-at"));
       }
-      const fields = fieldsInput.value
+      const fields = current.publicFields
         .split(",")
         .map((field) => field.trim())
         .filter((field) => field.length > 0);
       const updated = await client.grantTelemetryConsent(
-        privateCheckbox.checked,
-        publicCheckbox.checked,
+        current.privateExport,
+        current.publicPublish,
         fields,
         expiresAtMs,
-        stepUp.checked,
+        current.ownerStepUp,
         authorizationExpiresAtMs,
       );
       state.diagnostics = state.diagnostics
         ? { ...state.diagnostics, telemetry_consent: updated }
         : state.diagnostics;
+      state.telemetryDraft = { ...current, ownerStepUp: false };
       ctx.setNotice(i18n.t("diagnostics-telemetry-granted"));
     });
   });
@@ -1661,6 +1692,9 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
       state.diagnostics = state.diagnostics
         ? { ...state.diagnostics, telemetry_consent: updated }
         : state.diagnostics;
+      if (state.telemetryDraft) {
+        state.telemetryDraft = { ...state.telemetryDraft, ownerStepUp: false };
+      }
       ctx.setNotice(i18n.t("diagnostics-telemetry-revoked"));
     });
   });
@@ -1729,11 +1763,28 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
   if (!inbox) {
     return card(i18n.t("diagnostics-support-inbox"), [emptyMessage(i18n, "diagnostics-none")]);
   }
+  const defaultDraft: SupportInboxDraft = {
+    inviteRecipient: "",
+    inviteCode: "123456",
+    inviteTtlHours: "24",
+    readerId: "",
+    readerScopes: "list,read",
+    readerTtlHours: "24",
+    bundleId: "",
+  };
+  const draft = state.supportInboxDraft ?? defaultDraft;
+  const updateDraft = (patch: Partial<SupportInboxDraft>): void => {
+    state.supportInboxDraft = { ...(state.supportInboxDraft ?? draft), ...patch };
+  };
   const recipientInput = el("input", {
     id: "support-invite-recipient",
     type: "text",
     name: "support_invite_recipient",
     ariaLabel: i18n.t("diagnostics-support-recipient"),
+  });
+  recipientInput.value = draft.inviteRecipient;
+  recipientInput.addEventListener("input", () => {
+    updateDraft({ inviteRecipient: recipientInput.value });
   });
   const codeInput = el("input", {
     id: "support-invite-code",
@@ -1741,14 +1792,20 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
     name: "support_invite_code",
     ariaLabel: i18n.t("diagnostics-support-code"),
   });
-  codeInput.value = "123456";
+  codeInput.value = draft.inviteCode;
+  codeInput.addEventListener("input", () => {
+    updateDraft({ inviteCode: codeInput.value });
+  });
   const inviteTtlInput = el("input", {
     id: "support-invite-ttl",
     type: "number",
     name: "support_invite_ttl_hours",
     ariaLabel: i18n.t("diagnostics-support-ttl-hours"),
   });
-  inviteTtlInput.value = "24";
+  inviteTtlInput.value = draft.inviteTtlHours;
+  inviteTtlInput.addEventListener("input", () => {
+    updateDraft({ inviteTtlHours: inviteTtlInput.value });
+  });
   const inviteButton = el(
     "button",
     { type: "button", id: "support-invite-create", ariaLabel: i18n.t("diagnostics-support-invite-create") },
@@ -1756,10 +1813,11 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
   );
   inviteButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      const recipient = recipientInput.value.trim();
+      const current = state.supportInboxDraft ?? draft;
+      const recipient = current.inviteRecipient.trim();
       if (!recipient) throw new Error(i18n.t("diagnostics-support-recipient"));
-      const code = Number.parseInt(codeInput.value, 10) || 0;
-      const hours = Math.max(1, Number.parseInt(inviteTtlInput.value, 10) || 1);
+      const code = Number.parseInt(current.inviteCode, 10) || 0;
+      const hours = Math.max(1, Number.parseInt(current.inviteTtlHours, 10) || 1);
       const created = await client.createSupportInvite(recipient, code, hours * 3600);
       if (created.inbox) state.diagnostics = state.diagnostics ? { ...state.diagnostics, support_inbox: created.inbox } : state.diagnostics;
       ctx.setNotice(`${i18n.t("diagnostics-support-invite-created")}: ${created.id}`);
@@ -1772,20 +1830,30 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
     name: "support_reader_id",
     ariaLabel: i18n.t("diagnostics-support-reader-id"),
   });
+  readerInput.value = draft.readerId;
+  readerInput.addEventListener("input", () => {
+    updateDraft({ readerId: readerInput.value });
+  });
   const scopesInput = el("input", {
     id: "support-reader-scopes",
     type: "text",
     name: "support_reader_scopes",
     ariaLabel: i18n.t("diagnostics-support-reader-scopes"),
   });
-  scopesInput.value = "list,read";
+  scopesInput.value = draft.readerScopes;
+  scopesInput.addEventListener("input", () => {
+    updateDraft({ readerScopes: scopesInput.value });
+  });
   const readerTtlInput = el("input", {
     id: "support-reader-ttl",
     type: "number",
     name: "support_reader_ttl_hours",
     ariaLabel: i18n.t("diagnostics-support-ttl-hours"),
   });
-  readerTtlInput.value = "24";
+  readerTtlInput.value = draft.readerTtlHours;
+  readerTtlInput.addEventListener("input", () => {
+    updateDraft({ readerTtlHours: readerTtlInput.value });
+  });
   const authorizeButton = el(
     "button",
     { type: "button", id: "support-reader-authorize", ariaLabel: i18n.t("diagnostics-support-reader-authorize") },
@@ -1798,13 +1866,14 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
   );
   authorizeButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      const reader = readerInput.value.trim();
+      const current = state.supportInboxDraft ?? draft;
+      const reader = current.readerId.trim();
       if (!reader) throw new Error(i18n.t("diagnostics-support-reader-id"));
-      const scopes = scopesInput.value
+      const scopes = current.readerScopes
         .split(",")
         .map((scope) => scope.trim())
         .filter((scope) => scope.length > 0);
-      const hours = Math.max(1, Number.parseInt(readerTtlInput.value, 10) || 1);
+      const hours = Math.max(1, Number.parseInt(current.readerTtlHours, 10) || 1);
       const authorized = await client.authorizeSupportReader(reader, scopes, hours * 3600);
       if (authorized.inbox) state.diagnostics = state.diagnostics ? { ...state.diagnostics, support_inbox: authorized.inbox } : state.diagnostics;
       ctx.setNotice(`${i18n.t("diagnostics-support-reader-authorized")}: ${authorized.id}`);
@@ -1812,7 +1881,8 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
   });
   revokeButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      const reader = readerInput.value.trim();
+      const current = state.supportInboxDraft ?? draft;
+      const reader = current.readerId.trim();
       if (!reader) throw new Error(i18n.t("diagnostics-support-reader-id"));
       const revoked = await client.revokeSupportReader(reader);
       if (revoked.inbox) state.diagnostics = state.diagnostics ? { ...state.diagnostics, support_inbox: revoked.inbox } : state.diagnostics;
@@ -1826,6 +1896,10 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
     name: "support_bundle_id",
     ariaLabel: i18n.t("diagnostics-support-bundle-id"),
   });
+  bundleInput.value = draft.bundleId;
+  bundleInput.addEventListener("input", () => {
+    updateDraft({ bundleId: bundleInput.value });
+  });
   const listBundlesButton = el(
     "button",
     { type: "button", id: "support-bundle-list", ariaLabel: i18n.t("diagnostics-support-bundle-list") },
@@ -1838,7 +1912,8 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
   );
   listBundlesButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      const reader = readerInput.value.trim();
+      const current = state.supportInboxDraft ?? draft;
+      const reader = current.readerId.trim();
       if (!reader) throw new Error(i18n.t("diagnostics-support-reader-id"));
       const response = await client.listSupportBundles(reader);
       state.supportBundles = response.bundles;
@@ -1847,8 +1922,9 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
   });
   readBundleButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      const reader = readerInput.value.trim();
-      const bundle = bundleInput.value.trim();
+      const current = state.supportInboxDraft ?? draft;
+      const reader = current.readerId.trim();
+      const bundle = current.bundleId.trim();
       if (!reader) throw new Error(i18n.t("diagnostics-support-reader-id"));
       if (!bundle) throw new Error(i18n.t("diagnostics-support-bundle-id"));
       state.supportAgentBundle = await client.readSupportBundleAsAgent(reader, bundle);
@@ -1877,7 +1953,7 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
           i18n.t("diagnostics-support-bundle-id"),
           i18n.t("diagnostics-support-bundle-sender"),
           i18n.t("diagnostics-support-bundle-size"),
-          i18n.t("diagnostics-support-bundle-read"),
+          i18n.t("diagnostics-support-bundle-read-state"),
         ],
         state.supportBundles.map((bundle) => [
           bundle.bundle_id,
@@ -2575,9 +2651,16 @@ function renderSettings(ctx: ViewContext): HTMLElement {
   }
   form.append(
     el("div", { class: "action-row" }, [
-      el("button", { type: "submit", ariaLabel: i18n.t("settings-save-preview") }, [
-        i18n.t("settings-save-preview"),
-      ]),
+      el(
+        "button",
+        {
+          type: "submit",
+          id: "settings-save-preview",
+          ariaLabel: i18n.t("settings-save-preview"),
+          data: { focusKey: "settings-save-preview" },
+        },
+        [i18n.t("settings-save-preview")],
+      ),
       helpLink(i18n, "settings-save-preview", "settings"),
     ]),
   );
@@ -2617,9 +2700,10 @@ function renderDocs(anchor: string | null, ctx: ViewContext): HTMLElement {
     const link = el(
       "a",
       {
+        id: `doc-toc-${docSection.anchor}`,
         href: `#/docs/${docSection.anchor}`,
         ariaCurrent: current ? "location" : undefined,
-        data: { docAnchor: docSection.anchor },
+        data: { docAnchor: docSection.anchor, focusKey: `docs:${docSection.anchor}` },
       },
       [docSection.title],
     );

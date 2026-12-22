@@ -119,6 +119,33 @@ impl FileResolverBackend {
         remove_backup(&self.backup_path)?;
         Ok(true)
     }
+
+    /// Reads the active resolver file and reports the observed mode.
+    fn observe_mode(&self) -> Result<DnsMode, ResolverError> {
+        match fs::read_to_string(&self.path) {
+            Ok(content) => parse_observed_mode(&content),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(DnsMode::Disabled),
+            Err(_) => Err(ResolverError::ResolvConf(
+                "cannot read resolver configuration",
+            )),
+        }
+    }
+}
+
+/// Parses tunnel resolver ownership markers from an active resolver file.
+fn parse_observed_mode(content: &str) -> Result<DnsMode, ResolverError> {
+    if !content.contains("# quantlinks tunnel resolver") {
+        return Ok(DnsMode::Disabled);
+    }
+    if content.contains("search local.quantlinks") {
+        return Ok(DnsMode::LocalSplit);
+    }
+    if content.contains("search remote.quantlinks") {
+        return Ok(DnsMode::Remote);
+    }
+    Err(ResolverError::ResolvConf(
+        "resolver file contains unknown tunnel mode",
+    ))
 }
 
 /// Windows NRPT resolver backend driven by `PowerShell` DNS client commands.
@@ -189,6 +216,33 @@ impl CommandResolverBackend {
         self.remove_rule()?;
         Ok(true)
     }
+
+    /// Reads the live NRPT ownership comment to report the observed mode.
+    fn observe_mode(&mut self) -> Result<Option<DnsMode>, ResolverError> {
+        let args = [
+            String::from("-NoProfile"),
+            String::from("-NonInteractive"),
+            String::from("-Command"),
+            String::from(
+                "Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Comment",
+            ),
+        ];
+        let query = self
+            .runner
+            .query("powershell.exe", &args)
+            .map_err(|_| ResolverError::ResolvConf("Windows NRPT query failed"))?;
+        let Some(output) = query else {
+            return Ok(None);
+        };
+        let comment = output.trim();
+        if comment.is_empty() {
+            return Ok(Some(DnsMode::Disabled));
+        }
+        if comment.contains("remote") {
+            return Ok(Some(DnsMode::Remote));
+        }
+        Ok(Some(DnsMode::LocalSplit))
+    }
 }
 
 impl ResolvConfBackend for CommandResolverBackend {
@@ -206,8 +260,13 @@ impl ResolvConfBackend for CommandResolverBackend {
         if !self.backup_path.exists() {
             write_atomic(&self.backup_path, b"")?;
         }
+        let mode = if content.contains("search remote.quantlinks") {
+            "quantlinks:remote"
+        } else {
+            "quantlinks:local"
+        };
         let command = format!(
-            "Add-DnsClientNrptRule -Namespace '.quantlinks' -NameServers '127.0.0.53' -Comment 'quantlinks' # {}",
+            "Add-DnsClientNrptRule -Namespace '.quantlinks' -NameServers '127.0.0.53' -Comment '{mode}' # {}",
             content.lines().count()
         );
         self.run_nrpt_command(&command)
@@ -248,6 +307,14 @@ impl SystemResolverBackend {
         match self {
             Self::File(backend) => backend.repair_crash(),
             Self::Command(backend) => backend.repair_crash(),
+        }
+    }
+
+    /// Reads the live resolver mode from the selected backend.
+    fn observe_mode(&mut self) -> Result<Option<DnsMode>, ResolverError> {
+        match self {
+            Self::File(backend) => backend.observe_mode().map(Some),
+            Self::Command(backend) => backend.observe_mode(),
         }
     }
 }
@@ -358,6 +425,15 @@ impl SystemResolverHost {
         let _rendered = self.manager.begin(&mut self.backend, &config)?;
         self.mode = mode;
         Ok(())
+    }
+
+    /// Reads the live resolver mode from the host backend.
+    ///
+    /// # Errors
+    ///
+    /// Returns resolver backend errors when the host state cannot be read.
+    pub fn observe_mode(&mut self) -> Result<Option<DnsMode>, ResolverError> {
+        self.backend.observe_mode()
     }
 
     /// Builds a validated resolver config for the requested mode.

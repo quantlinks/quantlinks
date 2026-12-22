@@ -355,24 +355,25 @@ radio-card = Modem radio externe
 radio-card-caption = Sous-système et configuration radio
 
 messages-card = Messages
-messages-intro = Send across envelopes automatically. Constrained E0 links queue store-and-forward parcels, broadband links use direct streams, and relays convert between them.
-messages-local-id = Local identity
-messages-store-location = Store-and-forward location
-messages-store-usage = Store-and-forward usage
+messages-intro = Envoyez automatiquement selon les enveloppes. Les liens E0 contraints mettent en file les colis de stockage-retransmission, les liens large bande utilisent des flux directs et les relais effectuent la conversion entre eux.
+messages-local-id = Identité locale
+messages-store-location = Emplacement de stockage-retransmission
+messages-store-usage = Utilisation du stockage-retransmission
 messages-destination-label = Destination
 messages-body-label = Message
-messages-expiry-label = Expiry override (seconds, 0 = default)
-messages-send = Send message
-messages-required = Enter a destination and message body before sending.
-messages-sent = Message { $id } queued over { $envelope }.
-messages-empty = No messages yet.
-messages-caption = Inbound, outbound, and relayed messages
+messages-expiry = Expiration du stockage-retransmission
+messages-expiry-label = Dérogation d’expiration (secondes, 0 = valeur par défaut)
+messages-send = Envoyer le message
+messages-required = Saisissez une destination et le corps du message avant l’envoi.
+messages-sent = Message { $id } mis en file via { $envelope }.
+messages-empty = Aucun message pour le moment.
+messages-caption = Messages entrants, sortants et relayés
 messages-direction = Direction
 messages-source = Source
 messages-destination = Destination
-messages-envelope = Envelope
-messages-status = Status
-messages-body = Body
+messages-envelope = Enveloppe
+messages-status = Statut
+messages-body = Corps
 
 diagnostics-fastpath-sessions = Tunnels rapides
 diagnostics-fastpath-caption = Sessions QUIC authentifiées
@@ -446,6 +447,7 @@ diagnostics-telemetry-ingest-rejected = Rejetées
 diagnostics-support-bundle-id = ID du lot
 diagnostics-support-bundle-list = Lister les lots
 diagnostics-support-bundle-read = Lire le lot
+diagnostics-support-bundle-read-state = Lu
 diagnostics-support-bundle-sender = Expéditeur
 diagnostics-support-bundle-size = Taille
 diagnostics-support-bundle-envelope = Enveloppe agent

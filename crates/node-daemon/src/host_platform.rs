@@ -8,6 +8,7 @@ use alloc::collections::BTreeSet;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use core::cell::RefCell;
 use core::fmt;
 use std::process::Command;
 
@@ -25,6 +26,18 @@ pub trait CommandRunner: Send {
     ///
     /// Returns a diagnostic string when spawning or execution fails.
     fn run(&mut self, program: &str, args: &[String]) -> Result<(), String>;
+
+    /// Runs a read-only query and captures its standard output.
+    ///
+    /// The default implementation reports that query output is unavailable so
+    /// lightweight test runners only need to implement mutating commands.
+    ///
+    /// # Errors
+    ///
+    /// Returns a diagnostic string when spawning, execution, or decoding fails.
+    fn query(&mut self, _program: &str, _args: &[String]) -> Result<Option<String>, String> {
+        Ok(None)
+    }
 }
 
 /// Runs real host commands through `std::process::Command`.
@@ -42,6 +55,27 @@ impl CommandRunner for SystemCommandRunner {
         } else {
             Err(format!("{program} exited with status {status}"))
         }
+    }
+
+    fn query(&mut self, program: &str, args: &[String]) -> Result<Option<String>, String> {
+        let output = Command::new(program)
+            .args(args)
+            .output()
+            .map_err(|error| format!("{program}: {error}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let detail = stderr.trim();
+            if detail.is_empty() {
+                return Err(format!("{program} exited with status {}", output.status));
+            }
+            return Err(format!(
+                "{program} exited with status {}: {detail}",
+                output.status
+            ));
+        }
+        String::from_utf8(output.stdout)
+            .map(Some)
+            .map_err(|_| format!("{program} produced non-UTF-8 output"))
     }
 }
 
@@ -137,6 +171,158 @@ fn validate_route_prefix(route: &str) -> Result<(RouteFamily, String), DaemonErr
     )))
 }
 
+/// Parses one route prefix into canonical `network/prefix-length` text.
+fn canonical_cidr_prefix(text: &str) -> Option<String> {
+    let (raw_address, raw_length) = text.split_once('/')?;
+    let address_text = raw_address.split('%').next()?;
+    let length = raw_length.parse::<u8>().ok()?;
+    match address_text.parse::<core::net::IpAddr>().ok()? {
+        core::net::IpAddr::V4(v4) => {
+            let shift = 32_u32.checked_sub(u32::from(length))?;
+            let mask = u32::MAX.checked_shl(shift).unwrap_or(0);
+            let network = core::net::Ipv4Addr::from(u32::from(v4) & mask);
+            Some(format!("{network}/{length}"))
+        }
+        core::net::IpAddr::V6(v6) => {
+            let shift = 128_u32.checked_sub(u32::from(length))?;
+            let mask = u128::MAX.checked_shl(shift).unwrap_or(0);
+            let network = core::net::Ipv6Addr::from(u128::from(v6) & mask);
+            Some(format!("{network}/{length}"))
+        }
+    }
+}
+
+/// Expands a `netstat -rn` destination token into canonical CIDR text.
+fn netstat_destination_prefix(token: &str) -> Option<String> {
+    if let Some(canonical) = canonical_cidr_prefix(token) {
+        return Some(canonical);
+    }
+    if token == "default" {
+        return Some(String::from("0.0.0.0/0"));
+    }
+    let parts: Vec<&str> = token.split('.').collect();
+    if parts.is_empty() || parts.len() > 4 {
+        return None;
+    }
+    if !parts
+        .iter()
+        .all(|part| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit()))
+    {
+        return None;
+    }
+    let mut octets = [0_u8; 4];
+    for (index, part) in parts.iter().enumerate() {
+        let value = part.parse::<u8>().ok()?;
+        if let Some(slot) = octets.get_mut(index) {
+            *slot = value;
+        }
+    }
+    let length = u8::try_from(parts.len().saturating_mul(8)).ok()?;
+    let address = core::net::Ipv4Addr::from(octets);
+    canonical_cidr_prefix(&format!("{address}/{length}"))
+}
+
+/// Returns whether one line's first token matches the canonical expected prefix.
+fn route_line_matches(
+    output: &str,
+    expected_prefix: &str,
+    parser: fn(&str) -> Option<String>,
+) -> bool {
+    let Some(expected) = parser(expected_prefix) else {
+        return false;
+    };
+    output.lines().any(|line| {
+        let Some(token) = line.split_whitespace().next() else {
+            return false;
+        };
+        parser(token).is_some_and(|candidate| candidate == expected)
+    })
+}
+
+/// Returns whether `iptables -S` output has the complete kill-switch chain.
+fn iptables_kill_switch_present(output: &str) -> bool {
+    let lines: Vec<&str> = output.lines().map(str::trim).collect();
+    let has_chain = lines.contains(&"-N QUANTLINKS_KS");
+    let has_drop = lines.iter().any(|line| {
+        line.starts_with("-A QUANTLINKS_KS ") && line.split_whitespace().last() == Some("DROP")
+    });
+    let has_output_jump = lines.iter().any(|line| {
+        line.starts_with("-A OUTPUT ") && line.split_whitespace().last() == Some("QUANTLINKS_KS")
+    });
+    let has_forward_jump = lines.iter().any(|line| {
+        line.starts_with("-A FORWARD ") && line.split_whitespace().last() == Some("QUANTLINKS_KS")
+    });
+    has_chain && has_drop && has_output_jump && has_forward_jump
+}
+
+/// Returns whether `pfctl -a quantlinks -sr` output contains the block-all rule.
+fn pf_kill_switch_present(output: &str) -> bool {
+    output
+        .lines()
+        .any(|line| line.trim_start().starts_with("block drop all"))
+}
+
+/// Monotonic per-process nonce for private pf rule directories.
+#[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd"))]
+static PF_RULES_SEQUENCE: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Writes pf kill-switch rules into a freshly created owner-only directory.
+///
+/// # Errors
+///
+/// Returns [`DaemonError::Io`] when the private directory or rule file cannot
+/// be created or written.
+#[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd"))]
+fn create_private_pf_rules(
+    rules: &str,
+) -> Result<(std::path::PathBuf, std::path::PathBuf), DaemonError> {
+    use core::hash::{BuildHasher, Hasher};
+    use std::io::Write as _;
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let base = std::env::temp_dir();
+    let pid = std::process::id();
+    let sequence = PF_RULES_SEQUENCE.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u64(sequence);
+    let nonce = hasher.finish();
+    let mut last_existing = false;
+    for attempt in 0_u32..8 {
+        let dir = base.join(format!("quantlinks-pf-{pid}-{nonce:x}-{attempt}"));
+        let mut builder = std::fs::DirBuilder::new();
+        builder.mode(0o700);
+        match builder.create(&dir) {
+            Ok(()) => {
+                let rules_path = dir.join("killswitch.conf");
+                let mut options = std::fs::OpenOptions::new();
+                options.write(true).create_new(true).mode(0o600);
+                let write_result = (|| -> std::io::Result<()> {
+                    let mut file = options.open(&rules_path)?;
+                    file.write_all(rules.as_bytes())?;
+                    file.sync_all()
+                })();
+                if let Err(error) = write_result {
+                    let _removed = std::fs::remove_dir_all(&dir);
+                    return Err(DaemonError::Io(format!(
+                        "cannot write private pf kill-switch rules: {error}"
+                    )));
+                }
+                return Ok((dir, rules_path));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                last_existing = true;
+            }
+            Err(error) => {
+                return Err(DaemonError::Io(format!(
+                    "cannot create private pf rules directory: {error}"
+                )));
+            }
+        }
+    }
+    Err(DaemonError::Io(format!(
+        "cannot allocate private pf rules directory (collision={last_existing})"
+    )))
+}
+
 /// Builds a validated route add/remove command for a host OS dialect.
 fn route_command(os: HostCommandOs, add: bool, route: &str) -> Result<PlannedCommand, DaemonError> {
     let (family, normalized) = validate_route_prefix(route)?;
@@ -220,6 +406,36 @@ pub trait PlatformHostOps: Send {
     ///
     /// Returns a typed daemon I/O error when the hook fails.
     fn clear_transmit_queue(&mut self) -> Result<(), DaemonError>;
+
+    /// Reads live firewall state from the host, or `None` when this backend
+    /// cannot observe the host.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed daemon I/O error when the host query fails.
+    fn observe_firewall(&mut self) -> Result<Option<bool>, DaemonError> {
+        Ok(None)
+    }
+
+    /// Reads which of `routes` are currently installed on the host, or `None`
+    /// when this backend cannot observe the host.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed daemon I/O error when the host query fails.
+    fn observe_routes(&mut self, _routes: &[String]) -> Result<Option<Vec<String>>, DaemonError> {
+        Ok(None)
+    }
+
+    /// Reads the live resolver mode from the host, or `None` when this backend
+    /// cannot observe the host.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed daemon I/O error when the host query fails.
+    fn observe_resolver(&mut self) -> Result<Option<DnsMode>, DaemonError> {
+        Ok(None)
+    }
 }
 
 /// System command-backed host operations.
@@ -281,6 +497,12 @@ impl<R: CommandRunner> SystemHostOps<R> {
         self.runner
             .run(command.program, &command.args)
             .map_err(DaemonError::Io)
+    }
+
+    /// Runs one read-only host query through the injected runner.
+    fn query(&mut self, program: &str, args: &[&str]) -> Result<Option<String>, DaemonError> {
+        let owned: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
+        self.runner.query(program, &owned).map_err(DaemonError::Io)
     }
 }
 
@@ -356,23 +578,20 @@ impl<R: CommandRunner> PlatformHostOps for SystemHostOps<R> {
         }
         #[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd"))]
         {
-            let rules_path = std::env::temp_dir().join(format!(
-                "quantlinks-pf-killswitch-{}.conf",
-                std::process::id()
-            ));
             if enabled {
                 let rules = "block drop all\npass quick on lo0 all\npass quick on utun all\n";
-                std::fs::write(&rules_path, rules).map_err(|error| {
-                    DaemonError::Io(format!("cannot write pf kill-switch rules: {error}"))
-                })?;
+                let (rules_dir, rules_path) = create_private_pf_rules(rules)?;
                 let path_text = rules_path.display().to_string();
-                self.run("pfctl", &["-a", "quantlinks", "-f", &path_text])?;
-                self.run("pfctl", &["-E"])?;
+                let result = self
+                    .run("pfctl", &["-a", "quantlinks", "-f", &path_text])
+                    .and_then(|()| self.run("pfctl", &["-E"]));
+                let _removed_file = std::fs::remove_file(&rules_path);
+                let _removed_dir = std::fs::remove_dir(&rules_dir);
+                result?;
             } else {
                 self.run_best_effort("pfctl", &["-a", "quantlinks", "-F", "rules"]);
                 self.run_best_effort("pfctl", &["-d"]);
             }
-            let _removed = std::fs::remove_file(&rules_path);
         }
         #[cfg(windows)]
         {
@@ -446,12 +665,115 @@ impl<R: CommandRunner> PlatformHostOps for SystemHostOps<R> {
             "host transmit-queue clearing is not supported by the platform backend",
         )))
     }
+
+    fn observe_firewall(&mut self) -> Result<Option<bool>, DaemonError> {
+        let Some(os) = HostCommandOs::current() else {
+            return Ok(None);
+        };
+        match os {
+            HostCommandOs::Linux => {
+                let Some(v4) = self.query("iptables", &["-S"])? else {
+                    return Ok(None);
+                };
+                let Some(v6) = self.query("ip6tables", &["-S"])? else {
+                    return Ok(None);
+                };
+                Ok(Some(
+                    iptables_kill_switch_present(&v4) && iptables_kill_switch_present(&v6),
+                ))
+            }
+            HostCommandOs::MacOs | HostCommandOs::Bsd => {
+                let Some(output) = self.query("pfctl", &["-a", "quantlinks", "-sr"])? else {
+                    return Ok(None);
+                };
+                Ok(Some(pf_kill_switch_present(&output)))
+            }
+            HostCommandOs::Windows => {
+                let script = "$names=@('quantlinks-killswitch-allow-loopback','quantlinks-killswitch-allow-tunnel','quantlinks-killswitch'); if (@($names | Where-Object { Get-NetFirewallRule -DisplayName $_ -ErrorAction SilentlyContinue }).Count -eq 3) { 'enabled' } else { 'disabled' }";
+                let Some(output) = self.query(
+                    "powershell.exe",
+                    &["-NoProfile", "-NonInteractive", "-Command", script],
+                )?
+                else {
+                    return Ok(None);
+                };
+                Ok(Some(output.trim().eq_ignore_ascii_case("enabled")))
+            }
+        }
+    }
+
+    fn observe_routes(&mut self, routes: &[String]) -> Result<Option<Vec<String>>, DaemonError> {
+        if routes.is_empty() {
+            return Ok(Some(Vec::new()));
+        }
+        let Some(os) = HostCommandOs::current() else {
+            return Ok(None);
+        };
+        let observed_routes_output = match os {
+            HostCommandOs::Linux => {
+                let Some(v4) = self.query("ip", &["route", "show"])? else {
+                    return Ok(None);
+                };
+                let Some(v6) = self.query("ip", &["-6", "route", "show"])? else {
+                    return Ok(None);
+                };
+                Some(format!("{v4}\n{v6}"))
+            }
+            HostCommandOs::MacOs | HostCommandOs::Bsd => {
+                let mut combined = String::new();
+                if routes.iter().any(|route| route.contains('.')) {
+                    let Some(v4) = self.query("netstat", &["-rn", "-f", "inet"])? else {
+                        return Ok(None);
+                    };
+                    combined.push_str(&v4);
+                    combined.push('\n');
+                }
+                if routes.iter().any(|route| route.contains(':')) {
+                    let Some(v6) = self.query("netstat", &["-rn", "-f", "inet6"])? else {
+                        return Ok(None);
+                    };
+                    combined.push_str(&v6);
+                    combined.push('\n');
+                }
+                Some(combined)
+            }
+            HostCommandOs::Windows => self.query(
+                "powershell.exe",
+                &[
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "Get-NetRoute -PolicyStore ActiveStore -ErrorAction SilentlyContinue | ForEach-Object { $_.DestinationPrefix }",
+                ],
+            )?,
+        };
+        let Some(output) = observed_routes_output else {
+            return Ok(None);
+        };
+        let parser = if matches!(os, HostCommandOs::MacOs | HostCommandOs::Bsd) {
+            netstat_destination_prefix
+        } else {
+            canonical_cidr_prefix
+        };
+        let present: Vec<String> = routes
+            .iter()
+            .filter(|route| route_line_matches(&output, route, parser))
+            .cloned()
+            .collect();
+        Ok(Some(present))
+    }
+
+    fn observe_resolver(&mut self) -> Result<Option<DnsMode>, DaemonError> {
+        self.resolver
+            .observe_mode()
+            .map_err(|error| DaemonError::Io(error.to_string()))
+    }
 }
 
 /// Stateful production host-network implementation.
 pub struct PlatformHostNetwork {
     /// Host programming operations.
-    ops: Box<dyn PlatformHostOps>,
+    ops: RefCell<Box<dyn PlatformHostOps>>,
     /// Installed route prefixes.
     routes: BTreeSet<String>,
     /// Current resolver mode.
@@ -466,6 +788,8 @@ pub struct PlatformHostNetwork {
     announced: bool,
     /// Transmit queue depth (runtime hook state).
     transmit_queue_depth: usize,
+    /// Whether host programming has been attempted in this process.
+    programmed: bool,
 }
 
 impl fmt::Debug for PlatformHostNetwork {
@@ -495,7 +819,7 @@ impl PlatformHostNetwork {
     #[must_use]
     pub fn with_ops(ops: Box<dyn PlatformHostOps>) -> Self {
         Self {
-            ops,
+            ops: RefCell::new(ops),
             routes: BTreeSet::new(),
             resolver: DnsMode::Disabled,
             firewall_enabled: false,
@@ -503,13 +827,14 @@ impl PlatformHostNetwork {
             tunnels: BTreeSet::new(),
             announced: false,
             transmit_queue_depth: 0,
+            programmed: false,
         }
     }
 
     /// Applies resolver mode if it differs from current state.
     fn set_resolver(&mut self, resolver: DnsMode) -> Result<(), DaemonError> {
         if self.resolver != resolver {
-            self.ops.apply_resolver(resolver)?;
+            self.ops.get_mut().apply_resolver(resolver)?;
             self.resolver = resolver;
         }
         Ok(())
@@ -518,7 +843,7 @@ impl PlatformHostNetwork {
     /// Applies firewall mode if it differs from current state.
     fn set_firewall(&mut self, enabled: bool) -> Result<(), DaemonError> {
         if self.firewall_enabled != enabled {
-            self.ops.apply_firewall(enabled)?;
+            self.ops.get_mut().apply_firewall(enabled)?;
             self.firewall_enabled = enabled;
         }
         Ok(())
@@ -527,6 +852,7 @@ impl PlatformHostNetwork {
 
 impl HostNetwork for PlatformHostNetwork {
     fn apply_network_state(&mut self, intent: &NetworkIntent) -> Result<(), DaemonError> {
+        self.programmed = true;
         let desired: BTreeSet<String> = intent.routes.iter().cloned().collect();
         let removed: Vec<String> = self
             .routes
@@ -540,11 +866,11 @@ impl HostNetwork for PlatformHostNetwork {
             .cloned()
             .collect();
         for route in removed {
-            self.ops.remove_route(&route)?;
+            self.ops.get_mut().remove_route(&route)?;
             let _removed = self.routes.remove(&route);
         }
         for route in added {
-            self.ops.add_route(&route)?;
+            self.ops.get_mut().add_route(&route)?;
             let _inserted = self.routes.insert(route);
         }
         self.set_resolver(intent.resolver)?;
@@ -553,10 +879,40 @@ impl HostNetwork for PlatformHostNetwork {
     }
 
     fn snapshot(&self) -> Result<HostNetworkSnapshot, DaemonError> {
+        let (routes, resolver, firewall_enabled) = if self.programmed {
+            let mut ops = self
+                .ops
+                .try_borrow_mut()
+                .map_err(|_| DaemonError::Io(String::from("platform host operations are busy")))?;
+            let managed_routes: Vec<String> = self.routes.iter().cloned().collect();
+            let routes =
+                ops.observe_routes(&managed_routes)?
+                    .map_or(managed_routes, |mut observed| {
+                        observed.sort_unstable();
+                        observed.dedup();
+                        observed
+                    });
+            let resolver = ops.observe_resolver()?.unwrap_or(self.resolver);
+            let firewall_enabled = match ops.observe_firewall() {
+                Ok(observed) => observed.unwrap_or(self.firewall_enabled),
+                // When the kill switch is unarmed, an unprivileged daemon that
+                // cannot query the host firewall (or lacks the tool) must not
+                // fail ordinary config applies; armed state always fails closed.
+                Err(error) if self.firewall_enabled => return Err(error),
+                Err(_) => self.firewall_enabled,
+            };
+            (routes, resolver, firewall_enabled)
+        } else {
+            (
+                self.routes.iter().cloned().collect(),
+                self.resolver,
+                self.firewall_enabled,
+            )
+        };
         Ok(HostNetworkSnapshot {
-            routes: self.routes.iter().cloned().collect(),
-            resolver: self.resolver,
-            firewall_enabled: self.firewall_enabled,
+            routes,
+            resolver,
+            firewall_enabled,
             active_transfers: self.active_transfers,
             tunnels: self.tunnels.iter().cloned().collect(),
             announced: self.announced,
@@ -583,10 +939,12 @@ impl HostNetwork for PlatformHostNetwork {
         let routes: Vec<String> = self.routes.iter().cloned().collect();
         for route in routes {
             self.ops
+                .get_mut()
                 .remove_route(&route)
                 .map_err(|error| error.to_string())?;
             let _removed = self.routes.remove(&route);
         }
+        self.programmed = true;
         Ok(())
     }
 
@@ -595,9 +953,11 @@ impl HostNetwork for PlatformHostNetwork {
         // clean in-memory snapshot that cannot tell whether a crashed previous
         // process left an owned resolver file or NRPT rule behind.
         self.ops
+            .get_mut()
             .apply_resolver(DnsMode::Disabled)
             .map_err(|error| error.to_string())?;
         self.resolver = DnsMode::Disabled;
+        self.programmed = true;
         Ok(())
     }
 
@@ -605,15 +965,17 @@ impl HostNetwork for PlatformHostNetwork {
         // Always issue the disable/cleanup path: a new daemon process cannot
         // trust its in-memory flag to know whether stale rules exist on the host.
         self.ops
+            .get_mut()
             .apply_firewall(false)
             .map_err(|error| error.to_string())?;
         self.firewall_enabled = false;
+        self.programmed = true;
         Ok(())
     }
 
     fn cleanup_orphan_host_state(&mut self, firewall_desired: bool) -> Result<(), DaemonError> {
         if !firewall_desired {
-            self.ops.apply_firewall(false)?;
+            self.ops.get_mut().apply_firewall(false)?;
             self.firewall_enabled = false;
         }
         Ok(())
@@ -624,6 +986,7 @@ impl HostNetwork for PlatformHostNetwork {
             return Ok(());
         }
         self.ops
+            .get_mut()
             .clear_transmit_queue()
             .map_err(|error| error.to_string())?;
         self.transmit_queue_depth = 0;

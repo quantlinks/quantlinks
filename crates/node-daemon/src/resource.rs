@@ -43,6 +43,11 @@ const RESOURCE_STATE_VERSION: u32 = 1;
 const MAX_RESOURCE_TRANSFERS: usize = 16;
 const MAX_RESOURCE_STATE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_COMPLETED_HISTORY: usize = 32;
+const MAX_COMPLETED_PAYLOADS: usize = 4;
+const MAX_COMPLETED_PAYLOAD_BYTES: usize = 4 * 1024 * 1024;
+const PERSIST_EARLY_CHUNKS: usize = 4;
+const PERSIST_CHECKPOINT_CHUNKS: usize = 64;
+const PERSIST_CHECKPOINT_BYTES: u64 = 1024 * 1024;
 const DEFAULT_RESOURCE_CHUNK_SIZE: u16 = 128;
 
 /// One resource transfer status row for diagnostics/API/UI.
@@ -77,6 +82,8 @@ pub struct ResourceOutbound {
 struct IncomingTransfer {
     remote: EndpointId,
     receiver: ResourceReceiver,
+    persisted_chunks: usize,
+    persisted_bytes: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -89,10 +96,13 @@ struct OutgoingTransfer {
 #[derive(Debug, Clone)]
 pub struct ResourceRuntime {
     path: Option<PathBuf>,
+    state_byte_limit: u64,
     incoming: BTreeMap<String, IncomingTransfer>,
     outgoing: BTreeMap<String, OutgoingTransfer>,
     completed: Vec<ResourceTransferStatus>,
     completed_payloads: BTreeMap<String, Vec<u8>>,
+    completed_payload_order: VecDeque<String>,
+    completed_payload_bytes: usize,
     outbound: VecDeque<ResourceOutbound>,
 }
 
@@ -114,9 +124,9 @@ impl ResourceRuntime {
             DaemonError::Journal(format!("cannot inspect resource state: {error}"))
         })?;
         if metadata.len() > MAX_RESOURCE_STATE_BYTES {
-            return Err(DaemonError::Journal(String::from(
-                "resource state file exceeds size limit",
-            )));
+            // Oversized legacy state must never brick daemon startup. Ignore it;
+            // the next checkpoint overwrites it with bounded state.
+            return Ok(runtime);
         }
         let bytes = fs::read(&path).map_err(|error| {
             DaemonError::Journal(format!("cannot read resource state: {error}"))
@@ -131,44 +141,14 @@ impl ResourceRuntime {
             )));
         }
         for persisted in stored.incoming.into_iter().take(MAX_RESOURCE_TRANSFERS) {
-            let offer_bytes = decode_hex(&persisted.offer_hex).map_err(|_| {
-                DaemonError::Journal(String::from("invalid persisted resource offer"))
-            })?;
-            let offer = ResourceOffer::decode(&offer_bytes).map_err(|_| {
-                DaemonError::Journal(String::from("invalid persisted resource offer"))
-            })?;
-            let remote_bytes = decode_hex(&persisted.remote_hex).map_err(|_| {
-                DaemonError::Journal(String::from("invalid persisted resource peer"))
-            })?;
-            let remote_array: [u8; 16] = remote_bytes.try_into().map_err(|_| {
-                DaemonError::Journal(String::from("invalid persisted resource peer"))
-            })?;
-            let mut receiver = ResourceReceiver::new(offer).map_err(|_| {
-                DaemonError::Journal(String::from("invalid persisted resource receiver"))
-            })?;
-            if let Some(last) = persisted.chunks {
-                for chunk in last {
-                    let data = decode_hex(&chunk.data_hex).map_err(|_| {
-                        DaemonError::Journal(String::from("invalid persisted resource chunk"))
-                    })?;
-                    receiver
-                        .accept_chunk(&net_resource::ResourceChunk {
-                            id: receiver.offer().id,
-                            index: chunk.index,
-                            data,
-                        })
-                        .map_err(|_| {
-                            DaemonError::Journal(String::from("invalid persisted resource chunk"))
-                        })?;
-                }
-            }
-            runtime.incoming.insert(
-                receiver.offer().id.to_string(),
-                IncomingTransfer {
-                    remote: EndpointId::from_bytes(remote_array),
-                    receiver,
-                },
-            );
+            let Some(transfer) = restore_incoming(&persisted) else {
+                // Drop malformed or oversized individual transfers rather than
+                // failing bootstrap for the whole runtime.
+                continue;
+            };
+            runtime
+                .incoming
+                .insert(transfer.receiver.offer().id.to_string(), transfer);
         }
         Ok(runtime)
     }
@@ -176,10 +156,13 @@ impl ResourceRuntime {
     fn empty(path: Option<PathBuf>) -> Self {
         Self {
             path,
+            state_byte_limit: MAX_RESOURCE_STATE_BYTES,
             incoming: BTreeMap::new(),
             outgoing: BTreeMap::new(),
             completed: Vec::new(),
             completed_payloads: BTreeMap::new(),
+            completed_payload_order: VecDeque::new(),
+            completed_payload_bytes: 0,
             outbound: VecDeque::new(),
         }
     }
@@ -248,14 +231,18 @@ impl ResourceRuntime {
             });
         }
         self.incoming.insert(
-            key,
+            key.clone(),
             IncomingTransfer {
                 remote: from,
                 receiver,
+                persisted_chunks: 0,
+                persisted_bytes: 0,
             },
         );
-        self.persist()
-            .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))
+        match self.persist() {
+            Ok(()) => Ok(()),
+            Err(error) => Err(self.handle_persist_failure(&key, error)),
+        }
     }
 
     fn handle_chunk(
@@ -278,7 +265,8 @@ impl ResourceRuntime {
                 },
             });
         }
-        if transfer.receiver.is_complete() {
+        let complete = transfer.receiver.is_complete();
+        let should_persist = if complete {
             let assembled = self
                 .incoming
                 .get_mut(&key)
@@ -290,12 +278,7 @@ impl ResourceRuntime {
             let _removed = self.incoming.remove(&key);
             match assembled {
                 (Ok(content), offer) => {
-                    self.completed_payloads.insert(key.clone(), content);
-                    if self.completed_payloads.len() > MAX_COMPLETED_HISTORY {
-                        if let Some(first) = self.completed_payloads.keys().next().cloned() {
-                            drop(self.completed_payloads.remove(&first));
-                        }
-                    }
+                    self.store_completed_payload(key.clone(), content);
                     self.push_completed(
                         &key,
                         "incoming",
@@ -322,9 +305,27 @@ impl ResourceRuntime {
                     );
                 }
             }
+            true
+        } else if added {
+            let persisted = self.incoming.get(&key).ok_or(ResourceError::UnknownChunk)?;
+            let received = persisted.receiver.received_count();
+            let bytes = persisted.receiver.bytes_received();
+            let delta_chunks = received.saturating_sub(persisted.persisted_chunks);
+            let delta_bytes = bytes.saturating_sub(persisted.persisted_bytes);
+            received <= PERSIST_EARLY_CHUNKS
+                || delta_chunks >= PERSIST_CHECKPOINT_CHUNKS
+                || delta_bytes >= PERSIST_CHECKPOINT_BYTES
+        } else {
+            false
+        };
+        if should_persist {
+            match self.persist() {
+                Ok(()) => Ok(()),
+                Err(error) => Err(self.handle_persist_failure(&key, error)),
+            }
+        } else {
+            Ok(())
         }
-        self.persist()
-            .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))
     }
 
     fn handle_ack(&mut self, id: ResourceId, index: u32) -> Result<(), ResourceError> {
@@ -422,6 +423,47 @@ impl ResourceRuntime {
         self.completed_payloads.get(id).map(Vec::as_slice)
     }
 
+    /// Consumes a completed incoming payload by resource id.
+    pub fn take_completed_payload(&mut self, id: &str) -> Option<Vec<u8>> {
+        let payload = self.completed_payloads.remove(id)?;
+        self.completed_payload_bytes = self.completed_payload_bytes.saturating_sub(payload.len());
+        self.completed_payload_order.retain(|entry| entry != id);
+        Some(payload)
+    }
+
+    /// Stores a bounded recent completed payload for local consumption.
+    fn store_completed_payload(&mut self, id: String, content: Vec<u8>) {
+        if content.len() > MAX_COMPLETED_PAYLOAD_BYTES {
+            return;
+        }
+        if let Some(previous) = self.completed_payloads.remove(&id) {
+            self.completed_payload_bytes =
+                self.completed_payload_bytes.saturating_sub(previous.len());
+            self.completed_payload_order.retain(|entry| entry != &id);
+        }
+        while self.completed_payload_order.len() >= MAX_COMPLETED_PAYLOADS
+            || self.completed_payload_bytes.saturating_add(content.len())
+                > MAX_COMPLETED_PAYLOAD_BYTES
+        {
+            let Some(oldest) = self.completed_payload_order.pop_front() else {
+                break;
+            };
+            if let Some(removed) = self.completed_payloads.remove(&oldest) {
+                self.completed_payload_bytes =
+                    self.completed_payload_bytes.saturating_sub(removed.len());
+            }
+        }
+        if self.completed_payload_order.len() < MAX_COMPLETED_PAYLOADS
+            && self.completed_payload_bytes.saturating_add(content.len())
+                <= MAX_COMPLETED_PAYLOAD_BYTES
+        {
+            self.completed_payload_bytes =
+                self.completed_payload_bytes.saturating_add(content.len());
+            self.completed_payload_order.push_back(id.clone());
+            let _previous = self.completed_payloads.insert(id, content);
+        }
+    }
+
     /// Returns current and recent transfer status rows.
     #[must_use]
     pub fn statuses(&self) -> Vec<ResourceTransferStatus> {
@@ -459,8 +501,30 @@ impl ResourceRuntime {
         rows
     }
 
-    fn persist(&self) -> Result<(), DaemonError> {
-        let Some(path) = &self.path else {
+    fn handle_persist_failure(&mut self, key: &str, error: ResourceError) -> ResourceError {
+        if matches!(error, ResourceError::LimitExceeded(_)) {
+            if let Some(transfer) = self.incoming.remove(key) {
+                let offer = transfer.receiver.offer().clone();
+                let received =
+                    u32::try_from(transfer.receiver.received_count()).unwrap_or(u32::MAX);
+                let bytes = transfer.receiver.bytes_received();
+                self.push_completed(
+                    key,
+                    "incoming",
+                    "failed",
+                    received,
+                    offer.chunk_count,
+                    bytes,
+                    offer.total_size,
+                );
+            }
+            let _ignored = self.persist();
+        }
+        error
+    }
+
+    fn persist(&mut self) -> Result<(), ResourceError> {
+        let Some(path) = self.path.clone() else {
             return Ok(());
         };
         let incoming = self
@@ -488,31 +552,66 @@ impl ResourceRuntime {
             version: RESOURCE_STATE_VERSION,
             incoming,
         };
-        let bytes = serde_json::to_vec_pretty(&stored).map_err(|error| {
-            DaemonError::Journal(format!("cannot encode resource state: {error}"))
-        })?;
+        let bytes = serde_json::to_vec_pretty(&stored)
+            .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
+        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > self.state_byte_limit {
+            return Err(ResourceError::LimitExceeded("resource persistence state"));
+        }
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|error| {
-                DaemonError::Journal(format!("cannot create resource state dir: {error}"))
-            })?;
+            fs::create_dir_all(parent)
+                .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
         }
         let temp = path.with_extension("tmp");
-        fs::write(&temp, &bytes).map_err(|error| {
-            DaemonError::Journal(format!("cannot write resource state: {error}"))
-        })?;
+        fs::write(&temp, &bytes)
+            .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let _permissions = fs::set_permissions(&temp, fs::Permissions::from_mode(0o600));
         }
-        if fs::rename(&temp, path).is_err() {
-            let _removed = fs::remove_file(path);
-            fs::rename(&temp, path).map_err(|error| {
-                DaemonError::Journal(format!("cannot replace resource state: {error}"))
-            })?;
+        if fs::rename(&temp, &path).is_err() {
+            let _removed = fs::remove_file(&path);
+            fs::rename(&temp, &path)
+                .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
+        }
+        for transfer in self.incoming.values_mut() {
+            transfer.persisted_chunks = transfer.receiver.received_count();
+            transfer.persisted_bytes = transfer.receiver.bytes_received();
         }
         Ok(())
     }
+}
+
+/// Restores one persisted incoming transfer, dropping invalid entries.
+fn restore_incoming(persisted: &PersistedIncoming) -> Option<IncomingTransfer> {
+    let offer_bytes = decode_hex(&persisted.offer_hex).ok()?;
+    let offer = ResourceOffer::decode(&offer_bytes).ok()?;
+    let remote_bytes = decode_hex(&persisted.remote_hex).ok()?;
+    let remote_array: [u8; 16] = remote_bytes.try_into().ok()?;
+    let mut receiver = ResourceReceiver::new(offer).ok()?;
+    if let Some(chunks) = &persisted.chunks {
+        if chunks.len() > usize::try_from(receiver.offer().chunk_count).ok()? {
+            return None;
+        }
+        for chunk in chunks {
+            let data = decode_hex(&chunk.data_hex).ok()?;
+            let _added = receiver
+                .accept_chunk(&net_resource::ResourceChunk {
+                    id: receiver.offer().id,
+                    index: chunk.index,
+                    data,
+                })
+                .ok()?;
+        }
+    }
+    let persisted_chunks = receiver.received_count();
+    let persisted_bytes = receiver.bytes_received();
+    Some(IncomingTransfer {
+        remote: EndpointId::from_bytes(remote_array),
+        receiver,
+        persisted_chunks,
+        persisted_bytes,
+    })
 }
 
 fn encode_hex(bytes: &[u8]) -> String {
@@ -560,6 +659,7 @@ struct PersistedChunk {
 mod tests {
     #![allow(
         clippy::unwrap_used,
+        clippy::expect_used,
         clippy::panic,
         reason = "resource runtime tests use fixed content and direct frame fixtures"
     )]
@@ -622,5 +722,71 @@ mod tests {
                 .any(|item| matches!(item.frame, ResourceFrame::Complete { .. }))
         );
         let _removed = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn completed_payloads_are_bounded_and_consumable() {
+        let mut runtime = ResourceRuntime::open(None).unwrap();
+        let ids: Vec<String> = (0..MAX_COMPLETED_PAYLOADS + 2)
+            .map(|index| format!("id-{index}"))
+            .collect();
+        for (index, id) in ids.iter().enumerate() {
+            runtime
+                .store_completed_payload(id.clone(), vec![u8::try_from(index).unwrap_or(0); 256]);
+        }
+        assert_eq!(runtime.completed_payloads.len(), MAX_COMPLETED_PAYLOADS);
+        assert!(runtime.completed_payload(&ids[0]).is_none());
+        assert!(runtime.completed_payload(ids.last().unwrap()).is_some());
+        assert_eq!(
+            runtime.completed_payload_bytes,
+            MAX_COMPLETED_PAYLOADS.saturating_mul(256)
+        );
+
+        let taken = runtime.take_completed_payload(ids.last().unwrap()).unwrap();
+        assert_eq!(taken.len(), 256);
+        assert!(runtime.completed_payload(ids.last().unwrap()).is_none());
+        assert!(runtime.completed_payload_order.len() < MAX_COMPLETED_PAYLOADS);
+
+        runtime.store_completed_payload(
+            String::from("huge"),
+            vec![0_u8; MAX_COMPLETED_PAYLOAD_BYTES.saturating_add(1)],
+        );
+        assert!(runtime.completed_payload("huge").is_none());
+        assert!(runtime.completed_payload_bytes <= MAX_COMPLETED_PAYLOAD_BYTES);
+    }
+
+    #[test]
+    fn state_byte_limit_fails_transfer_without_writing_oversized_state() {
+        static NEXT_DIR: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+        let sequence = NEXT_DIR.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "quantlinks-resource-limit-{}-{sequence}",
+            std::process::id()
+        ));
+        let _removed = fs::remove_dir_all(&dir);
+        let a = EndpointId::from_bytes([1; 16]);
+        let b = EndpointId::from_bytes([2; 16]);
+        let content: Vec<u8> = (0..600_u32)
+            .map(|value| u8::try_from(value % 251).unwrap_or(0))
+            .collect();
+        let mut sender = ResourceRuntime::open(None).unwrap();
+        let _id = sender.start_outgoing(b, content).unwrap();
+        let offer = sender.drain_outbound().remove(0);
+
+        let mut receiver = ResourceRuntime::open(Some(&dir)).unwrap();
+        receiver.handle_frame(a, offer.frame.clone()).unwrap();
+        receiver.state_byte_limit = 64;
+        let request = receiver.drain_outbound().remove(0);
+        sender.handle_frame(b, request.frame).unwrap();
+        let chunks = sender.drain_outbound();
+        let error = receiver
+            .handle_frame(a, chunks[0].frame.clone())
+            .expect_err("state limit must fail the transfer");
+        assert!(matches!(error, ResourceError::LimitExceeded(_)));
+        assert!(receiver.incoming.is_empty());
+        assert!(receiver.statuses().iter().any(|row| row.state == "failed"));
+        let persisted = fs::read_to_string(dir.join(RESOURCE_STATE_FILE_NAME)).unwrap();
+        assert!(persisted.len() <= 64);
+        let _cleanup = fs::remove_dir_all(&dir);
     }
 }

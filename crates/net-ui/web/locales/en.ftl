@@ -360,6 +360,7 @@ messages-store-location = Store-and-forward location
 messages-store-usage = Store-and-forward usage
 messages-destination-label = Destination
 messages-body-label = Message
+messages-expiry = Store-and-forward expiry
 messages-expiry-label = Expiry override (seconds, 0 = default)
 messages-send = Send message
 messages-required = Enter a destination and message body before sending.
@@ -445,6 +446,7 @@ diagnostics-telemetry-ingest-rejected = Rejected
 diagnostics-support-bundle-id = Bundle ID
 diagnostics-support-bundle-list = List bundles
 diagnostics-support-bundle-read = Read bundle
+diagnostics-support-bundle-read-state = Read
 diagnostics-support-bundle-sender = Sender
 diagnostics-support-bundle-size = Size
 diagnostics-support-bundle-envelope = Agent bundle envelope

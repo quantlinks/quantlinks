@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use net_crypto::identity_from_seed;
 use net_telemetry::PublicObservation;
@@ -301,4 +301,40 @@ fn rejects_methods_oversized_bodies_and_disabled_admin() {
     let (status, _) = http_request(address, "GET", "/healthz", &[], "");
     assert_eq!(status, 200);
     assert!(server.rejected_count() >= 4);
+}
+
+#[test]
+fn slow_connection_does_not_starve_health_checks() {
+    let collector = TelemetryCollector::new(DEFAULT_PUBLIC_WINDOW_MS, 2).unwrap();
+    let server = Arc::new(
+        CollectorServer::bind(
+            "127.0.0.1:0".parse().unwrap(),
+            collector,
+            CollectorServiceConfig::default(),
+        )
+        .unwrap(),
+    );
+    let address = server.local_addr().unwrap();
+    let serving = Arc::clone(&server);
+    let _handle = std::thread::spawn(move || {
+        let _result = serving.serve_forever();
+    });
+
+    // Open an incomplete request that dribbles slowly without finishing headers.
+    let mut slow = TcpStream::connect(address).unwrap();
+    slow.write_all(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\n")
+        .unwrap();
+
+    let mut health = TcpStream::connect(address).unwrap();
+    health
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    health
+        .write_all(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    let mut response = Vec::new();
+    health.read_to_end(&mut response).unwrap();
+    let text = String::from_utf8(response).unwrap();
+    assert!(text.starts_with("HTTP/1.1 200 OK"), "{text}");
+    drop(slow);
 }

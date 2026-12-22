@@ -17,10 +17,11 @@ use std::time::Duration;
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
     DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, IngestMessageFramesResponse,
-    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListWorkloadsResponse,
-    LogTailResponse, MessageFrame, NodeStatus, OperationHandle, RevokeDelegationResponse,
-    SendMessageResponse, SupportBundlePreviewResponse, TransmitMessagesResponse,
-    UpdatePlanResponse, WriteSupportBundleResponse,
+    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
+    ListWorkloadsResponse, LogTailResponse, MessageFrame, NodeStatus, OperationHandle,
+    RevokeDelegationResponse, SendMessageResponse, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
+    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_local_ipc::LocalEndpoint;
 use net_ui::{DiagnosticProbe, WebApiBackend, dispatch_backend_call};
@@ -200,6 +201,80 @@ impl WebApiBackend for ShellBackend {
             .map_err(|error| error.to_string())
     }
 
+    fn grant_telemetry_consent(
+        &self,
+        private_export: bool,
+        public_publish: bool,
+        public_fields: &[String],
+        expires_at_ms: u64,
+        owner_step_up: bool,
+        authorization_expires_at_ms: u64,
+    ) -> Result<TelemetryConsentInfo, String> {
+        self.client()?
+            .grant_telemetry_consent(
+                private_export,
+                public_publish,
+                public_fields,
+                expires_at_ms,
+                owner_step_up,
+                authorization_expires_at_ms,
+            )
+            .map_err(|error| error.to_string())
+    }
+
+    fn revoke_telemetry_consent(&self) -> Result<TelemetryConsentInfo, String> {
+        self.client()?
+            .revoke_telemetry_consent()
+            .map_err(|error| error.to_string())
+    }
+
+    fn list_support_bundles(&self, reader_hex: &str) -> Result<ListSupportBundlesResponse, String> {
+        self.client()?
+            .list_support_bundles(reader_hex)
+            .map_err(|error| error.to_string())
+    }
+
+    fn read_support_bundle_as_agent(
+        &self,
+        reader_hex: &str,
+        bundle_id_hex: &str,
+    ) -> Result<SupportAgentBundleInfo, String> {
+        self.client()?
+            .read_support_bundle_as_agent(reader_hex, bundle_id_hex)
+            .map_err(|error| error.to_string())
+    }
+
+    fn create_support_invite(
+        &self,
+        recipient_hex: &str,
+        verification_code: u32,
+        ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, String> {
+        self.client()?
+            .create_support_invite(recipient_hex, verification_code, ttl_seconds)
+            .map_err(|error| error.to_string())
+    }
+
+    fn authorize_support_reader(
+        &self,
+        reader_hex: &str,
+        scopes: &[String],
+        ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, String> {
+        self.client()?
+            .authorize_support_reader(reader_hex, scopes, ttl_seconds)
+            .map_err(|error| error.to_string())
+    }
+
+    fn revoke_support_reader(
+        &self,
+        reader_hex: &str,
+    ) -> Result<SupportInboxActionResponse, String> {
+        self.client()?
+            .revoke_support_reader(reader_hex)
+            .map_err(|error| error.to_string())
+    }
+
     fn diagnostic_probes(&self) -> Result<Vec<DiagnosticProbe>, String> {
         let mut probes = Vec::new();
         for (name, url) in &self.config.diagnostic_urls {
@@ -341,14 +416,7 @@ fn probe_connect_host(authority: &str) -> String {
 /// Probes one bounded local HTTP diagnostics endpoint.
 fn probe_url(name: &str, url: &str) -> DiagnosticProbe {
     let Some(rest) = url.strip_prefix("http://") else {
-        return DiagnosticProbe::new(
-            name,
-            url,
-            false,
-            0,
-            "",
-            "probe URL must use http://",
-        );
+        return DiagnosticProbe::new(name, url, false, 0, "", "probe URL must use http://");
     };
     let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
     if authority.is_empty() {
@@ -361,14 +429,7 @@ fn probe_url(name: &str, url: &str) -> DiagnosticProbe {
         format!("/{path}")
     };
     let Ok(mut stream) = TcpStream::connect(&host) else {
-        return DiagnosticProbe::new(
-            name,
-            url,
-            false,
-            0,
-            "",
-            &format!("connect {host} failed"),
-        );
+        return DiagnosticProbe::new(name, url, false, 0, "", &format!("connect {host} failed"));
     };
     let timeout = Duration::from_millis(2_000);
     let _read_timeout = stream.set_read_timeout(Some(timeout));
@@ -424,7 +485,9 @@ fn shell_info(backend: &ShellBackend) -> serde_json::Value {
 
 /// Read-only Tauri command returning shell application metadata.
 #[tauri::command]
-fn shell_diagnostics(state: tauri::State<'_, Arc<ShellBackend>>) -> Result<serde_json::Value, String> {
+fn shell_diagnostics(
+    state: tauri::State<'_, Arc<ShellBackend>>,
+) -> Result<serde_json::Value, String> {
     Ok(shell_info(state.inner()))
 }
 

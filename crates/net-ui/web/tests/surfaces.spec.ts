@@ -66,6 +66,29 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#notice-region")).toContainText(/Anonymous/);
   });
 
+  test("connect preset button invalidates stale plan when replanning fails", async ({ page }) => {
+    let planCalls = 0;
+    await page.route("**/api/plan_config", async (route) => {
+      planCalls += 1;
+      if (planCalls === 2) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ok: false, error: "plan request failed" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await openApp(page, { route: "connect" });
+    await page.locator('button[data-preset="anonymous"]').click();
+    await expect(page.locator("#connect-plan-result")).toBeVisible();
+    await page.locator('button[data-preset="private-browse"]').click();
+    await expect(page.locator("#error-region")).toContainText(/plan request failed/i);
+    await expect(page.locator("#connect-plan-result")).toHaveCount(0);
+    await expect(page.locator("#connect-apply-button")).toHaveCount(0);
+  });
+
   test("network plan, confirmation gate, and apply workflow", async ({ page }) => {
     await openApp(page, { route: "network" });
     await expect(page.locator("#network-apply-button")).toHaveCount(0);
@@ -254,6 +277,85 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator('.app-nav a[data-route="docs"]')).toHaveAttribute("aria-current", "page");
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
     expect(errors, `page errors: ${errors.join("\n")}`).toEqual([]);
+  });
+
+  test("docs TOC anchors and settings submit retain keyboard focus after rerender", async ({ page }) => {
+    await openApp(page, { route: "docs" });
+    const anchor = page.locator('.docs-toc a[data-doc-anchor="connect"]');
+    await anchor.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#doc-connect")).toHaveClass(/highlighted/);
+    await expect(page.locator("#doc-toc-connect")).toBeFocused();
+
+    await navigate(page, "settings");
+    const submit = page.locator("#settings-save-preview");
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#error-region")).toContainText(/Change at least one setting/i);
+    await expect(submit).toBeFocused();
+  });
+
+  test("diagnostics support inbox preserves drafts and labels the read-state column", async ({ page }) => {
+    await openApp(page, { route: "diagnostics" });
+    await page.locator("#support-invite-recipient").fill("reader-abc");
+    await page.locator("#support-reader-id").fill("reader-1");
+    await page.locator("#support-bundle-id").fill("bundle-1");
+    await page.locator("#support-bundle-list").click();
+    await expect(page.locator("#notice-region")).toContainText(/List bundles: 1/i);
+    await expect(page.locator("#support-invite-recipient")).toHaveValue("reader-abc");
+    await expect(page.locator("#support-reader-id")).toHaveValue("reader-1");
+    await expect(page.locator("#support-bundle-id")).toHaveValue("bundle-1");
+    const table = page.locator("table.data-table").filter({ hasText: "bundle-1" });
+    await expect(table.locator("th").last()).toHaveText("Read");
+    await expect(page.locator("#support-bundle-read")).toHaveText("Read bundle");
+  });
+
+  test("telemetry consent drafts and step-up survive an action error", async ({ page }) => {
+    let grantCalls = 0;
+    await page.route("**/api/telemetry_consent_grant", async (route) => {
+      grantCalls += 1;
+      if (grantCalls === 1) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ok: false, error: "consent rejected" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await openApp(page, { route: "diagnostics" });
+    await page.locator("#telemetry-public-publish").check();
+    await page.locator("#telemetry-public-fields").fill("protocol_version,platform_family");
+    await page.locator("#telemetry-expires-at").fill("1800000000000");
+    await page.locator("#telemetry-authorization-expires-at").fill("1800000000000");
+    await page.locator("#telemetry-owner-step-up").check();
+    await page.locator("#telemetry-consent-grant").click();
+    await expect(page.locator("#error-region")).toContainText(/consent rejected/i);
+    await expect(page.locator("#telemetry-public-publish")).toBeChecked();
+    await expect(page.locator("#telemetry-public-fields")).toHaveValue(
+      "protocol_version,platform_family",
+    );
+    await expect(page.locator("#telemetry-expires-at")).toHaveValue("1800000000000");
+    await expect(page.locator("#telemetry-owner-step-up")).toBeChecked();
+    await expect(page.locator("#telemetry-consent-grant")).toBeEnabled();
+    await page.locator("#telemetry-consent-grant").click();
+    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent granted/i);
+    await expect(page.locator("#telemetry-owner-step-up")).not.toBeChecked();
+  });
+
+  test("staged kill switch survives a status refresh", async ({ page }) => {
+    await openApp(page, { route: "network" });
+    const killSwitch = page.locator("#network-kill-switch");
+    await expect(killSwitch).toBeChecked();
+    await killSwitch.uncheck();
+    await expect(page.locator("#network-draft-toml")).toHaveValue(/kill_switch = false/);
+    await navigate(page, "overview");
+    await page.locator("#refresh-status").click();
+    await expect(page.locator("#notice-region")).toContainText(/Status refreshed/i);
+    await navigate(page, "network");
+    await expect(page.locator("#network-kill-switch")).not.toBeChecked();
+    await expect(page.locator("#network-draft-toml")).toHaveValue(/kill_switch = false/);
   });
 
   test("overview refreshes status", async ({ page }) => {

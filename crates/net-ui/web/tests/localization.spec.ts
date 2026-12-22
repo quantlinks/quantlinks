@@ -80,6 +80,22 @@ test.describe("localization", () => {
     expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");
   });
 
+  test("messages card renders translated and expanded catalog strings", async ({ page }) => {
+    for (const [locale, expected] of [
+      ["en", "Store-and-forward expiry"],
+      ["fr", "Identité locale"],
+      ["es", "Identidad local"],
+      ["ar", "الهوية المحلية"],
+      ["zh-CN", "本地身份"],
+      ["pseudo", "⟦Ļöçåļ ïđëñţïţý⟧"],
+    ] as const) {
+      await openApp(page, { locale, route: "connect" });
+      const text = stripIsolation(await page.locator("#main-content").innerText());
+      expect(text).not.toContain("messages-expiry");
+      expect(text).toContain(expected);
+    }
+  });
+
   test("bundled fonts load from same-origin assets", async ({ page }) => {
     const fontResponses: string[] = [];
     page.on("response", (response) => {

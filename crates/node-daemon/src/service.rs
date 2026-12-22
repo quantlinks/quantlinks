@@ -563,17 +563,7 @@ impl DaemonState {
             let host_available = inner.host.snapshot().is_ok();
             let log_total = inner.logs.len();
             let log_start = log_total.saturating_sub(200);
-            let redactor = Redactor::new();
-            let logs: Vec<LogLine> = inner
-                .logs
-                .iter()
-                .skip(log_start)
-                .map(|line| {
-                    let mut redacted = line.clone();
-                    redacted.message = redactor.redact_text(&line.message);
-                    redacted
-                })
-                .collect();
+            let logs: Vec<LogLine> = inner.logs.iter().skip(log_start).cloned().collect();
             (
                 inner.role.key().to_string(),
                 inner.generation,
@@ -2556,14 +2546,15 @@ impl ApiStateSource for DaemonState {
             ..ApiEvent::default()
         });
         inner.next_log_sequence = inner.next_log_sequence.saturating_add(1);
+        let message = Redactor::new().redact_text(&format!(
+            "emergency stop reason={reason} completed={} stopped_fast_paths={stopped_fast_paths}",
+            response.completed
+        ));
         inner.logs.push(LogLine {
             sequence: inner.next_log_sequence,
             timestamp_ms: inner.virtual_ms,
             level: String::from("warn"),
-            message: format!(
-                "emergency stop reason={reason} completed={} stopped_fast_paths={stopped_fast_paths}",
-                response.completed
-            ),
+            message,
         });
         inner.logs.truncate(MAX_RETAINED_LOG_LINES);
         inner.observability.set_clock_ms(inner.clock_ms);
@@ -2956,9 +2947,16 @@ impl ApiStateSource for DaemonState {
         } else {
             true
         };
-        let route_passed = !snapshot.routes.iter().any(|route| {
-            route.starts_with("0.0.0.0/") || route.starts_with("::/") || route == "0.0.0.0/0"
-        });
+        let expected_routes: BTreeSet<String> = if inner.config.vpn.enabled {
+            inner.config.vpn.routes.iter().cloned().collect()
+        } else {
+            BTreeSet::new()
+        };
+        let observed_routes: BTreeSet<String> = snapshot.routes.iter().cloned().collect();
+        let route_passed = observed_routes == expected_routes
+            && !snapshot.routes.iter().any(|route| {
+                route.starts_with("0.0.0.0/") || route.starts_with("::/") || route == "0.0.0.0/0"
+            });
         let checks = vec![
             LeakCheckResult {
                 name: String::from("kill_switch_firewall"),
@@ -2973,9 +2971,9 @@ impl ApiStateSource for DaemonState {
                 name: String::from("route_isolation"),
                 passed: route_passed,
                 detail: if route_passed {
-                    String::from("host default route is preserved")
+                    String::from("configured routes are installed without a default override")
                 } else {
-                    String::from("default route override detected")
+                    String::from("configured routes are missing or a default override detected")
                 },
             },
             LeakCheckResult {
@@ -3236,14 +3234,15 @@ fn redaction_summary_to_api(
     }
 }
 
-/// Pushes a bounded log line into daemon state.
+/// Pushes a bounded log line into daemon state after redacting sensitive text.
 fn push_log(inner: &mut DaemonInner, level: &str, message: &str) {
     inner.next_log_sequence = inner.next_log_sequence.saturating_add(1);
+    let redacted = Redactor::new().redact_text(message);
     inner.logs.push(LogLine {
         sequence: inner.next_log_sequence,
         timestamp_ms: inner.virtual_ms,
         level: level.to_string(),
-        message: message.to_string(),
+        message: redacted,
     });
     if inner.logs.len() > MAX_RETAINED_LOG_LINES {
         let excess = inner.logs.len().saturating_sub(MAX_RETAINED_LOG_LINES);

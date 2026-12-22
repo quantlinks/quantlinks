@@ -13,7 +13,7 @@ binaries=(
   netd netctl net-release quantlinks-desktop
   quantlinks-transport quantlinks-relay quantlinks-gateway quantlinks-bootstrap
   quantlinks-propagation quantlinks-identity quantlinks-update-server
-  quantlinks-telemetry-collector
+  quantlinks-telemetry-collector quantlinks-telemetry-ingest
 )
 for binary in "${binaries[@]}"; do
   if [[ ! -x "$binary_dir/$binary" ]]; then
@@ -40,7 +40,7 @@ raise SystemExit(0 if data.get("role") == sys.argv[2] and data.get("status") == 
     exit 1
   fi
 done
-for service_role in update-server telemetry-collector; do
+for service_role in update-server telemetry-collector telemetry-ingest; do
   service_out="$("$binary_dir/quantlinks-$service_role" --smoke)"
   if ! python3 -c 'import json, sys
 data = json.loads(sys.argv[1])
