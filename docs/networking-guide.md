@@ -35,6 +35,23 @@ for identity-derived mesh endpoints:
   status/frame-transport routing remain follow-ups; protocol and daemon session
   state are covered by unit tests.
 
+### Fast-path QUIC datagram bridge
+
+`net-fastpath::tun::FastPathTunBridge` binds one `net-vpn` TUN device to an
+authenticated QUIC fast-path connection:
+
+- `FastPathTunBridge::new` validates the TUN MTU floor (576–65,535 bytes) and
+  session id before any packets move.
+- `pump_tun_to_quic_once` reads one TUN IP packet and sends it as an
+  authenticated QUIC datagram; it returns `false` when no packet is ready.
+- `pump_quic_to_tun_once` receives one authenticated datagram, rejects
+  oversized/empty packets, and writes it into TUN.
+- Bounded counters track packets sent to QUIC, written to TUN, and oversized
+  datagrams rejected; `close` tears down the bridge and device.
+
+End-to-end daemon session lifecycle wiring (registration/status integration,
+shutdown coordination, and telemetry) remains a follow-up.
+
 ## Envelopes and hard cutoffs
 
 | Envelope | Link rate | MTU | RTT | Transport | Key establishment | Discovery |

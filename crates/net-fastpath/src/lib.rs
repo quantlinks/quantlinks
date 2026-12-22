@@ -34,6 +34,7 @@ extern crate alloc;
 pub mod auth;
 pub mod live;
 pub mod rendezvous;
+pub mod tun;
 
 pub use auth::{
     AUTH_DOMAIN, AuthTranscript, FastPathError, SessionId, sign_transcript, verify_transcript,
@@ -43,3 +44,6 @@ pub use live::{
     send_authenticated_datagram,
 };
 pub use rendezvous::{FastPathPath, RendezvousKind, RendezvousMessage, choose_fast_path};
+pub use tun::{
+    FastPathTunBridge, FastPathTunStats, MAX_FASTPATH_DATAGRAM_BYTES, MIN_FASTPATH_TUN_MTU,
+};
