@@ -63,6 +63,30 @@ the development OTLP listener above remains loopback-only and separate.
 - Unlinkable rotating enrollment credentials for anonymous publication remain a
   follow-up required before exposing public ingestion outside tests.
 
+### Authenticated public telemetry ingest service
+
+`quantlinks-telemetry-ingest` exposes the collector over bounded HTTP/1.1:
+
+```sh
+quantlinks-telemetry-ingest --listen 127.0.0.1:4319 \
+  --window-ms 3600000 --threshold 2 --admin-token-file /path/to/admin-token.hex
+```
+
+- `GET /healthz` reports service version, request/accepted/rejected counters, and
+  whether admin endpoints are enabled.
+- `POST /v1/telemetry/submissions` accepts a signed `TelemetrySubmission` JSON
+  batch (202 accepted; 400 malformed/invalid, 401 credential/signature, 409
+  replay).
+- `GET /v1/telemetry/public/{window_start_ms}` returns the threshold-suppressed
+  public dataset JSON for that window.
+- `POST /v1/admin/enroll` and `POST /v1/admin/revoke` require the
+  `x-quantlinks-admin-token` header matching a 32-byte hex token loaded with
+  `--admin-token-file`. Without a configured token those routes return 403.
+- Request headers/body sizes are bounded, connections are short-lived, and the
+  default bind is loopback. The admin token is an interim owner capability for
+  local/private operation; expose ingest only behind an authenticated tunnel
+  until the unlinkable rotating-credential enrollment flow lands.
+
 ## Control-plane audit trail
 
 Configuration plans and applies append hash-chained records to
