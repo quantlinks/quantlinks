@@ -156,15 +156,14 @@
 <li><code>POST /v1/admin/enroll</code> and <code>POST /v1/admin/revoke</code> require the <code>x-quantlinks-admin-token</code> header matching a 32-byte hex token loaded with <code>--admin-token-file</code>. Without a configured token those routes return 403.</li>
 <li>Request headers/body sizes are bounded, connections are short-lived, and the default bind is loopback. The admin token is an interim owner capability for local/private operation; expose ingest only behind an authenticated tunnel until the unlinkable rotating-credential enrollment flow lands.</li>
 </ul>
-<p>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</p>
 <h3 id="daemon-telemetry-ingest-lifecycle">Daemon telemetry ingest lifecycle</h3>
 <p><code>node-daemon::telemetry_ingest::TelemetryIngestRuntime</code> owns a background worker around <code>CollectorServer</code> with a joinable stop flag:</p>
 <ul>
 <li><code>DaemonState::start_telemetry_ingest(listen, window_ms, threshold, config)</code> binds the authenticated ingest service (rejecting invalid collector bounds or duplicate starts);</li>
 <li><code>TelemetryIngestRuntime::status</code> returns listen address, window, threshold, and request/accepted/rejected counters;</li>
-<li><code>DaemonState::telemetry_ingest_status</code> exposes that snapshot and <code>stop_telemetry_ingest</code> / drop sets the stop flag, joins the worker, and closes the listener.</li>
+<li><code>DaemonState::telemetry_ingest_status</code> exposes that snapshot and <code>stop_telemetry_ingest</code> / drop sets the stop flag, joins the worker, and closes the listener;</li>
+<li><code>DiagnosticsSnapshot.telemetry_ingest</code> (proto field 19) and the Diagnostics UI Telemetry ingest card display running state, listen address, window, threshold, and request/accepted/rejected counters, localized across six catalogs.</li>
 </ul>
-<p>||||||| 8e32027 =======</p>
 <h3 id="support-inbox-controls">Support inbox controls</h3>
 <p>The Diagnostics <strong>Support inbox</strong> card now exposes scoped owner controls in the web UI, backed by <code>CreateSupportInvite</code>, <code>AuthorizeSupportReader</code>, and <code>RevokeSupportReader</code> API RPCs requiring <code>session:config</code>:</p>
 <ul>
@@ -173,7 +172,6 @@
 <li>revoke a reader immediately;</li>
 <li>each response returns the updated inbox summary, and every action uses server-held admin chains so the renderer never sees token material.</li>
 </ul>
-<blockquote><p>&gt;&gt;&gt;&gt;&gt;&gt; origin/main</p></blockquote>
 <h2 id="control-plane-audit-trail">Control-plane audit trail</h2>
 <p>Configuration plans and applies append hash-chained records to <code>&lt;state-dir&gt;/control-audit.json</code> (owner-only permissions). Each entry records sequence, timestamp, action, required <code>session:config</code> scope, outcome, and bounded detail such as generation and change count. Configuration bodies, session chains, bearer tokens, and key material are never written to the audit log. The chain is verified on daemon startup; malformed or tampered files stop startup instead of resetting history. Entries are also mirrored to Diagnostics logs with an <code>audit</code> marker so operators can see them while the dedicated audit view is developed. The retained log is bounded to 4,096 entries.</p>
 <h2 id="structured-logs-and-qlog">Structured logs and qlog</h2>

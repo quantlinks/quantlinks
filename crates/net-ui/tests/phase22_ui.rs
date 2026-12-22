@@ -487,6 +487,7 @@ impl WebApiBackend for MockBackend {
             fast_path_sessions: Vec::new(),
             telemetry_consent: None,
             support_inbox: None,
+            telemetry_ingest: None,
         })
     }
 

@@ -328,6 +328,7 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "FastPathSessionInfo",
     "TelemetryConsentInfo",
     "SupportInboxInfo",
+    "TelemetryIngestInfo",
 ];
 
 /// Returns the checked-in proto3 IDL text.

@@ -418,3 +418,12 @@ diagnostics-support-reader-authorize = 授权读取者
 diagnostics-support-reader-authorized = 读取者已授权
 diagnostics-support-reader-revoke = 撤销读取者
 diagnostics-support-reader-revoked = 读取者已撤销
+
+diagnostics-telemetry-ingest = 遥测接入
+diagnostics-telemetry-ingest-running = 运行中
+diagnostics-telemetry-ingest-listen = 监听
+diagnostics-telemetry-ingest-window = 窗口（毫秒）
+diagnostics-telemetry-ingest-threshold = 阈值
+diagnostics-telemetry-ingest-requests = 请求
+diagnostics-telemetry-ingest-accepted = 已接受
+diagnostics-telemetry-ingest-rejected = 已拒绝

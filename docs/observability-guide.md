@@ -136,7 +136,11 @@ worker around `CollectorServer` with a joinable stop flag:
   and request/accepted/rejected counters;
 - `DaemonState::telemetry_ingest_status` exposes that snapshot and
   `stop_telemetry_ingest` / drop sets the stop flag, joins the worker, and
-  closes the listener.
+  closes the listener;
+- `DiagnosticsSnapshot.telemetry_ingest` (proto field 19) and the Diagnostics
+  UI Telemetry ingest card display running state, listen address, window,
+  threshold, and request/accepted/rejected counters, localized across six
+  catalogs.
 
 ### Support inbox controls
 

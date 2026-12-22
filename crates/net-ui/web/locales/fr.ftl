@@ -423,3 +423,12 @@ diagnostics-support-reader-authorize = Autoriser le lecteur
 diagnostics-support-reader-authorized = Lecteur autorisé
 diagnostics-support-reader-revoke = Révoquer le lecteur
 diagnostics-support-reader-revoked = Lecteur révoqué
+
+diagnostics-telemetry-ingest = Ingestion de télémétrie
+diagnostics-telemetry-ingest-running = En cours
+diagnostics-telemetry-ingest-listen = Écoute
+diagnostics-telemetry-ingest-window = Fenêtre (ms)
+diagnostics-telemetry-ingest-threshold = Seuil
+diagnostics-telemetry-ingest-requests = Requêtes
+diagnostics-telemetry-ingest-accepted = Acceptées
+diagnostics-telemetry-ingest-rejected = Rejetées
