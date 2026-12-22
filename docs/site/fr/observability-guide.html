@@ -130,6 +130,18 @@
 <li>Public datasets are per-window aggregates with only threshold-passing cells. Threshold counts use distinct contributing credentials, so repeated observations from one node cannot satisfy the threshold. Suppressed cells are counted, and public output contains no node ids, credential ids, public keys, or per-node rows.</li>
 <li>Unlinkable rotating enrollment credentials for anonymous publication remain a follow-up required before exposing public ingestion outside tests.</li>
 </ul>
+<h3 id="authenticated-public-telemetry-ingest-service">Authenticated public telemetry ingest service</h3>
+<p><code>quantlinks-telemetry-ingest</code> exposes the collector over bounded HTTP/1.1:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">quantlinks-telemetry-ingest --listen 127.0.0.1:4319 \
+  --window-ms 3600000 --threshold 2 --admin-token-file /path/to/admin-token.hex
+</code></pre></div>
+<ul>
+<li><code>GET /healthz</code> reports service version, request/accepted/rejected counters, and whether admin endpoints are enabled.</li>
+<li><code>POST /v1/telemetry/submissions</code> accepts a signed <code>TelemetrySubmission</code> JSON batch (202 accepted; 400 malformed/invalid, 401 credential/signature, 409 replay).</li>
+<li><code>GET /v1/telemetry/public/{window_start_ms}</code> returns the threshold-suppressed public dataset JSON for that window.</li>
+<li><code>POST /v1/admin/enroll</code> and <code>POST /v1/admin/revoke</code> require the <code>x-quantlinks-admin-token</code> header matching a 32-byte hex token loaded with <code>--admin-token-file</code>. Without a configured token those routes return 403.</li>
+<li>Request headers/body sizes are bounded, connections are short-lived, and the default bind is loopback. The admin token is an interim owner capability for local/private operation; expose ingest only behind an authenticated tunnel until the unlinkable rotating-credential enrollment flow lands.</li>
+</ul>
 <h2 id="control-plane-audit-trail">Control-plane audit trail</h2>
 <p>Configuration plans and applies append hash-chained records to <code>&lt;state-dir&gt;/control-audit.json</code> (owner-only permissions). Each entry records sequence, timestamp, action, required <code>session:config</code> scope, outcome, and bounded detail such as generation and change count. Configuration bodies, session chains, bearer tokens, and key material are never written to the audit log. The chain is verified on daemon startup; malformed or tampered files stop startup instead of resetting history. Entries are also mirrored to Diagnostics logs with an <code>audit</code> marker so operators can see them while the dedicated audit view is developed. The retained log is bounded to 4,096 entries.</p>
 <h2 id="structured-logs-and-qlog">Structured logs and qlog</h2>
@@ -190,6 +202,7 @@
       <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#telemetry-and-otlp-export">Telemetry and OTLP export</a></li>
 <li><a class="toc-link toc-link-sub" href="#encrypted-support-packages">Encrypted support packages</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-telemetry-collector">Authenticated telemetry collector</a></li>
+<li><a class="toc-link toc-link-sub" href="#authenticated-public-telemetry-ingest-service">Authenticated public telemetry ingest service</a></li>
 <li><a class="toc-link" href="#control-plane-audit-trail">Control-plane audit trail</a></li>
 <li><a class="toc-link" href="#structured-logs-and-qlog">Structured logs and qlog</a></li>
 <li><a class="toc-link" href="#metrics-and-diagnostics-snapshot">Metrics and diagnostics snapshot</a></li>
