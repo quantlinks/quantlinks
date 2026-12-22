@@ -552,26 +552,6 @@ mod tests {
         }
     }
 
-    fn grant(
-        inbox: SupportId,
-        recipient: SupportId,
-        digest: [u8; 48],
-        size: u64,
-    ) -> SupportBundleGrant {
-        SupportBundleGrant {
-            id: id(20),
-            bundle_id: id(21),
-            inbox,
-            recipient,
-            sender: id(22),
-            package_digest: digest,
-            package_size: size,
-            expires_at_ms: 40_000,
-            one_time: true,
-            revoked: false,
-        }
-    }
-
     #[test]
     fn signed_invite_round_trips_and_checks_policy() {
         let owner = identity_from_seed(&[31_u8; 32]).unwrap();
@@ -625,16 +605,27 @@ mod tests {
         let recipient_kem = AwsLcProvider::new()
             .kem_generate(&net_crypto::Suite::V1)
             .unwrap();
-        let invite = invite();
+        let random_id = || SupportId::from_bytes(net_crypto::random_array::<16>().unwrap());
+        let invite = SupportInvite {
+            id: random_id(),
+            inbox: random_id(),
+            recipient: random_id(),
+            verification_code: 654_321,
+            expires_at_ms: 50_000,
+            revoked: false,
+            used: false,
+        };
+        let bundle_id = random_id();
+        let sender_id = random_id();
         let sender_signed_invite = SignedSupportInvite::create(invite.clone(), &owner).unwrap();
         sender_signed_invite
             .verify(invite.inbox, invite.recipient, 1_000)
             .unwrap();
         let package = SupportPackage::seal(
             &sender,
-            id(21),
+            bundle_id,
             invite.inbox,
-            id(22),
+            sender_id,
             invite.recipient,
             recipient_kem.public_key().as_bytes(),
             1_000,
@@ -644,12 +635,18 @@ mod tests {
         .unwrap();
         let package_bytes = package.encode().unwrap();
         let digest = support_package_digest(&package_bytes).unwrap();
-        let signed_grant = grant(
-            invite.inbox,
-            invite.recipient,
-            digest,
-            package_bytes.len() as u64,
-        );
+        let signed_grant = SupportBundleGrant {
+            id: random_id(),
+            bundle_id,
+            inbox: invite.inbox,
+            recipient: invite.recipient,
+            sender: sender_id,
+            package_digest: digest,
+            package_size: package_bytes.len() as u64,
+            expires_at_ms: 40_000,
+            one_time: true,
+            revoked: false,
+        };
         let submission = SupportSubmission::create(
             invite.id,
             signed_grant.clone(),
@@ -674,10 +671,10 @@ mod tests {
                 1_000,
             )
             .unwrap();
-        let bundle_id = inbox
+        let submitted_bundle_id = inbox
             .submit_bundle(invite.id, verified_grant, 2_000)
             .unwrap();
-        assert_eq!(bundle_id, id(21));
+        assert_eq!(submitted_bundle_id, bundle_id);
 
         let mut tampered = submission;
         let last = tampered.package.len() - 1;
@@ -686,7 +683,7 @@ mod tests {
             tampered.verify(2_000),
             Err(SupportTransportError::Policy("package digest mismatch"))
         ));
-        let mut bad_grant = signed_grant;
+        let mut bad_grant = signed_grant.clone();
         bad_grant.revoked = true;
         let bad_submission =
             SupportSubmission::create(invite.id, bad_grant, package_bytes.clone(), &sender)
@@ -695,18 +692,10 @@ mod tests {
             bad_submission.verify(2_000),
             Err(SupportTransportError::Policy("grant revoked"))
         ));
+        let mut mismatch_grant = signed_grant;
+        mismatch_grant.package_digest = [0; 48];
         assert!(matches!(
-            SupportSubmission::create(
-                invite.id,
-                grant(
-                    invite.inbox,
-                    invite.recipient,
-                    [0; 48],
-                    package_bytes.len() as u64
-                ),
-                package_bytes,
-                &sender,
-            ),
+            SupportSubmission::create(invite.id, mismatch_grant, package_bytes, &sender),
             Err(SupportTransportError::Policy(
                 "grant package digest mismatch"
             ))
