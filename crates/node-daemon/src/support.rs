@@ -444,7 +444,12 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let mut runtime = SupportRuntime::open(Some(&dir)).unwrap();
         let inbox_id = runtime.inbox_id();
-        let agent = id(2);
+        let random_id = || SupportId::from_bytes(net_crypto::random_array::<16>().unwrap());
+        let agent = random_id();
+        let invite_id = random_id();
+        let bundle_id = random_id();
+        let sender_id = random_id();
+        let grant_id = random_id();
         let mut scopes = BTreeSet::new();
         scopes.insert(SupportScope::List);
         scopes.insert(SupportScope::Read);
@@ -452,15 +457,15 @@ mod tests {
             .authorize_reader(agent, scopes, 100_000, 100)
             .unwrap();
         runtime
-            .create_invite(id(3), agent, 123_456, 100_000, 100)
+            .create_invite(invite_id, agent, 123_456, 100_000, 100)
             .unwrap();
         let sender_key = identity_from_seed(&[7_u8; 32]).unwrap();
         let recipient_kem = AwsLcProvider::new().kem_generate(&Suite::V1).unwrap();
         let package = SupportPackage::seal(
             &sender_key,
-            id(4),
+            bundle_id,
             inbox_id,
-            id(9),
+            sender_id,
             agent,
             recipient_kem.public_key().as_bytes(),
             200,
@@ -471,11 +476,11 @@ mod tests {
         let package_bytes = package.encode().unwrap();
         let digest = support_package_digest(&package_bytes).unwrap();
         let grant = SupportBundleGrant {
-            id: id(50),
-            bundle_id: id(4),
+            id: grant_id,
+            bundle_id,
             inbox: inbox_id,
             recipient: agent,
-            sender: id(9),
+            sender: sender_id,
             package_digest: digest,
             package_size: u64::try_from(package_bytes.len()).unwrap(),
             expires_at_ms: 90_000,
@@ -483,23 +488,24 @@ mod tests {
             revoked: false,
         };
         let submission =
-            SupportSubmission::create(id(3), grant, package_bytes.clone(), &sender_key).unwrap();
-        let bundle_id = runtime
-            .submit_support_submission(id(3), submission, 300)
+            SupportSubmission::create(invite_id, grant, package_bytes.clone(), &sender_key)
+                .unwrap();
+        let submitted = runtime
+            .submit_support_submission(invite_id, submission, 300)
             .unwrap();
-        assert_eq!(bundle_id, id(4));
+        assert_eq!(submitted, bundle_id);
         assert_eq!(runtime.summary(400).pending_bundles, 1);
         drop(runtime);
 
         let mut reopened = SupportRuntime::open(Some(&dir)).unwrap();
         let (bundle, stored_package) = reopened
-            .read_bundle_package_as_agent(agent, id(4), 500)
+            .read_bundle_package_as_agent(agent, bundle_id, 500)
             .unwrap();
-        assert_eq!(bundle.bundle_id, id(4));
+        assert_eq!(bundle.bundle_id, bundle_id);
         assert_eq!(stored_package, package_bytes);
         assert!(
             reopened
-                .read_bundle_package_as_agent(agent, id(4), 501)
+                .read_bundle_package_as_agent(agent, bundle_id, 501)
                 .is_err()
         );
         let _removed = fs::remove_dir_all(&dir);
