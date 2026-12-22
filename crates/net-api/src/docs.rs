@@ -310,6 +310,24 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "TransmitMessagesResponse",
     "IngestMessageFramesRequest",
     "IngestMessageFramesResponse",
+    "ApplyConfigRequest",
+    "DoctorRequest",
+    "EmergencyStopRequest",
+    "ExplainConfigRequest",
+    "ExplainConfigResponse",
+    "GetOperationRequest",
+    "GetOperationResponse",
+    "ListWorkloadsRequest",
+    "ListWorkloadsResponse",
+    "LogTailRequest",
+    "LogTailResponse",
+    "PlanConfigRequest",
+    "WorkloadActionRequest",
+    "MeshPathInfo",
+    "ResourceTransferInfo",
+    "FastPathSessionInfo",
+    "TelemetryConsentInfo",
+    "SupportInboxInfo",
 ];
 
 /// Returns the checked-in proto3 IDL text.
@@ -371,6 +389,46 @@ pub fn check_proto_schema(proto: &str) -> Result<(), ApiError> {
             return Err(ApiError::InvalidRequest(format!(
                 "missing event class {proto_name}"
             )));
+        }
+    }
+    for (rpc, _request, _response) in REQUIRED_RPCS {
+        let (scope, summary) = rpc_metadata(rpc);
+        if scope == "—" || summary.is_empty() {
+            return Err(ApiError::InvalidRequest(format!(
+                "RPC {rpc} is missing scope/description metadata"
+            )));
+        }
+    }
+    for line in proto.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("rpc ") {
+            let Some((name, _args)) = rest.split_once('(') else {
+                return Err(ApiError::InvalidRequest(String::from(
+                    "malformed rpc declaration in proto schema",
+                )));
+            };
+            if !REQUIRED_RPCS.iter().any(|(rpc, _, _)| *rpc == name) {
+                return Err(ApiError::InvalidRequest(format!(
+                    "RPC {name} is missing from REQUIRED_RPCS"
+                )));
+            }
+            if !RPC_METADATA.iter().any(|(rpc, _, _)| *rpc == name) {
+                return Err(ApiError::InvalidRequest(format!(
+                    "RPC {name} is missing from RPC_METADATA"
+                )));
+            }
+        }
+        if let Some(rest) = trimmed.strip_prefix("message ") {
+            let Some((name, _body)) = rest.split_once(' ') else {
+                return Err(ApiError::InvalidRequest(String::from(
+                    "malformed message declaration in proto schema",
+                )));
+            };
+            if !REQUIRED_MESSAGES.contains(&name) {
+                return Err(ApiError::InvalidRequest(format!(
+                    "message {name} is missing from REQUIRED_MESSAGES"
+                )));
+            }
         }
     }
     Ok(())
