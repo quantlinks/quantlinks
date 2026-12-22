@@ -13,12 +13,16 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
-use std::fs;
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use crate::bitfield::ChunkBitfield;
 use crate::error::BlobError;
-use crate::merkle::{Hash, MerkleTree, RangeProof};
+use crate::merkle::{
+    Hash, MerkleTree, OUTBOARD_HEADER_LEN, RangeProof, outboard_encoded_len, parse_outboard_header,
+};
 
 /// File suffix for plaintext blob data.
 pub const DATA_EXT: &str = ".data";
@@ -151,6 +155,26 @@ struct StoreEntry {
     pins: BTreeSet<String>,
     /// Last access tick for LRU.
     last_access_tick: u64,
+    /// On-disk accounting captured when indexed or stored.
+    accounting: BlobAccounting,
+}
+
+/// Filesystem identity used to detect outboard changes before cache reuse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FileStamp {
+    /// File length in bytes.
+    len: u64,
+    /// Last modification timestamp when available.
+    modified: Option<SystemTime>,
+}
+
+/// Cached parsed Merkle tree together with the outboard file stamp it came from.
+#[derive(Debug, Clone)]
+struct CachedTree {
+    /// Parsed and root-checked Merkle tree.
+    tree: MerkleTree,
+    /// Outboard file metadata observed when the tree was loaded.
+    stamp: FileStamp,
 }
 
 /// On-disk blob store rooted at a directory.
@@ -164,6 +188,14 @@ pub struct BlobStore {
     entries: BTreeMap<Hash, StoreEntry>,
     /// Monotonic logical access tick for deterministic LRU.
     tick: u64,
+    /// Cached parsed Merkle trees keyed by root hash.
+    trees: BTreeMap<Hash, CachedTree>,
+    /// Aggregate in-memory accounting across indexed blobs.
+    total: BlobAccounting,
+    /// Per-workload aggregate byte usage.
+    workload_bytes: BTreeMap<String, u64>,
+    /// Whether metadata changes still need a best-effort flush on drop.
+    metadata_dirty: bool,
 }
 
 impl BlobStore {
@@ -182,23 +214,12 @@ impl BlobStore {
             quotas,
             entries: BTreeMap::new(),
             tick: 0,
+            trees: BTreeMap::new(),
+            total: BlobAccounting::default(),
+            workload_bytes: BTreeMap::new(),
+            metadata_dirty: false,
         };
-        let metadata_path = root.join(METADATA_FILE);
-        let metadata = match fs::read(&metadata_path) {
-            Ok(bytes) => {
-                let parsed: PersistedMetadata = serde_json::from_slice(&bytes)
-                    .map_err(|_| BlobError::Backend("invalid blob metadata file"))?;
-                if parsed.version != METADATA_VERSION {
-                    return Err(BlobError::Backend("unsupported blob metadata version"));
-                }
-                parsed
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => PersistedMetadata {
-                version: METADATA_VERSION,
-                entries: BTreeMap::new(),
-            },
-            Err(_) => return Err(BlobError::Backend("cannot read blob metadata file")),
-        };
+        let metadata = load_persisted_metadata(root)?;
         let mut discovered: BTreeSet<Hash> = BTreeSet::new();
         let read_dir =
             fs::read_dir(root).map_err(|_| BlobError::Backend("cannot scan blob root"))?;
@@ -219,44 +240,58 @@ impl BlobStore {
         let mut metadata_synthesized = false;
         for root_hash in discovered {
             let paths = store.paths(&root_hash);
-            let data_len = fs::metadata(&paths.data).map_or(0, |m| m.len());
-            let outboard_ok = fs::read(&paths.outboard)
-                .ok()
-                .and_then(|bytes| MerkleTree::from_outboard_bytes(&bytes).ok())
-                .is_some_and(|tree| tree.root_hash() == root_hash && tree.total_len() == data_len);
-            let bitfield_ok = fs::read(&paths.bitfield)
-                .ok()
-                .and_then(|bytes| ChunkBitfield::decode(&bytes).ok())
-                .is_some();
-            if outboard_ok && bitfield_ok {
-                // Legacy stores and crash-interrupted puts may have a complete
-                // triple without a sidecar entry. Recover with default
-                // attribution and rewrite the sidecar below.
-                let metadata_entry = metadata.entries.get(&hex_encode(&root_hash));
-                let (workload, pins, last_access_tick) = metadata_entry.map_or_else(
-                    || {
-                        metadata_synthesized = true;
-                        (String::from(LEGACY_WORKLOAD), BTreeSet::new(), 0)
-                    },
-                    |saved| {
-                        (
-                            saved.workload.clone(),
-                            saved.pins.iter().cloned().collect(),
-                            saved.last_access_tick,
-                        )
-                    },
-                );
-                store.tick = store.tick.max(last_access_tick).saturating_add(1);
-                store.entries.insert(
-                    root_hash,
-                    StoreEntry {
-                        total_len: data_len,
-                        workload,
-                        pins,
-                        last_access_tick,
-                    },
-                );
+            let Some(data_len) = fs::metadata(&paths.data).ok().map(|meta| meta.len()) else {
+                continue;
+            };
+            // Validate the fixed outboard header and declared root/length now;
+            // chunk hashes and the full Merkle root are verified lazily on access.
+            let Some(outboard_len) = validate_outboard_file(&paths, &root_hash, data_len) else {
+                continue;
+            };
+            let Ok(bitfield_bytes) = fs::read(&paths.bitfield) else {
+                continue;
+            };
+            if ChunkBitfield::decode(&bitfield_bytes).is_err() {
+                continue;
             }
+            // Legacy stores and crash-interrupted puts may have a complete
+            // triple without a sidecar entry. Recover with default
+            // attribution and rewrite the sidecar below.
+            let metadata_entry = metadata.entries.get(&hex_encode(&root_hash));
+            let (workload, pins, last_access_tick) = metadata_entry.map_or_else(
+                || {
+                    metadata_synthesized = true;
+                    (String::from(LEGACY_WORKLOAD), BTreeSet::new(), 0)
+                },
+                |saved| {
+                    (
+                        saved.workload.clone(),
+                        saved.pins.iter().cloned().collect(),
+                        saved.last_access_tick,
+                    )
+                },
+            );
+            let bitfield_len = u64::try_from(bitfield_bytes.len()).unwrap_or(0);
+            let accounting = BlobAccounting {
+                data_bytes: data_len,
+                outboard_bytes: outboard_len,
+                bitfield_bytes: bitfield_len,
+                total_bytes: data_len
+                    .saturating_add(outboard_len)
+                    .saturating_add(bitfield_len),
+            };
+            store.tick = store.tick.max(last_access_tick).saturating_add(1);
+            store.account_add(&workload, accounting);
+            let _previous = store.entries.insert(
+                root_hash,
+                StoreEntry {
+                    total_len: data_len,
+                    workload,
+                    pins,
+                    last_access_tick,
+                    accounting,
+                },
+            );
         }
         if metadata_synthesized {
             store.persist_metadata()?;
@@ -265,7 +300,7 @@ impl BlobStore {
     }
 
     /// Persists the metadata sidecar atomically.
-    fn persist_metadata(&self) -> Result<(), BlobError> {
+    fn persist_metadata(&mut self) -> Result<(), BlobError> {
         let mut entries = BTreeMap::new();
         for (hash, entry) in &self.entries {
             let _previous = entries.insert(
@@ -287,7 +322,131 @@ impl BlobStore {
         fs::write(&tmp, bytes).map_err(|_| BlobError::Backend("cannot write blob metadata"))?;
         fs::rename(&tmp, self.root.join(METADATA_FILE))
             .map_err(|_| BlobError::Backend("cannot commit blob metadata"))?;
+        self.metadata_dirty = false;
         Ok(())
+    }
+
+    /// Adds per-blob accounting to aggregate in-memory totals.
+    fn account_add(&mut self, workload: &str, accounting: BlobAccounting) {
+        self.total.data_bytes = self.total.data_bytes.saturating_add(accounting.data_bytes);
+        self.total.outboard_bytes = self
+            .total
+            .outboard_bytes
+            .saturating_add(accounting.outboard_bytes);
+        self.total.bitfield_bytes = self
+            .total
+            .bitfield_bytes
+            .saturating_add(accounting.bitfield_bytes);
+        self.total.total_bytes = self
+            .total
+            .total_bytes
+            .saturating_add(accounting.total_bytes);
+        let usage = self
+            .workload_bytes
+            .entry(String::from(workload))
+            .or_insert(0);
+        *usage = usage.saturating_add(accounting.total_bytes);
+    }
+
+    /// Subtracts per-blob accounting from aggregate in-memory totals.
+    fn account_remove(&mut self, workload: &str, accounting: BlobAccounting) {
+        self.total.data_bytes = self.total.data_bytes.saturating_sub(accounting.data_bytes);
+        self.total.outboard_bytes = self
+            .total
+            .outboard_bytes
+            .saturating_sub(accounting.outboard_bytes);
+        self.total.bitfield_bytes = self
+            .total
+            .bitfield_bytes
+            .saturating_sub(accounting.bitfield_bytes);
+        self.total.total_bytes = self
+            .total
+            .total_bytes
+            .saturating_sub(accounting.total_bytes);
+        let remove_workload = self.workload_bytes.get_mut(workload).is_some_and(|usage| {
+            *usage = usage.saturating_sub(accounting.total_bytes);
+            *usage == 0
+        });
+        if remove_workload {
+            let _removed = self.workload_bytes.remove(workload);
+        }
+    }
+
+    /// Returns a cached parsed tree, reloading and verifying it when needed.
+    fn cached_tree(&mut self, root_hash: &Hash) -> Result<&MerkleTree, BlobError> {
+        let paths = self.paths(root_hash);
+        let stamp =
+            file_stamp(&paths.outboard).ok_or(BlobError::Backend("outboard read failed"))?;
+        let fresh = self
+            .trees
+            .get(root_hash)
+            .is_some_and(|cached| cached.stamp == stamp);
+        if !fresh {
+            let bytes = fs::read(&paths.outboard)
+                .map_err(|_| BlobError::Backend("outboard read failed"))?;
+            let tree = MerkleTree::from_outboard_bytes(&bytes)?;
+            if tree.root_hash() != *root_hash {
+                return Err(BlobError::HashMismatch);
+            }
+            let _previous = self.trees.insert(*root_hash, CachedTree { tree, stamp });
+        }
+        self.trees
+            .get(root_hash)
+            .map(|cached| &cached.tree)
+            .ok_or(BlobError::Backend("outboard cache unavailable"))
+    }
+
+    /// Reads and verifies a stored range using lazy cached tree hashes.
+    fn read_verified_range(
+        &mut self,
+        root_hash: &Hash,
+        offset: u64,
+        length: u64,
+    ) -> Result<Vec<u8>, BlobError> {
+        let _paths = self.require_paths(root_hash)?;
+        let paths = self.paths(root_hash);
+        let tree = self.cached_tree(root_hash)?;
+        let _bounds = tree.chunk_range(offset, length)?;
+        let mut file =
+            File::open(&paths.data).map_err(|_| BlobError::Backend("data read failed"))?;
+        let data_len = file
+            .metadata()
+            .map_err(|_| BlobError::Backend("data read failed"))?
+            .len();
+        if data_len != tree.total_len() {
+            return Err(BlobError::InvalidEncoding("data length mismatch"));
+        }
+        let range_len = usize::try_from(length).map_err(|_| BlobError::RangeOutOfBounds)?;
+        let mut data = vec![0_u8; range_len];
+        if range_len > 0 {
+            let _position = file
+                .seek(SeekFrom::Start(offset))
+                .map_err(|_| BlobError::Backend("data read failed"))?;
+            file.read_exact(&mut data)
+                .map_err(|_| BlobError::Backend("data read failed"))?;
+        }
+        tree.verify_range_slice(offset, length, &data)?;
+        Ok(data)
+    }
+
+    /// Removes one indexed blob and updates in-memory accounting without persisting.
+    fn remove_entry(&mut self, root_hash: &Hash) -> Result<GcReport, BlobError> {
+        let Some(entry) = self.entries.get(root_hash) else {
+            return Err(BlobError::BlobNotFound);
+        };
+        let accounting = entry.accounting;
+        let paths = self.paths(root_hash);
+        remove_files(&paths)?;
+        let Some(removed) = self.entries.remove(root_hash) else {
+            return Err(BlobError::BlobNotFound);
+        };
+        self.account_remove(&removed.workload, removed.accounting);
+        let _removed = self.trees.remove(root_hash);
+        self.metadata_dirty = true;
+        Ok(GcReport {
+            removed: vec![*root_hash],
+            reclaimed_bytes: accounting.total_bytes,
+        })
     }
 
     /// Returns the root directory path.
@@ -319,31 +478,37 @@ impl BlobStore {
         let tree = MerkleTree::from_data(data)?;
         let root_hash = tree.root_hash();
         if self.entries.contains_key(&root_hash) {
-            self.tick = self.tick.saturating_add(1);
-            if let Some(entry) = self.entries.get_mut(&root_hash) {
-                entry.last_access_tick = self.tick;
+            self.touch(&root_hash);
+            if self.root.join(METADATA_FILE).is_file() {
+                self.metadata_dirty = true;
+            } else {
+                self.persist_metadata()?;
             }
-            self.persist_metadata()?;
             return self.describe(&root_hash);
         }
         let outboard = tree.outboard_bytes();
         let mut bitfield = ChunkBitfield::new(tree.chunk_count())?;
         bitfield.set_range(0, tree.chunk_count())?;
         let bitfield_bytes = bitfield.encode();
+        let data_bytes = u64::try_from(data.len()).unwrap_or(0);
+        let outboard_bytes = u64::try_from(outboard.len()).unwrap_or(0);
+        let bitfield_bytes_len = u64::try_from(bitfield_bytes.len()).unwrap_or(0);
         let accounting = BlobAccounting {
-            data_bytes: u64::try_from(data.len()).unwrap_or(0),
-            outboard_bytes: u64::try_from(outboard.len()).unwrap_or(0),
-            bitfield_bytes: u64::try_from(bitfield_bytes.len()).unwrap_or(0),
-            total_bytes: 0,
+            data_bytes,
+            outboard_bytes,
+            bitfield_bytes: bitfield_bytes_len,
+            total_bytes: data_bytes
+                .saturating_add(outboard_bytes)
+                .saturating_add(bitfield_bytes_len),
         };
-        let total = accounting
-            .data_bytes
-            .saturating_add(accounting.outboard_bytes)
-            .saturating_add(accounting.bitfield_bytes);
+        let total = accounting.total_bytes;
         if total > self.quotas.global_bytes {
             return Err(BlobError::QuotaExceeded);
         }
-        self.make_room(workload, total)?;
+        let evictions = self.make_room(workload, total)?;
+        if !evictions.removed.is_empty() {
+            self.persist_metadata()?;
+        }
         let paths = self.paths(&root_hash);
         let write_result = write_triple(&paths, data, &outboard, &bitfield_bytes);
         if write_result.is_err() {
@@ -351,17 +516,24 @@ impl BlobStore {
             return Err(BlobError::Backend("failed to write blob triple"));
         }
         self.tick = self.tick.saturating_add(1);
-        self.entries.insert(
+        self.account_add(workload, accounting);
+        let _previous = self.entries.insert(
             root_hash,
             StoreEntry {
-                total_len: u64::try_from(data.len()).unwrap_or(0),
+                total_len: data_bytes,
                 workload: String::from(workload),
                 pins: BTreeSet::new(),
                 last_access_tick: self.tick,
+                accounting,
             },
         );
+        if let Some(stamp) = file_stamp(&paths.outboard) {
+            let _previous = self.trees.insert(root_hash, CachedTree { tree, stamp });
+        }
         if let Err(error) = self.persist_metadata() {
             let _removed = self.entries.remove(&root_hash);
+            self.account_remove(workload, accounting);
+            let _removed = self.trees.remove(&root_hash);
             let _ignored = remove_files(&paths);
             return Err(error);
         }
@@ -390,21 +562,7 @@ impl BlobStore {
         offset: u64,
         length: u64,
     ) -> Result<Vec<u8>, BlobError> {
-        let paths = self.require_paths(root_hash)?;
-        let outboard =
-            fs::read(&paths.outboard).map_err(|_| BlobError::Backend("outboard read failed"))?;
-        let tree = MerkleTree::from_outboard_bytes(&outboard)?;
-        if tree.root_hash() != *root_hash {
-            return Err(BlobError::HashMismatch);
-        }
-        let data = fs::read(&paths.data).map_err(|_| BlobError::Backend("data read failed"))?;
-        let range = tree
-            .verified_range(&data, offset, length)
-            .map_err(|error| match error {
-                BlobError::HashMismatch => BlobError::HashMismatch,
-                other => other,
-            })?;
-        let bytes = range.to_vec();
+        let bytes = self.read_verified_range(root_hash, offset, length)?;
         self.touch(root_hash);
         Ok(bytes)
     }
@@ -420,14 +578,11 @@ impl BlobStore {
         offset: u64,
         length: u64,
     ) -> Result<RangeProof, BlobError> {
-        let paths = self.require_paths(root_hash)?;
-        let outboard =
-            fs::read(&paths.outboard).map_err(|_| BlobError::Backend("outboard read failed"))?;
-        let tree = MerkleTree::from_outboard_bytes(&outboard)?;
-        if tree.root_hash() != *root_hash {
-            return Err(BlobError::HashMismatch);
-        }
-        let proof = tree.range_proof(offset, length)?;
+        let _paths = self.require_paths(root_hash)?;
+        let proof = {
+            let tree = self.cached_tree(root_hash)?;
+            tree.range_proof(offset, length)?
+        };
         self.touch(root_hash);
         Ok(proof)
     }
@@ -469,16 +624,9 @@ impl BlobStore {
     ///
     /// Returns [`BlobError::BlobNotFound`] when missing.
     pub fn remove(&mut self, root_hash: &Hash) -> Result<GcReport, BlobError> {
-        let paths = self.require_paths(root_hash)?;
-        let accounting =
-            file_accounting(&paths).ok_or(BlobError::Backend("stored blob files unavailable"))?;
-        remove_files(&paths)?;
-        let _removed = self.entries.remove(root_hash);
+        let report = self.remove_entry(root_hash)?;
         self.persist_metadata()?;
-        Ok(GcReport {
-            removed: vec![*root_hash],
-            reclaimed_bytes: accounting.total_bytes,
-        })
+        Ok(report)
     }
 
     /// Evicts unpinned blobs by LRU order until `required_bytes` fit in quotas.
@@ -487,7 +635,11 @@ impl BlobStore {
     ///
     /// Returns [`BlobError::QuotaExceeded`] if pinned blobs prevent fitting.
     pub fn evict_to_fit(&mut self, required_bytes: u64) -> Result<GcReport, BlobError> {
-        self.make_room("", required_bytes)
+        let report = self.make_room("", required_bytes)?;
+        if !report.removed.is_empty() {
+            self.persist_metadata()?;
+        }
+        Ok(report)
     }
 
     /// Runs garbage collection, removing orphan/incomplete file triples and
@@ -521,7 +673,10 @@ impl BlobStore {
             if !complete || !indexed {
                 let accounting = file_accounting(&paths).unwrap_or_default();
                 remove_files(&paths)?;
-                let _removed = self.entries.remove(&hash);
+                if let Some(entry) = self.entries.remove(&hash) {
+                    self.account_remove(&entry.workload, entry.accounting);
+                    let _removed = self.trees.remove(&hash);
+                }
                 report.removed.push(hash);
                 report.reclaimed_bytes = report
                     .reclaimed_bytes
@@ -539,7 +694,10 @@ impl BlobStore {
             let paths = self.paths(&hash);
             let accounting = file_accounting(&paths).unwrap_or_default();
             remove_files(&paths)?;
-            let _removed = self.entries.remove(&hash);
+            if let Some(entry) = self.entries.remove(&hash) {
+                self.account_remove(&entry.workload, entry.accounting);
+                let _removed = self.trees.remove(&hash);
+            }
             report.removed.push(hash);
             report.reclaimed_bytes = report
                 .reclaimed_bytes
@@ -552,57 +710,40 @@ impl BlobStore {
         Ok(report)
     }
 
-    /// Returns accounting for one stored blob.
+    /// Returns in-memory accounting for one stored blob.
     ///
     /// # Errors
     ///
-    /// Returns not-found or backend errors.
+    /// Returns [`BlobError::BlobNotFound`] when missing.
     pub fn accounting(&self, root_hash: &Hash) -> Result<BlobAccounting, BlobError> {
-        if !self.entries.contains_key(root_hash) {
-            return Err(BlobError::BlobNotFound);
-        }
-        file_accounting(&self.paths(root_hash))
-            .ok_or(BlobError::Backend("stored blob files unavailable"))
+        self.entries
+            .get(root_hash)
+            .map(|entry| entry.accounting)
+            .ok_or(BlobError::BlobNotFound)
     }
 
-    /// Returns total accounting across all indexed blobs.
+    /// Returns aggregate in-memory accounting across all indexed blobs.
     ///
     /// # Errors
     ///
-    /// Returns backend errors if any file accounting fails.
-    pub fn total_accounting(&self) -> Result<BlobAccounting, BlobError> {
-        let mut total = BlobAccounting::default();
-        for hash in self.entries.keys() {
-            let acc = file_accounting(&self.paths(hash))
-                .ok_or(BlobError::Backend("stored blob files unavailable"))?;
-            total.data_bytes = total.data_bytes.saturating_add(acc.data_bytes);
-            total.outboard_bytes = total.outboard_bytes.saturating_add(acc.outboard_bytes);
-            total.bitfield_bytes = total.bitfield_bytes.saturating_add(acc.bitfield_bytes);
-            total.total_bytes = total.total_bytes.saturating_add(acc.total_bytes);
-        }
-        Ok(total)
+    /// This accounting path is infallible; the result type is retained for API
+    /// compatibility.
+    pub const fn total_accounting(&self) -> Result<BlobAccounting, BlobError> {
+        Ok(self.total)
     }
 
     /// Returns per-workload byte usage.
     #[must_use]
     pub fn workload_usage(&self, workload: &str) -> u64 {
-        let mut usage = 0_u64;
-        for (hash, entry) in &self.entries {
-            if entry.workload == workload {
-                usage = usage.saturating_add(
-                    file_accounting(&self.paths(hash)).map_or(0, |acc| acc.total_bytes),
-                );
-            }
-        }
-        usage
+        self.workload_bytes.get(workload).copied().unwrap_or(0)
     }
 
-    /// Returns explain-data rows for all blobs.
+    /// Returns explain-data rows for all indexed blobs with in-memory accounting.
     ///
     /// # Errors
     ///
-    /// Returns [`BlobError::BlobNotFound`] when no blobs are stored; otherwise
-    /// rows with missing files use zeroed accounting.
+    /// This listing path is infallible; the result type is retained for API
+    /// compatibility.
     pub fn explain(&self) -> Result<Vec<StorageExplainEntry>, BlobError> {
         let mut rows = Vec::with_capacity(self.entries.len());
         for (hash, entry) in &self.entries {
@@ -610,7 +751,7 @@ impl BlobStore {
                 root_hash: *hash,
                 total_len: entry.total_len,
                 workload: entry.workload.clone(),
-                accounting: file_accounting(&self.paths(hash)).unwrap_or_default(),
+                accounting: entry.accounting,
                 pin_owners: entry.pins.iter().cloned().collect(),
                 last_access_tick: entry.last_access_tick,
             });
@@ -655,17 +796,14 @@ impl BlobStore {
     }
 
     /// Reads raw stored data bytes without touching the LRU tick.
-    fn read_raw_data(&self, root_hash: &Hash) -> Result<Vec<u8>, BlobError> {
-        let paths = self.require_paths(root_hash)?;
+    fn read_raw_data(&mut self, root_hash: &Hash) -> Result<Vec<u8>, BlobError> {
+        let _paths = self.require_paths(root_hash)?;
+        let paths = self.paths(root_hash);
+        let tree = self.cached_tree(root_hash)?;
         let data =
             fs::read(&paths.data).map_err(|_| BlobError::Backend("data file read failed"))?;
-        let outboard =
-            fs::read(&paths.outboard).map_err(|_| BlobError::Backend("outboard read failed"))?;
-        let tree = MerkleTree::from_outboard_bytes(&outboard)?;
-        if tree.root_hash() != *root_hash {
-            return Err(BlobError::HashMismatch);
-        }
-        let verified = tree.verified_range(&data, 0, u64::try_from(data.len()).unwrap_or(0))?;
+        let data_len = u64::try_from(data.len()).unwrap_or(u64::MAX);
+        let verified = tree.verified_range(&data, 0, data_len)?;
         if verified.len() != data.len() {
             return Err(BlobError::HashMismatch);
         }
@@ -688,15 +826,23 @@ impl BlobStore {
         }
     }
 
+    /// Best-effort flushes metadata after partial eviction before an error.
+    fn finish_room_error(&mut self, error: BlobError) -> Result<GcReport, BlobError> {
+        if self.metadata_dirty {
+            let _ignored = self.persist_metadata();
+        }
+        Err(error)
+    }
+
     /// Evicts unpinned blobs until the new blob fits global and workload quotas.
     fn make_room(&mut self, workload: &str, required: u64) -> Result<GcReport, BlobError> {
         let mut report = GcReport::default();
         loop {
-            let total = self.total_accounting()?.total_bytes;
+            let total = self.total.total_bytes;
             let workload_used = if workload.is_empty() {
                 0
             } else {
-                self.workload_usage(workload)
+                self.workload_bytes.get(workload).copied().unwrap_or(0)
             };
             let workload_limit = self
                 .quotas
@@ -711,7 +857,7 @@ impl BlobStore {
                 return Ok(report);
             }
             if total == 0 {
-                return Err(BlobError::QuotaExceeded);
+                return self.finish_room_error(BlobError::QuotaExceeded);
             }
             let candidate = self
                 .entries
@@ -720,15 +866,72 @@ impl BlobStore {
                 .min_by_key(|(_, entry)| entry.last_access_tick)
                 .map(|(hash, _)| *hash);
             let Some(victim) = candidate else {
-                return Err(BlobError::QuotaExceeded);
+                return self.finish_room_error(BlobError::QuotaExceeded);
             };
-            let removed = self.remove(&victim)?;
+            let removed = match self.remove_entry(&victim) {
+                Ok(removed) => removed,
+                Err(error) => return self.finish_room_error(error),
+            };
             report.removed.extend(removed.removed);
             report.reclaimed_bytes = report
                 .reclaimed_bytes
                 .saturating_add(removed.reclaimed_bytes);
         }
     }
+}
+
+/// Loads and validates the persisted metadata sidecar or returns defaults.
+fn load_persisted_metadata(root: &Path) -> Result<PersistedMetadata, BlobError> {
+    let metadata_path = root.join(METADATA_FILE);
+    match fs::read(&metadata_path) {
+        Ok(bytes) => {
+            let parsed: PersistedMetadata = serde_json::from_slice(&bytes)
+                .map_err(|_| BlobError::Backend("invalid blob metadata file"))?;
+            if parsed.version != METADATA_VERSION {
+                return Err(BlobError::Backend("unsupported blob metadata version"));
+            }
+            Ok(parsed)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(PersistedMetadata {
+            version: METADATA_VERSION,
+            entries: BTreeMap::new(),
+        }),
+        Err(_) => Err(BlobError::Backend("cannot read blob metadata file")),
+    }
+}
+
+impl Drop for BlobStore {
+    fn drop(&mut self) {
+        if self.metadata_dirty {
+            let _ignored = self.persist_metadata();
+        }
+    }
+}
+
+/// Returns filesystem identity for a file when available.
+fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let metadata = fs::metadata(path).ok()?;
+    Some(FileStamp {
+        len: metadata.len(),
+        modified: metadata.modified().ok(),
+    })
+}
+
+/// Validates an outboard header and declared root/length without hashing chunks.
+fn validate_outboard_file(paths: &BlobPaths, root_hash: &Hash, data_len: u64) -> Option<u64> {
+    let mut file = File::open(&paths.outboard).ok()?;
+    let file_len = file.metadata().ok()?.len();
+    let mut header = [0_u8; OUTBOARD_HEADER_LEN];
+    file.read_exact(&mut header).ok()?;
+    let parsed = parse_outboard_header(&header).ok()?;
+    if parsed.root_hash != *root_hash || parsed.total_len != data_len {
+        return None;
+    }
+    let expected_len = outboard_encoded_len(parsed.chunk_count)?;
+    if file_len != expected_len {
+        return None;
+    }
+    Some(file_len)
 }
 
 /// Kinds of blob sidecar files.

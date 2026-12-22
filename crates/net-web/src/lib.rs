@@ -42,7 +42,7 @@ pub use bundle::{
 pub use error::WebError;
 pub use gateway::{
     AssetProvider, AssetRange, E0SitePlan, Gateway, GatewayConfig, GatewayMethod, GatewayRequest,
-    GatewayResponse, GatewayStatus, MemoryAssetProvider,
+    GatewayResponse, GatewayStatus, MemoryAssetProvider, VerifiedAsset,
 };
 pub use http3::{
     Http3Gateway, Http3GatewayClient, HttpGatewayHandler, MAX_HTTP3_INFLIGHT_CONNECTIONS,

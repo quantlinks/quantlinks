@@ -125,6 +125,7 @@ async function main() {
   await build({
     entryPoints: [join(webDir, "src", "main.ts")],
     bundle: true,
+    minify: true,
     format: "esm",
     target: ["es2022"],
     outfile: join(distDir, "app.js"),

@@ -487,10 +487,8 @@ impl PlatformDriver {
         let payload_len = usize::try_from(transferred)
             .unwrap_or(0)
             .min(boxed.buffer.len());
-        let payload = boxed
-            .buffer
-            .get(..payload_len)
-            .map_or_else(Vec::new, <[u8]>::to_vec);
+        let mut payload = core::mem::take(&mut boxed.buffer);
+        payload.truncate(payload_len);
         drop(boxed);
         Ok(ReceivedDatagram {
             source: address,

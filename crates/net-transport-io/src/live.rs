@@ -403,13 +403,13 @@ impl LiveConnection {
         Ok(LiveBiStream { send, recv })
     }
 
-    /// Sends one RFC 9221 unreliable QUIC datagram.
+    /// Sends one RFC 9221 unreliable QUIC datagram without copying `payload`.
     ///
     /// # Errors
     ///
     /// Returns an invalid-config error if the payload exceeds the negotiated
     /// datagram limit or a transport error when the datagram is rejected.
-    pub async fn send_datagram(&self, payload: &[u8]) -> Result<(), IoError> {
+    pub async fn send_datagram_bytes(&self, payload: Bytes) -> Result<(), IoError> {
         if let Some(limit) = self.max_datagram_size()
             && payload.len() > limit
         {
@@ -418,24 +418,47 @@ impl LiveConnection {
             ));
         }
         self.inner
-            .send_datagram_wait(Bytes::copy_from_slice(payload))
+            .send_datagram_wait(payload)
             .await
             .map_err(|error| transport_failure("send QUIC datagram", error))
     }
 
+    /// Sends one RFC 9221 unreliable QUIC datagram.
+    ///
+    /// This is a thin wrapper over [`Self::send_datagram_bytes`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an invalid-config error if the payload exceeds the negotiated
+    /// datagram limit or a transport error when the datagram is rejected.
+    pub async fn send_datagram(&self, payload: &[u8]) -> Result<(), IoError> {
+        self.send_datagram_bytes(Bytes::copy_from_slice(payload))
+            .await
+    }
+
+    /// Receives the next QUIC datagram payload as `Bytes` without copying.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport errors if the connection closes or datagram support is
+    /// unavailable.
+    pub async fn read_datagram_bytes(&self) -> Result<Bytes, IoError> {
+        self.inner
+            .read_datagram()
+            .await
+            .map_err(|error| transport_failure("read QUIC datagram", error))
+    }
+
     /// Receives the next QUIC datagram payload.
+    ///
+    /// This is a thin wrapper over [`Self::read_datagram_bytes`].
     ///
     /// # Errors
     ///
     /// Returns transport errors if the connection closes or datagram support is
     /// unavailable.
     pub async fn read_datagram(&self) -> Result<Vec<u8>, IoError> {
-        let bytes = self
-            .inner
-            .read_datagram()
-            .await
-            .map_err(|error| transport_failure("read QUIC datagram", error))?;
-        Ok(bytes.to_vec())
+        Ok(self.read_datagram_bytes().await?.to_vec())
     }
 
     /// Closes the connection with a QUIC application code and reason.

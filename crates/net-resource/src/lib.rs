@@ -246,12 +246,17 @@ impl ResourceOffer {
     pub fn encode(&self) -> Result<Vec<u8>, ResourceError> {
         self.validate()?;
         let mut out = Vec::with_capacity(78);
+        self.write_encoded(&mut out);
+        Ok(out)
+    }
+
+    /// Appends the canonical offer fields to `out`.
+    fn write_encoded(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(self.id.as_bytes());
         out.extend_from_slice(&self.total_size.to_be_bytes());
         out.extend_from_slice(&self.chunk_size.to_be_bytes());
         out.extend_from_slice(&self.chunk_count.to_be_bytes());
         out.extend_from_slice(&self.digest);
-        Ok(out)
     }
 
     /// Decodes and validates an offer.
@@ -318,17 +323,26 @@ impl ResourceChunk {
     ///
     /// Returns a limit error for empty or oversized chunk data.
     pub fn encode(&self) -> Result<Vec<u8>, ResourceError> {
+        let length = self.encoded_data_len()?;
+        let mut out = Vec::with_capacity(22_usize.saturating_add(self.data.len()));
+        self.write_encoded(&mut out, length);
+        Ok(out)
+    }
+
+    /// Validates chunk data bounds and returns its wire length prefix.
+    fn encoded_data_len(&self) -> Result<u16, ResourceError> {
         if self.data.is_empty() || self.data.len() > MAX_RESOURCE_CHUNK_BYTES {
             return Err(ResourceError::LimitExceeded("chunk data"));
         }
-        let length = u16::try_from(self.data.len())
-            .map_err(|_| ResourceError::LimitExceeded("chunk data"))?;
-        let mut out = Vec::with_capacity(22_usize.saturating_add(self.data.len()));
+        u16::try_from(self.data.len()).map_err(|_| ResourceError::LimitExceeded("chunk data"))
+    }
+
+    /// Appends the canonical chunk fields to `out`.
+    fn write_encoded(&self, out: &mut Vec<u8>, length: u16) {
         out.extend_from_slice(self.id.as_bytes());
         out.extend_from_slice(&self.index.to_be_bytes());
         out.extend_from_slice(&length.to_be_bytes());
         out.extend_from_slice(&self.data);
-        Ok(out)
     }
 
     /// Decodes a chunk strictly.
@@ -405,20 +419,30 @@ impl ResourceFrame {
     ///
     /// Returns encoding or limit errors for invalid frames.
     pub fn encode(&self) -> Result<Vec<u8>, ResourceError> {
-        let mut body = Vec::new();
-        let kind = match self {
+        match self {
             Self::Offer(offer) => {
-                body = offer.encode()?;
-                1
+                offer.validate()?;
+                let mut out = Vec::with_capacity(5_usize.saturating_add(78));
+                out.extend_from_slice(RESOURCE_MAGIC);
+                out.push(1);
+                offer.write_encoded(&mut out);
+                Ok(out)
             }
             Self::Chunk(chunk) => {
-                body = chunk.encode()?;
-                2
+                let length = chunk.encoded_data_len()?;
+                let mut out = Vec::with_capacity(27_usize.saturating_add(chunk.data.len()));
+                out.extend_from_slice(RESOURCE_MAGIC);
+                out.push(2);
+                chunk.write_encoded(&mut out, length);
+                Ok(out)
             }
             Self::Ack { id, index } => {
-                body.extend_from_slice(id.as_bytes());
-                body.extend_from_slice(&index.to_be_bytes());
-                3
+                let mut out = Vec::with_capacity(25);
+                out.extend_from_slice(RESOURCE_MAGIC);
+                out.push(3);
+                out.extend_from_slice(id.as_bytes());
+                out.extend_from_slice(&index.to_be_bytes());
+                Ok(out)
             }
             Self::RequestMissing { id, indices } => {
                 if indices.is_empty() || indices.len() > MAX_MISSING_REQUEST_INDICES {
@@ -426,23 +450,25 @@ impl ResourceFrame {
                 }
                 let count = u16::try_from(indices.len())
                     .map_err(|_| ResourceError::LimitExceeded("missing index list"))?;
-                body.extend_from_slice(id.as_bytes());
-                body.extend_from_slice(&count.to_be_bytes());
+                let capacity = 23_usize.saturating_add(4_usize.saturating_mul(indices.len()));
+                let mut out = Vec::with_capacity(capacity);
+                out.extend_from_slice(RESOURCE_MAGIC);
+                out.push(4);
+                out.extend_from_slice(id.as_bytes());
+                out.extend_from_slice(&count.to_be_bytes());
                 for index in indices {
-                    body.extend_from_slice(&index.to_be_bytes());
+                    out.extend_from_slice(&index.to_be_bytes());
                 }
-                4
+                Ok(out)
             }
             Self::Complete { id } => {
-                body.extend_from_slice(id.as_bytes());
-                5
+                let mut out = Vec::with_capacity(21);
+                out.extend_from_slice(RESOURCE_MAGIC);
+                out.push(5);
+                out.extend_from_slice(id.as_bytes());
+                Ok(out)
             }
-        };
-        let mut out = Vec::with_capacity(5_usize.saturating_add(body.len()));
-        out.extend_from_slice(RESOURCE_MAGIC);
-        out.push(kind);
-        out.extend_from_slice(&body);
-        Ok(out)
+        }
     }
 
     /// Decodes a frame strictly.
@@ -723,15 +749,9 @@ impl ResourceReceiver {
     ///
     /// Returns chunk validation errors.
     pub fn accept_chunk(&mut self, chunk: &ResourceChunk) -> Result<bool, ResourceError> {
-        if chunk.id != self.offer.id {
-            return Err(ResourceError::InvalidChunk);
-        }
-        let expected = self.offer.expected_chunk_len(chunk.index)?;
-        if chunk.data.len() != expected {
-            return Err(ResourceError::InvalidChunk);
-        }
+        self.check_chunk(chunk)?;
         if let Some(existing) = self.chunks.get(&chunk.index) {
-            return if existing == &chunk.data {
+            return if existing.as_slice() == chunk.data.as_slice() {
                 Ok(false)
             } else {
                 Err(ResourceError::InvalidChunk)
@@ -742,6 +762,42 @@ impl ResourceReceiver {
         self.bytes_received = self.bytes_received.saturating_add(length);
         let _previous = self.chunks.insert(chunk.index, chunk.data.clone());
         Ok(true)
+    }
+
+    /// Stores an owned chunk if valid; returns whether it was newly added.
+    ///
+    /// This is equivalent to [`Self::accept_chunk`] but moves the chunk bytes
+    /// into storage instead of cloning them.
+    ///
+    /// # Errors
+    ///
+    /// Returns chunk validation errors.
+    pub fn accept_owned_chunk(&mut self, chunk: ResourceChunk) -> Result<bool, ResourceError> {
+        self.check_chunk(&chunk)?;
+        if let Some(existing) = self.chunks.get(&chunk.index) {
+            return if existing.as_slice() == chunk.data.as_slice() {
+                Ok(false)
+            } else {
+                Err(ResourceError::InvalidChunk)
+            };
+        }
+        let length = u64::try_from(chunk.data.len())
+            .map_err(|_| ResourceError::LimitExceeded("chunk bytes"))?;
+        self.bytes_received = self.bytes_received.saturating_add(length);
+        let _previous = self.chunks.insert(chunk.index, chunk.data);
+        Ok(true)
+    }
+
+    /// Validates a chunk's identifier, index, and byte length against the offer.
+    fn check_chunk(&self, chunk: &ResourceChunk) -> Result<(), ResourceError> {
+        if chunk.id != self.offer.id {
+            return Err(ResourceError::InvalidChunk);
+        }
+        let expected = self.offer.expected_chunk_len(chunk.index)?;
+        if chunk.data.len() != expected {
+            return Err(ResourceError::InvalidChunk);
+        }
+        Ok(())
     }
 
     /// Returns how many chunks have been stored.
@@ -1007,5 +1063,110 @@ mod tests {
         assert!(sender.acknowledge(2).unwrap());
         assert!(sender.is_complete());
         assert_eq!(receiver.assemble().unwrap(), data);
+    }
+
+    #[test]
+    fn offer_derives_expected_digest_and_id() {
+        let data = content();
+        let offer = ResourceOffer::new(&data, 96).unwrap();
+        assert_eq!(offer.digest, sha384(&data).unwrap());
+        assert_eq!(offer.id, ResourceId::from_content(&data).unwrap());
+        assert_eq!(offer.total_size, u64::try_from(data.len()).unwrap());
+        assert_eq!(offer.chunk_count, 11);
+    }
+
+    #[test]
+    fn frame_encoding_matches_canonical_wire_layout() {
+        let data = content();
+        let offer = ResourceOffer::new(&data, 96).unwrap();
+        let chunk = ResourceChunk {
+            id: offer.id,
+            index: 3,
+            data: data[..96].to_vec(),
+        };
+
+        let mut expected_offer = b"QLR1".to_vec();
+        expected_offer.push(1);
+        expected_offer.extend_from_slice(&offer.encode().unwrap());
+        assert_eq!(
+            ResourceFrame::Offer(offer.clone()).encode().unwrap(),
+            expected_offer
+        );
+
+        let mut expected_chunk = b"QLR1".to_vec();
+        expected_chunk.push(2);
+        expected_chunk.extend_from_slice(&chunk.encode().unwrap());
+        assert_eq!(
+            ResourceFrame::Chunk(chunk).encode().unwrap(),
+            expected_chunk
+        );
+
+        let mut expected_ack = b"QLR1".to_vec();
+        expected_ack.push(3);
+        expected_ack.extend_from_slice(offer.id.as_bytes());
+        expected_ack.extend_from_slice(&7_u32.to_be_bytes());
+        assert_eq!(
+            ResourceFrame::Ack {
+                id: offer.id,
+                index: 7,
+            }
+            .encode()
+            .unwrap(),
+            expected_ack
+        );
+
+        let indices = vec![1_u32, 42];
+        let mut expected_missing = b"QLR1".to_vec();
+        expected_missing.push(4);
+        expected_missing.extend_from_slice(offer.id.as_bytes());
+        expected_missing.extend_from_slice(&2_u16.to_be_bytes());
+        for index in &indices {
+            expected_missing.extend_from_slice(&index.to_be_bytes());
+        }
+        assert_eq!(
+            ResourceFrame::RequestMissing {
+                id: offer.id,
+                indices,
+            }
+            .encode()
+            .unwrap(),
+            expected_missing
+        );
+
+        let mut expected_complete = b"QLR1".to_vec();
+        expected_complete.push(5);
+        expected_complete.extend_from_slice(offer.id.as_bytes());
+        assert_eq!(
+            ResourceFrame::Complete { id: offer.id }.encode().unwrap(),
+            expected_complete
+        );
+    }
+
+    #[test]
+    fn owned_chunk_acceptance_is_idempotent_and_rejects_conflicts() {
+        let data = content();
+        let sender = ResourceSender::new(data, 96).unwrap();
+        let mut receiver = ResourceReceiver::new(sender.offer().clone()).unwrap();
+
+        let ResourceFrame::Chunk(first) = sender.chunk_frame(0).unwrap() else {
+            panic!("expected chunk");
+        };
+        let ResourceFrame::Chunk(second) = sender.chunk_frame(1).unwrap() else {
+            panic!("expected chunk");
+        };
+        assert!(receiver.accept_owned_chunk(first.clone()).unwrap());
+        assert!(!receiver.accept_owned_chunk(first).unwrap());
+        assert!(receiver.accept_owned_chunk(second.clone()).unwrap());
+        assert_eq!(receiver.received_count(), 2);
+        assert_eq!(receiver.bytes_received(), 192);
+
+        let mut conflict = second;
+        conflict.data[0] ^= 0xff;
+        assert_eq!(
+            receiver.accept_owned_chunk(conflict),
+            Err(ResourceError::InvalidChunk)
+        );
+        assert_eq!(receiver.received_count(), 2);
+        assert_eq!(receiver.bytes_received(), 192);
     }
 }

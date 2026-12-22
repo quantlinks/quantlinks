@@ -57,4 +57,3 @@ if errors:
     sys.exit(1)
 print(f"unsafe-boundaries: approved crates {sorted(approved)} only; SAFETY comments present")
 PY
-cargo test --locked -p net-transport-io -p net-vpn -p net-air-iface --lib

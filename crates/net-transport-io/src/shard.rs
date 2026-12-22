@@ -262,16 +262,17 @@ impl BulkFlowSet {
     /// Returns planning or OS send errors. Partial sends are reported as an
     /// error from the failing shard.
     pub fn send_payload(&mut self, payload: &[u8]) -> Result<BulkSendReport, IoError> {
-        let plans = plan_striped_chunks(payload.len(), &self.config)?;
-        let mut per_shard_chunks = Vec::with_capacity(self.shards.len());
-        let mut per_shard_bytes = Vec::with_capacity(self.shards.len());
-        for _ in &self.shards {
-            per_shard_chunks.push(0_usize);
-            per_shard_bytes.push(0_usize);
-        }
-        // Group contiguous chunks by destination shard; round-robin means each
-        // shard's chunks are spread across the payload but ordered per shard.
-        for shard_offset in 0..self.shards.len() {
+        self.config.validate()?;
+        let chunk_size = self.config.chunk_size;
+        let chunk_count = payload.len().div_ceil(chunk_size);
+        let shard_count = self.shards.len();
+        let mut per_shard_chunks = alloc::vec![0_usize; shard_count];
+        let mut per_shard_bytes = alloc::vec![0_usize; shard_count];
+        let mut batch: Vec<OutboundDatagram<'_>> = Vec::with_capacity(chunk_count);
+
+        // Round-robin striping means shard `shard_offset` owns chunk indices
+        // `shard_offset, shard_offset + shard_count, ...`.
+        for shard_offset in 0..shard_count {
             let Some(shard) = self.shards.get(shard_offset) else {
                 continue;
             };
@@ -280,16 +281,17 @@ impl BulkFlowSet {
                 .get(shard_offset)
                 .copied()
                 .ok_or(IoError::InvalidConfig("destination missing for shard"))?;
-            let mut batch = Vec::new();
-            for plan in &plans {
-                if usize::try_from(plan.shard.get()).unwrap_or(usize::MAX) != shard_offset {
-                    continue;
-                }
-                let Some(chunk) = payload.get(plan.offset..plan.offset.saturating_add(plan.length))
-                else {
+            batch.clear();
+            let mut chunk_index = shard_offset;
+            while chunk_index < chunk_count {
+                let offset = chunk_index.saturating_mul(chunk_size);
+                let remaining = payload.len().saturating_sub(offset);
+                let length = remaining.min(chunk_size);
+                let Some(chunk) = payload.get(offset..offset.saturating_add(length)) else {
                     return Err(IoError::InvalidConfig("chunk plan out of bounds"));
                 };
                 batch.push(OutboundDatagram::new(destination, chunk));
+                chunk_index = chunk_index.saturating_add(shard_count);
             }
             let sent = shard.driver.send_batch(&batch)?;
             let bytes: usize = batch
@@ -310,7 +312,7 @@ impl BulkFlowSet {
                 )));
             }
         }
-        let mut stats = Vec::with_capacity(self.shards.len());
+        let mut stats = Vec::with_capacity(shard_count);
         let mut total_chunks = 0_usize;
         let mut total_bytes = 0_usize;
         for (index, shard) in self.shards.iter().enumerate() {

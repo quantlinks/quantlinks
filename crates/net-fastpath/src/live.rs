@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use core::net::SocketAddr;
 
 use net_crypto::{SignatureKeyPair, random_array};
-use net_transport_io::{LiveConnection, LiveEndpoint};
+use net_transport_io::{Bytes, LiveConnection, LiveEndpoint};
 use net_transport_proto::Plane;
 
 use crate::auth::{
@@ -201,6 +201,22 @@ pub async fn accept_authenticated(
     })
 }
 
+/// Sends one encrypted QUIC datagram on an authenticated fast path without
+/// copying an already-owned `Bytes` payload.
+///
+/// # Errors
+///
+/// Returns a transport error if the datagram cannot be sent.
+pub async fn send_authenticated_datagram_bytes(
+    connection: &LiveConnection,
+    payload: Bytes,
+) -> Result<(), FastPathError> {
+    connection
+        .send_datagram_bytes(payload)
+        .await
+        .map_err(|error| FastPathError::Transport(error.to_string()))
+}
+
 /// Sends one encrypted QUIC datagram on an authenticated fast path.
 ///
 /// # Errors
@@ -210,8 +226,20 @@ pub async fn send_authenticated_datagram(
     connection: &LiveConnection,
     payload: &[u8],
 ) -> Result<(), FastPathError> {
+    send_authenticated_datagram_bytes(connection, Bytes::copy_from_slice(payload)).await
+}
+
+/// Receives one encrypted QUIC datagram from an authenticated fast path as
+/// `Bytes` without copying.
+///
+/// # Errors
+///
+/// Returns a transport error if the datagram cannot be received.
+pub async fn read_authenticated_datagram_bytes(
+    connection: &LiveConnection,
+) -> Result<Bytes, FastPathError> {
     connection
-        .send_datagram(payload)
+        .read_datagram_bytes()
         .await
         .map_err(|error| FastPathError::Transport(error.to_string()))
 }
@@ -224,10 +252,9 @@ pub async fn send_authenticated_datagram(
 pub async fn read_authenticated_datagram(
     connection: &LiveConnection,
 ) -> Result<Vec<u8>, FastPathError> {
-    connection
-        .read_datagram()
-        .await
-        .map_err(|error| FastPathError::Transport(error.to_string()))
+    Ok(read_authenticated_datagram_bytes(connection)
+        .await?
+        .to_vec())
 }
 
 struct Hello {

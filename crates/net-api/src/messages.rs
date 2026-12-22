@@ -1915,6 +1915,7 @@ pub struct MessageFrame {
     pub envelope: String,
     /// Canonical E0 parcel bytes or direct-stream message frame bytes.
     #[prost(bytes = "vec", tag = "5")]
+    #[serde(with = "crate::local_protocol::bytes_codec")]
     pub bytes: Vec<u8>,
 }
 

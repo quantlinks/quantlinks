@@ -39,6 +39,7 @@ pub mod shard;
 pub mod worker;
 
 pub use buffer::{BufferPool, BufferPoolStats, PooledBuffer};
+pub use bytes::Bytes;
 pub use config::{
     CONSTRAINED_BANDWIDTH_BPS, CONSTRAINED_LOSS_PPM, CONSTRAINED_QUEUE_DELAY_MS,
     ConstrainedDecision, ConstrainedPathInputs, HIGH_BDP_SOCKET_BUFFER_BYTES, PacingConfig,

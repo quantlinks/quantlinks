@@ -92,18 +92,37 @@ impl NackOnlyArq {
             return;
         }
         let _inserted = self.received.insert(sequence);
+        let previous_start = self.expected_start;
         while self.received.remove(&self.expected_start) {
             let _removed = self.retransmit_counts.remove(&self.expected_start);
             self.expected_start = self.expected_start.saturating_add(1);
         }
-        self.prune_retransmit_counts();
+        if self.expected_start != previous_start {
+            self.prune_retransmit_counts();
+        }
     }
 
     /// Drops retransmit counts outside the active bounded ARQ window.
+    ///
+    /// Only out-of-range entries at either end are removed, avoiding a full
+    /// window scan on every received packet.
     fn prune_retransmit_counts(&mut self) {
-        let window_end = self.expected_start.saturating_add(MAX_ARQ_WINDOW);
-        self.retransmit_counts
-            .retain(|sequence, _| *sequence >= self.expected_start && *sequence < window_end);
+        let window_start = self.expected_start;
+        while self
+            .retransmit_counts
+            .first_key_value()
+            .is_some_and(|(sequence, _)| *sequence < window_start)
+        {
+            let _removed = self.retransmit_counts.pop_first();
+        }
+        let window_end = window_start.saturating_add(MAX_ARQ_WINDOW);
+        while self
+            .retransmit_counts
+            .last_key_value()
+            .is_some_and(|(sequence, _)| *sequence >= window_end)
+        {
+            let _removed = self.retransmit_counts.pop_last();
+        }
     }
 
     /// Returns whether a sequence has been received.
@@ -125,26 +144,46 @@ impl NackOnlyArq {
                 .saturating_sub(1),
         );
         let mut ranges = Vec::new();
-        let mut current: Option<NackRange> = None;
-        for sequence in self.expected_start..=bounded_highest {
-            let missing = !self.received.contains(&sequence)
-                && self.retransmit_counts.get(&sequence).copied().unwrap_or(0)
-                    < self.max_retransmits;
-            if missing {
-                if let Some(range) = &mut current {
-                    range.len = range.len.saturating_add(1);
-                } else {
-                    current = Some(NackRange {
-                        start: sequence,
-                        len: 1,
-                    });
-                }
-            } else if let Some(range) = current.take() {
-                ranges.push(range);
+        let mut received = self
+            .received
+            .range(self.expected_start..=bounded_highest)
+            .copied()
+            .peekable();
+        let mut exhausted = self
+            .retransmit_counts
+            .range(self.expected_start..=bounded_highest)
+            .filter_map(|(&sequence, &count)| (count >= self.max_retransmits).then_some(sequence))
+            .peekable();
+        let mut cursor = self.expected_start;
+        loop {
+            let received_next = received.peek().copied();
+            let exhausted_next = exhausted.peek().copied();
+            let Some(sequence) = (match (received_next, exhausted_next) {
+                (Some(left), Some(right)) => Some(left.min(right)),
+                (Some(sequence), None) | (None, Some(sequence)) => Some(sequence),
+                (None, None) => None,
+            }) else {
+                break;
+            };
+            if sequence > cursor {
+                ranges.push(NackRange {
+                    start: cursor,
+                    len: sequence.saturating_sub(cursor),
+                });
             }
+            if received_next == Some(sequence) {
+                let _consumed = received.next();
+            }
+            if exhausted_next == Some(sequence) {
+                let _consumed = exhausted.next();
+            }
+            cursor = sequence.saturating_add(1);
         }
-        if let Some(range) = current {
-            ranges.push(range);
+        if cursor <= bounded_highest {
+            ranges.push(NackRange {
+                start: cursor,
+                len: bounded_highest.saturating_sub(cursor).saturating_add(1),
+            });
         }
         if ranges.is_empty() {
             None
@@ -286,5 +325,30 @@ mod tests {
         assert_eq!(arq.on_nack(&overlapping).unwrap(), vec![10, 11, 12]);
         assert_eq!(arq.retransmit_counts.get(&11), Some(&1));
         assert_eq!(arq.retransmit_counts.len(), 3);
+    }
+
+    #[test]
+    fn build_nack_merges_received_and_exhausted_sequences() {
+        let mut arq = NackOnlyArq::new(10, 1).unwrap();
+        arq.observe(12);
+        arq.observe(13);
+        arq.observe(16);
+        assert_eq!(
+            arq.build_nack().map(|nack| nack.ranges),
+            Some(vec![
+                NackRange { start: 10, len: 2 },
+                NackRange { start: 14, len: 2 },
+            ])
+        );
+        let retransmit = arq
+            .on_nack(&NackMessage {
+                ranges: vec![NackRange { start: 10, len: 2 }],
+            })
+            .unwrap();
+        assert_eq!(retransmit, vec![10, 11]);
+        assert_eq!(
+            arq.build_nack().map(|nack| nack.ranges),
+            Some(vec![NackRange { start: 14, len: 2 }])
+        );
     }
 }

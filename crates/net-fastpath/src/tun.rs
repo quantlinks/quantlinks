@@ -15,15 +15,16 @@
 
 use alloc::boxed::Box;
 use alloc::format;
+use alloc::vec::Vec;
 use core::fmt;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 
-use net_transport_io::LiveConnection;
+use net_transport_io::{Bytes, LiveConnection};
 use net_vpn::{TunDevice, VpnError};
 
 use crate::auth::{FastPathError, SessionId};
-use crate::live::{read_authenticated_datagram, send_authenticated_datagram};
+use crate::live::{read_authenticated_datagram_bytes, send_authenticated_datagram_bytes};
 
 /// Minimum accepted fast-path TUN MTU.
 pub const MIN_FASTPATH_TUN_MTU: usize = 576;
@@ -48,6 +49,7 @@ pub struct FastPathTunBridge {
     mtu: usize,
     stats: FastPathTunStats,
     closed: bool,
+    read_buffer: Vec<u8>,
 }
 
 impl fmt::Debug for FastPathTunBridge {
@@ -80,6 +82,7 @@ impl FastPathTunBridge {
             mtu,
             stats: FastPathTunStats::default(),
             closed: false,
+            read_buffer: alloc::vec![0_u8; mtu],
         })
     }
 
@@ -107,17 +110,16 @@ impl FastPathTunBridge {
         self.tun.name()
     }
 
-    /// Reads one packet from TUN, returning `None` when no packet is ready.
-    pub fn read_tun_datagram(&mut self) -> Result<Option<Vec<u8>>, FastPathError> {
+    /// Reads one packet into the reusable scratch buffer, returning its length.
+    fn read_tun_len(&mut self) -> Result<Option<usize>, FastPathError> {
         if self.closed {
             return Err(FastPathError::Transport(String::from(
                 "fast-path TUN bridge is closed",
             )));
         }
-        let mut buffer = alloc::vec![0_u8; self.mtu];
         let read = self
             .tun
-            .read_packet(&mut buffer)
+            .read_packet(&mut self.read_buffer)
             .map_err(|error| tun_error(&error))?;
         if read == 0 {
             return Ok(None);
@@ -125,8 +127,18 @@ impl FastPathTunBridge {
         if read > self.mtu {
             return Err(FastPathError::InvalidEncoding("TUN read exceeds MTU"));
         }
-        buffer.truncate(read);
-        Ok(Some(buffer))
+        Ok(Some(read))
+    }
+
+    /// Reads one packet from TUN, returning `None` when no packet is ready.
+    pub fn read_tun_datagram(&mut self) -> Result<Option<Vec<u8>>, FastPathError> {
+        let Some(read) = self.read_tun_len()? else {
+            return Ok(None);
+        };
+        let Some(packet) = self.read_buffer.get(..read) else {
+            return Err(FastPathError::InvalidEncoding("TUN read exceeds MTU"));
+        };
+        Ok(Some(packet.to_vec()))
     }
 
     /// Writes one QUIC datagram into TUN after enforcing the MTU bound.
@@ -157,10 +169,13 @@ impl FastPathTunBridge {
         &mut self,
         connection: &LiveConnection,
     ) -> Result<bool, FastPathError> {
-        let Some(packet) = self.read_tun_datagram()? else {
+        let Some(read) = self.read_tun_len()? else {
             return Ok(false);
         };
-        send_authenticated_datagram(connection, &packet).await?;
+        let Some(packet) = self.read_buffer.get(..read) else {
+            return Err(FastPathError::InvalidEncoding("TUN read exceeds MTU"));
+        };
+        send_authenticated_datagram_bytes(connection, Bytes::copy_from_slice(packet)).await?;
         self.stats.to_quic = self.stats.to_quic.saturating_add(1);
         Ok(true)
     }
@@ -170,7 +185,7 @@ impl FastPathTunBridge {
         &mut self,
         connection: &LiveConnection,
     ) -> Result<usize, FastPathError> {
-        let packet = read_authenticated_datagram(connection).await?;
+        let packet = read_authenticated_datagram_bytes(connection).await?;
         let written = self.write_tun_datagram(&packet)?;
         self.stats.from_quic = self.stats.from_quic.saturating_add(1);
         Ok(written)
@@ -178,8 +193,9 @@ impl FastPathTunBridge {
 
     /// Runs a bounded bridge loop until `stop` is set or `max_rounds`
     /// iterations complete (`0` means unlimited rounds). Each round drains up
-    /// to 16 ready TUN packets, waits up to `poll_interval` for one QUIC
-    /// datagram, and reports stats through the callback.
+    /// to 16 ready TUN packets, polls or waits up to `poll_interval` for one
+    /// QUIC datagram without blocking a still-active TUN drain, and reports
+    /// stats through the callback.
     pub async fn run_until<F>(
         &mut self,
         connection: &LiveConnection,
@@ -192,18 +208,40 @@ impl FastPathTunBridge {
         F: FnMut(FastPathTunStats),
     {
         let mut rounds = 0_u64;
+        let wait_timer = tokio::time::sleep(poll_interval);
+        tokio::pin!(wait_timer);
         while !stop.load(Ordering::Relaxed) && (max_rounds == 0 || rounds < max_rounds) {
             rounds = rounds.saturating_add(1);
+            let mut tun_still_ready = false;
             for _ in 0..16 {
-                if !self.pump_tun_to_quic_once(connection).await? {
+                if self.pump_tun_to_quic_once(connection).await? {
+                    tun_still_ready = true;
+                } else {
+                    tun_still_ready = false;
                     break;
                 }
             }
-            match tokio::time::timeout(poll_interval, self.pump_quic_to_tun_once(connection)).await
-            {
-                Ok(Ok(_written)) => {}
-                Ok(Err(error)) => return Err(error),
-                Err(_elapsed) => {}
+            if tun_still_ready {
+                // More TUN packets remain after this round's budget: poll the
+                // QUIC side once without sleeping so outbound drain continues.
+                wait_timer.as_mut().reset(tokio::time::Instant::now());
+                tokio::select! {
+                    biased;
+                    result = self.pump_quic_to_tun_once(connection) => {
+                        result?;
+                    }
+                    () = &mut wait_timer => {}
+                }
+            } else {
+                wait_timer
+                    .as_mut()
+                    .reset(tokio::time::Instant::now() + poll_interval);
+                tokio::select! {
+                    result = self.pump_quic_to_tun_once(connection) => {
+                        result?;
+                    }
+                    () = &mut wait_timer => {}
+                }
             }
             on_stats(self.stats);
         }
@@ -248,7 +286,10 @@ mod tests {
     use noq::rustls::pki_types::PrivatePkcs8KeyDer;
 
     use super::*;
-    use crate::live::{accept_authenticated, dial_authenticated};
+    use crate::live::{
+        accept_authenticated, dial_authenticated, read_authenticated_datagram,
+        send_authenticated_datagram,
+    };
 
     #[derive(Clone)]
     struct TestTun {

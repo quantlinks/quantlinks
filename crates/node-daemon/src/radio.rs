@@ -383,9 +383,15 @@ impl RadioRuntime {
             state: guard.state.clone(),
             attached: guard.attached,
             firmware: guard.firmware.as_ref().map(|bytes| {
-                let mut rendered = String::new();
+                const HEX: &[u8; 16] = b"0123456789abcdef";
+                let mut rendered = String::with_capacity(bytes.len().saturating_mul(2));
                 for byte in bytes {
-                    rendered.push_str(&format!("{byte:02x}"));
+                    let high = usize::from(byte >> 4);
+                    let low = usize::from(byte & 0x0f);
+                    if let (Some(first), Some(second)) = (HEX.get(high), HEX.get(low)) {
+                        rendered.push(char::from(*first));
+                        rendered.push(char::from(*second));
+                    }
                 }
                 rendered
             }),
@@ -488,7 +494,9 @@ fn radio_worker(
         let wait = if attached {
             POLL_INTERVAL
         } else {
-            Duration::from_millis(25)
+            next_connect
+                .saturating_duration_since(Instant::now())
+                .min(RECONNECT_DELAY)
         };
         match receiver.recv_timeout(wait) {
             Ok(Command::Send { frame, reply }) => {

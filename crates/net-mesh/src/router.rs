@@ -1,13 +1,20 @@
 //! Sans-io mesh forwarding, route learning, and duplicate suppression.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::BinaryHeap;
 use alloc::vec;
 use alloc::vec::Vec;
+use core::cmp::Reverse;
+use std::collections::HashMap;
 
 use crate::address::{EndpointId, InterfaceId};
 use crate::error::MeshError;
 use crate::packet::{MAX_MESH_HOP_LIMIT, MeshPacket, PacketKind, broadcast_endpoint};
 use crate::path::{PathTable, RouteMetric};
+
+/// Seen-cache key `(source, sequence)`.
+type SeenKey = (EndpointId, u64);
+/// Min-heap entry `(expires_at_ms, source, sequence)` for expiry ordering.
+type SeenExpiry = Reverse<(u64, EndpointId, u64)>;
 
 /// Maximum retained duplicate-suppression entries.
 pub const MAX_SEEN_PACKETS: usize = 65_536;
@@ -63,7 +70,9 @@ pub struct MeshRouter {
     /// Bounded next-hop path table.
     paths: PathTable,
     /// Seen `(source, sequence)` keys mapped to expiry time.
-    seen: BTreeMap<(EndpointId, u64), u64>,
+    seen: HashMap<SeenKey, u64>,
+    /// Expiry-ordered duplicate-suppression keys for pruning/eviction.
+    seen_expiry: BinaryHeap<SeenExpiry>,
     /// Maximum retained duplicate-suppression keys.
     max_seen: usize,
     /// Lifetime of observed announce routes.
@@ -97,7 +106,8 @@ impl MeshRouter {
         Ok(Self {
             local,
             paths,
-            seen: BTreeMap::new(),
+            seen: HashMap::new(),
+            seen_expiry: BinaryHeap::new(),
             max_seen,
             announce_ttl_ms,
             dedupe_ttl_ms,
@@ -118,7 +128,35 @@ impl MeshRouter {
 
     /// Removes expired duplicate-suppression entries.
     pub fn prune_seen(&mut self, now_ms: u64) {
-        self.seen.retain(|_key, expires| *expires > now_ms);
+        while let Some(Reverse((expires, source, sequence))) = self.seen_expiry.peek().copied() {
+            if expires > now_ms {
+                break;
+            }
+            let _popped = self.seen_expiry.pop();
+            let key = (source, sequence);
+            if self
+                .seen
+                .get(&key)
+                .is_some_and(|current| *current == expires)
+            {
+                let _removed = self.seen.remove(&key);
+            }
+        }
+    }
+
+    /// Removes the earliest-expiring live seen-cache entry.
+    fn evict_earliest_seen(&mut self) {
+        while let Some(Reverse((expires, source, sequence))) = self.seen_expiry.pop() {
+            let key = (source, sequence);
+            if self
+                .seen
+                .get(&key)
+                .is_some_and(|current| *current == expires)
+            {
+                let _removed = self.seen.remove(&key);
+                break;
+            }
+        }
     }
 
     /// Routes one received packet from `ingress` at `now_ms`.
@@ -148,10 +186,10 @@ impl MeshRouter {
             return vec![RouteAction::Drop(DropReason::Duplicate)];
         }
         match packet.kind {
-            PacketKind::Announce => self.route_announce(&packet, from, ingress, now_ms),
-            PacketKind::PathRequest => self.route_path_request(&packet, from, now_ms),
+            PacketKind::Announce => self.route_announce(packet, from, ingress, now_ms),
+            PacketKind::PathRequest => self.route_path_request(packet, from, now_ms),
             PacketKind::PathResponse | PacketKind::Data | PacketKind::Link => {
-                self.route_unicast(&packet, from, now_ms)
+                self.route_unicast(packet, from, now_ms)
             }
         }
     }
@@ -164,13 +202,17 @@ impl MeshRouter {
             return true;
         }
         let expires = now_ms.saturating_add(self.dedupe_ttl_ms);
+        if self.seen.contains_key(&key) {
+            self.prune_seen(now_ms);
+        }
         if self.seen.len() >= self.max_seen {
             self.prune_seen(now_ms);
             if self.seen.len() >= self.max_seen {
-                let _oldest = self.seen.pop_first();
+                self.evict_earliest_seen();
             }
         }
         let _previous = self.seen.insert(key, expires);
+        self.seen_expiry.push(Reverse((expires, key.0, key.1)));
         false
     }
 
@@ -178,7 +220,7 @@ impl MeshRouter {
     /// addressed to broadcast.
     fn route_announce(
         &mut self,
-        packet: &MeshPacket,
+        packet: MeshPacket,
         from: EndpointId,
         ingress: InterfaceId,
         now_ms: u64,
@@ -201,10 +243,14 @@ impl MeshRouter {
         if matches!(installed, Err(MeshError::LimitExceeded("path table"))) {
             return vec![RouteAction::Drop(DropReason::PathTableFull)];
         }
-        let mut actions = vec![RouteAction::Deliver(packet.clone())];
-        if packet.destination == broadcast_endpoint()
-            && let Ok(forwarded) = packet.forwarded()
-        {
+        let flood = if packet.destination == broadcast_endpoint() {
+            packet.forwarded().ok()
+        } else {
+            None
+        };
+        let mut actions = Vec::with_capacity(if flood.is_some() { 2 } else { 1 });
+        actions.push(RouteAction::Deliver(packet));
+        if let Some(forwarded) = flood {
             actions.push(RouteAction::Flood(forwarded));
         }
         actions
@@ -214,31 +260,26 @@ impl MeshRouter {
     /// floods it within the hop limit.
     fn route_path_request(
         &self,
-        packet: &MeshPacket,
+        packet: MeshPacket,
         from: EndpointId,
         now_ms: u64,
     ) -> Vec<RouteAction> {
         if packet.destination == self.local {
-            return vec![RouteAction::Deliver(packet.clone())];
+            return vec![RouteAction::Deliver(packet)];
         }
         if let Some(entry) = self.paths.lookup(packet.destination, now_ms) {
             return Self::forward(packet, from, entry.next_hop, entry.interface);
         }
-        packet.forwarded().map_or_else(
+        packet.into_forwarded().map_or_else(
             |_| vec![RouteAction::Drop(DropReason::HopLimitExceeded)],
             |forwarded| vec![RouteAction::Flood(forwarded)],
         )
     }
 
     /// Delivers a local unicast packet or forwards it along the installed path.
-    fn route_unicast(
-        &self,
-        packet: &MeshPacket,
-        from: EndpointId,
-        now_ms: u64,
-    ) -> Vec<RouteAction> {
+    fn route_unicast(&self, packet: MeshPacket, from: EndpointId, now_ms: u64) -> Vec<RouteAction> {
         if packet.destination == self.local || packet.destination == broadcast_endpoint() {
-            return vec![RouteAction::Deliver(packet.clone())];
+            return vec![RouteAction::Deliver(packet)];
         }
         let Some(entry) = self.paths.lookup(packet.destination, now_ms) else {
             return vec![RouteAction::Drop(DropReason::NoRoute)];
@@ -249,7 +290,7 @@ impl MeshRouter {
     /// Decrements the hop limit and returns a unicast forward action unless it
     /// would loop back to the sender.
     fn forward(
-        packet: &MeshPacket,
+        packet: MeshPacket,
         from: EndpointId,
         next_hop: EndpointId,
         interface: InterfaceId,
@@ -257,7 +298,7 @@ impl MeshRouter {
         if next_hop == from {
             return vec![RouteAction::Drop(DropReason::Loop)];
         }
-        packet.forwarded().map_or_else(
+        packet.into_forwarded().map_or_else(
             |_| vec![RouteAction::Drop(DropReason::HopLimitExceeded)],
             |forwarded| {
                 vec![RouteAction::Forward {

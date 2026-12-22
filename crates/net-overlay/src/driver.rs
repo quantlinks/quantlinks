@@ -380,15 +380,14 @@ impl OverlayDriver {
                 ensure_dht_envelope(self.envelope)?;
                 let record = DhtRecord::decode_verified(&bytes)?;
                 let key = record.key();
-                let encoded = record.encode()?;
                 let node = self
                     .dht
                     .as_mut()
                     .ok_or(OverlayError::DhtCutoff("DHT unavailable below E2"))?;
-                let _outcome = node.put_record(record)?;
+                let _outcome = node.put_verified(record)?;
                 Ok(vec![OverlayPacket::DhtValue {
                     key,
-                    record: Some(encoded),
+                    record: Some(bytes),
                 }])
             }
             OverlayPacket::DhtGet(key) => {
@@ -411,7 +410,7 @@ impl OverlayDriver {
                         .dht
                         .as_mut()
                         .ok_or(OverlayError::DhtCutoff("DHT unavailable below E2"))?;
-                    let _outcome = node.put_record(decoded)?;
+                    let _outcome = node.put_verified(decoded)?;
                 }
                 Ok(Vec::new())
             }
@@ -423,14 +422,13 @@ impl OverlayDriver {
                         "announcement must be a mutable signed record",
                     ));
                 };
-                let binding = SignedPeerBinding::from_record(&mutable)?;
-                binding.verify()?;
+                let binding = SignedPeerBinding::from_verified_record(&mutable)?;
                 let key = binding.dht_key();
                 let node = self
                     .dht
                     .as_mut()
                     .ok_or(OverlayError::DhtCutoff("DHT unavailable below E2"))?;
-                let _outcome = node.put_record(DhtRecord::Mutable(mutable))?;
+                let _outcome = node.put_verified(DhtRecord::Mutable(mutable))?;
                 let _previous = self.bindings.insert(key, binding);
                 Ok(Vec::new())
             }

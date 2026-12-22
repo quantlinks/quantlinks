@@ -150,7 +150,7 @@ fn role_binary_listens_on_node_role_endpoint_for_netctl_clients() {
             found = true;
             break;
         }
-        thread::sleep(core::time::Duration::from_millis(50));
+        thread::sleep(core::time::Duration::from_millis(10));
     }
     let _killed = child.kill();
     let _waited = child.wait();

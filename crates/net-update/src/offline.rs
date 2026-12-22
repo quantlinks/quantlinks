@@ -43,7 +43,7 @@ pub fn sign_manifest_offline(
     signer: &mut dyn OfflineManifestSigner,
 ) -> Result<SignedReleaseManifest, UpdateError> {
     manifest.validate()?;
-    let payload = manifest.signing_bytes()?;
+    let payload = manifest.encode_signing_bytes()?;
     let ml_dsa_signature = signer.sign_ml_dsa(&payload)?;
     let stateful_signature = signer.sign_stateful(&payload)?;
     Ok(SignedReleaseManifest {

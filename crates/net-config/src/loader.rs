@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use crate::error::ConfigError;
 use crate::patch::ConfigPatch;
-use crate::policy::{MAX_CONFIG_POLICY_BYTES, SignedConfigPolicy};
+use crate::policy::{MAX_CONFIG_POLICY_BYTES, SignedConfigPolicy, VerifiedConfigPolicy};
 use crate::resolver::{ConfigResolver, EffectiveConfig};
 use crate::schema::{ConfigDocument, MAX_CONFIG_BYTES};
 
@@ -114,10 +114,19 @@ pub fn load_config_patch_file(path: &Path) -> Result<Option<ConfigPatch>, Config
 ///
 /// Returns I/O, size, parse, or signature errors.
 pub fn load_signed_policy_file(path: &Path) -> Result<Option<SignedConfigPolicy>, ConfigError> {
+    load_verified_policy_file(path).map(|policy| policy.map(VerifiedConfigPolicy::into_signed))
+}
+
+/// Loads an optional policy file and verifies it once at the trust boundary.
+///
+/// # Errors
+///
+/// Returns I/O, size, parse, or signature errors.
+fn load_verified_policy_file(path: &Path) -> Result<Option<VerifiedConfigPolicy>, ConfigError> {
     let Some(text) = read_optional(path, MAX_CONFIG_POLICY_BYTES, "config policy")? else {
         return Ok(None);
     };
-    SignedConfigPolicy::decode(text.as_bytes()).map(Some)
+    VerifiedConfigPolicy::decode(text.as_bytes()).map(Some)
 }
 
 /// Resolves all file-backed layers over the compiled defaults.
@@ -132,9 +141,9 @@ pub fn load_layered_config(
 ) -> Result<EffectiveConfig, ConfigError> {
     let mut resolver = ConfigResolver::new(defaults)?;
     if let Some(path) = &paths.system_policy
-        && let Some(signed) = load_signed_policy_file(path)?
+        && let Some(signed) = load_verified_policy_file(path)?
     {
-        resolver = resolver.with_signed_policy(signed)?;
+        resolver = resolver.with_verified_signed_policy(signed);
     }
     if let Some(path) = &paths.user_config
         && let Some(patch) = load_config_patch_file(path)?

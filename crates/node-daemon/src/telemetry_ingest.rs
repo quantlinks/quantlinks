@@ -131,6 +131,7 @@ impl TelemetryIngestRuntime {
 
     fn stop_worker(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        self.server.wake();
         if let Some(worker) = self.worker.take() {
             let _joined = worker.join();
         }

@@ -177,7 +177,7 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     client.getNodeStatus(),
     client.explainConfig(),
     client.listWorkloads(),
-    client.subscribe(0),
+    client.subscribe(state.events.reduce((latest, event) => Math.max(latest, event.sequence), 0)),
     client.logTail(50),
     client.listDelegations(),
     client.listMessages(),
@@ -206,7 +206,18 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     }
   }
   if (workloads.status === "fulfilled") state.workloads = workloads.value.workloads;
-  if (events.status === "fulfilled") state.events = events.value;
+  if (events.status === "fulfilled") {
+    if (state.events.length === 0) {
+      state.events = events.value;
+    } else {
+      const bySequence = new Map<number, ApiEvent>();
+      for (const event of state.events) bySequence.set(event.sequence, event);
+      for (const event of events.value) bySequence.set(event.sequence, event);
+      state.events = Array.from(bySequence.values())
+        .sort((a, b) => a.sequence - b.sequence)
+        .slice(-2000);
+    }
+  }
   if (logs.status === "fulfilled") state.logs = logs.value.lines;
   if (delegations.status === "fulfilled") {
     state.delegations = delegations.value.delegations.map(delegationFromApi);
@@ -286,12 +297,21 @@ export function derivedConnectionKind(state: AppState): "direct" | "relay" | "de
   return "blocked";
 }
 
+const latestPathsCache = new WeakMap<ApiEvent[], Array<{
+  peerId: string;
+  pathId: string;
+  kind: string;
+  rttMs: number;
+}>>();
+
 export function latestPaths(state: AppState): Array<{
   peerId: string;
   pathId: string;
   kind: string;
   rttMs: number;
 }> {
+  const cached = latestPathsCache.get(state.events);
+  if (cached) return cached;
   const byPath = new Map<string, { peerId: string; pathId: string; kind: string; rttMs: number }>();
   for (const event of state.events) {
     if (!event.peer_path) continue;
@@ -310,5 +330,7 @@ export function latestPaths(state: AppState): Array<{
       });
     }
   }
-  return Array.from(byPath.values());
+  const result = Array.from(byPath.values());
+  latestPathsCache.set(state.events, result);
+  return result;
 }

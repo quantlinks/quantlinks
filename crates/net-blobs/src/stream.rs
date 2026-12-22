@@ -252,7 +252,12 @@ impl ResumableDownload {
     ///
     /// Returns bitfield errors.
     pub fn first_missing(&self) -> Result<Option<u32>, BlobError> {
-        self.bitfield.first_missing()
+        let total = self.tree.chunk_count();
+        if self.drain_cursor < total {
+            Ok(Some(self.drain_cursor))
+        } else {
+            Ok(None)
+        }
     }
 
     /// Returns the number of chunks buffered out of order.
@@ -297,11 +302,11 @@ impl ResumableDownload {
         if digest != *expected {
             return Err(BlobError::HashMismatch);
         }
-        let first_missing = self.bitfield.first_missing()?;
-        if let Some(head) = first_missing
-            && index >= head.saturating_add(u32::try_from(self.window_limit).unwrap_or(u32::MAX))
-            && !self.buffer.contains_key(&index)
-        {
+        let window_limit = self
+            .window_limit
+            .min(usize::try_from(u32::MAX).unwrap_or(usize::MAX));
+        let window = u32::try_from(window_limit).unwrap_or(u32::MAX);
+        if index >= self.drain_cursor.saturating_add(window) && !self.buffer.contains_key(&index) {
             return Err(BlobError::DownloadWindowFull);
         }
         let _inserted = self.buffer.insert(index, data.to_vec());
@@ -313,6 +318,10 @@ impl ResumableDownload {
     fn drain(&mut self, writer: &mut impl ChunkWriter) -> Result<(), BlobError> {
         let total_chunks = self.tree.chunk_count();
         while self.drain_cursor < total_chunks {
+            if self.bitfield.contains(self.drain_cursor)? {
+                self.drain_cursor = self.drain_cursor.saturating_add(1);
+                continue;
+            }
             let Some(chunk) = self.buffer.get(&self.drain_cursor) else {
                 break;
             };

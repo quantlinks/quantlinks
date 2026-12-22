@@ -393,12 +393,17 @@ impl VpnTransport {
         if self.config.pacing_enabled && !pacing.allow_send(packet.len(), now_ms) {
             return Err(VpnError::TransportRefused("pacing token bucket empty"));
         }
-        let datagram = VpnDatagram::new(packet.to_vec())?;
+        if packet.len() > VPN_MTU_CLAMP {
+            return Err(VpnError::FrameTooLarge);
+        }
         if self.config.bbr_enabled {
             congestion.on_datagram_sent(packet.len());
         }
         self.datagrams_sent = self.datagrams_sent.saturating_add(1);
-        Ok(datagram.encode())
+        let mut encoded = Vec::with_capacity(packet.len().saturating_add(1));
+        encoded.push(VPN_DATAGRAM_VERSION);
+        encoded.extend_from_slice(packet);
+        Ok(encoded)
     }
 
     /// Decodes and receives one VPN datagram.

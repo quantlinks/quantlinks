@@ -23,7 +23,7 @@ use net_api::{
 };
 use serde_json::{Value, json};
 
-use crate::bundle::{find_asset, security_headers};
+use crate::bundle::{find_asset, security_headers_static};
 
 /// Maximum accepted HTTP request size.
 pub const MAX_HTTP_REQUEST_BYTES: usize = 1_048_576;
@@ -57,9 +57,13 @@ impl HttpRequest {
     /// Returns a header value by case-insensitive name.
     #[must_use]
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .get(&name.to_ascii_lowercase())
-            .map(String::as_str)
+        if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            return self
+                .headers
+                .get(&name.to_ascii_lowercase())
+                .map(String::as_str);
+        }
+        self.headers.get(name).map(String::as_str)
     }
 }
 
@@ -103,13 +107,39 @@ impl HttpResponse {
     pub fn json(status: u16, value: &Value) -> Self {
         let body = serde_json::to_vec(value)
             .unwrap_or_else(|_error| b"{\"ok\":false}".as_slice().to_vec());
+        Self::json_bytes(status, body)
+    }
+
+    fn json_bytes(status: u16, body: Vec<u8>) -> Self {
         let mut response = Self {
             status,
-            headers: Vec::new(),
+            headers: Vec::with_capacity(8),
             body,
         };
         let _header = response.add_header("Content-Type", "application/json; charset=utf-8");
         response
+    }
+
+    fn api_result(result: &Value) -> Self {
+        let mut body = Vec::with_capacity(32);
+        body.extend_from_slice(b"{\"ok\":true,\"result\":");
+        match serde_json::to_vec(result) {
+            Ok(encoded) => body.extend_from_slice(&encoded),
+            Err(_error) => return Self::json_bytes(200, b"{\"ok\":false}".as_slice().to_vec()),
+        }
+        body.extend_from_slice(b"}");
+        Self::json_bytes(200, body)
+    }
+
+    fn api_error(message: &str) -> Self {
+        let mut body = Vec::with_capacity(32 + message.len());
+        body.extend_from_slice(b"{\"ok\":false,\"error\":");
+        match serde_json::to_vec(message) {
+            Ok(encoded) => body.extend_from_slice(&encoded),
+            Err(_error) => body.extend_from_slice(b"\"internal error\""),
+        }
+        body.extend_from_slice(b"}");
+        Self::json_bytes(200, body)
     }
 
     /// Appends a header.
@@ -130,8 +160,10 @@ impl HttpResponse {
     /// Adds the strict security headers used by web mode.
     #[must_use]
     pub fn secured(mut self) -> Self {
-        for (name, value) in security_headers() {
-            let _header = self.add_header(&name, &value);
+        self.headers.reserve(security_headers_static().len());
+        for (name, value) in security_headers_static() {
+            self.headers
+                .push((String::from(*name), String::from(*value)));
         }
         self
     }
@@ -574,8 +606,8 @@ impl<A: WebAuthorizer, B: WebApiBackend> WebHandler<A, B> {
         }
         let outcome = self.dispatch_api(method, &request.body);
         match outcome {
-            Ok(result) => HttpResponse::json(200, &json!({"ok": true, "result": result})).secured(),
-            Err(error) => HttpResponse::json(200, &json!({"ok": false, "error": error})).secured(),
+            Ok(result) => HttpResponse::api_result(&result).secured(),
+            Err(error) => HttpResponse::api_error(&error).secured(),
         }
     }
 
@@ -862,6 +894,8 @@ fn required_bool(params: &Value, key: &str) -> Result<bool, String> {
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HttpError {
+    /// Peer closed the connection without sending another request.
+    Closed,
     /// Request exceeded the configured size limit.
     TooLarge,
     /// Request was malformed.
@@ -873,6 +907,7 @@ pub enum HttpError {
 impl fmt::Display for HttpError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Closed => f.write_str("HTTP connection closed"),
             Self::TooLarge => f.write_str("HTTP request exceeds maximum size"),
             Self::Malformed(reason) => write!(f, "malformed HTTP request: {reason}"),
             Self::Io(reason) => write!(f, "HTTP I/O error: {reason}"),
@@ -979,35 +1014,48 @@ fn find_header_end(raw: &[u8]) -> Option<usize> {
 pub fn read_http_request(stream: &mut impl Read) -> Result<HttpRequest, HttpError> {
     let mut raw = Vec::new();
     let mut chunk = [0_u8; 4096];
+    let mut search_from = 0_usize;
+    let mut needed: Option<usize> = None;
     loop {
         let read = stream
             .read(&mut chunk)
             .map_err(|error| HttpError::Io(error.to_string()))?;
         if read == 0 {
+            if raw.is_empty() {
+                return Err(HttpError::Closed);
+            }
             break;
         }
         if raw.len().saturating_add(read) > MAX_HTTP_REQUEST_BYTES {
             return Err(HttpError::TooLarge);
         }
         raw.extend_from_slice(&chunk[..read]);
-        if let Some(header_end) = find_header_end(&raw) {
-            let head = str::from_utf8(&raw[..header_end])
-                .map_err(|error| HttpError::Malformed(format!("headers are not UTF-8: {error}")))?;
-            let content_length = head
-                .lines()
-                .find_map(|line| {
-                    let (name, value) = line.split_once(':')?;
-                    if name.trim().eq_ignore_ascii_case("content-length") {
-                        value.trim().parse::<usize>().ok()
-                    } else {
-                        None
-                    }
-                })
-                .unwrap_or(0);
-            let needed = header_end.saturating_add(4).saturating_add(content_length);
-            if raw.len() >= needed {
-                break;
+        if needed.is_none() {
+            if let Some(relative) = find_header_end(&raw[search_from..]) {
+                let header_end = search_from.saturating_add(relative);
+                let head = str::from_utf8(&raw[..header_end]).map_err(|error| {
+                    HttpError::Malformed(format!("headers are not UTF-8: {error}"))
+                })?;
+                let content_length = head
+                    .lines()
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        if name.trim().eq_ignore_ascii_case("content-length") {
+                            value.trim().parse::<usize>().ok()
+                        } else {
+                            None
+                        }
+                    })
+                    .unwrap_or(0);
+                needed = Some(header_end.saturating_add(4).saturating_add(content_length));
+            } else {
+                search_from = raw.len().saturating_sub(3);
             }
+        }
+        if let Some(required) = needed
+            && raw.len() >= required
+        {
+            break;
         }
     }
     parse_http_request(&raw)
@@ -1063,14 +1111,34 @@ pub fn serve_connection<A: WebAuthorizer, B: WebApiBackend>(
     handler: &WebHandler<A, B>,
     mut stream: TcpStream,
 ) -> std::io::Result<()> {
-    let response = match read_http_request(&mut stream) {
-        Ok(request) => handler.handle(&request),
-        Err(HttpError::TooLarge) => {
-            HttpResponse::json(413, &json!({"ok": false, "error": "request too large"})).secured()
+    let _nodelay = stream.set_nodelay(true);
+    loop {
+        let (response, keep_alive) = match read_http_request(&mut stream) {
+            Ok(request) => {
+                let keep_alive = request
+                    .header("connection")
+                    .is_some_and(|value| value.eq_ignore_ascii_case("keep-alive"));
+                let mut response = handler.handle(&request);
+                if keep_alive {
+                    let _header = response.add_header("Connection", "keep-alive");
+                }
+                (response, keep_alive)
+            }
+            Err(HttpError::Closed) => return Ok(()),
+            Err(HttpError::TooLarge) => (
+                HttpResponse::json(413, &json!({"ok": false, "error": "request too large"}))
+                    .secured(),
+                false,
+            ),
+            Err(error) => (
+                HttpResponse::json(400, &json!({"ok": false, "error": error.to_string()}))
+                    .secured(),
+                false,
+            ),
+        };
+        write_http_response(&mut stream, &response)?;
+        if !keep_alive {
+            return Ok(());
         }
-        Err(error) => {
-            HttpResponse::json(400, &json!({"ok": false, "error": error.to_string()})).secured()
-        }
-    };
-    write_http_response(&mut stream, &response)
+    }
 }

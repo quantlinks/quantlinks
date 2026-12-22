@@ -41,7 +41,8 @@ pub use auth::{
 };
 pub use live::{
     AuthHandshake, accept_authenticated, dial_authenticated, read_authenticated_datagram,
-    send_authenticated_datagram,
+    read_authenticated_datagram_bytes, send_authenticated_datagram,
+    send_authenticated_datagram_bytes,
 };
 pub use rendezvous::{FastPathPath, RendezvousKind, RendezvousMessage, choose_fast_path};
 pub use tun::{

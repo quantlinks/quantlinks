@@ -21,7 +21,7 @@ use crate::suite::{
     AES_256_GCM_NONCE_LEN, AES_256_GCM_TAG_LEN, AES_256_KEY_LEN, HashAlgorithm,
     ML_DSA_87_PUBLIC_KEY_LEN, ML_DSA_87_SEED_LEN, ML_DSA_87_SIGNATURE_LEN,
     ML_KEM_1024_CIPHERTEXT_LEN, ML_KEM_1024_PUBLIC_KEY_LEN, ML_KEM_1024_SECRET_KEY_LEN,
-    ML_KEM_1024_SHARED_SECRET_LEN, Suite, SuiteId,
+    ML_KEM_1024_SHARED_SECRET_LEN, SHA_384_LEN, SHA_512_LEN, Suite, SuiteId,
 };
 
 /// Maximum HKDF-SHA384 output length in bytes (`255 * 48`).
@@ -406,10 +406,80 @@ impl CiphertextWithTag {
         }
     }
 
+    /// Constructs ciphertext bytes from an owned vector without copying.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidCiphertextLength`] if fewer than
+    /// [`AES_256_GCM_TAG_LEN`] bytes were supplied.
+    pub fn from_vec(bytes: Vec<u8>) -> Result<Self, Error> {
+        if bytes.len() < AES_256_GCM_TAG_LEN {
+            Err(Error::InvalidCiphertextLength {
+                minimum: AES_256_GCM_TAG_LEN,
+                actual: bytes.len(),
+            })
+        } else {
+            Ok(Self(bytes))
+        }
+    }
+
+    /// Consumes the ciphertext and returns its owned bytes without copying.
+    #[must_use]
+    pub fn into_vec(self) -> Vec<u8> {
+        self.0
+    }
+
     /// Borrows the ciphertext and tag bytes.
     #[must_use]
     pub const fn as_bytes(&self) -> &[u8] {
         self.0.as_slice()
+    }
+}
+
+/// Incremental SHA-384 hasher backed by the primary provider.
+pub struct Sha384Hasher {
+    /// Underlying aws-lc-rs digest context.
+    context: digest::Context,
+}
+
+impl fmt::Debug for Sha384Hasher {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Sha384Hasher")
+    }
+}
+
+impl Default for Sha384Hasher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Sha384Hasher {
+    /// Creates an incremental SHA-384 hasher.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            context: digest::Context::new(&digest::SHA384),
+        }
+    }
+
+    /// Feeds additional bytes into the digest.
+    pub fn update(&mut self, data: &[u8]) {
+        self.context.update(data);
+    }
+
+    /// Finalizes the digest into a fixed 48-byte output.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::CryptographicFailure`] if the backend output length is
+    /// unexpected.
+    pub fn finalize(self) -> Result<[u8; SHA_384_LEN], Error> {
+        let digest = self.context.finish();
+        digest
+            .as_ref()
+            .try_into()
+            .map_err(|_| Error::CryptographicFailure)
     }
 }
 
@@ -527,6 +597,25 @@ pub trait Provider: fmt::Debug + Send + Sync {
         plaintext: &[u8],
     ) -> Result<CiphertextWithTag, Error>;
 
+    /// Seals a plaintext and appends ciphertext plus tag to `out`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::CryptographicFailure`] on backend failure.
+    fn aead_seal_into(
+        &self,
+        suite: &Suite,
+        key: &AeadKey,
+        nonce: &Nonce,
+        aad: &[u8],
+        plaintext: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<(), Error> {
+        let ciphertext = self.aead_seal(suite, key, nonce, aad, plaintext)?;
+        out.extend_from_slice(ciphertext.as_bytes());
+        Ok(())
+    }
+
     /// Opens an AES-256-GCM ciphertext.
     ///
     /// # Errors
@@ -540,6 +629,25 @@ pub trait Provider: fmt::Debug + Send + Sync {
         aad: &[u8],
         ciphertext: &CiphertextWithTag,
     ) -> Result<Zeroizing<Vec<u8>>, Error>;
+
+    /// Opens borrowed AES-256-GCM ciphertext-plus-tag bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidCiphertextLength`] when fewer bytes than a tag
+    /// are supplied, or [`Error::AuthenticationFailed`] if authentication
+    /// fails.
+    fn aead_open_bytes(
+        &self,
+        suite: &Suite,
+        key: &AeadKey,
+        nonce: &Nonce,
+        aad: &[u8],
+        ciphertext: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, Error> {
+        let sealed = CiphertextWithTag::from_bytes(ciphertext)?;
+        self.aead_open(suite, key, nonce, aad, &sealed)
+    }
 
     /// Computes a digest with the selected hash algorithm.
     ///
@@ -595,6 +703,69 @@ impl AwsLcProvider {
     #[must_use]
     pub const fn new() -> Self {
         Self
+    }
+
+    /// Computes a fixed-size digest directly into a stack array.
+    pub(crate) fn digest_array<const N: usize>(
+        algorithm: HashAlgorithm,
+        data: &[u8],
+    ) -> Result<[u8; N], Error> {
+        let digest = match algorithm {
+            HashAlgorithm::Sha384 => digest::digest(&digest::SHA384, data),
+            HashAlgorithm::Sha512 => digest::digest(&digest::SHA512, data),
+        };
+        digest
+            .as_ref()
+            .try_into()
+            .map_err(|_| Error::CryptographicFailure)
+    }
+
+    /// Derives two HKDF-SHA384 outputs from a single extracted PRK.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::HkdfOutputTooLong`] if either output exceeds 12,240
+    /// bytes, or [`Error::CryptographicFailure`] if expansion fails.
+    #[allow(
+        clippy::type_complexity,
+        reason = "pair of zeroized HKDF outputs is clearer inline for callers"
+    )]
+    pub fn hkdf_sha384_pair(
+        &self,
+        salt: &[u8],
+        ikm: &[u8],
+        info_a: &[u8],
+        output_len_a: usize,
+        info_b: &[u8],
+        output_len_b: usize,
+    ) -> Result<(Zeroizing<Vec<u8>>, Zeroizing<Vec<u8>>), Error> {
+        if output_len_a > HKDF_SHA384_MAX_LEN {
+            return Err(Error::HkdfOutputTooLong {
+                requested: output_len_a,
+                maximum: HKDF_SHA384_MAX_LEN,
+            });
+        }
+        if output_len_b > HKDF_SHA384_MAX_LEN {
+            return Err(Error::HkdfOutputTooLong {
+                requested: output_len_b,
+                maximum: HKDF_SHA384_MAX_LEN,
+            });
+        }
+        let hkdf_salt = Salt::new(HKDF_SHA384, salt);
+        let prk = hkdf_salt.extract(ikm);
+        let derive = |info: &[u8], output_len: usize| -> Result<Zeroizing<Vec<u8>>, Error> {
+            let info_slices = [info];
+            let okm = prk
+                .expand(&info_slices, OutputLen(output_len))
+                .map_err(|_| Error::CryptographicFailure)?;
+            let mut output = Zeroizing::new(vec![0_u8; output_len]);
+            okm.fill(output.as_mut_slice())
+                .map_err(|_| Error::CryptographicFailure)?;
+            Ok(output)
+        };
+        let first = derive(info_a, output_len_a)?;
+        let second = derive(info_b, output_len_b)?;
+        Ok((first, second))
     }
 }
 
@@ -754,7 +925,12 @@ impl Provider for AwsLcProvider {
         let unbound = UnboundKey::new(&AES_256_GCM, key.as_bytes())
             .map_err(|_| Error::CryptographicFailure)?;
         let sealing_key = LessSafeKey::new(unbound);
-        let mut in_out = plaintext.to_vec();
+        let capacity = plaintext
+            .len()
+            .checked_add(AES_256_GCM_TAG_LEN)
+            .ok_or(Error::CryptographicFailure)?;
+        let mut in_out = Vec::with_capacity(capacity);
+        in_out.extend_from_slice(plaintext);
         sealing_key
             .seal_in_place_append_tag(
                 AwsNonce::assume_unique_for_key(*nonce.as_bytes()),
@@ -762,7 +938,44 @@ impl Provider for AwsLcProvider {
                 &mut in_out,
             )
             .map_err(|_| Error::CryptographicFailure)?;
-        CiphertextWithTag::from_bytes(&in_out)
+        CiphertextWithTag::from_vec(in_out)
+    }
+
+    fn aead_seal_into(
+        &self,
+        suite: &Suite,
+        key: &AeadKey,
+        nonce: &Nonce,
+        aad: &[u8],
+        plaintext: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<(), Error> {
+        ensure_v1(suite)?;
+        let total = plaintext
+            .len()
+            .checked_add(AES_256_GCM_TAG_LEN)
+            .ok_or(Error::CryptographicFailure)?;
+        out.reserve(total);
+        let start = out.len();
+        out.extend_from_slice(plaintext);
+        let end = out.len();
+        let unbound = UnboundKey::new(&AES_256_GCM, key.as_bytes())
+            .map_err(|_| Error::CryptographicFailure)?;
+        let sealing_key = LessSafeKey::new(unbound);
+        let tag = {
+            let Some(ciphertext_slice) = out.get_mut(start..end) else {
+                return Err(Error::CryptographicFailure);
+            };
+            sealing_key
+                .seal_in_place_separate_tag(
+                    AwsNonce::assume_unique_for_key(*nonce.as_bytes()),
+                    Aad::from(aad),
+                    ciphertext_slice,
+                )
+                .map_err(|_| Error::CryptographicFailure)?
+        };
+        out.extend_from_slice(tag.as_ref());
+        Ok(())
     }
 
     fn aead_open(
@@ -773,11 +986,28 @@ impl Provider for AwsLcProvider {
         aad: &[u8],
         ciphertext: &CiphertextWithTag,
     ) -> Result<Zeroizing<Vec<u8>>, Error> {
+        self.aead_open_bytes(suite, key, nonce, aad, ciphertext.as_bytes())
+    }
+
+    fn aead_open_bytes(
+        &self,
+        suite: &Suite,
+        key: &AeadKey,
+        nonce: &Nonce,
+        aad: &[u8],
+        ciphertext: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, Error> {
         ensure_v1(suite)?;
+        if ciphertext.len() < AES_256_GCM_TAG_LEN {
+            return Err(Error::InvalidCiphertextLength {
+                minimum: AES_256_GCM_TAG_LEN,
+                actual: ciphertext.len(),
+            });
+        }
         let unbound = UnboundKey::new(&AES_256_GCM, key.as_bytes())
             .map_err(|_| Error::CryptographicFailure)?;
         let opening_key = LessSafeKey::new(unbound);
-        let mut in_out = Zeroizing::new(ciphertext.as_bytes().to_vec());
+        let mut in_out = Zeroizing::new(ciphertext.to_vec());
         let plaintext_len = opening_key
             .open_in_place(
                 AwsNonce::assume_unique_for_key(*nonce.as_bytes()),
@@ -793,12 +1023,10 @@ impl Provider for AwsLcProvider {
     fn hash(&self, algorithm: HashAlgorithm, data: &[u8]) -> Result<Vec<u8>, Error> {
         match algorithm {
             HashAlgorithm::Sha384 => {
-                let digest = digest::digest(&digest::SHA384, data);
-                Ok(digest.as_ref().to_vec())
+                Ok(Self::digest_array::<SHA_384_LEN>(algorithm, data)?.to_vec())
             }
             HashAlgorithm::Sha512 => {
-                let digest = digest::digest(&digest::SHA512, data);
-                Ok(digest.as_ref().to_vec())
+                Ok(Self::digest_array::<SHA_512_LEN>(algorithm, data)?.to_vec())
             }
         }
     }

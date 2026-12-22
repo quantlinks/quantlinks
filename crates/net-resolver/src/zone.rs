@@ -126,6 +126,11 @@ impl PeerZone {
         Ok(self.records.get(&(canonical, record_type)))
     }
 
+    /// Iterates records keyed by canonical name and record type.
+    pub(crate) fn entries(&self) -> impl Iterator<Item = (&(String, RecordType), &DnsRecord)> {
+        self.records.iter()
+    }
+
     /// Returns the number of records.
     #[must_use]
     pub fn len(&self) -> usize {

@@ -9,6 +9,7 @@
 
 #[cfg(feature = "compio")]
 use core::ffi::CStr;
+use core::fmt;
 #[cfg(feature = "compio")]
 use core::mem::MaybeUninit;
 use core::mem::size_of;
@@ -20,6 +21,7 @@ use core::time::Duration;
 use std::io;
 use std::net::UdpSocket;
 use std::os::unix::io::AsRawFd;
+use std::sync::{Mutex, MutexGuard};
 
 use crate::config::SocketConfig;
 use crate::driver::{
@@ -47,6 +49,56 @@ const IP_RECVTOS_OPT: libc::c_int = libc::IP_RECVTOS;
 const IPV6_RECVTCLASS_OPT: libc::c_int = 66;
 /// IPv6 traffic class cmsg type.
 const IPV6_TCLASS_CMSG: libc::c_int = 67;
+/// Realistic per-slot GRO receive buffer ceiling (two full UDP datagrams).
+const MAX_GRO_RECV_SLOT_BYTES: usize = MAX_UDP_PAYLOAD_BYTES.saturating_mul(2);
+
+/// Reusable receive buffers and ancillary metadata for `recvmmsg`/`recvmsg`.
+#[derive(Default)]
+struct RecvScratch {
+    /// Flat receive storage split into `slot_bytes` slots.
+    buffer: Vec<u8>,
+    /// Per-datagram iovecs pointing into `buffer`.
+    iovecs: Vec<libc::iovec>,
+    /// Per-datagram source address storage.
+    sources: Vec<libc::sockaddr_storage>,
+    /// Per-datagram ancillary control buffers.
+    controls: Vec<[u64; CONTROL_WORDS]>,
+    /// Per-datagram `mmsghdr` values referencing the above.
+    headers: Vec<libc::mmsghdr>,
+}
+
+impl fmt::Debug for RecvScratch {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RecvScratch")
+            .field("buffer_len", &self.buffer.len())
+            .field("slots", &self.iovecs.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Reusable send buffers and ancillary metadata for `sendmsg`/`sendmmsg`.
+#[derive(Default)]
+struct SendScratch {
+    /// Combined payload storage for GSO sends.
+    combined: Vec<u8>,
+    /// Destination sockaddr storage for `sendmmsg`.
+    targets: Vec<UnixSockAddr>,
+    /// Iovecs pointing at caller payload slices.
+    iovecs: Vec<libc::iovec>,
+    /// `mmsghdr` values referencing `targets` and `iovecs`.
+    headers: Vec<libc::mmsghdr>,
+}
+
+impl fmt::Debug for SendScratch {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SendScratch")
+            .field("combined_len", &self.combined.len())
+            .field("targets", &self.targets.len())
+            .finish_non_exhaustive()
+    }
+}
 
 /// Linux platform UDP driver.
 #[derive(Debug)]
@@ -69,6 +121,10 @@ pub struct PlatformDriver {
     gro_active: bool,
     /// Whether the socket is currently non-blocking.
     nonblocking: AtomicBool,
+    /// Reusable send scratch protected for `&self` batch sends.
+    send_scratch: Mutex<SendScratch>,
+    /// Reusable receive scratch owned through `&mut self` receives.
+    recv_scratch: RecvScratch,
 }
 
 impl PlatformDriver {
@@ -121,7 +177,26 @@ impl PlatformDriver {
             recvmmsg_active: AtomicBool::new(plan.recvmmsg),
             gro_active,
             nonblocking: AtomicBool::new(config.nonblocking),
+            send_scratch: Mutex::new(SendScratch::default()),
+            recv_scratch: RecvScratch::default(),
         })
+    }
+
+    /// Locks reusable send scratch storage, recovering from mutex poisoning.
+    fn lock_send_scratch(&self) -> MutexGuard<'_, SendScratch> {
+        match self.send_scratch.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        }
+    }
+
+    /// Returns the receive slot size appropriate for the active offload mode.
+    const fn recv_slot_bytes(&self) -> usize {
+        if self.gro_active {
+            MAX_GRO_RECV_SLOT_BYTES
+        } else {
+            MAX_UDP_PAYLOAD_BYTES
+        }
     }
 
     /// Sends one datagram with `sendto` as the conservative fallback.
@@ -161,15 +236,24 @@ impl PlatformDriver {
     }
 
     /// Sends a run of equal-sized datagrams with a single GSO `sendmsg`.
+    #[allow(
+        clippy::significant_drop_tightening,
+        reason = "the send scratch guard must stay held until sendmsg completes because the iovec points into scratch.combined"
+    )]
     fn send_gso(&self, run: &[OutboundDatagram<'_>]) -> Result<(), io::Error> {
         let first = run[0];
         let segment_len = first.payload.len();
         let segment_size = u16::try_from(segment_len)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "GSO segment exceeds u16"))?;
-        let mut combined = Vec::with_capacity(segment_len.saturating_mul(run.len()));
+        let mut scratch = self.lock_send_scratch();
+        scratch.combined.clear();
+        scratch
+            .combined
+            .reserve(segment_len.saturating_mul(run.len()));
         for datagram in run {
-            combined.extend_from_slice(datagram.payload);
+            scratch.combined.extend_from_slice(datagram.payload);
         }
+        let combined_len = scratch.combined.len();
         let mut control = [0_u64; CONTROL_WORDS];
         let Some(control_len) = write_udp_segment_control(&mut control, segment_size) else {
             return Err(io::Error::new(
@@ -178,7 +262,7 @@ impl PlatformDriver {
             ));
         };
         let mut target = to_sockaddr(first.destination);
-        let mut iovec = make_iovec(&combined);
+        let mut iovec = make_iovec(&scratch.combined);
         let mut header = zeroed_msghdr();
         header.msg_name = core::ptr::from_mut(&mut target.storage).cast();
         header.msg_namelen = target.len;
@@ -194,7 +278,7 @@ impl PlatformDriver {
             return Err(io::Error::last_os_error());
         }
         let sent = usize::try_from(result).unwrap_or(0);
-        if sent != combined.len() {
+        if sent != combined_len {
             return Err(io::Error::new(io::ErrorKind::WriteZero, "partial GSO send"));
         }
         Ok(())
@@ -203,32 +287,36 @@ impl PlatformDriver {
     /// Sends up to 64 datagrams with `sendmmsg`, returning the number sent.
     fn send_mmsg(&self, run: &[OutboundDatagram<'_>]) -> Result<usize, io::Error> {
         let count = run.len();
-        let mut targets: Vec<UnixSockAddr> = Vec::with_capacity(count);
+        let mut scratch = self.lock_send_scratch();
+        scratch.targets.clear();
+        scratch.targets.reserve(count);
         for datagram in run {
-            targets.push(to_sockaddr(datagram.destination));
+            scratch.targets.push(to_sockaddr(datagram.destination));
         }
-        let mut iovecs: Vec<libc::iovec> = Vec::with_capacity(count);
+        scratch.iovecs.clear();
+        scratch.iovecs.reserve(count);
         for datagram in run {
-            iovecs.push(make_iovec(datagram.payload));
+            scratch.iovecs.push(make_iovec(datagram.payload));
         }
-        let mut headers: Vec<libc::mmsghdr> = Vec::with_capacity(count);
+        scratch.headers.clear();
+        scratch.headers.reserve(count);
         for index in 0..count {
             // SAFETY: `mmsghdr` is a plain C struct where zero is valid before
             // the caller fills in its `msg_hdr` fields.
             let mut header = unsafe { core::mem::zeroed::<libc::mmsghdr>() };
             header.msg_hdr.msg_name =
-                core::ptr::from_mut(&mut targets[index]).cast::<libc::c_void>();
-            header.msg_hdr.msg_namelen = targets[index].len;
-            header.msg_hdr.msg_iov = core::ptr::from_mut(&mut iovecs[index]);
+                core::ptr::from_mut(&mut scratch.targets[index]).cast::<libc::c_void>();
+            header.msg_hdr.msg_namelen = scratch.targets[index].len;
+            header.msg_hdr.msg_iov = core::ptr::from_mut(&mut scratch.iovecs[index]);
             header.msg_hdr.msg_iovlen = 1;
-            headers.push(header);
+            scratch.headers.push(header);
         }
         let vlen = libc::c_uint::try_from(count)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "batch too large"))?;
         let fd = self.socket.as_raw_fd();
         // SAFETY: all headers point at live sockaddr and iovec storage that stays
         // in place until `sendmmsg` returns on the live socket descriptor.
-        let result = unsafe { libc::sendmmsg(fd, headers.as_mut_ptr(), vlen, 0) };
+        let result = unsafe { libc::sendmmsg(fd, scratch.headers.as_mut_ptr(), vlen, 0) };
         if result < 0 {
             return Err(io::Error::last_os_error());
         }
@@ -277,27 +365,30 @@ impl PlatformDriver {
     }
 
     /// Receives one datagram through `recvmsg` and decodes control messages.
-    fn recv_one_msg(&self, flags: libc::c_int) -> Result<Vec<ReceivedDatagram>, IoError> {
-        let slot_bytes = if self.gro_active {
-            MAX_UDP_PAYLOAD_BYTES.saturating_mul(MAX_GSO_SEGMENTS)
-        } else {
-            MAX_UDP_PAYLOAD_BYTES
-        };
-        let mut buffer = vec![0_u8; slot_bytes];
-        let mut iovec = libc::iovec {
-            iov_base: buffer.as_mut_ptr().cast(),
-            iov_len: buffer.len(),
-        };
-        let mut source = zeroed_sockaddr_storage();
-        let mut control = [0_u64; CONTROL_WORDS];
+    fn recv_one_msg(&mut self, flags: libc::c_int) -> Result<Vec<ReceivedDatagram>, IoError> {
+        let slot_bytes = self.recv_slot_bytes();
+        let scratch = &mut self.recv_scratch;
+        if scratch.buffer.len() < slot_bytes {
+            scratch.buffer.resize(slot_bytes, 0);
+        }
+        let buffer_ptr = scratch.buffer.as_mut_ptr();
+        scratch.iovecs.clear();
+        scratch.iovecs.push(libc::iovec {
+            iov_base: buffer_ptr.cast(),
+            iov_len: slot_bytes,
+        });
+        scratch.sources.clear();
+        scratch.sources.push(zeroed_sockaddr_storage());
+        scratch.controls.clear();
+        scratch.controls.push([0_u64; CONTROL_WORDS]);
         let mut header = zeroed_msghdr();
-        header.msg_name = core::ptr::from_mut(&mut source).cast();
+        header.msg_name = core::ptr::from_mut(&mut scratch.sources[0]).cast();
         header.msg_namelen =
             libc::socklen_t::try_from(size_of::<libc::sockaddr_storage>()).unwrap_or(0);
-        header.msg_iov = core::ptr::from_mut(&mut iovec);
+        header.msg_iov = scratch.iovecs.as_mut_ptr();
         header.msg_iovlen = 1;
-        header.msg_control = control.as_mut_ptr().cast();
-        header.msg_controllen = control.len().saturating_mul(size_of::<u64>());
+        header.msg_control = scratch.controls[0].as_mut_ptr().cast();
+        header.msg_controllen = CONTROL_WORDS.saturating_mul(size_of::<u64>());
         let fd = self.socket.as_raw_fd();
         // SAFETY: header points to initialized iovec, sockaddr, and control
         // storage that remain alive for the duration of this `recvmsg` call.
@@ -316,68 +407,85 @@ impl PlatformDriver {
             ))
         })?;
         let (ecn, stride) = parse_control(&header);
-        let Some(address) = from_sockaddr(&source) else {
+        let Some(address) = from_sockaddr(&scratch.sources[0]) else {
             return Err(IoError::Io(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "recvmsg returned an unsupported address family",
             )));
         };
         let mut datagrams = Vec::new();
-        split_gro_payload(&buffer[..length], stride, address, ecn, &mut datagrams);
+        let bounded_length = length.min(slot_bytes);
+        split_gro_payload(
+            scratch.buffer.get(..bounded_length).unwrap_or(&[]),
+            stride,
+            address,
+            ecn,
+            &mut datagrams,
+        );
         Ok(datagrams)
     }
 
     /// Receives a batch with `recvmmsg`.
     fn recv_mmsg(
-        &self,
+        &mut self,
         count: usize,
         flags: libc::c_int,
     ) -> Result<Vec<ReceivedDatagram>, io::Error> {
-        let slot_bytes = if self.gro_active {
-            MAX_UDP_PAYLOAD_BYTES.saturating_mul(MAX_GSO_SEGMENTS)
-        } else {
-            MAX_UDP_PAYLOAD_BYTES
-        };
-        let mut buffers: Vec<Vec<u8>> = Vec::with_capacity(count);
-        let mut iovecs: Vec<libc::iovec> = Vec::with_capacity(count);
-        for _ in 0..count {
-            let mut buffer = vec![0_u8; slot_bytes];
-            let iovec = libc::iovec {
-                iov_base: buffer.as_mut_ptr().cast(),
-                iov_len: buffer.len(),
-            };
-            buffers.push(buffer);
-            iovecs.push(iovec);
+        let slot_bytes = self.recv_slot_bytes();
+        let scratch = &mut self.recv_scratch;
+        let total_bytes = count.saturating_mul(slot_bytes);
+        if scratch.buffer.len() < total_bytes {
+            scratch.buffer.resize(total_bytes, 0);
         }
-        let mut sources: Vec<libc::sockaddr_storage> = Vec::with_capacity(count);
-        let mut controls: Vec<[u64; CONTROL_WORDS]> = Vec::with_capacity(count);
-        for _ in 0..count {
-            sources.push(zeroed_sockaddr_storage());
-            controls.push([0_u64; CONTROL_WORDS]);
+        scratch.iovecs.clear();
+        scratch.iovecs.reserve(count);
+        scratch.sources.clear();
+        scratch.sources.reserve(count);
+        scratch.controls.clear();
+        scratch.controls.reserve(count);
+        scratch.headers.clear();
+        scratch.headers.reserve(count);
+        let base = scratch.buffer.as_mut_ptr();
+        for index in 0..count {
+            // SAFETY: `index * slot_bytes + slot_bytes <= total_bytes <=
+            // scratch.buffer.len()`, so the pointer stays inside the allocation.
+            let slot_ptr = unsafe { base.add(index.saturating_mul(slot_bytes)) };
+            scratch.iovecs.push(libc::iovec {
+                iov_base: slot_ptr.cast(),
+                iov_len: slot_bytes,
+            });
+            scratch.sources.push(zeroed_sockaddr_storage());
+            scratch.controls.push([0_u64; CONTROL_WORDS]);
         }
         let source_len =
             libc::socklen_t::try_from(size_of::<libc::sockaddr_storage>()).unwrap_or(0);
         let control_len = CONTROL_WORDS.saturating_mul(size_of::<u64>());
-        let mut headers: Vec<libc::mmsghdr> = Vec::with_capacity(count);
         for index in 0..count {
             // SAFETY: `mmsghdr` is a plain C struct where all-zero is a valid
             // uninitialized base before filling in its `msg_hdr` fields.
             let mut header = unsafe { core::mem::zeroed::<libc::mmsghdr>() };
-            header.msg_hdr.msg_name = core::ptr::from_mut(&mut sources[index]).cast();
+            header.msg_hdr.msg_name = core::ptr::from_mut(&mut scratch.sources[index]).cast();
             header.msg_hdr.msg_namelen = source_len;
-            header.msg_hdr.msg_iov = core::ptr::from_mut(&mut iovecs[index]);
+            header.msg_hdr.msg_iov = core::ptr::from_mut(&mut scratch.iovecs[index]);
             header.msg_hdr.msg_iovlen = 1;
-            header.msg_hdr.msg_control = controls[index].as_mut_ptr().cast();
+            header.msg_hdr.msg_control = scratch.controls[index].as_mut_ptr().cast();
             header.msg_hdr.msg_controllen = control_len;
-            headers.push(header);
+            scratch.headers.push(header);
         }
         let vlen = libc::c_uint::try_from(count)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "batch too large"))?;
         let fd = self.socket.as_raw_fd();
         // SAFETY: all headers reference stable, initialized buffers and control
         // storage that remain alive for the entire `recvmmsg` call.
-        let result =
-            unsafe { libc::recvmmsg(fd, headers.as_mut_ptr(), vlen, flags, core::ptr::null_mut()) };
+        let result = unsafe {
+            libc::recvmmsg(
+                fd,
+                scratch.headers.as_mut_ptr(),
+                vlen,
+                flags,
+                core::ptr::null_mut(),
+            )
+        };
         if result < 0 {
             return Err(io::Error::last_os_error());
         }
@@ -388,7 +496,7 @@ impl PlatformDriver {
             )
         })?;
         let mut datagrams = Vec::with_capacity(received);
-        let Some(active_headers) = headers.get(..received) else {
+        let Some(active_headers) = scratch.headers.get(..received) else {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "recvmmsg count out of bounds",
@@ -396,10 +504,11 @@ impl PlatformDriver {
         };
         for (index, mmsg) in active_headers.iter().enumerate() {
             let length = usize::try_from(mmsg.msg_len).unwrap_or(0).min(slot_bytes);
-            let Some(buffer) = buffers.get(index) else {
+            let start = index.saturating_mul(slot_bytes);
+            let Some(buffer) = scratch.buffer.get(start..start.saturating_add(length)) else {
                 continue;
             };
-            let Some(source) = sources.get(index) else {
+            let Some(source) = scratch.sources.get(index) else {
                 continue;
             };
             let Some(address) = from_sockaddr(source) else {
@@ -409,13 +518,7 @@ impl PlatformDriver {
                 ));
             };
             let (ecn, stride) = parse_control(&mmsg.msg_hdr);
-            split_gro_payload(
-                buffer.get(..length).unwrap_or(&[]),
-                stride,
-                address,
-                ecn,
-                &mut datagrams,
-            );
+            split_gro_payload(buffer, stride, address, ecn, &mut datagrams);
         }
         Ok(datagrams)
     }

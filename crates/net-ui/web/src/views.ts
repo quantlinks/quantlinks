@@ -2693,7 +2693,7 @@ function renderDocs(anchor: string | null, ctx: ViewContext): HTMLElement {
   );
   const layout = el("div", { class: "docs-layout" });
   const toc = el("nav", { class: "docs-toc", ariaLabel: i18n.t("docs-toc-label") });
-  const headings = parseDocSections(DOCS_MARKDOWN);
+  const headings = docSections();
   const tocList = el("ul");
   for (const docSection of headings) {
     const current = anchor === docSection.anchor;
@@ -2731,6 +2731,13 @@ function renderDocs(anchor: string | null, ctx: ViewContext): HTMLElement {
   layout.append(toc, pane);
   section.append(layout);
   return section;
+}
+
+let cachedDocSections: ReturnType<typeof parseDocSections> | null = null;
+
+function docSections() {
+  cachedDocSections ??= parseDocSections(DOCS_MARKDOWN);
+  return cachedDocSections;
 }
 
 export function ensureSurfaceHelpAnchor(anchor: string): string | null {

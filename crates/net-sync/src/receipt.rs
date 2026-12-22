@@ -152,6 +152,16 @@ impl ReceiptState {
     /// Returns signature or monotonicity errors.
     pub fn record(&mut self, receipt: &DeliveryReceipt) -> Result<bool, SyncError> {
         receipt.verify_signature()?;
+        self.record_verified(receipt)
+    }
+
+    /// Records a receipt whose signature was already verified or authenticated
+    /// by a persistence checkpoint, rejecting non-monotonic replays.
+    ///
+    /// # Errors
+    ///
+    /// Returns monotonicity errors.
+    pub(crate) fn record_verified(&mut self, receipt: &DeliveryReceipt) -> Result<bool, SyncError> {
         let key = (
             receipt.room_id.clone(),
             receipt.document_id.clone(),
@@ -162,7 +172,7 @@ impl ReceiptState {
         {
             return Err(SyncError::ReceiptInvalid("non-monotonic delivery receipt"));
         }
-        self.delivered.insert(key, receipt.delivered_seq);
+        let _previous = self.delivered.insert(key, receipt.delivered_seq);
         Ok(true)
     }
 

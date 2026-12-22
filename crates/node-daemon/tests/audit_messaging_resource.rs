@@ -175,13 +175,13 @@ fn unauthenticated_udp_messaging_frame_is_rejected_before_inbox_or_relay() {
             rejected = true;
             break;
         }
-        std::thread::sleep(Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(5));
     }
     assert!(
         rejected,
         "unauthenticated UDP frame was not counted as rejected"
     );
-    std::thread::sleep(Duration::from_millis(50));
+    std::thread::sleep(Duration::from_millis(10));
     let status = daemon
         .state()
         .frame_transport_status()

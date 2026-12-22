@@ -926,6 +926,23 @@ struct RouteHop {
     wire_bytes: u64,
 }
 
+/// Parent pointer recorded during earliest-arrival relaxation.
+#[derive(Debug, Clone, Copy)]
+struct RouteParent {
+    /// Predecessor node index.
+    from: usize,
+    /// Traversed link index.
+    link_index: usize,
+    /// Transmission start TAI seconds.
+    start: u64,
+    /// Arrival TAI seconds including propagation delay.
+    arrival: u64,
+    /// Selected envelope for this link.
+    envelope: Envelope,
+    /// Wire bytes for the message on this link.
+    wire_bytes: u64,
+}
+
 /// Deterministic virtual-time cross-envelope network simulator.
 ///
 /// Links are selected automatically by measured path profile, messages are
@@ -1179,45 +1196,93 @@ impl CrossEnvelopeNetwork {
         expiry: u64,
     ) -> Result<Option<Vec<RouteHop>>, DtnError> {
         let creation = message.creation.secs();
-        let source_key = message.source.clone();
-        let destination_key = message.destination.clone();
-        let mut best: BTreeMap<String, (u64, Vec<RouteHop>)> = BTreeMap::new();
-        let _inserted = best.insert(source_key, (creation, Vec::new()));
-        let mut visited: BTreeSet<String> = BTreeSet::new();
+        if message.source == message.destination {
+            return Ok(None);
+        }
+        let mut node_set: BTreeSet<&str> = BTreeSet::new();
+        for link in &self.links {
+            let _from_inserted = node_set.insert(link.from.as_str());
+            let _to_inserted = node_set.insert(link.to.as_str());
+        }
+        if !node_set.contains(message.source.as_str())
+            || !node_set.contains(message.destination.as_str())
+        {
+            return Ok(None);
+        }
+        let node_ids: Vec<&str> = node_set.into_iter().collect();
+        let mut node_index: BTreeMap<&str, usize> = BTreeMap::new();
+        for (index, did) in node_ids.iter().enumerate() {
+            let _previous = node_index.insert(*did, index);
+        }
+        let Some(&source_idx) = node_index.get(message.source.as_str()) else {
+            return Ok(None);
+        };
+        let Some(&destination_idx) = node_index.get(message.destination.as_str()) else {
+            return Ok(None);
+        };
+        let mut adjacency: Vec<Vec<(usize, usize)>> = Vec::with_capacity(node_ids.len());
+        adjacency.resize_with(node_ids.len(), Vec::new);
+        for (link_index, link) in self.links.iter().enumerate() {
+            let Some(&from_idx) = node_index.get(link.from.as_str()) else {
+                continue;
+            };
+            let Some(&to_idx) = node_index.get(link.to.as_str()) else {
+                continue;
+            };
+            if let Some(edges) = adjacency.get_mut(from_idx) {
+                edges.push((link_index, to_idx));
+            }
+        }
+        let e0_wire_bytes = wire_bytes_for(Envelope::E0, message)?;
+        let mut direct_wire_bytes: Option<u64> = None;
+        let mut arrivals: Vec<Option<u64>> = vec![None; node_ids.len()];
+        let mut parents: Vec<Option<RouteParent>> = vec![None; node_ids.len()];
+        let mut visited: Vec<bool> = vec![false; node_ids.len()];
+        if let Some(slot) = arrivals.get_mut(source_idx) {
+            *slot = Some(creation);
+        }
         loop {
-            let mut next: Option<(String, u64)> = None;
-            for (did, (arrival, _path)) in &best {
-                if visited.contains(did) {
+            let mut next: Option<(usize, u64)> = None;
+            for (index, candidate_arrival) in arrivals.iter().enumerate() {
+                if visited.get(index).copied().unwrap_or(true) {
                     continue;
                 }
-                if next
-                    .as_ref()
-                    .is_none_or(|(_, best_arrival)| *arrival < *best_arrival)
-                {
-                    next = Some((did.clone(), *arrival));
+                let Some(arrival) = *candidate_arrival else {
+                    continue;
+                };
+                if next.is_none_or(|(_, best_arrival)| arrival < best_arrival) {
+                    next = Some((index, arrival));
                 }
             }
-            let Some((current_did, current_time)) = next else {
+            let Some((current_idx, current_time)) = next else {
                 break;
             };
-            let _visited = visited.insert(current_did.clone());
-            if current_did == destination_key {
+            if let Some(slot) = visited.get_mut(current_idx) {
+                *slot = true;
+            }
+            if current_idx == destination_idx {
                 break;
             }
-            let current_path = best
-                .get(&current_did)
-                .map_or_else(Vec::new, |(_, path)| path.clone());
-            for (index, link) in self.links.iter().enumerate() {
-                let link_from = link.from.clone();
-                let link_to = link.to.clone();
-                if link_from != current_did {
+            let Some(edges) = adjacency.get(current_idx) else {
+                continue;
+            };
+            for &(link_index, to_idx) in edges {
+                if visited.get(to_idx).copied().unwrap_or(true) {
                     continue;
                 }
-                if visited.contains(&link_to) {
+                let Some(link) = self.links.get(link_index) else {
                     continue;
-                }
+                };
                 let plan = plan_transport(&link.profile)?;
-                let wire_bytes = wire_bytes_for(plan.envelope, message)?;
+                let wire_bytes = if plan.envelope == Envelope::E0 {
+                    e0_wire_bytes
+                } else if let Some(bytes) = direct_wire_bytes {
+                    bytes
+                } else {
+                    let bytes = wire_bytes_for(plan.envelope, message)?;
+                    direct_wire_bytes = Some(bytes);
+                    bytes
+                };
                 let bits = wire_bytes.saturating_mul(8);
                 let tx_secs = bits.div_ceil(link.profile.link_rate_bps);
                 let Some((start, finish)) = link.earliest_transfer(current_time, tx_secs, expiry)
@@ -1226,28 +1291,50 @@ impl CrossEnvelopeNetwork {
                 };
                 let delay_secs = link.delay_ms.div_ceil(1_000);
                 let arrival = finish.saturating_add(delay_secs);
-                let better = best
-                    .get(&link_to)
-                    .is_none_or(|(existing, _)| arrival < *existing);
+                let better = arrivals
+                    .get(to_idx)
+                    .copied()
+                    .flatten()
+                    .is_none_or(|existing| arrival < existing);
                 if !better {
                     continue;
                 }
-                let mut candidate = current_path.clone();
-                candidate.push(RouteHop {
-                    to: link.to.clone(),
-                    link_index: index,
-                    start,
-                    arrival,
-                    envelope: plan.envelope,
-                    wire_bytes,
-                });
-                let _previous = best.insert(link_to, (arrival, candidate));
+                if let Some(slot) = arrivals.get_mut(to_idx) {
+                    *slot = Some(arrival);
+                }
+                if let Some(slot) = parents.get_mut(to_idx) {
+                    *slot = Some(RouteParent {
+                        from: current_idx,
+                        link_index,
+                        start,
+                        arrival,
+                        envelope: plan.envelope,
+                        wire_bytes,
+                    });
+                }
             }
         }
-        Ok(best
-            .get(&destination_key)
-            .map(|(_, path)| path.clone())
-            .filter(|path| !path.is_empty()))
+        let mut hops = Vec::new();
+        let mut cursor = destination_idx;
+        while let Some(parent) = parents.get_mut(cursor).and_then(Option::take) {
+            let Some(link) = self.links.get(parent.link_index) else {
+                return Err(DtnError::InvalidConfig("route link missing"));
+            };
+            hops.push(RouteHop {
+                to: link.to.clone(),
+                link_index: parent.link_index,
+                start: parent.start,
+                arrival: parent.arrival,
+                envelope: parent.envelope,
+                wire_bytes: parent.wire_bytes,
+            });
+            cursor = parent.from;
+        }
+        if hops.is_empty() {
+            return Ok(None);
+        }
+        hops.reverse();
+        Ok(Some(hops))
     }
 }
 

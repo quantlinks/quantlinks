@@ -13,8 +13,7 @@ use crate::suite::{HashAlgorithm, SHA_384_LEN, SHA_512_LEN};
 /// Returns [`Error::CryptographicFailure`] if conversion of the backend output
 /// fails.
 pub fn sha384(data: &[u8]) -> Result<[u8; SHA_384_LEN], Error> {
-    let digest = AwsLcProvider::new().hash(HashAlgorithm::Sha384, data)?;
-    digest.try_into().map_err(|_| Error::CryptographicFailure)
+    AwsLcProvider::digest_array::<SHA_384_LEN>(HashAlgorithm::Sha384, data)
 }
 
 /// Computes a SHA-512 digest.
@@ -24,8 +23,7 @@ pub fn sha384(data: &[u8]) -> Result<[u8; SHA_384_LEN], Error> {
 /// Returns [`Error::CryptographicFailure`] if conversion of the backend output
 /// fails.
 pub fn sha512(data: &[u8]) -> Result<[u8; SHA_512_LEN], Error> {
-    let digest = AwsLcProvider::new().hash(HashAlgorithm::Sha512, data)?;
-    digest.try_into().map_err(|_| Error::CryptographicFailure)
+    AwsLcProvider::digest_array::<SHA_512_LEN>(HashAlgorithm::Sha512, data)
 }
 
 /// SHA-384 HMAC block size in bytes.

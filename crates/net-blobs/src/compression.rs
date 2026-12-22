@@ -3,8 +3,10 @@
 
 use core::fmt;
 use std::io::{Cursor, Read, Write};
+use std::sync::Mutex;
 
 use alloc::string::String;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use net_crypto::hash::sha384;
 use net_crypto::{SignatureKeyPair, VerifyingKey, sign, verify};
@@ -12,7 +14,7 @@ use serde::de::Error as DeError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::BlobError;
-use crate::merkle::MerkleTree;
+use crate::merkle::root_hash_for_data;
 
 /// Maximum serialized compressed manifest size accepted from untrusted input.
 pub const MAX_MANIFEST_JSON_BYTES: usize = 1_048_576;
@@ -98,6 +100,14 @@ impl CompressionManifest {
         if self.decompressed_size > max_output || self.decompressed_size > MAX_DECOMPRESSED_BYTES {
             return Err(BlobError::DecompressLimitExceeded);
         }
+        let _expected_compressed = self.validate_body()?;
+        Ok(())
+    }
+
+    /// Validates manifest body fields independent of the caller output limit.
+    ///
+    /// Returns the total compressed length declared by the frame table.
+    fn validate_body(&self) -> Result<u64, BlobError> {
         if self.frame_size == 0 {
             return Err(BlobError::Compression("frame size must be non-zero"));
         }
@@ -138,7 +148,7 @@ impl CompressionManifest {
                 "frame plaintext lengths do not match manifest",
             ));
         }
-        Ok(())
+        Ok(expected_offset)
     }
 
     /// Validates the frame table against an actual compressed byte stream.
@@ -168,15 +178,97 @@ impl CompressionManifest {
     }
 }
 
+/// Cached digest of a verified dictionary paired with its bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CachedDictionary {
+    /// Dictionary bytes matched by this cache entry.
+    bytes: Vec<u8>,
+    /// SHA-384 digest of those bytes.
+    hash: [u8; 48],
+}
+
+/// Verified signed-manifest and structural frame-table state.
+#[derive(Debug)]
+struct VerifiedManifest {
+    /// Manifest snapshot accepted by signature verification.
+    manifest: CompressionManifest,
+    /// Signature snapshot accepted by signature verification.
+    signature: Vec<u8>,
+    /// Verifying key that accepted the signature snapshot.
+    key: VerifyingKey,
+    /// Cached limit-independent manifest body validation result.
+    body_validation: Result<u64, BlobError>,
+    /// Last checked dictionary digest cache.
+    dictionary_cache: Mutex<Option<CachedDictionary>>,
+}
+
+impl VerifiedManifest {
+    /// Returns the manifest snapshot that was verified.
+    const fn manifest(&self) -> &CompressionManifest {
+        &self.manifest
+    }
+
+    /// Validates the cached frame table with an output limit.
+    fn validate(&self, max_output: u64) -> Result<u64, BlobError> {
+        if self.manifest.codec_version != 1 {
+            return Err(BlobError::UnsupportedCodec("unsupported codec version"));
+        }
+        if self.manifest.decompressed_size > max_output
+            || self.manifest.decompressed_size > MAX_DECOMPRESSED_BYTES
+        {
+            return Err(BlobError::DecompressLimitExceeded);
+        }
+        self.body_validation.clone()
+    }
+
+    /// Verifies compressed byte length against the cached frame table.
+    fn validate_against_bytes(
+        &self,
+        compressed: &[u8],
+        expected_compressed_len: u64,
+    ) -> Result<(), BlobError> {
+        if u64::try_from(compressed.len()).ok() == Some(expected_compressed_len) {
+            return Ok(());
+        }
+        self.manifest.validate_against_bytes(compressed)
+    }
+}
+
 /// ML-DSA-87-signed compression manifest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignedCompressionManifest {
     /// Signed manifest payload.
     pub manifest: CompressionManifest,
     /// ML-DSA-87 signature over canonical manifest JSON bytes.
     pub signature: Vec<u8>,
+    /// Cached signature and body verification state.
+    #[serde(skip)]
+    verified: Mutex<Option<Arc<VerifiedManifest>>>,
 }
+
+impl Clone for SignedCompressionManifest {
+    fn clone(&self) -> Self {
+        let cached = self
+            .verified
+            .lock()
+            .ok()
+            .and_then(|guard| guard.as_ref().cloned());
+        Self {
+            manifest: self.manifest.clone(),
+            signature: self.signature.clone(),
+            verified: Mutex::new(cached),
+        }
+    }
+}
+
+impl PartialEq for SignedCompressionManifest {
+    fn eq(&self, other: &Self) -> bool {
+        self.manifest == other.manifest && self.signature == other.signature
+    }
+}
+
+impl Eq for SignedCompressionManifest {}
 
 impl SignedCompressionManifest {
     /// Signs a manifest with an ML-DSA-87 signing key.
@@ -191,6 +283,7 @@ impl SignedCompressionManifest {
         Ok(Self {
             manifest,
             signature: signature.as_bytes().to_vec(),
+            verified: Mutex::new(None),
         })
     }
 
@@ -200,10 +293,40 @@ impl SignedCompressionManifest {
     ///
     /// Returns [`BlobError::ManifestSignatureInvalid`] on invalid signatures.
     pub fn verify(&self, key: &VerifyingKey) -> Result<(), BlobError> {
+        let _verified = self.verified_state(key)?;
+        Ok(())
+    }
+
+    /// Returns cached verified state, recomputing when inputs changed.
+    fn verified_state(&self, key: &VerifyingKey) -> Result<Arc<VerifiedManifest>, BlobError> {
+        let cached = self.verified.lock().ok().and_then(|guard| {
+            guard
+                .as_ref()
+                .filter(|state| {
+                    state.key.as_bytes() == key.as_bytes()
+                        && state.manifest == self.manifest
+                        && state.signature == self.signature
+                })
+                .cloned()
+        });
+        if let Some(state) = cached {
+            return Ok(state);
+        }
         let bytes = manifest_json_bytes(&self.manifest)?;
         let signature = net_crypto::Signature::from_bytes(&self.signature)
             .map_err(|_| BlobError::ManifestSignatureInvalid)?;
-        verify(key, &bytes, &signature).map_err(|_| BlobError::ManifestSignatureInvalid)
+        verify(key, &bytes, &signature).map_err(|_| BlobError::ManifestSignatureInvalid)?;
+        let state = Arc::new(VerifiedManifest {
+            manifest: self.manifest.clone(),
+            signature: self.signature.clone(),
+            key: key.clone(),
+            body_validation: self.manifest.validate_body(),
+            dictionary_cache: Mutex::new(None),
+        });
+        if let Ok(mut guard) = self.verified.lock() {
+            *guard = Some(Arc::clone(&state));
+        }
+        Ok(state)
     }
 
     /// Encodes the signed manifest as JSON bytes.
@@ -317,7 +440,7 @@ impl CompressedBlob {
         if plaintext_len > config.max_decompressed_size {
             return Err(BlobError::DecompressLimitExceeded);
         }
-        let tree = MerkleTree::from_data(plaintext)?;
+        let plaintext_root = root_hash_for_data(plaintext)?;
         let dictionary_hash = match config.dictionary.as_deref() {
             Some(dict) => {
                 Some(sha384(dict).map_err(|_| BlobError::Backend("dictionary hash failed"))?)
@@ -380,7 +503,7 @@ impl CompressedBlob {
             codec_version: config.codec_version,
             frame_size: config.frame_size,
             decompressed_size: plaintext_len,
-            plaintext_root: tree.root_hash(),
+            plaintext_root,
             dictionary_hash,
             frames,
         };
@@ -405,13 +528,8 @@ impl CompressedBlob {
         dictionary: Option<&[u8]>,
         max_output: u64,
     ) -> Result<Vec<u8>, BlobError> {
-        self.signed_manifest.verify(key)?;
-        decompress_payload(
-            &self.signed_manifest.manifest,
-            &self.bytes,
-            dictionary,
-            max_output,
-        )
+        let verified = self.signed_manifest.verified_state(key)?;
+        decompress_verified(&verified, &self.bytes, dictionary, max_output)
     }
 
     /// Reads and decompresses one seekable zstd frame without decoding the
@@ -427,14 +545,14 @@ impl CompressedBlob {
         dictionary: Option<&[u8]>,
         max_output: u64,
     ) -> Result<Vec<u8>, BlobError> {
-        self.signed_manifest.verify(key)?;
-        let manifest = &self.signed_manifest.manifest;
-        manifest.validate(max_output)?;
+        let verified = self.signed_manifest.verified_state(key)?;
+        let manifest = verified.manifest();
+        let expected_compressed = verified.validate(max_output)?;
         if manifest.codec != CompressionCodec::ZstdSeekable {
             return Err(BlobError::UnsupportedCodec("blob is not zstd_seekable"));
         }
-        verify_dictionary(manifest, dictionary)?;
-        manifest.validate_against_bytes(&self.bytes)?;
+        verify_dictionary_verified(&verified, dictionary)?;
+        verified.validate_against_bytes(&self.bytes, expected_compressed)?;
         let frame = manifest
             .frames
             .get(frame_index)
@@ -483,6 +601,124 @@ fn verify_dictionary(
     }
 }
 
+/// Verifies optional dictionary bytes using the verified manifest cache.
+fn verify_dictionary_verified(
+    verified: &VerifiedManifest,
+    dictionary: Option<&[u8]>,
+) -> Result<(), BlobError> {
+    let manifest = verified.manifest();
+    match (manifest.dictionary_hash, dictionary) {
+        (None, _) => Ok(()),
+        (Some(expected), Some(dict)) => {
+            let cached_ok = verified.dictionary_cache.lock().ok().and_then(|guard| {
+                guard.as_ref().and_then(|cached| {
+                    (cached.bytes.as_slice() == dict).then(|| cached.hash == expected)
+                })
+            });
+            if let Some(matches) = cached_ok {
+                return if matches {
+                    Ok(())
+                } else {
+                    Err(BlobError::HashMismatch)
+                };
+            }
+            let actual = sha384(dict).map_err(|_| BlobError::Backend("dictionary hash failed"))?;
+            if let Ok(mut guard) = verified.dictionary_cache.lock() {
+                *guard = Some(CachedDictionary {
+                    bytes: dict.to_vec(),
+                    hash: actual,
+                });
+            }
+            if actual == expected {
+                Ok(())
+            } else {
+                Err(BlobError::HashMismatch)
+            }
+        }
+        (Some(_), None) => Err(BlobError::Compression("missing zstd dictionary")),
+    }
+}
+
+/// Decompresses verified frames into plaintext bytes.
+fn decompress_manifest_payload(
+    manifest: &CompressionManifest,
+    compressed_bytes: &[u8],
+    dictionary: Option<&[u8]>,
+) -> Result<Vec<u8>, BlobError> {
+    match manifest.codec {
+        CompressionCodec::ZstdSeekable => {
+            let mut output = Vec::with_capacity(
+                usize::try_from(manifest.decompressed_size).unwrap_or(usize::MAX),
+            );
+            for frame in &manifest.frames {
+                let frame_text = decompress_zstd_frame(
+                    frame_slice(compressed_bytes, frame)?,
+                    frame.decompressed_len,
+                    dictionary,
+                )?;
+                output.extend_from_slice(&frame_text);
+            }
+            Ok(output)
+        }
+        CompressionCodec::BrotliText | CompressionCodec::Uncompressed => {
+            match manifest.frames.first() {
+                Some(frame) => {
+                    let compressed = frame_slice(compressed_bytes, frame)?;
+                    if manifest.codec == CompressionCodec::BrotliText {
+                        decompress_brotli(compressed, frame.decompressed_len)
+                    } else {
+                        if u64::try_from(compressed.len()).unwrap_or(u64::MAX)
+                            != u64::from(frame.decompressed_len)
+                        {
+                            return Err(BlobError::Compression(
+                                "uncompressed frame length mismatch",
+                            ));
+                        }
+                        Ok(compressed.to_vec())
+                    }
+                }
+                None => {
+                    if manifest.decompressed_size == 0 {
+                        Ok(Vec::new())
+                    } else {
+                        Err(BlobError::Compression("missing compressed frame"))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Verifies decompressed length and plaintext Merkle root against a manifest.
+fn verify_plaintext(manifest: &CompressionManifest, plaintext: &[u8]) -> Result<(), BlobError> {
+    if u64::try_from(plaintext.len()).unwrap_or(u64::MAX) != manifest.decompressed_size {
+        return Err(BlobError::Compression(
+            "decompressed length does not match manifest",
+        ));
+    }
+    let root = root_hash_for_data(plaintext)?;
+    if root != manifest.plaintext_root {
+        return Err(BlobError::HashMismatch);
+    }
+    Ok(())
+}
+
+/// Decompresses a payload after cached signature and frame-table validation.
+fn decompress_verified(
+    verified: &VerifiedManifest,
+    compressed_bytes: &[u8],
+    dictionary: Option<&[u8]>,
+    max_output: u64,
+) -> Result<Vec<u8>, BlobError> {
+    let expected_compressed = verified.validate(max_output)?;
+    verified.validate_against_bytes(compressed_bytes, expected_compressed)?;
+    verify_dictionary_verified(verified, dictionary)?;
+    let manifest = verified.manifest();
+    let plaintext = decompress_manifest_payload(manifest, compressed_bytes, dictionary)?;
+    verify_plaintext(manifest, &plaintext)?;
+    Ok(plaintext)
+}
+
 /// Compresses one zstd frame with optional dictionary.
 fn zstd_compress_frame(
     input: &[u8],
@@ -512,7 +748,7 @@ fn decompress_zstd_frame(
     let decoder = zstd::stream::read::Decoder::with_dictionary(Cursor::new(compressed), dict)
         .map_err(|_| BlobError::Compression("zstd decoder init failed"))?;
     let mut limited = decoder.take(u64::from(expected_len).saturating_add(1));
-    let mut output = Vec::new();
+    let mut output = Vec::with_capacity(usize::try_from(expected_len).unwrap_or(0));
     limited
         .read_to_end(&mut output)
         .map_err(|_| BlobError::Compression("zstd decode failed"))?;
@@ -538,7 +774,7 @@ fn brotli_compress(input: &[u8]) -> Result<Vec<u8>, BlobError> {
 fn decompress_brotli(compressed: &[u8], expected_len: u32) -> Result<Vec<u8>, BlobError> {
     let decoder = brotli::Decompressor::new(Cursor::new(compressed), 4096);
     let mut limited = decoder.take(u64::from(expected_len).saturating_add(1));
-    let mut output = Vec::new();
+    let mut output = Vec::with_capacity(usize::try_from(expected_len).unwrap_or(0));
     limited
         .read_to_end(&mut output)
         .map_err(|_| BlobError::Compression("brotli decode failed"))?;
@@ -682,56 +918,7 @@ pub fn decompress_payload(
     manifest.validate(max_output)?;
     manifest.validate_against_bytes(compressed_bytes)?;
     verify_dictionary(manifest, dictionary)?;
-    let plaintext = match manifest.codec {
-        CompressionCodec::ZstdSeekable => {
-            let mut output = Vec::with_capacity(
-                usize::try_from(manifest.decompressed_size).unwrap_or(usize::MAX),
-            );
-            for frame in &manifest.frames {
-                let frame_text = decompress_zstd_frame(
-                    frame_slice(compressed_bytes, frame)?,
-                    frame.decompressed_len,
-                    dictionary,
-                )?;
-                output.extend_from_slice(&frame_text);
-            }
-            output
-        }
-        CompressionCodec::BrotliText | CompressionCodec::Uncompressed => {
-            match manifest.frames.first() {
-                Some(frame) => {
-                    let compressed = frame_slice(compressed_bytes, frame)?;
-                    if manifest.codec == CompressionCodec::BrotliText {
-                        decompress_brotli(compressed, frame.decompressed_len)?
-                    } else {
-                        if u64::try_from(compressed.len()).unwrap_or(u64::MAX)
-                            != u64::from(frame.decompressed_len)
-                        {
-                            return Err(BlobError::Compression(
-                                "uncompressed frame length mismatch",
-                            ));
-                        }
-                        compressed.to_vec()
-                    }
-                }
-                None => {
-                    if manifest.decompressed_size == 0 {
-                        Vec::new()
-                    } else {
-                        return Err(BlobError::Compression("missing compressed frame"));
-                    }
-                }
-            }
-        }
-    };
-    if u64::try_from(plaintext.len()).unwrap_or(u64::MAX) != manifest.decompressed_size {
-        return Err(BlobError::Compression(
-            "decompressed length does not match manifest",
-        ));
-    }
-    let tree = MerkleTree::from_data(&plaintext)?;
-    if tree.root_hash() != manifest.plaintext_root {
-        return Err(BlobError::HashMismatch);
-    }
+    let plaintext = decompress_manifest_payload(manifest, compressed_bytes, dictionary)?;
+    verify_plaintext(manifest, &plaintext)?;
     Ok(plaintext)
 }

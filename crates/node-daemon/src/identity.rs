@@ -2,6 +2,7 @@
 //! requirements.
 
 use alloc::string::String;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 
@@ -266,7 +267,7 @@ impl IdentityCustody {
     pub fn node_signing_keypair(
         &mut self,
         now_ms: u64,
-    ) -> Result<Option<net_crypto::SignatureKeyPair>, DaemonError> {
+    ) -> Result<Option<Arc<net_crypto::SignatureKeyPair>>, DaemonError> {
         let Some(id) = self.node_key_id.clone() else {
             return Ok(None);
         };

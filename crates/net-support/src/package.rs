@@ -23,6 +23,7 @@
 
 use alloc::vec::Vec;
 use core::fmt;
+use core::ops::Range;
 
 use net_crypto::hash::{hkdf_sha384, sha384};
 use net_crypto::provider::{
@@ -31,7 +32,7 @@ use net_crypto::provider::{
 };
 use net_crypto::{Suite, open_record, random_array, seal_record, sign, verify};
 
-use crate::{MAX_SUPPORT_BUNDLE_BYTES, SupportId};
+use crate::{ID_BYTES, MAX_SUPPORT_BUNDLE_BYTES, SupportId};
 
 /// Current support package wire version.
 pub const SUPPORT_PACKAGE_VERSION: u8 = 1;
@@ -47,6 +48,14 @@ const PACKAGE_SIGN_DOMAIN: &[u8] = b"quantlinks.support.package.sign.v1";
 const PACKAGE_WRAP_DOMAIN: &[u8] = b"quantlinks.support.package.wrap.v1";
 const PACKAGE_CHUNK_DOMAIN: &[u8] = b"quantlinks.support.package.chunk.v1";
 const PACKAGE_CHUNK_CONTEXT: &[u8] = b"quantlinks.support.package.nonce.v1";
+/// Fixed manifest fields excluding the sender identity key and its length prefix.
+const MANIFEST_FIXED_LEN: usize = 1 + 4 * ID_BYTES + 8 + 8 + 4 + 4 + 8;
+/// Length of wrap-key HKDF info.
+const WRAP_INFO_LEN: usize = PACKAGE_WRAP_DOMAIN.len() + 4 * ID_BYTES + 8 + 8;
+/// Length of per-chunk nonce hash input.
+const CHUNK_NONCE_INPUT_LEN: usize = PACKAGE_CHUNK_CONTEXT.len() + ID_BYTES + 8;
+/// Length of per-chunk AAD.
+const CHUNK_AAD_LEN: usize = PACKAGE_CHUNK_DOMAIN.len() + 4 * ID_BYTES + 4 + 8;
 
 /// Support package cryptography, validation, or expiry error.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +143,28 @@ pub struct OpenedSupportPackage {
     pub plaintext: Vec<u8>,
 }
 
+/// Domain-prefixed signed package body and the range of its encoded manifest.
+struct SignedPackageBytes {
+    /// Signed message bytes (`PACKAGE_SIGN_DOMAIN || body`).
+    bytes: Vec<u8>,
+    /// Byte range of the encoded manifest within `bytes`.
+    manifest_range: Range<usize>,
+}
+
+impl SignedPackageBytes {
+    /// Borrows the signed message bytes.
+    fn as_slice(&self) -> &[u8] {
+        self.bytes.as_slice()
+    }
+
+    /// Borrows the encoded manifest bytes.
+    fn manifest_bytes(&self) -> Result<&[u8], SupportCryptoError> {
+        self.bytes
+            .get(self.manifest_range.clone())
+            .ok_or(SupportCryptoError::Crypto)
+    }
+}
+
 impl SupportPackage {
     /// Seals a bundle into an end-to-end encrypted, signed support package.
     pub fn seal(
@@ -203,13 +234,23 @@ impl SupportPackage {
         )
         .map_err(|_| SupportCryptoError::Crypto)?;
         let mut chunks = Vec::with_capacity(chunk_count);
+        let mut nonce_input = build_chunk_input_prefix(&manifest)?;
+        let mut chunk_aad = build_chunk_aad_prefix(&manifest)?;
         for (index, chunk) in plaintext.chunks(SUPPORT_PACKAGE_CHUNK_BYTES).enumerate() {
             let sequence = u64::try_from(index)
                 .map_err(|_| SupportCryptoError::LimitExceeded("chunk index"))?;
-            let nonce = chunk_nonce(&manifest, sequence)?;
-            let aad = chunk_aad(&manifest, sequence);
-            let sealed = seal_record(&provider, &Suite::V1, &content_key, &nonce, &aad, chunk)
-                .map_err(|_| SupportCryptoError::Crypto)?;
+            write_sequence_tail(&mut nonce_input, sequence)?;
+            write_sequence_tail(&mut chunk_aad, sequence)?;
+            let nonce = chunk_nonce(&nonce_input)?;
+            let sealed = seal_record(
+                &provider,
+                &Suite::V1,
+                &content_key,
+                &nonce,
+                &chunk_aad,
+                chunk,
+            )
+            .map_err(|_| SupportCryptoError::Crypto)?;
             chunks.push(sealed);
         }
         let mut package = Self {
@@ -219,51 +260,144 @@ impl SupportPackage {
             chunks,
             signature: Vec::new(),
         };
-        let body = package.encode_body()?;
-        let mut signed_message = Vec::from(PACKAGE_SIGN_DOMAIN);
-        signed_message.extend_from_slice(&body);
-        let signature = sign(sender_identity.secret_key(), &signed_message)
-            .map_err(|_| SupportCryptoError::Crypto)?;
-        package.signature = signature.as_bytes().to_vec();
-        package.encode()?;
+        let body_len = {
+            let signed_message = package.encode_signed_message()?;
+            let signature = sign(sender_identity.secret_key(), signed_message.as_slice())
+                .map_err(|_| SupportCryptoError::Crypto)?;
+            package.signature = signature.as_bytes().to_vec();
+            signed_message
+                .as_slice()
+                .len()
+                .checked_sub(PACKAGE_SIGN_DOMAIN.len())
+                .ok_or(SupportCryptoError::Crypto)?
+        };
+        let _total_len = package.validated_encoded_len(body_len)?;
         Ok(package)
     }
 
-    fn encode_body(&self) -> Result<Vec<u8>, SupportCryptoError> {
-        let manifest = self.manifest.encode()?;
+    /// Computes the exact encoded body length without allocating.
+    fn encoded_body_len(&self) -> Result<usize, SupportCryptoError> {
+        let manifest_len = self.manifest.encoded_len()?;
+        let _kem_len = u16::try_from(self.kem_ciphertext.len())
+            .map_err(|_| SupportCryptoError::LimitExceeded("kem ciphertext"))?;
+        let _wrapped_len = u16::try_from(self.wrapped_key.len())
+            .map_err(|_| SupportCryptoError::LimitExceeded("wrapped key"))?;
+        let _chunk_count = u32::try_from(self.chunks.len())
+            .map_err(|_| SupportCryptoError::LimitExceeded("chunk count"))?;
+        let manifest_chunk_count = usize::try_from(self.manifest.chunk_count)
+            .map_err(|_| SupportCryptoError::LimitExceeded("chunk count"))?;
+        if self.chunks.len() != manifest_chunk_count {
+            return Err(SupportCryptoError::InvalidEncoding("chunk count mismatch"));
+        }
+        let mut len = PACKAGE_MAGIC
+            .len()
+            .checked_add(4)
+            .and_then(|value| value.checked_add(manifest_len))
+            .and_then(|value| value.checked_add(2))
+            .and_then(|value| value.checked_add(self.kem_ciphertext.len()))
+            .and_then(|value| value.checked_add(2))
+            .and_then(|value| value.checked_add(self.wrapped_key.len()))
+            .and_then(|value| value.checked_add(4))
+            .ok_or(SupportCryptoError::LimitExceeded("package"))?;
+        for chunk in &self.chunks {
+            len = len
+                .checked_add(4)
+                .and_then(|value| value.checked_add(chunk.len()))
+                .ok_or(SupportCryptoError::LimitExceeded("package"))?;
+        }
+        if len > MAX_SUPPORT_PACKAGE_BYTES {
+            return Err(SupportCryptoError::LimitExceeded("package"));
+        }
+        Ok(len)
+    }
+
+    /// Appends the canonical unsigned package body to `out`.
+    fn encode_body_into(&self, out: &mut Vec<u8>) -> Result<(), SupportCryptoError> {
+        let start = out.len();
+        let manifest_len = self.manifest.encoded_len()?;
         let kem_len = u16::try_from(self.kem_ciphertext.len())
             .map_err(|_| SupportCryptoError::LimitExceeded("kem ciphertext"))?;
         let wrapped_len = u16::try_from(self.wrapped_key.len())
             .map_err(|_| SupportCryptoError::LimitExceeded("wrapped key"))?;
         let chunk_count = u32::try_from(self.chunks.len())
             .map_err(|_| SupportCryptoError::LimitExceeded("chunk count"))?;
-        if self.chunks.len() != self.manifest.chunk_count as usize {
+        let manifest_chunk_count = usize::try_from(self.manifest.chunk_count)
+            .map_err(|_| SupportCryptoError::LimitExceeded("chunk count"))?;
+        if self.chunks.len() != manifest_chunk_count {
             return Err(SupportCryptoError::InvalidEncoding("chunk count mismatch"));
         }
-        let mut out = Vec::new();
+        let manifest_len_u32 =
+            u32::try_from(manifest_len).map_err(|_| SupportCryptoError::LimitExceeded("field"))?;
         out.extend_from_slice(PACKAGE_MAGIC);
-        write_bytes_u32(&mut out, &manifest)?;
+        out.extend_from_slice(&manifest_len_u32.to_be_bytes());
+        self.manifest.encode_into(out)?;
         out.extend_from_slice(&kem_len.to_be_bytes());
         out.extend_from_slice(&self.kem_ciphertext);
         out.extend_from_slice(&wrapped_len.to_be_bytes());
         out.extend_from_slice(&self.wrapped_key);
         out.extend_from_slice(&chunk_count.to_be_bytes());
         for chunk in &self.chunks {
-            write_bytes_u32(&mut out, chunk)?;
+            write_bytes_u32(out, chunk)?;
         }
-        if out.len() > MAX_SUPPORT_PACKAGE_BYTES {
+        let body_len = out
+            .len()
+            .checked_sub(start)
+            .ok_or(SupportCryptoError::Crypto)?;
+        if body_len > MAX_SUPPORT_PACKAGE_BYTES {
             return Err(SupportCryptoError::LimitExceeded("package"));
         }
-        Ok(out)
+        Ok(())
+    }
+
+    /// Builds the domain-prefixed signed message, and locates its manifest bytes.
+    fn encode_signed_message(&self) -> Result<SignedPackageBytes, SupportCryptoError> {
+        let manifest_len = self.manifest.encoded_len()?;
+        let body_len = self.encoded_body_len()?;
+        let capacity = PACKAGE_SIGN_DOMAIN
+            .len()
+            .checked_add(body_len)
+            .ok_or(SupportCryptoError::LimitExceeded("package"))?;
+        let mut bytes = Vec::with_capacity(capacity);
+        bytes.extend_from_slice(PACKAGE_SIGN_DOMAIN);
+        self.encode_body_into(&mut bytes)?;
+        let manifest_start = PACKAGE_SIGN_DOMAIN
+            .len()
+            .checked_add(PACKAGE_MAGIC.len())
+            .and_then(|value| value.checked_add(4))
+            .ok_or(SupportCryptoError::Crypto)?;
+        let manifest_end = manifest_start
+            .checked_add(manifest_len)
+            .ok_or(SupportCryptoError::Crypto)?;
+        if manifest_end > bytes.len() {
+            return Err(SupportCryptoError::Crypto);
+        }
+        Ok(SignedPackageBytes {
+            bytes,
+            manifest_range: manifest_start..manifest_end,
+        })
+    }
+
+    /// Validates the final encoded package length for a body of `body_len` bytes.
+    fn validated_encoded_len(&self, body_len: usize) -> Result<usize, SupportCryptoError> {
+        let _signature_len = u16::try_from(self.signature.len())
+            .map_err(|_| SupportCryptoError::LimitExceeded("field"))?;
+        let total_len = body_len
+            .checked_add(2)
+            .and_then(|value| value.checked_add(self.signature.len()))
+            .ok_or(SupportCryptoError::LimitExceeded("package"))?;
+        if total_len > MAX_SUPPORT_PACKAGE_BYTES {
+            return Err(SupportCryptoError::LimitExceeded("package"));
+        }
+        Ok(total_len)
     }
 
     /// Encodes the package canonically.
     pub fn encode(&self) -> Result<Vec<u8>, SupportCryptoError> {
-        let mut out = self.encode_body()?;
+        let body_len = self.encoded_body_len()?;
+        let total_len = self.validated_encoded_len(body_len)?;
+        let mut out = Vec::with_capacity(total_len);
+        self.encode_body_into(&mut out)?;
         write_bytes_u16(&mut out, &self.signature)?;
-        if out.len() > MAX_SUPPORT_PACKAGE_BYTES {
-            return Err(SupportCryptoError::LimitExceeded("package"));
-        }
         Ok(out)
     }
 
@@ -310,17 +444,22 @@ impl SupportPackage {
         })
     }
 
-    /// Verifies the sender signature over the canonical unsigned body.
-    pub fn verify_signature(&self) -> Result<(), SupportCryptoError> {
+    /// Verifies the sender signature and returns the encoded signed message.
+    fn verified_signed_message(&self) -> Result<SignedPackageBytes, SupportCryptoError> {
         let verifying = VerifyingKey::from_bytes(&self.manifest.sender_identity_key)
             .map_err(|_| SupportCryptoError::InvalidEncoding("sender identity key"))?;
         let signature = Signature::from_bytes(&self.signature)
             .map_err(|_| SupportCryptoError::InvalidEncoding("package signature"))?;
-        let body = self.encode_body()?;
-        let mut signed_message = Vec::from(PACKAGE_SIGN_DOMAIN);
-        signed_message.extend_from_slice(&body);
-        verify(&verifying, &signed_message, &signature)
-            .map_err(|_| SupportCryptoError::AuthenticationFailed)
+        let signed_message = self.encode_signed_message()?;
+        verify(&verifying, signed_message.as_slice(), &signature)
+            .map_err(|_| SupportCryptoError::AuthenticationFailed)?;
+        Ok(signed_message)
+    }
+
+    /// Verifies the sender signature over the canonical unsigned body.
+    pub fn verify_signature(&self) -> Result<(), SupportCryptoError> {
+        let _signed_message = self.verified_signed_message()?;
+        Ok(())
     }
 
     /// Verifies signature/recipient/expiry, unwraps the content key, and
@@ -346,8 +485,10 @@ impl SupportPackage {
         if now_ms >= self.manifest.expires_at_ms {
             return Err(SupportCryptoError::Policy("package expired"));
         }
-        self.verify_signature()?;
-        let manifest_bytes = self.manifest.encode()?;
+        let wrap_aad = {
+            let signed_message = self.verified_signed_message()?;
+            wrap_aad(signed_message.manifest_bytes()?)
+        };
         let provider = AwsLcProvider::new();
         let ciphertext = KemCiphertext::from_bytes(&self.kem_ciphertext)
             .map_err(|_| SupportCryptoError::InvalidEncoding("kem ciphertext"))?;
@@ -355,7 +496,6 @@ impl SupportPackage {
             .kem_decapsulate(&Suite::V1, recipient_kem_secret_key, &ciphertext)
             .map_err(|_| SupportCryptoError::Crypto)?;
         let wrap_key = derive_wrap_key(shared.as_bytes(), &self.manifest)?;
-        let wrap_aad = wrap_aad(&manifest_bytes);
         let content_key_bytes = open_record(
             &provider,
             &Suite::V1,
@@ -366,15 +506,26 @@ impl SupportPackage {
         .map_err(|_| SupportCryptoError::AuthenticationFailed)?;
         let content_key = AeadKey::from_bytes(content_key_bytes.as_slice())
             .map_err(|_| SupportCryptoError::AuthenticationFailed)?;
-        let mut plaintext = Vec::new();
+        let max_bundle_bytes = usize::try_from(MAX_SUPPORT_BUNDLE_BYTES)
+            .map_err(|_| SupportCryptoError::LimitExceeded("bundle"))?;
+        let sealed_upper_bound = self
+            .chunks
+            .iter()
+            .fold(0_usize, |total, chunk| total.saturating_add(chunk.len()));
+        let requested_len = usize::try_from(self.manifest.plaintext_len).unwrap_or(usize::MAX);
+        let capacity = requested_len.min(sealed_upper_bound).min(max_bundle_bytes);
+        let mut plaintext = Vec::with_capacity(capacity);
+        let mut chunk_aad = build_chunk_aad_prefix(&self.manifest)?;
         for (index, chunk) in self.chunks.iter().enumerate() {
             let sequence = u64::try_from(index)
                 .map_err(|_| SupportCryptoError::LimitExceeded("chunk index"))?;
-            let aad = chunk_aad(&self.manifest, sequence);
-            let opened = open_record(&provider, &Suite::V1, &content_key, &aad, chunk)
+            write_sequence_tail(&mut chunk_aad, sequence)?;
+            let opened = open_record(&provider, &Suite::V1, &content_key, &chunk_aad, chunk)
                 .map_err(|_| SupportCryptoError::AuthenticationFailed)?;
             plaintext.extend_from_slice(opened.as_slice());
-            if plaintext.len() as u64 > MAX_SUPPORT_BUNDLE_BYTES {
+            let plaintext_len = u64::try_from(plaintext.len())
+                .map_err(|_| SupportCryptoError::LimitExceeded("bundle"))?;
+            if plaintext_len > MAX_SUPPORT_BUNDLE_BYTES {
                 return Err(SupportCryptoError::LimitExceeded("bundle"));
             }
         }
@@ -391,13 +542,28 @@ impl SupportPackage {
 }
 
 impl SupportPackageManifest {
-    fn encode(&self) -> Result<Vec<u8>, SupportCryptoError> {
+    /// Computes the exact encoded manifest length without allocating.
+    fn encoded_len(&self) -> Result<usize, SupportCryptoError> {
         if self.version != SUPPORT_PACKAGE_VERSION {
             return Err(SupportCryptoError::InvalidEncoding(
                 "unsupported manifest version",
             ));
         }
-        let mut out = Vec::new();
+        let _key_len = u16::try_from(self.sender_identity_key.len())
+            .map_err(|_| SupportCryptoError::LimitExceeded("field"))?;
+        MANIFEST_FIXED_LEN
+            .checked_add(2)
+            .and_then(|value| value.checked_add(self.sender_identity_key.len()))
+            .ok_or(SupportCryptoError::LimitExceeded("field"))
+    }
+
+    /// Appends the canonical manifest encoding to `out`.
+    fn encode_into(&self, out: &mut Vec<u8>) -> Result<(), SupportCryptoError> {
+        if self.version != SUPPORT_PACKAGE_VERSION {
+            return Err(SupportCryptoError::InvalidEncoding(
+                "unsupported manifest version",
+            ));
+        }
         out.push(self.version);
         out.extend_from_slice(self.bundle_id.as_bytes());
         out.extend_from_slice(self.inbox.as_bytes());
@@ -408,7 +574,15 @@ impl SupportPackageManifest {
         out.extend_from_slice(&self.chunk_size.to_be_bytes());
         out.extend_from_slice(&self.chunk_count.to_be_bytes());
         out.extend_from_slice(&self.plaintext_len.to_be_bytes());
-        write_bytes_u16(&mut out, &self.sender_identity_key)?;
+        write_bytes_u16(out, &self.sender_identity_key)?;
+        Ok(())
+    }
+
+    /// Encodes the manifest canonically with exact capacity.
+    fn encode(&self) -> Result<Vec<u8>, SupportCryptoError> {
+        let len = self.encoded_len()?;
+        let mut out = Vec::with_capacity(len);
+        self.encode_into(&mut out)?;
         Ok(out)
     }
 
@@ -459,50 +633,99 @@ pub fn support_package_digest(encoded: &[u8]) -> Result<[u8; 48], SupportCryptoE
     sha384(encoded).map_err(|_| SupportCryptoError::Crypto)
 }
 
-// Placeholder removed: real derivation helpers below.
+/// Copies `field` into `out` at `offset`, advancing `offset`.
+fn write_field(out: &mut [u8], offset: &mut usize, field: &[u8]) -> Result<(), SupportCryptoError> {
+    let end = offset
+        .checked_add(field.len())
+        .ok_or(SupportCryptoError::Crypto)?;
+    let slot = out
+        .get_mut(*offset..end)
+        .ok_or(SupportCryptoError::Crypto)?;
+    slot.copy_from_slice(field);
+    *offset = end;
+    Ok(())
+}
+
+/// Writes `sequence` into the trailing 8 bytes of a fixed-layout buffer.
+fn write_sequence_tail(buffer: &mut [u8], sequence: u64) -> Result<(), SupportCryptoError> {
+    let start = buffer
+        .len()
+        .checked_sub(size_of::<u64>())
+        .ok_or(SupportCryptoError::Crypto)?;
+    let slot = buffer.get_mut(start..).ok_or(SupportCryptoError::Crypto)?;
+    slot.copy_from_slice(&sequence.to_be_bytes());
+    Ok(())
+}
+
+/// Builds the manifest-independent prefix of the per-chunk nonce hash input.
+fn build_chunk_input_prefix(
+    manifest: &SupportPackageManifest,
+) -> Result<[u8; CHUNK_NONCE_INPUT_LEN], SupportCryptoError> {
+    let mut out = [0_u8; CHUNK_NONCE_INPUT_LEN];
+    let mut offset = 0_usize;
+    write_field(&mut out, &mut offset, PACKAGE_CHUNK_CONTEXT)?;
+    write_field(&mut out, &mut offset, manifest.bundle_id.as_bytes())?;
+    Ok(out)
+}
+
+/// Builds the manifest-dependent prefix of per-chunk AAD.
+fn build_chunk_aad_prefix(
+    manifest: &SupportPackageManifest,
+) -> Result<[u8; CHUNK_AAD_LEN], SupportCryptoError> {
+    let mut out = [0_u8; CHUNK_AAD_LEN];
+    let mut offset = 0_usize;
+    write_field(&mut out, &mut offset, PACKAGE_CHUNK_DOMAIN)?;
+    write_field(&mut out, &mut offset, manifest.bundle_id.as_bytes())?;
+    write_field(&mut out, &mut offset, manifest.inbox.as_bytes())?;
+    write_field(&mut out, &mut offset, manifest.sender.as_bytes())?;
+    write_field(&mut out, &mut offset, manifest.recipient.as_bytes())?;
+    write_field(&mut out, &mut offset, &manifest.chunk_count.to_be_bytes())?;
+    Ok(out)
+}
+
+/// Derives the wrapping key from the KEM shared secret and manifest fields.
 fn derive_wrap_key(
     shared_secret: &[u8],
     manifest: &SupportPackageManifest,
 ) -> Result<AeadKey, SupportCryptoError> {
-    let mut info = Vec::from(PACKAGE_WRAP_DOMAIN);
-    info.extend_from_slice(manifest.bundle_id.as_bytes());
-    info.extend_from_slice(manifest.inbox.as_bytes());
-    info.extend_from_slice(manifest.sender.as_bytes());
-    info.extend_from_slice(manifest.recipient.as_bytes());
-    info.extend_from_slice(&manifest.created_at_ms.to_be_bytes());
-    info.extend_from_slice(&manifest.expires_at_ms.to_be_bytes());
+    let mut info = [0_u8; WRAP_INFO_LEN];
+    let mut offset = 0_usize;
+    write_field(&mut info, &mut offset, PACKAGE_WRAP_DOMAIN)?;
+    write_field(&mut info, &mut offset, manifest.bundle_id.as_bytes())?;
+    write_field(&mut info, &mut offset, manifest.inbox.as_bytes())?;
+    write_field(&mut info, &mut offset, manifest.sender.as_bytes())?;
+    write_field(&mut info, &mut offset, manifest.recipient.as_bytes())?;
+    write_field(
+        &mut info,
+        &mut offset,
+        &manifest.created_at_ms.to_be_bytes(),
+    )?;
+    write_field(
+        &mut info,
+        &mut offset,
+        &manifest.expires_at_ms.to_be_bytes(),
+    )?;
     let derived = hkdf_sha384(manifest.bundle_id.as_bytes(), shared_secret, &info, 32)
         .map_err(|_| SupportCryptoError::Crypto)?;
     AeadKey::from_bytes(derived.as_slice()).map_err(|_| SupportCryptoError::Crypto)
 }
 
+/// Builds AAD binding the wrap domain and manifest bytes.
 fn wrap_aad(manifest_bytes: &[u8]) -> Vec<u8> {
-    let mut out = Vec::from(PACKAGE_WRAP_DOMAIN);
+    let capacity = PACKAGE_WRAP_DOMAIN
+        .len()
+        .saturating_add(manifest_bytes.len());
+    let mut out = Vec::with_capacity(capacity);
+    out.extend_from_slice(PACKAGE_WRAP_DOMAIN);
     out.extend_from_slice(manifest_bytes);
     out
 }
 
-fn chunk_nonce(
-    manifest: &SupportPackageManifest,
-    sequence: u64,
-) -> Result<Nonce, SupportCryptoError> {
-    let mut input = Vec::from(PACKAGE_CHUNK_CONTEXT);
-    input.extend_from_slice(manifest.bundle_id.as_bytes());
-    input.extend_from_slice(&sequence.to_be_bytes());
-    let digest = sha384(&input).map_err(|_| SupportCryptoError::Crypto)?;
+/// Derives the per-chunk nonce from the prebuilt nonce hash input.
+fn chunk_nonce(input: &[u8]) -> Result<Nonce, SupportCryptoError> {
+    let digest = sha384(input).map_err(|_| SupportCryptoError::Crypto)?;
     let nonce = digest.get(..12).ok_or(SupportCryptoError::Crypto)?;
     Nonce::from_bytes(nonce).map_err(|_| SupportCryptoError::Crypto)
-}
-
-fn chunk_aad(manifest: &SupportPackageManifest, sequence: u64) -> Vec<u8> {
-    let mut out = Vec::from(PACKAGE_CHUNK_DOMAIN);
-    out.extend_from_slice(manifest.bundle_id.as_bytes());
-    out.extend_from_slice(manifest.inbox.as_bytes());
-    out.extend_from_slice(manifest.sender.as_bytes());
-    out.extend_from_slice(manifest.recipient.as_bytes());
-    out.extend_from_slice(&manifest.chunk_count.to_be_bytes());
-    out.extend_from_slice(&sequence.to_be_bytes());
-    out
 }
 
 fn write_bytes_u16(out: &mut Vec<u8>, bytes: &[u8]) -> Result<(), SupportCryptoError> {

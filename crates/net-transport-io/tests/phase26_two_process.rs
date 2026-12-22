@@ -74,7 +74,7 @@ async fn two_process_child_server_helper() {
         .unwrap()
         .unwrap();
     accepted.send_datagram(&datagram).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    tokio::time::sleep(Duration::from_millis(10)).await;
     endpoint.close(0, b"done").unwrap();
 }
 

@@ -12,7 +12,9 @@ use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
+use net_crypto::hash::sha384;
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 
 use crate::alias::AliasBook;
@@ -84,6 +86,60 @@ pub struct SiteGcReport {
     pub reclaimed_bytes: u64,
 }
 
+/// Lazily decoded and verified manifest record.
+struct LazyManifest {
+    /// Digest key the stored bytes must match.
+    expected_digest: [u8; 48],
+    /// Canonical encoded signed manifest bytes from disk.
+    bytes: Vec<u8>,
+    /// Lazily decoded, verified manifest (or `None` when corrupt).
+    verified: OnceLock<Option<SignedSiteManifest>>,
+}
+
+impl LazyManifest {
+    /// Creates a pending lazy manifest entry.
+    const fn pending(expected_digest: [u8; 48], bytes: Vec<u8>) -> Self {
+        Self {
+            expected_digest,
+            bytes,
+            verified: OnceLock::new(),
+        }
+    }
+
+    /// Creates an entry from an already verified manifest.
+    fn from_verified(
+        expected_digest: [u8; 48],
+        bytes: Vec<u8>,
+        manifest: SignedSiteManifest,
+    ) -> Self {
+        let verified = OnceLock::new();
+        let _set = verified.set(Some(manifest));
+        Self {
+            expected_digest,
+            bytes,
+            verified,
+        }
+    }
+
+    /// Decodes and verifies the manifest on first access, caching the result.
+    fn get(&self) -> Option<&SignedSiteManifest> {
+        self.verified
+            .get_or_init(|| {
+                let Ok(manifest) = SignedSiteManifest::decode(&self.bytes) else {
+                    return None;
+                };
+                let Ok(digest) = sha384(&self.bytes) else {
+                    return None;
+                };
+                if digest != self.expected_digest {
+                    return None;
+                }
+                Some(manifest)
+            })
+            .as_ref()
+    }
+}
+
 /// Durable local manifest cache and alias store.
 pub struct DiskSiteStore {
     /// Store root directory (database parent must exist).
@@ -92,8 +148,8 @@ pub struct DiskSiteStore {
     config: SiteStoreConfig,
     /// redb database holding manifests and aliases.
     database: Database,
-    /// Verified manifests keyed by digest.
-    manifests: BTreeMap<[u8; 48], SignedSiteManifest>,
+    /// Verified manifests keyed by digest, loaded lazily on first use.
+    manifests: BTreeMap<[u8; 48], LazyManifest>,
     /// Encoded size of each manifest.
     sizes: BTreeMap<[u8; 48], usize>,
     /// Total encoded manifest bytes.
@@ -152,7 +208,7 @@ impl DiskSiteStore {
         Ok(store)
     }
 
-    /// Loads verified manifests and aliases from the database into memory.
+    /// Loads manifest/alias indexes from disk without verifying manifest payloads.
     fn load_index(&mut self) -> Result<(), WebError> {
         let read_txn = self
             .database
@@ -169,24 +225,14 @@ impl DiskSiteStore {
                 let Ok((key, value)) = entry else {
                     continue;
                 };
-                let key_bytes = key.value();
-                if key_bytes.len() != 48 {
+                let Ok(digest) = <[u8; 48]>::try_from(key.value()) else {
                     continue;
-                }
+                };
                 let bytes = value.value();
                 if bytes.len() > self.config.max_bytes {
                     return Err(WebError::InvalidConfig(
                         "site manifest exceeds configured byte quota",
                     ));
-                }
-                let Ok(manifest) = SignedSiteManifest::decode(bytes) else {
-                    continue;
-                };
-                let Ok(digest) = manifest.digest() else {
-                    continue;
-                };
-                if digest.as_slice() != key_bytes {
-                    continue;
                 }
                 if !self.manifests.contains_key(&digest)
                     && self.manifests.len() >= self.config.max_manifests
@@ -201,7 +247,9 @@ impl DiskSiteStore {
                 }
                 self.total_bytes = new_total;
                 let _sized = self.sizes.insert(digest, bytes.len());
-                let _inserted = self.manifests.insert(digest, manifest);
+                let _inserted = self
+                    .manifests
+                    .insert(digest, LazyManifest::pending(digest, bytes.to_vec()));
             }
         }
         {
@@ -273,9 +321,7 @@ impl DiskSiteStore {
     ///
     /// Returns verification, quota, or database errors.
     pub fn store_manifest(&mut self, manifest: SignedSiteManifest) -> Result<[u8; 48], WebError> {
-        manifest.verify()?;
-        let digest = manifest.digest()?;
-        let encoded = manifest.encode()?;
+        let (encoded, digest) = manifest.verify_and_encode()?;
         if self.sizes.contains_key(&digest) {
             return Ok(digest);
         }
@@ -305,23 +351,44 @@ impl DiskSiteStore {
             .map_err(|_| WebError::Io("cannot commit manifest write"))?;
         self.total_bytes = self.total_bytes.saturating_add(size);
         let _sized = self.sizes.insert(digest, size);
-        let _inserted = self.manifests.insert(digest, manifest);
+        let _inserted = self.manifests.insert(
+            digest,
+            LazyManifest::from_verified(digest, encoded, manifest),
+        );
         Ok(digest)
     }
 
     /// Returns a cached manifest by digest.
     #[must_use]
     pub fn manifest(&self, digest: &[u8; 48]) -> Option<&SignedSiteManifest> {
-        self.manifests.get(digest)
+        self.manifests.get(digest).and_then(LazyManifest::get)
+    }
+
+    /// Finds a verified manifest and digest matching a site identifier.
+    fn manifest_with_digest_for_site(
+        &self,
+        site: &SiteId,
+    ) -> Option<(&SignedSiteManifest, [u8; 48])> {
+        for (digest, entry) in &self.manifests {
+            let Some(manifest) = entry.get() else {
+                continue;
+            };
+            let matches = match site {
+                SiteId::Did(did) => &manifest.manifest.site == did,
+                SiteId::Hash(hash) => digest == hash,
+            };
+            if matches {
+                return Some((manifest, *digest));
+            }
+        }
+        None
     }
 
     /// Resolves a site identifier against cached verified manifests.
     #[must_use]
     pub fn manifest_for_site(&self, site: &SiteId) -> Option<SignedSiteManifest> {
-        self.manifests
-            .values()
-            .find(|manifest| manifest.matches_site(site).is_ok())
-            .cloned()
+        self.manifest_with_digest_for_site(site)
+            .map(|(manifest, _digest)| manifest.clone())
     }
 
     /// Resolves a site URL from cached manifests only (no DNS/directory).
@@ -331,13 +398,13 @@ impl DiskSiteStore {
     /// Returns site/manifest errors without any network fallback.
     pub fn resolve_url(&self, url: &P2pUrl) -> Result<ResolvedSite, WebError> {
         let site = url.site();
-        let manifest = self.manifest_for_site(site).ok_or(WebError::OfflineMiss)?;
-        manifest.verify()?;
-        manifest.matches_site(site)?;
+        let (manifest, _digest) = self
+            .manifest_with_digest_for_site(site)
+            .ok_or(WebError::OfflineMiss)?;
         let asset = manifest.manifest.asset(url.path()).cloned();
         Ok(ResolvedSite {
             requested_site: site.clone(),
-            manifest,
+            manifest: manifest.clone(),
             source: ResolutionSource::LocalCache,
             asset,
         })
@@ -402,12 +469,16 @@ impl DiskSiteStore {
             return Ok(true);
         };
         self.total_bytes = self.total_bytes.saturating_sub(size);
-        let did_site = SiteId::Did(manifest.manifest.site);
+        let did_site = manifest
+            .get()
+            .map(|decoded| SiteId::Did(decoded.manifest.site.clone()));
         let hash_site = SiteId::Hash(*digest);
         let matching: Vec<String> = self
             .aliases
             .iter()
-            .filter(|(_, target)| **target == did_site || **target == hash_site)
+            .filter(|(_, target)| {
+                **target == hash_site || did_site.as_ref().is_some_and(|did| did == *target)
+            })
             .map(|(name, _)| name.to_string())
             .collect();
         let write_txn = self
@@ -463,10 +534,8 @@ impl DiskSiteStore {
                 let key_bytes = key.value();
                 let bytes = value.value();
                 let valid = key_bytes.len() == 48
-                    && SignedSiteManifest::decode(bytes).is_ok_and(|decoded| {
-                        decoded
-                            .digest()
-                            .is_ok_and(|digest| digest.as_slice() == key_bytes)
+                    && SignedSiteManifest::decode(bytes).is_ok_and(|_decoded| {
+                        sha384(bytes).is_ok_and(|digest| digest.as_slice() == key_bytes)
                     });
                 if !valid {
                     corrupt.push((key_bytes.to_vec(), u64::try_from(bytes.len()).unwrap_or(0)));
@@ -493,6 +562,12 @@ impl DiskSiteStore {
                     let _removed = manifests
                         .remove(key.as_slice())
                         .map_err(|_| WebError::Io("cannot remove corrupt manifest"))?;
+                    if let Ok(digest) = <[u8; 48]>::try_from(key.as_slice()) {
+                        let _removed_memory = self.manifests.remove(&digest);
+                        if let Some(accounted) = self.sizes.remove(&digest) {
+                            self.total_bytes = self.total_bytes.saturating_sub(accounted);
+                        }
+                    }
                     report.removed_manifests = report.removed_manifests.saturating_add(1);
                     report.reclaimed_bytes = report.reclaimed_bytes.saturating_add(*size);
                 }

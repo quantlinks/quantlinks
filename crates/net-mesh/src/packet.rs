@@ -122,13 +122,7 @@ impl MeshPacket {
     ///
     /// Returns a limit error when no hop remains.
     pub fn forwarded(&self) -> Result<Self, MeshError> {
-        let next_hop_limit = self
-            .hop_limit
-            .checked_sub(1)
-            .ok_or(MeshError::LimitExceeded("hop limit"))?;
-        if next_hop_limit == 0 {
-            return Err(MeshError::LimitExceeded("hop limit"));
-        }
+        let next_hop_limit = self.decremented_hop_limit()?;
         Ok(Self {
             kind: self.kind,
             source: self.source,
@@ -137,6 +131,29 @@ impl MeshPacket {
             sequence: self.sequence,
             payload: self.payload.clone(),
         })
+    }
+
+    /// Decrements the hop limit in place for forwarding without cloning the
+    /// payload.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit error when no hop remains.
+    pub fn into_forwarded(mut self) -> Result<Self, MeshError> {
+        self.hop_limit = self.decremented_hop_limit()?;
+        Ok(self)
+    }
+
+    /// Computes the forwarded hop limit or reports exhaustion.
+    fn decremented_hop_limit(&self) -> Result<u8, MeshError> {
+        let next_hop_limit = self
+            .hop_limit
+            .checked_sub(1)
+            .ok_or(MeshError::LimitExceeded("hop limit"))?;
+        if next_hop_limit == 0 {
+            return Err(MeshError::LimitExceeded("hop limit"));
+        }
+        Ok(next_hop_limit)
     }
 
     /// Encodes the packet canonically.

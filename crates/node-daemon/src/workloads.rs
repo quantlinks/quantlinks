@@ -1329,18 +1329,10 @@ impl WorkloadServices {
                 room.room().log().events().len(),
             )
         });
-        let dtn_entries = self
-            .dtn
-            .as_ref()
-            .and_then(|dtn| dtn.queued_entries().ok())
-            .unwrap_or(0);
-        let dtn_sneakernet_bundles = self
-            .dtn
-            .as_ref()
-            .and_then(|dtn| dtn.sneakernet_bundles().ok())
-            .unwrap_or(0);
-        let dtn_ledger_sequence = self.dtn.as_ref().and_then(DtnRuntime::ledger_sequence);
         let accounting = self.dtn.as_ref().and_then(|dtn| dtn.accounting().ok());
+        let dtn_entries = accounting.map_or(0, |report| report.entries);
+        let dtn_sneakernet_bundles = accounting.map_or(0, |report| report.sneakernet_bundles);
+        let dtn_ledger_sequence = self.dtn.as_ref().and_then(DtnRuntime::ledger_sequence);
         WorkloadServiceSnapshot {
             state_dir: self.state_dir.clone(),
             site_manifests,

@@ -53,6 +53,9 @@ jobs:
           rustup show
           sudo apt-get update
           sudo apt-get install -y iproute2 iperf3 python3
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: bench-netns
       - name: Run direct and lossy 100 Mbps/200 ms netns benchmarks
         run: |
           sudo -E env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
@@ -75,6 +78,11 @@ jobs:
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: cargo-deny@0.22.3
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/commons
+          key: commons-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: commons-${{ runner.os }}-
       - name: Run clean-checkout offline acceptance from git archive
         run: ./scripts/verify/commons-acceptance.sh
       - name: Upload commons logs on failure
@@ -100,6 +108,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: system-integration-${{ matrix.os }}
       - name: Run isolated full-suite system integration
         shell: bash
         env:
@@ -123,6 +134,9 @@ jobs:
           rustup show
           rustup toolchain install nightly --profile minimal --component miri,rust-src
           rustup +nightly target add x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: scheduled-memory-safety
       - name: Miri pure boundary models
         run: ./scripts/verify/miri.sh
       - name: AddressSanitizer across unsafe FFI platform crates
@@ -140,6 +154,9 @@ jobs:
           rustup show
           sudo apt-get update
           sudo apt-get install -y iproute2 iperf3 python3
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: scheduled-privileged-network
       - name: Run privileged netns/TUN/resolver lane
         run: |
           sudo -E env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}"             ./scripts/verify/linux-integration.sh
@@ -171,6 +188,9 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: crates/net-ui/web/package-lock.json
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: reproducible
       - name: Install Linux Tauri dependencies
         run: |
           sudo apt-get update

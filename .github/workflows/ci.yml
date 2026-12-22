@@ -69,8 +69,41 @@ jobs:
           fi
           python3 scripts/ci/affected.py "${args[@]}" --github-output "$GITHUB_OUTPUT" --summary-file "$GITHUB_STEP_SUMMARY"
 
+  rust-lint:
+    name: rust lint, docs, platform (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: |
+          rustup show
+          rustup target add x86_64-unknown-linux-gnu x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: rust-lint
+      - name: Rust lints, docs, and platform targets
+        shell: bash
+        env:
+          FULL: ${{ needs.changes.outputs.full }}
+          AFFECTED_PACKAGES: ${{ needs.changes.outputs.rust_packages }}
+        run: |
+          set -euo pipefail
+          if [[ "$FULL" == "true" ]]; then
+            ./scripts/lint.sh rust-lint
+          else
+            IFS=',' read -r -a packages <<<"$AFFECTED_PACKAGES"
+            ./scripts/lint.sh rust-lint-affected "${packages[@]}"
+          fi
+
   rust:
-    name: rust (${{ matrix.os }})
+    name: rust tests (${{ matrix.os }})
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     strategy:
@@ -82,10 +115,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         shell: bash
-        run: |
-          rustup show
-          rustup target add x86_64-unknown-linux-gnu x86_64-pc-windows-msvc
-      - name: Rust lints, docs, and tests
+        run: rustup show
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: rust-tests
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-nextest@0.9.154
+      - name: Rust tests
         shell: bash
         env:
           FULL: ${{ needs.changes.outputs.full }}
@@ -93,28 +130,16 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$FULL" == "true" ]]; then
-            ./scripts/lint.sh rust
+            ./scripts/lint.sh rust-tests
           else
             IFS=',' read -r -a packages <<<"$AFFECTED_PACKAGES"
-            ./scripts/lint.sh rust-affected "${packages[@]}"
+            ./scripts/lint.sh rust-tests-affected "${packages[@]}"
           fi
 
-  fuzz-smoke:
-    name: fuzz smoke
+  frontend-build:
+    name: frontend bundle
     needs: changes
-    if: needs.changes.outputs.fuzz == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install pinned Rust toolchain
-        run: rustup show
-      - name: Deterministic fuzz-target check, packet mutation harnesses, and smoke corpus
-        run: ./scripts/verify/fuzz-smoke.sh
-
-  ui:
-    name: net-ui (Playwright + locales)
-    needs: changes
-    if: needs.changes.outputs.ui == 'true'
+    if: needs.changes.outputs.ui == 'true' || needs.changes.outputs.desktop == 'true' || needs.changes.outputs.live_e2e == 'true' || needs.changes.outputs.system_integration == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -129,6 +154,52 @@ jobs:
           npm ci
           npm run build
           npm run typecheck
+      - name: Upload frontend bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-dist
+          path: crates/net-ui/web/dist
+          retention-days: 1
+
+  fuzz-smoke:
+    name: fuzz smoke
+    needs: changes
+    if: needs.changes.outputs.fuzz == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: fuzz-smoke
+          workspaces: "fuzz -> fuzz/target"
+      - name: Deterministic fuzz-target check, packet mutation harnesses, and smoke corpus
+        run: ./scripts/verify/fuzz-smoke.sh
+
+  ui:
+    name: net-ui (Playwright + locales)
+    needs: [changes, frontend-build]
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: crates/net-ui/web/package-lock.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: frontend-dist
+          path: crates/net-ui/web/dist
+      - name: Install frontend dependencies
+        working-directory: crates/net-ui/web
+        run: npm ci
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('crates/net-ui/web/package-lock.json') }}
       - name: Install Playwright engines (Chromium/WebView2 and WebKit)
         working-directory: crates/net-ui/web
         run: npx playwright install --with-deps chromium webkit
@@ -150,7 +221,7 @@ jobs:
 
   desktop:
     name: desktop Tauri (${{ matrix.os }})
-    needs: changes
+    needs: [changes, frontend-build]
     if: needs.changes.outputs.desktop == 'true'
     strategy:
       fail-fast: false
@@ -162,23 +233,28 @@ jobs:
       - name: Install pinned Rust toolchain
         shell: bash
         run: rustup show
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: desktop-${{ matrix.os }}
+          workspaces: "crates/net-ui/src-tauri -> crates/net-ui/src-tauri/target"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: crates/net-ui/web/package-lock.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: frontend-dist
+          path: crates/net-ui/web/dist
       - name: Install Linux Tauri dependencies
         if: runner.os == 'Linux'
         run: |
           sudo grep -rl 'packages.microsoft.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null | xargs -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - name: Build and validate frontend bundle
+      - name: Install frontend dependencies
         working-directory: crates/net-ui/web
-        run: |
-          npm ci
-          npm run build
-          npm run typecheck
+        run: npm ci
       - name: Validate Tauri config and build desktop shell
         if: runner.os != 'Windows'
         shell: bash
@@ -188,7 +264,8 @@ jobs:
         shell: pwsh
         run: |
           npx --yes @tauri-apps/cli@2.13.1 build --debug --no-bundle
-      - name: Compile and lint Tauri shell with desktop configuration
+      - name: Lint Tauri shell with desktop configuration (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           cargo check --locked --manifest-path crates/net-ui/src-tauri/Cargo.toml
@@ -203,24 +280,34 @@ jobs:
 
   live-e2e:
     name: live netd --web Playwright E2E
-    needs: changes
-    if: needs.changes.outputs.live_e2e == 'true'
+    needs: [changes, frontend-build]
+    # The system-integration lane already runs the full UI-enabled live E2E
+    # harness when both lanes are selected; avoid running it twice per PR.
+    if: needs.changes.outputs.live_e2e == 'true' && needs.changes.outputs.system_integration != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         run: rustup show
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: live-e2e
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: crates/net-ui/web/package-lock.json
-      - name: Build frontend bundle
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: frontend-dist
+          path: crates/net-ui/web/dist
+      - name: Install frontend dependencies
         working-directory: crates/net-ui/web
-        run: |
-          npm ci
-          npm run build
-          npm run typecheck
+        run: npm ci
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('crates/net-ui/web/package-lock.json') }}
       - name: Install Playwright Chromium
         working-directory: crates/net-ui/web
         run: npx playwright install --with-deps chromium
@@ -240,24 +327,33 @@ jobs:
 
   system-integration:
     name: isolated full-suite system integration
-    needs: changes
+    needs: [changes, frontend-build]
     if: needs.changes.outputs.system_integration == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         run: rustup show
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: system-integration
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: crates/net-ui/web/package-lock.json
-      - name: Build frontend bundle and install Playwright Chromium
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: frontend-dist
+          path: crates/net-ui/web/dist
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('crates/net-ui/web/package-lock.json') }}
+      - name: Install frontend dependencies and Playwright Chromium
         working-directory: crates/net-ui/web
         run: |
           npm ci
-          npm run build
-          npm run typecheck
           npx playwright install --with-deps chromium
       - name: Run isolated full-suite system integration
         run: ./scripts/verify/system-integration.sh
@@ -278,6 +374,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         run: rustup show
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: docs
       - name: Validate localized docs site, references, locales, and runbooks
         run: ./scripts/lint.sh docs
 
@@ -290,6 +389,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         run: rustup show
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: verification
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-nextest@0.9.154
       - name: Unsafe/FFI boundary policy and platform crate tests
         run: ./scripts/verify/unsafe-boundaries.sh
       - name: Deterministic qlog snapshots, virtual-time simulators, policy/locale checks
@@ -297,7 +402,7 @@ jobs:
       - name: Bolero property tests
         run: ./scripts/verify/property-tests.sh
       - name: Dependency policy and country-branch lint
-        run: ./scripts/lint.sh policy
+        run: ./scripts/lint.sh policy-static
       - name: Upload feature coverage report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -317,6 +422,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         run: rustup show
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: kani
       - name: Install Kani verifier
         run: cargo install kani-verifier --version 0.68.0 --locked
       - name: Prove transport control, UCAN attenuation, and Merkle bitfield harnesses
@@ -334,6 +442,9 @@ jobs:
           rustup show
           rustup toolchain install nightly --profile minimal --component miri,rust-src
           rustup +nightly target add x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: memory-safety
       - name: Miri pure boundary models
         run: ./scripts/verify/miri.sh
       - name: AddressSanitizer across unsafe FFI platform crates
@@ -354,6 +465,9 @@ jobs:
           sudo grep -rl 'packages.microsoft.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null | xargs -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y iproute2 iperf3 python3
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: privileged-network
       - name: Run privileged netns/TUN/resolver integration lane
         run: |
           sudo -E env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}"             ./scripts/verify/linux-integration.sh
@@ -466,6 +580,7 @@ jobs:
     if: always() && !cancelled()
     needs:
       - changes
+      - rust-lint
       - rust
       - fuzz-smoke
       - ui

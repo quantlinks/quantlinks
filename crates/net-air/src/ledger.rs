@@ -8,7 +8,7 @@
     reason = "airtime arithmetic is bounded by checked conversions and validated ledger windows"
 )]
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, VecDeque};
 use alloc::vec::Vec;
 
 use net_constrained::wire::{WireReader, put_u8, put_u16, put_u32, put_u64};
@@ -432,6 +432,90 @@ impl LedgerPersistence for InMemoryLedgerPersistence {
     }
 }
 
+/// Per-channel record queue with running totals for windowed queries.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct ChannelLedger {
+    /// Records retained for this channel in insertion order.
+    records: VecDeque<LedgerRecord>,
+    /// Sum of `airtime_ms` over all retained records.
+    total_airtime_ms: u64,
+    /// Sum of `bytes` over all retained records.
+    total_bytes: u64,
+    /// Whether retained records are ordered by non-decreasing `at_ms`.
+    sorted_by_time: bool,
+}
+
+impl ChannelLedger {
+    /// Recomputes running totals and sortedness from `records`.
+    fn recompute_totals(&mut self) {
+        let mut airtime = 0_u64;
+        let mut bytes = 0_u64;
+        let mut sorted = true;
+        let mut previous_at = None;
+        for record in &self.records {
+            airtime = airtime.saturating_add(record.airtime_ms);
+            bytes = bytes.saturating_add(record.bytes);
+            if let Some(last) = previous_at
+                && record.at_ms < last
+            {
+                sorted = false;
+            }
+            previous_at = Some(record.at_ms);
+        }
+        self.total_airtime_ms = airtime;
+        self.total_bytes = bytes;
+        self.sorted_by_time = sorted;
+    }
+
+    /// Returns active airtime for `now_ms` using prefix expiry when ordered.
+    fn used_airtime_ms(&self, now_ms: u64, window_ms: u64) -> u64 {
+        if self.records.is_empty() {
+            return 0;
+        }
+        if self.sorted_by_time {
+            let mut expired = 0_u64;
+            for record in &self.records {
+                if record.at_ms.saturating_add(window_ms) > now_ms {
+                    break;
+                }
+                expired = expired.saturating_add(record.airtime_ms);
+            }
+            return self.total_airtime_ms.saturating_sub(expired);
+        }
+        let mut total = 0_u64;
+        for record in &self.records {
+            if record.at_ms.saturating_add(window_ms) > now_ms {
+                total = total.saturating_add(record.airtime_ms);
+            }
+        }
+        total
+    }
+
+    /// Returns active bytes for `now_ms` using prefix expiry when ordered.
+    fn used_bytes(&self, now_ms: u64, window_ms: u64) -> u64 {
+        if self.records.is_empty() {
+            return 0;
+        }
+        if self.sorted_by_time {
+            let mut expired = 0_u64;
+            for record in &self.records {
+                if record.at_ms.saturating_add(window_ms) > now_ms {
+                    break;
+                }
+                expired = expired.saturating_add(record.bytes);
+            }
+            return self.total_bytes.saturating_sub(expired);
+        }
+        let mut total = 0_u64;
+        for record in &self.records {
+            if record.at_ms.saturating_add(window_ms) > now_ms {
+                total = total.saturating_add(record.bytes);
+            }
+        }
+        total
+    }
+}
+
 /// Per-node/interface/channel airtime and byte ledger.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AirtimeLedger {
@@ -444,7 +528,7 @@ pub struct AirtimeLedger {
     /// Ledger configuration.
     config: LedgerConfig,
     /// Historical transmit records per channel.
-    channels: BTreeMap<LedgerKey, Vec<LedgerRecord>>,
+    channels: BTreeMap<LedgerKey, ChannelLedger>,
     /// Monotonic sequence.
     sequence: u64,
     /// Delivery/energy metrics.
@@ -510,31 +594,19 @@ impl AirtimeLedger {
     /// Returns used airtime in milliseconds for a key within the rolling window.
     #[must_use]
     pub fn used_airtime_ms(&self, key: &LedgerKey, now_ms: u64) -> u64 {
-        let Some(records) = self.channels.get(key) else {
+        let Some(channel) = self.channels.get(key) else {
             return 0;
         };
-        let mut total = 0_u64;
-        for record in records {
-            if record.at_ms.saturating_add(self.config.window_ms) > now_ms {
-                total = total.saturating_add(record.airtime_ms);
-            }
-        }
-        total
+        channel.used_airtime_ms(now_ms, self.config.window_ms)
     }
 
     /// Returns used bytes for a key within the rolling window.
     #[must_use]
     pub fn used_bytes(&self, key: &LedgerKey, now_ms: u64) -> u64 {
-        let Some(records) = self.channels.get(key) else {
+        let Some(channel) = self.channels.get(key) else {
             return 0;
         };
-        let mut total = 0_u64;
-        for record in records {
-            if record.at_ms.saturating_add(self.config.window_ms) > now_ms {
-                total = total.saturating_add(record.bytes);
-            }
-        }
-        total
+        channel.used_bytes(now_ms, self.config.window_ms)
     }
 
     /// Returns the duty cycle in permille currently used by a key.
@@ -640,15 +712,49 @@ impl AirtimeLedger {
         };
         let bytes = u64::try_from(normalized.frame_bytes)
             .map_err(|_| AirError::InvalidConfig("frame byte count overflow"))?;
-        let records = self.channels.entry(normalized.key).or_default();
-        records.retain(|record| record.at_ms.saturating_add(self.config.window_ms) > now_ms);
-        records.push(LedgerRecord {
+        let window_ms = self.config.window_ms;
+        let channel = self.channels.entry(normalized.key).or_default();
+        let non_monotonic = !channel.sorted_by_time
+            || channel
+                .records
+                .back()
+                .is_some_and(|back| now_ms < back.at_ms);
+        if non_monotonic {
+            channel
+                .records
+                .retain(|record| record.at_ms.saturating_add(window_ms) > now_ms);
+            channel.recompute_totals();
+        }
+        loop {
+            let expired = channel
+                .records
+                .front()
+                .is_some_and(|front| front.at_ms.saturating_add(window_ms) <= now_ms);
+            if !expired {
+                break;
+            }
+            let Some(removed) = channel.records.pop_front() else {
+                break;
+            };
+            channel.total_airtime_ms = channel.total_airtime_ms.saturating_sub(removed.airtime_ms);
+            channel.total_bytes = channel.total_bytes.saturating_sub(removed.bytes);
+        }
+        let keeps_order = channel
+            .records
+            .back()
+            .is_none_or(|back| back.at_ms <= now_ms);
+        channel.records.push_back(LedgerRecord {
             key: normalized.key,
             at_ms: now_ms,
             airtime_ms: normalized.airtime_ms,
             bytes,
             energy_uj: normalized.energy_uj,
         });
+        channel.total_airtime_ms = channel
+            .total_airtime_ms
+            .saturating_add(normalized.airtime_ms);
+        channel.total_bytes = channel.total_bytes.saturating_add(bytes);
+        channel.sorted_by_time = channel.sorted_by_time && keeps_order;
         self.sequence = self.sequence.saturating_add(1);
         self.metrics.transmitted_bytes = self.metrics.transmitted_bytes.saturating_add(bytes);
         self.metrics.transmitted_airtime_ms = self
@@ -707,8 +813,8 @@ impl AirtimeLedger {
     #[must_use]
     pub fn snapshot(&self) -> LedgerSnapshot {
         let mut records = Vec::new();
-        for (key, channel_records) in &self.channels {
-            for record in channel_records {
+        for (key, channel) in &self.channels {
+            for record in &channel.records {
                 let mut entry = record.clone();
                 entry.key = *key;
                 records.push(entry);
@@ -734,7 +840,14 @@ impl AirtimeLedger {
         }
         self.channels.clear();
         for record in snapshot.records {
-            self.channels.entry(record.key).or_default().push(record);
+            self.channels
+                .entry(record.key)
+                .or_default()
+                .records
+                .push_back(record);
+        }
+        for channel in self.channels.values_mut() {
+            channel.recompute_totals();
         }
         self.sequence = snapshot.sequence;
         self.metrics = snapshot.metrics;

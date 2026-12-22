@@ -100,14 +100,42 @@ impl ChunkBitfield {
     ///
     /// Returns [`BlobError::BitfieldOutOfRange`] if the range exceeds bounds.
     pub fn set_range(&mut self, start: u32, count: u32) -> Result<(), BlobError> {
+        if count == 0 {
+            if start > self.chunk_count {
+                return Err(BlobError::BitfieldOutOfRange);
+            }
+            return Ok(());
+        }
         let end = start
             .checked_add(count)
             .ok_or(BlobError::BitfieldOutOfRange)?;
         if end > self.chunk_count {
             return Err(BlobError::BitfieldOutOfRange);
         }
-        for index in start..end {
-            let _changed = self.set(index)?;
+        let last_index = end.saturating_sub(1);
+        let start_byte = usize::try_from(start >> 3)
+            .map_err(|_| BlobError::InvalidEncoding("bitfield index overflow"))?;
+        let end_byte = usize::try_from(last_index >> 3)
+            .map_err(|_| BlobError::InvalidEncoding("bitfield index overflow"))?;
+        let first_bit = u8::try_from(start & 7)
+            .map_err(|_| BlobError::InvalidEncoding("bitfield shift overflow"))?;
+        let last_bit = u8::try_from(last_index & 7)
+            .map_err(|_| BlobError::InvalidEncoding("bitfield shift overflow"))?;
+        let first_mask = u8::MAX << first_bit;
+        let last_mask = u8::MAX >> 7_u8.saturating_sub(last_bit);
+        for byte_index in start_byte..=end_byte {
+            let mut mask = u8::MAX;
+            if byte_index == start_byte {
+                mask &= first_mask;
+            }
+            if byte_index == end_byte {
+                mask &= last_mask;
+            }
+            let byte = self
+                .bits
+                .get_mut(byte_index)
+                .ok_or(BlobError::BitfieldOutOfRange)?;
+            *byte |= mask;
         }
         Ok(())
     }
@@ -133,11 +161,24 @@ impl ChunkBitfield {
     ///
     /// Returns [`BlobError::InvalidEncoding`] if bitfield storage is inconsistent.
     pub fn present_count(&self) -> Result<u32, BlobError> {
+        self.check_storage_len()?;
         let mut count = 0_u32;
-        for index in 0..self.chunk_count {
-            if self.contains(index)? {
-                count = count.saturating_add(1);
+        for (byte_index, byte) in self.bits.iter().enumerate() {
+            let base = u32::try_from(byte_index)
+                .map_err(|_| BlobError::InvalidEncoding("bitfield size overflow"))?
+                .saturating_mul(8);
+            let remaining = self.chunk_count.saturating_sub(base);
+            if remaining == 0 {
+                break;
             }
+            let mut value = *byte;
+            if remaining < 8 {
+                let allowed_shift = u8::try_from(remaining)
+                    .map_err(|_| BlobError::InvalidEncoding("bitfield mask overflow"))?;
+                let allowed = u8::MAX >> 8_u8.saturating_sub(allowed_shift);
+                value &= allowed;
+            }
+            count = count.saturating_add(value.count_ones());
         }
         Ok(count)
     }
@@ -148,7 +189,26 @@ impl ChunkBitfield {
     ///
     /// Returns an error for inconsistent bitfield storage.
     pub fn is_complete(&self) -> Result<bool, BlobError> {
-        Ok(self.present_count()? == self.chunk_count)
+        self.check_storage_len()?;
+        let full_len = usize::try_from(self.chunk_count >> 3)
+            .map_err(|_| BlobError::InvalidEncoding("bitfield size overflow"))?;
+        let Some((full, trailing)) = self.bits.split_at_checked(full_len) else {
+            return Err(BlobError::BitfieldOutOfRange);
+        };
+        if !full.iter().all(|byte| *byte == u8::MAX) {
+            return Ok(false);
+        }
+        let remainder = self.chunk_count & 7;
+        if remainder == 0 {
+            return Ok(true);
+        }
+        let Some(last) = trailing.first() else {
+            return Err(BlobError::BitfieldOutOfRange);
+        };
+        let shift = u8::try_from(remainder)
+            .map_err(|_| BlobError::InvalidEncoding("bitfield mask overflow"))?;
+        let allowed = u8::MAX >> 8_u8.saturating_sub(shift);
+        Ok((*last & allowed) == allowed)
     }
 
     /// Returns the first chunk index not yet present.
@@ -157,12 +217,32 @@ impl ChunkBitfield {
     ///
     /// Returns an error for inconsistent bitfield storage.
     pub fn first_missing(&self) -> Result<Option<u32>, BlobError> {
-        for index in 0..self.chunk_count {
-            if !self.contains(index)? {
-                return Ok(Some(index));
+        self.check_storage_len()?;
+        for (byte_index, byte) in self.bits.iter().enumerate() {
+            if *byte == u8::MAX {
+                continue;
             }
+            let missing_bit = (!*byte).trailing_zeros();
+            let base = u32::try_from(byte_index)
+                .map_err(|_| BlobError::InvalidEncoding("bitfield size overflow"))?
+                .saturating_mul(8);
+            let candidate = base.saturating_add(missing_bit);
+            if candidate < self.chunk_count {
+                return Ok(Some(candidate));
+            }
+            return Ok(None);
         }
         Ok(None)
+    }
+
+    /// Verifies the packed storage length matches the declared chunk count.
+    fn check_storage_len(&self) -> Result<(), BlobError> {
+        let expected = usize::try_from(self.chunk_count.div_ceil(8))
+            .map_err(|_| BlobError::InvalidEncoding("bitfield size overflow"))?;
+        if self.bits.len() != expected {
+            return Err(BlobError::BitfieldOutOfRange);
+        }
+        Ok(())
     }
 
     /// Encodes the bitfield with a chunk-count header.

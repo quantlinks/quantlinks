@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
   cat <<'EOF'
-Usage: scripts/lint.sh [all|changed|rust|rust-affected PKG...|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|docs|policy|kani|ui|shell|live-e2e]
+Usage: scripts/lint.sh [all|changed|rust|rust-lint|rust-tests|rust-affected PKG...|rust-lint-affected PKG...|rust-tests-affected PKG...|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|docs|policy|kani|ui|shell|live-e2e]
 
 Runs the quantlinks lint and security gates locally.
   all         Run every available gate (default).
@@ -252,7 +252,16 @@ run_platform_lints() {
   done
 }
 
-run_rust() {
+run_cargo_tests() {
+  require cargo
+  if command -v cargo-nextest >/dev/null 2>&1; then
+    cargo nextest run --locked --no-fail-fast "$@"
+  else
+    cargo test --locked --no-fail-fast "$@"
+  fi
+}
+
+rust_preflight() {
   require cargo
   require python3
   cargo metadata --locked --no-deps --format-version 1 >/dev/null
@@ -261,30 +270,42 @@ run_rust() {
   check_test_mutations
   check_portable_endpoints
   check_ui_assets
+}
+
+run_rust_lint() {
+  rust_preflight
   bash scripts/verify/unsafe-boundaries.sh
   cargo fmt --all -- --check
   cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
   # Feature-gated crates must also compile and test with default features so
   # cfg(not(feature = ...)) test paths are covered before CI sanitizer jobs.
   cargo clippy --locked -p net-air-iface --all-targets -- -D warnings
-  cargo test --locked -p net-air-iface --all-targets
   run_platform_lints
   RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
-  cargo test --locked --workspace --all-targets --all-features
+}
+
+run_rust_tests() {
+  require cargo
+  cargo test --locked -p net-air-iface --all-targets
+  run_cargo_tests --workspace --all-targets --all-features
   cargo run --locked --quiet -p net-envelope --bin check-wire-budgets
   cargo run --locked --quiet -p net-air --bin check-airtime-gate
 }
 
-run_rust_affected() {
-  require cargo
-  require python3
-  if [[ "$#" -eq 0 ]]; then
-    echo "error: rust-affected requires at least one package name" >&2
-    exit 2
-  fi
-  local packages=("$@")
-  local package_args=()
-  local package has_air_iface=false has_platform=false has_envelope=false has_air=false has_unsafe_crates=false
+run_rust() {
+  run_rust_lint
+  run_rust_tests
+}
+
+rust_affected_flags() {
+  packages=("$@")
+  package_args=()
+  has_air_iface=false
+  has_platform=false
+  has_envelope=false
+  has_air=false
+  has_unsafe_crates=false
+  local package
   for package in "${packages[@]}"; do
     package_args+=(-p "$package")
     case "$package" in
@@ -296,12 +317,24 @@ run_rust_affected() {
       net-air) has_air=true ;;
     esac
   done
-  cargo metadata --locked --no-deps --format-version 1 >/dev/null
-  check_auxiliary_lockfiles
-  check_workspace_lints
-  check_test_mutations
-  check_portable_endpoints
-  check_ui_assets
+}
+
+run_rust_affected_lint() {
+  require cargo
+  require python3
+  if [[ "$#" -eq 0 ]]; then
+    echo "error: rust-affected requires at least one package name" >&2
+    exit 2
+  fi
+  packages=()
+  package_args=()
+  has_air_iface=false
+  has_platform=false
+  has_envelope=false
+  has_air=false
+  has_unsafe_crates=false
+  rust_affected_flags "$@"
+  rust_preflight
   if [[ "$has_unsafe_crates" == "true" ]]; then
     bash scripts/verify/unsafe-boundaries.sh
   fi
@@ -311,19 +344,42 @@ run_rust_affected() {
     # Feature-gated crates must also compile and test with default features so
     # cfg(not(feature = ...)) test paths are covered before CI sanitizer jobs.
     cargo clippy --locked -p net-air-iface --all-targets -- -D warnings
-    cargo test --locked -p net-air-iface --all-targets
   fi
   if [[ "$has_platform" == "true" ]]; then
     run_platform_lints
   fi
   RUSTDOCFLAGS="-D warnings" cargo doc --locked "${package_args[@]}" --no-deps
-  cargo test --locked "${package_args[@]}" --all-targets --all-features
+}
+
+run_rust_affected_tests() {
+  require cargo
+  if [[ "$#" -eq 0 ]]; then
+    echo "error: rust-tests-affected requires at least one package name" >&2
+    exit 2
+  fi
+  packages=()
+  package_args=()
+  has_air_iface=false
+  has_platform=false
+  has_envelope=false
+  has_air=false
+  has_unsafe_crates=false
+  rust_affected_flags "$@"
+  if [[ "$has_air_iface" == "true" ]]; then
+    cargo test --locked -p net-air-iface --all-targets
+  fi
+  run_cargo_tests "${package_args[@]}" --all-targets --all-features
   if [[ "$has_envelope" == "true" ]]; then
     cargo run --locked --quiet -p net-envelope --bin check-wire-budgets
   fi
   if [[ "$has_air" == "true" ]]; then
     cargo run --locked --quiet -p net-air --bin check-airtime-gate
   fi
+}
+
+run_rust_affected() {
+  run_rust_affected_lint "$@"
+  run_rust_affected_tests "$@"
 }
 
 run_ast_grep() {
@@ -779,8 +835,10 @@ for target in ["decode_vpn_packets", "decode_sync_objects", "decode_update_objec
                "mutate_udp_datagrams"]:
     require(f'name = "{target}"' in fuzz_manifest, f"fuzz/Cargo.toml missing target {target}")
 fuzz_smoke_script = pathlib.Path("scripts/verify/fuzz-smoke.sh").read_text(encoding="utf-8")
+require("--test fuzz_smoke" in fuzz_smoke_script,
+        "fuzz-smoke.sh must run the fuzz_smoke test target")
 for crate in ["net-vpn", "net-sync", "net-update", "net-api"]:
-    require(f"-p {crate} --test fuzz_smoke" in fuzz_smoke_script,
+    require(f"  {crate}\n" in fuzz_smoke_script,
             f"fuzz-smoke.sh missing smoke suite for {crate}")
 print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, verification, and role assets validated", file=sys.stderr)
 PY
@@ -810,12 +868,16 @@ run_docs() {
   check_release_docs
 }
 
-run_policy() {
+run_policy_static() {
   require python3
   python3 scripts/verify/cargo-policy.py
   python3 scripts/verify/check-kani-compat.py
   python3 scripts/verify/check-country-branches.py
   python3 scripts/verify/check-feature-coverage.py
+}
+
+run_policy() {
+  run_policy_static
   cargo test --locked -p net-policy --test policy
   cargo test --locked -p net-verification --test conformance
 }
@@ -916,9 +978,19 @@ case "$mode" in
     ;;
   changed) run_changed ;;
   rust) run_rust ;;
+  rust-lint) run_rust_lint ;;
+  rust-tests) run_rust_tests ;;
   rust-affected)
     shift
     run_rust_affected "$@"
+    ;;
+  rust-lint-affected)
+    shift
+    run_rust_affected_lint "$@"
+    ;;
+  rust-tests-affected)
+    shift
+    run_rust_affected_tests "$@"
     ;;
   ast-grep) run_ast_grep ;;
   semgrep) run_semgrep ;;
@@ -929,6 +1001,7 @@ case "$mode" in
   assets) run_assets ;;
   docs) run_docs ;;
   policy) run_policy ;;
+  policy-static) run_policy_static ;;
   kani) run_kani ;;
   ui) run_ui ;;
   shell) run_shell ;;

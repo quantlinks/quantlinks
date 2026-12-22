@@ -3,6 +3,7 @@
 use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
+use std::sync::{Mutex, OnceLock};
 
 use net_auth::DidKey;
 use net_crypto::hash::sha384;
@@ -24,6 +25,29 @@ pub const MAX_CODECS: usize = 256;
 pub const MAX_TABLES: usize = 256;
 /// Domain separator for manifest signatures.
 const MANIFEST_DOMAIN: &[u8] = b"quantlinks.web.manifest.v1";
+/// Maximum verified manifest digests retained in the process cache.
+const VERIFIED_CACHE_CAPACITY: usize = 1024;
+/// Content-addressed cache of manifests whose ML-DSA signature verified.
+static VERIFIED_MANIFESTS: OnceLock<Mutex<BTreeSet<[u8; 48]>>> = OnceLock::new();
+
+/// Returns whether an exact canonical manifest encoding was already verified.
+fn verified_cache_contains(digest: &[u8; 48]) -> bool {
+    VERIFIED_MANIFESTS
+        .get()
+        .and_then(|cache| cache.lock().ok().map(|guard| guard.contains(digest)))
+        .unwrap_or(false)
+}
+
+/// Records a successfully verified canonical manifest digest.
+fn verified_cache_insert(digest: [u8; 48]) {
+    let cache = VERIFIED_MANIFESTS.get_or_init(|| Mutex::new(BTreeSet::new()));
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= VERIFIED_CACHE_CAPACITY {
+            guard.clear();
+        }
+        let _inserted = guard.insert(digest);
+    }
+}
 
 /// Codec metadata kind.
 #[non_exhaustive]
@@ -426,6 +450,11 @@ impl SiteManifest {
     /// Returns an encoding error if a field exceeds limits.
     pub fn encode_canonical(&self) -> Result<Vec<u8>, WebError> {
         self.validate()?;
+        self.encode_canonical_validated()
+    }
+
+    /// Encodes an already-validated manifest canonically as CBOR.
+    fn encode_canonical_validated(&self) -> Result<Vec<u8>, WebError> {
         let mut writer = CborWriter::new();
         writer.map(6)?;
         writer.text("assets")?;
@@ -524,7 +553,7 @@ impl SiteManifest {
             tables,
         };
         manifest.validate()?;
-        if manifest.encode_canonical()? != bytes {
+        if manifest.encode_canonical_validated()? != bytes {
             return Err(WebError::InvalidEncoding("manifest CBOR is not canonical"));
         }
         Ok(manifest)
@@ -542,11 +571,13 @@ impl SiteManifest {
         self.tables.iter().find(|table| table.name == name)
     }
 
-    /// Returns the bytes signed by the publisher.
-    fn signing_payload(&self) -> Result<Vec<u8>, WebError> {
-        let mut payload = Vec::from(MANIFEST_DOMAIN);
-        payload.extend_from_slice(&self.encode_canonical()?);
-        Ok(payload)
+    /// Builds the domain-separated signing payload from canonical bytes.
+    fn signing_payload_from_canonical(manifest_bytes: &[u8]) -> Vec<u8> {
+        let mut payload =
+            Vec::with_capacity(MANIFEST_DOMAIN.len().saturating_add(manifest_bytes.len()));
+        payload.extend_from_slice(MANIFEST_DOMAIN);
+        payload.extend_from_slice(manifest_bytes);
+        payload
     }
 }
 
@@ -573,43 +604,24 @@ impl SignedSiteManifest {
                 "manifest signing key does not match site did:key",
             ));
         }
-        let signature = sign(key.secret_key(), &manifest.signing_payload()?)
-            .map_err(|_| WebError::ManifestSignatureInvalid)?;
+        let manifest_bytes = manifest.encode_canonical_validated()?;
+        let payload = SiteManifest::signing_payload_from_canonical(&manifest_bytes);
+        let signature =
+            sign(key.secret_key(), &payload).map_err(|_| WebError::ManifestSignatureInvalid)?;
         Ok(Self {
             manifest,
             signature: signature.as_bytes().to_vec(),
         })
     }
 
-    /// Verifies the manifest schema and ML-DSA-87 signature.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`WebError::ManifestSignatureInvalid`] on signature failure.
-    pub fn verify(&self) -> Result<(), WebError> {
-        self.manifest.validate()?;
-        let signature = Signature::from_bytes(&self.signature)
-            .map_err(|_| WebError::ManifestSignatureInvalid)?;
-        verify(
-            self.manifest.site.verifying_key(),
-            &self.manifest.signing_payload()?,
-            &signature,
-        )
-        .map_err(|_| WebError::ManifestSignatureInvalid)
-    }
-
-    /// Encodes the signed manifest canonically as CBOR.
-    ///
-    /// # Errors
-    ///
-    /// Returns an encoding error when fields exceed limits.
-    pub fn encode(&self) -> Result<Vec<u8>, WebError> {
-        self.manifest.validate()?;
+    /// Encodes the signed envelope and returns its canonical manifest bytes.
+    fn encode_parts_unchecked(&self) -> Result<(Vec<u8>, Vec<u8>), WebError> {
+        let manifest_bytes = self.manifest.encode_canonical_validated()?;
         let mut header = CborWriter::new();
         header.map(2)?;
         header.text("manifest")?;
         let mut out = header.finish();
-        out.extend_from_slice(&self.manifest.encode_canonical()?);
+        out.extend_from_slice(&manifest_bytes);
         let mut suffix = CborWriter::new();
         suffix.text("signature")?;
         suffix.bytes(&self.signature)?;
@@ -619,7 +631,64 @@ impl SignedSiteManifest {
                 "signed manifest exceeds size limit",
             ));
         }
-        Ok(out)
+        Ok((out, manifest_bytes))
+    }
+
+    /// Verifies the ML-DSA-87 signature over the canonical manifest bytes.
+    fn verify_manifest_bytes(&self, manifest_bytes: &[u8]) -> Result<(), WebError> {
+        let signature = Signature::from_bytes(&self.signature)
+            .map_err(|_| WebError::ManifestSignatureInvalid)?;
+        let payload = SiteManifest::signing_payload_from_canonical(manifest_bytes);
+        verify(self.manifest.site.verifying_key(), &payload, &signature)
+            .map_err(|_| WebError::ManifestSignatureInvalid)
+    }
+
+    /// Verifies schema and signature, returning canonical encoded bytes and digest.
+    ///
+    /// # Errors
+    ///
+    /// Returns schema, encoding, or signature verification errors.
+    pub fn verify_and_encode(&self) -> Result<(Vec<u8>, [u8; 48]), WebError> {
+        self.manifest.validate()?;
+        let (encoded, manifest_bytes) = self.encode_parts_unchecked()?;
+        let digest =
+            sha384(&encoded).map_err(|_| WebError::InvalidEncoding("manifest digest failed"))?;
+        if !verified_cache_contains(&digest) {
+            self.verify_manifest_bytes(&manifest_bytes)?;
+            verified_cache_insert(digest);
+        }
+        Ok((encoded, digest))
+    }
+
+    /// Verifies schema and signature, returning the canonical manifest digest.
+    ///
+    /// # Errors
+    ///
+    /// Returns schema, encoding, or signature verification errors.
+    pub fn verify_and_digest(&self) -> Result<[u8; 48], WebError> {
+        let (_encoded, digest) = self.verify_and_encode()?;
+        Ok(digest)
+    }
+
+    /// Verifies the manifest schema and ML-DSA-87 signature.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WebError::ManifestSignatureInvalid`] on signature failure.
+    pub fn verify(&self) -> Result<(), WebError> {
+        let _digest = self.verify_and_digest()?;
+        Ok(())
+    }
+
+    /// Encodes the signed manifest canonically as CBOR.
+    ///
+    /// # Errors
+    ///
+    /// Returns an encoding error when fields exceed limits.
+    pub fn encode(&self) -> Result<Vec<u8>, WebError> {
+        self.manifest.validate()?;
+        let (encoded, _manifest_bytes) = self.encode_parts_unchecked()?;
+        Ok(encoded)
     }
 
     /// Decodes and verifies a canonical CBOR signed manifest.
@@ -647,11 +716,15 @@ impl SignedSiteManifest {
             manifest,
             signature,
         };
-        signed.verify()?;
-        if signed.encode()? != bytes {
+        let (encoded, manifest_bytes) = signed.encode_parts_unchecked()?;
+        signed.verify_manifest_bytes(&manifest_bytes)?;
+        if encoded != bytes {
             return Err(WebError::InvalidEncoding(
                 "signed manifest CBOR is not canonical",
             ));
+        }
+        if let Ok(digest) = sha384(bytes) {
+            verified_cache_insert(digest);
         }
         Ok(signed)
     }
@@ -662,7 +735,35 @@ impl SignedSiteManifest {
     ///
     /// Returns encoding or hashing errors.
     pub fn digest(&self) -> Result<[u8; 48], WebError> {
-        sha384(&self.encode()?).map_err(|_| WebError::InvalidEncoding("manifest digest failed"))
+        self.manifest.validate()?;
+        let (encoded, _manifest_bytes) = self.encode_parts_unchecked()?;
+        sha384(&encoded).map_err(|_| WebError::InvalidEncoding("manifest digest failed"))
+    }
+
+    /// Verifies the manifest and checks it matches a site identifier,
+    /// returning the canonical manifest digest.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, schema, encoding, or [`WebError::ManifestMismatch`] errors.
+    pub fn verify_matches_site(&self, site: &SiteId) -> Result<[u8; 48], WebError> {
+        let digest = self.verify_and_digest()?;
+        match site {
+            SiteId::Did(did) => {
+                if &self.manifest.site == did {
+                    Ok(digest)
+                } else {
+                    Err(WebError::ManifestMismatch("site did:key differs"))
+                }
+            }
+            SiteId::Hash(hash) => {
+                if digest == *hash {
+                    Ok(digest)
+                } else {
+                    Err(WebError::ManifestMismatch("site content hash differs"))
+                }
+            }
+        }
     }
 
     /// Verifies that this manifest matches a requested site identifier.
@@ -671,23 +772,8 @@ impl SignedSiteManifest {
     ///
     /// Returns [`WebError::ManifestMismatch`] when the DID or content hash differs.
     pub fn matches_site(&self, site: &SiteId) -> Result<(), WebError> {
-        self.verify()?;
-        match site {
-            SiteId::Did(did) => {
-                if &self.manifest.site == did {
-                    Ok(())
-                } else {
-                    Err(WebError::ManifestMismatch("site did:key differs"))
-                }
-            }
-            SiteId::Hash(hash) => {
-                if self.digest()? == *hash {
-                    Ok(())
-                } else {
-                    Err(WebError::ManifestMismatch("site content hash differs"))
-                }
-            }
-        }
+        let _digest = self.verify_matches_site(site)?;
+        Ok(())
     }
 }
 

@@ -5,4 +5,9 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 export BOLERO_RANDOM_SEED="${BOLERO_RANDOM_SEED:-15485863}"
-cargo test --locked --manifest-path property-tests/Cargo.toml
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target/property-tests}"
+if command -v cargo-nextest >/dev/null 2>&1; then
+  cargo nextest run --locked --manifest-path property-tests/Cargo.toml
+else
+  cargo test --locked --manifest-path property-tests/Cargo.toml
+fi

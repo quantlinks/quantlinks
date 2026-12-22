@@ -83,8 +83,10 @@ function renderInline(text: string): Node[] {
   return nodes;
 }
 
-export function renderMarkdownBody(container: HTMLElement, markdown: string): void {
-  container.replaceChildren();
+const renderedMarkdown = new Map<string, DocumentFragment>();
+
+function buildMarkdownFragment(markdown: string): DocumentFragment {
+  const fragment = document.createDocumentFragment();
   const lines = markdown.split("\n");
   let paragraph: string[] = [];
   let list: HTMLUListElement | null = null;
@@ -96,12 +98,12 @@ export function renderMarkdownBody(container: HTMLElement, markdown: string): vo
       if (index > 0) p.append(document.createElement("br"));
       for (const node of renderInline(line)) p.append(node);
     }
-    container.append(p);
+    fragment.append(p);
     paragraph = [];
   };
 
   const flushList = (): void => {
-    if (list) container.append(list);
+    if (list) fragment.append(list);
     list = null;
   };
 
@@ -124,11 +126,21 @@ export function renderMarkdownBody(container: HTMLElement, markdown: string): vo
       flushParagraph();
       const h3 = document.createElement("h3");
       h3.textContent = line.slice(4);
-      container.append(h3);
+      fragment.append(h3);
       continue;
     }
     paragraph.push(line);
   }
   flushParagraph();
   flushList();
+  return fragment;
+}
+
+export function renderMarkdownBody(container: HTMLElement, markdown: string): void {
+  let fragment = renderedMarkdown.get(markdown);
+  if (!fragment) {
+    fragment = buildMarkdownFragment(markdown);
+    renderedMarkdown.set(markdown, fragment);
+  }
+  container.replaceChildren(fragment.cloneNode(true));
 }

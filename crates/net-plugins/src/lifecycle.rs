@@ -11,10 +11,10 @@ use wasmtime::component::Val;
 
 use crate::error::PluginError;
 use crate::limits::{PluginLimits, ResourceAccounting};
-use crate::manifest::{PluginWorld, SignedPluginManifest};
+use crate::manifest::{PluginWorld, SignedPluginManifest, VerifiedPluginManifest};
 use crate::runtime::{SandboxedInstance, WasmPluginRuntime};
 use crate::sandbox::{NodeRole, PluginRuntimeGuard, SandboxConfig};
-use crate::token::BoundPluginToken;
+use crate::token::{BoundPluginToken, VerifiedPluginAuthorization};
 
 /// Plugin lifecycle state.
 #[non_exhaustive]
@@ -67,8 +67,8 @@ pub struct PluginHealth {
 
 /// Managed plugin entry.
 struct ManagedPlugin {
-    /// Signed manifest.
-    manifest: SignedPluginManifest,
+    /// Verified signed manifest with cached publisher key and digest.
+    manifest: VerifiedPluginManifest,
     /// Bound attenuated token.
     token: BoundPluginToken,
     /// Stored component bytes for restarts.
@@ -130,9 +130,21 @@ impl PluginSupervisor {
         role: NodeRole,
         envelope: Envelope,
     ) -> Result<(), PluginError> {
+        self.load_owned(manifest, token, wasm.to_vec(), role, envelope)
+    }
+
+    /// Loads a plugin while taking ownership of wasm bytes without cloning.
+    fn load_owned(
+        &mut self,
+        manifest: SignedPluginManifest,
+        token: BoundPluginToken,
+        wasm: Vec<u8>,
+        role: NodeRole,
+        envelope: Envelope,
+    ) -> Result<(), PluginError> {
         PluginRuntimeGuard::ensure_allowed(role, envelope)?;
-        manifest.verify()?;
-        if token.manifest_digest() != manifest.digest()? {
+        let verified_manifest = VerifiedPluginManifest::verify(manifest)?;
+        if token.manifest_digest() != verified_manifest.digest() {
             return Err(PluginError::TokenInvalid("token manifest digest mismatch"));
         }
         if token.chain().is_empty() {
@@ -143,16 +155,16 @@ impl PluginSupervisor {
                 "plugin wasm bytes must be non-empty",
             ));
         }
-        let plugin_id = manifest.manifest.plugin_id.clone();
+        let plugin_id = String::from(verified_manifest.plugin_id());
         if self.plugins.contains_key(&plugin_id) {
             return Err(PluginError::Lifecycle("plugin id already loaded"));
         }
         let _previous = self.plugins.insert(
             plugin_id,
             ManagedPlugin {
-                manifest,
+                manifest: verified_manifest,
                 token,
-                wasm: wasm.to_vec(),
+                wasm,
                 status: PluginStatus::Loaded,
                 instance: None,
                 accounting: ResourceAccounting::new(),
@@ -178,6 +190,7 @@ impl PluginSupervisor {
         role: NodeRole,
         envelope: Envelope,
     ) -> Result<String, PluginError> {
+        PluginRuntimeGuard::ensure_allowed(role, envelope)?;
         let manifest = SignedPluginManifest::load_file(manifest_path)?;
         let wasm = std::fs::read(wasm_path)
             .map_err(|_| PluginError::InvalidEncoding("cannot read plugin wasm file"))?;
@@ -187,7 +200,7 @@ impl PluginSupervisor {
             ));
         }
         let plugin_id = manifest.manifest.plugin_id.clone();
-        self.load(manifest, token, &wasm, role, envelope)?;
+        self.load_owned(manifest, token, wasm, role, envelope)?;
         Ok(plugin_id)
     }
 
@@ -212,13 +225,14 @@ impl PluginSupervisor {
         if entry.status == PluginStatus::Running {
             return Err(PluginError::Lifecycle("plugin already running"));
         }
-        entry.manifest.verify()?;
-        let _verified = entry
-            .token
-            .authorize_start(&entry.manifest, time, revocations)?;
+        let verified = VerifiedPluginAuthorization::verify_verified_manifest(
+            &entry.manifest,
+            &entry.token,
+            time,
+            revocations,
+        )?;
         let runtime =
-            match WasmPluginRuntime::new(entry.manifest.manifest.limits, SandboxConfig::deny_all())
-            {
+            match WasmPluginRuntime::new(entry.manifest.limits(), SandboxConfig::deny_all()) {
                 Ok(runtime) => runtime,
                 Err(error) => {
                     entry.status = PluginStatus::Failed;
@@ -228,7 +242,7 @@ impl PluginSupervisor {
                 }
             };
         let result = runtime.compile(&entry.wasm).and_then(|component| {
-            runtime.instantiate(&component, &entry.manifest, &entry.token, time, revocations)
+            runtime.instantiate_verified(&component, verified, *time, revocations)
         });
         match result {
             Ok(mut instance) => {
@@ -389,7 +403,7 @@ impl PluginSupervisor {
             .plugins
             .get_mut(plugin_id)
             .ok_or(PluginError::Lifecycle("unknown plugin id"))?;
-        let world = entry.manifest.manifest.world;
+        let world = entry.manifest.world();
         let instance = entry
             .instance
             .as_mut()
@@ -425,7 +439,7 @@ impl PluginSupervisor {
     #[must_use]
     pub fn health(&self, plugin_id: &str) -> Option<PluginHealth> {
         self.plugins.get(plugin_id).map(|entry| PluginHealth {
-            plugin_id: entry.manifest.manifest.plugin_id.clone(),
+            plugin_id: String::from(entry.manifest.plugin_id()),
             status: entry.status,
             accounting: entry
                 .instance
@@ -441,7 +455,7 @@ impl PluginSupervisor {
     pub fn limits(&self, plugin_id: &str) -> Option<PluginLimits> {
         self.plugins
             .get(plugin_id)
-            .map(|entry| entry.manifest.manifest.limits)
+            .map(|entry| entry.manifest.limits())
     }
 
     /// Returns the number of managed plugins.

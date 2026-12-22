@@ -94,12 +94,35 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(result["packages"], ["node-daemon"])
         self.assertTrue(result["lanes"]["live_e2e"])
 
-    def test_root_and_workflow_changes_force_full(self) -> None:
-        for path in ("Cargo.lock", ".github/workflows/ci.yml", "scripts/ci/affected.py", "scripts/lint.sh"):
+    def test_root_and_selector_changes_force_full(self) -> None:
+        for path in ("Cargo.lock", "scripts/ci/affected.py", "scripts/lint.sh"):
             with self.subTest(path=path):
                 result = affected.classify([path], DIRS, REVERSE)
                 self.assertTrue(result["full"])
                 self.assertTrue(all(result["lanes"].values()))
+
+    def test_workflow_change_selects_lint_and_daemon_without_full_matrix(self) -> None:
+        result = affected.classify([".github/workflows/ci.yml"], DIRS, REVERSE)
+        self.assertFalse(result["full"])
+        self.assertTrue(result["lanes"]["rust"])
+        self.assertIn("node-daemon", result["packages"])
+        self.assertTrue(result["lanes"]["shell"])
+        self.assertFalse(result["lanes"]["kani"])
+
+    def test_rule_change_does_not_force_full_ci(self) -> None:
+        for path in ("rules/no-ambient-io.yml", "semgrep/rules.yml", "rule-tests/no-error-swallowing-test.yml"):
+            with self.subTest(path=path):
+                result = affected.classify([path], DIRS, REVERSE)
+                self.assertFalse(result["full"])
+                self.assertFalse(result["lanes"]["rust"])
+
+    def test_verify_script_changes_map_to_specific_lanes(self) -> None:
+        result = affected.classify(["scripts/verify/fuzz-smoke.sh"], DIRS, REVERSE)
+        self.assertTrue(result["lanes"]["fuzz"])
+        self.assertFalse(result["lanes"]["system_integration"])
+        result = affected.classify(["scripts/verify/system-integration.sh"], DIRS, REVERSE)
+        self.assertTrue(result["lanes"]["system_integration"])
+        self.assertFalse(result["lanes"]["fuzz"])
 
     def test_ui_change_runs_ui_lanes_without_docs(self) -> None:
         result = affected.classify(["crates/net-ui/web/src/main.ts"], DIRS, REVERSE)

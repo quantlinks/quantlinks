@@ -80,17 +80,18 @@ impl BufferPool {
             let mut guard = lock_or_recover(&self.inner.buffers);
             guard.pop()
         };
-        let mut data = maybe_reused.map_or_else(
+        let data = maybe_reused.map_or_else(
             || {
                 self.inner.allocated.fetch_add(1, Ordering::Relaxed);
+                // `vec!` already zero-initializes freshly allocated storage.
                 vec![0_u8; self.inner.buffer_size]
             },
-            |buffer| {
+            |mut buffer| {
                 self.inner.reused.fetch_add(1, Ordering::Relaxed);
+                buffer.fill(0);
                 buffer
             },
         );
-        data.fill(0);
         let checked = self.inner.checked_out.fetch_add(1, Ordering::Relaxed);
         debug_assert!(checked < u64::MAX);
         PooledBuffer {
@@ -169,7 +170,11 @@ impl AsMut<[u8]> for PooledBuffer {
 impl Drop for PooledBuffer {
     fn drop(&mut self) {
         self.pool.checked_out.fetch_sub(1, Ordering::Relaxed);
-        let mut guard = lock_or_recover(&self.pool.buffers);
+        let mut guard = match self.pool.buffers.try_lock() {
+            Ok(guard) => guard,
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return,
+        };
         if guard.len() < self.pool.max_buffers {
             let data = core::mem::take(&mut self.data);
             guard.push(data);

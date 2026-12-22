@@ -6,7 +6,7 @@
 
 use alloc::vec::Vec;
 
-use crate::crc::crc16_ccitt;
+use crate::crc::{crc16_ccitt, crc16_ccitt_update};
 use crate::error::IfaceError;
 
 /// HDLC flag delimiter.
@@ -46,7 +46,7 @@ impl HdlcFramer {
         Ok(Self { max_frame })
     }
 
-    /// Encodes payload + CRC-16 with flag delimiters and escaping.
+    /// Encodes payload + CRC-16 with flag delimiters and escaping in one pass.
     ///
     /// # Errors
     ///
@@ -56,18 +56,28 @@ impl HdlcFramer {
             return Err(IfaceError::FrameTooLarge);
         }
         let crc = crc16_ccitt(payload);
-        let mut raw = Vec::with_capacity(payload.len().saturating_add(2));
-        raw.extend_from_slice(payload);
-        raw.extend_from_slice(&crc.to_be_bytes());
-        let mut out = Vec::with_capacity(raw.len().saturating_add(2));
+        let mut out = Vec::with_capacity(payload.len().saturating_add(6));
         out.push(HDLC_FLAG);
-        for byte in raw {
-            if byte == HDLC_FLAG || byte == HDLC_ESC {
-                out.push(HDLC_ESC);
-                out.push(byte ^ HDLC_XOR);
-            } else {
-                out.push(byte);
-            }
+        for byte in payload.iter().copied().chain(crc.to_be_bytes()) {
+            push_escaped(&mut out, byte);
+        }
+        out.push(HDLC_FLAG);
+        Ok(out)
+    }
+
+    /// Encodes a command byte followed by payload with a single CRC/framing pass.
+    pub(crate) fn encode_command(self, command: u8, payload: &[u8]) -> Result<Vec<u8>, IfaceError> {
+        let inner_len = payload.len().saturating_add(1);
+        if inner_len > self.max_frame {
+            return Err(IfaceError::FrameTooLarge);
+        }
+        let mut crc = crc16_ccitt_update(0xFFFF_u16, &[command]);
+        crc = crc16_ccitt_update(crc, payload);
+        let mut out = Vec::with_capacity(inner_len.saturating_add(6));
+        out.push(HDLC_FLAG);
+        push_escaped(&mut out, command);
+        for byte in payload.iter().copied().chain(crc.to_be_bytes()) {
+            push_escaped(&mut out, byte);
         }
         out.push(HDLC_FLAG);
         Ok(out)
@@ -87,7 +97,7 @@ impl HdlcFramer {
         let body = wire
             .get(1..wire.len().saturating_sub(1))
             .ok_or(IfaceError::InvalidEncoding("truncated HDLC frame"))?;
-        let mut unescaped = Vec::new();
+        let mut unescaped = Vec::with_capacity(body.len());
         let mut escaped = false;
         for byte in body {
             if escaped {
@@ -126,6 +136,17 @@ impl HdlcFramer {
         if crc16_ccitt(payload) != expected {
             return Err(IfaceError::CrcMismatch);
         }
-        Ok(payload.to_vec())
+        unescaped.truncate(payload_len);
+        Ok(unescaped)
+    }
+}
+
+/// Appends one byte to an HDLC stream, escaping flag/escape values.
+fn push_escaped(out: &mut Vec<u8>, byte: u8) {
+    if byte == HDLC_FLAG || byte == HDLC_ESC {
+        out.push(HDLC_ESC);
+        out.push(byte ^ HDLC_XOR);
+    } else {
+        out.push(byte);
     }
 }

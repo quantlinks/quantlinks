@@ -63,8 +63,9 @@ pub use revocation::{MAX_REVOCATION_BUNDLE_AGE_SECS, RevocationBundle, Revocatio
 pub use time::{Lease, TimeConfidence};
 pub use token::{
     Delegation, INVOCATION_NONCE_LEN, InvocationBinding, MAX_CHAIN_LEN, TOKEN_ID_LEN, TokenId,
+    session_chain_digest,
 };
-pub use verify::{VerifiedChain, mint_session_admin_token, verify_chain};
+pub use verify::{VerifiedChain, mint_session_admin_token, verify_chain, verify_chain_owned};
 
 #[cfg(kani)]
 mod kani_proofs {

@@ -4,6 +4,7 @@ use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::net::IpAddr;
+use std::sync::Mutex;
 
 use net_blobs::{
     BlobStore, Hash, MerkleTree, RangeRequest, RangeResponse, build_range_response,
@@ -195,6 +196,15 @@ impl GatewayResponse {
     }
 }
 
+/// A full plaintext asset whose size and Merkle root have been verified.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedAsset {
+    /// Verified plaintext asset bytes.
+    pub data: Vec<u8>,
+    /// Merkle tree built while verifying, when available.
+    pub tree: Option<MerkleTree>,
+}
+
 /// Source of verified asset data or encoded range responses.
 pub trait AssetProvider {
     /// Loads full plaintext asset bytes for an asset, if available.
@@ -214,6 +224,12 @@ pub trait AssetProvider {
         asset: &SiteAsset,
         request: &RangeRequest,
     ) -> Result<Option<Vec<u8>>, WebError>;
+
+    /// Returns whether `load_full_asset` bytes are already verified against
+    /// the requested content root by the provider implementation.
+    fn full_assets_are_preverified(&self) -> bool {
+        false
+    }
 }
 
 /// In-memory asset provider used by tests and small local caches.
@@ -295,6 +311,10 @@ impl AssetProvider for BlobStore {
             Err(error) => Err(WebError::Blob(error)),
         }
     }
+
+    fn full_assets_are_preverified(&self) -> bool {
+        true
+    }
 }
 
 /// E0 page bundle plan verified against a ceremony-cached manifest.
@@ -312,18 +332,89 @@ pub struct E0SitePlan {
     pub plan: E0BundlePlan,
 }
 
-/// Sans-io local gateway planner and verified response builder.
+/// Maximum full verified assets retained in the gateway cache.
+const MAX_CACHED_FULL_ASSETS: usize = 32;
+/// Maximum verified range response payloads retained in the gateway cache.
+const MAX_CACHED_RANGE_RESPONSES: usize = 128;
+/// Maximum total bytes retained across cached verified full assets.
+const MAX_CACHED_ASSET_BYTES: usize = 64 * 1024 * 1024;
+
+/// Cached verified full asset bytes and optional Merkle tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CachedFullAsset {
+    /// Verified plaintext bytes.
+    data: Vec<u8>,
+    /// Merkle tree metadata when previously built.
+    tree: Option<MerkleTree>,
+}
+
+/// Cached verified encoded range response and its decoded plaintext range.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CachedRangeResponse {
+    /// Canonical encoded range response bytes.
+    encoded: Vec<u8>,
+    /// Verified plaintext range data.
+    data: Vec<u8>,
+}
+
+/// Bounded verified asset and range-response cache keyed by content hashes.
 #[derive(Debug, Clone, Default)]
+struct AssetCache {
+    /// Verified full assets keyed by Merkle root.
+    full: BTreeMap<Hash, CachedFullAsset>,
+    /// Total bytes retained in `full`.
+    total_full_bytes: usize,
+    /// Verified range responses keyed by `(root, offset, length)`.
+    ranges: BTreeMap<(Hash, u64, u64), CachedRangeResponse>,
+}
+
+impl AssetCache {
+    /// Creates an empty verified asset cache.
+    const fn new() -> Self {
+        Self {
+            full: BTreeMap::new(),
+            total_full_bytes: 0,
+            ranges: BTreeMap::new(),
+        }
+    }
+}
+
+/// Sans-io local gateway planner and verified response builder.
+#[derive(Debug)]
 pub struct Gateway {
     /// Offline/online site resolver.
     resolver: SiteResolver,
+    /// Immutable verified asset cache keyed by content root hash.
+    asset_cache: Mutex<AssetCache>,
+}
+
+impl Default for Gateway {
+    fn default() -> Self {
+        Self::new(SiteResolver::default())
+    }
+}
+
+impl Clone for Gateway {
+    fn clone(&self) -> Self {
+        let cache = self
+            .asset_cache
+            .lock()
+            .map_or_else(|_| AssetCache::new(), |guard| guard.clone());
+        Self {
+            resolver: self.resolver.clone(),
+            asset_cache: Mutex::new(cache),
+        }
+    }
 }
 
 impl Gateway {
     /// Creates a gateway with a resolver.
     #[must_use]
     pub const fn new(resolver: SiteResolver) -> Self {
-        Self { resolver }
+        Self {
+            resolver,
+            asset_cache: Mutex::new(AssetCache::new()),
+        }
     }
 
     /// Returns the resolver.
@@ -350,9 +441,11 @@ impl Gateway {
         directory: Option<&mut dyn SiteDirectory>,
         provider: &mut dyn AssetProvider,
     ) -> Result<GatewayResponse, WebError> {
-        let resolved = self.resolver.resolve_url(&request.url, directory)?;
+        let (resolved, digest) = self
+            .resolver
+            .resolve_url_with_digest(&request.url, directory)?;
         let asset = resolved.asset.clone().ok_or(WebError::AssetNotFound)?;
-        self.serve_resolved(&resolved, &asset, request, provider)
+        self.serve_resolved_verified(&resolved, &asset, request, provider, digest)
     }
 
     /// Serves an already-resolved site asset after verification.
@@ -367,72 +460,161 @@ impl Gateway {
         request: &GatewayRequest,
         provider: &mut dyn AssetProvider,
     ) -> Result<GatewayResponse, WebError> {
-        resolved.manifest.verify()?;
-        resolved.manifest.matches_site(&resolved.requested_site)?;
+        let digest = resolved
+            .manifest
+            .verify_matches_site(&resolved.requested_site)?;
+        self.serve_resolved_verified(resolved, asset, request, provider, digest)
+    }
+
+    /// Serves a resolved asset whose manifest was already verified by the
+    /// resolver path, using its precomputed digest.
+    fn serve_resolved_verified(
+        &self,
+        resolved: &ResolvedSite,
+        asset: &SiteAsset,
+        request: &GatewayRequest,
+        provider: &mut dyn AssetProvider,
+        digest: [u8; 48],
+    ) -> Result<GatewayResponse, WebError> {
         if let Some(range) = request.range {
             let range_request = validate_asset_range(asset, range)?;
             if let Some(encoded) = provider.load_range_response(asset, &range_request)? {
-                return serve_encoded_range(
+                let data = self.verified_range_data(asset, &range_request, &encoded)?;
+                return build_partial_response(
                     resolved,
                     asset,
                     &range_request,
-                    &encoded,
+                    data,
                     request.method,
+                    digest,
                 );
             }
-            let data = provider
-                .load_full_asset(asset)?
+            let verified = self
+                .load_verified_full(asset, provider)?
                 .ok_or(WebError::AssetNotFound)?;
-            let tree = verify_full_asset(asset, &data)?;
-            let response = build_range_response(&tree, &data, &range_request)?;
-            verify_range_response_binding(asset, &range_request, &response)?;
-            let body = if request.method == GatewayMethod::Head {
-                Vec::new()
-            } else {
-                response.data
+            let tree = match verified.tree {
+                Some(tree) if tree.root_hash() == asset.root_hash => tree,
+                Some(_tree) => return Err(WebError::AssetHashMismatch),
+                None => verify_full_asset(asset, &verified.data)?,
             };
-            let mut headers = base_headers(resolved, asset)?;
-            let end = range_request
-                .offset
-                .checked_add(range_request.length)
-                .ok_or(WebError::RangeRejected("range end overflow"))?;
-            insert_header(
-                &mut headers,
-                "content-range",
-                alloc::format!(
-                    "bytes {}-{}/{}",
-                    range_request.offset,
-                    end.saturating_sub(1),
-                    asset.size
-                ),
+            let response = build_range_response(&tree, &verified.data, &range_request)?;
+            verify_range_response_binding(asset, &range_request, &response)?;
+            return build_partial_response(
+                resolved,
+                asset,
+                &range_request,
+                response.data,
+                request.method,
+                digest,
             );
-            insert_header(
-                &mut headers,
-                "content-length",
-                range_request.length.to_string(),
-            );
-            return Ok(GatewayResponse {
-                status: GatewayStatus::PartialContent,
-                headers,
-                body,
-            });
         }
-        let data = provider
-            .load_full_asset(asset)?
+        let verified = self
+            .load_verified_full(asset, provider)?
             .ok_or(WebError::AssetNotFound)?;
-        let _tree = verify_full_asset(asset, &data)?;
-        let mut headers = base_headers(resolved, asset)?;
+        let mut headers = base_headers(resolved, asset, digest);
         let _previous = headers.insert(String::from("content-length"), asset.size.to_string());
         let body = if request.method == GatewayMethod::Head {
             Vec::new()
         } else {
-            data
+            verified.data
         };
         Ok(GatewayResponse {
             status: GatewayStatus::Ok,
             headers,
             body,
         })
+    }
+
+    /// Loads a full asset through the provider and caches verified bytes and
+    /// tree metadata keyed by content hash, rejecting conflicting bytes.
+    fn load_verified_full(
+        &self,
+        asset: &SiteAsset,
+        provider: &mut dyn AssetProvider,
+    ) -> Result<Option<VerifiedAsset>, WebError> {
+        let preverified = provider.full_assets_are_preverified();
+        let Some(data) = provider.load_full_asset(asset)? else {
+            return Ok(None);
+        };
+        let loaded_len = u64::try_from(data.len()).map_err(|_| WebError::FrameTooLarge)?;
+        if loaded_len != asset.size {
+            return Err(WebError::AssetHashMismatch);
+        }
+        let Ok(mut cache) = self.asset_cache.lock() else {
+            if preverified {
+                return Ok(Some(VerifiedAsset { data, tree: None }));
+            }
+            let tree = verify_full_asset(asset, &data)?;
+            return Ok(Some(VerifiedAsset {
+                data,
+                tree: Some(tree),
+            }));
+        };
+        if let Some(cached) = cache.full.get(&asset.root_hash) {
+            if cached.data != data {
+                return Err(WebError::AssetHashMismatch);
+            }
+            let tree = cached.tree.clone();
+            return Ok(Some(VerifiedAsset { data, tree }));
+        }
+        let tree = if preverified {
+            None
+        } else {
+            Some(verify_full_asset(asset, &data)?)
+        };
+        if data.len() <= MAX_CACHED_ASSET_BYTES {
+            if cache.full.len() >= MAX_CACHED_FULL_ASSETS
+                || cache.total_full_bytes.saturating_add(data.len()) > MAX_CACHED_ASSET_BYTES
+            {
+                cache.full.clear();
+                cache.total_full_bytes = 0;
+            }
+            if cache.full.len() < MAX_CACHED_FULL_ASSETS {
+                let size = data.len();
+                cache.total_full_bytes = cache.total_full_bytes.saturating_add(size);
+                let _previous = cache.full.insert(
+                    asset.root_hash,
+                    CachedFullAsset {
+                        data: data.clone(),
+                        tree: tree.clone(),
+                    },
+                );
+            }
+        }
+        Ok(Some(VerifiedAsset { data, tree }))
+    }
+
+    /// Decodes and verifies an encoded range response, reusing cached results
+    /// only when the provider returns identical encoded bytes.
+    fn verified_range_data(
+        &self,
+        asset: &SiteAsset,
+        request: &RangeRequest,
+        encoded: &[u8],
+    ) -> Result<Vec<u8>, WebError> {
+        let key = (asset.root_hash, request.offset, request.length);
+        if let Ok(cache) = self.asset_cache.lock()
+            && let Some(cached) = cache.ranges.get(&key)
+            && cached.encoded == encoded
+        {
+            return Ok(cached.data.clone());
+        }
+        let response = RangeResponse::decode(encoded)
+            .map_err(|_| WebError::RangeRejected("malformed range response"))?;
+        verify_range_response_binding(asset, request, &response)?;
+        if let Ok(mut cache) = self.asset_cache.lock() {
+            if cache.ranges.len() >= MAX_CACHED_RANGE_RESPONSES {
+                cache.ranges.clear();
+            }
+            let _previous = cache.ranges.insert(
+                key,
+                CachedRangeResponse {
+                    encoded: encoded.to_vec(),
+                    data: response.data.clone(),
+                },
+            );
+        }
+        Ok(response.data)
     }
 
     /// Verifies an encoded `net-blobs` range response and builds a 206 response.
@@ -447,7 +629,15 @@ impl Gateway {
         encoded: &[u8],
     ) -> Result<GatewayResponse, WebError> {
         let range_request = validate_asset_range(asset, range)?;
-        serve_encoded_range(resolved, asset, &range_request, encoded, GatewayMethod::Get)
+        let digest = resolved.manifest.digest()?;
+        serve_encoded_range(
+            resolved,
+            asset,
+            &range_request,
+            encoded,
+            GatewayMethod::Get,
+            digest,
+        )
     }
 
     /// Plans and verifies an E0 single-page bundle against a ceremony-cached manifest.
@@ -483,11 +673,31 @@ fn serve_encoded_range(
     range_request: &RangeRequest,
     encoded: &[u8],
     method: GatewayMethod,
+    digest: [u8; 48],
 ) -> Result<GatewayResponse, WebError> {
     let response = RangeResponse::decode(encoded)
         .map_err(|_| WebError::RangeRejected("malformed range response"))?;
     verify_range_response_binding(asset, range_request, &response)?;
-    let mut headers = base_headers(resolved, asset)?;
+    build_partial_response(
+        resolved,
+        asset,
+        range_request,
+        response.data,
+        method,
+        digest,
+    )
+}
+
+/// Builds headers and body for a verified partial-content response.
+fn build_partial_response(
+    resolved: &ResolvedSite,
+    asset: &SiteAsset,
+    range_request: &RangeRequest,
+    data: Vec<u8>,
+    method: GatewayMethod,
+    digest: [u8; 48],
+) -> Result<GatewayResponse, WebError> {
+    let mut headers = base_headers(resolved, asset, digest);
     let end = range_request
         .offset
         .checked_add(range_request.length)
@@ -510,7 +720,7 @@ fn serve_encoded_range(
     let body = if method == GatewayMethod::Head {
         Vec::new()
     } else {
-        response.data
+        data
     };
     Ok(GatewayResponse {
         status: GatewayStatus::PartialContent,
@@ -586,7 +796,8 @@ fn verify_range_response_binding(
 fn base_headers(
     resolved: &ResolvedSite,
     asset: &SiteAsset,
-) -> Result<BTreeMap<String, String>, WebError> {
+    digest: [u8; 48],
+) -> BTreeMap<String, String> {
     let mut headers = BTreeMap::new();
     insert_header(&mut headers, "content-type", asset.content_type.clone());
     insert_header(
@@ -602,14 +813,14 @@ fn base_headers(
     insert_header(
         &mut headers,
         "x-quantlinks-manifest-digest",
-        hex::encode(&resolved.manifest.digest()?),
+        hex::encode(&digest),
     );
     insert_header(
         &mut headers,
         "x-quantlinks-verified",
         String::from("sha384-merkle"),
     );
-    Ok(headers)
+    headers
 }
 
 /// Inserts a response header, replacing any previous value.

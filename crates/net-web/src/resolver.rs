@@ -30,11 +30,20 @@ pub struct ResolvedSite {
     pub asset: Option<SiteAsset>,
 }
 
+/// Verified cached manifest plus its precomputed canonical digest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CachedManifest {
+    /// Verified signed manifest.
+    manifest: SignedSiteManifest,
+    /// Canonical manifest digest.
+    digest: [u8; 48],
+}
+
 /// Local manifest cache keyed by site DID and signed-manifest digest.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SiteCache {
     /// Cached signed manifests.
-    manifests: BTreeMap<SiteId, SignedSiteManifest>,
+    manifests: BTreeMap<SiteId, CachedManifest>,
 }
 
 impl SiteCache {
@@ -52,21 +61,54 @@ impl SiteCache {
     ///
     /// Returns signature, schema, or digest errors.
     pub fn insert(&mut self, manifest: SignedSiteManifest) -> Result<SiteId, WebError> {
-        manifest.verify()?;
-        let digest = manifest.digest()?;
+        let digest = manifest.verify_and_digest()?;
         let hash_id = SiteId::Hash(digest);
         let did_id = SiteId::Did(manifest.manifest.site.clone());
-        let previous_did = self.manifests.insert(did_id, manifest.clone());
-        let previous_hash = self.manifests.insert(hash_id.clone(), manifest);
+        let previous_did = self.manifests.insert(
+            did_id,
+            CachedManifest {
+                manifest: manifest.clone(),
+                digest,
+            },
+        );
+        let previous_hash = self
+            .manifests
+            .insert(hash_id.clone(), CachedManifest { manifest, digest });
         drop(previous_did);
         drop(previous_hash);
         Ok(hash_id)
     }
 
+    /// Stores an already verified manifest and digest without re-verifying.
+    fn insert_verified(&mut self, manifest: SignedSiteManifest, digest: [u8; 48]) -> SiteId {
+        let hash_id = SiteId::Hash(digest);
+        let did_id = SiteId::Did(manifest.manifest.site.clone());
+        let previous_did = self.manifests.insert(
+            did_id,
+            CachedManifest {
+                manifest: manifest.clone(),
+                digest,
+            },
+        );
+        let previous_hash = self
+            .manifests
+            .insert(hash_id.clone(), CachedManifest { manifest, digest });
+        drop(previous_did);
+        drop(previous_hash);
+        hash_id
+    }
+
     /// Returns a cached manifest for a site identifier.
     #[must_use]
     pub fn get(&self, site: &SiteId) -> Option<&SignedSiteManifest> {
-        self.manifests.get(site)
+        self.manifests.get(site).map(|cached| &cached.manifest)
+    }
+
+    /// Returns a cached manifest and its precomputed digest.
+    fn get_with_digest(&self, site: &SiteId) -> Option<(&SignedSiteManifest, [u8; 48])> {
+        self.manifests
+            .get(site)
+            .map(|cached| (&cached.manifest, cached.digest))
     }
 
     /// Returns the number of cached manifests.
@@ -141,28 +183,43 @@ impl SiteResolver {
         url: &P2pUrl,
         directory: Option<&mut dyn SiteDirectory>,
     ) -> Result<ResolvedSite, WebError> {
+        self.resolve_url_with_digest(url, directory)
+            .map(|(resolved, _digest)| resolved)
+    }
+
+    /// Resolves a URL and returns the verified manifest's precomputed digest.
+    ///
+    /// # Errors
+    ///
+    /// Returns resolution or manifest verification errors.
+    pub(crate) fn resolve_url_with_digest(
+        &mut self,
+        url: &P2pUrl,
+        directory: Option<&mut dyn SiteDirectory>,
+    ) -> Result<(ResolvedSite, [u8; 48]), WebError> {
         let site = url.site();
-        let (manifest, source) = if let Some(cached) = self.cache.get(site) {
-            (cached.clone(), ResolutionSource::LocalCache)
-        } else {
-            if self.offline {
-                return Err(WebError::OfflineMiss);
-            }
-            let lookup = directory.ok_or(WebError::SiteNotFound)?;
-            let fetched = lookup.lookup(site).ok_or(WebError::SiteNotFound)?;
-            fetched.verify()?;
-            fetched.matches_site(site)?;
-            self.cache.insert(fetched.clone())?;
-            (fetched, ResolutionSource::Directory)
-        };
-        manifest.verify()?;
-        manifest.matches_site(site)?;
+        let (manifest, digest, source) =
+            if let Some((cached, digest)) = self.cache.get_with_digest(site) {
+                (cached.clone(), digest, ResolutionSource::LocalCache)
+            } else {
+                if self.offline {
+                    return Err(WebError::OfflineMiss);
+                }
+                let lookup = directory.ok_or(WebError::SiteNotFound)?;
+                let fetched = lookup.lookup(site).ok_or(WebError::SiteNotFound)?;
+                let digest = fetched.verify_matches_site(site)?;
+                let _hash_id = self.cache.insert_verified(fetched.clone(), digest);
+                (fetched, digest, ResolutionSource::Directory)
+            };
         let asset = manifest.manifest.asset(url.path()).cloned();
-        Ok(ResolvedSite {
-            requested_site: site.clone(),
-            manifest,
-            source,
-            asset,
-        })
+        Ok((
+            ResolvedSite {
+                requested_site: site.clone(),
+                manifest,
+                source,
+                asset,
+            },
+            digest,
+        ))
     }
 }

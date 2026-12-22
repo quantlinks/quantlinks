@@ -465,6 +465,24 @@ fn media_keys_frames_size_budget_and_tamper_detection() {
 }
 
 #[test]
+fn media_frame_large_aad_fallback_roundtrip() {
+    let ratchet = session_key("phase14-media-large-aad");
+    let key = MediaKey::derive(&ratchet, MediaClass::PushToTalk, MediaDirection::Uplink).unwrap();
+    let cipher = MediaCipher::new(key, MediaDirection::Uplink);
+    let payload = payload_bytes(300);
+    let aad = payload_bytes(600);
+    let frame = cipher.seal(42, 99, &aad, &payload).unwrap();
+    let encoded = frame.encode().unwrap();
+    let decoded = MediaFrame::decode(&encoded).unwrap();
+    assert_eq!(decoded, frame);
+    assert_eq!(cipher.open(&decoded, &aad).unwrap(), payload);
+    assert_eq!(
+        cipher.open(&decoded, b"wrong-aad").unwrap_err(),
+        MediaError::TamperDetected
+    );
+}
+
+#[test]
 fn media_bundle_roundtrip_tamper_and_limits() {
     let bundle = sample_bundle();
     bundle.validate().unwrap();

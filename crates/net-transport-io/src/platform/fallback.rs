@@ -20,6 +20,8 @@ pub struct PlatformDriver {
     local_addr: SocketAddr,
     /// Effective offload plan (always conservative).
     plan: OffloadPlan,
+    /// Reusable receive buffer sized lazily to the maximum UDP payload.
+    recv_buffer: Vec<u8>,
 }
 
 impl PlatformDriver {
@@ -49,6 +51,7 @@ impl PlatformDriver {
             socket,
             local_addr,
             plan,
+            recv_buffer: Vec::new(),
         })
     }
 }
@@ -86,10 +89,16 @@ impl UdpDriver for PlatformDriver {
     fn recv_batch(&mut self, max_packets: usize) -> Result<Vec<ReceivedDatagram>, IoError> {
         let limit = max_packets.min(MAX_DATAGRAMS_PER_BATCH);
         let mut received = Vec::with_capacity(limit);
-        let mut buffer = vec![0_u8; MAX_UDP_PAYLOAD_BYTES];
+        if self.recv_buffer.len() < MAX_UDP_PAYLOAD_BYTES {
+            self.recv_buffer.resize(MAX_UDP_PAYLOAD_BYTES, 0);
+        }
         for _ in 0..limit {
-            let (length, source) = self.socket.recv_from(&mut buffer)?;
-            let payload = buffer.get(..length).map(<[u8]>::to_vec).unwrap_or_default();
+            let (length, source) = self.socket.recv_from(&mut self.recv_buffer)?;
+            let payload = self
+                .recv_buffer
+                .get(..length)
+                .map(<[u8]>::to_vec)
+                .unwrap_or_default();
             received.push(ReceivedDatagram {
                 source,
                 payload,
