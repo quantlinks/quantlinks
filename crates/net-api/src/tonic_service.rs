@@ -16,17 +16,18 @@ use tower_service::Service;
 use crate::error::ApiError;
 use crate::messages::{
     ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest, ApplyUpdateResponse,
-    ConfigPlanResponse, DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
+    AuthorizeSupportReaderRequest, ConfigPlanResponse, CreateSupportInviteRequest,
+    DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
     EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
     GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, IngestMessageFramesRequest,
     IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
     ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListWorkloadsRequest,
     ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
     PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest,
-    RevokeDelegationResponse, SendMessageRequest, SendMessageResponse, SubscribeRequest,
-    SupportBundlePreviewResponse, TransmitMessagesRequest, TransmitMessagesResponse,
-    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    RevokeDelegationResponse, RevokeSupportReaderRequest, SendMessageRequest, SendMessageResponse,
+    SubscribeRequest, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
 
@@ -290,6 +291,39 @@ where
                     >::default());
                     grpc.unary(
                         UnaryAdapter::new(move |req| api.write_support_bundle(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/CreateSupportInvite" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        SupportInboxActionResponse,
+                        CreateSupportInviteRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.create_support_invite(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/AuthorizeSupportReader" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        SupportInboxActionResponse,
+                        AuthorizeSupportReaderRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.authorize_support_reader(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/RevokeSupportReader" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        SupportInboxActionResponse,
+                        RevokeSupportReaderRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.revoke_support_reader(req)),
                         request,
                     )
                     .await

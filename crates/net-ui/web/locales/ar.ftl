@@ -423,3 +423,15 @@ diagnostics-support-inbox-id = معرف الصندوق
 diagnostics-support-pending = الحزم المعلقة
 diagnostics-support-invites = الدعوات النشطة
 diagnostics-support-readers = القراء المصرح لهم
+
+diagnostics-support-recipient = معرف القارئ المستلم
+diagnostics-support-code = رمز التحقق
+diagnostics-support-ttl-hours = مدة الصلاحية (ساعات)
+diagnostics-support-invite-create = إنشاء دعوة
+diagnostics-support-invite-created = تم إنشاء الدعوة
+diagnostics-support-reader-id = معرف القارئ
+diagnostics-support-reader-scopes = النطاقات (مفصولة بفواصل)
+diagnostics-support-reader-authorize = تفويض القارئ
+diagnostics-support-reader-authorized = تم تفويض القارئ
+diagnostics-support-reader-revoke = إلغاء تفويض القارئ
+diagnostics-support-reader-revoked = تم إلغاء تفويض القارئ

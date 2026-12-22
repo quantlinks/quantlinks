@@ -530,6 +530,13 @@ impl ApiStateSource for MockState {
 #[test]
 fn proto_schema_docs_and_json_transcoding() {
     check_proto_schema(proto_text()).unwrap();
+    let missing_rpc = format!(
+        "{}\n  rpc UndocumentedAction(GetNodeStatusRequest) returns (NodeStatus);",
+        proto_text()
+    );
+    assert!(check_proto_schema(&missing_rpc).is_err());
+    let missing_message = format!("{}\nmessage UndocumentedMessage {{}}", proto_text());
+    assert!(check_proto_schema(&missing_message).is_err());
     assert!(check_proto_schema("").is_err());
     assert_eq!(
         reference_markdown(),

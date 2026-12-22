@@ -124,6 +124,20 @@ quantlinks-telemetry-ingest --listen 127.0.0.1:4319 \
   local/private operation; expose ingest only behind an authenticated tunnel
   until the unlinkable rotating-credential enrollment flow lands.
 
+### Support inbox controls
+
+The Diagnostics **Support inbox** card now exposes scoped owner controls in
+the web UI, backed by `CreateSupportInvite`, `AuthorizeSupportReader`, and
+`RevokeSupportReader` API RPCs requiring `session:config`:
+
+- issue a one-use invite for a named recipient (generated invite id, bounded
+  lifetime, verification code);
+- authorize or replace a reader capability with explicit `list`, `read`,
+  `respond`, or `delete` scopes and bounded lifetime;
+- revoke a reader immediately;
+- each response returns the updated inbox summary, and every action uses
+  server-held admin chains so the renderer never sees token material.
+
 ## Control-plane audit trail
 
 Configuration plans and applies append hash-chained records to

@@ -124,6 +124,9 @@
 <tr><td><code>GetDiagnostics</code></td><td><code>session:read</code></td><td><code>GetDiagnosticsRequest</code></td><td><code>DiagnosticsSnapshot</code></td><td>Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts.</td></tr>
 <tr><td><code>PrepareSupportBundle</code></td><td><code>session:config</code></td><td><code>PrepareSupportBundleRequest</code></td><td><code>SupportBundlePreviewResponse</code></td><td>Assemble and defensively redact support-bundle artifacts and return digest/redaction preview for review.</td></tr>
 <tr><td><code>WriteSupportBundle</code></td><td><code>session:config</code></td><td><code>WriteSupportBundleRequest</code></td><td><code>WriteSupportBundleResponse</code></td><td>Write a reviewed support bundle after matching its expected digest, naming the reviewer, and using an idempotency key.</td></tr>
+<tr><td><code>CreateSupportInvite</code></td><td><code>session:config</code></td><td><code>CreateSupportInviteRequest</code></td><td><code>SupportInboxActionResponse</code></td><td>Create a one-use expiring support-inbox invite for a named recipient reader.</td></tr>
+<tr><td><code>AuthorizeSupportReader</code></td><td><code>session:config</code></td><td><code>AuthorizeSupportReaderRequest</code></td><td><code>SupportInboxActionResponse</code></td><td>Authorize or replace an expiring scoped support-inbox reader capability.</td></tr>
+<tr><td><code>RevokeSupportReader</code></td><td><code>session:config</code></td><td><code>RevokeSupportReaderRequest</code></td><td><code>SupportInboxActionResponse</code></td><td>Revoke one support-inbox reader capability immediately.</td></tr>
 <tr><td><code>ListDelegations</code></td><td><code>session:read</code></td><td><code>ListDelegationsRequest</code></td><td><code>ListDelegationsResponse</code></td><td>List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens).</td></tr>
 <tr><td><code>RevokeDelegation</code></td><td><code>session:config</code></td><td><code>RevokeDelegationRequest</code></td><td><code>RevokeDelegationResponse</code></td><td>Revoke one pending delegation by idempotency key; future use is rejected immediately.</td></tr>
 <tr><td><code>LeakTest</code></td><td><code>session:read</code></td><td><code>LeakTestRequest</code></td><td><code>LeakTestResponse</code></td><td>Run resolver/route/kill-switch leak checks and return per-check results.</td></tr>
@@ -165,12 +168,16 @@
 <p>Fields: <code>interface</code>: <code>string</code>, <code>utilization_permille</code>: <code>uint32</code>, <code>duty_cycle_permille</code>: <code>uint32</code>, <code>compliant</code>: <code>bool</code>.</p>
 <h3 id="apievent"><code>ApiEvent</code></h3>
 <p>Fields: <code>sequence</code>: <code>uint64</code>, <code>timestamp_ms</code>: <code>uint64</code>, <code>class</code>: <code>EventClass</code>, <code>peer_path</code>: <code>PeerPathEvent</code>, <code>workload</code>: <code>WorkloadTransitionEvent</code>, <code>transfer</code>: <code>TransferProgressEvent</code>, <code>media</code>: <code>MediaStateEvent</code>, <code>plugin</code>: <code>PluginLifecycleEvent</code>, <code>log_tail</code>: <code>LogTailEvent</code>, <code>airtime</code>: <code>AirtimeEvent</code>, <code>duty_cycle</code>: <code>DutyCycleEvent</code>, <code>queue_depth</code>: <code>QueueDepthEvent</code>, <code>path_churn</code>: <code>PathChurnEvent</code>, <code>time_to_complete</code>: <code>TimeToCompleteEvent</code>, <code>suite</code>: <code>SuiteStatusEvent</code>, <code>contact_window</code>: <code>ContactWindowEvent</code>, <code>policy</code>: <code>PolicyProvenanceEvent</code>, <code>emergency_stop</code>: <code>EmergencyStopEvent</code>.</p>
+<h3 id="applyconfigrequest"><code>ApplyConfigRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>expected_generation</code>: <code>uint64</code>, <code>desired_toml</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
 <h3 id="applyconfigresponse"><code>ApplyConfigResponse</code></h3>
 <p>Fields: <code>operation</code>: <code>OperationHandle</code>, <code>generation</code>: <code>uint64</code>, <code>changed_keys</code>: <code>repeated string</code>.</p>
 <h3 id="applyupdaterequest"><code>ApplyUpdateRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>signed_manifest_json</code>: <code>string</code>, <code>artifact</code>: <code>bytes</code>, <code>artifact_path</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>, <code>manifest_url</code>: <code>string</code>, <code>artifact_url</code>: <code>string</code>.</p>
 <h3 id="applyupdateresponse"><code>ApplyUpdateResponse</code></h3>
 <p>Fields: <code>activated</code>: <code>bool</code>, <code>slot</code>: <code>string</code>, <code>release</code>: <code>UpdateInstalledRelease</code>, <code>previous</code>: <code>UpdateInstalledRelease</code>, <code>cause</code>: <code>string</code>, <code>stored_counter</code>: <code>uint64</code>.</p>
+<h3 id="authorizesupportreaderrequest"><code>AuthorizeSupportReaderRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reader_hex</code>: <code>string</code>, <code>scopes</code>: <code>repeated string</code>, <code>ttl_seconds</code>: <code>uint64</code>.</p>
 <h3 id="configchange"><code>ConfigChange</code></h3>
 <p>Fields: <code>key</code>: <code>string</code>, <code>class</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>old_value</code>: <code>string</code>, <code>new_value</code>: <code>string</code>.</p>
 <h3 id="configexplainentry"><code>ConfigExplainEntry</code></h3>
@@ -179,6 +186,8 @@
 <p>Fields: <code>expected_generation</code>: <code>uint64</code>, <code>next_generation</code>: <code>uint64</code>, <code>changes</code>: <code>repeated ConfigChange</code>, <code>torn_down_sessions</code>: <code>repeated string</code>, <code>torn_down_tunnels</code>: <code>repeated string</code>, <code>predicted_airtime_ms_per_day</code>: <code>uint64</code>, <code>envelopes_affected</code>: <code>repeated string</code>, <code>suite_policy_implications</code>: <code>repeated string</code>, <code>contact_plan_implications</code>: <code>repeated string</code>.</p>
 <h3 id="contactwindowevent"><code>ContactWindowEvent</code></h3>
 <p>Fields: <code>peer_id</code>: <code>string</code>, <code>start_ms</code>: <code>uint64</code>, <code>end_ms</code>: <code>uint64</code>, <code>active</code>: <code>bool</code>.</p>
+<h3 id="createsupportinviterequest"><code>CreateSupportInviteRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>recipient_hex</code>: <code>string</code>, <code>verification_code</code>: <code>uint32</code>, <code>ttl_seconds</code>: <code>uint64</code>.</p>
 <h3 id="delegationdisclosure"><code>DelegationDisclosure</code></h3>
 <p>Fields: <code>encoding</code>: <code>string</code>, <code>cid</code>: <code>string</code>, <code>byte_range</code>: <code>string</code>.</p>
 <h3 id="delegationeffect"><code>DelegationEffect</code></h3>
@@ -199,18 +208,32 @@
 <p>Fields: <code>name</code>: <code>string</code>, <code>status</code>: <code>string</code>, <code>detail</code>: <code>string</code>.</p>
 <h3 id="diagnosticsupdatesummary"><code>DiagnosticsUpdateSummary</code></h3>
 <p>Fields: <code>configured</code>: <code>bool</code>, <code>source_configured</code>: <code>bool</code>, <code>allowed_channel</code>: <code>string</code>, <code>active_slot</code>: <code>string</code>, <code>active_release_id</code>: <code>string</code>, <code>stored_counter</code>: <code>uint64</code>.</p>
+<h3 id="doctorrequest"><code>DoctorRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>repair</code>: <code>bool</code>.</p>
 <h3 id="doctorresponse"><code>DoctorResponse</code></h3>
 <p>Fields: <code>healthy</code>: <code>bool</code>, <code>restored_from_journal</code>: <code>bool</code>, <code>restored_generation</code>: <code>uint64</code>, <code>orphan_routes_removed</code>: <code>repeated string</code>, <code>resolver_repaired</code>: <code>bool</code>, <code>firewall_repaired</code>: <code>bool</code>.</p>
 <h3 id="dutycycleevent"><code>DutyCycleEvent</code></h3>
 <p>Fields: <code>interface</code>: <code>string</code>, <code>used_permille</code>: <code>uint32</code>, <code>limit_permille</code>: <code>uint32</code>, <code>compliant</code>: <code>bool</code>.</p>
 <h3 id="emergencystopevent"><code>EmergencyStopEvent</code></h3>
 <p>Fields: <code>reason</code>: <code>string</code>, <code>completed</code>: <code>bool</code>, <code>steps</code>: <code>repeated string</code>.</p>
+<h3 id="emergencystoprequest"><code>EmergencyStopRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reason</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
 <h3 id="emergencystopresponse"><code>EmergencyStopResponse</code></h3>
 <p>Fields: <code>completed</code>: <code>bool</code>, <code>steps</code>: <code>repeated string</code>, <code>identity_preserved</code>: <code>bool</code>, <code>ledger_preserved</code>: <code>bool</code>.</p>
+<h3 id="explainconfigrequest"><code>ExplainConfigRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
+<h3 id="explainconfigresponse"><code>ExplainConfigResponse</code></h3>
+<p>Fields: <code>entries</code>: <code>repeated ConfigExplainEntry</code>.</p>
+<h3 id="fastpathsessioninfo"><code>FastPathSessionInfo</code></h3>
+<p>Fields: <code>session_id</code>: <code>string</code>, <code>path</code>: <code>string</code>, <code>remote</code>: <code>string</code>, <code>peer_key_prefix</code>: <code>string</code>, <code>tun_attached</code>: <code>bool</code>, <code>tun_mtu</code>: <code>uint32</code>, <code>datagrams_to_quic</code>: <code>uint64</code>, <code>datagrams_from_quic</code>: <code>uint64</code>.</p>
 <h3 id="getdiagnosticsrequest"><code>GetDiagnosticsRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="getnodestatusrequest"><code>GetNodeStatusRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
+<h3 id="getoperationrequest"><code>GetOperationRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>operation_id</code>: <code>string</code>.</p>
+<h3 id="getoperationresponse"><code>GetOperationResponse</code></h3>
+<p>Fields: <code>operation</code>: <code>OperationHandle</code>.</p>
 <h3 id="ingestmessageframesrequest"><code>IngestMessageFramesRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>frames</code>: <code>repeated MessageFrame</code>, <code>now_ms</code>: <code>uint64</code>.</p>
 <h3 id="ingestmessageframesresponse"><code>IngestMessageFramesResponse</code></h3>
@@ -229,12 +252,22 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="listmessagesresponse"><code>ListMessagesResponse</code></h3>
 <p>Fields: <code>local_id</code>: <code>string</code>, <code>messages</code>: <code>repeated MessageRecord</code>, <code>custody_entries</code>: <code>uint32</code>, <code>store_forward_location</code>: <code>string</code>, <code>store_forward_bytes</code>: <code>uint64</code>, <code>store_forward_max_bytes</code>: <code>uint64</code>, <code>store_forward_message_expiry_secs</code>: <code>uint64</code>.</p>
+<h3 id="listworkloadsrequest"><code>ListWorkloadsRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
+<h3 id="listworkloadsresponse"><code>ListWorkloadsResponse</code></h3>
+<p>Fields: <code>workloads</code>: <code>repeated WorkloadStatus</code>.</p>
 <h3 id="logline"><code>LogLine</code></h3>
 <p>Fields: <code>sequence</code>: <code>uint64</code>, <code>timestamp_ms</code>: <code>uint64</code>, <code>level</code>: <code>string</code>, <code>message</code>: <code>string</code>.</p>
 <h3 id="logtailevent"><code>LogTailEvent</code></h3>
 <p>Fields: <code>lines</code>: <code>repeated LogLine</code>, <code>dropped_lines</code>: <code>uint32</code>.</p>
+<h3 id="logtailrequest"><code>LogTailRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>max_lines</code>: <code>uint32</code>.</p>
+<h3 id="logtailresponse"><code>LogTailResponse</code></h3>
+<p>Fields: <code>lines</code>: <code>repeated LogLine</code>, <code>dropped_lines</code>: <code>uint32</code>.</p>
 <h3 id="mediastateevent"><code>MediaStateEvent</code></h3>
 <p>Fields: <code>session_id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>state</code>: <code>string</code>, <code>bitrate_bps</code>: <code>uint32</code>, <code>fps</code>: <code>uint32</code>.</p>
+<h3 id="meshpathinfo"><code>MeshPathInfo</code></h3>
+<p>Fields: <code>destination</code>: <code>string</code>, <code>next_hop</code>: <code>string</code>, <code>interface_id</code>: <code>uint32</code>, <code>hops</code>: <code>uint32</code>, <code>sequence</code>: <code>uint64</code>, <code>expires_at_ms</code>: <code>uint64</code>.</p>
 <h3 id="messageframe"><code>MessageFrame</code></h3>
 <p>Fields: <code>message_id</code>: <code>string</code>, <code>source</code>: <code>string</code>, <code>destination</code>: <code>string</code>, <code>envelope</code>: <code>string</code>, <code>bytes</code>: <code>bytes</code>.</p>
 <h3 id="messagerecord"><code>MessageRecord</code></h3>
@@ -247,6 +280,8 @@
 <p>Fields: <code>window_ms</code>: <code>uint64</code>, <code>added</code>: <code>uint32</code>, <code>removed</code>: <code>uint32</code>, <code>migrations</code>: <code>uint32</code>.</p>
 <h3 id="peerpathevent"><code>PeerPathEvent</code></h3>
 <p>Fields: <code>peer_id</code>: <code>string</code>, <code>path_id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>rtt_ms</code>: <code>uint64</code>.</p>
+<h3 id="planconfigrequest"><code>PlanConfigRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>expected_generation</code>: <code>uint64</code>, <code>desired_toml</code>: <code>string</code>.</p>
 <h3 id="planupdaterequest"><code>PlanUpdateRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>signed_manifest_json</code>: <code>string</code>, <code>manifest_url</code>: <code>string</code>.</p>
 <h3 id="pluginlifecycleevent"><code>PluginLifecycleEvent</code></h3>
@@ -257,10 +292,14 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="queuedepthevent"><code>QueueDepthEvent</code></h3>
 <p>Fields: <code>queue</code>: <code>string</code>, <code>depth</code>: <code>uint32</code>, <code>capacity</code>: <code>uint32</code>.</p>
+<h3 id="resourcetransferinfo"><code>ResourceTransferInfo</code></h3>
+<p>Fields: <code>resource_id</code>: <code>string</code>, <code>direction</code>: <code>string</code>, <code>state</code>: <code>string</code>, <code>chunks_received</code>: <code>uint32</code>, <code>chunks_total</code>: <code>uint32</code>, <code>bytes_received</code>: <code>uint64</code>, <code>total_bytes</code>: <code>uint64</code>.</p>
 <h3 id="revokedelegationrequest"><code>RevokeDelegationRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>delegation_id</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
 <h3 id="revokedelegationresponse"><code>RevokeDelegationResponse</code></h3>
 <p>Fields: <code>revoked</code>: <code>bool</code>, <code>delegation_id</code>: <code>string</code>.</p>
+<h3 id="revokesupportreaderrequest"><code>RevokeSupportReaderRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reader_hex</code>: <code>string</code>.</p>
 <h3 id="sendmessagerequest"><code>SendMessageRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>destination</code>: <code>string</code>, <code>body</code>: <code>string</code>, <code>expires_in_secs</code>: <code>uint64</code>.</p>
 <h3 id="sendmessageresponse"><code>SendMessageResponse</code></h3>
@@ -271,10 +310,16 @@
 <p>Fields: <code>suite_id</code>: <code>uint32</code>, <code>state</code>: <code>string</code>, <code>overlap_until_month</code>: <code>uint64</code>.</p>
 <h3 id="supportbundlepreviewresponse"><code>SupportBundlePreviewResponse</code></h3>
 <p>Fields: <code>artifact_names</code>: <code>repeated string</code>, <code>digest_hex</code>: <code>string</code>, <code>ready_for_approval</code>: <code>bool</code>, <code>redactions</code>: <code>SupportRedactionSummary</code>.</p>
+<h3 id="supportinboxactionresponse"><code>SupportInboxActionResponse</code></h3>
+<p>Fields: <code>id</code>: <code>string</code>, <code>inbox</code>: <code>SupportInboxInfo</code>.</p>
+<h3 id="supportinboxinfo"><code>SupportInboxInfo</code></h3>
+<p>Fields: <code>inbox_id</code>: <code>string</code>, <code>pending_bundles</code>: <code>uint64</code>, <code>active_invites</code>: <code>uint64</code>, <code>authorized_readers</code>: <code>uint64</code>.</p>
 <h3 id="supportredactioncount"><code>SupportRedactionCount</code></h3>
 <p>Fields: <code>class</code>: <code>string</code>, <code>count</code>: <code>uint64</code>.</p>
 <h3 id="supportredactionsummary"><code>SupportRedactionSummary</code></h3>
 <p>Fields: <code>fields_redacted</code>: <code>uint64</code>, <code>total_occurrences</code>: <code>uint64</code>, <code>by_class</code>: <code>repeated SupportRedactionCount</code>.</p>
+<h3 id="telemetryconsentinfo"><code>TelemetryConsentInfo</code></h3>
+<p>Fields: <code>active</code>: <code>bool</code>, <code>private_export</code>: <code>bool</code>, <code>public_publish</code>: <code>bool</code>, <code>public_fields</code>: <code>repeated string</code>, <code>expires_at_ms</code>: <code>uint64</code>, <code>digest_hex</code>: <code>string</code>.</p>
 <h3 id="timetocompleteevent"><code>TimeToCompleteEvent</code></h3>
 <p>Fields: <code>transfer_id</code>: <code>string</code>, <code>remaining_bytes</code>: <code>uint64</code>, <code>eta_ms</code>: <code>uint64</code>.</p>
 <h3 id="transferprogressevent"><code>TransferProgressEvent</code></h3>
@@ -289,6 +334,8 @@
 <p>Fields: <code>slot</code>: <code>string</code>, <code>release_id</code>: <code>string</code>, <code>counter</code>: <code>uint64</code>, <code>full_release_hash_hex</code>: <code>string</code>, <code>artifact_sha384_hex</code>: <code>string</code>.</p>
 <h3 id="updateplanresponse"><code>UpdatePlanResponse</code></h3>
 <p>Fields: <code>release_id</code>: <code>string</code>, <code>channel</code>: <code>string</code>, <code>proposed_counter</code>: <code>uint64</code>, <code>stored_counter</code>: <code>uint64</code>, <code>action</code>: <code>string</code>, <code>current_release</code>: <code>UpdateInstalledRelease</code>, <code>diff</code>: <code>repeated UpdateDiffEntry</code>, <code>health_check_required</code>: <code>bool</code>.</p>
+<h3 id="workloadactionrequest"><code>WorkloadActionRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>workload_id</code>: <code>string</code>, <code>action</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
 <h3 id="workloadstatus"><code>WorkloadStatus</code></h3>
 <p>Fields: <code>id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>state</code>: <code>string</code>, <code>cause</code>: <code>string</code>, <code>restart_count</code>: <code>uint32</code>.</p>
 <h3 id="workloadtransitionevent"><code>WorkloadTransitionEvent</code></h3>
@@ -308,13 +355,16 @@
 <li><a class="toc-link" href="#messages">Messages</a></li>
 <li><a class="toc-link toc-link-sub" href="#airtimeevent">AirtimeEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#apievent">ApiEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#applyconfigrequest">ApplyConfigRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#applyconfigresponse">ApplyConfigResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#applyupdaterequest">ApplyUpdateRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#applyupdateresponse">ApplyUpdateResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#authorizesupportreaderrequest">AuthorizeSupportReaderRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#configchange">ConfigChange</a></li>
 <li><a class="toc-link toc-link-sub" href="#configexplainentry">ConfigExplainEntry</a></li>
 <li><a class="toc-link toc-link-sub" href="#configplanresponse">ConfigPlanResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#contactwindowevent">ContactWindowEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#createsupportinviterequest">CreateSupportInviteRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#delegationdisclosure">DelegationDisclosure</a></li>
 <li><a class="toc-link toc-link-sub" href="#delegationeffect">DelegationEffect</a></li>
 <li><a class="toc-link toc-link-sub" href="#delegationprovenance">DelegationProvenance</a></li>
@@ -325,12 +375,19 @@
 <li><a class="toc-link toc-link-sub" href="#diagnosticssnapshot">DiagnosticsSnapshot</a></li>
 <li><a class="toc-link toc-link-sub" href="#diagnosticssubsystem">DiagnosticsSubsystem</a></li>
 <li><a class="toc-link toc-link-sub" href="#diagnosticsupdatesummary">DiagnosticsUpdateSummary</a></li>
+<li><a class="toc-link toc-link-sub" href="#doctorrequest">DoctorRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#doctorresponse">DoctorResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#dutycycleevent">DutyCycleEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#emergencystopevent">EmergencyStopEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#emergencystoprequest">EmergencyStopRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#emergencystopresponse">EmergencyStopResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#explainconfigrequest">ExplainConfigRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#explainconfigresponse">ExplainConfigResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#fastpathsessioninfo">FastPathSessionInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#getdiagnosticsrequest">GetDiagnosticsRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#getnodestatusrequest">GetNodeStatusRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#getoperationrequest">GetOperationRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#getoperationresponse">GetOperationResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#ingestmessageframesrequest">IngestMessageFramesRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#ingestmessageframesresponse">IngestMessageFramesResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#leakcheckresult">LeakCheckResult</a></li>
@@ -340,29 +397,40 @@
 <li><a class="toc-link toc-link-sub" href="#listdelegationsresponse">ListDelegationsResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#listmessagesrequest">ListMessagesRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#listmessagesresponse">ListMessagesResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#listworkloadsrequest">ListWorkloadsRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#listworkloadsresponse">ListWorkloadsResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#logline">LogLine</a></li>
 <li><a class="toc-link toc-link-sub" href="#logtailevent">LogTailEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#logtailrequest">LogTailRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#logtailresponse">LogTailResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#mediastateevent">MediaStateEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#meshpathinfo">MeshPathInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#messageframe">MessageFrame</a></li>
 <li><a class="toc-link toc-link-sub" href="#messagerecord">MessageRecord</a></li>
 <li><a class="toc-link toc-link-sub" href="#nodestatus">NodeStatus</a></li>
 <li><a class="toc-link toc-link-sub" href="#operationhandle">OperationHandle</a></li>
 <li><a class="toc-link toc-link-sub" href="#pathchurnevent">PathChurnEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#peerpathevent">PeerPathEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#planconfigrequest">PlanConfigRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#planupdaterequest">PlanUpdateRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#pluginlifecycleevent">PluginLifecycleEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#policyprovenanceevent">PolicyProvenanceEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#preparesupportbundlerequest">PrepareSupportBundleRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#queuedepthevent">QueueDepthEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#resourcetransferinfo">ResourceTransferInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#revokedelegationrequest">RevokeDelegationRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#revokedelegationresponse">RevokeDelegationResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#revokesupportreaderrequest">RevokeSupportReaderRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#sendmessagerequest">SendMessageRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#sendmessageresponse">SendMessageResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#subscriberequest">SubscribeRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#suitestatusevent">SuiteStatusEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportbundlepreviewresponse">SupportBundlePreviewResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#supportinboxactionresponse">SupportInboxActionResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#supportinboxinfo">SupportInboxInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportredactioncount">SupportRedactionCount</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportredactionsummary">SupportRedactionSummary</a></li>
+<li><a class="toc-link toc-link-sub" href="#telemetryconsentinfo">TelemetryConsentInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#timetocompleteevent">TimeToCompleteEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#transferprogressevent">TransferProgressEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#transmitmessagesrequest">TransmitMessagesRequest</a></li>
@@ -370,6 +438,7 @@
 <li><a class="toc-link toc-link-sub" href="#updatediffentry">UpdateDiffEntry</a></li>
 <li><a class="toc-link toc-link-sub" href="#updateinstalledrelease">UpdateInstalledRelease</a></li>
 <li><a class="toc-link toc-link-sub" href="#updateplanresponse">UpdatePlanResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#workloadactionrequest">WorkloadActionRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#workloadstatus">WorkloadStatus</a></li>
 <li><a class="toc-link toc-link-sub" href="#workloadtransitionevent">WorkloadTransitionEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#writesupportbundlerequest">WriteSupportBundleRequest</a></li>

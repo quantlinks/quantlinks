@@ -106,6 +106,21 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Write a reviewed support bundle (requires --confirm)",
     },
     CommandSpec {
+        command: "support-inbox invite",
+        api_methods: &["CreateSupportInvite"],
+        summary: "Create a one-use support-inbox invite",
+    },
+    CommandSpec {
+        command: "support-inbox authorize-reader",
+        api_methods: &["AuthorizeSupportReader"],
+        summary: "Authorize a scoped support-inbox reader",
+    },
+    CommandSpec {
+        command: "support-inbox revoke-reader",
+        api_methods: &["RevokeSupportReader"],
+        summary: "Revoke a support-inbox reader",
+    },
+    CommandSpec {
         command: "policy explain",
         api_methods: &["GetNodeStatus"],
         summary: "Show policy provenance chain",
@@ -347,6 +362,29 @@ pub enum Command {
     Diagnostics,
     /// Prepare a redacted support-bundle preview.
     SupportBundlePrepare,
+    /// Create a support-inbox invite.
+    SupportInboxInvite {
+        /// Recipient reader id.
+        recipient_hex: String,
+        /// Verification code.
+        verification_code: u32,
+        /// Lifetime seconds.
+        ttl_seconds: u64,
+    },
+    /// Authorize a support-inbox reader.
+    SupportInboxAuthorizeReader {
+        /// Reader id.
+        reader_hex: String,
+        /// Granted scopes.
+        scopes: Vec<String>,
+        /// Lifetime seconds.
+        ttl_seconds: u64,
+    },
+    /// Revoke a support-inbox reader.
+    SupportInboxRevokeReader {
+        /// Reader id.
+        reader_hex: String,
+    },
     /// Write an approved support bundle.
     SupportBundleWrite {
         /// Reviewer identifier.
@@ -477,6 +515,9 @@ impl Command {
             Self::Diagnostics => "diagnostics",
             Self::SupportBundlePrepare => "support-bundle prepare",
             Self::SupportBundleWrite { .. } => "support-bundle write",
+            Self::SupportInboxInvite { .. } => "support-inbox invite",
+            Self::SupportInboxAuthorizeReader { .. } => "support-inbox authorize-reader",
+            Self::SupportInboxRevokeReader { .. } => "support-inbox revoke-reader",
             Self::PolicyExplain => "policy explain",
             Self::CryptoStatus => "crypto status",
             Self::ResilienceExplain => "resilience explain",
@@ -641,6 +682,7 @@ fn parse_command(
             Ok(Command::Diagnostics)
         }
         "support-bundle" => parse_support_bundle(cursor, globals),
+        "support-inbox" => parse_support_inbox(cursor, globals),
         "policy" => {
             expect_subcommand(cursor, globals, "explain", "policy")?;
             Ok(Command::PolicyExplain)
@@ -1206,6 +1248,107 @@ fn parse_support_bundle(
         }
         other => Err(CliError::usage(format!(
             "unknown support-bundle subcommand {other}; expected prepare|write"
+        ))),
+    }
+}
+
+fn parse_support_inbox(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    while cursor.try_global(globals)? {
+        if globals.help {
+            return Ok(Command::Help);
+        }
+    }
+    let Some(sub) = cursor.take() else {
+        return Err(CliError::usage(
+            "support-inbox requires invite, authorize-reader, or revoke-reader",
+        ));
+    };
+    let mut recipient_hex: Option<String> = None;
+    let mut reader_hex: Option<String> = None;
+    let mut scopes: Option<String> = None;
+    let mut verification_code: Option<u32> = None;
+    let mut ttl_seconds: Option<u64> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--recipient" => {
+                let _consumed = cursor.take();
+                recipient_hex = Some(cursor.value("--recipient")?);
+            }
+            "--reader" => {
+                let _consumed = cursor.take();
+                reader_hex = Some(cursor.value("--reader")?);
+            }
+            "--scopes" => {
+                let _consumed = cursor.take();
+                scopes = Some(cursor.value("--scopes")?);
+            }
+            "--code" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--code")?;
+                verification_code = Some(
+                    value
+                        .parse::<u32>()
+                        .map_err(|_| CliError::usage("--code must be an unsigned integer"))?,
+                );
+            }
+            "--ttl-seconds" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--ttl-seconds")?;
+                ttl_seconds =
+                    Some(value.parse::<u64>().map_err(|_| {
+                        CliError::usage("--ttl-seconds must be an unsigned integer")
+                    })?);
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    match sub.as_str() {
+        "invite" => Ok(Command::SupportInboxInvite {
+            recipient_hex: recipient_hex
+                .ok_or_else(|| CliError::usage("support-inbox invite requires --recipient HEX"))?,
+            verification_code: verification_code
+                .ok_or_else(|| CliError::usage("support-inbox invite requires --code N"))?,
+            ttl_seconds: ttl_seconds
+                .ok_or_else(|| CliError::usage("support-inbox invite requires --ttl-seconds N"))?,
+        }),
+        "authorize-reader" => {
+            let raw_scopes = scopes.ok_or_else(|| {
+                CliError::usage("support-inbox authorize-reader requires --scopes list,read")
+            })?;
+            let parsed_scopes = raw_scopes
+                .split(',')
+                .map(|scope| scope.trim().to_string())
+                .filter(|scope| !scope.is_empty())
+                .collect::<Vec<_>>();
+            if parsed_scopes.is_empty() {
+                return Err(CliError::usage("--scopes must name at least one scope"));
+            }
+            Ok(Command::SupportInboxAuthorizeReader {
+                reader_hex: reader_hex.ok_or_else(|| {
+                    CliError::usage("support-inbox authorize-reader requires --reader HEX")
+                })?,
+                scopes: parsed_scopes,
+                ttl_seconds: ttl_seconds.ok_or_else(|| {
+                    CliError::usage("support-inbox authorize-reader requires --ttl-seconds N")
+                })?,
+            })
+        }
+        "revoke-reader" => Ok(Command::SupportInboxRevokeReader {
+            reader_hex: reader_hex.ok_or_else(|| {
+                CliError::usage("support-inbox revoke-reader requires --reader HEX")
+            })?,
+        }),
+        other => Err(CliError::usage(format!(
+            "unknown support-inbox subcommand {other}; expected invite|authorize-reader|revoke-reader"
         ))),
     }
 }

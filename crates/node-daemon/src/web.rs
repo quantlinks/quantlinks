@@ -16,12 +16,14 @@ use std::net::TcpListener;
 const MAX_WEB_CONNECTIONS: usize = 64;
 
 use net_api::{
-    ApplyConfigRequest, ApplyUpdateRequest, DoctorRequest, EmergencyStopRequest,
-    ExplainConfigRequest, GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest,
-    IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest, ListMessagesRequest,
-    ListWorkloadsRequest, LogTailRequest, MessageFrame, NodeApi, PlanConfigRequest,
-    PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest, SendMessageRequest,
-    SubscribeRequest, TransmitMessagesRequest, WorkloadActionRequest, WriteSupportBundleRequest,
+    ApplyConfigRequest, ApplyUpdateRequest, AuthorizeSupportReaderRequest,
+    CreateSupportInviteRequest, DoctorRequest, EmergencyStopRequest, ExplainConfigRequest,
+    GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest, IngestMessageFramesRequest,
+    LeakTestRequest, ListDelegationsRequest, ListMessagesRequest, ListWorkloadsRequest,
+    LogTailRequest, MessageFrame, NodeApi, PlanConfigRequest, PlanUpdateRequest,
+    PrepareSupportBundleRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
+    SendMessageRequest, SubscribeRequest, TransmitMessagesRequest, WorkloadActionRequest,
+    WriteSupportBundleRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
@@ -491,6 +493,50 @@ impl WebApiBackend for NodeWebBackend {
                 reviewer: String::from(reviewer),
                 expected_digest_hex: String::from(expected_digest_hex),
                 idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn create_support_invite(
+        &self,
+        recipient_hex: &str,
+        verification_code: u32,
+        ttl_seconds: u64,
+    ) -> Result<net_api::SupportInboxActionResponse, String> {
+        self.api
+            .create_support_invite(CreateSupportInviteRequest {
+                session_chain: self.admin_chain(),
+                recipient_hex: String::from(recipient_hex),
+                verification_code,
+                ttl_seconds,
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn authorize_support_reader(
+        &self,
+        reader_hex: &str,
+        scopes: &[String],
+        ttl_seconds: u64,
+    ) -> Result<net_api::SupportInboxActionResponse, String> {
+        self.api
+            .authorize_support_reader(AuthorizeSupportReaderRequest {
+                session_chain: self.admin_chain(),
+                reader_hex: String::from(reader_hex),
+                scopes: scopes.to_vec(),
+                ttl_seconds,
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn revoke_support_reader(
+        &self,
+        reader_hex: &str,
+    ) -> Result<net_api::SupportInboxActionResponse, String> {
+        self.api
+            .revoke_support_reader(RevokeSupportReaderRequest {
+                session_chain: self.admin_chain(),
+                reader_hex: String::from(reader_hex),
             })
             .map_err(|error| error.to_string())
     }
