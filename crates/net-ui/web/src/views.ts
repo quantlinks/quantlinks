@@ -1673,7 +1673,42 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
     });
   });
 
-  return card(i18n.t("diagnostics-support-inbox"), [
+  const bundleInput = el("input", {
+    id: "support-bundle-id",
+    type: "text",
+    name: "support_bundle_id",
+    ariaLabel: i18n.t("diagnostics-support-bundle-id"),
+  });
+  const listBundlesButton = el(
+    "button",
+    { type: "button", id: "support-bundle-list", ariaLabel: i18n.t("diagnostics-support-bundle-list") },
+    [i18n.t("diagnostics-support-bundle-list")],
+  );
+  const readBundleButton = el(
+    "button",
+    { type: "button", id: "support-bundle-read", ariaLabel: i18n.t("diagnostics-support-bundle-read") },
+    [i18n.t("diagnostics-support-bundle-read")],
+  );
+  listBundlesButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const reader = readerInput.value.trim();
+      if (!reader) throw new Error(i18n.t("diagnostics-support-reader-id"));
+      const response = await client.listSupportBundles(reader);
+      state.supportBundles = response.bundles;
+      ctx.setNotice(`${i18n.t("diagnostics-support-bundle-list")}: ${response.bundles.length}`);
+    });
+  });
+  readBundleButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const reader = readerInput.value.trim();
+      const bundle = bundleInput.value.trim();
+      if (!reader) throw new Error(i18n.t("diagnostics-support-reader-id"));
+      if (!bundle) throw new Error(i18n.t("diagnostics-support-bundle-id"));
+      state.supportAgentBundle = await client.readSupportBundleAsAgent(reader, bundle);
+      ctx.setNotice(i18n.t("diagnostics-support-bundle-read"));
+    });
+  });
+  const bundleChildren: Array<Node | string | null | undefined> = [
     definitionList([
       [i18n.t("diagnostics-support-inbox-id"), inbox.inbox_id],
       [i18n.t("diagnostics-support-pending"), String(inbox.pending_bundles)],
@@ -1684,7 +1719,45 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
     el("div", { class: "form-row" }, [recipientInput, codeInput, inviteTtlInput, inviteButton]),
     el("h3", {}, [i18n.t("diagnostics-support-reader-authorize")]),
     el("div", { class: "form-row" }, [readerInput, scopesInput, readerTtlInput, authorizeButton, revokeButton]),
-  ]);
+    el("h3", {}, [i18n.t("diagnostics-support-bundle-list")]),
+    el("div", { class: "form-row" }, [bundleInput, listBundlesButton, readBundleButton]),
+  ];
+  if (state.supportBundles.length > 0) {
+    bundleChildren.push(
+      table(
+        i18n.t("diagnostics-support-bundle-list"),
+        [
+          i18n.t("diagnostics-support-bundle-id"),
+          i18n.t("diagnostics-support-bundle-sender"),
+          i18n.t("diagnostics-support-bundle-size"),
+          i18n.t("diagnostics-support-bundle-read"),
+        ],
+        state.supportBundles.map((bundle) => [
+          bundle.bundle_id,
+          bundle.sender,
+          String(bundle.package_size),
+          bundle.read ? i18n.t("yes") : i18n.t("no"),
+        ]),
+      ),
+    );
+  }
+  if (state.supportAgentBundle) {
+    const envelope = state.supportAgentBundle;
+    bundleChildren.push(
+      el("div", { class: "plan-result", id: "support-agent-bundle" }, [
+        el("h3", {}, [i18n.t("diagnostics-support-bundle-envelope")]),
+        definitionList([
+          [i18n.t("diagnostics-support-bundle-id"), envelope.bundle_id],
+          [i18n.t("diagnostics-support-bundle-digest"), envelope.package_digest_hex],
+          [i18n.t("diagnostics-support-bundle-untrusted"), envelope.content_untrusted ? i18n.t("yes") : i18n.t("no")],
+          [i18n.t("diagnostics-support-bundle-tools"), envelope.tool_calls_allowed ? i18n.t("yes") : i18n.t("no")],
+          [i18n.t("diagnostics-support-bundle-respond"), envelope.respond_allowed ? i18n.t("yes") : i18n.t("no")],
+          [i18n.t("diagnostics-support-bundle-notice"), envelope.notice],
+        ]),
+      ]),
+    );
+  }
+  return card(i18n.t("diagnostics-support-inbox"), bundleChildren);
 }
 
 function renderDiagnosticsMetricsCard(ctx: ViewContext): HTMLElement {
