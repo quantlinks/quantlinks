@@ -130,6 +130,13 @@
 <li><code>SupportSubmission::verify</code> checks the grant signature, revocation, expiry, and exact package digest/size binding before the inbox admits it.</li>
 <li><code>SupportTransportMessage</code> encodes invite and submission messages with a strict magic/version/length codec, rejecting trailing, truncated, unknown, and oversized messages.</li>
 </ul>
+<h3 id="support-bundle-package-admission-and-storage">Support bundle package admission and storage</h3>
+<p><code>node-daemon::support::SupportRuntime</code> stores admitted encrypted packages for later authorized agent reads:</p>
+<ul>
+<li><code>submit_support_submission(invite_id, submission, now_ms)</code> verifies the signed transport submission (grant signature, expiry/revocation, exact package digest and size binding), admits the one-bundle grant through the support inbox, and writes the encrypted package bytes atomically under <code>&lt;state-dir&gt;/support-packages/&lt;bundle-id&gt;.bin</code> with owner-only permissions.</li>
+<li><code>read_bundle_package_as_agent(reader, bundle_id, now_ms)</code> requires the reader&#39;s <code>Read</code> scope, consumes a one-time grant, and returns the bundle metadata plus stored ciphertext bytes for decryption by the authorized agent.</li>
+<li><code>DaemonState</code> exposes matching <code>support_submit_submission</code> and <code>support_read_bundle_package_as_agent</code> methods; package files are size-bounded and survive daemon restarts.</li>
+</ul>
 <h3 id="support-agent-adapter-policy">Support agent adapter policy</h3>
 <p><code>node-daemon::support_agent</code> wraps support-bundle reads for local CLI/API/agent bridges:</p>
 <ul>
@@ -224,6 +231,7 @@
       <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#telemetry-and-otlp-export">Telemetry and OTLP export</a></li>
 <li><a class="toc-link toc-link-sub" href="#encrypted-support-packages">Encrypted support packages</a></li>
 <li><a class="toc-link toc-link-sub" href="#signed-support-inbox-transport-messages">Signed support inbox transport messages</a></li>
+<li><a class="toc-link toc-link-sub" href="#support-bundle-package-admission-and-storage">Support bundle package admission and storage</a></li>
 <li><a class="toc-link toc-link-sub" href="#support-agent-adapter-policy">Support agent adapter policy</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-telemetry-collector">Authenticated telemetry collector</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-public-telemetry-ingest-service">Authenticated public telemetry ingest service</a></li>
