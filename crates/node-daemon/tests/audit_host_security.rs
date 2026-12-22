@@ -29,7 +29,7 @@ use net_api::{ApplyConfigRequest, EmergencyStopRequest, LeakTestRequest, LogTail
 use net_config::{ConfigDocument, DnsMode};
 use node_daemon::{
     CommandRunner, Daemon, DaemonConfig, Doctor, FileJournal, HostNetwork, MemoryJournal,
-    NetworkIntent, NodeRole, PlatformHostNetwork, PlatformHostOps, SystemHostOps,
+    NetworkIntent, NodeRole, PlatformHostNetwork, SystemHostOps,
 };
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -415,6 +415,8 @@ fn release_packaging_includes_telemetry_ingest_binary() {
 #[test]
 fn pf_kill_switch_rules_avoid_predictable_temp_symlink() {
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    use node_daemon::PlatformHostOps;
 
     #[derive(Default)]
     struct PfState {
