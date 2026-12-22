@@ -19,6 +19,8 @@ DIRS = {
     "crates/node-daemon": "node-daemon",
     "crates/net-verification": "net-verification",
     "crates/net-vpn": "net-vpn",
+    "crates/net-transport-io": "net-transport-io",
+    "crates/net-air-iface": "net-air-iface",
     "crates/net-ui": "net-ui",
     "crates/net-ui/web": "net-ui-web",
 }
@@ -28,6 +30,8 @@ REVERSE = {
     "node-daemon": set(),
     "net-verification": set(),
     "net-vpn": set(),
+    "net-transport-io": set(),
+    "net-air-iface": set(),
     "net-ui": set(),
     "net-ui-web": set(),
 }
@@ -41,7 +45,26 @@ class ClassifyTests(unittest.TestCase):
         self.assertFalse(result["lanes"]["rust"])
         self.assertFalse(result["lanes"]["ui"])
         self.assertFalse(result["lanes"]["live_e2e"])
+        self.assertFalse(result["lanes"]["shell"])
         self.assertEqual(result["packages"], [])
+
+    def test_release_docs_only_selects_docs_without_shell_lane(self) -> None:
+        result = affected.classify(["docs/release-engineering.md"], DIRS, REVERSE)
+        self.assertTrue(result["lanes"]["docs"])
+        self.assertFalse(result["lanes"]["shell"])
+        self.assertFalse(result["lanes"]["rust"])
+
+    def test_unsafe_crates_select_verification_lane(self) -> None:
+        for package, directory in (
+            ("net-transport-io", "crates/net-transport-io"),
+            ("net-vpn", "crates/net-vpn"),
+            ("net-air-iface", "crates/net-air-iface"),
+        ):
+            with self.subTest(package=package):
+                result = affected.classify([f"{directory}/src/lib.rs"], DIRS, REVERSE)
+                self.assertIn(package, result["packages"])
+                self.assertTrue(result["lanes"]["rust"])
+                self.assertTrue(result["lanes"]["verification"])
 
     def test_leaf_crate_selects_reverse_dependencies(self) -> None:
         result = affected.classify(["crates/net-crypto/src/lib.rs"], DIRS, REVERSE)

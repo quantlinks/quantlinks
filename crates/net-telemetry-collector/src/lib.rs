@@ -57,6 +57,17 @@ pub const DEFAULT_PUBLIC_THRESHOLD: u32 = 2;
 pub const MAX_SUBMISSION_SKEW_MS: u64 = 5 * 60 * 1_000;
 /// Default public aggregation window (1 hour).
 pub const DEFAULT_PUBLIC_WINDOW_MS: u64 = 60 * 60 * 1_000;
+/// Maximum number of recent aggregation windows retained in memory.
+pub const MAX_RETAINED_WINDOWS: usize = 168;
+/// Maximum age of an accepted aggregation window before eviction.
+pub const MAX_WINDOW_RETENTION_MS: u64 = 7 * 24 * 60 * 60 * 1_000;
+/// Maximum number of path-type entries accepted per observation.
+pub const MAX_PATH_TYPES: usize = 16;
+/// Maximum encoded length of one path-type label.
+pub const MAX_PATH_TYPE_BYTES: usize = 64;
+/// Maximum total encoded bytes across all path-type labels in one observation.
+pub const MAX_PATH_TYPES_TOTAL_BYTES: usize = MAX_PATH_TYPES * MAX_PATH_TYPE_BYTES;
+const MAX_FIELD_BYTES: usize = 64;
 const CREDENTIAL_ID_DOMAIN: &[u8] = b"quantlinks.telemetry.credential.v1";
 
 /// Collector authentication, validation, or aggregation error.
@@ -277,6 +288,7 @@ struct Credential {
 
 #[derive(Debug, Default, Clone)]
 struct WindowAggregate {
+    contributors: BTreeSet<CredentialId>,
     platform_family: BTreeMap<String, BTreeSet<CredentialId>>,
     interface_class: BTreeMap<String, BTreeSet<CredentialId>>,
     radio_band: BTreeMap<String, BTreeSet<CredentialId>>,
@@ -287,6 +299,7 @@ struct WindowAggregate {
 
 impl WindowAggregate {
     fn record(&mut self, credential: CredentialId, observation: &PublicObservation) {
+        let _inserted = self.contributors.insert(credential);
         self.platform_family
             .entry(observation.platform_family.clone())
             .or_default()
@@ -425,6 +438,13 @@ impl TelemetryCollector {
         if submission.submitted_at_ms > now_ms.saturating_add(MAX_SUBMISSION_SKEW_MS) {
             return Err(CollectorError::InvalidObservation);
         }
+        let window_start = submission.submitted_at_ms / self.window_ms * self.window_ms;
+        let retention_floor = now_ms.saturating_sub(MAX_WINDOW_RETENTION_MS);
+        if window_start < retention_floor
+            || window_start > now_ms.saturating_add(MAX_SUBMISSION_SKEW_MS)
+        {
+            return Err(CollectorError::InvalidObservation);
+        }
         if submission
             .sequence
             .checked_sub(1)
@@ -438,7 +458,6 @@ impl TelemetryCollector {
         {
             return Err(CollectorError::Replay);
         }
-        let window_start = submission.submitted_at_ms / self.window_ms * self.window_ms;
         if credential
             .last_window_ms
             .is_some_and(|last| window_start <= last)
@@ -460,6 +479,14 @@ impl TelemetryCollector {
             .ok_or(CollectorError::InvalidCredential)?;
         credential.last_sequence = Some(submission.sequence);
         credential.last_window_ms = Some(window_start);
+        self.windows.retain(|start, _| *start >= retention_floor);
+        if !self.windows.contains_key(&window_start) && self.windows.len() >= MAX_RETAINED_WINDOWS {
+            while self.windows.len() >= MAX_RETAINED_WINDOWS {
+                if self.windows.pop_first().is_none() {
+                    break;
+                }
+            }
+        }
         let aggregate = self.windows.entry(window_start).or_default();
         for observation in &submission.observations {
             aggregate.record(submission.credential_id, observation);
@@ -471,6 +498,22 @@ impl TelemetryCollector {
     #[must_use]
     pub fn public_dataset(&self, window_start_ms: u64) -> PublicDataset {
         let aggregate = self.windows.get(&window_start_ms);
+        let threshold = usize::try_from(self.threshold).unwrap_or(usize::MAX);
+        let visible = aggregate.is_some_and(|window| window.contributors.len() >= threshold);
+        if !visible {
+            return PublicDataset {
+                window_start_ms,
+                window_end_ms: window_start_ms.saturating_add(self.window_ms),
+                platform_family: Vec::new(),
+                interface_class: Vec::new(),
+                radio_band: Vec::new(),
+                path_types: Vec::new(),
+                delivered_total: 0,
+                dropped_total: 0,
+                suppressed_cells: 0,
+            };
+        }
+        let aggregate = aggregate.filter(|_| visible);
         let mut suppressed = 0_u64;
         let filter = |map: Option<&BTreeMap<String, BTreeSet<CredentialId>>>,
                       suppressed: &mut u64| {
@@ -509,14 +552,14 @@ impl TelemetryCollector {
 }
 
 fn validate_text(value: &str) -> bool {
-    !value.is_empty() && value.len() <= 64 && !value.chars().any(char::is_control)
+    !value.is_empty() && value.len() <= MAX_FIELD_BYTES && !value.chars().any(char::is_control)
 }
 
 fn validate_observation(observation: &PublicObservation) -> Result<(), CollectorError> {
     if !validate_text(&observation.protocol_version)
         || !validate_text(&observation.platform_family)
         || !validate_text(&observation.interface_class)
-        || observation.path_types.len() > 16
+        || observation.path_types.len() > MAX_PATH_TYPES
         || observation
             .radio_band
             .as_deref()
@@ -526,6 +569,19 @@ fn validate_observation(observation: &PublicObservation) -> Result<(), Collector
             .as_deref()
             .is_some_and(|cell| !validate_text(cell))
     {
+        return Err(CollectorError::InvalidObservation);
+    }
+    let total_path_bytes = observation
+        .path_types
+        .iter()
+        .try_fold(0_usize, |total, path| {
+            if !validate_text(path) {
+                return None;
+            }
+            total.checked_add(path.len())
+        })
+        .ok_or(CollectorError::InvalidObservation)?;
+    if total_path_bytes > MAX_PATH_TYPES_TOTAL_BYTES {
         return Err(CollectorError::InvalidObservation);
     }
     Ok(())
@@ -622,7 +678,9 @@ mod tests {
         assert!(collector.submit(sub_a, now).is_ok());
         let one = collector.public_dataset(window);
         assert!(one.platform_family.is_empty());
-        assert_eq!(one.suppressed_cells, 4);
+        assert_eq!(one.suppressed_cells, 0);
+        assert_eq!(one.delivered_total, 0);
+        assert_eq!(one.dropped_total, 0);
 
         let sub_b = TelemetrySubmission::sign(
             &b,
@@ -692,7 +750,118 @@ mod tests {
         assert!(collector.submit(submission, now).is_ok());
         let dataset = collector.public_dataset(window);
         assert!(dataset.platform_family.is_empty());
-        assert_eq!(dataset.suppressed_cells, 4);
+        assert_eq!(dataset.suppressed_cells, 0);
+        assert_eq!(dataset.delivered_total, 0);
+        assert_eq!(dataset.dropped_total, 0);
+    }
+
+    #[test]
+    fn validates_each_path_type_entry_and_bounds_path_bytes() {
+        let mut valid = observation("linux", "915mhz");
+        let mut paths = BTreeSet::new();
+        for index in 0..MAX_PATH_TYPES {
+            let prefix = format!("p{index}");
+            let padding = MAX_PATH_TYPE_BYTES.saturating_sub(prefix.len());
+            paths.insert(format!("{prefix}{}", "a".repeat(padding)));
+        }
+        valid.path_types = paths;
+        assert!(validate_observation(&valid).is_ok());
+
+        let mut control = observation("linux", "915mhz");
+        let mut paths = BTreeSet::new();
+        paths.insert(String::from("bad\npath"));
+        control.path_types = paths;
+        assert_eq!(
+            validate_observation(&control),
+            Err(CollectorError::InvalidObservation)
+        );
+
+        let mut oversized = observation("linux", "915mhz");
+        let mut paths = BTreeSet::new();
+        paths.insert("a".repeat(MAX_PATH_TYPE_BYTES + 1));
+        oversized.path_types = paths;
+        assert_eq!(
+            validate_observation(&oversized),
+            Err(CollectorError::InvalidObservation)
+        );
+    }
+
+    #[test]
+    fn rejects_out_of_retention_windows_and_bounds_retained_windows() {
+        let mut collector = TelemetryCollector::new(DEFAULT_PUBLIC_WINDOW_MS, 2).unwrap();
+        let node = identity_from_seed(&[5; 32]).unwrap();
+        let now = 30 * 24 * 60 * 60 * 1_000;
+        let _id = collector
+            .enroll(
+                &admin(now),
+                node.public_key().as_bytes().to_vec(),
+                now + 10_000_000,
+                now,
+            )
+            .unwrap();
+        let window = now / DEFAULT_PUBLIC_WINDOW_MS * DEFAULT_PUBLIC_WINDOW_MS;
+        let retention_floor = now.saturating_sub(MAX_WINDOW_RETENTION_MS);
+        let stale_submitted = retention_floor
+            .saturating_sub(DEFAULT_PUBLIC_WINDOW_MS)
+            .saturating_add(10);
+        let stale = TelemetrySubmission::sign(
+            &node,
+            1,
+            stale_submitted,
+            vec![observation("linux", "915mhz")],
+        )
+        .unwrap();
+        assert_eq!(
+            collector.submit(stale, now),
+            Err(CollectorError::InvalidObservation)
+        );
+
+        let stale_window = window
+            .saturating_sub(MAX_WINDOW_RETENTION_MS)
+            .saturating_sub(DEFAULT_PUBLIC_WINDOW_MS);
+        let _old_aggregate = collector
+            .windows
+            .insert(stale_window, WindowAggregate::default());
+        let fresh =
+            TelemetrySubmission::sign(&node, 1, window, vec![observation("linux", "915mhz")])
+                .unwrap();
+        assert!(collector.submit(fresh, now).is_ok());
+        assert!(!collector.windows.contains_key(&stale_window));
+        assert!(collector.windows.contains_key(&window));
+    }
+
+    #[test]
+    fn evicts_oldest_window_at_retention_capacity() {
+        let mut collector = TelemetryCollector::new(DEFAULT_PUBLIC_WINDOW_MS, 2).unwrap();
+        let node = identity_from_seed(&[6; 32]).unwrap();
+        let now = 30 * 24 * 60 * 60 * 1_000;
+        let _id = collector
+            .enroll(
+                &admin(now),
+                node.public_key().as_bytes().to_vec(),
+                now + 10_000_000,
+                now,
+            )
+            .unwrap();
+        let window = now / DEFAULT_PUBLIC_WINDOW_MS * DEFAULT_PUBLIC_WINDOW_MS;
+        for offset in 1..=MAX_RETAINED_WINDOWS {
+            let start = window.saturating_sub(
+                u64::try_from(offset).unwrap_or(u64::MAX) * DEFAULT_PUBLIC_WINDOW_MS,
+            );
+            let _seeded = collector.windows.insert(start, WindowAggregate::default());
+        }
+        assert_eq!(collector.windows.len(), MAX_RETAINED_WINDOWS);
+        let oldest = window.saturating_sub(
+            u64::try_from(MAX_RETAINED_WINDOWS).unwrap_or(u64::MAX) * DEFAULT_PUBLIC_WINDOW_MS,
+        );
+        assert!(collector.windows.contains_key(&oldest));
+        let fresh =
+            TelemetrySubmission::sign(&node, 1, window, vec![observation("linux", "915mhz")])
+                .unwrap();
+        assert!(collector.submit(fresh, now).is_ok());
+        assert_eq!(collector.windows.len(), MAX_RETAINED_WINDOWS);
+        assert!(!collector.windows.contains_key(&oldest));
+        assert!(collector.windows.contains_key(&window));
     }
 
     #[test]

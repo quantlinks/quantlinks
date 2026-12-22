@@ -190,8 +190,6 @@ def main() -> int:
             "push:",
             "branches: [main]",
             "workflow_dispatch:",
-            "pages: write",
-            "id-token: write",
             "actions/configure-pages@",
             "actions/upload-pages-artifact@",
             "actions/deploy-pages@",
@@ -200,6 +198,23 @@ def main() -> int:
         ]:
             if needle not in text:
                 errors.append(f"pages.yml missing required setting/action: {needle}")
+        jobs = job_blocks(text)
+        build = jobs.get("build", "")
+        deploy = jobs.get("deploy", "")
+        if "contents: read" not in build:
+            errors.append("pages.yml build job must grant contents: read")
+        if "actions/configure-pages@" in build and not re.search(
+            r"^\s+pages:\s*(?:read|write)\s*$", build, re.MULTILINE
+        ):
+            errors.append(
+                "pages.yml build job must grant pages: read for actions/configure-pages"
+            )
+        if "id-token: write" in build:
+            errors.append("pages.yml id-token: write must remain limited to the deploy job")
+        if not re.search(r"^\s+pages:\s*write\s*$", deploy, re.MULTILINE):
+            errors.append("pages.yml deploy job must grant pages: write")
+        if not re.search(r"^\s+id-token:\s*write\s*$", deploy, re.MULTILINE):
+            errors.append("pages.yml deploy job must grant id-token: write")
 
     repro_script = (root / "scripts/release/verify-reproducible.sh").read_text(encoding="utf-8")
     if "crates/net-ui/web/dist/index.html" not in repro_script:

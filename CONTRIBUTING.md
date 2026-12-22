@@ -39,11 +39,16 @@ The pre-commit hook rejects staged text files with CRLF line endings (all text
 files are normalized to LF by `.gitattributes`), runs `gitleaks git --staged`
 on every commit (install gitleaks first, for example
 `brew install gitleaks`), and runs `./scripts/lint.sh changed`. The changed
-mode uses `scripts/ci/affected.py` to select the same lanes as pull-request CI:
-Rust checks run for affected workspace packages and their reverse-dependency
-closure, documentation and UI lanes run only for their paths, and shared
-manifest, toolchain, lint, workflow, or selector changes fall back to the full
-suite. `./scripts/lint.sh all` remains available for a full local run.
+mode uses `scripts/ci/affected.py` to mirror pull-request CI selection:
+always-on scanners (`typos`, `ast-grep`, `semgrep`, `deny`, `secrets`) run for
+every staged change; Rust checks run for affected workspace packages and their
+reverse-dependency closure; documentation, UI, whitepaper, shell, policy, and
+Kani checks run only for their paths; shared manifest, toolchain, lint, workflow,
+or selector changes fall back to the full local gate suite. Local changed mode
+does not run the CI-only `live-e2e`, `desktop`, `system-integration`, `fuzz`,
+`sanitizers`, or `privileged-network` lanes; the `ui` gate requires
+`crates/net-ui/web/node_modules` and Playwright browsers when UI is affected.
+`./scripts/lint.sh all` remains available for a full local run.
 
 ## Before you push
 
@@ -58,13 +63,15 @@ Run the full local gate suite:
 `ui` and `live-e2e` are separate gates and are not included in `all`.
 
 Pull-request CI selects affected lanes instead of running every gate. A
-docs-only PR runs documentation checks; Rust changes test affected packages and
-their dependents on Linux, macOS, and Windows; UI, tunnel, fuzz, Kani,
-sanitizer, and privileged-network lanes run only when their paths or crates are
-affected. The complete suite still runs on pushes to `main`, nightly, release
-and merge-queue validation, and when a PR carries the `ci:full` label or a
-manual dispatch requests it. `ci-required` is the required fan-out check: a
-failed lane fails it, while a deliberately skipped lane is reported as skipped.
+docs-only PR runs documentation checks and release/workflow preflights; Rust
+changes test affected packages and their dependents on Linux, macOS, and Windows;
+UI, tunnel, fuzz, Kani, sanitizer, and privileged-network lanes run only when
+their paths or crates are affected. The complete suite still runs on pushes to
+`main`, nightly, and merge-queue validation, and when a PR carries the `ci:full`
+label or a manual dispatch requests it. Release tags run the release guard
+workflow, not the complete CI suite. `ci-required` is the required fan-out
+check: a failed lane fails it, while a deliberately skipped lane is reported as
+skipped.
 Changes to root manifests, toolchains, lint scripts, workflows, or the selector
 itself force full mode. See `scripts/ci/affected.py` and
 `docs/release-engineering.md#ci-host-command-and-pages-delivery`.

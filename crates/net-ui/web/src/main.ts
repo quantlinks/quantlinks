@@ -50,6 +50,7 @@ function render(): void {
   const activeElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const activeId = activeElement?.id ?? "";
   const activeFocusKey = activeElement?.dataset.focusKey ?? "";
+  const hadFocus = activeElement !== null && activeElement !== document.body;
   const { route, docAnchor: requestedDocAnchor } = currentRoute();
   const routeChanged = route !== lastRenderedRoute;
   const docAnchor = requestedDocAnchor ? ensureSurfaceHelpAnchor(requestedDocAnchor) : null;
@@ -205,7 +206,7 @@ function render(): void {
       restored = true;
     }
   }
-  if (!restored && (routeChanged || activeId || activeFocusKey)) {
+  if (!restored && (routeChanged || activeId || activeFocusKey || hadFocus)) {
     main.focus();
   }
   lastRenderedRoute = route;

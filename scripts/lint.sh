@@ -284,11 +284,13 @@ run_rust_affected() {
   fi
   local packages=("$@")
   local package_args=()
-  local package has_air_iface=false has_platform=false has_envelope=false has_air=false
+  local package has_air_iface=false has_platform=false has_envelope=false has_air=false has_unsafe_crates=false
   for package in "${packages[@]}"; do
     package_args+=(-p "$package")
     case "$package" in
-      net-air-iface) has_air_iface=true; has_platform=true ;;
+      net-transport-io) has_unsafe_crates=true ;;
+      net-vpn) has_unsafe_crates=true ;;
+      net-air-iface) has_air_iface=true; has_platform=true; has_unsafe_crates=true ;;
       net-local-ipc) has_platform=true ;;
       net-envelope) has_envelope=true ;;
       net-air) has_air=true ;;
@@ -300,7 +302,7 @@ run_rust_affected() {
   check_test_mutations
   check_portable_endpoints
   check_ui_assets
-  if [[ "$has_platform" == "true" ]]; then
+  if [[ "$has_unsafe_crates" == "true" ]]; then
     bash scripts/verify/unsafe-boundaries.sh
   fi
   cargo fmt --all -- --check
@@ -366,8 +368,106 @@ run_whitepaper() {
   echo "whitepaper: PDF matches source"
 }
 
+check_release_docs() {
+  require python3
+  python3 - <<'PY'
+import json
+import pathlib
+import sys
+
+
+def require(condition, message):
+    if not condition:
+        print(f"release-docs: {message}", file=sys.stderr)
+        sys.exit(1)
+
+
+release_doc = pathlib.Path("docs/release-engineering.md")
+require(release_doc.exists(), "missing docs/release-engineering.md")
+release_text = release_doc.read_text(encoding="utf-8")
+for needle in [
+    "verify-reproducible.sh",
+    "CAP_NET_ADMIN",
+    "compio",
+    "fast-apple-datapath",
+    "notarytool",
+    "wintun-embed",
+    "URO/USO",
+    "CycloneDX",
+    "SLSA",
+    "cargo-auditable",
+    "FileKeyIndex",
+    "fork-rename.sh",
+    "quantlinks-docs",
+]:
+    require(needle in release_text, f"release-engineering.md missing {needle}")
+
+for relative in [
+    "docs/config-reference.md",
+    "docs/config-schema.json",
+    "docs/runbooks/relay-operation.md",
+    "docs/runbooks/identity-rotation.md",
+    "docs/runbooks/orphaned-route-recovery.md",
+    "docs/runbooks/incident-response.md",
+]:
+    require(pathlib.Path(relative).is_file(), f"missing release/documentation asset {relative}")
+
+for locale in ["en", "fr", "zh-CN", "ar", "es"]:
+    require(pathlib.Path(f"docs/i18n/{locale}.json").is_file(), f"missing docs i18n locale {locale}")
+
+for python_asset in [
+    "scripts/release/generate-provenance.py",
+    "scripts/release/reproducible_archive.py",
+    "scripts/verify/summarize-benchmarks.py",
+    "scripts/verify/check-country-branches.py",
+    "scripts/verify/cargo-policy.py",
+    "scripts/verify/check-kani-compat.py",
+    "scripts/verify/seed-fuzz-corpus.py",
+    "scripts/verify/hardware_report.py",
+    "scripts/verify/check-upstream-pins.py",
+    "scripts/verify/check-lockfiles.py",
+    "scripts/verify/check-release-process.py",
+    "scripts/verify/supply-chain-diff.py",
+    "scripts/verify/check-workflows.py",
+    "scripts/verify/upstream-upgrade-plan.py",
+    "scripts/verify/check-docs-links.py",
+    "scripts/release/cut-release.py",
+    "scripts/release/generate-release-notes.py",
+    "scripts/release/macos-signing.py",
+    "scripts/release/verify-release-evidence.py",
+    "scripts/verify/check-release-signing.py",
+]:
+    script = pathlib.Path(python_asset)
+    require(script.is_file(), f"missing release Python helper {python_asset}")
+    compile(script.read_text(encoding="utf-8"), str(script), "exec")
+
+schema_v2 = json.loads(pathlib.Path("docs/vectors/schema-v2.json").read_text(encoding="utf-8"))
+require(schema_v2.get("properties", {}).get("spec", {}).get("const") == "quantlinks-conformance-v2",
+        "schema-v2.json must pin quantlinks-conformance-v2")
+services_v2 = json.loads(pathlib.Path("docs/vectors/services-v2.json").read_text(encoding="utf-8"))
+require(services_v2.get("spec") == "quantlinks-conformance-v2" and services_v2.get("version") == 2
+        and services_v2.get("schema") == "schema-v2.json"
+        and services_v2.get("license") == "CC-BY-4.0",
+        "services-v2.json metadata must match schema-v2.json/CC-BY-4.0")
+pins = json.loads(pathlib.Path("docs/supply-chain-pins.json").read_text(encoding="utf-8"))
+for key in ["noq", "noq-proto", "wasmtime", "wasmtime-wasi", "libcrux-ml-kem", "h3"]:
+    require(key in pins.get("cargo", {}), f"docs/supply-chain-pins.json missing Cargo pin {key}")
+require("kani" in pins.get("tools", {}) and "typst" in pins.get("tools", {}),
+        "docs/supply-chain-pins.json missing tool pins")
+require("Adversarial coverage, hardware evidence, and security review" in pathlib.Path("docs/verification.md").read_text(encoding="utf-8"),
+        "docs/verification.md missing adversarial coverage and security review section")
+require("live attack-surface audit" in pathlib.Path("docs/threat-model.md").read_text(encoding="utf-8"),
+        "docs/threat-model.md missing live attack-surface audit")
+print("release-docs: release docs, workflow/signing preflights, vectors, and pins validated", file=sys.stderr)
+PY
+  python3 scripts/verify/check-workflows.py
+  python3 scripts/verify/check-release-process.py
+  python3 scripts/verify/check-release-signing.py
+}
+
 run_assets() {
   require python3
+  check_release_docs
   python3 - <<'PY'
 import json
 import pathlib
@@ -488,65 +588,6 @@ for needle in ["Get-PeMachine", "nasm", "wintun-embed", "node-daemon", "netctl",
 installer_text = installer.read_text(encoding="utf-8")
 for needle in ["Get-PeMachine", "NetdMachine", "WintunMachine", "0x8664"]:
     require(needle in installer_text, f"{installer} missing architecture check {needle}")
-
-release_doc = pathlib.Path("docs/release-engineering.md")
-require(release_doc.exists(), "missing docs/release-engineering.md")
-release_text = release_doc.read_text(encoding="utf-8")
-for needle in [
-    "verify-reproducible.sh",
-    "CAP_NET_ADMIN",
-    "compio",
-    "fast-apple-datapath",
-    "notarytool",
-    "wintun-embed",
-    "URO/USO",
-    "CycloneDX",
-    "SLSA",
-    "cargo-auditable",
-    "FileKeyIndex",
-    "fork-rename.sh",
-    "quantlinks-docs",
-]:
-    require(needle in release_text, f"release-engineering.md missing {needle}")
-
-for relative in [
-    "docs/config-reference.md",
-    "docs/config-schema.json",
-    "docs/runbooks/relay-operation.md",
-    "docs/runbooks/identity-rotation.md",
-    "docs/runbooks/orphaned-route-recovery.md",
-    "docs/runbooks/incident-response.md",
-]:
-    require(pathlib.Path(relative).is_file(), f"missing release/documentation asset {relative}")
-
-for locale in ["en", "fr", "zh-CN", "ar", "es"]:
-    require(pathlib.Path(f"docs/i18n/{locale}.json").is_file(), f"missing docs i18n locale {locale}")
-
-for python_asset in [
-    "scripts/release/generate-provenance.py",
-    "scripts/release/reproducible_archive.py",
-    "scripts/verify/summarize-benchmarks.py",
-    "scripts/verify/check-country-branches.py",
-    "scripts/verify/cargo-policy.py",
-    "scripts/verify/check-kani-compat.py",
-    "scripts/verify/seed-fuzz-corpus.py",
-    "scripts/verify/hardware_report.py",
-    "scripts/verify/check-upstream-pins.py",
-    "scripts/verify/check-lockfiles.py",
-    "scripts/verify/check-release-process.py",
-    "scripts/verify/supply-chain-diff.py",
-    "scripts/verify/check-workflows.py",
-    "scripts/verify/upstream-upgrade-plan.py",
-    "scripts/verify/check-docs-links.py",
-    "scripts/release/cut-release.py",
-    "scripts/release/generate-release-notes.py",
-    "scripts/release/macos-signing.py",
-    "scripts/release/verify-release-evidence.py",
-    "scripts/verify/check-release-signing.py",
-]:
-    script = pathlib.Path(python_asset)
-    require(script.is_file(), f"missing release Python helper {python_asset}")
-    compile(script.read_text(encoding="utf-8"), str(script), "exec")
 
 readme = pathlib.Path("packaging/README.md")
 require(readme.exists(), f"missing {readme}")
@@ -731,14 +772,6 @@ for label, source in role_asset_files.items():
 
 # Verification closure: schema/vector metadata, fuzz targets, and
 # hardware/supply-chain assets must stay wired into the repository gates.
-schema_v2 = json.loads(pathlib.Path("docs/vectors/schema-v2.json").read_text(encoding="utf-8"))
-require(schema_v2.get("properties", {}).get("spec", {}).get("const") == "quantlinks-conformance-v2",
-        "schema-v2.json must pin quantlinks-conformance-v2")
-services_v2 = json.loads(pathlib.Path("docs/vectors/services-v2.json").read_text(encoding="utf-8"))
-require(services_v2.get("spec") == "quantlinks-conformance-v2" and services_v2.get("version") == 2
-        and services_v2.get("schema") == "schema-v2.json"
-        and services_v2.get("license") == "CC-BY-4.0",
-        "services-v2.json metadata must match schema-v2.json/CC-BY-4.0")
 fuzz_manifest = pathlib.Path("fuzz/Cargo.toml").read_text(encoding="utf-8")
 for target in ["decode_vpn_packets", "decode_sync_objects", "decode_update_objects",
                "decode_api_frames", "decode_air_framing", "mutate_quic_packets",
@@ -748,20 +781,8 @@ fuzz_smoke_script = pathlib.Path("scripts/verify/fuzz-smoke.sh").read_text(encod
 for crate in ["net-vpn", "net-sync", "net-update", "net-api"]:
     require(f"-p {crate} --test fuzz_smoke" in fuzz_smoke_script,
             f"fuzz-smoke.sh missing smoke suite for {crate}")
-pins = json.loads(pathlib.Path("docs/supply-chain-pins.json").read_text(encoding="utf-8"))
-for key in ["noq", "noq-proto", "wasmtime", "wasmtime-wasi", "libcrux-ml-kem", "h3"]:
-    require(key in pins.get("cargo", {}), f"docs/supply-chain-pins.json missing Cargo pin {key}")
-require("kani" in pins.get("tools", {}) and "typst" in pins.get("tools", {}),
-        "docs/supply-chain-pins.json missing tool pins")
-require("Adversarial coverage, hardware evidence, and security review" in pathlib.Path("docs/verification.md").read_text(encoding="utf-8"),
-        "docs/verification.md missing adversarial coverage and security review section")
-require("live attack-surface audit" in pathlib.Path("docs/threat-model.md").read_text(encoding="utf-8"),
-        "docs/threat-model.md missing live attack-surface audit")
-print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, verification, docs workflow, and role assets validated", file=sys.stderr)
+print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, verification, and role assets validated", file=sys.stderr)
 PY
-  python3 scripts/verify/check-workflows.py
-  python3 scripts/verify/check-release-process.py
-  python3 scripts/verify/check-release-signing.py
 }
 
 run_ui() {
@@ -785,6 +806,7 @@ run_docs() {
   cargo run --quiet -p net-release --bin quantlinks-docs -- references --root . --check
   cargo run --quiet -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
   python3 scripts/verify/check-docs-links.py
+  check_release_docs
 }
 
 run_policy() {
@@ -830,20 +852,19 @@ run_changed() {
   }
   full="$(value full)"
   rust_packages="$(value rust_packages)"
+  run_ast_grep
+  run_semgrep
+  run_deny
   run_typos
+  run_secrets
   if [[ "$full" == "true" ]]; then
     run_rust
-    run_ast_grep
-    run_semgrep
-    run_deny
-    run_secrets
     run_assets
     run_whitepaper
     run_docs
     run_policy
     run_kani
     run_shell
-    run_ui
     return
   fi
   if [[ "$(value rust)" == "true" ]]; then

@@ -212,7 +212,7 @@
 <tr><td><code>kind</code></td><td><code>RadioKind</code></td><td>Modem serial protocol.</td><td>one of: <code>rnode</code>, <code>kiss</code></td><td><code>rnode</code></td></tr>
 <tr><td><code>mtu</code></td><td><code>integer</code></td><td>E0 payload MTU in bytes (1-255).</td><td>range 1-255</td><td><code>255</code></td></tr>
 <tr><td><code>spreading_factor</code></td><td><code>integer</code> or <code>null</code></td><td>LoRa spreading factor (7-12).</td><td>range 7-12</td><td><code>null</code></td></tr>
-<tr><td><code>tx_power_dbm</code></td><td><code>integer</code> or <code>null</code></td><td>Transmit power in dBm (-20 to 30).</td><td>maximum 30</td><td><code>null</code></td></tr>
+<tr><td><code>tx_power_dbm</code></td><td><code>integer</code> or <code>null</code></td><td>Transmit power in dBm (-20 to 30).</td><td>range -20-30</td><td><code>null</code></td></tr>
 </tbody></table></div>
 <h3 id="radiokind"><code>RadioKind</code></h3>
 <p>Radio modem protocol kind.</p>

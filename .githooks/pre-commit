@@ -29,5 +29,5 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 gitleaks git --staged --config .gitleaks.toml --redact --no-banner
 
-echo "pre-commit: running affected lint gates (full suite runs on main, nightly, and ci:full)"
+echo "pre-commit: running affected lint gates (full local gate suite runs on main, nightly, and ci:full)"
 ./scripts/lint.sh changed

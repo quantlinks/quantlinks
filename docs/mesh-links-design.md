@@ -322,17 +322,20 @@ verification, Kani, sanitizer, privileged-network, whitepaper, and shell lanes.
 
 Changes to root manifests, toolchains, lint scripts, workflows, or the selector
 force the full suite. Full validation still runs on pushes to `main`, nightly,
-merge queues, releases, manual dispatch, and PRs labeled `ci:full`. A single
-required `ci-required` fan-out check fails on any failed or cancelled lane and
-accepts skipped lanes only from deliberate selection. Branch protection should
-require that check.
+merge queues, manual dispatch, and PRs labeled `ci:full`. Release tags run the
+release guard workflow, not the complete CI suite. A single required
+`ci-required` fan-out check fails on any failed or cancelled lane and accepts
+skipped lanes only from deliberate selection. Branch protection should require
+that check.
 
 The local pre-commit hook uses the same selection for staged files, so commits
-do not pay the full-suite cost unless shared configuration changed. The
-selector has fixture tests for docs-only, dependency closure, manifest,
-workflow, UI, fuzz, and whitepaper changes. Every later stage adds its new
-crates, test paths, schemas, and UI surfaces to the lane map as part of its exit
-gate.
+do not pay the full-suite cost unless shared configuration changed. Local
+changed mode runs the always-on scanners and affected local gates; the
+CI-only desktop, live-E2E, system-integration, fuzz, sanitizer, and
+privileged-network lanes still run in pull-request CI. The selector has fixture
+tests for docs-only, dependency closure, manifest, workflow, UI, fuzz, and
+whitepaper changes. Every later stage adds its new crates, test paths, schemas,
+and UI surfaces to the lane map as part of its exit gate.
 
 ## Delivery stages
 

@@ -411,8 +411,15 @@ metadata-only form and never enforces flaky wall-clock thresholds. See
   fails on any failed or cancelled job. Branch protection should require
   `ci-required`.
 - The local pre-commit hook uses the same selector for staged files via
-  `./scripts/lint.sh changed`; full local validation remains
-  `./scripts/lint.sh all`.
+  `./scripts/lint.sh changed`. Full changes run the same local gate suite as
+  `./scripts/lint.sh all` (excluding the separate `ui` and `live-e2e` gates);
+  affected changes run always-on scanners plus the selected local Rust, docs,
+  UI, whitepaper, shell, policy, and Kani checks. CI-only desktop, live-E2E,
+  system-integration, fuzz, sanitizer, and privileged-network lanes remain in
+  pull-request CI. Full local validation remains `./scripts/lint.sh all`.
+- The docs lane also runs the release-documentation, workflow, release-process,
+  release-signing, and vector/pin asset preflights, so docs-only pull requests
+  cannot skip the assertions that guard documentation and release inputs.
 - `scripts/ci/test_affected.py` covers docs-only, leaf-crate dependency closure,
   manifest, workflow, UI, fuzz, and whitepaper selections. The selector tests
   run before lane selection in CI.

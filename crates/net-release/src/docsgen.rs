@@ -560,11 +560,11 @@ fn schema_constraints(value: &serde_json::Value, root: &serde_json::Value) -> St
     let minimum = value
         .get("minimum")
         .or_else(|| resolved.get("minimum"))
-        .and_then(serde_json::Value::as_u64);
+        .and_then(serde_json::Value::as_i64);
     let maximum = value
         .get("maximum")
         .or_else(|| resolved.get("maximum"))
-        .and_then(serde_json::Value::as_u64);
+        .and_then(serde_json::Value::as_i64);
     match (minimum, maximum) {
         (Some(min), Some(max)) => parts.push(format!("range {min}-{max}")),
         (Some(min), None) => parts.push(format!("minimum {min}")),
@@ -2366,7 +2366,7 @@ pub fn escape_html(text: &str) -> String {
 mod tests {
     use super::{
         DocPageSpec, heading_plain_text, markdown_to_html, render_markdown, rewrite_doc_link,
-        search_fields,
+        schema_constraints, search_fields,
     };
 
     #[test]
@@ -2420,5 +2420,26 @@ mod tests {
             rewrite_doc_link("../cli-reference.md#netctl", &runbook).as_deref(),
             Some("../cli-reference.html#netctl")
         );
+    }
+
+    #[test]
+    fn schema_constraints_preserve_signed_bounds() {
+        let root = serde_json::json!({
+            "properties": {
+                "tx_power_dbm": {
+                    "type": ["integer", "null"],
+                    "minimum": -20,
+                    "maximum": 30
+                },
+                "negative_minimum": {
+                    "type": ["integer", "null"],
+                    "minimum": -5
+                }
+            }
+        });
+        let tx_power = &root["properties"]["tx_power_dbm"];
+        assert_eq!(schema_constraints(tx_power, &root), "range -20-30");
+        let negative_minimum = &root["properties"]["negative_minimum"];
+        assert_eq!(schema_constraints(negative_minimum, &root), "minimum -5");
     }
 }

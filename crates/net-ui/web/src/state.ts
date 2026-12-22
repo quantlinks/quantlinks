@@ -43,6 +43,25 @@ export interface DelegationRequest {
   };
 }
 
+export interface TelemetryConsentDraft {
+  privateExport: boolean;
+  publicPublish: boolean;
+  publicFields: string;
+  expiresAtMs: string;
+  authorizationExpiresAtMs: string;
+  ownerStepUp: boolean;
+}
+
+export interface SupportInboxDraft {
+  inviteRecipient: string;
+  inviteCode: string;
+  inviteTtlHours: string;
+  readerId: string;
+  readerScopes: string;
+  readerTtlHours: string;
+  bundleId: string;
+}
+
 export interface AppState {
   status: NodeStatus | null;
   explain: ExplainConfigResponse | null;
@@ -68,6 +87,8 @@ export interface AppState {
   supportReviewer: string;
   supportBundles: SupportBundleInfo[];
   supportAgentBundle: SupportAgentBundleInfo | null;
+  telemetryDraft: TelemetryConsentDraft | null;
+  supportInboxDraft: SupportInboxDraft | null;
   logs: LogLine[];
   plan: ConfigPlanResponse | null;
   plannedToml: string;
@@ -128,6 +149,8 @@ export function createState(): AppState {
     supportReviewer: "",
     supportBundles: [],
     supportAgentBundle: null,
+    telemetryDraft: null,
+    supportInboxDraft: null,
     logs: [],
     plan: null,
     plannedToml: "",
@@ -164,18 +187,22 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   ]);
   const [status, explain, workloads, events, logs, delegations, messages, diagnostics, probes, shell] = results;
   const initialLoad = state.status === null;
+  const hasStagedKillSwitch = state.settingsDraft["vpn.kill_switch"] !== undefined;
+  let derivedKillSwitch: boolean | null = null;
   if (status.status === "fulfilled") {
     state.status = status.value;
     if (initialLoad) {
       state.selectedPreset = status.value.preset || state.selectedPreset;
     }
-    state.killSwitch = status.value.role !== "field-relay";
+    if (!hasStagedKillSwitch) {
+      derivedKillSwitch = status.value.role !== "field-relay";
+    }
   }
   if (explain.status === "fulfilled") {
     state.explain = explain.value;
-    if (state.settingsDraft["vpn.kill_switch"] === undefined) {
+    if (!hasStagedKillSwitch) {
       const killSwitchEntry = explain.value.entries.find((entry) => entry.key === "vpn.kill_switch");
-      if (killSwitchEntry) state.killSwitch = killSwitchEntry.value === "true";
+      if (killSwitchEntry) derivedKillSwitch = killSwitchEntry.value === "true";
     }
   }
   if (workloads.status === "fulfilled") state.workloads = workloads.value.workloads;
@@ -188,8 +215,13 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (diagnostics.status === "fulfilled") state.diagnostics = diagnostics.value;
   if (probes.status === "fulfilled") state.diagnosticProbes = probes.value;
   if (shell.status === "fulfilled") state.shellDiagnostics = shell.value;
-  if (initialLoad) {
-    state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
+  if (!hasStagedKillSwitch) {
+    if (derivedKillSwitch !== null) {
+      state.killSwitch = derivedKillSwitch;
+      state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
+    } else if (initialLoad) {
+      state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
+    }
   }
   const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (failures.length > 0) {
