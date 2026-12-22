@@ -42,7 +42,17 @@ bin="$PWD/target/release/examples/netns_probe"
 
 ip netns exec "$ns_b" "$bin" server 10.99.0.2:9999 > "$tmpdir/server.log" 2>&1 &
 server_pid=$!
-sleep 0.5
+for _ in $(seq 1 100); do
+  if ip netns exec "$ns_a" python3 - <<'PY' >/dev/null 2>&1
+import socket
+with socket.create_connection(("10.99.0.2", 9999), timeout=0.1):
+    pass
+PY
+  then
+    break
+  fi
+  sleep 0.02
+done
 ip netns exec "$ns_a" "$bin" client 10.99.0.2:9999
 wait "$server_pid"
 cat "$tmpdir/server.log"

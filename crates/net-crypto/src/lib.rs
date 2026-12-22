@@ -50,7 +50,7 @@ pub mod suite;
 pub mod tls;
 pub mod worker;
 
-pub use aead::{open_record, seal_record};
+pub use aead::{open_record, seal_record, seal_record_into};
 pub use ceremony::{
     CeremonyBundle, CeremonyInitiator, accept_ceremony, finish_ceremony,
     generate_ceremony_kem_keypair,
@@ -66,8 +66,8 @@ pub use libcrux_provider::LibcruxProvider;
 pub use lifecycle::{OVERLAP_WINDOW_MONTHS, SuiteState, SuiteStatus};
 pub use provider::{
     AeadKey, AwsLcProvider, CiphertextWithTag, KemCiphertext, KemKeyPair, KemPublicKey,
-    KemSecretKey, Nonce, Provider, SharedSecret, Signature, SignatureKeyPair, SigningKey,
-    VerifyingKey, random_array, random_bytes,
+    KemSecretKey, Nonce, Provider, Sha384Hasher, SharedSecret, Signature, SignatureKeyPair,
+    SigningKey, VerifyingKey, random_array, random_bytes,
 };
 pub use recovery::{
     RecoveryPolicy, ShamirShare, SignedRecoveryPolicy, combine_shares, split_secret,

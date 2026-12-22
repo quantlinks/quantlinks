@@ -60,6 +60,18 @@ pub struct HardwareSerialDriver {
     /// Open serial port when the hardware feature is active.
     #[cfg(feature = "hardware")]
     port: Option<SerialPort>,
+    /// Cached data-path KISS framer for this MTU.
+    kiss_framer: Option<KissFramer>,
+    /// Cached serial HDLC framer for this MTU.
+    serial_framer: Option<SerialFramer>,
+    /// Cached BLE framer for this MTU.
+    ble_framer: Option<BleFramer>,
+    /// Cached `RNode` data framer for this MTU.
+    rnode_data_framer: Option<RNodeFramer>,
+    /// Cached `RNode` command framer for this MTU.
+    rnode_command_framer: Option<RNodeFramer>,
+    /// Cached KISS framer used to wrap AX.25 frames.
+    ax25_kiss_framer: Option<KissFramer>,
 }
 
 impl fmt::Debug for HardwareSerialDriver {
@@ -125,7 +137,85 @@ impl HardwareSerialDriver {
             rnode_last_error: None,
             #[cfg(feature = "hardware")]
             port: None,
+            kiss_framer: KissFramer::new(mtu).ok(),
+            serial_framer: SerialFramer::new(mtu).ok(),
+            ble_framer: BleFramer::new(mtu).ok(),
+            rnode_data_framer: RNodeFramer::new(mtu.saturating_add(1)).ok(),
+            rnode_command_framer: RNodeFramer::new(mtu.saturating_add(16)).ok(),
+            ax25_kiss_framer: KissFramer::new(mtu.saturating_add(20)).ok(),
         })
+    }
+
+    /// Returns the cached KISS framer or constructs it for deferred errors.
+    const fn get_kiss_framer(&self) -> Result<KissFramer, IfaceError> {
+        #[allow(
+            clippy::option_if_let_else,
+            reason = "const fn cannot use map_or_else closures"
+        )]
+        match self.kiss_framer {
+            Some(framer) => Ok(framer),
+            None => KissFramer::new(self.mtu),
+        }
+    }
+
+    /// Returns the cached serial HDLC framer or constructs it for deferred errors.
+    const fn get_serial_framer(&self) -> Result<SerialFramer, IfaceError> {
+        #[allow(
+            clippy::option_if_let_else,
+            reason = "const fn cannot use map_or_else closures"
+        )]
+        match self.serial_framer {
+            Some(framer) => Ok(framer),
+            None => SerialFramer::new(self.mtu),
+        }
+    }
+
+    /// Returns the cached BLE framer or constructs it for deferred errors.
+    const fn get_ble_framer(&self) -> Result<BleFramer, IfaceError> {
+        #[allow(
+            clippy::option_if_let_else,
+            reason = "const fn cannot use map_or_else closures"
+        )]
+        match self.ble_framer {
+            Some(framer) => Ok(framer),
+            None => BleFramer::new(self.mtu),
+        }
+    }
+
+    /// Returns the cached `RNode` data framer or constructs it for deferred errors.
+    const fn get_rnode_data_framer(&self) -> Result<RNodeFramer, IfaceError> {
+        #[allow(
+            clippy::option_if_let_else,
+            reason = "const fn cannot use map_or_else closures"
+        )]
+        match self.rnode_data_framer {
+            Some(framer) => Ok(framer),
+            None => RNodeFramer::new(self.mtu.saturating_add(1)),
+        }
+    }
+
+    /// Returns the cached `RNode` command framer or constructs it for deferred errors.
+    const fn get_rnode_command_framer(&self) -> Result<RNodeFramer, IfaceError> {
+        #[allow(
+            clippy::option_if_let_else,
+            reason = "const fn cannot use map_or_else closures"
+        )]
+        match self.rnode_command_framer {
+            Some(framer) => Ok(framer),
+            None => RNodeFramer::new(self.mtu.saturating_add(16)),
+        }
+    }
+
+    /// Returns the cached AX.25-over-KISS framer or constructs it for deferred errors.
+    const fn get_ax25_kiss_framer(&self) -> Result<KissFramer, IfaceError> {
+        #[allow(
+            clippy::option_if_let_else,
+            reason = "const fn cannot use map_or_else closures"
+        )]
+        match self.ax25_kiss_framer {
+            Some(framer) => Ok(framer),
+            None => KissFramer::new(self.mtu.saturating_add(20)),
+        }
     }
 
     /// Supplies local and peer AX.25 addresses for `InterfaceKind::Ax25`.
@@ -176,12 +266,12 @@ impl HardwareSerialDriver {
         }
         match self.kind {
             InterfaceKind::RNode => {
-                let framer = RNodeFramer::new(self.mtu.saturating_add(1))?;
+                let framer = self.get_rnode_data_framer()?;
                 framer.encode(RNodeCommand::Data, frame)
             }
-            InterfaceKind::Kiss => KissFramer::new(self.mtu)?.encode(frame),
-            InterfaceKind::Serial => SerialFramer::new(self.mtu)?.encode(frame),
-            InterfaceKind::Ble => BleFramer::new(self.mtu)?.encode(frame),
+            InterfaceKind::Kiss => self.get_kiss_framer()?.encode(frame),
+            InterfaceKind::Serial => self.get_serial_framer()?.encode(frame),
+            InterfaceKind::Ble => self.get_ble_framer()?.encode(frame),
             InterfaceKind::Ax25 => {
                 let local = self
                     .ax25_local
@@ -192,7 +282,7 @@ impl HardwareSerialDriver {
                     .as_ref()
                     .ok_or(IfaceError::InvalidConfig("AX.25 peer address missing"))?;
                 let ax25 = Ax25Frame::ui(peer.clone(), local.clone(), frame)?.encode()?;
-                KissFramer::new(self.mtu.saturating_add(20))?.encode(&ax25)
+                self.get_ax25_kiss_framer()?.encode(&ax25)
             }
             InterfaceKind::Pipe => Err(IfaceError::Unsupported(
                 "Pipe framing does not use a hardware serial port",
@@ -204,7 +294,7 @@ impl HardwareSerialDriver {
     fn decode_wire(&self, wire: &[u8]) -> Result<Vec<u8>, IfaceError> {
         match self.kind {
             InterfaceKind::RNode => {
-                let framer = RNodeFramer::new(self.mtu.saturating_add(1))?;
+                let framer = self.get_rnode_data_framer()?;
                 let (command, payload) = framer.decode(wire)?;
                 if command != RNodeCommand::Data {
                     return Err(IfaceError::InvalidEncoding(
@@ -213,11 +303,11 @@ impl HardwareSerialDriver {
                 }
                 Ok(payload)
             }
-            InterfaceKind::Kiss => KissFramer::new(self.mtu)?.decode(wire),
-            InterfaceKind::Serial => SerialFramer::new(self.mtu)?.decode(wire),
-            InterfaceKind::Ble => BleFramer::new(self.mtu)?.decode(wire),
+            InterfaceKind::Kiss => self.get_kiss_framer()?.decode(wire),
+            InterfaceKind::Serial => self.get_serial_framer()?.decode(wire),
+            InterfaceKind::Ble => self.get_ble_framer()?.decode(wire),
             InterfaceKind::Ax25 => {
-                let kiss = KissFramer::new(self.mtu.saturating_add(20))?;
+                let kiss = self.get_ax25_kiss_framer()?;
                 let ax25_wire = kiss.decode(wire)?;
                 let frame = Ax25Frame::decode(&ax25_wire)?;
                 let local = self
@@ -249,14 +339,14 @@ impl HardwareSerialDriver {
             }
             let len = usize::from(u16::from_le_bytes([self.rx_buffer[0], self.rx_buffer[1]]));
             if len > MAX_BLE_FRAME {
-                let _drained: Vec<u8> = self.rx_buffer.drain(..2).collect();
+                drop(self.rx_buffer.drain(..2));
                 return Err(IfaceError::FrameTooLarge);
             }
             let total = len.saturating_add(2);
             if self.rx_buffer.len() < total {
                 return Ok(None);
             }
-            return Ok(Some(self.rx_buffer.drain(..total).collect()));
+            return Ok(Some(self.take_prefix(total)));
         }
         let flag = if matches!(self.kind, InterfaceKind::RNode | InterfaceKind::Serial) {
             HDLC_FLAG
@@ -284,8 +374,17 @@ impl HardwareSerialDriver {
             return Ok(None);
         };
         let end = offset.saturating_add(1);
-        let wire: Vec<u8> = self.rx_buffer.drain(..=end).collect();
-        Ok(Some(wire))
+        Ok(Some(self.take_prefix(end.saturating_add(1))))
+    }
+
+    /// Moves the first `count` bytes out of `rx_buffer` without copying them.
+    fn take_prefix(&mut self, count: usize) -> Vec<u8> {
+        let bounded = count.min(self.rx_buffer.len());
+        if bounded >= self.rx_buffer.len() {
+            return core::mem::take(&mut self.rx_buffer);
+        }
+        let tail = self.rx_buffer.split_off(bounded);
+        core::mem::replace(&mut self.rx_buffer, tail)
     }
 
     /// Extracts and decodes one complete data frame from the receive buffer.
@@ -295,7 +394,7 @@ impl HardwareSerialDriver {
                 return Ok(None);
             };
             if self.kind == InterfaceKind::RNode {
-                let framer = RNodeFramer::new(self.mtu.saturating_add(16))?;
+                let framer = self.get_rnode_command_framer()?;
                 let (command, payload) = framer.decode(&wire)?;
                 match command {
                     RNodeCommand::Data => return Ok(Some(payload)),
@@ -373,18 +472,19 @@ impl HardwareSerialDriver {
             reason = "wire bytes are only written by the hardware-enabled implementation"
         )
     )]
-    fn write_wire(&mut self, wire: &[u8]) -> Result<(), IfaceError> {
+    fn write_wire(&mut self, wire: Vec<u8>) -> Result<(), IfaceError> {
         self.ensure_open()?;
         #[cfg(feature = "hardware")]
         {
             let port = self.port.as_ref().ok_or(IfaceError::DriverDetached)?;
-            port.write_all(wire)
+            port.write_all(&wire)
                 .map_err(|error| map_io(&error, "serial write failed"))?;
-            self.last_wire = Some(wire.to_vec());
+            self.last_wire = Some(wire);
             Ok(())
         }
         #[cfg(not(feature = "hardware"))]
         {
+            drop(wire);
             Err(IfaceError::Unsupported(
                 "air-interface hardware feature not enabled",
             ))
@@ -447,9 +547,9 @@ impl HardwareSerialDriver {
         command: RNodeCommand,
         payload: &[u8],
     ) -> Result<(), IfaceError> {
-        let framer = RNodeFramer::new(self.mtu.saturating_add(16))?;
+        let framer = self.get_rnode_command_framer()?;
         let wire = framer.encode(command, payload)?;
-        self.write_wire(&wire)
+        self.write_wire(wire)
     }
 
     /// Reads one `RNode` command frame, waiting through bounded polls.
@@ -459,7 +559,7 @@ impl HardwareSerialDriver {
     /// Returns framing or serial read errors.
     pub fn recv_rnode_command(&mut self) -> Result<Option<(RNodeCommand, Vec<u8>)>, IfaceError> {
         self.ensure_open()?;
-        let framer = RNodeFramer::new(self.mtu.saturating_add(16))?;
+        let framer = self.get_rnode_command_framer()?;
         self.read_rnode_command(framer)
     }
 
@@ -478,9 +578,9 @@ impl HardwareSerialDriver {
             ));
         }
         self.ensure_open()?;
-        let framer = RNodeFramer::new(self.mtu.saturating_add(16))?;
+        let framer = self.get_rnode_command_framer()?;
         let detect = framer.encode_detect()?;
-        self.write_wire(&detect)?;
+        self.write_wire(detect)?;
         let mut info = None;
         for _ in 0..8 {
             let Some((command, payload)) = self.read_rnode_command(framer)? else {
@@ -499,7 +599,7 @@ impl HardwareSerialDriver {
         let detected = info.ok_or(IfaceError::DriverFailed("RNode detect timed out"))?;
         self.rnode_firmware = Some(detected.version.clone());
         for frame in framer.encode_radio_config(config)? {
-            self.write_wire(&frame)?;
+            self.write_wire(frame)?;
         }
         // Wait briefly for firmware status/error frames. Firmware that does
         // not emit a ready status is accepted once the bounded read elapses
@@ -652,7 +752,7 @@ impl InterfaceDriver for HardwareSerialDriver {
 
     fn send_frame(&mut self, frame: &[u8]) -> Result<(), IfaceError> {
         let wire = self.encode_wire(frame)?;
-        self.write_wire(&wire)
+        self.write_wire(wire)
     }
 
     fn recv_frame(&mut self) -> Result<Option<Vec<u8>>, IfaceError> {

@@ -5,10 +5,13 @@
 //! and parses the response with `net-resolver`'s strict wire codec, and closes
 //! the stream/connection. Timeouts are bounded and explicit.
 
+use alloc::collections::BTreeMap;
 use alloc::fmt;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::net::SocketAddr;
 use core::time::Duration;
+use tokio::time::Instant;
 
 use net_resolver::{
     DnsRecord, DoqQueryBackend, DoqUpstream, MAX_DNS_WIRE_BYTES, RecordType, ResolverError,
@@ -16,7 +19,7 @@ use net_resolver::{
 };
 use net_transport_proto::TransportTuning;
 use noq::rustls::RootCertStore;
-use noq::{ConnectError, Endpoint, VarInt};
+use noq::{ConnectError, Connection, Endpoint, VarInt};
 
 use crate::error::IoError;
 use crate::live::build_client_config_with_alpn;
@@ -25,6 +28,16 @@ use crate::live::build_client_config_with_alpn;
 pub const DOQ_ALPN: &[u8] = b"doq";
 /// Default timeout applied to each `DoQ` handshake/query step.
 pub const DEFAULT_DOQ_TIMEOUT: Duration = Duration::from_secs(5);
+/// Idle lifetime after which a pooled upstream connection is closed.
+const DOQ_POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Cached QUIC connection to one `DoQ` upstream.
+struct PooledConnection {
+    /// Live QUIC connection carrying multiple DNS query streams.
+    connection: Connection,
+    /// Monotonic time when the connection was last used successfully.
+    last_used: Instant,
+}
 
 /// Synchronous `DoQ` backend backed by a real `noq` endpoint/runtime.
 pub struct LiveDoqClient {
@@ -34,6 +47,8 @@ pub struct LiveDoqClient {
     endpoint: Endpoint,
     /// Client TLS/QUIC config with ALPN `doq`.
     client_config: noq::ClientConfig,
+    /// Pooled connections keyed by upstream server name and address.
+    connections: BTreeMap<(String, SocketAddr), PooledConnection>,
     /// Next DNS transaction ID.
     next_id: u16,
     /// Step timeout for handshake, stream, and response operations.
@@ -45,6 +60,14 @@ impl fmt::Debug for LiveDoqClient {
         f.debug_struct("LiveDoqClient")
             .field("timeout", &self.timeout)
             .finish_non_exhaustive()
+    }
+}
+
+impl Drop for LiveDoqClient {
+    fn drop(&mut self) {
+        while let Some((_, entry)) = self.connections.pop_first() {
+            entry.connection.close(VarInt::from_u32(0), b"doq-shutdown");
+        }
     }
 }
 
@@ -64,12 +87,13 @@ impl LiveDoqClient {
             .map_err(IoError::Io)?;
         let endpoint = {
             let _guard = runtime.enter();
-            Endpoint::client(core::net::SocketAddr::from(([0, 0, 0, 0], 0)))?
+            Endpoint::client(SocketAddr::from(([0, 0, 0, 0], 0)))?
         };
         Ok(Self {
             runtime,
             endpoint,
             client_config,
+            connections: BTreeMap::new(),
             next_id: 1,
             timeout: DEFAULT_DOQ_TIMEOUT,
         })
@@ -99,7 +123,7 @@ impl LiveDoqClient {
     /// # Errors
     ///
     /// Returns an OS error if the socket is closed.
-    pub fn local_addr(&self) -> Result<core::net::SocketAddr, IoError> {
+    pub fn local_addr(&self) -> Result<SocketAddr, IoError> {
         Ok(self.endpoint.local_addr()?)
     }
 }
@@ -120,54 +144,119 @@ impl DoqQueryBackend for LiveDoqClient {
         framed.extend_from_slice(&frame_len.to_be_bytes());
         framed.extend_from_slice(&wire);
 
-        let endpoint = &self.endpoint;
-        let config = self.client_config.clone();
-        let target_upstream = upstream.clone();
-        let target_name = String::from(name);
-        let timeout = self.timeout;
-        self.runtime.block_on(async move {
-            let connecting = endpoint
-                .connect_with(
-                    config,
-                    target_upstream.address(),
-                    target_upstream.server_name(),
-                )
-                .map_err(|error| map_connect_error(&error))?;
-            let connection = tokio::time::timeout(timeout, connecting)
-                .await
-                .map_err(|_| ResolverError::Backend("DoQ handshake timeout"))?
-                .map_err(|_| ResolverError::Backend("DoQ handshake failed"))?;
-            let (mut send, mut recv) = tokio::time::timeout(timeout, connection.open_bi())
-                .await
-                .map_err(|_| ResolverError::Backend("DoQ stream open timeout"))?
-                .map_err(|_| ResolverError::Backend("DoQ stream open failed"))?;
-            tokio::time::timeout(timeout, send.write_all(&framed))
-                .await
-                .map_err(|_| ResolverError::Backend("DoQ query write timeout"))?
-                .map_err(|_| ResolverError::Backend("DoQ query write failed"))?;
-            send.finish()
-                .map_err(|_| ResolverError::Backend("DoQ query finish failed"))?;
-
-            let mut length_bytes = [0_u8; 2];
-            tokio::time::timeout(timeout, recv.read_exact(&mut length_bytes))
-                .await
-                .map_err(|_| ResolverError::Backend("DoQ response length timeout"))?
-                .map_err(|_| ResolverError::Backend("DoQ response length failed"))?;
-            let response_len = usize::from(u16::from_be_bytes(length_bytes));
-            if response_len == 0 || response_len > MAX_DNS_WIRE_BYTES {
-                return Err(ResolverError::InvalidEncoding(
-                    "DoQ response length out of bounds",
-                ));
+        let now = Instant::now();
+        let mut expired = Vec::new();
+        for (key, entry) in &self.connections {
+            if now.saturating_duration_since(entry.last_used) >= DOQ_POOL_IDLE_TIMEOUT
+                || entry.connection.close_reason().is_some()
+            {
+                expired.push(key.clone());
             }
-            let mut response = alloc::vec![0_u8; response_len];
-            tokio::time::timeout(timeout, recv.read_exact(&mut response))
-                .await
-                .map_err(|_| ResolverError::Backend("DoQ response read timeout"))?
-                .map_err(|_| ResolverError::Backend("DoQ response read failed"))?;
-            connection.close(VarInt::from_u32(0), b"doq-complete");
-            decode_response(query_id, &target_name, record_type, &response)
-        })
+        }
+        for key in expired {
+            if let Some(entry) = self.connections.remove(&key) {
+                entry.connection.close(VarInt::from_u32(0), b"doq-idle");
+            }
+        }
+
+        let key = (String::from(upstream.server_name()), upstream.address());
+        let reusable = self.connections.remove(&key).map(|entry| entry.connection);
+        let endpoint = &self.endpoint;
+        let config = &self.client_config;
+        let timeout = self.timeout;
+        let server_name = upstream.server_name();
+        let address = upstream.address();
+        let (result, kept_connection) = self.runtime.block_on(async {
+            let candidate = match reusable {
+                Some(existing) if existing.close_reason().is_none() => Some(existing),
+                Some(existing) => {
+                    existing.close(VarInt::from_u32(0), b"doq-closed");
+                    None
+                }
+                None => None,
+            };
+            let active = match candidate {
+                Some(existing) => existing,
+                None => match connect_doq(endpoint, config, address, server_name, timeout).await {
+                    Ok(created) => created,
+                    Err(error) => return (Err(error), None),
+                },
+            };
+            match run_query(&active, &framed, query_id, name, record_type, timeout).await {
+                Ok(record) => (Ok(record), Some(active)),
+                Err(error) => {
+                    active.close(VarInt::from_u32(0), b"doq-error");
+                    (Err(error), None)
+                }
+            }
+        });
+        if let Some(connection) = kept_connection {
+            self.connections.insert(
+                key,
+                PooledConnection {
+                    connection,
+                    last_used: Instant::now(),
+                },
+            );
+        }
+        result
     }
+}
+
+/// Establishes a new `DoQ` QUIC connection within the step timeout.
+async fn connect_doq(
+    endpoint: &Endpoint,
+    config: &noq::ClientConfig,
+    address: SocketAddr,
+    server_name: &str,
+    timeout: Duration,
+) -> Result<Connection, ResolverError> {
+    let connecting = endpoint
+        .connect_with(config.clone(), address, server_name)
+        .map_err(|error| map_connect_error(&error))?;
+    tokio::time::timeout(timeout, connecting)
+        .await
+        .map_err(|_| ResolverError::Backend("DoQ handshake timeout"))?
+        .map_err(|_| ResolverError::Backend("DoQ handshake failed"))
+}
+
+/// Executes one query on a pooled connection and reads the framed response.
+async fn run_query(
+    connection: &Connection,
+    framed: &[u8],
+    query_id: u16,
+    name: &str,
+    record_type: RecordType,
+    timeout: Duration,
+) -> Result<Option<DnsRecord>, ResolverError> {
+    let (mut send, mut recv) = tokio::time::timeout(timeout, connection.open_bi())
+        .await
+        .map_err(|_| ResolverError::Backend("DoQ stream open timeout"))?
+        .map_err(|_| ResolverError::Backend("DoQ stream open failed"))?;
+    tokio::time::timeout(timeout, send.write_all(framed))
+        .await
+        .map_err(|_| ResolverError::Backend("DoQ query write timeout"))?
+        .map_err(|_| ResolverError::Backend("DoQ query write failed"))?;
+    send.finish()
+        .map_err(|_| ResolverError::Backend("DoQ query finish failed"))?;
+
+    let mut length_bytes = [0_u8; 2];
+    tokio::time::timeout(timeout, recv.read_exact(&mut length_bytes))
+        .await
+        .map_err(|_| ResolverError::Backend("DoQ response length timeout"))?
+        .map_err(|_| ResolverError::Backend("DoQ response length failed"))?;
+    let response_len = usize::from(u16::from_be_bytes(length_bytes));
+    if response_len == 0 || response_len > MAX_DNS_WIRE_BYTES {
+        return Err(ResolverError::InvalidEncoding(
+            "DoQ response length out of bounds",
+        ));
+    }
+    let mut response = alloc::vec![0_u8; response_len];
+    tokio::time::timeout(timeout, recv.read_exact(&mut response))
+        .await
+        .map_err(|_| ResolverError::Backend("DoQ response read timeout"))?
+        .map_err(|_| ResolverError::Backend("DoQ response read failed"))?;
+    decode_response(query_id, name, record_type, &response)
 }
 
 /// Maps connection setup errors into static resolver backend errors.

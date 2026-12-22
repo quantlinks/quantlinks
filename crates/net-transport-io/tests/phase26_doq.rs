@@ -82,9 +82,9 @@ fn live_doq_client_queries_local_noq_server_and_reuses_endpoint() {
         runtime.block_on(async move {
             let endpoint = noq::Endpoint::server(server_config, loopback(0)).unwrap();
             addr_tx.send(endpoint.local_addr().unwrap()).unwrap();
+            let incoming = endpoint.accept().await.unwrap();
+            let connection = incoming.accept().unwrap().await.unwrap();
             for _ in 0..2 {
-                let incoming = endpoint.accept().await.unwrap();
-                let connection = incoming.accept().unwrap().await.unwrap();
                 let (mut send, mut recv) = connection.accept_bi().await.unwrap();
                 let mut length_bytes = [0_u8; 2];
                 recv.read_exact(&mut length_bytes).await.unwrap();
@@ -98,9 +98,9 @@ fn live_doq_client_queries_local_noq_server_and_reuses_endpoint() {
                 framed.extend_from_slice(&response);
                 send.write_all(&framed).await.unwrap();
                 send.finish().unwrap();
-                let _drained =
-                    tokio::time::timeout(Duration::from_millis(250), connection.closed()).await;
             }
+            let _drained =
+                tokio::time::timeout(Duration::from_millis(250), connection.closed()).await;
             done_tx.send(()).unwrap();
         });
     });

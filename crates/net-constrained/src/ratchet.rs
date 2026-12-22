@@ -18,7 +18,10 @@ use net_crypto::{AeadKey, AwsLcProvider, CiphertextWithTag, Nonce, Provider, Sui
 use zeroize::Zeroizing;
 
 use crate::error::ConstrainedError;
-use crate::frame::{E0_MAX_PAYLOAD, E0_TAG_LEN, FrameType, ParcelFrame, ParcelHeader};
+use crate::frame::{
+    E0_MAX_MTU, E0_MAX_PAYLOAD, E0_METADATA_HEADER_LEN, E0_PARCEL_OVERHEAD, E0_TAG_LEN, FrameType,
+    ParcelFrame, ParcelHeader,
+};
 
 /// Domain separator for ratchet chain derivation.
 const RATCHET_DOMAIN: &[u8] = b"quantlinks.e0.ratchet.v1";
@@ -30,6 +33,10 @@ const REKEY_DOMAIN: &[u8] = b"quantlinks.e0.rekey.v1";
 const PARCEL_COUNTER_DOMAIN: &[u8] = b"quantlinks.e0.parcel-nonce.v1";
 /// Domain separator for E0 frame AEAD associated data.
 const FRAME_AAD_DOMAIN: &[u8] = b"quantlinks.e0.parcel-aad.v1";
+/// Fixed length of chain-advance HKDF info bytes.
+const CHAIN_INFO_LEN: usize = RATCHET_DOMAIN.len() + 2;
+/// Fixed length of frame AEAD associated data.
+const FRAME_AAD_LEN: usize = FRAME_AAD_DOMAIN.len() + E0_METADATA_HEADER_LEN + 2;
 /// Default bound on parcels per ratchet key epoch before rekey is required.
 pub const DEFAULT_REKEY_INTERVAL: u32 = 1_024;
 /// Maximum bound on parcels per key epoch (2-byte counter limit).
@@ -49,6 +56,30 @@ pub trait E0SymmetricCrypto {
         info: &[u8],
         output_len: usize,
     ) -> Result<Zeroizing<Vec<u8>>, ConstrainedError>;
+
+    /// Derives two HKDF-SHA384 outputs sharing one salt/IKM extract.
+    ///
+    /// # Errors
+    ///
+    /// Returns crypto errors for invalid lengths or backend failure.
+    #[allow(
+        clippy::type_complexity,
+        reason = "pair of zeroized HKDF outputs is clearer inline for callers"
+    )]
+    fn hkdf_pair(
+        &self,
+        salt: &[u8],
+        ikm: &[u8],
+        info_a: &[u8],
+        output_len_a: usize,
+        info_b: &[u8],
+        output_len_b: usize,
+    ) -> Result<(Zeroizing<Vec<u8>>, Zeroizing<Vec<u8>>), ConstrainedError> {
+        Ok((
+            self.hkdf(salt, ikm, info_a, output_len_a)?,
+            self.hkdf(salt, ikm, info_b, output_len_b)?,
+        ))
+    }
 
     /// AES-256-GCM seals a plaintext.
     ///
@@ -75,6 +106,23 @@ pub trait E0SymmetricCrypto {
         aad: &[u8],
         ciphertext: &CiphertextWithTag,
     ) -> Result<Zeroizing<Vec<u8>>, ConstrainedError>;
+
+    /// AES-256-GCM opens borrowed ciphertext-plus-tag bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConstrainedError::AuthenticationFailed`] on tag mismatch.
+    fn open_bytes(
+        &self,
+        key: &AeadKey,
+        nonce: &Nonce,
+        aad: &[u8],
+        ciphertext: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, ConstrainedError> {
+        let sealed = CiphertextWithTag::from_bytes(ciphertext)
+            .map_err(|_| ConstrainedError::AuthenticationFailed)?;
+        self.open(key, nonce, aad, &sealed)
+    }
 }
 
 /// Default symmetric implementation backed by the net-crypto provider.
@@ -92,6 +140,21 @@ impl E0SymmetricCrypto for DefaultE0Crypto {
         let provider = AwsLcProvider::new();
         provider
             .hkdf_sha384(salt, ikm, info, output_len)
+            .map_err(|_| ConstrainedError::Crypto("ratchet HKDF failed"))
+    }
+
+    fn hkdf_pair(
+        &self,
+        salt: &[u8],
+        ikm: &[u8],
+        info_a: &[u8],
+        output_len_a: usize,
+        info_b: &[u8],
+        output_len_b: usize,
+    ) -> Result<(Zeroizing<Vec<u8>>, Zeroizing<Vec<u8>>), ConstrainedError> {
+        let provider = AwsLcProvider::new();
+        provider
+            .hkdf_sha384_pair(salt, ikm, info_a, output_len_a, info_b, output_len_b)
             .map_err(|_| ConstrainedError::Crypto("ratchet HKDF failed"))
     }
 
@@ -118,6 +181,19 @@ impl E0SymmetricCrypto for DefaultE0Crypto {
         let provider = AwsLcProvider::new();
         provider
             .aead_open(&Suite::V1, key, nonce, aad, ciphertext)
+            .map_err(|_| ConstrainedError::AuthenticationFailed)
+    }
+
+    fn open_bytes(
+        &self,
+        key: &AeadKey,
+        nonce: &Nonce,
+        aad: &[u8],
+        ciphertext: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, ConstrainedError> {
+        let provider = AwsLcProvider::new();
+        provider
+            .aead_open_bytes(&Suite::V1, key, nonce, aad, ciphertext)
             .map_err(|_| ConstrainedError::AuthenticationFailed)
     }
 }
@@ -225,15 +301,16 @@ impl Ratchet {
         counter: u16,
     ) -> Result<(AeadKey, Nonce), ConstrainedError> {
         let counter_bytes = counter.to_be_bytes();
-        let key_bytes = crypto.hkdf(&self.chain_key, &counter_bytes, MESSAGE_KEY_DOMAIN, 32)?;
-        let key = AeadKey::from_bytes(&key_bytes)
-            .map_err(|_| ConstrainedError::Crypto("invalid derived key length"))?;
-        let nonce_bytes = crypto.hkdf(
+        let (key_bytes, nonce_bytes) = crypto.hkdf_pair(
             &self.chain_key,
             &counter_bytes,
+            MESSAGE_KEY_DOMAIN,
+            32,
             PARCEL_COUNTER_DOMAIN,
             AES_256_GCM_NONCE_LEN,
         )?;
+        let key = AeadKey::from_bytes(&key_bytes)
+            .map_err(|_| ConstrainedError::Crypto("invalid derived key length"))?;
         let nonce = Nonce::from_bytes(&nonce_bytes)
             .map_err(|_| ConstrainedError::Crypto("invalid derived nonce length"))?;
         Ok((key, nonce))
@@ -245,9 +322,7 @@ impl Ratchet {
         crypto: &impl E0SymmetricCrypto,
         next_counter: u16,
     ) -> Result<Zeroizing<Vec<u8>>, ConstrainedError> {
-        let mut info = Vec::with_capacity(RATCHET_DOMAIN.len() + 2);
-        info.extend_from_slice(RATCHET_DOMAIN);
-        info.extend_from_slice(&next_counter.to_be_bytes());
+        let info = chain_info(next_counter);
         crypto.hkdf(&self.chain_key, &self.chain_key, &info, 32)
     }
 
@@ -307,9 +382,8 @@ impl Ratchet {
         let counter = self.peek_counter()?;
         let next_chain_key = self.next_chain_key(crypto, counter.wrapping_add(1))?;
         let (key, nonce) = self.derive_message_key(crypto, counter)?;
-        let aad = frame_aad(&header, counter)?;
-        let sealed = crypto.seal(&key, &nonce, &aad, plaintext)?;
-        let sealed_bytes = sealed.as_bytes();
+        let aad = frame_aad_array(&header, counter)?;
+        let mut sealed_bytes = crypto.seal(&key, &nonce, &aad, plaintext)?.into_vec();
         if sealed_bytes.len() < E0_TAG_LEN {
             return Err(ConstrainedError::Crypto("sealed parcel shorter than tag"));
         }
@@ -317,24 +391,34 @@ impl Ratchet {
             .len()
             .checked_sub(E0_TAG_LEN)
             .ok_or(ConstrainedError::Crypto("sealed parcel missing tag"))?;
-        let ciphertext = sealed_bytes
-            .get(..split)
-            .ok_or(ConstrainedError::Crypto("sealed parcel missing ciphertext"))?
-            .to_vec();
-        let mut tag = [0_u8; E0_TAG_LEN];
         let tag_slice = sealed_bytes
             .get(split..)
             .ok_or(ConstrainedError::Crypto("sealed parcel missing tag"))?;
         if tag_slice.len() != AES_256_GCM_TAG_LEN || tag_slice.len() != E0_TAG_LEN {
             return Err(ConstrainedError::Crypto("parcel tag length mismatch"));
         }
-        tag.copy_from_slice(tag_slice);
-        let frame = ParcelFrame::new(header, counter, ciphertext, tag);
-        let encoded = frame.encode()?;
-        let decoded = ParcelFrame::decode(&encoded)?;
+        let tag: [u8; E0_TAG_LEN] = tag_slice
+            .try_into()
+            .map_err(|_| ConstrainedError::Crypto("parcel tag length mismatch"))?;
+        sealed_bytes.truncate(split);
+        let decoded_header = ParcelHeader::decode(&header.encode())?;
+        if decoded_header != header {
+            return Err(ConstrainedError::InvalidEncoding(
+                "invalid parcel header for encoding",
+            ));
+        }
+        let total = E0_PARCEL_OVERHEAD
+            .checked_add(sealed_bytes.len())
+            .ok_or(ConstrainedError::InvalidEncoding("parcel length overflow"))?;
+        if total > E0_MAX_MTU {
+            return Err(ConstrainedError::InvalidEncoding(
+                "parcel frame exceeds E0 MTU",
+            ));
+        }
+        let frame = ParcelFrame::new(header, counter, sealed_bytes, tag);
         self.chain_key = next_chain_key;
         self.commit_counter();
-        Ok(decoded)
+        Ok(frame)
     }
 
     /// Opens an E0 parcel frame, verifying the counter, tag, and AAD header.
@@ -358,21 +442,63 @@ impl Ratchet {
             ));
         }
         let (key, nonce) = self.derive_message_key(crypto, frame.counter)?;
-        let aad = frame_aad(&frame.header, frame.counter)?;
-        let mut sealed_bytes = Vec::with_capacity(frame.ciphertext.len() + E0_TAG_LEN);
-        sealed_bytes.extend_from_slice(&frame.ciphertext);
-        sealed_bytes.extend_from_slice(&frame.tag);
-        let sealed = CiphertextWithTag::from_bytes(&sealed_bytes)
-            .map_err(|_| ConstrainedError::AuthenticationFailed)?;
-        let plaintext = crypto.open(&key, &nonce, &aad, &sealed)?;
+        let aad = frame_aad_array(&frame.header, frame.counter)?;
+        let total = frame
+            .ciphertext
+            .len()
+            .checked_add(E0_TAG_LEN)
+            .ok_or(ConstrainedError::AuthenticationFailed)?;
+        let mut sealed_stack = [0_u8; E0_MAX_MTU];
+        let mut sealed_heap = Vec::new();
+        let sealed_bytes: &[u8] = if total <= E0_MAX_MTU {
+            if let Some(slot) = sealed_stack.get_mut(..frame.ciphertext.len()) {
+                slot.copy_from_slice(&frame.ciphertext);
+            }
+            if let Some(slot) = sealed_stack.get_mut(frame.ciphertext.len()..total) {
+                slot.copy_from_slice(&frame.tag);
+            }
+            sealed_stack
+                .get(..total)
+                .ok_or(ConstrainedError::AuthenticationFailed)?
+        } else {
+            sealed_heap.reserve(total);
+            sealed_heap.extend_from_slice(&frame.ciphertext);
+            sealed_heap.extend_from_slice(&frame.tag);
+            sealed_heap.as_slice()
+        };
+        let mut plaintext = crypto.open_bytes(&key, &nonce, &aad, sealed_bytes)?;
         self.epoch_messages = self.epoch_messages.saturating_add(1);
         self.counter = self.counter.wrapping_add(1);
         if self.epoch_messages >= self.rekey_interval {
             self.rekey_required = true;
         }
         self.advance_chain(crypto)?;
-        Ok(plaintext.to_vec())
+        Ok(core::mem::take(&mut *plaintext))
     }
+}
+
+/// Builds fixed stack info bytes for chain-key derivation.
+fn chain_info(next_counter: u16) -> [u8; CHAIN_INFO_LEN] {
+    let mut info = [0_u8; CHAIN_INFO_LEN];
+    info[..RATCHET_DOMAIN.len()].copy_from_slice(RATCHET_DOMAIN);
+    info[RATCHET_DOMAIN.len()..].copy_from_slice(&next_counter.to_be_bytes());
+    info
+}
+
+/// Builds frame associated data on the stack.
+fn frame_aad_array(
+    header: &ParcelHeader,
+    counter: u16,
+) -> Result<[u8; FRAME_AAD_LEN], ConstrainedError> {
+    let _type = FrameType::from_u8((header.version_type_flags() >> 4) & 0x03)?;
+    let mut aad = [0_u8; FRAME_AAD_LEN];
+    let mut offset = 0_usize;
+    aad[offset..offset + FRAME_AAD_DOMAIN.len()].copy_from_slice(FRAME_AAD_DOMAIN);
+    offset += FRAME_AAD_DOMAIN.len();
+    aad[offset..offset + E0_METADATA_HEADER_LEN].copy_from_slice(&header.encode());
+    offset += E0_METADATA_HEADER_LEN;
+    aad[offset..].copy_from_slice(&counter.to_be_bytes());
+    Ok(aad)
 }
 
 /// Builds associated data binding the full parcel header and counter.
@@ -381,10 +507,5 @@ impl Ratchet {
 ///
 /// Returns encoding errors if the header is invalid.
 pub fn frame_aad(header: &ParcelHeader, counter: u16) -> Result<Vec<u8>, ConstrainedError> {
-    let mut aad = Vec::with_capacity(FRAME_AAD_DOMAIN.len() + 8);
-    aad.extend_from_slice(FRAME_AAD_DOMAIN);
-    aad.extend_from_slice(&header.encode());
-    let _type = FrameType::from_u8((header.version_type_flags() >> 4) & 0x03)?;
-    aad.extend_from_slice(&counter.to_be_bytes());
-    Ok(aad)
+    Ok(frame_aad_array(header, counter)?.to_vec())
 }

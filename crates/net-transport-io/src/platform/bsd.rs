@@ -30,6 +30,8 @@ pub struct PlatformDriver {
     capabilities: OffloadCapabilities,
     /// Effective offload plan after fallback.
     plan: OffloadPlan,
+    /// Reusable receive buffer sized lazily to the maximum UDP payload.
+    recv_buffer: Vec<u8>,
 }
 
 impl PlatformDriver {
@@ -61,6 +63,7 @@ impl PlatformDriver {
             local_addr,
             capabilities,
             plan,
+            recv_buffer: Vec::new(),
         })
     }
 
@@ -96,11 +99,13 @@ impl PlatformDriver {
     }
 
     /// Receives one datagram through `recvmsg`.
-    fn recv_one(&self, flags: libc::c_int) -> Result<Option<ReceivedDatagram>, IoError> {
-        let mut buffer = vec![0_u8; MAX_UDP_PAYLOAD_BYTES];
+    fn recv_one(&mut self, flags: libc::c_int) -> Result<Option<ReceivedDatagram>, IoError> {
+        if self.recv_buffer.len() < MAX_UDP_PAYLOAD_BYTES {
+            self.recv_buffer.resize(MAX_UDP_PAYLOAD_BYTES, 0);
+        }
         let mut iovec = libc::iovec {
-            iov_base: buffer.as_mut_ptr().cast(),
-            iov_len: buffer.len(),
+            iov_base: self.recv_buffer.as_mut_ptr().cast(),
+            iov_len: MAX_UDP_PAYLOAD_BYTES,
         };
         let mut source = zeroed_sockaddr_storage();
         let mut header = zeroed_msghdr();
@@ -126,16 +131,20 @@ impl PlatformDriver {
                 "recvmsg returned negative byte count",
             ))
         })?;
-        buffer.truncate(length);
+        let bounded_length = length.min(MAX_UDP_PAYLOAD_BYTES);
         let Some(address) = from_sockaddr(&source) else {
             return Err(IoError::Io(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "recvmsg returned an unsupported address family",
             )));
         };
+        let payload = self
+            .recv_buffer
+            .get(..bounded_length)
+            .map_or_else(Vec::new, <[u8]>::to_vec);
         Ok(Some(ReceivedDatagram {
             source: address,
-            payload: buffer,
+            payload,
             ecn: None,
         }))
     }

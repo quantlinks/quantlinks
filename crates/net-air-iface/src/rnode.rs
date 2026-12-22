@@ -174,10 +174,7 @@ impl RNodeFramer {
     ///
     /// Returns frame-size or config errors.
     pub fn encode(&self, command: RNodeCommand, payload: &[u8]) -> Result<Vec<u8>, IfaceError> {
-        let mut inner = Vec::with_capacity(payload.len().saturating_add(1));
-        inner.push(command.to_u8());
-        inner.extend_from_slice(payload);
-        self.hdlc.encode(&inner)
+        self.hdlc.encode_command(command.to_u8(), payload)
     }
 
     /// Decodes an `RNode` command frame strictly.
@@ -186,12 +183,13 @@ impl RNodeFramer {
     ///
     /// Returns encoding, escaping, CRC, or command errors.
     pub fn decode(&self, wire: &[u8]) -> Result<(RNodeCommand, Vec<u8>), IfaceError> {
-        let inner = self.hdlc.decode(wire)?;
-        let (command_byte, payload) = inner
-            .split_first()
-            .ok_or(IfaceError::InvalidEncoding("empty RNode frame"))?;
-        let command = RNodeCommand::from_u8(*command_byte)?;
-        Ok((command, payload.to_vec()))
+        let mut inner = self.hdlc.decode(wire)?;
+        if inner.is_empty() {
+            return Err(IfaceError::InvalidEncoding("empty RNode frame"));
+        }
+        let command_byte = inner.remove(0);
+        let command = RNodeCommand::from_u8(command_byte)?;
+        Ok((command, inner))
     }
 
     /// Encodes the detect/announce request.

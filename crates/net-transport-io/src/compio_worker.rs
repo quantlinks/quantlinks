@@ -2,6 +2,7 @@
 //! transfers.
 
 use core::net::SocketAddr;
+use std::cell::RefCell;
 use std::path::Path;
 
 use compio::BufResult;
@@ -12,6 +13,27 @@ use compio::runtime::Runtime;
 
 use crate::driver::MAX_UDP_PAYLOAD_BYTES;
 use crate::error::IoError;
+
+thread_local! {
+    /// Per-thread compio runtime reused across bulk worker invocations.
+    static COMPIO_RUNTIME: RefCell<Option<Runtime>> = const { RefCell::new(None) };
+}
+
+/// Runs a closure on the thread-local compio runtime, creating it lazily once.
+fn with_runtime<T>(operation: impl FnOnce(&Runtime) -> Result<T, IoError>) -> Result<T, IoError> {
+    COMPIO_RUNTIME.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(Runtime::new().map_err(IoError::Io)?);
+        }
+        let Some(runtime) = slot.as_ref() else {
+            return Err(IoError::Io(std::io::Error::other(
+                "compio runtime unavailable",
+            )));
+        };
+        operation(runtime)
+    })
+}
 
 /// Configuration for the compio disk-to-socket bulk worker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,25 +79,28 @@ pub fn run_disk_to_socket_worker(
     config: CompioBulkConfig,
 ) -> Result<u64, IoError> {
     config.validate()?;
-    let runtime = Runtime::new().map_err(IoError::Io)?;
-    runtime.block_on(async move {
-        let file = File::open(path).await.map_err(IoError::Io)?;
-        let metadata = file.metadata().await.map_err(IoError::Io)?;
-        let total = metadata.len();
-        let socket = UdpSocket::bind("0.0.0.0:0").await.map_err(IoError::Io)?;
-        let mut offset = 0_u64;
-        while offset < total {
-            let buffer = Vec::with_capacity(config.chunk_size);
-            let BufResult(read_result, mut read_buffer) = file.read_at(buffer, offset).await;
-            let read = read_result.map_err(IoError::Io)?;
-            if read == 0 {
-                break;
+    with_runtime(|runtime| {
+        runtime.block_on(async move {
+            let file = File::open(path).await.map_err(IoError::Io)?;
+            let metadata = file.metadata().await.map_err(IoError::Io)?;
+            let total = metadata.len();
+            let socket = UdpSocket::bind("0.0.0.0:0").await.map_err(IoError::Io)?;
+            let mut offset = 0_u64;
+            let mut buffer = Vec::with_capacity(config.chunk_size);
+            while offset < total {
+                let BufResult(read_result, read_buffer) = file.read_at(buffer, offset).await;
+                buffer = read_buffer;
+                let read = read_result.map_err(IoError::Io)?;
+                if read == 0 {
+                    break;
+                }
+                buffer.truncate(read);
+                let BufResult(send_result, sent_buffer) = socket.send_to(buffer, destination).await;
+                buffer = sent_buffer;
+                let sent = send_result.map_err(IoError::Io)?;
+                offset = offset.saturating_add(u64::try_from(sent).unwrap_or(0));
             }
-            read_buffer.truncate(read);
-            let BufResult(send_result, _used) = socket.send_to(read_buffer, destination).await;
-            let sent = send_result.map_err(IoError::Io)?;
-            offset = offset.saturating_add(u64::try_from(sent).unwrap_or(0));
-        }
-        Ok(offset)
+            Ok(offset)
+        })
     })
 }

@@ -28,6 +28,10 @@ pub const DEFAULT_PATH_CACHE_TTL_MS: u64 = 300_000;
 pub const MAX_POW_ATTEMPTS: u32 = 1_000_000;
 /// Domain separator for path-request `PoW`.
 const POW_DOMAIN: &[u8] = b"quantlinks.e0.path-request-pow.v1";
+/// Fixed encoded length of requester (4) + target (4) + nonce (8) + difficulty (1).
+const POW_REQUEST_LEN: usize = 4 + 4 + 8 + 1;
+/// Fixed `PoW` hash input length.
+const POW_INPUT_LEN: usize = POW_DOMAIN.len() + POW_REQUEST_LEN;
 
 /// Link metric: expected transmission count * airtime cost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -375,26 +379,49 @@ impl PathRequest {
                 "path request difficulty exceeds 32 bits",
             ));
         }
+        let mut payload = [0_u8; POW_INPUT_LEN];
+        let requester_offset = POW_DOMAIN.len();
+        let target_offset = requester_offset + 4;
+        let nonce_offset = target_offset + 4;
+        let difficulty_offset = nonce_offset + 8;
+        payload[..POW_DOMAIN.len()].copy_from_slice(POW_DOMAIN);
+        payload[requester_offset..target_offset].copy_from_slice(requester.as_bytes());
+        payload[target_offset..nonce_offset].copy_from_slice(target.as_bytes());
+        payload[difficulty_offset] = difficulty_bits;
         for nonce in 0..=u64::from(MAX_POW_ATTEMPTS) {
-            let request = Self {
-                requester,
-                target,
-                nonce,
-                difficulty_bits,
-            };
-            if request.verify_pow().is_ok() {
-                return Ok(request);
+            payload[nonce_offset..difficulty_offset].copy_from_slice(&nonce.to_be_bytes());
+            if let Ok(digest) = sha384(&payload)
+                && leading_zero_bits(&digest) >= difficulty_bits
+            {
+                return Ok(Self {
+                    requester,
+                    target,
+                    nonce,
+                    difficulty_bits,
+                });
             }
         }
         Err(ConstrainedError::Timeout)
     }
 }
 
+/// Writes a path request into a fixed `PoW` hash input buffer.
+fn write_pow_payload(request: &PathRequest, payload: &mut [u8; POW_INPUT_LEN]) {
+    let requester_offset = POW_DOMAIN.len();
+    let target_offset = requester_offset + 4;
+    let nonce_offset = target_offset + 4;
+    let difficulty_offset = nonce_offset + 8;
+    payload[..POW_DOMAIN.len()].copy_from_slice(POW_DOMAIN);
+    payload[requester_offset..target_offset].copy_from_slice(request.requester.as_bytes());
+    payload[target_offset..nonce_offset].copy_from_slice(request.target.as_bytes());
+    payload[nonce_offset..difficulty_offset].copy_from_slice(&request.nonce.to_be_bytes());
+    payload[difficulty_offset] = request.difficulty_bits;
+}
+
 /// Hashes a path request for its proof-of-work check.
 fn pow_digest(request: &PathRequest) -> Result<[u8; 48], ConstrainedError> {
-    let mut payload = Vec::new();
-    payload.extend_from_slice(POW_DOMAIN);
-    payload.extend_from_slice(&request.encode());
+    let mut payload = [0_u8; POW_INPUT_LEN];
+    write_pow_payload(request, &mut payload);
     sha384(&payload).map_err(|_| ConstrainedError::Crypto("path request PoW hash failed"))
 }
 

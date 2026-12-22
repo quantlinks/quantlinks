@@ -14,6 +14,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use net_crypto::hash::sha384;
+use net_crypto::provider::Sha384Hasher;
 
 use crate::address::Handle;
 use crate::error::ConstrainedError;
@@ -51,13 +52,14 @@ impl MessageId {
     ///
     /// Returns a crypto error if hashing fails.
     pub fn derive(label: &str, payload: &[u8]) -> Result<Self, ConstrainedError> {
-        let mut input = Vec::with_capacity(label.len() + payload.len() + 1);
-        input.extend_from_slice(b"quantlinks.e0.message-id.v1");
-        input.extend_from_slice(label.as_bytes());
-        input.push(0);
-        input.extend_from_slice(payload);
-        let digest =
-            sha384(&input).map_err(|_| ConstrainedError::Crypto("message id hash failed"))?;
+        let mut hasher = Sha384Hasher::new();
+        hasher.update(b"quantlinks.e0.message-id.v1");
+        hasher.update(label.as_bytes());
+        hasher.update(&[0_u8]);
+        hasher.update(payload);
+        let digest = hasher
+            .finalize()
+            .map_err(|_| ConstrainedError::Crypto("message id hash failed"))?;
         let bytes: [u8; MESSAGE_ID_LEN] = digest
             .get(..MESSAGE_ID_LEN)
             .ok_or(ConstrainedError::Crypto("message id digest too short"))?

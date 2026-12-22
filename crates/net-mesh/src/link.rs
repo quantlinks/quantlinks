@@ -24,12 +24,14 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 
+use net_crypto::encoding::HEADER_LEN;
 use net_crypto::hash::{hkdf_sha384, sha384};
 use net_crypto::provider::{
     AeadKey, AwsLcProvider, KemCiphertext, KemKeyPair, KemPublicKey, Nonce, Provider, Signature,
     SignatureKeyPair, VerifyingKey,
 };
-use net_crypto::{Suite, open_record, random_array, seal_record, sign, verify};
+use net_crypto::suite::{AES_256_GCM_NONCE_LEN, AES_256_GCM_TAG_LEN};
+use net_crypto::{Suite, open_record, random_array, seal_record_into, sign, verify};
 
 use crate::address::{ENDPOINT_ID_BYTES, EndpointId};
 
@@ -56,6 +58,8 @@ const LINK_AAD_DOMAIN: &[u8] = b"quantlinks.mesh.link.frame.v1";
 
 const FRAME_TYPE_CHUNK: u8 = 1;
 const FRAME_TYPE_DATA: u8 = 2;
+const FRAME_AAD_BYTES: usize = LINK_AAD_DOMAIN.len() + 1 + 1 + 8 + ENDPOINT_ID_BYTES * 2;
+const RATCHET_INFO_BYTES: usize = LINK_RATCHET_DOMAIN.len() + 8;
 
 /// Link handshake or session error.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -594,23 +598,28 @@ impl LinkSession {
         let nonce_bytes = random_array::<12>().map_err(|_| LinkError::Crypto)?;
         let nonce = Nonce::from_bytes(&nonce_bytes).map_err(|_| LinkError::Crypto)?;
         let aad = frame_aad(sequence, self.local, self.remote);
-        let sealed = seal_record(
+        let sealed_len = HEADER_LEN
+            .checked_add(AES_256_GCM_NONCE_LEN)
+            .and_then(|value| value.checked_add(plaintext.len()))
+            .and_then(|value| value.checked_add(AES_256_GCM_TAG_LEN))
+            .ok_or(LinkError::LimitExceeded("sealed frame"))?;
+        let sealed_len_u32 =
+            u32::try_from(sealed_len).map_err(|_| LinkError::LimitExceeded("sealed frame"))?;
+        let mut out = Vec::with_capacity(14_usize.saturating_add(sealed_len));
+        out.push(LINK_PROTOCOL_VERSION);
+        out.push(FRAME_TYPE_DATA);
+        out.extend_from_slice(&sequence.to_be_bytes());
+        out.extend_from_slice(&sealed_len_u32.to_be_bytes());
+        seal_record_into(
             &AwsLcProvider::new(),
             &Suite::V1,
             &self.send_key,
             &nonce,
             &aad,
             plaintext,
+            &mut out,
         )
         .map_err(|_| LinkError::Crypto)?;
-        let sealed_len =
-            u32::try_from(sealed.len()).map_err(|_| LinkError::LimitExceeded("sealed frame"))?;
-        let mut out = Vec::with_capacity(14_usize.saturating_add(sealed.len()));
-        out.push(LINK_PROTOCOL_VERSION);
-        out.push(FRAME_TYPE_DATA);
-        out.extend_from_slice(&sequence.to_be_bytes());
-        out.extend_from_slice(&sealed_len.to_be_bytes());
-        out.extend_from_slice(&sealed);
         let next_key = ratchet_key(&self.send_key, sequence)?;
         self.send_key = next_key;
         self.send_sequence = sequence;
@@ -643,7 +652,7 @@ impl LinkSession {
             return Err(LinkError::InvalidEncoding("trailing frame bytes"));
         }
         let aad = frame_aad(sequence, self.remote, self.local);
-        let plaintext = open_record(
+        let mut plaintext = open_record(
             &AwsLcProvider::new(),
             &Suite::V1,
             &self.recv_key,
@@ -654,25 +663,38 @@ impl LinkSession {
         let next_key = ratchet_key(&self.recv_key, sequence)?;
         self.recv_key = next_key;
         self.recv_sequence = sequence;
-        Ok(plaintext.to_vec())
+        Ok(core::mem::take(&mut *plaintext))
     }
 }
 
 fn ratchet_key(key: &AeadKey, sequence: u64) -> Result<AeadKey, LinkError> {
-    let mut info = Vec::from(LINK_RATCHET_DOMAIN);
-    info.extend_from_slice(&sequence.to_be_bytes());
+    let info = ratchet_info(sequence);
     let derived = hkdf_sha384(&sequence.to_be_bytes(), key.as_bytes(), &info, 32)
         .map_err(|_| LinkError::Crypto)?;
     AeadKey::from_bytes(derived.as_slice()).map_err(|_| LinkError::Crypto)
 }
 
-fn frame_aad(sequence: u64, source: EndpointId, destination: EndpointId) -> Vec<u8> {
-    let mut out = Vec::from(LINK_AAD_DOMAIN);
-    out.push(LINK_PROTOCOL_VERSION);
-    out.push(FRAME_TYPE_DATA);
-    out.extend_from_slice(&sequence.to_be_bytes());
-    out.extend_from_slice(source.as_bytes());
-    out.extend_from_slice(destination.as_bytes());
+fn ratchet_info(sequence: u64) -> [u8; RATCHET_INFO_BYTES] {
+    let mut out = [0_u8; RATCHET_INFO_BYTES];
+    out[..LINK_RATCHET_DOMAIN.len()].copy_from_slice(LINK_RATCHET_DOMAIN);
+    out[LINK_RATCHET_DOMAIN.len()..].copy_from_slice(&sequence.to_be_bytes());
+    out
+}
+
+fn frame_aad(sequence: u64, source: EndpointId, destination: EndpointId) -> [u8; FRAME_AAD_BYTES] {
+    let mut out = [0_u8; FRAME_AAD_BYTES];
+    let mut offset = 0_usize;
+    out[offset..offset + LINK_AAD_DOMAIN.len()].copy_from_slice(LINK_AAD_DOMAIN);
+    offset += LINK_AAD_DOMAIN.len();
+    out[offset] = LINK_PROTOCOL_VERSION;
+    offset += 1;
+    out[offset] = FRAME_TYPE_DATA;
+    offset += 1;
+    out[offset..offset + 8].copy_from_slice(&sequence.to_be_bytes());
+    offset += 8;
+    out[offset..offset + ENDPOINT_ID_BYTES].copy_from_slice(source.as_bytes());
+    offset += ENDPOINT_ID_BYTES;
+    out[offset..offset + ENDPOINT_ID_BYTES].copy_from_slice(destination.as_bytes());
     out
 }
 

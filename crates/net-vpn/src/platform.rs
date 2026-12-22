@@ -228,31 +228,18 @@ impl MacOsUtunCodec {
     ///
     /// Returns [`VpnError::InvalidEncoding`] for short frames or unknown family.
     pub fn strip_header(packet: &[u8]) -> Result<&[u8], VpnError> {
-        if packet.len() < 4 {
-            return Err(VpnError::InvalidEncoding("utun packet shorter than header"));
-        }
-        let family_bytes = packet
-            .get(..4)
-            .ok_or(VpnError::InvalidEncoding("utun header missing"))?;
-        let family = u32::from_be_bytes(
-            family_bytes
-                .try_into()
-                .map_err(|_| VpnError::InvalidEncoding("utun header length mismatch"))?,
-        );
-        if family != MACOS_AF_INET && family != MACOS_AF_INET6 {
-            return Err(VpnError::InvalidEncoding("unsupported utun family"));
-        }
+        validate_utun_header(packet)?;
         packet
             .get(4..)
             .ok_or(VpnError::InvalidEncoding("utun payload missing"))
     }
 
-    /// Adds a 4-byte utun family header based on the IP version nibble.
+    /// Returns the 4-byte utun family header bytes for `packet`.
     ///
     /// # Errors
     ///
     /// Returns [`VpnError::InvalidEncoding`] for empty/unknown IP version packets.
-    pub fn add_header(packet: &[u8]) -> Result<Vec<u8>, VpnError> {
+    fn header_bytes(packet: &[u8]) -> Result<[u8; 4], VpnError> {
         let first = *packet
             .first()
             .ok_or(VpnError::InvalidEncoding("empty IP packet"))?;
@@ -261,11 +248,40 @@ impl MacOsUtunCodec {
             6 => MACOS_AF_INET6,
             _ => return Err(VpnError::InvalidEncoding("unknown IP version")),
         };
+        Ok(family.to_be_bytes())
+    }
+
+    /// Adds a 4-byte utun family header based on the IP version nibble.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VpnError::InvalidEncoding`] for empty/unknown IP version packets.
+    pub fn add_header(packet: &[u8]) -> Result<Vec<u8>, VpnError> {
+        let header = Self::header_bytes(packet)?;
         let mut out = Vec::with_capacity(packet.len().saturating_add(4));
-        out.extend_from_slice(&family.to_be_bytes());
+        out.extend_from_slice(&header);
         out.extend_from_slice(packet);
         Ok(out)
     }
+}
+
+/// Validates that `packet` starts with a supported 4-byte utun family header.
+fn validate_utun_header(packet: &[u8]) -> Result<(), VpnError> {
+    if packet.len() < 4 {
+        return Err(VpnError::InvalidEncoding("utun packet shorter than header"));
+    }
+    let family_bytes = packet
+        .get(..4)
+        .ok_or(VpnError::InvalidEncoding("utun header missing"))?;
+    let family = u32::from_be_bytes(
+        family_bytes
+            .try_into()
+            .map_err(|_| VpnError::InvalidEncoding("utun header length mismatch"))?,
+    );
+    if family != MACOS_AF_INET && family != MACOS_AF_INET6 {
+        return Err(VpnError::InvalidEncoding("unsupported utun family"));
+    }
+    Ok(())
 }
 
 /// Deterministic in-memory mock TUN device for tests.
@@ -720,13 +736,7 @@ impl TunDevice for PlatformTun {
         {
             let _payload_check = MacOsUtunCodec::strip_header(&buf[..read_len])?;
             let payload_len = read_len.saturating_sub(4);
-            let payload = buf
-                .get(4..read_len)
-                .ok_or(VpnError::InvalidEncoding("utun payload missing"))?
-                .to_vec();
-            if let Some(slot) = buf.get_mut(..payload_len) {
-                slot.copy_from_slice(&payload);
-            }
+            buf.copy_within(4..read_len, 0);
             Ok(payload_len)
         }
         #[cfg(not(target_os = "macos"))]
@@ -743,18 +753,42 @@ impl TunDevice for PlatformTun {
             return Err(VpnError::FrameTooLarge);
         }
         #[cfg(target_os = "macos")]
-        let encoded = MacOsUtunCodec::add_header(packet)?;
-        #[cfg(target_os = "macos")]
-        let bytes = encoded.as_slice();
-        #[cfg(not(target_os = "macos"))]
-        let bytes = packet;
-        // SAFETY: `self.fd` is a valid open descriptor and `bytes` is a valid
-        // readable buffer for its full length.
-        let written = unsafe { libc::write(self.fd, bytes.as_ptr().cast(), bytes.len()) };
-        if written < 0 {
-            return Err(VpnError::PlatformUnavailable("TUN write failed"));
+        {
+            let header = MacOsUtunCodec::header_bytes(packet)?;
+            let iovecs = [
+                libc::iovec {
+                    iov_base: header.as_ptr().cast_mut().cast(),
+                    iov_len: header.len(),
+                },
+                libc::iovec {
+                    iov_base: packet.as_ptr().cast_mut().cast(),
+                    iov_len: packet.len(),
+                },
+            ];
+            // SAFETY: `self.fd` is a valid open descriptor and both iovecs point
+            // to readable buffers for the duration of the `writev` call.
+            let written = unsafe {
+                libc::writev(
+                    self.fd,
+                    iovecs.as_ptr(),
+                    libc::c_int::try_from(iovecs.len()).unwrap_or(0),
+                )
+            };
+            if written < 0 {
+                return Err(VpnError::PlatformUnavailable("TUN write failed"));
+            }
+            Ok(packet.len())
         }
-        Ok(packet.len())
+        #[cfg(not(target_os = "macos"))]
+        {
+            // SAFETY: `self.fd` is a valid open descriptor and `packet` is a
+            // valid readable buffer for its full length.
+            let written = unsafe { libc::write(self.fd, packet.as_ptr().cast(), packet.len()) };
+            if written < 0 {
+                return Err(VpnError::PlatformUnavailable("TUN write failed"));
+            }
+            Ok(packet.len())
+        }
     }
 
     fn close(&mut self) -> Result<(), VpnError> {
