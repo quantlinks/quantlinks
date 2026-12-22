@@ -150,6 +150,20 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 String::from("bundle-1"),
             ]);
         }
+        "support-inbox list-bundles" | "support-inbox revoke-reader" => {
+            parts.extend([
+                String::from("--reader"),
+                String::from("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
+            ]);
+        }
+        "support-inbox read-bundle" => {
+            parts.extend([
+                String::from("--reader"),
+                String::from("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
+                String::from("--bundle"),
+                String::from("cccccccccccccccccccccccccccccccc"),
+            ]);
+        }
         "support-inbox invite" => {
             parts.extend([
                 String::from("--recipient"),
@@ -168,12 +182,6 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 String::from("list,read"),
                 String::from("--ttl-seconds"),
                 String::from("3600"),
-            ]);
-        }
-        "support-inbox revoke-reader" => {
-            parts.extend([
-                String::from("--reader"),
-                String::from("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
             ]);
         }
         "workload-action" => {

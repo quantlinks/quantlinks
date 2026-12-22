@@ -14,7 +14,8 @@ use crate::format::{
     render_config_explain, render_crypto, render_diagnostics, render_doctor, render_emergency_stop,
     render_events, render_filtered_explain, render_logs, render_messages, render_network,
     render_operation, render_peers, render_plan, render_policy, render_radio, render_send_message,
-    render_status, render_support_inbox_action, render_support_preview, render_support_write,
+    render_status, render_support_agent_bundle, render_support_bundle_list,
+    render_support_inbox_action, render_support_preview, render_support_write,
     render_transmit_messages, render_update_apply, render_update_plan, render_workloads,
 };
 
@@ -111,6 +112,17 @@ pub fn execute<C: DaemonClient>(
         Command::SupportBundlePrepare => {
             let preview = client.prepare_support_bundle()?;
             output(&preview, render_support_preview(&preview))
+        }
+        Command::SupportInboxListBundles { reader_hex } => {
+            let response = client.list_support_bundles(reader_hex)?;
+            output(&response, render_support_bundle_list(&response))
+        }
+        Command::SupportInboxReadBundle {
+            reader_hex,
+            bundle_id_hex,
+        } => {
+            let response = client.read_support_bundle_as_agent(reader_hex, bundle_id_hex)?;
+            output(&response, render_support_agent_bundle(&response))
         }
         Command::SupportInboxInvite {
             recipient_hex,

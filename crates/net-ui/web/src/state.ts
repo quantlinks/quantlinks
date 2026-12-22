@@ -18,6 +18,10 @@ import type {
   UpdatePlanResponse,
   WorkloadStatus,
   WriteSupportBundleResponse,
+
+  ListSupportBundlesResponse,
+  SupportAgentBundleInfo,
+  SupportBundleInfo,
 } from "./api";
 import { setTomlKillSwitch } from "./settings";
 
@@ -62,6 +66,8 @@ export interface AppState {
   supportPreview: SupportBundlePreviewResponse | null;
   supportWrite: WriteSupportBundleResponse | null;
   supportReviewer: string;
+  supportBundles: SupportBundleInfo[];
+  supportAgentBundle: SupportAgentBundleInfo | null;
   logs: LogLine[];
   plan: ConfigPlanResponse | null;
   plannedToml: string;
@@ -120,6 +126,8 @@ export function createState(): AppState {
     supportPreview: null,
     supportWrite: null,
     supportReviewer: "",
+    supportBundles: [],
+    supportAgentBundle: null,
     logs: [],
     plan: null,
     plannedToml: "",

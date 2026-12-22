@@ -21,13 +21,15 @@ use crate::messages::{
     EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
     GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, IngestMessageFramesRequest,
     IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
-    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListWorkloadsRequest,
-    ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
-    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, RevokeDelegationRequest,
+    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
+    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
+    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
+    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
     RevokeDelegationResponse, RevokeSupportReaderRequest, SendMessageRequest, SendMessageResponse,
-    SubscribeRequest, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest,
-    WriteSupportBundleRequest, WriteSupportBundleResponse,
+    SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, TransmitMessagesRequest, TransmitMessagesResponse,
+    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
+    WriteSupportBundleResponse,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
 
@@ -324,6 +326,28 @@ where
                     >::default());
                     grpc.unary(
                         UnaryAdapter::new(move |req| api.revoke_support_reader(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/ListSupportBundles" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        ListSupportBundlesResponse,
+                        ListSupportBundlesRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.list_support_bundles(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/ReadSupportBundleAsAgent" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        SupportAgentBundleInfo,
+                        ReadSupportBundleAsAgentRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.read_support_bundle_as_agent(req)),
                         request,
                     )
                     .await
