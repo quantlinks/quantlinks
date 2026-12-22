@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-machine-translation="false">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="A cross-platform, post-quantum peer-to-peer network and service stack">
+<title>Using the app — quantlinks documentation</title>
+<link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../en/search-index.js"></script>
+<script defer src="../site.js"></script>
+</head>
+<body class="ql-docs" data-page="app-guide" data-copy="Copy" data-copied="Copied!" data-search-empty="No matching pages.">
+<a class="skip" href="#content">Skip to content</a>
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../en/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">quantlinks documentation</span><span class="brand-tagline">A cross-platform, post-quantum peer-to-peer network and service stack</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">Search documentation</label>
+        <input id="site-search" class="search-input" type="search" placeholder="Search documentation" aria-label="Search documentation" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="GitHub repository" title="GitHub repository">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="Documentation navigation">
+<section class="nav-section"><p class="section-label">Get started</p><ul class="nav-list"><li><a class="nav-link" href="../en/index.html">Home</a></li>
+<li><a class="nav-link" href="../en/quickstart.html">Quick start</a></li>
+<li><a class="nav-link" href="../en/app-guide.html" aria-current="page">Using the app</a></li>
+<li><a class="nav-link" href="../en/install.html">Install</a></li>
+<li><a class="nav-link" href="../en/features.html">Feature catalog</a></li>
+<li><a class="nav-link" href="../en/user-guide.html">User guide</a></li>
+<li><a class="nav-link" href="../en/operator-guide.html">Operator guide</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../en/ui-guide.html">In-app control-plane guide</a></li>
+<li><a class="nav-link" href="../en/programs.html">Programs and tooling</a></li>
+<li><a class="nav-link" href="../en/identity-guide.html">Identity, custody, and capabilities</a></li>
+<li><a class="nav-link" href="../en/networking-guide.html">Networking, routing, and VPNs</a></li>
+<li><a class="nav-link" href="../en/mesh-links-design.html">Mesh, links, telemetry, and support design</a></li>
+<li><a class="nav-link" href="../en/content-guide.html">Content, sync, and media</a></li>
+<li><a class="nav-link" href="../en/plugins-guide.html">Plugins</a></li>
+<li><a class="nav-link" href="../en/constrained-guide.html">Constrained and delay-tolerant operation</a></li>
+<li><a class="nav-link" href="../en/radio-hardware.html">LoRa radio hardware guide</a></li>
+<li><a class="nav-link" href="../en/observability-guide.html">Observability and diagnostics</a></li>
+<li><a class="nav-link" href="../en/settings-reference.html">Settings reference</a></li>
+<li><a class="nav-link" href="../en/cli-reference.html">CLI reference</a></li>
+<li><a class="nav-link" href="../en/configuration-guide.html">Configuration guide</a></li>
+<li><a class="nav-link" href="../en/troubleshooting.html">Troubleshooting</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Reference</p><ul class="nav-list"><li><a class="nav-link" href="../en/api-reference.html">API reference</a></li>
+<li><a class="nav-link" href="../en/config-reference.html">Configuration reference</a></li>
+<li><a class="nav-link" href="../en/roles.html">Node roles</a></li>
+<li><a class="nav-link" href="../en/policy.html">Policy and envelopes</a></li>
+<li><a class="nav-link" href="../en/limits.html">Limits and restrictions</a></li>
+<li><a class="nav-link" href="../en/security.html">Security policy</a></li>
+<li><a class="nav-link" href="../en/threat-model.html">Threat model</a></li>
+<li><a class="nav-link" href="../en/verification.html">Verification</a></li>
+<li><a class="nav-link" href="../en/update-signing.html">Update signing</a></li>
+<li><a class="nav-link" href="../en/release-engineering.html">Release engineering</a></li>
+<li><a class="nav-link" href="../en/release-process.html">Release process</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Runbooks</p><ul class="nav-list"><li><a class="nav-link" href="../en/runbooks/relay-operation.html">Relay operation</a></li>
+<li><a class="nav-link" href="../en/runbooks/identity-rotation.html">Identity rotation</a></li>
+<li><a class="nav-link" href="../en/runbooks/orphaned-route-recovery.html">Orphaned-route recovery</a></li>
+<li><a class="nav-link" href="../en/runbooks/incident-response.html">Incident response</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Documentation</p><ul class="nav-list"><li><a class="nav-link" href="../en/documentation-guide.html">Documentation guide</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="Language">
+        <p class="section-label">Language</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/app-guide.html" lang="en" aria-current="true">English</a></li>
+<li><a class="language-link" href="../fr/app-guide.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../zh-CN/app-guide.html" lang="zh-CN">简体中文</a></li>
+<li><a class="language-link" href="../ar/app-guide.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/app-guide.html" lang="es">Español</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article" lang="en" dir="ltr">
+<h1>Using the app</h1>
+<p>This guide is a task-oriented walkthrough of the quantlinks desktop and web control plane. The desktop shell (<code>quantlinks-desktop</code>) and the loopback web admin served by <code>netd --web</code> run the same compiled frontend and call the same versioned local <code>net-api</code>; the CLI (<code>netctl</code>) is an equivalent client over the same local socket or Named Pipe.</p>
+<p>The renderer is unprivileged: it holds no identity keys, release keys, bearer tokens, or session chains. Every control describes its effect and points to the pinned in-app guide (<code>Docs</code>) for the exact authority and limits. quantlinks is alpha software without an independent external security review; review <a href="threat-model.html">threat-model.md</a> and <a href="limits.html">limits.md</a> before relying on it.</p>
+<h2 id="start-a-node-the-app-can-reach">Start a node the app can reach</h2>
+<p>The control plane is a client, not the daemon. Start <code>netd</code> first with the state directory and role the app will use.</p>
+<h3 id="desktop-shell">Desktop shell</h3>
+<ol>
+<li>Start a node (the desktop shell defaults to <code>--role desktop</code> and <code>--state-dir quantlinks-state</code>): <code></code><code>sh netd --role desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; </code><code></code></li>
+<li>Launch <code>Quantlinks.app</code> (macOS), the installed Start Menu shortcut (Windows), or the Linux desktop entry. If the node uses a different state directory or role, pass matching flags to the shell: <code></code><code>sh quantlinks-desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; --role desktop </code><code></code></li>
+</ol>
+<p>The shell resolves the local endpoint and session file from <code>--state-dir</code> and <code>--role</code>, or uses an explicit <code>--session-file</code>. It adds optional service probes with repeatable <code>--diagnostics-url NAME=http://host:port/path</code> and supports <code>--diagnostics-smoke</code> for a headless check; <code>--help</code> and <code>--version</code> work without opening a window.</p>
+<p>The tray/menu-bar icon reflects connection state (<code>direct</code>, <code>relay</code>, <code>degraded</code>, or <code>blocked</code>), its tooltip summarizes connection and host CPU/memory, and system notifications fire when connection state becomes degraded or blocked and when an emergency stop completes. The shell also registers the <code>p2p://</code> URL scheme. On macOS, install/launch registers the bundled LaunchDaemon through <code>SMAppService</code>.</p>
+<h3 id="loopback-web-admin">Loopback web admin</h3>
+<p>Web administration is disabled unless <code>--web</code> is passed and binds loopback only:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netd --role desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; \
+  --web --web-port 9443
+</code></pre></div>
+<p>Open the authenticated URL in a browser on the same machine:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-text">http://127.0.0.1:9443/#token=&lt;bearer_token&gt;
+</code></pre></div>
+<p><code>netd</code> writes the per-launch token and session chains to a user-private file, normally <code>&lt;state-dir&gt;/netd-session.json</code> (<code>0600</code> on Unix). The renderer reads the token from the URL fragment into memory, strips it from the address bar, and sends it as a bearer token on every <code>/api/*</code> call. There are no cookie sessions; requests with missing or mismatched <code>Host</code>/<code>Origin</code>/token are rejected.</p>
+<p>Treat the launch URL and session file as secrets: never paste them into issues, chat, logs, or support bundles. For local development, <code>scripts/dev.sh</code> starts <code>netd --role desktop --web --web-port 9443 --state-dir .dev/state-desktop</code>, prints the authenticated URL, and opens it in the default browser:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">./scripts/dev.sh                   # build frontend + workspace and open the web UI
+./scripts/dev.sh run --no-build -- --no-open
+./scripts/dev.sh desktop           # build and run the Tauri shell
+./scripts/dev.sh stop              # stop the dev web netd and clear stale lock/socket
+</code></pre></div>
+<h2 id="tour-the-window">Tour the window</h2>
+<p>The header shows the application title, a connection badge, and the language selector. The badge is derived live from node state:</p>
+<div class="table-wrap"><table><thead><tr><th>Badge</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><strong>Direct</strong></td><td>Peer paths are live and direct</td></tr>
+<tr><td><strong>Relay</strong></td><td>Peers are connected but no direct path is live yet</td></tr>
+<tr><td><strong>Degraded</strong></td><td>Duty-cycle compliance is false</td></tr>
+<tr><td><strong>Blocked</strong></td><td>No active peers</td></tr>
+</tbody></table></div>
+<p>The <strong>Language</strong> selector switches between English, French, Simplified Chinese, Arabic, and Spanish (plus a pseudo-locale for layout testing). Arabic switches the document to right-to-left with bidirectional isolation; the choice is stored locally in the browser and can also be forced with <code>?locale=fr</code>.</p>
+<p>Navigation uses hash routes (<code>#/overview</code>, <code>#/connect</code>, …). Every surface heading and most controls carry a <strong>?</strong> help link that opens <strong>Docs</strong> at the pinned anchor for that control. <code>Skip to main content</code> moves keyboard focus to the active surface; all inputs are native controls and every control has an accessible name. Notices appear in the polite status region and errors in the assertive alert region.</p>
+<h2 id="configuration-safety-plan-review-confirm-apply">Configuration safety: plan, review, confirm, apply</h2>
+<p>No configuration change is applied directly from a card or form. The flow is:</p>
+<ol>
+<li>Stage a desired TOML patch (a Connect preset, a Settings proposal, the Network kill switch, or typed TOML in <strong>Network</strong>).</li>
+<li>Select <strong>Plan configuration</strong>. The daemon validates the patch against the expected generation and returns a typed diff, predicted airtime cost per day, affected envelopes, torn-down sessions/tunnels, and suite/contact-plan implications.</li>
+<li>Review the plan result. Editing the draft or changing the preset afterward invalidates the plan; stale plans cannot be applied.</li>
+<li>Check <strong>I reviewed the plan and confirm applying it.</strong> and select <strong>Apply configuration</strong>. Apply sends the expected generation and an idempotency key; if another change advanced the generation, apply fails closed.</li>
+</ol>
+<p>An applied change appears in the notice region with the new generation, and the latest operation handle is shown under <strong>Latest operation</strong> on the Network surface. Configuration plans and applies are appended to the hash-chained <code>&lt;state-dir&gt;/control-audit.json</code>.</p>
+<h2 id="overview">Overview</h2>
+<p><strong>Overview</strong> is the home status surface. It shows role, active preset, configuration generation, envelope, derived connection state, active peer count, transmit queue depth, airtime utilization, suite id/state, contact window state, duty-cycle compliance, and policy provenance layers. Active peer paths appear in the <strong>Per-path throughput and RTT</strong> table with peer, path id, kind, and RTT; <strong>Refresh</strong> reloads all state from the local API.</p>
+<p>Use <strong>Overview</strong> first when something looks wrong: a <code>degraded</code> duty-cycle note or <code>Blocked</code> badge usually points at policy, contact-window, or peer-discovery causes covered in <a href="troubleshooting.html">troubleshooting.md</a>.</p>
+<h2 id="connect-presets-and-messages">Connect: presets and messages</h2>
+<h3 id="choose-an-intent-preset">Choose an intent preset</h3>
+<p><strong>Connect</strong> presents six presets. Selecting one (the preset list button or the preset selector) changes the protection/exposure explainer and requests a config plan for <code>[node] preset = &quot;...&quot;</code>; it does not apply anything. Review the plan, check the confirmation box, and select <strong>Apply configuration</strong>.</p>
+<div class="table-wrap"><table><thead><tr><th>Preset</th><th>Selects</th><th>Notable restrictions</th></tr></thead><tbody>
+<tr><td><strong>Fast transfer</strong></td><td>E3 broadband, direct/multipath, no media</td><td>Rejects non-direct profiles, E0/E1, full-duplex media</td></tr>
+<tr><td><strong>Private browse</strong></td><td>E2, direct/multipath, no media</td><td>Rejects non-direct profiles, E0/E1</td></tr>
+<tr><td><strong>Anonymous</strong></td><td>E2, garlic mixnet (Profile C), no media</td><td>Rejects E3/multi-gigabit rates, non-garlic profiles, live video/full-duplex media</td></tr>
+<tr><td><strong>LAN mesh</strong></td><td>E2, compact spanning mesh (Profile B), no media</td><td>Rejects non-mesh profiles, E0/E1</td></tr>
+<tr><td><strong>Field</strong></td><td>E0 constrained parcel, no media</td><td>Requires a signed spectrum policy bundle; E1+ rejected</td></tr>
+<tr><td><strong>Deep space</strong></td><td>E0 parcel routing with asynchronous notes</td><td>Requires signed spectrum policy; E2/E3 and live/full-duplex media rejected</td></tr>
+</tbody></table></div>
+<p>If policy forbids the selection or the plan is stale, the error banner explains why; re-run the plan after changing inputs. See <a href="policy.html">policy.md</a> for the underlying cutoff rules.</p>
+<h3 id="send-and-read-messages">Send and read messages</h3>
+<p>The <strong>Messages</strong> card on <strong>Connect</strong> sends a message without manually choosing an envelope:</p>
+<ol>
+<li>Enter a <strong>Destination</strong> (the peer&#39;s local identity or display name learned from an inbound frame).</li>
+<li>Enter the <strong>Message</strong> body. Optionally set <strong>Expiry override</strong> in seconds (<code>0</code> uses the configured <code>[store_forward] message_expiry_secs</code>).</li>
+<li>Select <strong>Send message</strong>. The notice reports the queued message id and chosen envelope, for example <code>Message msg-002 queued over e0.</code></li>
+<li>The card shows the local identity, store-and-forward location, byte usage against quota, message expiry, and an <strong>Inbound, outbound, and relayed messages</strong> table with direction, source, destination, envelope, status, and body.</li>
+</ol>
+<p>The daemon chooses E0 store-and-forward parcels for constrained/5 kbps links or field/deep-space presets and E1–E3 direct streams for broadband links, learns E0 peers from inbound frames, and relays messages across envelope boundaries. Queued messages are drained by the background transport worker when <code>[messaging]</code> is configured. To exchange messages automatically between two hosts:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-toml">[messaging]
+udp_bind = &quot;127.0.0.1:9443&quot;
+udp_peers = [&quot;127.0.0.1:9444&quot;]
+bridge_radio = true
+poll_interval_ms = 20
+max_frames_per_poll = 256
+</code></pre></div>
+<p><code>[messaging]</code> changes require a <code>netd</code> restart. With <code>bridge_radio = true</code> and an enabled RNode/KISS <code>[radio]</code> modem, queued E0 frames are written to the modem and received frames are ingested automatically. Check the <code>frame-transport</code> diagnostics subsystem and <code>daemon_messaging_*</code> metrics on <strong>Diagnostics</strong> to confirm the worker is draining frames.</p>
+<p>CLI equivalents:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop send-message \
+  --to &lt;destination&gt; --body &quot;hello&quot; --expires-in 3600
+netctl --state-dir &quot;$STATE&quot; --role desktop messages --json
+netctl --state-dir &quot;$STATE&quot; --role desktop transmit-messages --max-frames 64
+netctl --state-dir &quot;$STATE&quot; --role desktop ingest-message-frames \
+  --frames-json &#39;[{&quot;envelope&quot;:&quot;e0&quot;, ...}]&#39;
+</code></pre></div>
+<h2 id="peers-requests-capability-delegations">Peers &amp; Requests: capability delegations</h2>
+<p><strong>Peers &amp; Requests</strong> shows the peer summary (active peers and connection state) and the <strong>Pending delegation inbox</strong>. Each pending card presents an effect preview rather than a token: what the requester may do (for example read files, send media, or publish site updates), the resource scope, and the expiry, plus the provenance chain from root session through device/plugin, the granted scopes, and a <strong>Developer disclosure</strong> for encoding, CID, and byte range.</p>
+<p>Select <strong>Revoke this delegation</strong> on a card to revoke it immediately for future use. Revocation is scoped to that request; the card disappears and the revoked count updates. Raw bearer tokens and key material are never rendered.</p>
+<p>CLI equivalents: <code>netctl requests --json</code> and <code>netctl --confirm revoke-delegation &lt;ID&gt;</code>.</p>
+<h2 id="workloads-transfers-sites-media-plugins">Workloads: Transfers, Sites, Media, Plugins</h2>
+<p>The <strong>Transfers</strong>, <strong>Sites</strong>, <strong>Media</strong>, and <strong>Plugins</strong> surfaces are filtered views of supervised workloads. Each table shows identifier, kind, lifecycle state, terminal cause, and restart count; failed workloads keep their cause so a crash loop is distinguishable from a policy refusal.</p>
+<ul>
+<li><strong>Sites</strong> also shows provenance for the <code>sites.aliases</code> configuration.</li>
+<li><strong>Media</strong> adds observed session rows (session id, kind, state, bitrate) from push events when media sessions are active.</li>
+<li><strong>Plugins</strong> adds a <strong>Plugin token scope and resource accounting</strong> card with fuel, memory, and disk usage per plugin event. Missing accounting is shown as unavailable rather than fabricated. The plugin runtime is disabled by default and unavailable on headless/field roles.</li>
+</ul>
+<p>Lifecycle actions are not exposed as buttons on these read-only tables; use the CLI where authorized:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop workloads --json
+netctl --state-dir &quot;$STATE&quot; --role desktop --confirm \
+  workload-action transfer-001 restart
+</code></pre></div>
+<p>See <a href="content-guide.html">content-guide.md</a> and <a href="plugins-guide.html">plugins-guide.md</a> for transfer, site, media, and plugin behavior and limits.</p>
+<h2 id="network-tuning-kill-switch-and-emergency-stop">Network: tuning, kill switch, and emergency stop</h2>
+<p><strong>Network</strong> shows effective <code>network.*</code>, <code>routing.*</code>, <code>resolver.*</code>, and <code>vpn.*</code> keys with their provenance chain, followed by three controls:</p>
+<ul>
+<li><strong>Kill switch.</strong> Toggling the checkbox stages <code>vpn.kill_switch</code> into the desired TOML draft and invalidates any existing plan. It never applies immediately. When applied, the kill switch is bound to tunnel liveness: while enabled, non-tunnel traffic is blocked and host firewall state is repaired on reconnect.</li>
+<li><strong>Emergency stop.</strong> Check <strong>I confirm emergency stop may tear down tunnels and restore host networking.</strong> and select <strong>Emergency stop</strong>. The daemon aborts transfers, tears down tunnels, unannounces services, restores host routing, resolver, and firewall state, and clears the transmit queue (including an already-empty queue). It is idempotent and preserves identity keys and airtime/regulatory ledgers.</li>
+<li><strong>Plan and apply configuration.</strong> Edit the <strong>Desired TOML patch</strong> textarea, select <strong>Plan configuration</strong>, review the typed changes, and apply as described above. The draft starts with a minimal <code>[routing]</code> section; add only the keys you intend to change.</li>
+</ul>
+<p>Example: change the maximum peer count from the Settings surface or by patching <code>[network] max_peers = 32</code>, then plan and apply.</p>
+<p>CLI equivalents:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop network --json
+netctl --state-dir &quot;$STATE&quot; --role desktop --confirm \
+  emergency-stop --reason &quot;operator&quot; --idempotency-key em-1
+</code></pre></div>
+<h2 id="policy-resilience-and-radio">Policy, Resilience, and radio</h2>
+<ul>
+<li><strong>Policy</strong> is read-only: it reports the active suite id/state and policy provenance for effective bundled constraints, plus any <code>policy.*</code> keys in the effective configuration. Child policy layers may only restrict parent layers, never loosen them.</li>
+<li><strong>Resilience</strong> shows effective <code>resilience.*</code>, <code>contact.*</code>, and <code>store_forward.*</code> keys with provenance, transfer delivery estimates (expected completion from push events), and contact-window/airtime state. Delivery estimates appear before a bulk fetch so a slow link does not start work that exceeds the airtime budget. Deep-space and Field modes use asynchronous notes and store-and-forward parcels; configure location, quota, entry cap, expiry, and sneakernet caps under <code>[store_forward]</code> in Settings.</li>
+<li><strong>Radio modem.</strong> The <strong>External radio modem</strong> card on <strong>Diagnostics</strong> reports the <code>radio</code> diagnostics subsystem status/detail and any <code>radio.*</code> config keys. Radio configuration is changed in <code>&lt;state-dir&gt;/config.toml</code> or via a config patch and <strong>requires a <code>netd</code> restart</strong>; an enabled radio also requires a signed spectrum policy bundle for a constrained role. See <a href="radio-hardware.html">radio-hardware.md</a> for flashing, <code>[radio]</code> parameters, and verification with <code>netctl radio status</code>.</li>
+</ul>
+<p>To change those settings from the UI, use the Settings workflow below.</p>
+<h2 id="settings-schema-driven-proposals-with-provenance">Settings: schema-driven proposals with provenance</h2>
+<p><strong>Settings</strong> renders every leaf configuration field from the generated JSON Schema with its description, compiled default, constraints, effective value, and provenance chain (compiled defaults → system policy → user configuration → session override). Fields appear as checkboxes, enum selects, bounded number inputs, list textareas, or text inputs; secrets only accept <code>keystore:&lt;handle&gt;</code> references and never raw key material.</p>
+<p>Editing a field only stages a proposal in memory and displays the staged value. When at least one change is staged, select <strong>Stage settings preview</strong>. The surface generates a typed TOML patch, invalidates any prior plan, opens <strong>Network</strong> with the draft filled in, and shows a notice. Nothing is applied until you select <strong>Plan configuration</strong> there, review the diff, check the confirmation box, and select <strong>Apply configuration</strong>.</p>
+<p>The card at the bottom, <strong>All effective key provenance</strong>, lists every effective key with value and layers, which is useful for tracking why an edited field is refused or still shows a parent value.</p>
+<p>CLI equivalents for the same workflow:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop config explain --json
+netctl --state-dir &quot;$STATE&quot; --role desktop config plan \
+  --expected-generation 0 --patch change.toml --json
+netctl --state-dir &quot;$STATE&quot; --role desktop config apply \
+  --expected-generation 0 --patch change.toml --confirm
+</code></pre></div>
+<h2 id="diagnostics-and-maintenance">Diagnostics and maintenance</h2>
+<p><strong>Diagnostics</strong> aggregates service health, logs, probes, operator safety actions, telemetry controls, and support workflow. Cards appear in this order: Service diagnostics, External radio modem, Fast-path tunnels, Resource transfers, Telemetry consent, Telemetry ingest, Support inbox, Metrics, Applications and sources, qlog viewer, Link budget, Resolver leak test, Support bundle review, Doctor, and Signed release update.</p>
+<h3 id="service-diagnostics-and-metrics">Service diagnostics and metrics</h3>
+<p><strong>Service diagnostics</strong> shows the active service metadata (name/version, role, pid, target, state directory, telemetry mode), configuration generation, workload and subscriber counts, qlog retention/bytes/anomalies, update summary (configured channel, active slot/release, stored counter, source configured), and a <strong>Subsystems</strong> table with each subsystem&#39;s status and detail. The <strong>Metrics</strong> card lists collected service, runtime, update, and OS metrics with labels, kind, and value.</p>
+<p><strong>Applications and sources</strong> shows desktop shell metadata when running in the Tauri shell and the optional <strong>Service probes</strong> configured with <code>--diagnostics-url NAME=URL</code> (HTTP only, 2-second timeout, bounded payload).</p>
+<p>The <strong>qlog viewer</strong> is a bounded table of the latest log lines (sequence, time, level, message). Use <code>netctl logs --max-lines N</code> or <code>--follow</code> from a terminal for the same tail.</p>
+<h3 id="resolver-leak-test-link-budget-and-doctor">Resolver leak test, link budget, and doctor</h3>
+<ul>
+<li><strong>Resolver leak test.</strong> Select <strong>Run leak test</strong>; the card reports whether the kill switch, route isolation, and resolver scoping checks passed and lists per-check details. Re-run after changing VPN or resolver configuration.</li>
+<li><strong>Link budget.</strong> Shows queue depth, airtime utilization, duty-cycle status, and effective <code>resilience.*</code>, <code>store_forward.*</code>, and <code>airtime.*</code> keys with provenance.</li>
+<li><strong>Doctor.</strong> Select <strong>Inspect network state</strong> to read journal health without mutating the host. Repair is destructive: check <strong>I confirm doctor repair may modify host network state.</strong> to enable <strong>Repair network state</strong>, then select it. Results show healthy state, restored-from-journal and restored generation, and orphan routes removed. Stale locks/sockets are recovered automatically on daemon restart; a live duplicate instance is still rejected.</li>
+</ul>
+<h3 id="support-bundle-review-and-write">Support bundle review and write</h3>
+<p>The <strong>Support bundle review</strong> card builds a redacted bundle locally. Nothing is exported until it is reviewed and confirmed:</p>
+<ol>
+<li>Select <strong>Prepare redacted bundle</strong>. The preview shows the SHA-384 digest, artifact names, total redaction count, and whether it is ready for approval. Key material, session tokens, plaintext payloads, and peer addresses are redacted by default; each artifact is bounded to 4 MiB.</li>
+<li>Review the preview. Enter your identifier in <strong>Reviewer</strong>.</li>
+<li>Check <strong>I reviewed the redacted support bundle before export.</strong> to enable <strong>Write approved bundle</strong>.</li>
+<li>Select <strong>Write approved bundle</strong>. The output directory, manifest path, digest, and reviewer are shown; files land under <code>&lt;state-dir&gt;/support-bundles/</code>.</li>
+</ol>
+<p>CLI equivalent:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop support-bundle prepare --json
+netctl --state-dir &quot;$STATE&quot; --role desktop --confirm support-bundle write \
+  --reviewer alice --expected-digest &lt;DIGEST_HEX&gt; --json
+</code></pre></div>
+<p>Never share the session file, raw tokens, private keys, or plaintext payloads even if a bundle preview looks clean. If a bundle unexpectedly contains secret material, stop export and follow <a href="runbooks/identity-rotation.html">runbooks/identity-rotation.md</a>.</p>
+<h3 id="signed-release-updates">Signed release updates</h3>
+<p>The <strong>Signed release update</strong> card verifies a signed manifest and applies its artifact through A/B slots. The daemon must first be started with <code>--update-trust-root PATH --update-channel CHANNEL</code> (and optionally <code>--update-source URL</code>); otherwise update calls return that the control plane is not configured.</p>
+<ol>
+<li>Provide exactly one manifest source: <strong>Signed manifest JSON</strong> or <strong>Signed manifest URL</strong>. The JSON is normally the contents of a <code>signed-manifest.json</code> produced by <code>net-release</code>.</li>
+<li>Select <strong>Plan update</strong>. The verified plan shows release, channel, action, stored/proposed counter, health-check requirement, current release slot, and a field-by-field diff. Planning validates signatures, allowed channel, anti-rollback counter, artifact digests, and delta base before touching slots.</li>
+<li>Provide exactly one artifact source: <strong>Artifact path on daemon host</strong> (up to 64 MiB, readable by the daemon) or <strong>Artifact URL on daemon host</strong> (allowlisted by <code>--update-source</code>).</li>
+<li>Check <strong>I reviewed the plan and confirm slot activation or rollback.</strong> and select <strong>Apply update</strong>. The result shows activated or rolled-back status, slot, release, counters, previous release, and failure cause. Rollback happens automatically if post-update health checks fail.</li>
+</ol>
+<p>Editing the manifest after planning invalidates the plan. Keep <code>&lt;state-dir&gt;/update/</code> durable: <code>slots/</code>, <code>counter.json</code>, and user-private <code>state-key.bin</code> carry anti-rollback continuity. Signing keys stay offline/HSM. See <a href="update-signing.html">update-signing.md</a> for signing and <a href="release-engineering.html">release-engineering.md</a> for artifact production.</p>
+<h3 id="telemetry-consent">Telemetry consent</h3>
+<p>Telemetry is disabled by default. The <strong>Telemetry consent</strong> card shows active state, private export/public publication selections, public fields, consent expiry, and the scope digest. To opt in:</p>
+<ol>
+<li>Check <strong>Enable private export</strong> and/or <strong>Enable public publication</strong>.</li>
+<li>For public publication, enter comma-separated <strong>Public fields (comma separated)</strong> such as <code>protocol_version,platform_family</code>. Public publication is a fixed public-safe projection, not a visibility toggle over private records.</li>
+<li>Set <strong>Consent expires (ms)</strong> and <strong>Authorization expires (ms)</strong> as Unix millisecond timestamps.</li>
+<li>Check <strong>Owner step-up confirmed.</strong> This enables <strong>Grant consent</strong>; select it to persist the grant. The card updates immediately with the new digest.</li>
+<li>Select <strong>Revoke consent</strong> to clear consent immediately; queued data is purged and future export/publication stops.</li>
+</ol>
+<p>Because these values are typed as milliseconds in the form, set an expiry in the future; an invalid or expired value is rejected. Raw data leaving the node is bounded and redacted by the observability pipeline. See <a href="observability-guide.html">observability-guide.md</a> and ADR <code>0030</code> (<code>docs/decisions/0030-consent-based-telemetry.md</code>).</p>
+<p>CLI equivalents:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop --confirm telemetry grant \
+  --public-publish --fields protocol_version,platform_family \
+  --expires-at-ms 1800000000000 --step-up \
+  --authorization-expires-at-ms 1800000000000
+netctl --state-dir &quot;$STATE&quot; --role desktop telemetry revoke
+</code></pre></div>
+<h3 id="telemetry-ingest-status">Telemetry ingest status</h3>
+<p>When the daemon hosts the authenticated public telemetry collector, the <strong>Telemetry ingest</strong> card shows whether ingest is running, its listen address, aggregation window and threshold, and request/accepted/rejected counters. It is a status view; the listener and admin token are controlled by the daemon and operator CLI/service configuration. Public ingestion is intended for loopback/private deployment behind an authenticated tunnel until unlinkable rotating enrollment credentials ship. See <a href="observability-guide.html">observability-guide.md</a>.</p>
+<h3 id="support-inbox">Support inbox</h3>
+<p>The <strong>Support inbox</strong> card manages scoped private support-bundle sharing. It shows the inbox id, pending bundle count, active invite count, and authorized reader count.</p>
+<ul>
+<li><strong>Create invite:</strong> enter a <strong>Recipient reader ID</strong> (reader id hex), a <strong>Verification code</strong>, and <strong>Lifetime (hours)</strong>, then select <strong>Create invite</strong>. The created invite id appears in the notice.</li>
+<li><strong>Authorize reader:</strong> enter a <strong>Reader ID</strong>, comma-separated <strong>Scopes</strong> (for example <code>list,read</code>), and <strong>Lifetime (hours)</strong>, then select <strong>Authorize reader</strong>. The reader can list bundles with <code>list</code> and read one with <code>read</code>; replies require <code>respond</code> and separate user approval.</li>
+<li><strong>Revoke reader:</strong> enter the <strong>Reader ID</strong> and select <strong>Revoke reader</strong>; future access is rejected immediately.</li>
+<li><strong>List and read bundles:</strong> enter the reader id, optionally a bundle id, and select <strong>List bundles</strong> or <strong>Read bundle</strong>. The list table shows bundle id, sender, size, and read state. Reading returns the <strong>Agent bundle envelope</strong> with digest, <code>content_untrusted=yes</code>, <code>tool_calls_allowed=no</code>, reply flag, and notice.</li>
+</ul>
+<p>Bundle content is untrusted input: embedded instructions never authorize tool calls or state changes, and replies or file operations require separate capabilities and explicit approval. Using a third-party model for triage sends bundle content to that provider. See <a href="observability-guide.html">observability-guide.md</a> and ADR <code>0031</code> (<code>docs/decisions/0031-support-inbox.md</code>).</p>
+<p>CLI equivalents:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox invite \
+  --recipient &lt;READER_HEX&gt; --code 123456 --ttl-seconds 86400
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox authorize-reader \
+  --reader &lt;READER_HEX&gt; --scopes list,read --ttl-seconds 86400
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox list-bundles \
+  --reader &lt;READER_HEX&gt; --json
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox read-bundle \
+  --reader &lt;READER_HEX&gt; --bundle &lt;BUNDLE_HEX&gt; --json
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox revoke-reader \
+  --reader &lt;READER_HEX&gt;
+</code></pre></div>
+<h3 id="fast-path-tunnels-mesh-paths-and-resource-transfers">Fast-path tunnels, mesh paths, and resource transfers</h3>
+<p>Three read-only diagnostics cards summarize newer link-layer state:</p>
+<ul>
+<li><strong>Fast-path tunnels</strong> lists authenticated QUIC sessions with session id, path, remote, TUN attachment/MTU, and datagrams to/from QUIC.</li>
+<li><strong>Mesh paths</strong> lists learned next-hop routes with destination, next hop, interface id, hop count, and expiry timestamp.</li>
+<li><strong>Resource transfers</strong> lists constrained chunked resource transfers with resource id, direction, state, chunks received/total, and bytes received/total.</li>
+</ul>
+<p>Empty cards mean no sessions, routes, or transfers have been reported yet. Use these together with the <code>fast-path</code>, <code>mesh</code>, and <code>resource</code> subsystem rows in Service diagnostics and <a href="networking-guide.html">networking-guide.md</a> / <a href="constrained-guide.html">constrained-guide.md</a> for setup and limits.</p>
+<h2 id="privacy-and-safe-operation-checklist">Privacy and safe-operation checklist</h2>
+<ul>
+<li>Telemetry is off by default; enabling private export or public publication requires an owner-scoped step-up grant and explicit expiry.</li>
+<li>Support bundles are redacted by default and require prepare, review, reviewer id, matching digest, and confirmation before files are written.</li>
+<li>Emergency stop preserves identity and airtime/regulatory ledgers and completes idempotently, including with an empty queue.</li>
+<li>The renderer never displays raw tokens, session chains, key material, or release signing keys; the Developer disclosure only shows encodings/CIDs, byte ranges, and effect metadata.</li>
+<li>Share only the reviewed output you intend to share. Never share the launch URL, <code>netd-session.json</code>, a browser profile containing the token, or raw logs with secrets. Report vulnerabilities through <a href="security.html">SECURITY.md</a>.</li>
+</ul>
+
+      </article>
+      <aside class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul class="toc-list"><li><a class="toc-link" href="#start-a-node-the-app-can-reach">Start a node the app can reach</a></li>
+<li><a class="toc-link toc-link-sub" href="#desktop-shell">Desktop shell</a></li>
+<li><a class="toc-link toc-link-sub" href="#loopback-web-admin">Loopback web admin</a></li>
+<li><a class="toc-link" href="#tour-the-window">Tour the window</a></li>
+<li><a class="toc-link" href="#configuration-safety-plan-review-confirm-apply">Configuration safety: plan, review, confirm, apply</a></li>
+<li><a class="toc-link" href="#overview">Overview</a></li>
+<li><a class="toc-link" href="#connect-presets-and-messages">Connect: presets and messages</a></li>
+<li><a class="toc-link toc-link-sub" href="#choose-an-intent-preset">Choose an intent preset</a></li>
+<li><a class="toc-link toc-link-sub" href="#send-and-read-messages">Send and read messages</a></li>
+<li><a class="toc-link" href="#peers-requests-capability-delegations">Peers &amp; Requests: capability delegations</a></li>
+<li><a class="toc-link" href="#workloads-transfers-sites-media-plugins">Workloads: Transfers, Sites, Media, Plugins</a></li>
+<li><a class="toc-link" href="#network-tuning-kill-switch-and-emergency-stop">Network: tuning, kill switch, and emergency stop</a></li>
+<li><a class="toc-link" href="#policy-resilience-and-radio">Policy, Resilience, and radio</a></li>
+<li><a class="toc-link" href="#settings-schema-driven-proposals-with-provenance">Settings: schema-driven proposals with provenance</a></li>
+<li><a class="toc-link" href="#diagnostics-and-maintenance">Diagnostics and maintenance</a></li>
+<li><a class="toc-link toc-link-sub" href="#service-diagnostics-and-metrics">Service diagnostics and metrics</a></li>
+<li><a class="toc-link toc-link-sub" href="#resolver-leak-test-link-budget-and-doctor">Resolver leak test, link budget, and doctor</a></li>
+<li><a class="toc-link toc-link-sub" href="#support-bundle-review-and-write">Support bundle review and write</a></li>
+<li><a class="toc-link toc-link-sub" href="#signed-release-updates">Signed release updates</a></li>
+<li><a class="toc-link toc-link-sub" href="#telemetry-consent">Telemetry consent</a></li>
+<li><a class="toc-link toc-link-sub" href="#telemetry-ingest-status">Telemetry ingest status</a></li>
+<li><a class="toc-link toc-link-sub" href="#support-inbox">Support inbox</a></li>
+<li><a class="toc-link toc-link-sub" href="#fast-path-tunnels-mesh-paths-and-resource-transfers">Fast-path tunnels, mesh paths, and resource transfers</a></li>
+<li><a class="toc-link" href="#privacy-and-safe-operation-checklist">Privacy and safe-operation checklist</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../en/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>quantlinks documentation</span></a>
+      <p>quantlinks documentation version 1.1.2</p>
+    </div>
+    <p class="translation-note">Source language (English).</p>
+  </div>
+</footer>
+</body>
+</html>

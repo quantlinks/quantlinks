@@ -42,6 +42,7 @@ defect.
 - Identity and key-recovery tooling
 - Update server (signed manifests and artifacts)
 - Telemetry collector (operator-chosen OTLP endpoint, opt-in only)
+- Telemetry ingest service (authenticated collector for opt-in public datasets)
 
 ## Commons invariants
 
@@ -71,6 +72,7 @@ asset. `./scripts/lint.sh assets` validates units/Tauri/installer assets, and
 | Identity / recovery | `quantlinks-identity` | `packaging/identity/quantlinks-identity.sh` | `quantlinks-identity --smoke` |
 | Update server | `quantlinks-update-server` | `packaging/systemd/quantlinks-update-server.service` | `quantlinks-update-server --smoke` |
 | Telemetry collector | `quantlinks-telemetry-collector` | `packaging/systemd/quantlinks-telemetry-collector.service` (gated by `/etc/quantlinks/telemetry-enabled`) | `quantlinks-telemetry-collector --smoke` |
+| Telemetry ingest | `quantlinks-telemetry-ingest` | run manually behind an authenticated tunnel/local bind (no default service unit) | `quantlinks-telemetry-ingest --help` |
 
 Role binaries are built from the clean checkout with no account or vendor
 service. Daemon-backed roles expose only their role profile surfaces;
@@ -80,7 +82,11 @@ operator-signed spectrum policy for transmitting on air.
 directory over HTTP/static files (behind an operator TLS reverse proxy for
 HTTPS publication), and `quantlinks-telemetry-collector` receives opt-in
 OTLP/HTTP JSON posts and defensively redacts stored payloads. Telemetry remains
-disabled by default.
+disabled by default. `quantlinks-telemetry-ingest` serves the authenticated
+public telemetry collector endpoints over bounded HTTP/1.1 (default loopback
+`127.0.0.1:4319`) with an interim admin-token file; expose it only behind an
+authenticated tunnel until unlinkable rotating enrollment credentials ship,
+and see [observability-guide.md](observability-guide.md) for the protocol.
 
 Role entrypoints share flags: `--state-dir` (default `quantlinks-role-state`),
 `--socket`, `--session-file`, `--web-port`, `--gateway-port`, `--policy-bundle`

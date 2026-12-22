@@ -1,0 +1,564 @@
+# Using the app
+
+This guide is a task-oriented walkthrough of the quantlinks desktop and web
+control plane. The desktop shell (`quantlinks-desktop`) and the loopback web
+admin served by `netd --web` run the same compiled frontend and call the same
+versioned local `net-api`; the CLI (`netctl`) is an equivalent client over the
+same local socket or Named Pipe.
+
+The renderer is unprivileged: it holds no identity keys, release keys, bearer
+tokens, or session chains. Every control describes its effect and points to the
+pinned in-app guide (`Docs`) for the exact authority and limits. quantlinks is
+alpha software without an independent external security review; review
+[threat-model.md](threat-model.md) and [limits.md](limits.md) before relying on
+it.
+
+## Start a node the app can reach
+
+The control plane is a client, not the daemon. Start `netd` first with the
+state directory and role the app will use.
+
+### Desktop shell
+
+1. Start a node (the desktop shell defaults to `--role desktop` and
+   `--state-dir quantlinks-state`):
+
+   ```sh
+   netd --role desktop --state-dir "$HOME/.local/share/quantlinks"
+   ```
+
+2. Launch `Quantlinks.app` (macOS), the installed Start Menu shortcut
+   (Windows), or the Linux desktop entry. If the node uses a different state
+   directory or role, pass matching flags to the shell:
+
+   ```sh
+   quantlinks-desktop --state-dir "$HOME/.local/share/quantlinks" --role desktop
+   ```
+
+The shell resolves the local endpoint and session file from `--state-dir` and
+`--role`, or uses an explicit `--session-file`. It adds optional service probes
+with repeatable `--diagnostics-url NAME=http://host:port/path` and supports
+`--diagnostics-smoke` for a headless check; `--help` and `--version` work
+without opening a window.
+
+The tray/menu-bar icon reflects connection state (`direct`, `relay`, `degraded`,
+or `blocked`), its tooltip summarizes connection and host CPU/memory, and
+system notifications fire when connection state becomes degraded or blocked and
+when an emergency stop completes. The shell also registers the `p2p://` URL
+scheme. On macOS, install/launch registers the bundled LaunchDaemon through
+`SMAppService`.
+
+### Loopback web admin
+
+Web administration is disabled unless `--web` is passed and binds loopback
+only:
+
+```sh
+netd --role desktop --state-dir "$HOME/.local/share/quantlinks" \
+  --web --web-port 9443
+```
+
+Open the authenticated URL in a browser on the same machine:
+
+```text
+http://127.0.0.1:9443/#token=<bearer_token>
+```
+
+`netd` writes the per-launch token and session chains to a user-private file,
+normally `<state-dir>/netd-session.json` (`0600` on Unix). The renderer reads
+the token from the URL fragment into memory, strips it from the address bar,
+and sends it as a bearer token on every `/api/*` call. There are no cookie
+sessions; requests with missing or mismatched `Host`/`Origin`/token are
+rejected.
+
+Treat the launch URL and session file as secrets: never paste them into issues,
+chat, logs, or support bundles. For local development, `scripts/dev.sh` starts
+`netd --role desktop --web --web-port 9443 --state-dir .dev/state-desktop`,
+prints the authenticated URL, and opens it in the default browser:
+
+```sh
+./scripts/dev.sh                   # build frontend + workspace and open the web UI
+./scripts/dev.sh run --no-build -- --no-open
+./scripts/dev.sh desktop           # build and run the Tauri shell
+./scripts/dev.sh stop              # stop the dev web netd and clear stale lock/socket
+```
+
+## Tour the window
+
+The header shows the application title, a connection badge, and the language
+selector. The badge is derived live from node state:
+
+| Badge | Meaning |
+| --- | --- |
+| **Direct** | Peer paths are live and direct |
+| **Relay** | Peers are connected but no direct path is live yet |
+| **Degraded** | Duty-cycle compliance is false |
+| **Blocked** | No active peers |
+
+The **Language** selector switches between English, French, Simplified Chinese,
+Arabic, and Spanish (plus a pseudo-locale for layout testing). Arabic switches
+the document to right-to-left with bidirectional isolation; the choice is
+stored locally in the browser and can also be forced with `?locale=fr`.
+
+Navigation uses hash routes (`#/overview`, `#/connect`, …). Every surface
+heading and most controls carry a **?** help link that opens **Docs** at the
+pinned anchor for that control. `Skip to main content` moves keyboard focus to
+the active surface; all inputs are native controls and every control has an
+accessible name. Notices appear in the polite status region and errors in the
+assertive alert region.
+
+## Configuration safety: plan, review, confirm, apply
+
+No configuration change is applied directly from a card or form. The flow is:
+
+1. Stage a desired TOML patch (a Connect preset, a Settings proposal, the
+   Network kill switch, or typed TOML in **Network**).
+2. Select **Plan configuration**. The daemon validates the patch against the
+   expected generation and returns a typed diff, predicted airtime cost per
+   day, affected envelopes, torn-down sessions/tunnels, and suite/contact-plan
+   implications.
+3. Review the plan result. Editing the draft or changing the preset afterward
+   invalidates the plan; stale plans cannot be applied.
+4. Check **I reviewed the plan and confirm applying it.** and select **Apply
+   configuration**. Apply sends the expected generation and an idempotency key;
+   if another change advanced the generation, apply fails closed.
+
+An applied change appears in the notice region with the new generation, and
+the latest operation handle is shown under **Latest operation** on the Network
+surface. Configuration plans and applies are appended to the hash-chained
+`<state-dir>/control-audit.json`.
+
+## Overview
+
+**Overview** is the home status surface. It shows role, active preset,
+configuration generation, envelope, derived connection state, active peer
+count, transmit queue depth, airtime utilization, suite id/state, contact
+window state, duty-cycle compliance, and policy provenance layers. Active peer
+paths appear in the **Per-path throughput and RTT** table with peer, path id,
+kind, and RTT; **Refresh** reloads all state from the local API.
+
+Use **Overview** first when something looks wrong: a `degraded` duty-cycle note
+or `Blocked` badge usually points at policy, contact-window, or peer-discovery
+causes covered in [troubleshooting.md](troubleshooting.md).
+
+## Connect: presets and messages
+
+### Choose an intent preset
+
+**Connect** presents six presets. Selecting one (the preset list button or the
+preset selector) changes the protection/exposure explainer and requests a
+config plan for `[node] preset = "..."`; it does not apply anything. Review the
+plan, check the confirmation box, and select **Apply configuration**.
+
+| Preset | Selects | Notable restrictions |
+| --- | --- | --- |
+| **Fast transfer** | E3 broadband, direct/multipath, no media | Rejects non-direct profiles, E0/E1, full-duplex media |
+| **Private browse** | E2, direct/multipath, no media | Rejects non-direct profiles, E0/E1 |
+| **Anonymous** | E2, garlic mixnet (Profile C), no media | Rejects E3/multi-gigabit rates, non-garlic profiles, live video/full-duplex media |
+| **LAN mesh** | E2, compact spanning mesh (Profile B), no media | Rejects non-mesh profiles, E0/E1 |
+| **Field** | E0 constrained parcel, no media | Requires a signed spectrum policy bundle; E1+ rejected |
+| **Deep space** | E0 parcel routing with asynchronous notes | Requires signed spectrum policy; E2/E3 and live/full-duplex media rejected |
+
+If policy forbids the selection or the plan is stale, the error banner explains
+why; re-run the plan after changing inputs. See
+[policy.md](policy.md) for the underlying cutoff rules.
+
+### Send and read messages
+
+The **Messages** card on **Connect** sends a message without manually choosing
+an envelope:
+
+1. Enter a **Destination** (the peer's local identity or display name learned
+   from an inbound frame).
+2. Enter the **Message** body. Optionally set **Expiry override** in seconds
+   (`0` uses the configured `[store_forward] message_expiry_secs`).
+3. Select **Send message**. The notice reports the queued message id and chosen
+   envelope, for example `Message msg-002 queued over e0.`
+4. The card shows the local identity, store-and-forward location, byte usage
+   against quota, message expiry, and an **Inbound, outbound, and relayed
+   messages** table with direction, source, destination, envelope, status, and
+   body.
+
+The daemon chooses E0 store-and-forward parcels for constrained/5 kbps links or
+field/deep-space presets and E1–E3 direct streams for broadband links, learns
+E0 peers from inbound frames, and relays messages across envelope boundaries.
+Queued messages are drained by the background transport worker when
+`[messaging]` is configured. To exchange messages automatically between two
+hosts:
+
+```toml
+[messaging]
+udp_bind = "127.0.0.1:9443"
+udp_peers = ["127.0.0.1:9444"]
+bridge_radio = true
+poll_interval_ms = 20
+max_frames_per_poll = 256
+```
+
+`[messaging]` changes require a `netd` restart. With `bridge_radio = true` and
+an enabled RNode/KISS `[radio]` modem, queued E0 frames are written to the
+modem and received frames are ingested automatically. Check the
+`frame-transport` diagnostics subsystem and `daemon_messaging_*` metrics on
+**Diagnostics** to confirm the worker is draining frames.
+
+CLI equivalents:
+
+```sh
+netctl --state-dir "$STATE" --role desktop send-message \
+  --to <destination> --body "hello" --expires-in 3600
+netctl --state-dir "$STATE" --role desktop messages --json
+netctl --state-dir "$STATE" --role desktop transmit-messages --max-frames 64
+netctl --state-dir "$STATE" --role desktop ingest-message-frames \
+  --frames-json '[{"envelope":"e0", ...}]'
+```
+
+## Peers & Requests: capability delegations
+
+**Peers & Requests** shows the peer summary (active peers and connection state)
+and the **Pending delegation inbox**. Each pending card presents an effect
+preview rather than a token: what the requester may do (for example read files,
+send media, or publish site updates), the resource scope, and the expiry, plus
+the provenance chain from root session through device/plugin, the granted
+scopes, and a **Developer disclosure** for encoding, CID, and byte range.
+
+Select **Revoke this delegation** on a card to revoke it immediately for
+future use. Revocation is scoped to that request; the card disappears and the
+revoked count updates. Raw bearer tokens and key material are never rendered.
+
+CLI equivalents: `netctl requests --json` and
+`netctl --confirm revoke-delegation <ID>`.
+
+## Workloads: Transfers, Sites, Media, Plugins
+
+The **Transfers**, **Sites**, **Media**, and **Plugins** surfaces are filtered
+views of supervised workloads. Each table shows identifier, kind, lifecycle
+state, terminal cause, and restart count; failed workloads keep their cause so a
+crash loop is distinguishable from a policy refusal.
+
+- **Sites** also shows provenance for the `sites.aliases` configuration.
+- **Media** adds observed session rows (session id, kind, state, bitrate) from
+  push events when media sessions are active.
+- **Plugins** adds a **Plugin token scope and resource accounting** card with
+  fuel, memory, and disk usage per plugin event. Missing accounting is shown as
+  unavailable rather than fabricated. The plugin runtime is disabled by default
+  and unavailable on headless/field roles.
+
+Lifecycle actions are not exposed as buttons on these read-only tables; use the
+CLI where authorized:
+
+```sh
+netctl --state-dir "$STATE" --role desktop workloads --json
+netctl --state-dir "$STATE" --role desktop --confirm \
+  workload-action transfer-001 restart
+```
+
+See [content-guide.md](content-guide.md) and [plugins-guide.md](plugins-guide.md)
+for transfer, site, media, and plugin behavior and limits.
+
+## Network: tuning, kill switch, and emergency stop
+
+**Network** shows effective `network.*`, `routing.*`, `resolver.*`, and `vpn.*`
+keys with their provenance chain, followed by three controls:
+
+- **Kill switch.** Toggling the checkbox stages `vpn.kill_switch` into the
+  desired TOML draft and invalidates any existing plan. It never applies
+  immediately. When applied, the kill switch is bound to tunnel liveness:
+  while enabled, non-tunnel traffic is blocked and host firewall state is
+  repaired on reconnect.
+- **Emergency stop.** Check **I confirm emergency stop may tear down tunnels
+  and restore host networking.** and select **Emergency stop**. The daemon
+  aborts transfers, tears down tunnels, unannounces services, restores host
+  routing, resolver, and firewall state, and clears the transmit queue
+  (including an already-empty queue). It is idempotent and preserves identity
+  keys and airtime/regulatory ledgers.
+- **Plan and apply configuration.** Edit the **Desired TOML patch** textarea,
+  select **Plan configuration**, review the typed changes, and apply as
+  described above. The draft starts with a minimal `[routing]` section; add
+  only the keys you intend to change.
+
+Example: change the maximum peer count from the Settings surface or by
+patching `[network] max_peers = 32`, then plan and apply.
+
+CLI equivalents:
+
+```sh
+netctl --state-dir "$STATE" --role desktop network --json
+netctl --state-dir "$STATE" --role desktop --confirm \
+  emergency-stop --reason "operator" --idempotency-key em-1
+```
+
+## Policy, Resilience, and radio
+
+- **Policy** is read-only: it reports the active suite id/state and policy
+  provenance for effective bundled constraints, plus any `policy.*` keys in the
+  effective configuration. Child policy layers may only restrict parent layers,
+  never loosen them.
+- **Resilience** shows effective `resilience.*`, `contact.*`, and
+  `store_forward.*` keys with provenance, transfer delivery estimates
+  (expected completion from push events), and contact-window/airtime state.
+  Delivery estimates appear before a bulk fetch so a slow link does not start
+  work that exceeds the airtime budget. Deep-space and Field modes use
+  asynchronous notes and store-and-forward parcels; configure location, quota,
+  entry cap, expiry, and sneakernet caps under `[store_forward]` in Settings.
+- **Radio modem.** The **External radio modem** card on **Diagnostics** reports
+  the `radio` diagnostics subsystem status/detail and any `radio.*` config
+  keys. Radio configuration is changed in `<state-dir>/config.toml` or via a
+  config patch and **requires a `netd` restart**; an enabled radio also requires
+  a signed spectrum policy bundle for a constrained role. See
+  [radio-hardware.md](radio-hardware.md) for flashing, `[radio]` parameters,
+  and verification with `netctl radio status`.
+
+To change those settings from the UI, use the Settings workflow below.
+
+## Settings: schema-driven proposals with provenance
+
+**Settings** renders every leaf configuration field from the generated JSON
+Schema with its description, compiled default, constraints, effective value,
+and provenance chain (compiled defaults → system policy → user configuration →
+session override). Fields appear as checkboxes, enum selects, bounded number
+inputs, list textareas, or text inputs; secrets only accept `keystore:<handle>`
+references and never raw key material.
+
+Editing a field only stages a proposal in memory and displays the staged value.
+When at least one change is staged, select **Stage settings preview**. The
+surface generates a typed TOML patch, invalidates any prior plan, opens
+**Network** with the draft filled in, and shows a notice. Nothing is applied
+until you select **Plan configuration** there, review the diff, check the
+confirmation box, and select **Apply configuration**.
+
+The card at the bottom, **All effective key provenance**, lists every
+effective key with value and layers, which is useful for tracking why an
+edited field is refused or still shows a parent value.
+
+CLI equivalents for the same workflow:
+
+```sh
+netctl --state-dir "$STATE" --role desktop config explain --json
+netctl --state-dir "$STATE" --role desktop config plan \
+  --expected-generation 0 --patch change.toml --json
+netctl --state-dir "$STATE" --role desktop config apply \
+  --expected-generation 0 --patch change.toml --confirm
+```
+
+## Diagnostics and maintenance
+
+**Diagnostics** aggregates service health, logs, probes, operator safety
+actions, telemetry controls, and support workflow. Cards appear in this order:
+Service diagnostics, External radio modem, Fast-path tunnels, Resource
+transfers, Telemetry consent, Telemetry ingest, Support inbox, Metrics,
+Applications and sources, qlog viewer, Link budget, Resolver leak test,
+Support bundle review, Doctor, and Signed release update.
+
+### Service diagnostics and metrics
+
+**Service diagnostics** shows the active service metadata (name/version, role,
+pid, target, state directory, telemetry mode), configuration generation,
+workload and subscriber counts, qlog retention/bytes/anomalies, update summary
+(configured channel, active slot/release, stored counter, source configured),
+and a **Subsystems** table with each subsystem's status and detail. The
+**Metrics** card lists collected service, runtime, update, and OS metrics with
+labels, kind, and value.
+
+**Applications and sources** shows desktop shell metadata when running in the
+Tauri shell and the optional **Service probes** configured with
+`--diagnostics-url NAME=URL` (HTTP only, 2-second timeout, bounded payload).
+
+The **qlog viewer** is a bounded table of the latest log lines (sequence, time,
+level, message). Use `netctl logs --max-lines N` or `--follow` from a terminal
+for the same tail.
+
+### Resolver leak test, link budget, and doctor
+
+- **Resolver leak test.** Select **Run leak test**; the card reports whether
+  the kill switch, route isolation, and resolver scoping checks passed and
+  lists per-check details. Re-run after changing VPN or resolver
+  configuration.
+- **Link budget.** Shows queue depth, airtime utilization, duty-cycle status,
+  and effective `resilience.*`, `store_forward.*`, and `airtime.*` keys with
+  provenance.
+- **Doctor.** Select **Inspect network state** to read journal health without
+  mutating the host. Repair is destructive: check **I confirm doctor repair may
+  modify host network state.** to enable **Repair network state**, then select
+  it. Results show healthy state, restored-from-journal and restored
+  generation, and orphan routes removed. Stale locks/sockets are recovered
+  automatically on daemon restart; a live duplicate instance is still
+  rejected.
+
+### Support bundle review and write
+
+The **Support bundle review** card builds a redacted bundle locally. Nothing
+is exported until it is reviewed and confirmed:
+
+1. Select **Prepare redacted bundle**. The preview shows the SHA-384 digest,
+   artifact names, total redaction count, and whether it is ready for
+   approval. Key material, session tokens, plaintext payloads, and peer
+   addresses are redacted by default; each artifact is bounded to 4 MiB.
+2. Review the preview. Enter your identifier in **Reviewer**.
+3. Check **I reviewed the redacted support bundle before export.** to enable
+   **Write approved bundle**.
+4. Select **Write approved bundle**. The output directory, manifest path,
+   digest, and reviewer are shown; files land under
+   `<state-dir>/support-bundles/`.
+
+CLI equivalent:
+
+```sh
+netctl --state-dir "$STATE" --role desktop support-bundle prepare --json
+netctl --state-dir "$STATE" --role desktop --confirm support-bundle write \
+  --reviewer alice --expected-digest <DIGEST_HEX> --json
+```
+
+Never share the session file, raw tokens, private keys, or plaintext payloads
+even if a bundle preview looks clean. If a bundle unexpectedly contains secret
+material, stop export and follow
+[runbooks/identity-rotation.md](runbooks/identity-rotation.md).
+
+### Signed release updates
+
+The **Signed release update** card verifies a signed manifest and applies its
+artifact through A/B slots. The daemon must first be started with
+`--update-trust-root PATH --update-channel CHANNEL` (and optionally
+`--update-source URL`); otherwise update calls return that the control plane is
+not configured.
+
+1. Provide exactly one manifest source: **Signed manifest JSON** or **Signed
+   manifest URL**. The JSON is normally the contents of a
+   `signed-manifest.json` produced by `net-release`.
+2. Select **Plan update**. The verified plan shows release, channel, action,
+   stored/proposed counter, health-check requirement, current release slot,
+   and a field-by-field diff. Planning validates signatures, allowed channel,
+   anti-rollback counter, artifact digests, and delta base before touching
+   slots.
+3. Provide exactly one artifact source: **Artifact path on daemon host** (up to
+   64 MiB, readable by the daemon) or **Artifact URL on daemon host**
+   (allowlisted by `--update-source`).
+4. Check **I reviewed the plan and confirm slot activation or rollback.** and
+   select **Apply update**. The result shows activated or rolled-back status,
+   slot, release, counters, previous release, and failure cause. Rollback
+   happens automatically if post-update health checks fail.
+
+Editing the manifest after planning invalidates the plan. Keep
+`<state-dir>/update/` durable: `slots/`, `counter.json`, and user-private
+`state-key.bin` carry anti-rollback continuity. Signing keys stay offline/HSM.
+See [update-signing.md](update-signing.md) for signing and
+[release-engineering.md](release-engineering.md) for artifact production.
+
+### Telemetry consent
+
+Telemetry is disabled by default. The **Telemetry consent** card shows active
+state, private export/public publication selections, public fields, consent
+expiry, and the scope digest. To opt in:
+
+1. Check **Enable private export** and/or **Enable public publication**.
+2. For public publication, enter comma-separated **Public fields (comma
+   separated)** such as `protocol_version,platform_family`. Public
+   publication is a fixed public-safe projection, not a visibility toggle over
+   private records.
+3. Set **Consent expires (ms)** and **Authorization expires (ms)** as Unix
+   millisecond timestamps.
+4. Check **Owner step-up confirmed.** This enables **Grant consent**; select it
+   to persist the grant. The card updates immediately with the new digest.
+5. Select **Revoke consent** to clear consent immediately; queued data is
+   purged and future export/publication stops.
+
+Because these values are typed as milliseconds in the form, set an expiry in
+the future; an invalid or expired value is rejected. Raw data leaving the node
+is bounded and redacted by the observability pipeline. See
+[observability-guide.md](observability-guide.md) and
+ADR `0030` (`docs/decisions/0030-consent-based-telemetry.md`).
+
+CLI equivalents:
+
+```sh
+netctl --state-dir "$STATE" --role desktop --confirm telemetry grant \
+  --public-publish --fields protocol_version,platform_family \
+  --expires-at-ms 1800000000000 --step-up \
+  --authorization-expires-at-ms 1800000000000
+netctl --state-dir "$STATE" --role desktop telemetry revoke
+```
+
+### Telemetry ingest status
+
+When the daemon hosts the authenticated public telemetry collector, the
+**Telemetry ingest** card shows whether ingest is running, its listen address,
+aggregation window and threshold, and request/accepted/rejected counters. It
+is a status view; the listener and admin token are controlled by the daemon
+and operator CLI/service configuration. Public ingestion is intended for
+loopback/private deployment behind an authenticated tunnel until unlinkable
+rotating enrollment credentials ship. See
+[observability-guide.md](observability-guide.md).
+
+### Support inbox
+
+The **Support inbox** card manages scoped private support-bundle sharing. It
+shows the inbox id, pending bundle count, active invite count, and authorized
+reader count.
+
+- **Create invite:** enter a **Recipient reader ID** (reader id hex), a
+  **Verification code**, and **Lifetime (hours)**, then select **Create
+  invite**. The created invite id appears in the notice.
+- **Authorize reader:** enter a **Reader ID**, comma-separated **Scopes**
+  (for example `list,read`), and **Lifetime (hours)**, then select **Authorize
+  reader**. The reader can list bundles with `list` and read one with `read`;
+  replies require `respond` and separate user approval.
+- **Revoke reader:** enter the **Reader ID** and select **Revoke reader**;
+  future access is rejected immediately.
+- **List and read bundles:** enter the reader id, optionally a bundle id, and
+  select **List bundles** or **Read bundle**. The list table shows bundle id,
+  sender, size, and read state. Reading returns the **Agent bundle envelope**
+  with digest, `content_untrusted=yes`, `tool_calls_allowed=no`, reply flag,
+  and notice.
+
+Bundle content is untrusted input: embedded instructions never authorize tool
+calls or state changes, and replies or file operations require separate
+capabilities and explicit approval. Using a third-party model for triage sends
+bundle content to that provider. See
+[observability-guide.md](observability-guide.md) and
+ADR `0031` (`docs/decisions/0031-support-inbox.md`).
+
+CLI equivalents:
+
+```sh
+netctl --state-dir "$STATE" --role desktop support-inbox invite \
+  --recipient <READER_HEX> --code 123456 --ttl-seconds 86400
+netctl --state-dir "$STATE" --role desktop support-inbox authorize-reader \
+  --reader <READER_HEX> --scopes list,read --ttl-seconds 86400
+netctl --state-dir "$STATE" --role desktop support-inbox list-bundles \
+  --reader <READER_HEX> --json
+netctl --state-dir "$STATE" --role desktop support-inbox read-bundle \
+  --reader <READER_HEX> --bundle <BUNDLE_HEX> --json
+netctl --state-dir "$STATE" --role desktop support-inbox revoke-reader \
+  --reader <READER_HEX>
+```
+
+### Fast-path tunnels, mesh paths, and resource transfers
+
+Three read-only diagnostics cards summarize newer link-layer state:
+
+- **Fast-path tunnels** lists authenticated QUIC sessions with session id,
+  path, remote, TUN attachment/MTU, and datagrams to/from QUIC.
+- **Mesh paths** lists learned next-hop routes with destination, next hop,
+  interface id, hop count, and expiry timestamp.
+- **Resource transfers** lists constrained chunked resource transfers with
+  resource id, direction, state, chunks received/total, and bytes
+  received/total.
+
+Empty cards mean no sessions, routes, or transfers have been reported yet.
+Use these together with the `fast-path`, `mesh`, and `resource` subsystem rows
+in Service diagnostics and [networking-guide.md](networking-guide.md) /
+[constrained-guide.md](constrained-guide.md) for setup and limits.
+
+## Privacy and safe-operation checklist
+
+- Telemetry is off by default; enabling private export or public publication
+  requires an owner-scoped step-up grant and explicit expiry.
+- Support bundles are redacted by default and require prepare, review,
+  reviewer id, matching digest, and confirmation before files are written.
+- Emergency stop preserves identity and airtime/regulatory ledgers and
+  completes idempotently, including with an empty queue.
+- The renderer never displays raw tokens, session chains, key material, or
+  release signing keys; the Developer disclosure only shows encodings/CIDs,
+  byte ranges, and effect metadata.
+- Share only the reviewed output you intend to share. Never share the launch
+  URL, `netd-session.json`, a browser profile containing the token, or raw
+  logs with secrets. Report vulnerabilities through [SECURITY.md](../SECURITY.md).

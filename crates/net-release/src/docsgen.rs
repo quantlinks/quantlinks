@@ -16,7 +16,7 @@ use crate::error::ReleaseError;
 pub const DOCS_SITE_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 62] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 63] = [
     "site_title",
     "site_tagline",
     "skip_content",
@@ -42,6 +42,7 @@ pub const REQUIRED_SITE_STRINGS: [&str; 62] = [
     "page-runbook-incident-response",
     "page-ui-guide",
     "page-quickstart",
+    "page-app-guide",
     "page-install",
     "page-user-guide",
     "page-operator-guide",
@@ -132,7 +133,7 @@ pub struct DocPageSpec {
 }
 
 /// Pages emitted into every localized docs site.
-pub const DOC_PAGES: [DocPageSpec; 36] = [
+pub const DOC_PAGES: [DocPageSpec; 37] = [
     DocPageSpec {
         slug: "home",
         title_key: "page-home",
@@ -206,6 +207,11 @@ pub const DOC_PAGES: [DocPageSpec; 36] = [
     DocPageSpec {
         slug: "quickstart",
         title_key: "page-quickstart",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "app-guide",
+        title_key: "page-app-guide",
         runbook: false,
     },
     DocPageSpec {
@@ -896,6 +902,7 @@ pub fn validate_docs_assets(root: &Path) -> Result<(), ReleaseError> {
         ("release-process", "docs/release-process.md"),
         ("threat-model", "docs/threat-model.md"),
         ("quickstart", "docs/quickstart.md"),
+        ("app-guide", "docs/app-guide.md"),
         ("install", "docs/install.md"),
         ("user-guide", "docs/user-guide.md"),
         ("operator-guide", "docs/operator-guide.md"),
@@ -1116,6 +1123,7 @@ fn page_markdown(root: &Path) -> Result<BTreeMap<&'static str, String>, ReleaseE
     ));
     drop(pages.insert("ui-guide", String::from(net_ui::UI_GUIDE_MARKDOWN)));
     drop(pages.insert("quickstart", read_doc(root, "docs/quickstart.md")?));
+    drop(pages.insert("app-guide", read_doc(root, "docs/app-guide.md")?));
     drop(pages.insert("install", read_doc(root, "docs/install.md")?));
     drop(pages.insert("user-guide", read_doc(root, "docs/user-guide.md")?));
     drop(pages.insert("operator-guide", read_doc(root, "docs/operator-guide.md")?));
@@ -1174,6 +1182,7 @@ const NAV_GROUPS: [(&str, &[&str]); 5] = [
         &[
             "home",
             "quickstart",
+            "app-guide",
             "install",
             "features",
             "user-guide",

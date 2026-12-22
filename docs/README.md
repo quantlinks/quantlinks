@@ -11,6 +11,7 @@ in-app documentation, whitepaper, and localized static site.
 - `whitepaper/` — editable Typst source and build script for the whitepaper.
 - `decisions/` — Architecture Decision Records (ADRs).
 - `quickstart.md` — first-run quick start for desktop, CLI, and headless nodes.
+- `app-guide.md` — task-oriented walkthrough of the desktop/web control plane and every app workflow.
 - `install.md` — platform installation, service setup, upgrades, and source builds.
 - `user-guide.md` — UI surfaces, CLI workflows, privacy defaults, and daily use.
 - `operator-guide.md` — roles, services, updates, telemetry, recovery, and release ops.

@@ -1,6 +1,6 @@
 # 0030 — Consent-based telemetry, authenticated collectors, and public datasets
 
-- **Status:** proposed
+- **Status:** accepted; consent UI/API, collector core, and bounded ingest service landed (unlinkable rotating enrollment credentials remain a follow-up)
 - **Date:** 2026-12-21
 - **Deciders:** maintainers / owner
 

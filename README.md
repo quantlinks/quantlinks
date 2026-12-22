@@ -27,6 +27,7 @@ capability, and transport substrate. The same system is designed to run from
 - **Feature catalog:** [docs/features.md](docs/features.md)
 - **Programs and tooling:** [docs/programs.md](docs/programs.md)
 - **Quick start:** [docs/quickstart.md](docs/quickstart.md)
+- **Using the app:** [docs/app-guide.md](docs/app-guide.md)
 - **Install and upgrade guide:** [docs/install.md](docs/install.md)
 - **User guide:** [docs/user-guide.md](docs/user-guide.md)
 - **Operator guide:** [docs/operator-guide.md](docs/operator-guide.md)
@@ -114,6 +115,7 @@ Typst source under `docs/whitepaper/`.
 
 - [docs/README.md](docs/README.md) — documentation layout and whitepaper build
 - [docs/quickstart.md](docs/quickstart.md) — first-run quick start
+- [docs/app-guide.md](docs/app-guide.md) — task-oriented walkthrough of the desktop/web app
 - [docs/install.md](docs/install.md) — platform installation, services, and source builds
 - [docs/user-guide.md](docs/user-guide.md) — desktop/web UI and CLI workflows
 - [docs/operator-guide.md](docs/operator-guide.md) — roles, services, updates, and recovery

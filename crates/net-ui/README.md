@@ -22,15 +22,31 @@ loopback for relay appliances and remote administration.
 
 ## Surfaces
 
-Overview, Connect, Peers & Requests (capability delegation inbox), Transfers,
-Sites, Media, Plugins, Network (routes/resolver/kill switch/plan-apply diff),
-Policy, Resilience, Diagnostics (qlog, link budget, leak test, redacted support
-bundle, doctor), Settings (schema-driven forms with provenance), and Docs
-(versioned markdown pinned to build anchors with contextual help deep links).
+Overview, Connect (intent presets plus the cross-envelope Messages composer and
+inbound/outbound/relayed history), Peers & Requests (capability delegation
+inbox), Transfers, Sites, Media, Plugins, Network (routes/resolver/kill
+switch/emergency stop/plan-apply diff), Policy, Resilience, Diagnostics
+(qlog/service/metrics dashboard, link budget, leak test, redacted support
+bundle, doctor, signed update plan/apply, telemetry consent, telemetry ingest
+status, support inbox and authorized bundle reads, fast-path tunnels, mesh
+paths, resource transfers, radio modem, probes), Settings (schema-driven forms
+with provenance), and Docs (versioned markdown pinned to build anchors with
+contextual help deep links).
 
 Delegations are shown as effect previews, provenance chains, and scoped
 one-click revocations; raw tokens are never rendered. Encodings, CIDs, and byte
-ranges live behind a developer disclosure.
+ranges live behind a developer disclosure. Configuration edits, kill-switch
+changes, support-bundle writes, update applies, doctor repair, and emergency
+stop are gated behind explicit review/confirmation controls.
+
+The desktop shell (Tauri v2) accepts `--state-dir`, `--role`, `--session-file`,
+repeatable `--diagnostics-url NAME=URL`, and `--diagnostics-smoke`. It resolves
+the local endpoint and session file for the matching state directory/role (or
+explicit session file), updates tray connection icons/tooltips and host
+diagnostics, sends notifications for degraded/blocked transitions and
+emergency-stop completion, and registers `p2p://` links. Start `netd` with a
+matching `--state-dir`/`--role` before launching the shell; see
+`docs/app-guide.md` for the full desktop/web walkthrough.
 
 ## Localization and accessibility
 

@@ -46,6 +46,7 @@
     <nav class="sidebar-nav" aria-label="Documentation navigation">
 <section class="nav-section"><p class="section-label">Get started</p><ul class="nav-list"><li><a class="nav-link" href="../en/index.html">Home</a></li>
 <li><a class="nav-link" href="../en/quickstart.html">Quick start</a></li>
+<li><a class="nav-link" href="../en/app-guide.html">Using the app</a></li>
 <li><a class="nav-link" href="../en/install.html">Install</a></li>
 <li><a class="nav-link" href="../en/features.html">Feature catalog</a></li>
 <li><a class="nav-link" href="../en/user-guide.html">User guide</a></li>
@@ -103,8 +104,8 @@
     <div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Observability and diagnostics</h1>
-<p>This guide covers logging, qlog, metrics, opt-in OTLP export, the reference collector, diagnostics snapshots, support bundles, doctor repair, and failure recovery. Telemetry is disabled by default and never required for core use.</p>
-<blockquote><p><strong>Proposed design:</strong> authenticated private telemetry, opt-in public datasets, a private support inbox, and agent reader capabilities are specified in <a href="mesh-links-design.html">mesh-links-design.md</a>. They are not implemented yet; this guide describes current behavior. The reference OTLP collector is for local development and must not be exposed as a network service.</p></blockquote>
+<p>This guide covers logging, qlog, metrics, opt-in OTLP export, the reference collector, authenticated public telemetry ingest, telemetry consent, the private support inbox, diagnostics snapshots, support bundles, doctor repair, and failure recovery. Telemetry is disabled by default and never required for core use.</p>
+<blockquote><p><strong>Status:</strong> the consent-gated telemetry controls, authenticated collector core, bounded HTTP ingest service, support-inbox controls, agent-read envelope, and support-bundle list/read APIs described below are implemented and covered by tests. Unlinkable rotating enrollment credentials for anonymous public publication remain a follow-up and must land before exposing public ingestion outside local/private operation. The reference OTLP collector is for local development and must not be exposed as a network service. See <a href="app-guide.html#diagnostics-and-maintenance">Using the app</a> for the exact UI workflow and confirmations.</p></blockquote>
 <h2 id="telemetry-and-otlp-export">Telemetry and OTLP export</h2>
 <ul>
 <li>By default no OTLP endpoint is configured and no telemetry leaves the host.</li>
@@ -138,11 +139,11 @@
 <li><code>DaemonState</code> exposes matching <code>support_submit_submission</code> and <code>support_read_bundle_package_as_agent</code> methods; package files are size-bounded and survive daemon restarts.</li>
 </ul>
 <h3 id="support-bundle-list-and-agent-read-api-ui">Support bundle list and agent read API/UI</h3>
-<p>The Diagnostics <strong>Support inbox</strong> card now also exposes bundle inspection for an authorized reader:</p>
+<p>The Diagnostics <strong>Support inbox</strong> card also exposes bundle inspection for an authorized reader:</p>
 <ul>
 <li><code>ListSupportBundles</code> (<code>support_bundle_list</code>) requires <code>session:read</code> and a reader id, returning visible bundle metadata (id, sender, recipient, size, digest, one-time/read/revoked flags).</li>
 <li><code>ReadSupportBundleAsAgent</code> (<code>support_bundle_read_agent</code>) consumes the one-time grant under the reader&#39;s <code>Read</code> scope and returns the untrusted-content agent envelope (<code>content_untrusted=true</code>, <code>tool_calls_allowed=false</code>, reply capability flags, notice).</li>
-<li><code>netctl support-inbox list-bundles</code> and <code>read-bundle</code> expose the same calls through the local client, and the web UI renders the list/envelope with localized labels.</li>
+<li><code>netctl support-inbox list-bundles</code> and <code>read-bundle</code> expose the same calls through the local client, and the web UI renders the list/envelope with localized labels. <code>netctl support-inbox invite</code>, <code>authorize-reader</code>, and <code>revoke-reader</code> cover the owner controls described below.</li>
 </ul>
 <h3 id="support-agent-adapter-policy">Support agent adapter policy</h3>
 <p><code>node-daemon::support_agent</code> wraps support-bundle reads for local CLI/API/agent bridges:</p>
@@ -192,7 +193,7 @@
 <li><code>GrantTelemetryConsent</code> requires the separate <code>telemetry:owner</code> admin capability (the daemon&#39;s root admin chain carries it; the read-only chain does not), an explicit <code>owner_step_up=true</code> acknowledgement, and an unexpired <code>authorization_expires_at_ms</code>. It validates the requested private/public scope, public-safe field names, and future consent expiry before persisting the grant atomically.</li>
 <li><code>RevokeTelemetryConsent</code> requires <code>telemetry:owner</code>, clears persisted consent immediately, and returns the updated <code>TelemetryConsentInfo</code>.</li>
 <li>CLI coverage: <code>netctl --confirm telemetry grant --private-export --public-publish --fields protocol_version,platform_family --expires-at-ms N --step-up --authorization-expires-at-ms N</code> and <code>netctl telemetry revoke</code>.</li>
-<li>The Diagnostics UI <strong>Telemetry consent</strong> card renders the same controls with localized labels in all shipped locales; grant/revoke responses update the card immediately.</li>
+<li>The Diagnostics UI <strong>Telemetry consent</strong> card renders the same controls with localized labels in all shipped locales; grant/revoke responses update the card immediately. See <a href="app-guide.html#telemetry-consent">Using the app</a> for the exact field-by-field workflow.</li>
 </ul>
 <h2 id="control-plane-audit-trail">Control-plane audit trail</h2>
 <p>Configuration plans and applies append hash-chained records to <code>&lt;state-dir&gt;/control-audit.json</code> (owner-only permissions). Each entry records sequence, timestamp, action, required <code>session:config</code> scope, outcome, and bounded detail such as generation and change count. Configuration bodies, session chains, bearer tokens, and key material are never written to the audit log. The chain is verified on daemon startup; malformed or tampered files stop startup instead of resetting history. Entries are also mirrored to Diagnostics logs with an <code>audit</code> marker so operators can see them while the dedicated audit view is developed. The retained log is bounded to 4,096 entries.</p>

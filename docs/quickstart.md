@@ -9,7 +9,7 @@ not use it for production secrets or as a security-audited service. See the
 
 | I want to... | Start here |
 | --- | --- |
-| Try the desktop/web control plane | Install the release package for your OS, then run `netd --role desktop --web --web-port 9443` |
+| Try the desktop/web control plane | Read [Using the app](app-guide.md), then install the release package or build and use `scripts/dev.sh` |
 | Manage a node from a terminal | Install the package and use `netctl` after `netd` starts |
 | Run a headless relay or field node | Follow the headless section below |
 | Build from source | See [install.md](install.md) for prerequisites and reproducible builds |
@@ -57,19 +57,39 @@ netctl --state-dir "$STATE" --role desktop status --json
 netctl --state-dir "$STATE" --role desktop doctor --json
 ```
 
-## 3. Explore the control plane
+## 3. Open and explore the control plane
 
-- **Desktop/web UI:** open the desktop app or the local loopback web admin
-  (`--web --web-port 9443`). Surfaces: Overview, Connect, Peers & Requests,
-  Transfers, Sites, Media, Plugins, Network, Policy, Resilience, Diagnostics,
-  Radio status (via `netctl radio status`),
-  Settings, and Docs. All configuration mutations are staged as plans and
-  require reviewing the typed diff plus explicit confirmation before apply.
+- **Desktop app:** start `netd` with the state directory and role the shell
+  will use (or pass matching flags to the shell), then launch the desktop app:
+
+  ```sh
+  netd --role desktop --state-dir "$STATE"
+  quantlinks-desktop --state-dir "$STATE" --role desktop
+  ```
+
+  The shell tray/menu-bar icon shows connection state, system notifications
+  report degraded/blocked transitions, and `p2p://` links open in the app.
+- **Loopback web admin:** when started with `--web --web-port 9443`, open
+  `http://127.0.0.1:9443/#token=<bearer_token>` where the token is the
+  `bearer_token` value from the user-private `<state-dir>/netd-session.json`.
+  The token is consumed from the URL fragment into memory and stripped from the
+  address bar; never share the URL or session file. For development,
+  `./scripts/dev.sh` prints and opens this authenticated URL automatically.
+- **UI surfaces:** Overview, Connect, Peers & Requests, Transfers, Sites,
+  Media, Plugins, Network, Policy, Resilience, Diagnostics, Settings, and Docs.
+  All configuration mutations are staged as plans and require reviewing the
+  typed diff plus explicit confirmation before apply. The step-by-step
+  workflow, exact control labels, and safety confirmations are in the
+  [Using the app guide](app-guide.md); the pinned in-app reference is the
+  [control-plane guide](../crates/net-ui/web/docs/ui-guide.md).
 - **CLI:** `netctl --state-dir "$STATE" --role desktop help` lists commands;
   `status`, `doctor`, `config explain`, `policy explain`, `crypto status`,
-  `resilience explain`, `diagnostics`, and `events` are good first checks.
+  `resilience explain`, `diagnostics`, `messages`, and `events` are good first
+  checks.
 - **Telemetry:** disabled by default. No account, vendor endpoint, or outbound
-  telemetry is required; opt-in OTLP export is explicit (`--otlp-endpoint`).
+  telemetry is required; opt-in OTLP export is explicit (`--otlp-endpoint`),
+  and private export or public publication requires an owner-scoped step-up
+  telemetry consent grant.
 
 ## 4. Try a headless or constrained node
 
@@ -131,6 +151,7 @@ recovered automatically on restart; a live daemon still blocks duplicates.
 
 ## Next steps
 
+- [app-guide.md](app-guide.md) — step-by-step walkthrough of every app workflow and control
 - [features.md](features.md) — implemented features and exposure
 - [programs.md](programs.md) — all binaries, defaults, and scripts
 - [user-guide.md](user-guide.md) — UI, CLI, and day-to-day usage
