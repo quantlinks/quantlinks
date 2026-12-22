@@ -122,6 +122,12 @@
 <li>The sender signs the canonical package body (manifest, wrapped key, ciphertext chunks) with ML-DSA-87; the recipient verifies the sender signature, recipient/sender policy, expiry, KEM ciphertext, wrapped key, and every chunk before returning opaque bundle bytes.</li>
 <li><code>support_package_digest</code> yields the SHA-384 digest of the encoded package bytes for <code>SupportBundleGrant.package_digest</code> checks. Wire decoding is strict and bounded; malformed, truncated, trailing, tampered, wrong-key, and expired packages are rejected.</li>
 </ul>
+<h3 id="support-agent-adapter-policy">Support agent adapter policy</h3>
+<p><code>node-daemon::support_agent</code> wraps support-bundle reads for local CLI/API/agent bridges:</p>
+<ul>
+<li><code>DaemonState::support_agent_read_bundle</code> consumes a one-time grant through the reader&#39;s <code>Read</code> scope and returns metadata plus explicit <code>content_untrusted=true</code>, <code>embedded_instructions_authoritative=false</code>, and <code>tool_calls_allowed=false</code> markers; <code>allowed_actions</code> only advertises <code>respond_after_user_approval</code> when the same reader also holds <code>Respond</code>.</li>
+<li><code>DaemonState::support_agent_authorize_reply</code> requires the independent <code>Respond</code> scope plus a fresh explicit <code>SupportAgentApproval</code> (approved flag, bounded non-empty approver id, approval timestamp within five minutes); the returned authorization keeps content untrusted and tool calls disabled.</li>
+</ul>
 <h3 id="authenticated-telemetry-collector">Authenticated telemetry collector</h3>
 <p><code>net-telemetry-collector</code> provides the authenticated ingestion and public aggregation core for opt-in public telemetry. It is a library protocol layer; the development OTLP listener above remains loopback-only and separate.</p>
 <ul>
@@ -201,6 +207,7 @@
       </article>
       <aside class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#telemetry-and-otlp-export">Telemetry and OTLP export</a></li>
 <li><a class="toc-link toc-link-sub" href="#encrypted-support-packages">Encrypted support packages</a></li>
+<li><a class="toc-link toc-link-sub" href="#support-agent-adapter-policy">Support agent adapter policy</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-telemetry-collector">Authenticated telemetry collector</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-public-telemetry-ingest-service">Authenticated public telemetry ingest service</a></li>
 <li><a class="toc-link" href="#control-plane-audit-trail">Control-plane audit trail</a></li>
