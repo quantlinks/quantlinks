@@ -176,6 +176,17 @@ export interface DiagnosticsSnapshot {
   fast_path_sessions?: FastPathSessionInfo[];
   telemetry_consent?: TelemetryConsentInfo | null;
   support_inbox?: SupportInboxInfo | null;
+  telemetry_ingest?: TelemetryIngestInfo | null;
+}
+
+export interface TelemetryIngestInfo {
+  running: boolean;
+  listen: string;
+  window_ms: number;
+  threshold: number;
+  requests: number;
+  accepted: number;
+  rejected: number;
 }
 
 export interface SupportInboxInfo {

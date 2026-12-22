@@ -53,6 +53,7 @@ use crate::resource::{ResourceRuntime, ResourceTransferStatus};
 use crate::role::{NodeRole, RoleProfile, Surface};
 use crate::support::SupportRuntime;
 use crate::telemetry::TelemetryRuntime;
+use crate::telemetry_ingest::TelemetryIngestRuntime;
 use crate::update::{
     apply_outcome_to_api, plan_to_api, resolve_signed_manifest, resolve_update_artifact,
 };
@@ -96,6 +97,8 @@ pub struct DaemonState {
     telemetry: Arc<Mutex<TelemetryRuntime>>,
     /// Private support inbox policy and persistence.
     support: Arc<Mutex<SupportRuntime>>,
+    /// Optional daemon-owned authenticated public telemetry ingest worker.
+    telemetry_ingest: Arc<Mutex<Option<TelemetryIngestRuntime>>>,
 }
 
 /// Mutable daemon state protected by one mutex.
@@ -265,6 +268,7 @@ impl DaemonState {
         let fastpath = Arc::new(Mutex::new(FastPathRuntime::new()));
         let telemetry = Arc::new(Mutex::new(TelemetryRuntime::open(state_dir)?));
         let support = Arc::new(Mutex::new(SupportRuntime::open(state_dir)?));
+        let telemetry_ingest = Arc::new(Mutex::new(None));
         let inner = DaemonInner {
             role,
             profile,
@@ -305,6 +309,7 @@ impl DaemonState {
             fastpath,
             telemetry,
             support,
+            telemetry_ingest,
         };
         {
             let mut guard = state.lock()?;
@@ -497,6 +502,7 @@ impl DaemonState {
             telemetry_consent,
             support_summary,
             support_inbox_id,
+            telemetry_ingest,
         ) = {
             let inner = self.lock()?;
             let obs = inner.observability.diagnostics();
@@ -517,6 +523,14 @@ impl DaemonState {
             let support_summary = support.summary(inner.virtual_ms);
             let support_inbox_id = support.inbox_id().to_string();
             drop(support);
+            let telemetry_ingest = self
+                .telemetry_ingest
+                .lock()
+                .map_err(|_| {
+                    DaemonError::Operation(String::from("telemetry ingest lock poisoned"))
+                })?
+                .as_ref()
+                .map(TelemetryIngestRuntime::status);
             let mesh = self
                 .mesh
                 .lock()
@@ -577,6 +591,7 @@ impl DaemonState {
                 telemetry_consent,
                 support_summary,
                 support_inbox_id,
+                telemetry_ingest,
             )
         };
         let service_snapshot = self.service_snapshot().ok();
@@ -903,6 +918,15 @@ impl DaemonState {
                 active_invites: u64::try_from(support_summary.active_invites).unwrap_or(u64::MAX),
                 authorized_readers: u64::try_from(support_summary.authorized_readers)
                     .unwrap_or(u64::MAX),
+            }),
+            telemetry_ingest: telemetry_ingest.map(|status| net_api::TelemetryIngestInfo {
+                running: status.running,
+                listen: status.listen,
+                window_ms: status.window_ms,
+                threshold: status.threshold,
+                requests: status.requests,
+                accepted: status.accepted,
+                rejected: status.rejected,
             }),
         })
     }
@@ -1663,6 +1687,63 @@ impl DaemonState {
         telemetry
             .project_public(observation, now_ms, window_ms, bucket_ms)
             .map_err(|error| DaemonError::Operation(error.to_string()))
+    }
+
+    /// Starts the daemon-owned authenticated public telemetry ingest worker.
+    ///
+    /// # Errors
+    ///
+    /// Returns a configuration/bind/spawn error or operation error if the
+    /// service is already running or the lock is poisoned.
+    pub fn start_telemetry_ingest(
+        &self,
+        listen: core::net::SocketAddr,
+        window_ms: u64,
+        threshold: u32,
+        config: net_telemetry_collector::CollectorServiceConfig,
+    ) -> Result<crate::telemetry_ingest::TelemetryIngestStatus, DaemonError> {
+        let mut slot = self
+            .telemetry_ingest
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry ingest lock poisoned")))?;
+        if slot.is_some() {
+            return Err(DaemonError::Operation(String::from(
+                "telemetry ingest service is already running",
+            )));
+        }
+        let runtime = TelemetryIngestRuntime::start(listen, window_ms, threshold, config)?;
+        let status = runtime.status();
+        *slot = Some(runtime);
+        Ok(status)
+    }
+
+    /// Stops the daemon-owned telemetry ingest worker if running.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error if the lock is poisoned.
+    pub fn stop_telemetry_ingest(&self) -> Result<(), DaemonError> {
+        let mut slot = self
+            .telemetry_ingest
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry ingest lock poisoned")))?;
+        let _stopped = slot.take();
+        Ok(())
+    }
+
+    /// Returns the telemetry ingest worker status when running.
+    ///
+    /// # Errors
+    ///
+    /// Returns an operation error if the lock is poisoned.
+    pub fn telemetry_ingest_status(
+        &self,
+    ) -> Result<Option<crate::telemetry_ingest::TelemetryIngestStatus>, DaemonError> {
+        let slot = self
+            .telemetry_ingest
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry ingest lock poisoned")))?;
+        Ok(slot.as_ref().map(TelemetryIngestRuntime::status))
     }
 
     /// Returns fast-path session status rows.

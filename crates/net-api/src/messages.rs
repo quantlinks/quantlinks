@@ -1166,6 +1166,36 @@ pub struct DiagnosticsSnapshot {
     /// Private support inbox summary.
     #[prost(message, optional, tag = "18")]
     pub support_inbox: Option<SupportInboxInfo>,
+    /// Daemon-owned public telemetry ingest service status.
+    #[prost(message, optional, tag = "19")]
+    pub telemetry_ingest: Option<TelemetryIngestInfo>,
+}
+
+/// Public telemetry ingest service status row.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TelemetryIngestInfo {
+    /// Whether the ingest worker is running.
+    #[prost(bool, tag = "1")]
+    pub running: bool,
+    /// Bound listen address.
+    #[prost(string, tag = "2")]
+    pub listen: String,
+    /// Collector aggregation window milliseconds.
+    #[prost(uint64, tag = "3")]
+    pub window_ms: u64,
+    /// Minimum distinct-node cell threshold.
+    #[prost(uint32, tag = "4")]
+    pub threshold: u32,
+    /// Handled requests.
+    #[prost(uint64, tag = "5")]
+    pub requests: u64,
+    /// Accepted submissions.
+    #[prost(uint64, tag = "6")]
+    pub accepted: u64,
+    /// Rejected requests.
+    #[prost(uint64, tag = "7")]
+    pub rejected: u64,
 }
 
 /// Create support-inbox invite request.
