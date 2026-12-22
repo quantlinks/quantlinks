@@ -34,14 +34,31 @@ LANES = (
     "shell",
 )
 
-FULL_PREFIXES = (
-    ".github/workflows/",
-    ".github/actions/",
-    "scripts/ci/",
-    "rules/",
-    "semgrep/",
-    "rule-tests/",
-)
+FULL_PREFIXES = ("scripts/ci/",)
+
+WORKFLOW_PREFIXES = (".github/workflows/", ".github/actions/")
+
+VERIFY_LANE_PATHS = {
+    "scripts/verify/unsafe-boundaries.sh": {"verification"},
+    "scripts/verify/simulators.sh": {"verification"},
+    "scripts/verify/property-tests.sh": {"verification"},
+    "scripts/verify/check-country-branches.py": {"verification"},
+    "scripts/verify/check-feature-coverage.py": {"verification"},
+    "scripts/verify/feature-coverage.json": {"verification"},
+    "scripts/verify/fuzz-smoke.sh": {"fuzz"},
+    "scripts/verify/fuzz-long.sh": {"fuzz"},
+    "scripts/verify/seed-fuzz-corpus.py": {"fuzz"},
+    "scripts/verify/kani.sh": {"kani", "verification"},
+    "scripts/verify/check-kani-compat.py": {"kani", "verification"},
+    "scripts/verify/miri.sh": {"sanitizers"},
+    "scripts/verify/sanitizers.sh": {"sanitizers"},
+    "scripts/verify/thread-sanitizer.sh": {"sanitizers"},
+    "scripts/verify/linux-integration.sh": {"privileged_network"},
+    "scripts/verify/system-integration.sh": {"system_integration"},
+    "scripts/verify/bench-netns.sh": {"shell"},
+    "scripts/verify/check-docs-links.py": {"docs"},
+    "scripts/verify/check-workflows.py": {"verification", "shell"},
+}
 
 FULL_PATHS = {
     "Cargo.toml",
@@ -178,6 +195,9 @@ def classify(
             "reason": "shared configuration, workflow, or selector change",
         }
 
+    workflow_change = any_path(*WORKFLOW_PREFIXES)
+    if workflow_change and "node-daemon" in dirs.values():
+        packages = sorted(set(packages) | {"node-daemon"})
     lanes["rust"] = bool(packages)
     lanes["docs"] = any_path(*DOCS_PREFIXES) or any(path in DOCS_FILES for path in changed) or any_path("crates/net-release/")
     lanes["ui"] = (
@@ -191,18 +211,10 @@ def classify(
         or any(path in {"scripts/release/live-e2e.sh", "scripts/dev.sh"} for path in changed)
         or any_pkg({"node-daemon", "net-ui", "net-api"})
     )
-    lanes["system_integration"] = (
-        any_path("scripts/verify/")
-        or any_pkg(SYSTEM_INTEGRATION_CRATES)
-    )
-    lanes["fuzz"] = (
-        any_path("fuzz/", "scripts/verify/fuzz-smoke.sh")
-        or any_pkg(Fuzz_CRATES)
-        or any_pkg({"net-crypto-fuzz"})
-    )
+    lanes["system_integration"] = any_pkg(SYSTEM_INTEGRATION_CRATES)
+    lanes["fuzz"] = any_path("fuzz/") or any_pkg(Fuzz_CRATES) or any_pkg({"net-crypto-fuzz"})
     lanes["verification"] = (
         any_path(
-            "scripts/verify/",
             "property-tests/",
             "docs/vectors/",
             "crates/net-api/src/actions.rs",
@@ -214,17 +226,21 @@ def classify(
         or any(path == "docs/policy.md" for path in changed)
         or any_pkg(VERIFICATION_CRATES)
     )
-    lanes["kani"] = any_path("scripts/verify/kani.sh", "scripts/verify/check-kani-compat.py") or any_pkg(KANI_CRATES)
-    lanes["sanitizers"] = (
-        any_path("scripts/verify/miri.sh", "scripts/verify/sanitizers.sh", "scripts/verify/thread-sanitizer.sh")
-        or any_pkg(SANITIZER_CRATES)
-    )
-    lanes["privileged_network"] = (
-        any_path("scripts/verify/linux-integration.sh")
-        or any_pkg(PRIVILEGED_CRATES)
-    )
+    lanes["kani"] = any_pkg(KANI_CRATES)
+    lanes["sanitizers"] = any_pkg(SANITIZER_CRATES)
+    lanes["privileged_network"] = any_pkg(PRIVILEGED_CRATES)
+    for path in changed:
+        if path in VERIFY_LANE_PATHS:
+            for lane in VERIFY_LANE_PATHS[path]:
+                lanes[lane] = True
+        elif path.startswith("scripts/verify/"):
+            lanes["verification"] = True
+            lanes["shell"] = True
+    if workflow_change:
+        lanes["shell"] = True
+        lanes["verification"] = True
     lanes["whitepaper"] = any_path("docs/whitepaper/") or any(path == "docs/quantlinks-whitepaper.pdf" for path in changed)
-    lanes["shell"] = any_path(*SHELL_PREFIXES)
+    lanes["shell"] = any_path(*SHELL_PREFIXES) or workflow_change
     return {
         "full": False,
         "packages": packages,

@@ -58,7 +58,7 @@ PY
     cat "$work/netd.log" >&2
     exit 1
   fi
-  sleep 0.1
+  sleep 0.02
 done
 if [[ ! -s "$session" ]]; then
   echo "error: netd session file was not written" >&2
@@ -105,7 +105,7 @@ PY
     cat "$work/netd.log" >&2
     exit 1
   fi
-  sleep 0.1
+  sleep 0.02
 done
 if [[ "$api_ready" != "1" ]]; then
   echo "error: netd --web API did not become ready" >&2

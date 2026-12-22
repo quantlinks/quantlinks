@@ -102,7 +102,7 @@ test.describe("localization", () => {
       if (response.url().includes("/fonts/")) fontResponses.push(response.url());
     });
     await openApp(page, { locale: "ar" });
-    await page.waitForTimeout(250);
+    await page.evaluate(() => document.fonts.ready);
     expect(fontResponses.some((url) => url.includes("noto-sans"))).toBe(true);
     for (const url of fontResponses) {
       expect(new URL(url).origin).toBe("http://127.0.0.1:4173");

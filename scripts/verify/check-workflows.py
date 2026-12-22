@@ -99,6 +99,12 @@ def main() -> int:
             errors.append("ci.yml system-integration job must upload system integration artifacts")
         if "SYSTEM_SKIP_UI" in integration:
             errors.append("ci.yml system-integration job must run the full UI-enabled harness, not skip UI")
+        frontend_build = jobs.get("frontend-build", "")
+        if "frontend-dist" not in frontend_build or "npm run build" not in frontend_build:
+            errors.append("ci.yml frontend-build job must build and upload the shared frontend bundle")
+        for consumer_name, consumer in (("ui", ui), ("live-e2e", jobs.get("live-e2e", "")), ("system-integration", integration)):
+            if "download-artifact@" not in consumer or "frontend-dist" not in consumer:
+                errors.append(f"ci.yml {consumer_name} job must consume the shared frontend-dist artifact")
         live_e2e = jobs.get("live-e2e", "")
         if "scripts/release/live-e2e.sh" not in live_e2e:
             errors.append("ci.yml live-e2e job must run scripts/release/live-e2e.sh")
@@ -234,6 +240,9 @@ def main() -> int:
     fuzz_smoke = (root / "scripts/verify/fuzz-smoke.sh").read_text(encoding="utf-8")
     if "cargo check --locked --release --manifest-path fuzz/Cargo.toml --bins" not in fuzz_smoke:
         errors.append("fuzz-smoke.sh must include release-profile fuzz bin compilation check")
+    ci_jobs = job_blocks(ci.read_text(encoding="utf-8"))
+    if "rust-lint" not in ci_jobs.get("ci-required", ""):
+        errors.append("ci-required must depend on the rust-lint job")
 
     if errors:
         for error in errors:

@@ -64,7 +64,7 @@ PY
     then
       return 0
     fi
-    sleep 0.1
+    sleep 0.02
   done
   echo "error: $label did not become ready at $url" >&2
   return 1
@@ -77,7 +77,7 @@ wait_file() {
     if [[ -s "$path" ]]; then
       return 0
     fi
-    sleep 0.1
+    sleep 0.02
   done
   echo "error: $label did not write $path" >&2
   return 1
@@ -212,7 +212,7 @@ wait_daemon() {
     if ctl status --json > "$artifacts/status.json" 2>/dev/null; then
       return 0
     fi
-    sleep 0.1
+    sleep 0.02
   done
   echo "error: netd local API did not become ready" >&2
   return 1
@@ -535,7 +535,7 @@ for _ in $(seq 1 100); do
     diagnostics --json > "$artifacts/relay-diagnostics.json" 2>/dev/null; then
     break
   fi
-  sleep 0.1
+  sleep 0.02
 done
 json_assert "$artifacts/relay-diagnostics.json" \
   'v["service"]["role"] == "headless-relay" and any(m["name"] == "host_cpu_count" for m in v["metrics"])' \
@@ -576,7 +576,7 @@ for _ in $(seq 1 150); do
     cat "$artifacts/field-relay.log" >&2
     exit 1
   fi
-  sleep 0.1
+  sleep 0.02
 done
 if [[ "$field_ready" != "1" ]]; then
   echo "error: field-relay daemon did not become ready" >&2
@@ -695,7 +695,7 @@ for peer in alpha beta; do
       ready=1
       break
     fi
-    sleep 0.1
+    sleep 0.02
   done
   if [[ "$ready" != "1" ]]; then
     echo "error: peer daemon $peer did not become ready" >&2
@@ -731,7 +731,7 @@ PY
     delivered=1
     break
   fi
-  sleep 0.1
+  sleep 0.02
 done
 if [[ "$delivered" != "1" ]]; then
   echo "error: two-process UDP message was not delivered to beta" >&2
@@ -783,7 +783,7 @@ PY
     beta_ready=1
     break
   fi
-  sleep 0.1
+  sleep 0.02
 done
 if [[ "$beta_ready" != "1" ]]; then
   echo "error: beta peer did not retain inbound message after crash restart" >&2

@@ -86,12 +86,14 @@ if ! grep -q "acme" "$fork/packaging/README.md"; then
   echo "error: fork rename did not rewrite packaging identifiers" >&2
   exit 1
 fi
-fork_target="${CARGO_TARGET_DIR}-fork"
+# The fork changes identifiers and packaging but not third-party dependency
+# versions; share the base target dir so unchanged third-party artifacts are
+# reused while changed workspace crates still rebuild by fingerprint.
 (
   cd "$fork"
-  CARGO_TARGET_DIR="$fork_target" cargo build --locked --offline -p net-verification >/dev/null
+  cargo build --locked --offline -p net-verification >/dev/null
 )
-"$fork_target/debug/quantlinks-verify" conformance --vectors "$fork/docs/vectors" >/dev/null
+"$CARGO_TARGET_DIR/debug/quantlinks-verify" conformance --vectors "$fork/docs/vectors" >/dev/null
 
 echo "commons: dependency licence gate rejects banned input"
 (cd "$work" && python3 scripts/verify/cargo-policy.py >/dev/null)
