@@ -105,6 +105,14 @@
 <h1>Networking, routing, and VPN guide</h1>
 <p>This guide describes how quantlinks selects envelopes, transports packets over broadband and constrained paths, discovers peers, resolves names, and manages VPN tunnels and fail-closed network safety.</p>
 <blockquote><p><strong>Proposed design:</strong> an identity-native multi-hop mesh, constrained and fast link API, and direct QUIC peer paths are specified in <a href="mesh-links-design.html">mesh-links-design.md</a>. That work is not implemented yet; this guide describes current behavior.</p></blockquote>
+<h2 id="authenticated-mesh-link-sessions">Authenticated mesh link sessions</h2>
+<p><code>net-mesh::link</code> provides the sans-io encrypted link handshake and frame layer for identity-derived mesh endpoints:</p>
+<ul>
+<li>Initiator and responder exchange chunked hello/accept messages carrying ML-DSA-87 identity proofs, an ephemeral ML-KEM-1024 exchange, and random nonces. Endpoint IDs are checked against the identity public key before any data is accepted, and both sides sign the handshake transcript.</li>
+<li>Handshake messages are split into bounded chunks (1,024-byte payloads, up to 32 chunks / 16 KiB) and reassembled out of order with duplicate, truncation, and consistency checks so they fit constrained mesh packet payloads.</li>
+<li>Directional AES-256-GCM session keys are derived from the ML-KEM shared secret and transcript hash. Each encrypted data frame uses an explicit sequence number bound into AAD, rejects replay/gaps, and ratchets the directional key forward after every successful seal/open.</li>
+<li>Daemon session state, handshake retransmission, and UI link status wiring are follow-ups; the core protocol and security checks are covered by unit tests.</li>
+</ul>
 <h2 id="envelopes-and-hard-cutoffs">Envelopes and hard cutoffs</h2>
 <div class="table-wrap"><table><thead><tr><th>Envelope</th><th>Link rate</th><th>MTU</th><th>RTT</th><th>Transport</th><th>Key establishment</th><th>Discovery</th></tr></thead><tbody>
 <tr><td>E0 Constrained</td><td>5 bps–10 kbps</td><td>64–255 B</td><td>2–600 s</td><td>Parcel store-and-forward</td><td>Off-air ML-KEM/PSK ceremony + symmetric ratchet</td><td>DODAG/constrained discovery</td></tr>
@@ -178,7 +186,8 @@
 <p>Symmetric CGNAT environments select Profile B mesh CGNAT fallback or Profile A relay fallback instead of leaking metadata through direct broadcasts. Check <code>netctl network</code>, <code>netctl peers</code>, <code>netctl diagnostics</code>, and <a href="troubleshooting.html">troubleshooting.md</a> for path, auth, and leak failures. Residual privacy risks and non-goals are recorded in <a href="threat-model.html">threat-model.md</a>.</p>
 
       </article>
-      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#envelopes-and-hard-cutoffs">Envelopes and hard cutoffs</a></li>
+      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#authenticated-mesh-link-sessions">Authenticated mesh link sessions</a></li>
+<li><a class="toc-link" href="#envelopes-and-hard-cutoffs">Envelopes and hard cutoffs</a></li>
 <li><a class="toc-link" href="#transport-engine">Transport engine</a></li>
 <li><a class="toc-link toc-link-sub" href="#platform-udp-datapaths">Platform UDP datapaths</a></li>
 <li><a class="toc-link" href="#routing-profiles-and-discovery">Routing profiles and discovery</a></li>
