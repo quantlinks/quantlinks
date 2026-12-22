@@ -40,6 +40,7 @@ pub mod role;
 pub mod role_entry;
 pub mod service;
 pub mod support;
+pub mod support_agent;
 pub mod telemetry;
 pub mod time_source;
 pub mod update;
@@ -85,6 +86,10 @@ pub use role::{IdentityRequirement, NodeRole, RoleProfile, Surface};
 pub use role_entry::{SelfHostRole, check_role_surfaces, role_table, run_cli};
 pub use service::{DaemonState, MAX_RETAINED_LOG_LINES};
 pub use support::{SUPPORT_INBOX_FILE_NAME, SupportRuntime};
+pub use support_agent::{
+    MAX_AGENT_APPROVAL_AGE_MS, MAX_AGENT_APPROVER_BYTES, SUPPORT_AGENT_UNTRUSTED_NOTICE,
+    SupportAgentApproval, SupportAgentBundle, SupportAgentReplyAuthorization,
+};
 pub use telemetry::{TelemetryConsentStatus, TelemetryRuntime};
 pub use time_source::{
     BASE_UNCERTAINTY_MS, MAX_PEER_MEDIAN_DISAGREEMENT_MS, TimeConfidenceEstimator, TimeConfig,

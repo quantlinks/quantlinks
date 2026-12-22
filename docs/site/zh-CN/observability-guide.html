@@ -114,6 +114,12 @@
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">quantlinks-telemetry-collector --listen 127.0.0.1:4318 --smoke
 </code></pre></div>
 <p>It enforces header/body bounds (<code>--max-body-bytes</code>), defensively redacts received payloads, and never enables telemetry by itself. On systemd installs the unit only starts when <code>/etc/quantlinks/telemetry-enabled</code> exists. Both reference services expose <code>/healthz</code> and <code>/metrics</code>.</p>
+<h3 id="support-agent-adapter-policy">Support agent adapter policy</h3>
+<p><code>node-daemon::support_agent</code> wraps support-bundle reads for local CLI/API/agent bridges:</p>
+<ul>
+<li><code>DaemonState::support_agent_read_bundle</code> consumes a one-time grant through the reader&#39;s <code>Read</code> scope and returns metadata plus explicit <code>content_untrusted=true</code>, <code>embedded_instructions_authoritative=false</code>, and <code>tool_calls_allowed=false</code> markers; <code>allowed_actions</code> only advertises <code>respond_after_user_approval</code> when the same reader also holds <code>Respond</code>.</li>
+<li><code>DaemonState::support_agent_authorize_reply</code> requires the independent <code>Respond</code> scope plus a fresh explicit <code>SupportAgentApproval</code> (approved flag, bounded non-empty approver id, approval timestamp within five minutes); the returned authorization keeps content untrusted and tool calls disabled.</li>
+</ul>
 <h2 id="control-plane-audit-trail">Control-plane audit trail</h2>
 <p>Configuration plans and applies append hash-chained records to <code>&lt;state-dir&gt;/control-audit.json</code> (owner-only permissions). Each entry records sequence, timestamp, action, required <code>session:config</code> scope, outcome, and bounded detail such as generation and change count. Configuration bodies, session chains, bearer tokens, and key material are never written to the audit log. The chain is verified on daemon startup; malformed or tampered files stop startup instead of resetting history. Entries are also mirrored to Diagnostics logs with an <code>audit</code> marker so operators can see them while the dedicated audit view is developed. The retained log is bounded to 4,096 entries.</p>
 <h2 id="structured-logs-and-qlog">Structured logs and qlog</h2>
@@ -172,6 +178,7 @@
 
       </article>
       <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#telemetry-and-otlp-export">Telemetry and OTLP export</a></li>
+<li><a class="toc-link toc-link-sub" href="#support-agent-adapter-policy">Support agent adapter policy</a></li>
 <li><a class="toc-link" href="#control-plane-audit-trail">Control-plane audit trail</a></li>
 <li><a class="toc-link" href="#structured-logs-and-qlog">Structured logs and qlog</a></li>
 <li><a class="toc-link" href="#metrics-and-diagnostics-snapshot">Metrics and diagnostics snapshot</a></li>
