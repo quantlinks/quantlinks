@@ -12,7 +12,7 @@
     reason = "mesh link runtime wraps sans-io link state and endpoint maps for daemon diagnostics"
 )]
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, VecDeque};
 use alloc::vec::Vec;
 
 use net_crypto::SignatureKeyPair;
@@ -23,6 +23,8 @@ use net_mesh::{
 
 const FRAME_TYPE_CHUNK: u8 = 1;
 const FRAME_TYPE_DATA: u8 = 2;
+/// Maximum decrypted application payloads buffered for daemon consumers.
+pub const MAX_RECEIVED_LINK_DATA: usize = 64;
 
 /// Counters for daemon mesh link activity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -89,6 +91,7 @@ pub struct MeshLinkRuntime {
     pending: BTreeMap<EndpointId, PendingInitiator>,
     assemblers: BTreeMap<EndpointId, LinkChunkAssembler>,
     sessions: BTreeMap<EndpointId, LinkSession>,
+    received_data: VecDeque<(EndpointId, Vec<u8>)>,
     counters: MeshLinkCounters,
 }
 
@@ -108,6 +111,11 @@ impl MeshLinkRuntime {
             partial_handshakes: self.assemblers.len(),
             counters: self.counters,
         }
+    }
+
+    /// Drains bounded decrypted application payloads received from peers.
+    pub fn drain_received_data(&mut self) -> Vec<(EndpointId, Vec<u8>)> {
+        self.received_data.drain(..).collect()
     }
 
     /// Returns whether an authenticated session exists to `remote`.
@@ -224,6 +232,10 @@ impl MeshLinkRuntime {
                     ));
                 };
                 let plaintext = session.open(payload)?;
+                if self.received_data.len() >= MAX_RECEIVED_LINK_DATA {
+                    let _dropped = self.received_data.pop_front();
+                }
+                self.received_data.push_back((source, plaintext.clone()));
                 self.counters.data_received = self.counters.data_received.saturating_add(1);
                 Ok(LinkEvent::Data {
                     remote: source,
@@ -319,6 +331,11 @@ mod tests {
         );
         assert_eq!(alice.status().counters.data_sent, 1);
         assert_eq!(bob.status().counters.data_received, 1);
+        assert_eq!(
+            bob.drain_received_data(),
+            vec![(alice_ep, b"mesh link payload".to_vec())]
+        );
+        assert_eq!(bob.drain_received_data(), Vec::new());
     }
 
     #[test]

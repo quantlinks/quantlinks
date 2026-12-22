@@ -274,6 +274,10 @@ impl Daemon {
     ///
     /// Returns lock, time, identity, policy, reconciliation, API authority, or
     /// web-policy errors.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "daemon startup bootstraps identity custody, state, mesh bindings, update control, and API authority in order"
+    )]
     pub fn start(config: DaemonConfig) -> Result<Self, DaemonError> {
         let pending_update_control = config.update_control;
         let lock = match config.instance_lock_path {
@@ -284,7 +288,7 @@ impl Daemon {
         let time = config.time.resolve()?;
         let lease = admin_lease(&time)?;
         let now_ms = time.earliest().saturating_mul(1_000);
-        let identity = IdentityCustody::bootstrap_with_backend(
+        let mut identity = IdentityCustody::bootstrap_with_backend(
             config.role,
             config.unlock_policy,
             now_ms,
@@ -315,6 +319,9 @@ impl Daemon {
             let endpoint = net_mesh::EndpointId::from_public_key(&public_key)
                 .map_err(|error| DaemonError::Identity(error.to_string()))?;
             state.set_mesh_local_endpoint(endpoint)?;
+            if let Some(keypair) = identity.node_signing_keypair(now_ms)? {
+                state.set_mesh_link_identity(keypair)?;
+            }
         }
         if let Some(update_control) = pending_update_control {
             let source_base = update_control.source_base_url().map(String::from);

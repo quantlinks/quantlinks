@@ -72,7 +72,9 @@ pub use mesh::{
     MAX_MESH_INTERFACES, MeshCounters, MeshDispatch, MeshInterface, MeshInterfaceKind,
     MeshInterfaceRegistry, MeshInterfaceRole, MeshRuntime, MeshTransmission,
 };
-pub use mesh_link::{LinkEvent, MeshLinkCounters, MeshLinkRuntime, MeshLinkStatus};
+pub use mesh_link::{
+    LinkEvent, MAX_RECEIVED_LINK_DATA, MeshLinkCounters, MeshLinkRuntime, MeshLinkStatus,
+};
 pub use net_local_ipc::LocalIpcError;
 pub use obs::{
     NoopObservability, ObservabilityBridge, ObservabilityEvent, ObservabilityHook,
