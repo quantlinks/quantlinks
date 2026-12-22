@@ -124,6 +124,9 @@
 <tr><td><code>GetDiagnostics</code></td><td><code>session:read</code></td><td><code>GetDiagnosticsRequest</code></td><td><code>DiagnosticsSnapshot</code></td><td>Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts.</td></tr>
 <tr><td><code>PrepareSupportBundle</code></td><td><code>session:config</code></td><td><code>PrepareSupportBundleRequest</code></td><td><code>SupportBundlePreviewResponse</code></td><td>Assemble and defensively redact support-bundle artifacts and return digest/redaction preview for review.</td></tr>
 <tr><td><code>WriteSupportBundle</code></td><td><code>session:config</code></td><td><code>WriteSupportBundleRequest</code></td><td><code>WriteSupportBundleResponse</code></td><td>Write a reviewed support bundle after matching its expected digest, naming the reviewer, and using an idempotency key.</td></tr>
+<tr><td><code>CreateSupportInvite</code></td><td><code>session:config</code></td><td><code>CreateSupportInviteRequest</code></td><td><code>SupportInboxActionResponse</code></td><td>Create a one-use expiring support-inbox invite for a named recipient reader.</td></tr>
+<tr><td><code>AuthorizeSupportReader</code></td><td><code>session:config</code></td><td><code>AuthorizeSupportReaderRequest</code></td><td><code>SupportInboxActionResponse</code></td><td>Authorize or replace an expiring scoped support-inbox reader capability.</td></tr>
+<tr><td><code>RevokeSupportReader</code></td><td><code>session:config</code></td><td><code>RevokeSupportReaderRequest</code></td><td><code>SupportInboxActionResponse</code></td><td>Revoke one support-inbox reader capability immediately.</td></tr>
 <tr><td><code>ListDelegations</code></td><td><code>session:read</code></td><td><code>ListDelegationsRequest</code></td><td><code>ListDelegationsResponse</code></td><td>List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens).</td></tr>
 <tr><td><code>RevokeDelegation</code></td><td><code>session:config</code></td><td><code>RevokeDelegationRequest</code></td><td><code>RevokeDelegationResponse</code></td><td>Revoke one pending delegation by idempotency key; future use is rejected immediately.</td></tr>
 <tr><td><code>LeakTest</code></td><td><code>session:read</code></td><td><code>LeakTestRequest</code></td><td><code>LeakTestResponse</code></td><td>Run resolver/route/kill-switch leak checks and return per-check results.</td></tr>
@@ -171,6 +174,8 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>signed_manifest_json</code>: <code>string</code>, <code>artifact</code>: <code>bytes</code>, <code>artifact_path</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>, <code>manifest_url</code>: <code>string</code>, <code>artifact_url</code>: <code>string</code>.</p>
 <h3 id="applyupdateresponse"><code>ApplyUpdateResponse</code></h3>
 <p>Fields: <code>activated</code>: <code>bool</code>, <code>slot</code>: <code>string</code>, <code>release</code>: <code>UpdateInstalledRelease</code>, <code>previous</code>: <code>UpdateInstalledRelease</code>, <code>cause</code>: <code>string</code>, <code>stored_counter</code>: <code>uint64</code>.</p>
+<h3 id="authorizesupportreaderrequest"><code>AuthorizeSupportReaderRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reader_hex</code>: <code>string</code>, <code>scopes</code>: <code>repeated string</code>, <code>ttl_seconds</code>: <code>uint64</code>.</p>
 <h3 id="configchange"><code>ConfigChange</code></h3>
 <p>Fields: <code>key</code>: <code>string</code>, <code>class</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>old_value</code>: <code>string</code>, <code>new_value</code>: <code>string</code>.</p>
 <h3 id="configexplainentry"><code>ConfigExplainEntry</code></h3>
@@ -179,6 +184,8 @@
 <p>Fields: <code>expected_generation</code>: <code>uint64</code>, <code>next_generation</code>: <code>uint64</code>, <code>changes</code>: <code>repeated ConfigChange</code>, <code>torn_down_sessions</code>: <code>repeated string</code>, <code>torn_down_tunnels</code>: <code>repeated string</code>, <code>predicted_airtime_ms_per_day</code>: <code>uint64</code>, <code>envelopes_affected</code>: <code>repeated string</code>, <code>suite_policy_implications</code>: <code>repeated string</code>, <code>contact_plan_implications</code>: <code>repeated string</code>.</p>
 <h3 id="contactwindowevent"><code>ContactWindowEvent</code></h3>
 <p>Fields: <code>peer_id</code>: <code>string</code>, <code>start_ms</code>: <code>uint64</code>, <code>end_ms</code>: <code>uint64</code>, <code>active</code>: <code>bool</code>.</p>
+<h3 id="createsupportinviterequest"><code>CreateSupportInviteRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>recipient_hex</code>: <code>string</code>, <code>verification_code</code>: <code>uint32</code>, <code>ttl_seconds</code>: <code>uint64</code>.</p>
 <h3 id="delegationdisclosure"><code>DelegationDisclosure</code></h3>
 <p>Fields: <code>encoding</code>: <code>string</code>, <code>cid</code>: <code>string</code>, <code>byte_range</code>: <code>string</code>.</p>
 <h3 id="delegationeffect"><code>DelegationEffect</code></h3>
@@ -261,6 +268,8 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>delegation_id</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
 <h3 id="revokedelegationresponse"><code>RevokeDelegationResponse</code></h3>
 <p>Fields: <code>revoked</code>: <code>bool</code>, <code>delegation_id</code>: <code>string</code>.</p>
+<h3 id="revokesupportreaderrequest"><code>RevokeSupportReaderRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reader_hex</code>: <code>string</code>.</p>
 <h3 id="sendmessagerequest"><code>SendMessageRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>destination</code>: <code>string</code>, <code>body</code>: <code>string</code>, <code>expires_in_secs</code>: <code>uint64</code>.</p>
 <h3 id="sendmessageresponse"><code>SendMessageResponse</code></h3>
@@ -271,6 +280,8 @@
 <p>Fields: <code>suite_id</code>: <code>uint32</code>, <code>state</code>: <code>string</code>, <code>overlap_until_month</code>: <code>uint64</code>.</p>
 <h3 id="supportbundlepreviewresponse"><code>SupportBundlePreviewResponse</code></h3>
 <p>Fields: <code>artifact_names</code>: <code>repeated string</code>, <code>digest_hex</code>: <code>string</code>, <code>ready_for_approval</code>: <code>bool</code>, <code>redactions</code>: <code>SupportRedactionSummary</code>.</p>
+<h3 id="supportinboxactionresponse"><code>SupportInboxActionResponse</code></h3>
+<p>Fields: <code>id</code>: <code>string</code>, <code>inbox</code>: <code>SupportInboxInfo</code>.</p>
 <h3 id="supportredactioncount"><code>SupportRedactionCount</code></h3>
 <p>Fields: <code>class</code>: <code>string</code>, <code>count</code>: <code>uint64</code>.</p>
 <h3 id="supportredactionsummary"><code>SupportRedactionSummary</code></h3>
@@ -311,10 +322,12 @@
 <li><a class="toc-link toc-link-sub" href="#applyconfigresponse">ApplyConfigResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#applyupdaterequest">ApplyUpdateRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#applyupdateresponse">ApplyUpdateResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#authorizesupportreaderrequest">AuthorizeSupportReaderRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#configchange">ConfigChange</a></li>
 <li><a class="toc-link toc-link-sub" href="#configexplainentry">ConfigExplainEntry</a></li>
 <li><a class="toc-link toc-link-sub" href="#configplanresponse">ConfigPlanResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#contactwindowevent">ContactWindowEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#createsupportinviterequest">CreateSupportInviteRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#delegationdisclosure">DelegationDisclosure</a></li>
 <li><a class="toc-link toc-link-sub" href="#delegationeffect">DelegationEffect</a></li>
 <li><a class="toc-link toc-link-sub" href="#delegationprovenance">DelegationProvenance</a></li>
@@ -356,11 +369,13 @@
 <li><a class="toc-link toc-link-sub" href="#queuedepthevent">QueueDepthEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#revokedelegationrequest">RevokeDelegationRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#revokedelegationresponse">RevokeDelegationResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#revokesupportreaderrequest">RevokeSupportReaderRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#sendmessagerequest">SendMessageRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#sendmessageresponse">SendMessageResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#subscriberequest">SubscribeRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#suitestatusevent">SuiteStatusEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportbundlepreviewresponse">SupportBundlePreviewResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#supportinboxactionresponse">SupportInboxActionResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportredactioncount">SupportRedactionCount</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportredactionsummary">SupportRedactionSummary</a></li>
 <li><a class="toc-link toc-link-sub" href="#timetocompleteevent">TimeToCompleteEvent</a></li>

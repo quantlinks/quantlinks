@@ -21,6 +21,9 @@ service NodeApi {
   rpc GetDiagnostics(GetDiagnosticsRequest) returns (DiagnosticsSnapshot);
   rpc PrepareSupportBundle(PrepareSupportBundleRequest) returns (SupportBundlePreviewResponse);
   rpc WriteSupportBundle(WriteSupportBundleRequest) returns (WriteSupportBundleResponse);
+  rpc CreateSupportInvite(CreateSupportInviteRequest) returns (SupportInboxActionResponse);
+  rpc AuthorizeSupportReader(AuthorizeSupportReaderRequest) returns (SupportInboxActionResponse);
+  rpc RevokeSupportReader(RevokeSupportReaderRequest) returns (SupportInboxActionResponse);
   rpc ListDelegations(ListDelegationsRequest) returns (ListDelegationsResponse);
   rpc RevokeDelegation(RevokeDelegationRequest) returns (RevokeDelegationResponse);
   rpc LeakTest(LeakTestRequest) returns (LeakTestResponse);
@@ -453,6 +456,30 @@ message SupportInboxInfo {
   uint64 pending_bundles = 2;
   uint64 active_invites = 3;
   uint64 authorized_readers = 4;
+}
+
+message CreateSupportInviteRequest {
+  bytes session_chain = 1;
+  string recipient_hex = 2;
+  uint32 verification_code = 3;
+  uint64 ttl_seconds = 4;
+}
+
+message AuthorizeSupportReaderRequest {
+  bytes session_chain = 1;
+  string reader_hex = 2;
+  repeated string scopes = 3;
+  uint64 ttl_seconds = 4;
+}
+
+message RevokeSupportReaderRequest {
+  bytes session_chain = 1;
+  string reader_hex = 2;
+}
+
+message SupportInboxActionResponse {
+  string id = 1;
+  SupportInboxInfo inbox = 2;
 }
 
 message TelemetryConsentInfo {

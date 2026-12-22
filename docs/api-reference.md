@@ -26,6 +26,9 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `GetDiagnostics` | `session:read` | `GetDiagnosticsRequest` | `DiagnosticsSnapshot` | Return service metadata, subsystems, collected metrics, qlog retention counters, logs, update state, and workload/subscriber counts. |
 | `PrepareSupportBundle` | `session:config` | `PrepareSupportBundleRequest` | `SupportBundlePreviewResponse` | Assemble and defensively redact support-bundle artifacts and return digest/redaction preview for review. |
 | `WriteSupportBundle` | `session:config` | `WriteSupportBundleRequest` | `WriteSupportBundleResponse` | Write a reviewed support bundle after matching its expected digest, naming the reviewer, and using an idempotency key. |
+| `CreateSupportInvite` | `session:config` | `CreateSupportInviteRequest` | `SupportInboxActionResponse` | Create a one-use expiring support-inbox invite for a named recipient reader. |
+| `AuthorizeSupportReader` | `session:config` | `AuthorizeSupportReaderRequest` | `SupportInboxActionResponse` | Authorize or replace an expiring scoped support-inbox reader capability. |
+| `RevokeSupportReader` | `session:config` | `RevokeSupportReaderRequest` | `SupportInboxActionResponse` | Revoke one support-inbox reader capability immediately. |
 | `ListDelegations` | `session:read` | `ListDelegationsRequest` | `ListDelegationsResponse` | List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens). |
 | `RevokeDelegation` | `session:config` | `RevokeDelegationRequest` | `RevokeDelegationResponse` | Revoke one pending delegation by idempotency key; future use is rejected immediately. |
 | `LeakTest` | `session:read` | `LeakTestRequest` | `LeakTestResponse` | Run resolver/route/kill-switch leak checks and return per-check results. |
@@ -86,6 +89,10 @@ Fields: `session_chain`: `bytes`, `signed_manifest_json`: `string`, `artifact`: 
 
 Fields: `activated`: `bool`, `slot`: `string`, `release`: `UpdateInstalledRelease`, `previous`: `UpdateInstalledRelease`, `cause`: `string`, `stored_counter`: `uint64`.
 
+### `AuthorizeSupportReaderRequest`
+
+Fields: `session_chain`: `bytes`, `reader_hex`: `string`, `scopes`: `repeated string`, `ttl_seconds`: `uint64`.
+
 ### `ConfigChange`
 
 Fields: `key`: `string`, `class`: `string`, `kind`: `string`, `old_value`: `string`, `new_value`: `string`.
@@ -101,6 +108,10 @@ Fields: `expected_generation`: `uint64`, `next_generation`: `uint64`, `changes`:
 ### `ContactWindowEvent`
 
 Fields: `peer_id`: `string`, `start_ms`: `uint64`, `end_ms`: `uint64`, `active`: `bool`.
+
+### `CreateSupportInviteRequest`
+
+Fields: `session_chain`: `bytes`, `recipient_hex`: `string`, `verification_code`: `uint32`, `ttl_seconds`: `uint64`.
 
 ### `DelegationDisclosure`
 
@@ -266,6 +277,10 @@ Fields: `session_chain`: `bytes`, `delegation_id`: `string`, `idempotency_key`: 
 
 Fields: `revoked`: `bool`, `delegation_id`: `string`.
 
+### `RevokeSupportReaderRequest`
+
+Fields: `session_chain`: `bytes`, `reader_hex`: `string`.
+
 ### `SendMessageRequest`
 
 Fields: `session_chain`: `bytes`, `destination`: `string`, `body`: `string`, `expires_in_secs`: `uint64`.
@@ -285,6 +300,10 @@ Fields: `suite_id`: `uint32`, `state`: `string`, `overlap_until_month`: `uint64`
 ### `SupportBundlePreviewResponse`
 
 Fields: `artifact_names`: `repeated string`, `digest_hex`: `string`, `ready_for_approval`: `bool`, `redactions`: `SupportRedactionSummary`.
+
+### `SupportInboxActionResponse`
+
+Fields: `id`: `string`, `inbox`: `SupportInboxInfo`.
 
 ### `SupportRedactionCount`
 

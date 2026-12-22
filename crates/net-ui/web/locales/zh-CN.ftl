@@ -406,3 +406,15 @@ diagnostics-support-inbox-id = 收件箱 ID
 diagnostics-support-pending = 待处理包
 diagnostics-support-invites = 有效邀请
 diagnostics-support-readers = 已授权读取者
+
+diagnostics-support-recipient = 接收方读取者 ID
+diagnostics-support-code = 验证码
+diagnostics-support-ttl-hours = 有效期（小时）
+diagnostics-support-invite-create = 创建邀请
+diagnostics-support-invite-created = 邀请已创建
+diagnostics-support-reader-id = 读取者 ID
+diagnostics-support-reader-scopes = 范围（逗号分隔）
+diagnostics-support-reader-authorize = 授权读取者
+diagnostics-support-reader-authorized = 读取者已授权
+diagnostics-support-reader-revoke = 撤销读取者
+diagnostics-support-reader-revoked = 读取者已撤销

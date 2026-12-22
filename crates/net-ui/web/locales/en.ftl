@@ -410,3 +410,15 @@ diagnostics-support-inbox-id = Inbox ID
 diagnostics-support-pending = Pending bundles
 diagnostics-support-invites = Active invites
 diagnostics-support-readers = Authorized readers
+
+diagnostics-support-recipient = Recipient reader ID
+diagnostics-support-code = Verification code
+diagnostics-support-ttl-hours = Lifetime (hours)
+diagnostics-support-invite-create = Create invite
+diagnostics-support-invite-created = Invite created
+diagnostics-support-reader-id = Reader ID
+diagnostics-support-reader-scopes = Scopes (comma-separated)
+diagnostics-support-reader-authorize = Authorize reader
+diagnostics-support-reader-authorized = Reader authorized
+diagnostics-support-reader-revoke = Revoke reader
+diagnostics-support-reader-revoked = Reader revoked

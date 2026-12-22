@@ -1168,6 +1168,66 @@ pub struct DiagnosticsSnapshot {
     pub support_inbox: Option<SupportInboxInfo>,
 }
 
+/// Create support-inbox invite request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CreateSupportInviteRequest {
+    /// Encoded session capability chain.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Recipient reader identifier in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub recipient_hex: String,
+    /// Out-of-band verification code.
+    #[prost(uint32, tag = "3")]
+    pub verification_code: u32,
+    /// Invite lifetime in seconds.
+    #[prost(uint64, tag = "4")]
+    pub ttl_seconds: u64,
+}
+
+/// Authorize support-inbox reader request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AuthorizeSupportReaderRequest {
+    /// Encoded session capability chain.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Reader identifier in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub reader_hex: String,
+    /// Granted scopes (`list`, `read`, `respond`, `delete`).
+    #[prost(string, repeated, tag = "3")]
+    pub scopes: Vec<String>,
+    /// Capability lifetime in seconds.
+    #[prost(uint64, tag = "4")]
+    pub ttl_seconds: u64,
+}
+
+/// Revoke support-inbox reader request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RevokeSupportReaderRequest {
+    /// Encoded session capability chain.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Reader identifier in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub reader_hex: String,
+}
+
+/// Support inbox mutation response with updated summary.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SupportInboxActionResponse {
+    /// Created/affected invite or reader identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Updated inbox summary.
+    #[prost(message, optional, tag = "2")]
+    pub inbox: Option<SupportInboxInfo>,
+}
+
 /// Support inbox summary status row.
 #[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
 #[serde(default)]

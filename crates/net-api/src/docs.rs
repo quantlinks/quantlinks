@@ -59,6 +59,21 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "WriteSupportBundleResponse",
     ),
     (
+        "CreateSupportInvite",
+        "CreateSupportInviteRequest",
+        "SupportInboxActionResponse",
+    ),
+    (
+        "AuthorizeSupportReader",
+        "AuthorizeSupportReaderRequest",
+        "SupportInboxActionResponse",
+    ),
+    (
+        "RevokeSupportReader",
+        "RevokeSupportReaderRequest",
+        "SupportInboxActionResponse",
+    ),
+    (
         "ListDelegations",
         "ListDelegationsRequest",
         "ListDelegationsResponse",
@@ -170,6 +185,21 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "Write a reviewed support bundle after matching its expected digest, naming the reviewer, and using an idempotency key.",
     ),
     (
+        "CreateSupportInvite",
+        SCOPE_CONFIG,
+        "Create a one-use expiring support-inbox invite for a named recipient reader.",
+    ),
+    (
+        "AuthorizeSupportReader",
+        SCOPE_CONFIG,
+        "Authorize or replace an expiring scoped support-inbox reader capability.",
+    ),
+    (
+        "RevokeSupportReader",
+        SCOPE_CONFIG,
+        "Revoke one support-inbox reader capability immediately.",
+    ),
+    (
         "ListDelegations",
         SCOPE_READ,
         "List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens).",
@@ -228,6 +258,10 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "PolicyProvenanceEvent",
     "EmergencyStopEvent",
     "ConfigChange",
+    "CreateSupportInviteRequest",
+    "AuthorizeSupportReaderRequest",
+    "RevokeSupportReaderRequest",
+    "SupportInboxActionResponse",
     "ConfigPlanResponse",
     "ApplyConfigResponse",
     "OperationHandle",
