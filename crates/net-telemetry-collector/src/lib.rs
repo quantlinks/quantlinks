@@ -34,11 +34,18 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
+pub mod server;
+
 use net_crypto::hash::sha384;
 use net_crypto::provider::{Signature, VerifyingKey};
 use net_crypto::{SignatureKeyPair, sign, verify};
 use net_telemetry::PublicObservation;
 use serde::{Deserialize, Serialize};
+
+pub use server::{
+    ADMIN_TOKEN_BYTES, ADMIN_TOKEN_HEADER, CollectorServer, CollectorServiceConfig,
+    DEFAULT_MAX_SERVICE_BODY_BYTES, MAX_SERVICE_HEADER_BYTES, decode_admin_token_hex,
+};
 
 /// Capability scope required to enroll or revoke collector nodes.
 pub const COLLECTOR_ADMIN_SCOPE: &str = "telemetry:collector:admin";
