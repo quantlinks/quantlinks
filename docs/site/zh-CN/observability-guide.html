@@ -122,6 +122,14 @@
 <li>The sender signs the canonical package body (manifest, wrapped key, ciphertext chunks) with ML-DSA-87; the recipient verifies the sender signature, recipient/sender policy, expiry, KEM ciphertext, wrapped key, and every chunk before returning opaque bundle bytes.</li>
 <li><code>support_package_digest</code> yields the SHA-384 digest of the encoded package bytes for <code>SupportBundleGrant.package_digest</code> checks. Wire decoding is strict and bounded; malformed, truncated, trailing, tampered, wrong-key, and expired packages are rejected.</li>
 </ul>
+<h3 id="signed-support-inbox-transport-messages">Signed support inbox transport messages</h3>
+<p><code>net-support::transport</code> defines the signed wire messages used to move invites and encrypted bundle submissions between peers:</p>
+<ul>
+<li><code>SignedSupportInvite</code> carries the owner&#39;s ML-DSA-87 identity key and signature over the canonical invite fields; receivers verify the signature and check inbox, recipient, expiry, and unused/revoked state.</li>
+<li><code>SignedSupportGrant</code> signs all one-bundle grant fields including package digest, size, recipient, and expiry; <code>SupportSubmission::create</code> requires the grant digest/size to match the encoded package before signing.</li>
+<li><code>SupportSubmission::verify</code> checks the grant signature, revocation, expiry, and exact package digest/size binding before the inbox admits it.</li>
+<li><code>SupportTransportMessage</code> encodes invite and submission messages with a strict magic/version/length codec, rejecting trailing, truncated, unknown, and oversized messages.</li>
+</ul>
 <h3 id="support-agent-adapter-policy">Support agent adapter policy</h3>
 <p><code>node-daemon::support_agent</code> wraps support-bundle reads for local CLI/API/agent bridges:</p>
 <ul>
@@ -207,6 +215,7 @@
       </article>
       <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#telemetry-and-otlp-export">Telemetry and OTLP export</a></li>
 <li><a class="toc-link toc-link-sub" href="#encrypted-support-packages">Encrypted support packages</a></li>
+<li><a class="toc-link toc-link-sub" href="#signed-support-inbox-transport-messages">Signed support inbox transport messages</a></li>
 <li><a class="toc-link toc-link-sub" href="#support-agent-adapter-policy">Support agent adapter policy</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-telemetry-collector">Authenticated telemetry collector</a></li>
 <li><a class="toc-link toc-link-sub" href="#authenticated-public-telemetry-ingest-service">Authenticated public telemetry ingest service</a></li>

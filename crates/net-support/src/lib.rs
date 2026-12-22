@@ -40,11 +40,16 @@ use core::fmt;
 use serde::{Deserialize, Serialize};
 
 pub mod package;
+pub mod transport;
 
 pub use package::{
     MAX_SUPPORT_PACKAGE_BYTES, MAX_SUPPORT_PACKAGE_CHUNKS, OpenedSupportPackage,
     SUPPORT_PACKAGE_CHUNK_BYTES, SUPPORT_PACKAGE_VERSION, SupportCryptoError, SupportPackage,
     SupportPackageManifest, support_package_digest,
+};
+pub use transport::{
+    MAX_SUPPORT_TRANSPORT_BYTES, SUPPORT_TRANSPORT_VERSION, SignedSupportGrant,
+    SignedSupportInvite, SupportSubmission, SupportTransportError, SupportTransportMessage,
 };
 
 /// Maximum accepted support bundle bytes.
