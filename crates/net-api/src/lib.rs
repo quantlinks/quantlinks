@@ -54,10 +54,10 @@ pub use messages::{
     RevokeDelegationResponse, RevokeSupportReaderRequest, SendMessageRequest, SendMessageResponse,
     SubscribeRequest, SuiteStatusEvent, SupportAgentBundleInfo, SupportBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, SupportInboxInfo,
-    SupportRedactionCount, SupportRedactionSummary, TelemetryConsentInfo, TimeToCompleteEvent,
-    TransferProgressEvent, TransmitMessagesRequest, TransmitMessagesResponse, UpdateDiffEntry,
-    UpdateInstalledRelease, UpdatePlanResponse, WorkloadActionRequest, WorkloadStatus,
-    WorkloadTransitionEvent, WriteSupportBundleRequest, WriteSupportBundleResponse,
+    SupportRedactionCount, SupportRedactionSummary, TelemetryConsentInfo, TelemetryIngestInfo,
+    TimeToCompleteEvent, TransferProgressEvent, TransmitMessagesRequest, TransmitMessagesResponse,
+    UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse, WorkloadActionRequest,
+    WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 pub use service::{
     ApiStateSource, EventStream, MAX_LOG_TAIL_LINES, MAX_UPDATE_ARTIFACT_BYTES,

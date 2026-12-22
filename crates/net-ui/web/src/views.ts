@@ -1211,6 +1211,7 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
   section.append(renderDiagnosticsResourceTransfersCard(ctx));
   section.append(renderDiagnosticsFastPathsCard(ctx));
   section.append(renderDiagnosticsTelemetryConsentCard(ctx));
+  section.append(renderDiagnosticsTelemetryIngestCard(ctx));
   section.append(renderDiagnosticsSupportInboxCard(ctx));
   section.append(renderDiagnosticsMetricsCard(ctx));
   section.append(renderDiagnosticsSourcesCard(ctx));
@@ -1572,6 +1573,25 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
       [i18n.t("diagnostics-telemetry-fields"), consent.public_fields.join(", ") || "—"],
       [i18n.t("diagnostics-telemetry-expires"), String(consent.expires_at_ms)],
       [i18n.t("diagnostics-telemetry-digest"), consent.digest_hex || "—"],
+    ]),
+  ]);
+}
+
+function renderDiagnosticsTelemetryIngestCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const ingest = state.diagnostics?.telemetry_ingest;
+  if (!ingest) {
+    return card(i18n.t("diagnostics-telemetry-ingest"), [emptyMessage(i18n, "diagnostics-none")]);
+  }
+  return card(i18n.t("diagnostics-telemetry-ingest"), [
+    definitionList([
+      [i18n.t("diagnostics-telemetry-ingest-running"), ingest.running ? i18n.t("yes") : i18n.t("no")],
+      [i18n.t("diagnostics-telemetry-ingest-listen"), ingest.listen],
+      [i18n.t("diagnostics-telemetry-ingest-window"), String(ingest.window_ms)],
+      [i18n.t("diagnostics-telemetry-ingest-threshold"), String(ingest.threshold)],
+      [i18n.t("diagnostics-telemetry-ingest-requests"), String(ingest.requests)],
+      [i18n.t("diagnostics-telemetry-ingest-accepted"), String(ingest.accepted)],
+      [i18n.t("diagnostics-telemetry-ingest-rejected"), String(ingest.rejected)],
     ]),
   ]);
 }

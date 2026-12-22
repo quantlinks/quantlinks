@@ -502,6 +502,7 @@ impl DaemonState {
             telemetry_consent,
             support_summary,
             support_inbox_id,
+            telemetry_ingest,
         ) = {
             let inner = self.lock()?;
             let obs = inner.observability.diagnostics();
@@ -522,6 +523,14 @@ impl DaemonState {
             let support_summary = support.summary(inner.virtual_ms);
             let support_inbox_id = support.inbox_id().to_string();
             drop(support);
+            let telemetry_ingest = self
+                .telemetry_ingest
+                .lock()
+                .map_err(|_| {
+                    DaemonError::Operation(String::from("telemetry ingest lock poisoned"))
+                })?
+                .as_ref()
+                .map(TelemetryIngestRuntime::status);
             let mesh = self
                 .mesh
                 .lock()
@@ -582,6 +591,7 @@ impl DaemonState {
                 telemetry_consent,
                 support_summary,
                 support_inbox_id,
+                telemetry_ingest,
             )
         };
         let service_snapshot = self.service_snapshot().ok();
@@ -908,6 +918,15 @@ impl DaemonState {
                 active_invites: u64::try_from(support_summary.active_invites).unwrap_or(u64::MAX),
                 authorized_readers: u64::try_from(support_summary.authorized_readers)
                     .unwrap_or(u64::MAX),
+            }),
+            telemetry_ingest: telemetry_ingest.map(|status| net_api::TelemetryIngestInfo {
+                running: status.running,
+                listen: status.listen,
+                window_ms: status.window_ms,
+                threshold: status.threshold,
+                requests: status.requests,
+                accepted: status.accepted,
+                rejected: status.rejected,
             }),
         })
     }

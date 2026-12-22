@@ -175,7 +175,8 @@
 <ul>
 <li><code>DaemonState::start_telemetry_ingest(listen, window_ms, threshold, config)</code> binds the authenticated ingest service (rejecting invalid collector bounds or duplicate starts);</li>
 <li><code>TelemetryIngestRuntime::status</code> returns listen address, window, threshold, and request/accepted/rejected counters;</li>
-<li><code>DaemonState::telemetry_ingest_status</code> exposes that snapshot and <code>stop_telemetry_ingest</code> / drop sets the stop flag, joins the worker, and closes the listener.</li>
+<li><code>DaemonState::telemetry_ingest_status</code> exposes that snapshot and <code>stop_telemetry_ingest</code> / drop sets the stop flag, joins the worker, and closes the listener;</li>
+<li><code>DiagnosticsSnapshot.telemetry_ingest</code> (proto field 19) and the Diagnostics UI Telemetry ingest card display running state, listen address, window, threshold, and request/accepted/rejected counters, localized across six catalogs.</li>
 </ul>
 <h3 id="support-inbox-controls">Support inbox controls</h3>
 <p>The Diagnostics <strong>Support inbox</strong> card now exposes scoped owner controls in the web UI, backed by <code>CreateSupportInvite</code>, <code>AuthorizeSupportReader</code>, and <code>RevokeSupportReader</code> API RPCs requiring <code>session:config</code>:</p>

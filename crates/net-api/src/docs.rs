@@ -353,6 +353,7 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "SupportBundleInfo",
     "ReadSupportBundleAsAgentRequest",
     "SupportAgentBundleInfo",
+    "TelemetryIngestInfo",
 ];
 
 /// Returns the checked-in proto3 IDL text.
