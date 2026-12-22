@@ -1448,6 +1448,53 @@ impl DaemonState {
         Ok(id.to_string())
     }
 
+    /// Verifies and admits a signed support submission, storing its encrypted
+    /// package bytes for later authorized reads.
+    ///
+    /// # Errors
+    ///
+    /// Returns verification, limit, persistence, or lock errors.
+    pub fn support_submit_submission(
+        &self,
+        invite_id: [u8; 16],
+        submission: net_support::SupportSubmission,
+        now_ms: u64,
+    ) -> Result<String, DaemonError> {
+        let mut support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        let id = support.submit_support_submission(
+            net_support::SupportId::from_bytes(invite_id),
+            submission,
+            now_ms,
+        )?;
+        Ok(id.to_string())
+    }
+
+    /// Reads one bundle package as an authorized agent, consuming the one-time
+    /// grant and returning metadata plus encrypted package bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns unauthorized/already-read/unavailable or lock errors.
+    pub fn support_read_bundle_package_as_agent(
+        &self,
+        reader: [u8; 16],
+        bundle_id: [u8; 16],
+        now_ms: u64,
+    ) -> Result<(net_support::StoredSupportBundle, Vec<u8>), DaemonError> {
+        let mut support = self
+            .support
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+        support.read_bundle_package_as_agent(
+            net_support::SupportId::from_bytes(reader),
+            net_support::SupportId::from_bytes(bundle_id),
+            now_ms,
+        )
+    }
+
     /// Reads one bundle as an authorized agent/reader (requires `Read` scope).
     ///
     /// # Errors
