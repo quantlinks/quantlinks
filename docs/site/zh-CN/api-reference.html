@@ -236,7 +236,7 @@
 <h3 id="diagnosticsservice"><code>DiagnosticsService</code></h3>
 <p>Fields: <code>name</code>: <code>string</code>, <code>version</code>: <code>string</code>, <code>role</code>: <code>string</code>, <code>pid</code>: <code>uint32</code>, <code>target</code>: <code>string</code>, <code>state_dir</code>: <code>string</code>, <code>telemetry_enabled</code>: <code>bool</code>, <code>telemetry_mode</code>: <code>string</code>, <code>update_configured</code>: <code>bool</code>.</p>
 <h3 id="diagnosticssnapshot"><code>DiagnosticsSnapshot</code></h3>
-<p>Fields: <code>service</code>: <code>DiagnosticsService</code>, <code>config_generation</code>: <code>uint64</code>, <code>virtual_time_ms</code>: <code>uint64</code>, <code>subsystems</code>: <code>repeated DiagnosticsSubsystem</code>, <code>metrics</code>: <code>repeated DiagnosticsMetric</code>, <code>logs</code>: <code>repeated LogLine</code>, <code>qlog_retained_records</code>: <code>uint64</code>, <code>qlog_retained_bytes</code>: <code>uint64</code>, <code>qlog_anomaly_records</code>: <code>uint64</code>, <code>qlog_dropped</code>: <code>uint64</code>, <code>update</code>: <code>DiagnosticsUpdateSummary</code>, <code>workload_count</code>: <code>uint64</code>, <code>subscriber_count</code>: <code>uint64</code>, <code>mesh_paths</code>: <code>repeated MeshPathInfo</code>, <code>resource_transfers</code>: <code>repeated ResourceTransferInfo</code>, <code>fast_path_sessions</code>: <code>repeated FastPathSessionInfo</code>, <code>telemetry_consent</code>: <code>TelemetryConsentInfo</code>, <code>support_inbox</code>: <code>SupportInboxInfo</code>.</p>
+<p>Fields: <code>service</code>: <code>DiagnosticsService</code>, <code>config_generation</code>: <code>uint64</code>, <code>virtual_time_ms</code>: <code>uint64</code>, <code>subsystems</code>: <code>repeated DiagnosticsSubsystem</code>, <code>metrics</code>: <code>repeated DiagnosticsMetric</code>, <code>logs</code>: <code>repeated LogLine</code>, <code>qlog_retained_records</code>: <code>uint64</code>, <code>qlog_retained_bytes</code>: <code>uint64</code>, <code>qlog_anomaly_records</code>: <code>uint64</code>, <code>qlog_dropped</code>: <code>uint64</code>, <code>update</code>: <code>DiagnosticsUpdateSummary</code>, <code>workload_count</code>: <code>uint64</code>, <code>subscriber_count</code>: <code>uint64</code>, <code>mesh_paths</code>: <code>repeated MeshPathInfo</code>, <code>resource_transfers</code>: <code>repeated ResourceTransferInfo</code>, <code>fast_path_sessions</code>: <code>repeated FastPathSessionInfo</code>, <code>telemetry_consent</code>: <code>TelemetryConsentInfo</code>, <code>support_inbox</code>: <code>SupportInboxInfo</code>, <code>telemetry_ingest</code>: <code>TelemetryIngestInfo</code>.</p>
 <h3 id="diagnosticssubsystem"><code>DiagnosticsSubsystem</code></h3>
 <p>Fields: <code>name</code>: <code>string</code>, <code>status</code>: <code>string</code>, <code>detail</code>: <code>string</code>.</p>
 <h3 id="diagnosticsupdatesummary"><code>DiagnosticsUpdateSummary</code></h3>
@@ -363,6 +363,8 @@
 <p>Fields: <code>fields_redacted</code>: <code>uint64</code>, <code>total_occurrences</code>: <code>uint64</code>, <code>by_class</code>: <code>repeated SupportRedactionCount</code>.</p>
 <h3 id="telemetryconsentinfo"><code>TelemetryConsentInfo</code></h3>
 <p>Fields: <code>active</code>: <code>bool</code>, <code>private_export</code>: <code>bool</code>, <code>public_publish</code>: <code>bool</code>, <code>public_fields</code>: <code>repeated string</code>, <code>expires_at_ms</code>: <code>uint64</code>, <code>digest_hex</code>: <code>string</code>.</p>
+<h3 id="telemetryingestinfo"><code>TelemetryIngestInfo</code></h3>
+<p>Fields: <code>running</code>: <code>bool</code>, <code>listen</code>: <code>string</code>, <code>window_ms</code>: <code>uint64</code>, <code>threshold</code>: <code>uint32</code>, <code>requests</code>: <code>uint64</code>, <code>accepted</code>: <code>uint64</code>, <code>rejected</code>: <code>uint64</code>.</p>
 <h3 id="timetocompleteevent"><code>TimeToCompleteEvent</code></h3>
 <p>Fields: <code>transfer_id</code>: <code>string</code>, <code>remaining_bytes</code>: <code>uint64</code>, <code>eta_ms</code>: <code>uint64</code>.</p>
 <h3 id="transferprogressevent"><code>TransferProgressEvent</code></h3>
@@ -480,6 +482,7 @@
 <li><a class="toc-link toc-link-sub" href="#supportredactioncount">SupportRedactionCount</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportredactionsummary">SupportRedactionSummary</a></li>
 <li><a class="toc-link toc-link-sub" href="#telemetryconsentinfo">TelemetryConsentInfo</a></li>
+<li><a class="toc-link toc-link-sub" href="#telemetryingestinfo">TelemetryIngestInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#timetocompleteevent">TimeToCompleteEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#transferprogressevent">TransferProgressEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#transmitmessagesrequest">TransmitMessagesRequest</a></li>

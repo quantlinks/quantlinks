@@ -182,7 +182,7 @@ Fields: `name`: `string`, `version`: `string`, `role`: `string`, `pid`: `uint32`
 
 ### `DiagnosticsSnapshot`
 
-Fields: `service`: `DiagnosticsService`, `config_generation`: `uint64`, `virtual_time_ms`: `uint64`, `subsystems`: `repeated DiagnosticsSubsystem`, `metrics`: `repeated DiagnosticsMetric`, `logs`: `repeated LogLine`, `qlog_retained_records`: `uint64`, `qlog_retained_bytes`: `uint64`, `qlog_anomaly_records`: `uint64`, `qlog_dropped`: `uint64`, `update`: `DiagnosticsUpdateSummary`, `workload_count`: `uint64`, `subscriber_count`: `uint64`, `mesh_paths`: `repeated MeshPathInfo`, `resource_transfers`: `repeated ResourceTransferInfo`, `fast_path_sessions`: `repeated FastPathSessionInfo`, `telemetry_consent`: `TelemetryConsentInfo`, `support_inbox`: `SupportInboxInfo`.
+Fields: `service`: `DiagnosticsService`, `config_generation`: `uint64`, `virtual_time_ms`: `uint64`, `subsystems`: `repeated DiagnosticsSubsystem`, `metrics`: `repeated DiagnosticsMetric`, `logs`: `repeated LogLine`, `qlog_retained_records`: `uint64`, `qlog_retained_bytes`: `uint64`, `qlog_anomaly_records`: `uint64`, `qlog_dropped`: `uint64`, `update`: `DiagnosticsUpdateSummary`, `workload_count`: `uint64`, `subscriber_count`: `uint64`, `mesh_paths`: `repeated MeshPathInfo`, `resource_transfers`: `repeated ResourceTransferInfo`, `fast_path_sessions`: `repeated FastPathSessionInfo`, `telemetry_consent`: `TelemetryConsentInfo`, `support_inbox`: `SupportInboxInfo`, `telemetry_ingest`: `TelemetryIngestInfo`.
 
 ### `DiagnosticsSubsystem`
 
@@ -435,6 +435,10 @@ Fields: `fields_redacted`: `uint64`, `total_occurrences`: `uint64`, `by_class`: 
 ### `TelemetryConsentInfo`
 
 Fields: `active`: `bool`, `private_export`: `bool`, `public_publish`: `bool`, `public_fields`: `repeated string`, `expires_at_ms`: `uint64`, `digest_hex`: `string`.
+
+### `TelemetryIngestInfo`
+
+Fields: `running`: `bool`, `listen`: `string`, `window_ms`: `uint64`, `threshold`: `uint32`, `requests`: `uint64`, `accepted`: `uint64`, `rejected`: `uint64`.
 
 ### `TimeToCompleteEvent`
 
