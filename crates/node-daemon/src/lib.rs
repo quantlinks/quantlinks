@@ -22,6 +22,7 @@ pub mod audit;
 pub mod connectivity;
 pub mod contribution;
 pub mod daemon;
+pub mod dns_stub;
 pub mod error;
 pub mod fastpath;
 pub mod frame_transport;
@@ -61,6 +62,7 @@ pub use connectivity::{
 };
 pub use contribution::ContributionLimits;
 pub use daemon::{Daemon, DaemonConfig, LaunchCredentials};
+pub use dns_stub::{DNS_POLICY_FILE_NAME, DnsPolicyStore, DnsStubRuntime, DnsStubStatus};
 pub use error::DaemonError;
 pub use host::{HostNetwork, HostNetworkSnapshot, MockHostNetwork, NetworkIntent};
 pub use host_platform::{

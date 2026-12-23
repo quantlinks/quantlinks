@@ -25,23 +25,24 @@ use crate::messages::{
     DeleteProfileRequest, DeleteProfileResponse, DiagnosticsSnapshot, DoctorRequest,
     DoctorResponse, EmergencyStopRequest, EmergencyStopResponse, EnqueueDelegationRequest,
     EnqueueDelegationResponse, ExplainConfigRequest, ExplainConfigResponse, FastPathRendezvousInfo,
-    GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest, GetOperationResponse,
-    GetWorkspaceRequest, GetWorkspaceResponse, GrantTelemetryConsentRequest,
-    IngestMessageFramesRequest, IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse,
-    ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
-    ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
-    ListWorkloadsResponse, LogTailRequest, LogTailResponse, MutateContactRequest,
-    MutateContactResponse, MutateWorkspaceExtrasRequest, MutateWorkspaceExtrasResponse, NodeStatus,
-    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
-    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
-    SaveProfileResponse, SendMessageRequest, SendMessageResponse, SetConnectivityPausedRequest,
-    SetConnectivityPausedResponse, ShareSupportBundleRequest, StartResourceTransferRequest,
-    StartResourceTransferResponse, SubmitSupportSubmissionRequest, SubscribeRequest,
-    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest,
-    TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    GetDiagnosticsRequest, GetDnsPolicyRequest, GetDnsPolicyResponse, GetNodeStatusRequest,
+    GetOperationRequest, GetOperationResponse, GetWorkspaceRequest, GetWorkspaceResponse,
+    GrantTelemetryConsentRequest, IngestMessageFramesRequest, IngestMessageFramesResponse,
+    LeakTestRequest, LeakTestResponse, ListDelegationsRequest, ListDelegationsResponse,
+    ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
+    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
+    LogTailResponse, MutateContactRequest, MutateContactResponse, MutateWorkspaceExtrasRequest,
+    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, PlanConfigRequest,
+    PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
+    RevokeDelegationRequest, RevokeDelegationResponse, RevokeSupportReaderRequest,
+    RevokeTelemetryConsentRequest, SaveProfileRequest, SaveProfileResponse, SendMessageRequest,
+    SendMessageResponse, SetConnectivityPausedRequest, SetConnectivityPausedResponse,
+    ShareSupportBundleRequest, StartResourceTransferRequest, StartResourceTransferResponse,
+    SubmitSupportSubmissionRequest, SubscribeRequest, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
+    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse,
+    UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse, UpdatePlanResponse,
+    WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -159,6 +160,30 @@ pub trait ApiStateSource: Send + Sync {
     ) -> Result<SetConnectivityPausedResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "workspace is not supported by this state source",
+        )))
+    }
+    /// Returns persisted DNS blocklist/allowlist policy and stub status.
+    ///
+    /// # Errors
+    ///
+    /// Returns state errors.
+    fn get_dns_policy(&self) -> Result<GetDnsPolicyResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "DNS policy is not supported by this state source",
+        )))
+    }
+    /// Validates and persists a DNS blocklist/allowlist update.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn update_dns_blocklist(
+        &self,
+        _blocklist_text: &str,
+        _allowlist_text: &str,
+    ) -> Result<UpdateDnsBlocklistResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "DNS policy is not supported by this state source",
         )))
     }
     /// Mutates local share-link and sync-folder metadata.
@@ -791,6 +816,42 @@ impl<S: ApiStateSource> NodeApi<S> {
         }
         self.state
             .set_connectivity_paused(request.paused, &request.reason, 0)
+    }
+
+    /// Returns persisted DNS policy and live stub status.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth or state errors.
+    pub fn get_dns_policy(
+        &self,
+        request: GetDnsPolicyRequest,
+    ) -> Result<GetDnsPolicyResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        self.state.get_dns_policy()
+    }
+
+    /// Validates and persists a DNS blocklist/allowlist update.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn update_dns_blocklist(
+        &self,
+        request: UpdateDnsBlocklistRequest,
+    ) -> Result<UpdateDnsBlocklistResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state
+            .update_dns_blocklist(&request.blocklist_text, &request.allowlist_text)
     }
 
     /// Mutates local share-link and sync-folder metadata.

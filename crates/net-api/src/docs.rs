@@ -41,6 +41,16 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "MutateWorkspaceExtrasRequest",
         "MutateWorkspaceExtrasResponse",
     ),
+    (
+        "GetDnsPolicy",
+        "GetDnsPolicyRequest",
+        "GetDnsPolicyResponse",
+    ),
+    (
+        "UpdateDnsBlocklist",
+        "UpdateDnsBlocklistRequest",
+        "UpdateDnsBlocklistResponse",
+    ),
     ("Subscribe", "SubscribeRequest", "stream ApiEvent"),
     ("PlanConfig", "PlanConfigRequest", "ConfigPlanResponse"),
     ("ApplyConfig", "ApplyConfigRequest", "ApplyConfigResponse"),
@@ -214,6 +224,16 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "MutateWorkspaceExtras",
         SCOPE_CONFIG,
         "Create or delete local file/site share-link descriptors and sync-folder metadata, rotate invites, or resolve recorded sync conflicts.",
+    ),
+    (
+        "GetDnsPolicy",
+        SCOPE_READ,
+        "Read persisted DNS blocklist/allowlist policy plus live stub and forwarder counters.",
+    ),
+    (
+        "UpdateDnsBlocklist",
+        SCOPE_CONFIG,
+        "Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement.",
     ),
     (
         "Subscribe",
@@ -521,6 +541,11 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "WorkspaceSyncConflict",
     "MutateWorkspaceExtrasRequest",
     "MutateWorkspaceExtrasResponse",
+    "DnsPolicyStatus",
+    "GetDnsPolicyRequest",
+    "GetDnsPolicyResponse",
+    "UpdateDnsBlocklistRequest",
+    "UpdateDnsBlocklistResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.

@@ -362,6 +362,19 @@ function workspaceFor(req) {
       share_links: [],
       sync_folders: [],
       sync_conflicts: [],
+      dns_blocklist_text: "",
+      dns_allowlist_text: "",
+      dns_status: {
+        stub_enabled: true,
+        listen: "127.0.0.1:5353",
+        upstream: "9.9.9.9:53",
+        queries: 12,
+        blocked: 3,
+        forwarded: 9,
+        errors: 0,
+        blocked_entries: 0,
+        allowed_entries: 0,
+      },
     };
     workspaces.set(key, workspace);
   }
@@ -499,6 +512,43 @@ function handleApi(req, res) {
           reason: paused ? reason : "",
         };
         result = { paused, changed };
+        break;
+      }
+      case "get_dns_policy": {
+        const workspace = workspaceFor(req);
+        result = {
+          blocklist_text: workspace.dns_blocklist_text,
+          allowlist_text: workspace.dns_allowlist_text,
+          status: { ...workspace.dns_status },
+        };
+        break;
+      }
+      case "update_dns_blocklist": {
+        const workspace = workspaceFor(req);
+        const blocklistText = String(params.blocklist_text ?? "");
+        const allowlistText = String(params.allowlist_text ?? "");
+        for (const line of `${blocklistText}\n${allowlistText}`.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith("#")) continue;
+          const domain = trimmed.replace(/^0\.0\.0\.0\s+/, "").replace(/^\*\./, "");
+          if (!/^[A-Za-z0-9.-]+$/.test(domain) || domain.startsWith(".") || domain.endsWith(".")) {
+            throw new Error("invalid DNS blocklist/allowlist entry");
+          }
+        }
+        workspace.dns_blocklist_text = blocklistText;
+        workspace.dns_allowlist_text = allowlistText;
+        workspace.dns_status.blocked_entries = blocklistText
+          .split(/\r?\n/)
+          .filter((line) => line.trim() && !line.trim().startsWith("#")).length;
+        workspace.dns_status.allowed_entries = allowlistText
+          .split(/\r?\n/)
+          .filter((line) => line.trim() && !line.trim().startsWith("#")).length;
+        result = {
+          updated: true,
+          blocklist_text: blocklistText,
+          allowlist_text: allowlistText,
+          status: { ...workspace.dns_status },
+        };
         break;
       }
       case "mutate_workspace_extras": {

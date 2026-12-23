@@ -129,6 +129,8 @@
 <tr><td><code>DeleteProfile</code></td><td><code>session:config</code></td><td><code>DeleteProfileRequest</code></td><td><code>DeleteProfileResponse</code></td><td>Delete a saved local connection profile.</td></tr>
 <tr><td><code>SetConnectivityPaused</code></td><td><code>session:config</code></td><td><code>SetConnectivityPausedRequest</code></td><td><code>SetConnectivityPausedResponse</code></td><td>Persist connectivity pause intent and reason for fail-safe startup behavior.</td></tr>
 <tr><td><code>MutateWorkspaceExtras</code></td><td><code>session:config</code></td><td><code>MutateWorkspaceExtrasRequest</code></td><td><code>MutateWorkspaceExtrasResponse</code></td><td>Create or delete local file/site share-link descriptors and sync-folder metadata, rotate invites, or resolve recorded sync conflicts.</td></tr>
+<tr><td><code>GetDnsPolicy</code></td><td><code>session:read</code></td><td><code>GetDnsPolicyRequest</code></td><td><code>GetDnsPolicyResponse</code></td><td>Read persisted DNS blocklist/allowlist policy plus live stub and forwarder counters.</td></tr>
+<tr><td><code>UpdateDnsBlocklist</code></td><td><code>session:config</code></td><td><code>UpdateDnsBlocklistRequest</code></td><td><code>UpdateDnsBlocklistResponse</code></td><td>Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement.</td></tr>
 <tr><td><code>Subscribe</code></td><td><code>session:read</code></td><td><code>SubscribeRequest</code></td><td><code>stream ApiEvent</code></td><td>Server-stream <code>ApiEvent</code> records after a sequence number (one push stream per client).</td></tr>
 <tr><td><code>PlanConfig</code></td><td><code>session:config</code></td><td><code>PlanConfigRequest</code></td><td><code>ConfigPlanResponse</code></td><td>Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state.</td></tr>
 <tr><td><code>ApplyConfig</code></td><td><code>session:config</code></td><td><code>ApplyConfigRequest</code></td><td><code>ApplyConfigResponse</code></td><td>Apply a reviewed config plan using the expected generation and an idempotency key.</td></tr>
@@ -174,6 +176,8 @@
 <tr><td><code>DeleteProfile</code></td><td><code>workspace</code></td><td>true</td><td>false</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>SetConnectivityPaused</code></td><td><code>workspace</code></td><td>true</td><td>false</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>MutateWorkspaceExtras</code></td><td><code>workspace</code></td><td>true</td><td>false</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>GetDnsPolicy</code></td><td><code>network</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>UpdateDnsBlocklist</code></td><td><code>network</code></td><td>true</td><td>false</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>Subscribe</code></td><td><code>overview</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
 <tr><td><code>PlanConfig</code></td><td><code>settings</code></td><td>false</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>ApplyConfig</code></td><td><code>settings</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
@@ -293,6 +297,8 @@
 <p>Fields: <code>name</code>: <code>string</code>, <code>status</code>: <code>string</code>, <code>detail</code>: <code>string</code>.</p>
 <h3 id="diagnosticsupdatesummary"><code>DiagnosticsUpdateSummary</code></h3>
 <p>Fields: <code>configured</code>: <code>bool</code>, <code>source_configured</code>: <code>bool</code>, <code>allowed_channel</code>: <code>string</code>, <code>active_slot</code>: <code>string</code>, <code>active_release_id</code>: <code>string</code>, <code>stored_counter</code>: <code>uint64</code>.</p>
+<h3 id="dnspolicystatus"><code>DnsPolicyStatus</code></h3>
+<p>Fields: <code>stub_enabled</code>: <code>bool</code>, <code>listen</code>: <code>string</code>, <code>upstream</code>: <code>string</code>, <code>queries</code>: <code>uint64</code>, <code>blocked</code>: <code>uint64</code>, <code>forwarded</code>: <code>uint64</code>, <code>errors</code>: <code>uint64</code>, <code>blocked_entries</code>: <code>uint32</code>, <code>allowed_entries</code>: <code>uint32</code>.</p>
 <h3 id="doctorrequest"><code>DoctorRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>repair</code>: <code>bool</code>.</p>
 <h3 id="doctorresponse"><code>DoctorResponse</code></h3>
@@ -319,6 +325,10 @@
 <p>Fields: <code>session_id</code>: <code>string</code>, <code>path</code>: <code>string</code>, <code>remote</code>: <code>string</code>, <code>peer_key_prefix</code>: <code>string</code>, <code>tun_attached</code>: <code>bool</code>, <code>tun_mtu</code>: <code>uint32</code>, <code>datagrams_to_quic</code>: <code>uint64</code>, <code>datagrams_from_quic</code>: <code>uint64</code>.</p>
 <h3 id="getdiagnosticsrequest"><code>GetDiagnosticsRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
+<h3 id="getdnspolicyrequest"><code>GetDnsPolicyRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
+<h3 id="getdnspolicyresponse"><code>GetDnsPolicyResponse</code></h3>
+<p>Fields: <code>blocklist_text</code>: <code>string</code>, <code>allowlist_text</code>: <code>string</code>, <code>status</code>: <code>DnsPolicyStatus</code>.</p>
 <h3 id="getnodestatusrequest"><code>GetNodeStatusRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="getoperationrequest"><code>GetOperationRequest</code></h3>
@@ -469,6 +479,10 @@
 <p>Fields: <code>frames</code>: <code>repeated MessageFrame</code>, <code>remaining</code>: <code>uint32</code>.</p>
 <h3 id="updatediffentry"><code>UpdateDiffEntry</code></h3>
 <p>Fields: <code>field</code>: <code>string</code>, <code>previous</code>: <code>string</code>, <code>next</code>: <code>string</code>.</p>
+<h3 id="updatednsblocklistrequest"><code>UpdateDnsBlocklistRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>blocklist_text</code>: <code>string</code>, <code>allowlist_text</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
+<h3 id="updatednsblocklistresponse"><code>UpdateDnsBlocklistResponse</code></h3>
+<p>Fields: <code>updated</code>: <code>bool</code>, <code>blocklist_text</code>: <code>string</code>, <code>allowlist_text</code>: <code>string</code>, <code>status</code>: <code>DnsPolicyStatus</code>.</p>
 <h3 id="updateinstalledrelease"><code>UpdateInstalledRelease</code></h3>
 <p>Fields: <code>slot</code>: <code>string</code>, <code>release_id</code>: <code>string</code>, <code>counter</code>: <code>uint64</code>, <code>full_release_hash_hex</code>: <code>string</code>, <code>artifact_sha384_hex</code>: <code>string</code>.</p>
 <h3 id="updateplanresponse"><code>UpdatePlanResponse</code></h3>
@@ -530,6 +544,7 @@
 <li><a class="toc-link toc-link-sub" href="#diagnosticssnapshot">DiagnosticsSnapshot</a></li>
 <li><a class="toc-link toc-link-sub" href="#diagnosticssubsystem">DiagnosticsSubsystem</a></li>
 <li><a class="toc-link toc-link-sub" href="#diagnosticsupdatesummary">DiagnosticsUpdateSummary</a></li>
+<li><a class="toc-link toc-link-sub" href="#dnspolicystatus">DnsPolicyStatus</a></li>
 <li><a class="toc-link toc-link-sub" href="#doctorrequest">DoctorRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#doctorresponse">DoctorResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#dutycycleevent">DutyCycleEvent</a></li>
@@ -543,6 +558,8 @@
 <li><a class="toc-link toc-link-sub" href="#fastpathrendezvousinfo">FastPathRendezvousInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#fastpathsessioninfo">FastPathSessionInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#getdiagnosticsrequest">GetDiagnosticsRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#getdnspolicyrequest">GetDnsPolicyRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#getdnspolicyresponse">GetDnsPolicyResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#getnodestatusrequest">GetNodeStatusRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#getoperationrequest">GetOperationRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#getoperationresponse">GetOperationResponse</a></li>
@@ -618,6 +635,8 @@
 <li><a class="toc-link toc-link-sub" href="#transmitmessagesrequest">TransmitMessagesRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#transmitmessagesresponse">TransmitMessagesResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#updatediffentry">UpdateDiffEntry</a></li>
+<li><a class="toc-link toc-link-sub" href="#updatednsblocklistrequest">UpdateDnsBlocklistRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#updatednsblocklistresponse">UpdateDnsBlocklistResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#updateinstalledrelease">UpdateInstalledRelease</a></li>
 <li><a class="toc-link toc-link-sub" href="#updateplanresponse">UpdatePlanResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#workloadactionrequest">WorkloadActionRequest</a></li>

@@ -15,12 +15,13 @@ use alloc::sync::Arc;
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DeleteProfileResponse,
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
-    GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse,
-    ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogTailResponse,
-    MessageFrame, MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus,
-    OperationHandle, RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
-    SetConnectivityPausedResponse, SupportAgentBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse,
+    GetDnsPolicyResponse, GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse,
+    ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
+    ListWorkloadsResponse, LogTailResponse, MessageFrame, MutateContactResponse,
+    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
+    SaveProfileResponse, SendMessageResponse, SetConnectivityPausedResponse,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    TelemetryConsentInfo, TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
     WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
@@ -484,6 +485,23 @@ pub trait WebApiBackend: Send + Sync {
         reason: &str,
         idempotency_key: &str,
     ) -> Result<SetConnectivityPausedResponse, String>;
+    /// Reads persisted DNS blocklist policy and stub status.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn get_dns_policy(&self) -> Result<GetDnsPolicyResponse, String>;
+    /// Updates persisted DNS blocklist/allowlist policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+        idempotency_key: &str,
+    ) -> Result<UpdateDnsBlocklistResponse, String>;
     /// Mutates local share-link and sync-folder metadata.
     ///
     /// # Errors
@@ -813,6 +831,13 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             let reason = optional_str(params, "reason")?;
             let key = required_str(params, "idempotency_key")?;
             to_value(&backend.set_connectivity_paused(paused, &reason, &key)?)?
+        }
+        "get_dns_policy" => to_value(&backend.get_dns_policy()?)?,
+        "update_dns_blocklist" => {
+            let blocklist = optional_str(params, "blocklist_text")?;
+            let allowlist = optional_str(params, "allowlist_text")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.update_dns_blocklist(&blocklist, &allowlist, &key)?)?
         }
         "mutate_workspace_extras" => {
             let action = required_str(params, "action")?;

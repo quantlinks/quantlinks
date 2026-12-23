@@ -920,6 +920,52 @@
         }
       ],
       "gap": "workspace extras metadata covered by daemon, CLI, bridge, and UI tests; transport-level file/site serving tracked separately"
+    },
+    "GetDnsPolicy": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/dns_policy.rs",
+          "contains": "dns_stub_forwards_blocks_allowlists_and_persists_policy"
+        },
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "DNS stub/blocklist behavior covered by daemon UDP tests, CLI mocks, and UI mock bridge; privileged host resolver takeover tracked separately"
+    },
+    "UpdateDnsBlocklist": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/dns_policy.rs",
+          "contains": "dns_stub_forwards_blocks_allowlists_and_persists_policy"
+        },
+        {
+          "path": "crates/net-ui/web/tests/friendly.spec.ts",
+          "contains": "dns card saves blocklists and shows stub status"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "DNS stub/blocklist behavior covered by daemon UDP tests, CLI mocks, and UI mock bridge; privileged host resolver takeover tracked separately"
     }
   },
   "ui_routes": {
@@ -2187,6 +2233,42 @@
         }
       ],
       "gap": "workspace extras covered by parser/mock tests; live daemon assertion pending"
+    },
+    "dns status": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "dns status covered by parser/mock tests; live daemon assertion pending"
+    },
+    "dns update": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "dns update covered by parser/mock tests; live daemon assertion pending"
     }
   },
   "config_sections": {
@@ -2443,6 +2525,36 @@
         {
           "path": "crates/net-config/tests/contribution_config.rs",
           "contains": "contribution_defaults_schema_roundtrip_and_validation"
+        }
+      ]
+    },
+    "dns": {
+      "tiers": [
+        "rust-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"dns\""
+        },
+        {
+          "path": "crates/net-config/tests/dns_config.rs",
+          "contains": "dns_defaults_roundtrip_validation_and_patch_plan"
+        },
+        {
+          "path": "crates/node-daemon/tests/dns_policy.rs",
+          "contains": "dns_stub_forwards_blocks_allowlists_and_persists_policy"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        },
+        {
+          "path": "crates/net-config/tests/dns_config.rs",
+          "contains": "dns_defaults_roundtrip_validation_and_patch_plan"
         }
       ]
     }

@@ -59,6 +59,35 @@
       },
       "type": "object"
     },
+    "DnsConfig": {
+      "additionalProperties": false,
+      "description": "Local DNS stub and forwarding behavior.",
+      "properties": {
+        "stub_enabled": {
+          "default": false,
+          "description": "Enable the local UDP DNS stub/forwarder.",
+          "type": "boolean"
+        },
+        "stub_listen": {
+          "default": "127.0.0.1:5353",
+          "description": "Stub listen address (`host:port` or `ip:port`).",
+          "maxLength": 255,
+          "minLength": 3,
+          "type": "string"
+        },
+        "upstream": {
+          "default": null,
+          "description": "Optional upstream UDP DNS resolver (`host:port` or `ip:port`).",
+          "maxLength": 255,
+          "minLength": 3,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "DnsMode": {
       "description": "DNS mode for VPN sessions.",
       "oneOf": [
@@ -926,6 +955,15 @@
         "suite_floor": 1
       },
       "description": "Crypto settings."
+    },
+    "dns": {
+      "$ref": "#/$defs/DnsConfig",
+      "default": {
+        "stub_enabled": false,
+        "stub_listen": "127.0.0.1:5353",
+        "upstream": null
+      },
+      "description": "Local DNS stub and forwarding settings."
     },
     "media": {
       "$ref": "#/$defs/MediaConfig",

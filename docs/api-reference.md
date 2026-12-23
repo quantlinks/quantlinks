@@ -17,6 +17,8 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `DeleteProfile` | `session:config` | `DeleteProfileRequest` | `DeleteProfileResponse` | Delete a saved local connection profile. |
 | `SetConnectivityPaused` | `session:config` | `SetConnectivityPausedRequest` | `SetConnectivityPausedResponse` | Persist connectivity pause intent and reason for fail-safe startup behavior. |
 | `MutateWorkspaceExtras` | `session:config` | `MutateWorkspaceExtrasRequest` | `MutateWorkspaceExtrasResponse` | Create or delete local file/site share-link descriptors and sync-folder metadata, rotate invites, or resolve recorded sync conflicts. |
+| `GetDnsPolicy` | `session:read` | `GetDnsPolicyRequest` | `GetDnsPolicyResponse` | Read persisted DNS blocklist/allowlist policy plus live stub and forwarder counters. |
+| `UpdateDnsBlocklist` | `session:config` | `UpdateDnsBlocklistRequest` | `UpdateDnsBlocklistResponse` | Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement. |
 | `Subscribe` | `session:read` | `SubscribeRequest` | `stream ApiEvent` | Server-stream `ApiEvent` records after a sequence number (one push stream per client). |
 | `PlanConfig` | `session:config` | `PlanConfigRequest` | `ConfigPlanResponse` | Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state. |
 | `ApplyConfig` | `session:config` | `ApplyConfigRequest` | `ApplyConfigResponse` | Apply a reviewed config plan using the expected generation and an idempotency key. |
@@ -64,6 +66,8 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `DeleteProfile` | `workspace` | true | false | true | true | `session:config` |
 | `SetConnectivityPaused` | `workspace` | true | false | true | true | `session:config` |
 | `MutateWorkspaceExtras` | `workspace` | true | false | true | true | `session:config` |
+| `GetDnsPolicy` | `network` | false | false | false | false | `session:read` |
+| `UpdateDnsBlocklist` | `network` | true | false | true | true | `session:config` |
 | `Subscribe` | `overview` | false | false | false | false | `session:read` |
 | `PlanConfig` | `settings` | false | false | false | true | `session:config` |
 | `ApplyConfig` | `settings` | true | true | true | true | `session:config` |
@@ -240,6 +244,10 @@ Fields: `name`: `string`, `status`: `string`, `detail`: `string`.
 
 Fields: `configured`: `bool`, `source_configured`: `bool`, `allowed_channel`: `string`, `active_slot`: `string`, `active_release_id`: `string`, `stored_counter`: `uint64`.
 
+### `DnsPolicyStatus`
+
+Fields: `stub_enabled`: `bool`, `listen`: `string`, `upstream`: `string`, `queries`: `uint64`, `blocked`: `uint64`, `forwarded`: `uint64`, `errors`: `uint64`, `blocked_entries`: `uint32`, `allowed_entries`: `uint32`.
+
 ### `DoctorRequest`
 
 Fields: `session_chain`: `bytes`, `repair`: `bool`.
@@ -291,6 +299,14 @@ Fields: `session_id`: `string`, `path`: `string`, `remote`: `string`, `peer_key_
 ### `GetDiagnosticsRequest`
 
 Fields: `session_chain`: `bytes`.
+
+### `GetDnsPolicyRequest`
+
+Fields: `session_chain`: `bytes`.
+
+### `GetDnsPolicyResponse`
+
+Fields: `blocklist_text`: `string`, `allowlist_text`: `string`, `status`: `DnsPolicyStatus`.
 
 ### `GetNodeStatusRequest`
 
@@ -591,6 +607,14 @@ Fields: `frames`: `repeated MessageFrame`, `remaining`: `uint32`.
 ### `UpdateDiffEntry`
 
 Fields: `field`: `string`, `previous`: `string`, `next`: `string`.
+
+### `UpdateDnsBlocklistRequest`
+
+Fields: `session_chain`: `bytes`, `blocklist_text`: `string`, `allowlist_text`: `string`, `idempotency_key`: `string`.
+
+### `UpdateDnsBlocklistResponse`
+
+Fields: `updated`: `bool`, `blocklist_text`: `string`, `allowlist_text`: `string`, `status`: `DnsPolicyStatus`.
 
 ### `UpdateInstalledRelease`
 

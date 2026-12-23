@@ -19,21 +19,23 @@ use crate::messages::{
     AuthorizeSupportReaderRequest, ConfigPlanResponse, CreateSupportInviteRequest,
     DeleteProfileRequest, DeleteProfileResponse, DiagnosticsSnapshot, DoctorRequest,
     DoctorResponse, EmergencyStopRequest, EmergencyStopResponse, ExplainConfigRequest,
-    ExplainConfigResponse, GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest,
-    GetOperationResponse, GetWorkspaceRequest, GetWorkspaceResponse, GrantTelemetryConsentRequest,
-    IngestMessageFramesRequest, IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse,
-    ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
-    ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
-    ListWorkloadsResponse, LogTailRequest, LogTailResponse, MutateContactRequest,
-    MutateContactResponse, MutateWorkspaceExtrasRequest, MutateWorkspaceExtrasResponse, NodeStatus,
-    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
-    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
-    SaveProfileResponse, SendMessageRequest, SendMessageResponse, SetConnectivityPausedRequest,
-    SetConnectivityPausedResponse, SubscribeRequest, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
-    TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest,
-    WriteSupportBundleRequest, WriteSupportBundleResponse,
+    ExplainConfigResponse, GetDiagnosticsRequest, GetDnsPolicyRequest, GetDnsPolicyResponse,
+    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, GetWorkspaceRequest,
+    GetWorkspaceResponse, GrantTelemetryConsentRequest, IngestMessageFramesRequest,
+    IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
+    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
+    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
+    LogTailResponse, MutateContactRequest, MutateContactResponse, MutateWorkspaceExtrasRequest,
+    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, PlanConfigRequest,
+    PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
+    RevokeDelegationRequest, RevokeDelegationResponse, RevokeSupportReaderRequest,
+    RevokeTelemetryConsentRequest, SaveProfileRequest, SaveProfileResponse, SendMessageRequest,
+    SendMessageResponse, SetConnectivityPausedRequest, SetConnectivityPausedResponse,
+    SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, TelemetryConsentInfo, TransmitMessagesRequest,
+    TransmitMessagesResponse, UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse,
+    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
+    WriteSupportBundleResponse,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
 
@@ -198,6 +200,27 @@ where
                     >::default());
                     grpc.unary(
                         UnaryAdapter::new(move |req| api.set_connectivity_paused(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/GetDnsPolicy" => {
+                    let mut grpc = Grpc::new(
+                        ProstCodec::<GetDnsPolicyResponse, GetDnsPolicyRequest>::default(),
+                    );
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.get_dns_policy(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/UpdateDnsBlocklist" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        UpdateDnsBlocklistResponse,
+                        UpdateDnsBlocklistRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.update_dns_blocklist(req)),
                         request,
                     )
                     .await

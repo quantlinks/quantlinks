@@ -207,3 +207,22 @@ test("workspace extras manage share links and sync folder invites", async ({ pag
   await page.locator("#share-delete-0").click();
   await expect(page.locator(".share-link-card")).toHaveCount(0);
 });
+
+test("dns card saves blocklists and shows stub status", async ({ page }) => {
+  await openApp(page, { route: "network" });
+  const card = page.locator(".dns-card");
+  await expect(card).toBeVisible();
+  await expect(page.locator("#dns-status")).toContainText("Enabled");
+  await expect(page.locator("#dns-status")).toContainText("127.0.0.1:5353");
+  await expect(page.locator("#dns-status")).toContainText("9.9.9.9:53");
+
+  await page.locator("#dns-blocklist").fill("ads.example\n0.0.0.0 tracker.example\n");
+  await page.locator("#dns-allowlist").fill("good.ads.example\n");
+  await page.locator("#dns-update-button").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("DNS rules saved");
+  await expect.poll(() => regionText(page, "#dns-status")).toContain("2 / 1");
+
+  await page.locator("#dns-blocklist").fill("not a domain!!\n");
+  await page.locator("#dns-update-button").click();
+  await expect.poll(() => regionText(page, "#error-region")).toContain("invalid DNS blocklist");
+});

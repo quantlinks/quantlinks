@@ -172,6 +172,18 @@ pub struct MessagingPatch {
     pub max_frames_per_poll: Option<u32>,
 }
 
+/// Local DNS stub patch.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct DnsPatch {
+    /// Enable local DNS stub.
+    pub stub_enabled: Option<bool>,
+    /// Stub listen address.
+    pub stub_listen: Option<String>,
+    /// Optional upstream UDP resolver.
+    pub upstream: Option<String>,
+}
+
 /// Bandwidth shaping and storage contribution patch.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -260,6 +272,8 @@ pub struct ConfigPatch {
     pub messaging: Option<MessagingPatch>,
     /// Contribution bandwidth/storage patch.
     pub contribution: Option<ContributionPatch>,
+    /// DNS stub/forwarder patch.
+    pub dns: Option<DnsPatch>,
     /// Telemetry ingest/submission patch.
     pub telemetry: Option<TelemetryPatch>,
     /// Secrets patch.
@@ -545,6 +559,20 @@ impl ConfigPatch {
             if let Some(max_frames) = messaging.max_frames_per_poll {
                 document.messaging.max_frames_per_poll = max_frames;
                 touched.push(String::from("messaging.max_frames_per_poll"));
+            }
+        }
+        if let Some(dns) = &self.dns {
+            if let Some(enabled) = dns.stub_enabled {
+                document.dns.stub_enabled = enabled;
+                touched.push(String::from("dns.stub_enabled"));
+            }
+            if let Some(listen) = &dns.stub_listen {
+                document.dns.stub_listen.clone_from(listen);
+                touched.push(String::from("dns.stub_listen"));
+            }
+            if let Some(upstream) = &dns.upstream {
+                document.dns.upstream = Some(upstream.clone());
+                touched.push(String::from("dns.upstream"));
             }
         }
         if let Some(contribution) = &self.contribution {

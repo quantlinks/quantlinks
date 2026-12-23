@@ -7,15 +7,15 @@ use alloc::vec::Vec;
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DeleteProfileResponse,
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
-    FastPathRendezvousInfo, GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse,
-    ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
-    ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse, LogTailResponse, MessageFrame,
-    MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle,
-    RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
-    SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
-    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse,
-    WriteSupportBundleResponse,
+    FastPathRendezvousInfo, GetDnsPolicyResponse, GetWorkspaceResponse,
+    IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse, ListMessagesResponse,
+    ListSupportBundlesResponse, ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse,
+    LogTailResponse, MessageFrame, MutateContactResponse, MutateWorkspaceExtrasResponse,
+    NodeStatus, OperationHandle, RevokeDelegationResponse, SaveProfileResponse,
+    SendMessageResponse, SetConnectivityPausedResponse, StartResourceTransferResponse,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse,
+    UpdateDnsBlocklistResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -252,6 +252,23 @@ pub trait DaemonClient {
     ///
     /// Returns transport or API errors.
     fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, CliError>;
+    /// Returns persisted DNS blocklist policy and live stub status.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn get_dns_policy(&self) -> Result<GetDnsPolicyResponse, CliError>;
+    /// Validates and persists DNS blocklist/allowlist policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+        idempotency_key: &str,
+    ) -> Result<UpdateDnsBlocklistResponse, CliError>;
     /// Returns the persisted local workspace snapshot.
     ///
     /// # Errors
@@ -840,6 +857,26 @@ impl DaemonClient for LocalApiClient {
         self.call(LocalCall::Subscribe {
             session_chain: self.read_chain(),
             after_sequence,
+        })
+    }
+
+    fn get_dns_policy(&self) -> Result<GetDnsPolicyResponse, CliError> {
+        self.call(LocalCall::GetDnsPolicy {
+            session_chain: self.read_chain(),
+        })
+    }
+
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+        idempotency_key: &str,
+    ) -> Result<UpdateDnsBlocklistResponse, CliError> {
+        self.call(LocalCall::UpdateDnsBlocklist {
+            session_chain: self.admin_chain(),
+            blocklist_text: String::from(blocklist_text),
+            allowlist_text: String::from(allowlist_text),
+            idempotency_key: String::from(idempotency_key),
         })
     }
 

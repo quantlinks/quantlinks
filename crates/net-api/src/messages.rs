@@ -2560,3 +2560,96 @@ pub struct MutateWorkspaceExtrasResponse {
     #[prost(message, repeated, tag = "4")]
     pub sync_conflicts: Vec<WorkspaceSyncConflict>,
 }
+
+/// Local DNS stub/forwarder and blocklist status.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DnsPolicyStatus {
+    /// Whether the stub worker is active.
+    #[prost(bool, tag = "1")]
+    pub stub_enabled: bool,
+    /// Bound listen address.
+    #[prost(string, tag = "2")]
+    pub listen: String,
+    /// Configured upstream resolver.
+    #[prost(string, tag = "3")]
+    pub upstream: String,
+    /// Total queries handled.
+    #[prost(uint64, tag = "4")]
+    pub queries: u64,
+    /// Queries blocked with NXDOMAIN.
+    #[prost(uint64, tag = "5")]
+    pub blocked: u64,
+    /// Queries forwarded successfully.
+    #[prost(uint64, tag = "6")]
+    pub forwarded: u64,
+    /// Errors or refused queries.
+    #[prost(uint64, tag = "7")]
+    pub errors: u64,
+    /// Parsed blocked entries.
+    #[prost(uint32, tag = "8")]
+    pub blocked_entries: u32,
+    /// Parsed allowlist entries.
+    #[prost(uint32, tag = "9")]
+    pub allowed_entries: u32,
+}
+
+/// GetDnsPolicy request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetDnsPolicyRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// GetDnsPolicy response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetDnsPolicyResponse {
+    /// Raw blocklist text.
+    #[prost(string, tag = "1")]
+    pub blocklist_text: String,
+    /// Raw allowlist text.
+    #[prost(string, tag = "2")]
+    pub allowlist_text: String,
+    /// Live status and counts.
+    #[prost(message, optional, tag = "3")]
+    pub status: Option<DnsPolicyStatus>,
+}
+
+/// UpdateDnsBlocklist request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateDnsBlocklistRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// New blocklist text.
+    #[prost(string, tag = "2")]
+    pub blocklist_text: String,
+    /// New allowlist text.
+    #[prost(string, tag = "3")]
+    pub allowlist_text: String,
+    /// Idempotency key.
+    #[prost(string, tag = "4")]
+    pub idempotency_key: String,
+}
+
+/// UpdateDnsBlocklist response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateDnsBlocklistResponse {
+    /// Whether the policy changed.
+    #[prost(bool, tag = "1")]
+    pub updated: bool,
+    /// Stored blocklist text.
+    #[prost(string, tag = "2")]
+    pub blocklist_text: String,
+    /// Stored allowlist text.
+    #[prost(string, tag = "3")]
+    pub allowlist_text: String,
+    /// Live status and counts.
+    #[prost(message, optional, tag = "4")]
+    pub status: Option<DnsPolicyStatus>,
+}

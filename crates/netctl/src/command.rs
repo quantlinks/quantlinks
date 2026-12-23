@@ -226,6 +226,16 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Clear persisted connectivity pause intent",
     },
     CommandSpec {
+        command: "dns status",
+        api_methods: &["GetDnsPolicy"],
+        summary: "Show DNS stub status and blocklist sizes",
+    },
+    CommandSpec {
+        command: "dns update",
+        api_methods: &["UpdateDnsBlocklist"],
+        summary: "Validate and persist DNS blocklist/allowlist rules",
+    },
+    CommandSpec {
         command: "workspace extras",
         api_methods: &["MutateWorkspaceExtras"],
         summary: "Manage local share links, sync folders, invites, and conflicts",
@@ -547,6 +557,17 @@ pub enum Command {
     },
     /// Show peer summary.
     Peers,
+    /// Show DNS stub status and blocklist sizes.
+    DnsStatus,
+    /// Update persisted DNS blocklist/allowlist rules.
+    DnsUpdate {
+        /// Blocklist text.
+        blocklist_text: String,
+        /// Allowlist text.
+        allowlist_text: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Show persisted local workspace state.
     Workspace,
     /// Mutate a stored contact preference.
@@ -771,6 +792,8 @@ impl Command {
             Self::RadioStatus => "radio status",
             Self::Doctor { .. } => "doctor",
             Self::Peers => "peers",
+            Self::DnsStatus => "dns status",
+            Self::DnsUpdate { .. } => "dns update",
             Self::Workspace => "workspace",
             Self::WorkspaceContact { .. } => "workspace contact",
             Self::WorkspaceProfileSave { .. } => "workspace profile save",
@@ -965,6 +988,7 @@ fn parse_command(
             drain_only_globals(cursor, globals)?;
             Ok(Command::Peers)
         }
+        "dns" => parse_dns(cursor, globals),
         "workspace" => parse_workspace(cursor, globals),
         "requests" => {
             drain_only_globals(cursor, globals)?;
@@ -2008,6 +2032,64 @@ fn parse_fastpath_rendezvous(
         }),
         other => Err(CliError::usage(format!(
             "unknown fastpath-rendezvous subcommand {other}; expected begin or apply"
+        ))),
+    }
+}
+
+fn parse_dns(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {
+    let Some(subcommand) = cursor.take() else {
+        return Err(CliError::usage("dns requires status or update"));
+    };
+    match subcommand.as_str() {
+        "status" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::DnsStatus)
+        }
+        "update" => {
+            let mut blocklist: Option<String> = None;
+            let mut allowlist: Option<String> = None;
+            let mut idempotency_key: Option<String> = None;
+            while let Some(token) = cursor.peek().map(String::from) {
+                if cursor.try_global(globals)? {
+                    if globals.help {
+                        return Ok(Command::Help);
+                    }
+                    continue;
+                }
+                match token.as_str() {
+                    "--blocklist" => {
+                        let _consumed = cursor.take();
+                        blocklist = Some(cursor.value("--blocklist")?);
+                    }
+                    "--allowlist" => {
+                        let _consumed = cursor.take();
+                        allowlist = Some(cursor.value("--allowlist")?);
+                    }
+                    "--idempotency-key" => {
+                        let _consumed = cursor.take();
+                        let value = cursor.value("--idempotency-key")?;
+                        if value.is_empty() {
+                            return Err(CliError::usage("--idempotency-key must be non-empty"));
+                        }
+                        idempotency_key = Some(value);
+                    }
+                    other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+                }
+            }
+            let blocklist_text =
+                blocklist.ok_or_else(|| CliError::usage("dns update requires --blocklist TEXT"))?;
+            let allowlist_text =
+                allowlist.ok_or_else(|| CliError::usage("dns update requires --allowlist TEXT"))?;
+            let idempotency_key =
+                idempotency_key.unwrap_or_else(|| String::from("netctl-dns-update"));
+            Ok(Command::DnsUpdate {
+                blocklist_text,
+                allowlist_text,
+                idempotency_key,
+            })
+        }
+        other => Err(CliError::usage(format!(
+            "unexpected dns subcommand {other}; expected status|update"
         ))),
     }
 }

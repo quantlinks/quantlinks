@@ -17,7 +17,7 @@ use std::time::{Duration, SystemTime};
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DeleteProfileResponse,
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
-    GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse,
+    GetDnsPolicyResponse, GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse,
     ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogTailResponse,
     MessageFrame, MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus,
     OperationHandle, RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
@@ -371,6 +371,21 @@ impl WebApiBackend for ShellBackend {
         clippy::too_many_arguments,
         reason = "bridge method mirrors request fields for workspace extras"
     )]
+    fn get_dns_policy(&self) -> Result<GetDnsPolicyResponse, String> {
+        self.call(|client| client.get_dns_policy())
+    }
+
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+        idempotency_key: &str,
+    ) -> Result<UpdateDnsBlocklistResponse, String> {
+        self.call(|client| {
+            client.update_dns_blocklist(blocklist_text, allowlist_text, idempotency_key)
+        })
+    }
+
     fn mutate_workspace_extras(
         &self,
         action: &str,

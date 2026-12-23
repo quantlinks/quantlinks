@@ -51,6 +51,8 @@ pub enum ChangeClass {
     Messaging,
     /// Bandwidth shaping or storage contribution key.
     Contribution,
+    /// Local DNS stub/forwarder key.
+    Dns,
     /// Secret handle reference key.
     Secrets,
 }
@@ -99,6 +101,8 @@ pub struct BlastRadius {
     pub messaging_changed: bool,
     /// Bandwidth shaping or storage contribution settings changed.
     pub contribution_changed: bool,
+    /// Local DNS stub/forwarder settings changed.
+    pub dns_changed: bool,
     /// Whether daemon restart is required.
     pub restart_required: bool,
 }
@@ -267,6 +271,8 @@ fn classify_key(key: &str) -> ChangeClass {
         ChangeClass::Messaging
     } else if key.starts_with("contribution.") {
         ChangeClass::Contribution
+    } else if key.starts_with("dns.") {
+        ChangeClass::Dns
     } else if key.starts_with("telemetry.") {
         ChangeClass::General
     } else if key.starts_with("secrets.") {
@@ -290,6 +296,7 @@ fn blast_radius(changes: &[ConfigChange]) -> BlastRadius {
     let store_forward_changed = has(ChangeClass::StoreForward);
     let messaging_changed = has(ChangeClass::Messaging);
     let contribution_changed = has(ChangeClass::Contribution);
+    let dns_changed = has(ChangeClass::Dns);
     BlastRadius {
         network_changed,
         crypto_changed,
@@ -302,11 +309,13 @@ fn blast_radius(changes: &[ConfigChange]) -> BlastRadius {
         store_forward_changed,
         messaging_changed,
         contribution_changed,
+        dns_changed,
         restart_required: crypto_changed
             || plugins_changed
             || resilience_changed
             || radio_changed
-            || messaging_changed,
+            || messaging_changed
+            || dns_changed,
     }
 }
 

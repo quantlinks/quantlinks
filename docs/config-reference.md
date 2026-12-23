@@ -14,6 +14,7 @@ Complete declarative configuration document.
 | --- | --- | --- | --- | --- |
 | `contribution` | `ContributionConfig` | Bandwidth shaping and storage contribution preferences. |  | `{"download_limit_kbps":0,"storage_limit_mib":0,"upload_limit_kbps":0}` |
 | `crypto` | `CryptoConfig` | Crypto settings. |  | `{"require_post_quantum":true,"rotation_months":12,"suite_floor":1}` |
+| `dns` | `DnsConfig` | Local DNS stub and forwarding settings. |  | `{"stub_enabled":false,"stub_listen":"127.0.0.1:5353","upstream":null}` |
 | `media` | `MediaConfig` | Media settings. |  | `{"max_video_bitrate_bps":500000,"max_video_fps":2,"ptt_enabled":false,"video_enabled":false}` |
 | `messaging` | `MessagingConfig` | Automatic live frame transport settings. |  | `{"bridge_radio":true,"max_frames_per_poll":256,"poll_interval_ms":20,"udp_bind":null,"udp_peer_ids":[],"udp_peers":[]}` |
 | `network` | `NetworkConfig` | Network settings. |  | `{"allowed_routing_profiles":["direct-multipath"],"dht_bootstrap":[],"enable_dht":false,"interfaces":[],"listen_port":4433,"max_peers":64}` |
@@ -49,6 +50,16 @@ Cryptography policy settings.
 | `require_post_quantum` | `boolean` | Require post-quantum primitives. |  | `true` |
 | `rotation_months` | `integer` | Key rotation interval in months (1-120). | range 1-120 | `12` |
 | `suite_floor` | `integer` | Minimum suite ID (non-zero; policy bundles may raise but never lower it). | range 1-65535 | `1` |
+
+### `DnsConfig`
+
+Local DNS stub and forwarding behavior.
+
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `stub_enabled` | `boolean` | Enable the local UDP DNS stub/forwarder. |  | `false` |
+| `stub_listen` | `string` | Stub listen address (`host:port` or `ip:port`). | length 3-255 | `127.0.0.1:5353` |
+| `upstream` | `string` or `null` | Optional upstream UDP DNS resolver (`host:port` or `ip:port`). | length 3-255 | `null` |
 
 ### `DnsMode`
 

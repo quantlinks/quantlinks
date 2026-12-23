@@ -5,6 +5,7 @@ import type {
   DelegationRecord,
   DiagnosticProbe,
   DiagnosticsSnapshot,
+  DnsPolicyStatus,
   DoctorResponse,
   ExplainConfigResponse,
   ListMessagesResponse,
@@ -117,6 +118,9 @@ export interface AppState {
   shareLinks: WorkspaceShareLinkRecord[];
   syncFolders: WorkspaceSyncFolderRecord[];
   syncConflicts: WorkspaceSyncConflictRecord[];
+  dnsBlocklistText: string;
+  dnsAllowlistText: string;
+  dnsStatus: DnsPolicyStatus | null;
   connectivityPaused: boolean;
   connectivityReason: string;
   connectionCheck: ConnectionCheckResult | null;
@@ -188,6 +192,9 @@ export function createState(): AppState {
     shareLinks: [],
     syncFolders: [],
     syncConflicts: [],
+    dnsBlocklistText: "",
+    dnsAllowlistText: "",
+    dnsStatus: null,
     connectivityPaused: false,
     connectivityReason: "",
     connectionCheck: null,
@@ -211,8 +218,9 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     client.diagnosticProbes(),
     client.shellDiagnostics(),
     client.getWorkspace(),
+    client.getDnsPolicy(),
   ]);
-  const [status, explain, workloads, events, logs, delegations, messages, diagnostics, probes, shell, workspace] = results;
+  const [status, explain, workloads, events, logs, delegations, messages, diagnostics, probes, shell, workspace, dns] = results;
   const initialLoad = state.status === null;
   const hasStagedKillSwitch = state.settingsDraft["vpn.kill_switch"] !== undefined;
   let derivedKillSwitch: boolean | null = null;
@@ -221,7 +229,12 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     if (initialLoad) {
       state.selectedPreset = status.value.preset || state.selectedPreset;
     }
-    if (!hasStagedKillSwitch) {
+    if (dns.status === "fulfilled") {
+    state.dnsBlocklistText = dns.value.blocklist_text;
+    state.dnsAllowlistText = dns.value.allowlist_text;
+    state.dnsStatus = dns.value.status;
+  }
+  if (!hasStagedKillSwitch) {
       derivedKillSwitch = status.value.role !== "field-relay";
     }
   }

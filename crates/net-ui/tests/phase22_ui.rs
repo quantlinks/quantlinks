@@ -27,15 +27,16 @@ use std::sync::{Arc, Mutex};
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, ConnectivityStatus,
     DeleteProfileResponse, DiagnosticsMetric, DiagnosticsMetricLabel, DiagnosticsService,
-    DiagnosticsSnapshot, DiagnosticsSubsystem, DiagnosticsUpdateSummary, DoctorResponse,
-    EmergencyStopResponse, ExplainConfigResponse, GetWorkspaceResponse, LeakTestResponse,
-    ListDelegationsResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogLine,
-    LogTailResponse, MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus,
-    OperationHandle, PolicyProvenanceEvent, RevokeDelegationResponse, SaveProfileResponse,
-    SetConnectivityPausedResponse, SupportAgentBundleInfo, SupportBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportRedactionSummary,
-    TelemetryConsentInfo, UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse,
-    WorkspaceContact, WorkspaceProfile, WriteSupportBundleResponse,
+    DiagnosticsSnapshot, DiagnosticsSubsystem, DiagnosticsUpdateSummary, DnsPolicyStatus,
+    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, GetDnsPolicyResponse,
+    GetWorkspaceResponse, LeakTestResponse, ListDelegationsResponse, ListSupportBundlesResponse,
+    ListWorkloadsResponse, LogLine, LogTailResponse, MutateContactResponse,
+    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, PolicyProvenanceEvent,
+    RevokeDelegationResponse, SaveProfileResponse, SetConnectivityPausedResponse,
+    SupportAgentBundleInfo, SupportBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, SupportRedactionSummary, TelemetryConsentInfo, UpdateDiffEntry,
+    UpdateDnsBlocklistResponse, UpdateInstalledRelease, UpdatePlanResponse, WorkspaceContact,
+    WorkspaceProfile, WriteSupportBundleResponse,
 };
 use net_ui::{
     ALL_CATALOG_LOCALES, HttpRequest, HttpResponse, LOCALE_DESCRIPTORS, LineBreakMode,
@@ -749,6 +750,38 @@ impl WebApiBackend for MockBackend {
         clippy::too_many_arguments,
         reason = "mock backend mirrors request fields for workspace extras"
     )]
+    fn get_dns_policy(&self) -> Result<GetDnsPolicyResponse, String> {
+        Ok(GetDnsPolicyResponse {
+            blocklist_text: String::from("ads.example\n"),
+            allowlist_text: String::new(),
+            status: Some(DnsPolicyStatus {
+                stub_enabled: false,
+                listen: String::from("127.0.0.1:5353"),
+                upstream: String::new(),
+                queries: 0,
+                blocked: 0,
+                forwarded: 0,
+                errors: 0,
+                blocked_entries: 1,
+                allowed_entries: 0,
+            }),
+        })
+    }
+
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+        _idempotency_key: &str,
+    ) -> Result<UpdateDnsBlocklistResponse, String> {
+        Ok(UpdateDnsBlocklistResponse {
+            updated: true,
+            blocklist_text: String::from(blocklist_text),
+            allowlist_text: String::from(allowlist_text),
+            status: None,
+        })
+    }
+
     fn mutate_workspace_extras(
         &self,
         _action: &str,
@@ -1282,6 +1315,20 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
             })
         )
         .unwrap()["changed"],
+        true
+    );
+    assert!(dispatch_backend_call(&backend, "get_dns_policy", &json!({})).is_ok());
+    assert_eq!(
+        dispatch_backend_call(
+            &backend,
+            "update_dns_blocklist",
+            &json!({
+                "blocklist_text": "ads.example\n",
+                "allowlist_text": "",
+                "idempotency_key": "w-6"
+            })
+        )
+        .unwrap()["updated"],
         true
     );
     assert!(

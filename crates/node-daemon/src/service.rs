@@ -33,7 +33,7 @@ use net_api::{
 };
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
-    ConfigPlan, ConfigPlanner, ConfigResolver, MessagingConfig, StoreForwardConfig,
+    ConfigPlan, ConfigPlanner, ConfigResolver, DnsConfig, MessagingConfig, StoreForwardConfig,
 };
 use net_obs::{Redactor, SupportArtifact, SupportBundleDraft, collect_host_metrics};
 use net_supervisor::{
@@ -45,6 +45,7 @@ use net_telemetry::{OWNER_TELEMETRY_SCOPE, OwnerAuthorization, TelemetryScope};
 use crate::audit::{ControlAuditEntry, ControlAuditLog};
 use crate::connectivity::{ConnectivityMode, ConnectivityStore};
 use crate::contribution::ContributionLimits;
+use crate::dns_stub::{DnsPolicyStore, DnsStubRuntime};
 use crate::error::DaemonError;
 use crate::fastpath::FastPathRuntime;
 use crate::frame_transport::{FrameTransportRuntime, FrameTransportStatus};
@@ -129,6 +130,14 @@ pub struct DaemonState {
     contribution: Arc<Mutex<ContributionLimits>>,
     /// Durable share-link and sync-folder metadata.
     extras: Arc<Mutex<WorkspaceExtrasStore>>,
+    /// Local DNS stub/forwarder configuration retained for resume.
+    dns_config: DnsConfig,
+    /// Persisted DNS blocklist/allowlist policy.
+    dns_policy: Arc<Mutex<DnsPolicyStore>>,
+    /// Live compiled DNS blocklist shared with the stub worker.
+    dns_blocklist: Arc<Mutex<net_resolver::Blocklist>>,
+    /// Live local DNS stub/forwarder worker.
+    dns_stub: Arc<Mutex<Option<DnsStubRuntime>>>,
 }
 
 /// Cached host metric samples with collection timestamp.
@@ -334,6 +343,22 @@ impl DaemonState {
             Some(dir) => WorkspaceExtrasStore::open(dir)?,
             None => WorkspaceExtrasStore::default(),
         }));
+        let dns_config = document.dns.clone();
+        let dns_policy_store = match state_dir {
+            Some(dir) => DnsPolicyStore::open(dir)?,
+            None => DnsPolicyStore::default(),
+        };
+        let dns_blocklist = Arc::new(Mutex::new(dns_policy_store.blocklist().clone()));
+        let dns_policy = Arc::new(Mutex::new(dns_policy_store));
+        let dns_stub = if dns_config.stub_enabled && !paused_at_boot {
+            Some(DnsStubRuntime::start(
+                &dns_config.stub_listen,
+                dns_config.upstream.as_deref(),
+                Arc::clone(&dns_blocklist),
+            )?)
+        } else {
+            None
+        };
         let inner = DaemonInner {
             role,
             profile,
@@ -383,6 +408,10 @@ impl DaemonState {
             connectivity,
             extras,
             contribution,
+            dns_config,
+            dns_policy,
+            dns_blocklist,
+            dns_stub: Arc::new(Mutex::new(dns_stub)),
         };
         {
             let mut guard = state.lock()?;
@@ -447,6 +476,52 @@ impl DaemonState {
         Ok(guard.mode().clone())
     }
 
+    /// Stops the active DNS stub worker if one is running.
+    fn stop_dns_stub(&self) {
+        let guard = self
+            .dns_stub
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(runtime) = guard.as_ref() {
+            runtime.stop();
+        }
+    }
+
+    /// Starts or restarts the configured DNS stub worker.
+    fn start_dns_stub(&self) -> Result<(), DaemonError> {
+        if !self.dns_config.stub_enabled {
+            return Ok(());
+        }
+        let mut guard = self
+            .dns_stub
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("DNS stub lock poisoned")))?;
+        if guard
+            .as_ref()
+            .is_some_and(|runtime| runtime.status().enabled)
+        {
+            return Ok(());
+        }
+        let _previous = guard.take();
+        let blocklist =
+            {
+                let policy = self.dns_policy.lock().map_err(|_| {
+                    DaemonError::Operation(String::from("DNS policy lock poisoned"))
+                })?;
+                let mut shared = self.dns_blocklist.lock().map_err(|_| {
+                    DaemonError::Operation(String::from("DNS blocklist lock poisoned"))
+                })?;
+                *shared = policy.blocklist().clone();
+                Arc::clone(&self.dns_blocklist)
+            };
+        *guard = Some(DnsStubRuntime::start(
+            &self.dns_config.stub_listen,
+            self.dns_config.upstream.as_deref(),
+            blocklist,
+        )?);
+        Ok(())
+    }
+
     /// Persists paused connectivity intent; requires a configured state directory.
     ///
     /// # Errors
@@ -464,6 +539,7 @@ impl DaemonState {
             guard.pause(dir, reason, now_ms)?;
         }
         self.stop_transport_worker()?;
+        self.stop_dns_stub();
         let (fast_paths, links) = self.clear_live_sessions()?;
         let message = format!(
             "connectivity paused reason_bytes={} cleared_fast_paths={fast_paths} cleared_mesh_links={links}",
@@ -485,6 +561,7 @@ impl DaemonState {
             DaemonError::Operation(String::from("state directory is not configured"))
         })?;
         self.start_transport_worker()?;
+        self.start_dns_stub()?;
         let mut guard = self
             .connectivity
             .lock()
@@ -3001,6 +3078,80 @@ impl ApiStateSource for DaemonState {
         Ok(net_api::DeleteProfileResponse { removed, profiles })
     }
 
+    fn get_dns_policy(&self) -> Result<net_api::GetDnsPolicyResponse, ApiError> {
+        let (blocklist_text, allowlist_text, blocked_entries, allowed_entries) = {
+            let policy = self.dns_policy.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "DNS policy lock poisoned",
+                )))
+            })?;
+            let (blocked, allowed) = policy.texts();
+            (
+                String::from(blocked),
+                String::from(allowed),
+                u32::try_from(policy.blocklist().blocked_len()).unwrap_or(u32::MAX),
+                u32::try_from(policy.blocklist().allowed_len()).unwrap_or(u32::MAX),
+            )
+        };
+        let runtime_status = self
+            .dns_stub
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .map(DnsStubRuntime::status);
+        let status = runtime_status.unwrap_or_else(|| crate::dns_stub::DnsStubStatus {
+            enabled: false,
+            listen: self.dns_config.stub_listen.clone(),
+            upstream: self.dns_config.upstream.clone().unwrap_or_default(),
+            ..crate::dns_stub::DnsStubStatus::default()
+        });
+        Ok(net_api::GetDnsPolicyResponse {
+            blocklist_text,
+            allowlist_text,
+            status: Some(net_api::DnsPolicyStatus {
+                stub_enabled: status.enabled,
+                listen: status.listen,
+                upstream: status.upstream,
+                queries: status.queries,
+                blocked: status.blocked,
+                forwarded: status.forwarded,
+                errors: status.errors,
+                blocked_entries,
+                allowed_entries,
+            }),
+        })
+    }
+
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+    ) -> Result<net_api::UpdateDnsBlocklistResponse, ApiError> {
+        {
+            let mut policy = self.dns_policy.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "DNS policy lock poisoned",
+                )))
+            })?;
+            policy
+                .update(self.state_dir.as_deref(), blocklist_text, allowlist_text)
+                .map_err(ApiError::from)?;
+            let mut shared = self.dns_blocklist.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "DNS blocklist lock poisoned",
+                )))
+            })?;
+            *shared = policy.blocklist().clone();
+        }
+        let policy = self.get_dns_policy()?;
+        Ok(net_api::UpdateDnsBlocklistResponse {
+            updated: true,
+            blocklist_text: policy.blocklist_text,
+            allowlist_text: policy.allowlist_text,
+            status: policy.status,
+        })
+    }
+
     #[allow(
         clippy::too_many_arguments,
         reason = "state-source mutation mirrors request fields for one workspace extras action"
@@ -4595,6 +4746,7 @@ const fn change_class_name(class: ChangeClass) -> &'static str {
         ChangeClass::StoreForward => "store_forward",
         ChangeClass::Messaging => "messaging",
         ChangeClass::Contribution => "contribution",
+        ChangeClass::Dns => "dns",
         ChangeClass::Secrets => "secrets",
         _ => "other",
     }

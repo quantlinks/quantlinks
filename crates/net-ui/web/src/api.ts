@@ -559,7 +559,38 @@ export interface SetConnectivityPausedResponse {
   changed: boolean;
 }
 
+export interface DnsPolicyStatus {
+  stub_enabled: boolean;
+  listen: string;
+  upstream: string;
+  queries: number;
+  blocked: number;
+  forwarded: number;
+  errors: number;
+  blocked_entries: number;
+  allowed_entries: number;
+}
+
+export interface GetDnsPolicyResponse {
+  blocklist_text: string;
+  allowlist_text: string;
+  status: DnsPolicyStatus | null;
+}
+
+export interface UpdateDnsBlocklistResponse {
+  updated: boolean;
+  blocklist_text: string;
+  allowlist_text: string;
+  status: DnsPolicyStatus | null;
+}
+
 export interface NetApiClient {
+  getDnsPolicy(): Promise<GetDnsPolicyResponse>;
+  updateDnsBlocklist(
+    blocklistText: string,
+    allowlistText: string,
+    idempotencyKey: string,
+  ): Promise<UpdateDnsBlocklistResponse>;
   getWorkspace(): Promise<GetWorkspaceResponse>;
   mutateContact(
     action: string,
@@ -725,6 +756,13 @@ export function createClient(): NetApiClient {
 
 function clientFromCall(call: ApiCall): NetApiClient {
   return {
+    getDnsPolicy: () => call("get_dns_policy"),
+    updateDnsBlocklist: (blocklistText, allowlistText, idempotencyKey) =>
+      call("update_dns_blocklist", {
+        blocklist_text: blocklistText,
+        allowlist_text: allowlistText,
+        idempotency_key: idempotencyKey,
+      }),
     getWorkspace: () => call("get_workspace"),
     mutateContact: (action, peer, petname, claimedName, idempotencyKey) =>
       call("mutate_contact", {

@@ -302,6 +302,42 @@ pub fn execute<C: DaemonClient>(
             let status = client.get_node_status()?;
             output(&status, render_peers(&status))
         }
+        Command::DnsStatus => {
+            let response = client.get_dns_policy()?;
+            let status = response.status.clone().unwrap_or_default();
+            output(
+                &response,
+                format!(
+                    "dns: stub_enabled={} listen={} upstream={} queries={} blocked={} forwarded={} errors={} blocklist_entries={} allowlist_entries={}",
+                    status.stub_enabled,
+                    status.listen,
+                    status.upstream,
+                    status.queries,
+                    status.blocked,
+                    status.forwarded,
+                    status.errors,
+                    status.blocked_entries,
+                    status.allowed_entries
+                ),
+            )
+        }
+        Command::DnsUpdate {
+            blocklist_text,
+            allowlist_text,
+            idempotency_key,
+        } => {
+            let response =
+                client.update_dns_blocklist(blocklist_text, allowlist_text, idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "dns: updated={} blocklist_bytes={} allowlist_bytes={}",
+                    response.updated,
+                    response.blocklist_text.len(),
+                    response.allowlist_text.len()
+                ),
+            )
+        }
         Command::Workspace => {
             let response = client.get_workspace()?;
             let paused = response

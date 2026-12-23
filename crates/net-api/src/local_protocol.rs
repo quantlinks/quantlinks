@@ -325,6 +325,24 @@ pub enum LocalCall {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Fetch persisted DNS policy and live stub status.
+    GetDnsPolicy {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+    },
+    /// Update DNS blocklist/allowlist policy.
+    UpdateDnsBlocklist {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Blocklist text.
+        blocklist_text: String,
+        /// Allowlist text.
+        allowlist_text: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Fetch node status.
     GetNodeStatus {
         /// Encoded E1 admin session chain.

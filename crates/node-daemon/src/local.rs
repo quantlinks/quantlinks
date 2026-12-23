@@ -15,15 +15,16 @@ use net_api::{
     ApplyUpdateRequest, AuthorizeSupportReaderRequest, BeginFastPathRendezvousRequest,
     CreateSupportInviteRequest, DeleteProfileRequest, DoctorRequest, EmergencyStopRequest,
     EnqueueDelegationRequest, EventStream, ExplainConfigRequest, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, GetWorkspaceRequest, GrantTelemetryConsentRequest,
-    IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest, ListMessagesRequest,
-    ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, MutateContactRequest,
-    MutateWorkspaceExtrasRequest, NodeApi, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
-    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
-    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
-    SendMessageRequest, SetConnectivityPausedRequest, ShareSupportBundleRequest,
-    StartResourceTransferRequest, SubmitSupportSubmissionRequest, SubscribeRequest,
-    TransmitMessagesRequest, WorkloadActionRequest, WriteSupportBundleRequest, to_json,
+    GetDnsPolicyRequest, GetNodeStatusRequest, GetOperationRequest, GetWorkspaceRequest,
+    GrantTelemetryConsentRequest, IngestMessageFramesRequest, LeakTestRequest,
+    ListDelegationsRequest, ListMessagesRequest, ListSupportBundlesRequest, ListWorkloadsRequest,
+    LogTailRequest, MutateContactRequest, MutateWorkspaceExtrasRequest, NodeApi, OperationHandle,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
+    RevokeTelemetryConsentRequest, SaveProfileRequest, SendMessageRequest,
+    SetConnectivityPausedRequest, ShareSupportBundleRequest, StartResourceTransferRequest,
+    SubmitSupportSubmissionRequest, SubscribeRequest, TransmitMessagesRequest,
+    UpdateDnsBlocklistRequest, WorkloadActionRequest, WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
 
@@ -485,6 +486,24 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
                 session_chain,
                 paused,
                 reason,
+                idempotency_key,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::GetDnsPolicy { session_chain } => api
+            .get_dns_policy(GetDnsPolicyRequest { session_chain })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::UpdateDnsBlocklist {
+            session_chain,
+            blocklist_text,
+            allowlist_text,
+            idempotency_key,
+        } => api
+            .update_dns_blocklist(UpdateDnsBlocklistRequest {
+                session_chain,
+                blocklist_text,
+                allowlist_text,
                 idempotency_key,
             })
             .map_err(|error| error.to_string())

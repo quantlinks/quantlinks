@@ -1970,6 +1970,73 @@ function provenanceBlock(
   return wrapper;
 }
 
+function renderDnsCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state, client } = ctx;
+  const status = state.dnsStatus;
+  const enabled = status?.stub_enabled === true;
+  const blocklistInput = el("textarea", {
+    id: "dns-blocklist",
+    ariaLabel: i18n.t("dns-blocklist-label"),
+  });
+  blocklistInput.rows = 5;
+  blocklistInput.value = state.dnsBlocklistText;
+  blocklistInput.addEventListener("input", () => {
+    state.dnsBlocklistText = blocklistInput.value;
+  });
+  const allowlistInput = el("textarea", {
+    id: "dns-allowlist",
+    ariaLabel: i18n.t("dns-allowlist-label"),
+  });
+  allowlistInput.rows = 4;
+  allowlistInput.value = state.dnsAllowlistText;
+  allowlistInput.addEventListener("input", () => {
+    state.dnsAllowlistText = allowlistInput.value;
+  });
+  const updateButton = el(
+    "button",
+    { type: "button", id: "dns-update-button", ariaLabel: i18n.t("dns-update") },
+    [i18n.t("dns-update")],
+  );
+  updateButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const response = await client.updateDnsBlocklist(
+        state.dnsBlocklistText,
+        state.dnsAllowlistText,
+        workspaceIdempotencyKey("dns-update"),
+      );
+      state.dnsBlocklistText = response.blocklist_text;
+      state.dnsAllowlistText = response.allowlist_text;
+      state.dnsStatus = response.status;
+      ctx.setNotice(i18n.t("dns-updated"));
+    });
+  });
+  const statusText = status
+    ? [
+        enabled ? i18n.t("dns-enabled") : i18n.t("dns-disabled"),
+        `${i18n.t("dns-listen")}: ${status.listen || i18n.t("dns-stub-none")}`,
+        `${i18n.t("dns-upstream")}: ${status.upstream || i18n.t("dns-stub-none")}`,
+        `${i18n.t("dns-queries")}: ${i18n.richNumber(status.queries)}`,
+        `${i18n.t("dns-blocked")}: ${i18n.richNumber(status.blocked)}`,
+        `${i18n.t("dns-forwarded")}: ${i18n.richNumber(status.forwarded)}`,
+        `${i18n.t("dns-errors")}: ${i18n.richNumber(status.errors)}`,
+        `${i18n.t("dns-entries")}: ${i18n.richNumber(status.blocked_entries)} / ${i18n.richNumber(status.allowed_entries)}`,
+      ].join(" · ")
+    : i18n.t("dns-stub-none");
+  return card(i18n.t("dns-card"), [
+    el("p", { class: "intro" }, [i18n.t("dns-intro")]),
+    el("p", { class: "explainer", id: "dns-status" }, [statusText]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: "dns-blocklist" }, [i18n.t("dns-blocklist-label")]),
+      blocklistInput,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: "dns-allowlist" }, [i18n.t("dns-allowlist-label")]),
+      allowlistInput,
+    ]),
+    el("div", { class: "action-row" }, [updateButton]),
+  ], "card dns-card");
+}
+
 function renderNetwork(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
   const section = el("section", { class: "surface" });
@@ -1999,6 +2066,7 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
         ),
   ]);
   section.append(configCard);
+  section.append(renderDnsCard(ctx));
 
   const killId = "network-kill-switch";
   const kill = el("input", {

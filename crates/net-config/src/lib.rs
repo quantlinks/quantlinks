@@ -29,8 +29,8 @@ pub use loader::{
     load_signed_policy_file, write_config_document_file,
 };
 pub use patch::{
-    ConfigPatch, ContributionPatch, CryptoPatch, MediaPatch, MessagingPatch, NetworkPatch,
-    NodePatch, PluginsPatch, RadioPatch, ResiliencePatch, RoutingPatch, SecretsPatch,
+    ConfigPatch, ContributionPatch, CryptoPatch, DnsPatch, MediaPatch, MessagingPatch,
+    NetworkPatch, NodePatch, PluginsPatch, RadioPatch, ResiliencePatch, RoutingPatch, SecretsPatch,
     StoreForwardPatch, TelemetryPatch, VpnPatch,
 };
 pub use plan::{
@@ -44,7 +44,7 @@ pub use provenance::{
 };
 pub use resolver::{ConfigPolicyLayer, ConfigResolver, EffectiveConfig, flatten_document};
 pub use schema::{
-    CONFIG_SCHEMA_VERSION, ConfigDocument, ContributionConfig, CryptoConfig, DnsMode,
+    CONFIG_SCHEMA_VERSION, ConfigDocument, ContributionConfig, CryptoConfig, DnsConfig, DnsMode,
     MAX_CONFIG_BYTES, MAX_CONFIG_MESH_INTERFACES, MediaConfig, MeshInterfaceConfig,
     MeshInterfaceKindConfig, MeshInterfaceRoleConfig, MessagingConfig, NetworkConfig, NodeConfig,
     NodeRoleName, PluginsConfig, PresetName, RadioConfig, RadioKind, RadioParameters,

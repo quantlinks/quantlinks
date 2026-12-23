@@ -12,6 +12,8 @@ service NodeApi {
   rpc DeleteProfile(DeleteProfileRequest) returns (DeleteProfileResponse);
   rpc SetConnectivityPaused(SetConnectivityPausedRequest) returns (SetConnectivityPausedResponse);
   rpc MutateWorkspaceExtras(MutateWorkspaceExtrasRequest) returns (MutateWorkspaceExtrasResponse);
+  rpc GetDnsPolicy(GetDnsPolicyRequest) returns (GetDnsPolicyResponse);
+  rpc UpdateDnsBlocklist(UpdateDnsBlocklistRequest) returns (UpdateDnsBlocklistResponse);
   rpc Subscribe(SubscribeRequest) returns (stream ApiEvent);
   rpc PlanConfig(PlanConfigRequest) returns (ConfigPlanResponse);
   rpc ApplyConfig(ApplyConfigRequest) returns (ApplyConfigResponse);
@@ -1003,4 +1005,40 @@ message MutateWorkspaceExtrasResponse {
   repeated WorkspaceShareLink share_links = 2;
   repeated WorkspaceSyncFolder sync_folders = 3;
   repeated WorkspaceSyncConflict sync_conflicts = 4;
+}
+
+message DnsPolicyStatus {
+  bool stub_enabled = 1;
+  string listen = 2;
+  string upstream = 3;
+  uint64 queries = 4;
+  uint64 blocked = 5;
+  uint64 forwarded = 6;
+  uint64 errors = 7;
+  uint32 blocked_entries = 8;
+  uint32 allowed_entries = 9;
+}
+
+message GetDnsPolicyRequest {
+  bytes session_chain = 1;
+}
+
+message GetDnsPolicyResponse {
+  string blocklist_text = 1;
+  string allowlist_text = 2;
+  DnsPolicyStatus status = 3;
+}
+
+message UpdateDnsBlocklistRequest {
+  bytes session_chain = 1;
+  string blocklist_text = 2;
+  string allowlist_text = 3;
+  string idempotency_key = 4;
+}
+
+message UpdateDnsBlocklistResponse {
+  bool updated = 1;
+  string blocklist_text = 2;
+  string allowlist_text = 3;
+  DnsPolicyStatus status = 4;
 }

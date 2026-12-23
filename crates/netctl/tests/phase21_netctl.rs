@@ -281,6 +281,16 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 String::from("pause-1"),
             ]);
         }
+        "dns update" => {
+            parts.extend([
+                String::from("--blocklist"),
+                String::from("ads.example\n"),
+                String::from("--allowlist"),
+                String::from("good.example\n"),
+                String::from("--idempotency-key"),
+                String::from("dns-1"),
+            ]);
+        }
         "workspace extras" => {
             parts.extend([
                 String::from("--action"),
@@ -674,6 +684,35 @@ impl DaemonClient for MockClient {
         })
     }
 
+    fn get_dns_policy(&self) -> Result<net_api::GetDnsPolicyResponse, CliError> {
+        self.record("GetDnsPolicy");
+        Ok(net_api::GetDnsPolicyResponse {
+            blocklist_text: String::new(),
+            allowlist_text: String::new(),
+            status: Some(net_api::DnsPolicyStatus {
+                stub_enabled: true,
+                listen: String::from("127.0.0.1:5353"),
+                upstream: String::from("9.9.9.9:53"),
+                ..net_api::DnsPolicyStatus::default()
+            }),
+        })
+    }
+
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+        _idempotency_key: &str,
+    ) -> Result<net_api::UpdateDnsBlocklistResponse, CliError> {
+        self.record("UpdateDnsBlocklist");
+        Ok(net_api::UpdateDnsBlocklistResponse {
+            updated: true,
+            blocklist_text: String::from(blocklist_text),
+            allowlist_text: String::from(allowlist_text),
+            status: None,
+        })
+    }
+
     #[allow(
         clippy::too_many_arguments,
         reason = "mock client mirrors request fields for workspace extras"
@@ -906,6 +945,16 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
         (Command::Sites, "ListWorkloads", "sites"),
         (Command::Media, "ListWorkloads", "media"),
         (Command::Plugins, "ListWorkloads", "plugins"),
+        (Command::DnsStatus, "GetDnsPolicy", "dns: stub_enabled=true"),
+        (
+            Command::DnsUpdate {
+                blocklist_text: String::from("ads.example\n"),
+                allowlist_text: String::from("good.example\n"),
+                idempotency_key: String::from("dns-1"),
+            },
+            "UpdateDnsBlocklist",
+            "dns: updated=true",
+        ),
         (Command::Workspace, "GetWorkspace", "workspace:"),
         (
             Command::WorkspaceContact {
