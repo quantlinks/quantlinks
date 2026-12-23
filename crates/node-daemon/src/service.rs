@@ -65,6 +65,7 @@ use crate::update::{
 use crate::workloads::{
     WorkloadServiceSnapshot, WorkloadServices, ensure_workload_allowed, workload_ids_for_role,
 };
+use crate::workspace::{ContactRecord, ContactStore, ProfileRecord, ProfileStore};
 
 /// Maximum retained log lines in daemon memory.
 pub const MAX_RETAINED_LOG_LINES: usize = 4_096;
@@ -110,6 +111,10 @@ pub struct DaemonState {
     telemetry_ingest: Arc<Mutex<Option<TelemetryIngestRuntime>>>,
     /// Rate-limited host metrics cache.
     host_metrics: Arc<Mutex<HostMetricsCache>>,
+    /// Durable local contacts (local preference records only).
+    contacts: Arc<Mutex<ContactStore>>,
+    /// Durable local saved connection profiles.
+    profiles: Arc<Mutex<ProfileStore>>,
 }
 
 /// Cached host metric samples with collection timestamp.
@@ -290,6 +295,14 @@ impl DaemonState {
         let support = Arc::new(Mutex::new(SupportRuntime::open(state_dir)?));
         let telemetry_ingest = Arc::new(Mutex::new(None));
         let delegations = load_delegations(state_dir)?;
+        let contacts = Arc::new(Mutex::new(match state_dir {
+            Some(dir) => ContactStore::open(dir)?,
+            None => ContactStore::default(),
+        }));
+        let profiles = Arc::new(Mutex::new(match state_dir {
+            Some(dir) => ProfileStore::open(dir)?,
+            None => ProfileStore::default(),
+        }));
         let inner = DaemonInner {
             role,
             profile,
@@ -332,6 +345,8 @@ impl DaemonState {
             support,
             telemetry_ingest,
             host_metrics: Arc::new(Mutex::new(HostMetricsCache::default())),
+            contacts,
+            profiles,
         };
         {
             let mut guard = state.lock()?;
@@ -374,6 +389,32 @@ impl DaemonState {
             )?;
         }
         Ok(state)
+    }
+
+    /// Returns a snapshot of durable local contact preference records.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error when the store mutex is poisoned.
+    pub fn contacts_snapshot(&self) -> Result<Vec<ContactRecord>, DaemonError> {
+        let guard = self
+            .contacts
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
+        Ok(guard.contacts().to_vec())
+    }
+
+    /// Returns a snapshot of durable saved connection profiles.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error when the store mutex is poisoned.
+    pub fn profiles_snapshot(&self) -> Result<Vec<ProfileRecord>, DaemonError> {
+        let guard = self
+            .profiles
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("profiles state lock poisoned")))?;
+        Ok(guard.profiles().to_vec())
     }
 
     /// Sets the injected daemon clock used by observability timestamps.
