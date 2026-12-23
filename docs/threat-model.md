@@ -10,15 +10,19 @@ bundle handling.
 
 The identity-native mesh, consent-based telemetry, and private support-sharing
 slices specified in [mesh-links-design.md](mesh-links-design.md) and ADRs
-0029–0032 are partially implemented: mesh link handshake/sessions and daemon
-mesh routing/forwarding, consent-gated telemetry with authenticated public
-ingest, fast-path QUIC TUN bridge lifecycle, resumable constrained resource
-transfers, and scoped support-inbox/agent-read paths have landed and are
-covered by Rust integration tests and the expanded live `netd --web` suite.
-The remaining follow-ups recorded in the design—unified interface registry and
-automatic RNode mesh setup, handshake retransmission, radio/shutdown
-coordination, unlinkable rotating telemetry enrollment credentials, full
-sender-side "Share privately" UX with verification/progress/receipts, and
+0029–0032 are partially implemented: mesh link handshake/sessions with
+retransmission and pending timeouts, daemon mesh routing/forwarding, periodic
+scoped announces, an internal single-radio interface registry, airtime-gated
+radio transmission, radio/frame-transport shutdown coordination, consent-gated
+telemetry with authenticated public ingest and rotating unlinkable credential
+primitives, bounded export-queue purge, fast-path QUIC TUN bridge lifecycle,
+resumable constrained resource transfers, sender-side support share helpers,
+and scoped support-inbox/agent-read paths have landed and are covered by Rust
+tests. The remaining follow-ups recorded in the design—multi-interface
+configuration/UI and regional presets, automatic RNode discovery/link setup,
+role-scoped per-neighbour queues, public telemetry export/submission clients and
+enrollment UX, full sender-side "Share privately" UX with transport binding,
+verification/progress/receipts, delegation public enqueue/persistence, and
 paired remote administration—are not claimed here and do not change the
 boundaries below until their delivery gates land.
 
@@ -106,11 +110,15 @@ the verification evidence and residual risk for each:
   identity public keys before accepting data; data frames are AES-256-GCM
   ratcheted per directional key with replay/gap rejection, and the daemon
   routes bounded `Link` frames through its mesh binding and `MeshLinkRuntime`.
-  Handshake/chunk and forwarding tests cover malformed, replayed, and
-  out-of-order inputs. Residual risk: unified interface registry, automatic
-  RNode discovery, handshake retransmission, and radio/shutdown coordination
-  remain follow-ups; the UDP/modem bridge is a prototype and not the
-  identity-addressed secure radio mesh entrypoint.
+  Handshake retransmission, pending timeouts, periodic scoped announces, and
+  role-scoped flood filtering are implemented, and automatic radio sends now
+  pass through the signed regulatory profile and persisted airtime ledger;
+  emergency stop stops the frame-transport and radio workers. Handshake/chunk
+  and forwarding tests cover malformed, replayed, and out-of-order inputs.
+  Residual risk: multi-interface config/UI, regional radio presets, automatic
+  RNode discovery/link setup, role-scoped per-neighbour queues, and live radio
+  hardware validation remain follow-ups; the UDP/modem bridge is a prototype
+  and not the identity-addressed secure radio mesh entrypoint.
 - **Consent-gated telemetry and authenticated ingest (`net-telemetry`,
   `net-telemetry-collector`, `node-daemon`, `quantlinks-telemetry-ingest`):**
   telemetry is disabled by default; enabling private export or public
@@ -119,19 +127,23 @@ the verification evidence and residual risk for each:
   public-safe projection with threshold suppression. The reference collector
   and bounded HTTP/1.1 ingest reject oversized/malformed payloads and
   unauthorized writes; standalone `quantlinks-telemetry-ingest` requires an
-  admin token for enroll/revoke. Residual risk: the daemon-owned ingest
+  admin token for enroll/revoke. Rotating unlinkable credential primitives
+  (`enroll_unlinkable`/`sign_with_credential`) and a bounded export queue that
+  purges on revoke are implemented. Residual risk: the daemon-owned ingest
   lifecycle is currently a Rust API rather than a `netd` CLI/config surface,
-  and unlinkable rotating enrollment credentials plus deployable TLS/proxy
-  runbooks remain follow-ups before public ingestion outside local/private
-  operation.
+  node-side private export and public submission clients are not yet wired,
+  and deployable TLS/proxy and collector-operation runbooks remain follow-ups
+  before public ingestion outside local/private operation.
 - **Private support sharing (`net-support`, `node-daemon`):** bundle packages
   are chunked AES-256-GCM ciphertext with an ML-KEM-wrapped content key,
   ML-DSA-87 sender signatures, strict bounded decoding, and one-time scoped
   reader grants persisted under the state directory; agent reads return an
-  untrusted-content envelope with tool calls disabled. Residual risk: the
-  sender-side "Share privately" submission UI/CLI, QR/code verification UX,
-  transfer progress/receipts, and dedicated runbooks remain follow-ups; after
-  decryption copies cannot be erased or forwarding prevented.
+  untrusted-content envelope with tool calls disabled, and the sender-side
+  share helper seals and signs a submission for transport. Residual risk: the
+  sender-side "Share privately" submission UI/CLI and network transport
+  binding, QR/code verification UX, transfer progress/receipts, and dedicated
+  runbooks remain follow-ups; after decryption copies cannot be erased or
+  forwarding prevented.
 - **Updater/signed manifests (`net-update`, `net-release`):**
   ML-DSA-87 + LMS/XMSS signature verification, anti-rollback counters stored
   outside the installation, delta target/base binding, SBOM attachment checks,

@@ -250,6 +250,126 @@ fn decode_socket(bytes: &[u8], offset: usize) -> Result<(SocketAddr, usize), Fas
     }
 }
 
+/// Bounded direct-versus-relay rendezvous state machine for one fast-path
+/// session. The daemon uses it to track peer candidates, relay allocation, and
+/// direct confirmation before selecting a path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RendezvousExchange {
+    /// Session identifier shared by both peers.
+    pub session: [u8; SESSION_ID_BYTES],
+    /// Local direct UDP candidates advertised in an offer.
+    pub local_candidates: Vec<SocketAddr>,
+    /// Local or coordinator relay address.
+    pub relay: Option<SocketAddr>,
+    /// Peer direct candidates learned from an offer or answer.
+    pub peer_candidates: Vec<SocketAddr>,
+    /// Peer relay address learned from an offer or answer.
+    pub peer_relay: Option<SocketAddr>,
+    /// Whether a direct punch was confirmed.
+    pub direct_confirmed: bool,
+    /// Whether a relay path is allocated/available.
+    pub relay_available: bool,
+    /// Whether the exchange was refused or expired.
+    pub failed: bool,
+}
+
+impl RendezvousExchange {
+    /// Creates a rendezvous exchange for one session.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit error for too many local candidates.
+    pub fn new(
+        session: [u8; SESSION_ID_BYTES],
+        local_candidates: Vec<SocketAddr>,
+        relay: Option<SocketAddr>,
+    ) -> Result<Self, FastPathError> {
+        if local_candidates.len() > MAX_RENDEZVOUS_CANDIDATES {
+            return Err(FastPathError::InvalidEncoding("too many candidates"));
+        }
+        Ok(Self {
+            session,
+            local_candidates,
+            relay,
+            peer_candidates: Vec::new(),
+            peer_relay: None,
+            direct_confirmed: false,
+            relay_available: false,
+            failed: false,
+        })
+    }
+
+    /// Builds the initiator offer message carrying local candidates and relay.
+    ///
+    /// # Errors
+    ///
+    /// Returns an encoding/limit error for invalid candidates or relay text.
+    pub fn offer(&self) -> Result<RendezvousMessage, FastPathError> {
+        RendezvousMessage::new(
+            self.session,
+            RendezvousKind::Offer,
+            self.local_candidates.clone(),
+            self.relay,
+            "",
+        )
+    }
+
+    /// Handles one rendezvous message from the peer or relay and returns the
+    /// currently selected path.
+    ///
+    /// # Errors
+    ///
+    /// Returns an invalid-encoding error for a session mismatch or malformed
+    /// message.
+    pub fn handle(&mut self, message: &RendezvousMessage) -> Result<FastPathPath, FastPathError> {
+        if message.session != self.session {
+            return Err(FastPathError::InvalidEncoding(
+                "rendezvous session mismatch",
+            ));
+        }
+        match message.kind {
+            RendezvousKind::Offer | RendezvousKind::Answer => {
+                self.peer_candidates.clone_from(&message.direct_candidates);
+                self.peer_relay = message.relay;
+                if message.relay.is_some() || self.relay.is_some() {
+                    self.relay_available = true;
+                }
+            }
+            RendezvousKind::RelayAllocated => {
+                self.peer_relay = message.relay;
+                self.relay_available = message.relay.is_some();
+            }
+            RendezvousKind::Error => {
+                self.failed = true;
+                self.direct_confirmed = false;
+                self.relay_available = false;
+            }
+        }
+        Ok(self.selected_path())
+    }
+
+    /// Records a confirmed direct candidate and returns whether it matched a
+    /// peer candidate.
+    pub fn confirm_direct(&mut self, candidate: SocketAddr) -> bool {
+        if self.peer_candidates.contains(&candidate) {
+            self.direct_confirmed = true;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Returns the selected path preferring confirmed direct over relay.
+    #[must_use]
+    pub const fn selected_path(&self) -> FastPathPath {
+        if self.failed {
+            FastPathPath::Unavailable
+        } else {
+            choose_fast_path(self.direct_confirmed, self.relay_available)
+        }
+    }
+}
+
 /// Selected high-speed path for a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FastPathPath {
@@ -325,5 +445,28 @@ mod tests {
             .unwrap();
         too_many[21] = 9;
         assert!(RendezvousMessage::decode(&too_many).is_err());
+    }
+    #[test]
+    fn rendezvous_exchange_prefers_confirmed_direct_then_relay() {
+        let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 5)), 4444);
+        let peer = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 6)), 4444);
+        let relay = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7)), 4433);
+        let mut exchange = RendezvousExchange::new([7; 16], vec![local], Some(relay)).unwrap();
+        let offer = exchange.offer().unwrap();
+        assert_eq!(offer.kind, RendezvousKind::Offer);
+        let answer =
+            RendezvousMessage::new([7; 16], RendezvousKind::Answer, vec![peer], Some(relay), "")
+                .unwrap();
+        assert_eq!(exchange.handle(&answer).unwrap(), FastPathPath::Relay);
+        assert!(!exchange.confirm_direct(local));
+        assert_eq!(exchange.selected_path(), FastPathPath::Relay);
+        assert!(exchange.confirm_direct(peer));
+        assert_eq!(exchange.selected_path(), FastPathPath::Direct);
+        let error =
+            RendezvousMessage::new([7; 16], RendezvousKind::Error, vec![], None, "nope").unwrap();
+        assert_eq!(exchange.handle(&error).unwrap(), FastPathPath::Unavailable);
+        let wrong =
+            RendezvousMessage::new([8; 16], RendezvousKind::Answer, vec![], None, "").unwrap();
+        assert!(exchange.handle(&wrong).is_err());
     }
 }

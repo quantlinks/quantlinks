@@ -24,7 +24,8 @@ use core::time::Duration;
 use std::sync::Mutex;
 
 use net_fastpath::{
-    AuthHandshake, FastPathPath, FastPathTunBridge, FastPathTunStats, SessionId, choose_fast_path,
+    AuthHandshake, FastPathPath, FastPathTunBridge, FastPathTunStats, RendezvousExchange,
+    SessionId, choose_fast_path,
 };
 use net_transport_io::LiveConnection;
 use net_vpn::{TunDevice, VpnError};
@@ -208,6 +209,23 @@ impl FastPathRuntime {
             },
         );
         Ok(session_id)
+    }
+
+    /// Registers an authenticated session using the selected path from a
+    /// bounded rendezvous exchange (direct preferred, relay fallback).
+    pub fn register_rendezvous_session(
+        &mut self,
+        handshake: &AuthHandshake,
+        exchange: &RendezvousExchange,
+        remote: SocketAddr,
+    ) -> Result<String, DaemonError> {
+        let selected = exchange.selected_path();
+        self.register_authenticated_session(
+            handshake,
+            remote,
+            selected == FastPathPath::Direct,
+            selected == FastPathPath::Relay || exchange.relay_available,
+        )
     }
 
     /// Updates the selected path for an existing session.

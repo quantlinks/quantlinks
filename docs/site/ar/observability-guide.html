@@ -105,7 +105,7 @@
       <article class="article" lang="en" dir="ltr">
 <h1>Observability and diagnostics</h1>
 <p>This guide covers logging, qlog, metrics, opt-in OTLP export, the reference collector, authenticated public telemetry ingest, telemetry consent, the private support inbox, diagnostics snapshots, support bundles, doctor repair, and failure recovery. Telemetry is disabled by default and never required for core use.</p>
-<blockquote><p><strong>Status:</strong> the consent-gated telemetry controls, authenticated collector core, bounded HTTP ingest service, support-inbox controls, agent-read envelope, and support-bundle list/read APIs described below are implemented and covered by tests. Unlinkable rotating enrollment credentials for anonymous public publication remain a follow-up and must land before exposing public ingestion outside local/private operation. The reference OTLP collector is for local development and must not be exposed as a network service. See <a href="app-guide.html#diagnostics-and-maintenance">Using the app</a> for the exact UI workflow and confirmations.</p></blockquote>
+<blockquote><p><strong>Status:</strong> the consent-gated telemetry controls, authenticated collector core, bounded HTTP ingest service, rotating unlinkable credential primitives, bounded export queue with purge-on-revoke, support-inbox controls, agent-read envelope, sender-side share helper, and support-bundle list/read APIs described below are implemented and covered by tests. Node-side private export/public-submission runtimes, daemon ingest config/CLI exposure, and collector TLS/revocation/public-data runbooks remain follow-ups and must land before exposing public ingestion outside local/private operation. The reference OTLP collector is for local development and must not be exposed as a network service. See <a href="app-guide.html#diagnostics-and-maintenance">Using the app</a> for the exact UI workflow and confirmations.</p></blockquote>
 <h2 id="telemetry-and-otlp-export">Telemetry and OTLP export</h2>
 <ul>
 <li>By default no OTLP endpoint is configured and no telemetry leaves the host.</li>
@@ -129,6 +129,7 @@
 <li><code>SignedSupportInvite</code> carries the owner&#39;s ML-DSA-87 identity key and signature over the canonical invite fields; receivers verify the signature and check inbox, recipient, expiry, and unused/revoked state.</li>
 <li><code>SignedSupportGrant</code> signs all one-bundle grant fields including package digest, size, recipient, and expiry; <code>SupportSubmission::create</code> requires the grant digest/size to match the encoded package before signing.</li>
 <li><code>SupportSubmission::verify</code> checks the grant signature, revocation, expiry, and exact package digest/size binding before the inbox admits it.</li>
+<li><code>prepare_share_submission</code> performs the sender-side flow: verify the signed invite, seal the reviewed bundle package to the recipient, bind the one-bundle grant to the package digest/size, sign the submission, and encode the wire message. Interactive UI/CLI wiring and network transport binding remain follow-ups.</li>
 <li><code>SupportTransportMessage</code> encodes invite and submission messages with a strict magic/version/length codec, rejecting trailing, truncated, unknown, and oversized messages.</li>
 </ul>
 <h3 id="support-bundle-package-admission-and-storage">Support bundle package admission and storage</h3>
@@ -157,7 +158,7 @@
 <li>Nodes enroll an ML-DSA-87 public key with an owner/admin capability requiring scope <code>telemetry:collector:admin</code>, step-up authentication, and an unexpired authorization; credentials can be revoked immediately or expire.</li>
 <li>Each submission is a bounded public-safe <code>PublicObservation</code> batch signed by the node over credential id, monotonic sequence, timestamp, and observations. The collector rejects unknown/revoked/expired credentials, bad signatures, replayed sequences/windows, future-skewed timestamps, and malformed fields.</li>
 <li>Public datasets are per-window aggregates with only threshold-passing cells. Threshold counts use distinct contributing credentials, so repeated observations from one node cannot satisfy the threshold. Suppressed cells are counted, and public output contains no node ids, credential ids, public keys, or per-node rows.</li>
-<li>Unlinkable rotating enrollment credentials for anonymous publication remain a follow-up required before exposing public ingestion outside tests.</li>
+<li>Rotating unlinkable credential primitives are available: <code>CredentialId::generate</code>, <code>TelemetryCollector::enroll_unlinkable</code>, and <code>TelemetrySubmission::sign_with_credential</code> let a node rotate ephemeral keys under random credential ids without binding submissions to its identity key. Node-side enrollment/submission runtimes and operator runbooks remain follow-ups before exposing public ingestion outside tests.</li>
 </ul>
 <h3 id="authenticated-public-telemetry-ingest-service">Authenticated public telemetry ingest service</h3>
 <p><code>quantlinks-telemetry-ingest</code> exposes the collector over bounded HTTP/1.1:</p>
@@ -172,7 +173,11 @@
 <li>Request headers/body sizes are bounded, connections are short-lived, and the default bind is loopback. The admin token is an interim owner capability for local/private operation; expose ingest only behind an authenticated tunnel until the unlinkable rotating-credential enrollment flow lands.</li>
 </ul>
 <h3 id="daemon-telemetry-ingest-lifecycle">Daemon telemetry ingest lifecycle</h3>
-<p><code>node-daemon::telemetry_ingest::TelemetryIngestRuntime</code> owns a background worker around <code>CollectorServer</code> with a joinable stop flag. The lifecycle is currently exposed as a Rust API (and covered by daemon runtime tests) rather than a <code>netd</code> flag, configuration key, or management RPC; operator deployments that need public ingestion outside tests should run the standalone <code>quantlinks-telemetry-ingest</code> binary (or embed <code>DaemonState</code> and call the methods below):</p>
+<ul>
+<li><code>TelemetryExportQueue</code> bounds queued signed export batches by count and byte budget, drops the oldest batch under backpressure, and is purged immediately when telemetry consent is revoked; <code>TelemetryRuntime</code> exposes queue/drain methods for the future daemon export sender.</li>
+<li><code>node-daemon::telemetry_ingest::TelemetryIngestRuntime</code> owns a background worker around <code>CollectorServer</code> with a joinable stop flag. The lifecycle is currently exposed as a Rust API (and covered by daemon runtime tests) rather than a <code>netd</code> flag, configuration key, or management RPC; operator deployments</li>
+</ul>
+<p>that need public ingestion outside tests should run the standalone <code>quantlinks-telemetry-ingest</code> binary (or embed <code>DaemonState</code> and call the methods below):</p>
 <ul>
 <li><code>DaemonState::start_telemetry_ingest(listen, window_ms, threshold, config)</code> binds the authenticated ingest service (rejecting invalid collector bounds or duplicate starts);</li>
 <li><code>TelemetryIngestRuntime::status</code> returns listen address, window, threshold, and request/accepted/rejected counters;</li>

@@ -187,7 +187,7 @@ impl MeshRouter {
         }
         match packet.kind {
             PacketKind::Announce => self.route_announce(packet, from, ingress, now_ms),
-            PacketKind::PathRequest => self.route_path_request(packet, from, now_ms),
+            PacketKind::PathRequest => self.route_path_request(packet, from, ingress, now_ms),
             PacketKind::PathResponse | PacketKind::Data | PacketKind::Link => {
                 self.route_unicast(packet, from, now_ms)
             }
@@ -257,13 +257,30 @@ impl MeshRouter {
     }
 
     /// Delivers a local path request, forwards it when a route exists, or
-    /// floods it within the hop limit.
+    /// floods it within the hop limit while learning the reverse path to the
+    /// requester.
     fn route_path_request(
-        &self,
+        &mut self,
         packet: MeshPacket,
         from: EndpointId,
+        ingress: InterfaceId,
         now_ms: u64,
     ) -> Vec<RouteAction> {
+        let travelled = MAX_MESH_HOP_LIMIT.saturating_sub(packet.hop_limit);
+        let metric = RouteMetric {
+            hops: travelled.saturating_add(1),
+            rtt_ms: 0,
+            bandwidth_bps: 0,
+        };
+        let _installed = self.paths.install(
+            packet.source,
+            from,
+            ingress,
+            metric,
+            packet.sequence,
+            now_ms,
+            self.announce_ttl_ms,
+        );
         if packet.destination == self.local {
             return vec![RouteAction::Deliver(packet)];
         }

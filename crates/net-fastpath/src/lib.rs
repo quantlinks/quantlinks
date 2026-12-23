@@ -44,7 +44,9 @@ pub use live::{
     read_authenticated_datagram_bytes, send_authenticated_datagram,
     send_authenticated_datagram_bytes,
 };
-pub use rendezvous::{FastPathPath, RendezvousKind, RendezvousMessage, choose_fast_path};
+pub use rendezvous::{
+    FastPathPath, RendezvousExchange, RendezvousKind, RendezvousMessage, choose_fast_path,
+};
 pub use tun::{
     FastPathTunBridge, FastPathTunStats, MAX_FASTPATH_DATAGRAM_BYTES, MIN_FASTPATH_TUN_MTU,
 };

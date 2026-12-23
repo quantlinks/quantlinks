@@ -1,6 +1,6 @@
 # 0032 — Schema-driven control plane and local-first web administration
 
-- **Status:** accepted; action schema, generated references, UI coverage, and docs completeness checks landed (paired remote administration remains a follow-up)
+- **Status:** accepted; action schema, generated references, UI coverage, docs completeness checks, and daemon delegation enqueue method landed (delegation public enqueue/persistence and paired remote administration remain follow-ups)
 - **Date:** 2026-12-21
 - **Deciders:** maintainers / owner
 

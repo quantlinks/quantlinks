@@ -33,6 +33,27 @@ pub const MAX_PARTIAL_HANDSHAKES: usize = 64;
 const PARTIAL_HANDSHAKE_TTL: Duration = Duration::from_secs(30);
 /// Maximum decrypted application payloads buffered for daemon consumers.
 pub const MAX_RECEIVED_LINK_DATA: usize = 64;
+/// Maximum lifetime of a pending outbound handshake before it is abandoned.
+pub const PENDING_HANDSHAKE_TTL: Duration = Duration::from_secs(60);
+/// Interval between outbound handshake hello retransmissions.
+pub const HANDSHAKE_RETRANSMIT_INTERVAL: Duration = Duration::from_secs(2);
+/// Maximum hello retransmission attempts before a pending handshake expires.
+pub const MAX_HANDSHAKE_RETRANSMITS: u32 = 8;
+
+/// One outbound handshake awaiting an accept message.
+#[derive(Debug)]
+struct PendingHandshake {
+    /// Sans-io pending initiator state holding the ephemeral KEM secret.
+    pending: PendingInitiator,
+    /// Encoded hello chunks retained for retransmission.
+    chunks: Vec<Vec<u8>>,
+    /// First attempt timestamp.
+    started_at: Instant,
+    /// Last hello transmission timestamp.
+    last_sent_at: Instant,
+    /// Number of hello transmissions attempted so far.
+    attempts: u32,
+}
 
 /// One partial inbound handshake stream and its last-activity timestamp.
 #[derive(Debug)]
@@ -58,6 +79,10 @@ pub struct MeshLinkCounters {
     pub data_received: u64,
     /// Malformed, unauthorized, or unexpected frames rejected.
     pub rejected: u64,
+    /// Outbound handshake hello retransmissions emitted.
+    pub handshake_retransmits: u64,
+    /// Pending outbound handshakes abandoned after timeout/retry exhaustion.
+    pub handshake_timeouts: u64,
 }
 
 /// Bounded mesh link diagnostics summary.
@@ -105,7 +130,7 @@ pub enum LinkEvent {
 /// Daemon mesh link session manager.
 #[derive(Debug, Default)]
 pub struct MeshLinkRuntime {
-    pending: BTreeMap<EndpointId, PendingInitiator>,
+    pending: BTreeMap<EndpointId, PendingHandshake>,
     assemblers: RefCell<BTreeMap<EndpointId, PartialHandshake>>,
     sessions: BTreeMap<EndpointId, LinkSession>,
     received_data: VecDeque<(EndpointId, Vec<u8>)>,
@@ -125,6 +150,25 @@ impl MeshLinkRuntime {
         {
             let mut assemblers = self.assemblers.borrow_mut();
             Self::retain_live_assemblers(&mut assemblers, Instant::now());
+        }
+        let now = Instant::now();
+        let expired = self
+            .pending
+            .iter()
+            .filter(|(_, entry)| {
+                now.saturating_duration_since(entry.started_at) >= PENDING_HANDSHAKE_TTL
+            })
+            .map(|(remote, _)| *remote)
+            .collect::<Vec<_>>();
+        if !expired.is_empty() {
+            // Status is observational; expired entries are pruned by
+            // poll_pending. Report only live entries here.
+            return MeshLinkStatus {
+                sessions: self.sessions.len(),
+                pending_handshakes: self.pending.len().saturating_sub(expired.len()),
+                partial_handshakes: self.assemblers.borrow().len(),
+                counters: self.counters,
+            };
         }
         MeshLinkStatus {
             sessions: self.sessions.len(),
@@ -176,9 +220,45 @@ impl MeshLinkRuntime {
         let (pending, hello) = PendingInitiator::start(identity, remote)?;
         let encoded = hello.encode()?;
         let chunks = chunk_handshake(LinkHandshakeKind::Hello, &encoded)?;
-        self.pending.insert(remote, pending);
+        let now = Instant::now();
+        self.pending.insert(
+            remote,
+            PendingHandshake {
+                pending,
+                chunks: chunks.clone(),
+                started_at: now,
+                last_sent_at: now,
+                attempts: 1,
+            },
+        );
         self.counters.handshakes_started = self.counters.handshakes_started.saturating_add(1);
         Ok(chunks)
+    }
+
+    /// Returns due handshake hello retransmissions and prunes timed-out pending
+    /// handshakes. The caller queues returned chunks on the mesh path.
+    pub fn poll_pending(&mut self, now: Instant) -> Vec<(EndpointId, Vec<Vec<u8>>)> {
+        let mut retransmits = Vec::new();
+        let mut expired = Vec::new();
+        for (remote, entry) in &mut self.pending {
+            let age = now.saturating_duration_since(entry.started_at);
+            if age >= PENDING_HANDSHAKE_TTL || entry.attempts > MAX_HANDSHAKE_RETRANSMITS {
+                expired.push(*remote);
+                continue;
+            }
+            if now.saturating_duration_since(entry.last_sent_at) >= HANDSHAKE_RETRANSMIT_INTERVAL {
+                entry.last_sent_at = now;
+                entry.attempts = entry.attempts.saturating_add(1);
+                self.counters.handshake_retransmits =
+                    self.counters.handshake_retransmits.saturating_add(1);
+                retransmits.push((*remote, entry.chunks.clone()));
+            }
+        }
+        for remote in expired {
+            let _removed = self.pending.remove(&remote);
+            self.counters.handshake_timeouts = self.counters.handshake_timeouts.saturating_add(1);
+        }
+        retransmits
     }
 
     /// Processes one inbound link payload from `source`.
@@ -303,7 +383,7 @@ impl MeshLinkRuntime {
                         "unexpected link accept without pending handshake",
                     ))?;
                 let accept = LinkAccept::decode(&message)?;
-                let session = pending.finish(&accept)?;
+                let session = pending.pending.finish(&accept)?;
                 let _previous_session = self.sessions.insert(source, session);
                 self.counters.sessions_established =
                     self.counters.sessions_established.saturating_add(1);
@@ -329,6 +409,8 @@ impl MeshLinkRuntime {
 #[cfg(test)]
 mod tests {
     #![allow(
+        clippy::assert_is_empty,
+        clippy::indexing_slicing,
         clippy::unwrap_used,
         clippy::panic,
         reason = "mesh link runtime tests use fixed seeds and deterministic link endpoint fixtures"
@@ -470,5 +552,22 @@ mod tests {
             LinkEvent::HandshakePending { .. }
         ));
         assert_eq!(bob.status().partial_handshakes, MAX_PARTIAL_HANDSHAKES);
+    }
+    #[test]
+    fn retransmits_and_expires_pending_outbound_handshakes() {
+        let alice_id = identity_from_seed(&[46_u8; 32]).unwrap();
+        let bob_ep = endpoint(&identity_from_seed(&[47_u8; 32]).unwrap());
+        let mut alice = MeshLinkRuntime::new();
+        let chunks = alice.initiate(&alice_id, bob_ep).unwrap();
+        let start = Instant::now();
+        assert!(alice.poll_pending(start).is_empty());
+        let due = alice.poll_pending(start + HANDSHAKE_RETRANSMIT_INTERVAL);
+        assert_eq!(due.len(), 1);
+        assert_eq!(due[0].0, bob_ep);
+        assert_eq!(due[0].1, chunks);
+        assert_eq!(alice.status().counters.handshake_retransmits, 1);
+        let _expired = alice.poll_pending(start + PENDING_HANDSHAKE_TTL);
+        assert_eq!(alice.status().pending_handshakes, 0);
+        assert_eq!(alice.status().counters.handshake_timeouts, 1);
     }
 }

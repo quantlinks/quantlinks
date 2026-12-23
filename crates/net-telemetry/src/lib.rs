@@ -26,7 +26,7 @@
 
 extern crate alloc;
 
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeSet, VecDeque};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -484,6 +484,103 @@ pub fn project_public(
     })
 }
 
+/// One queued signed telemetry export batch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TelemetryExportBatch {
+    /// Monotonic batch sequence.
+    pub sequence: u64,
+    /// Batch timestamp in milliseconds.
+    pub submitted_at_ms: u64,
+    /// Encoded public-safe payload bytes.
+    pub payload: Vec<u8>,
+    /// SHA-384 digest of the payload.
+    pub digest: [u8; 48],
+}
+
+/// Bounded telemetry export queue with immediate purge-on-revoke semantics.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TelemetryExportQueue {
+    max_batches: usize,
+    max_bytes: usize,
+    batches: VecDeque<TelemetryExportBatch>,
+    queued_bytes: usize,
+    dropped: u64,
+}
+
+impl TelemetryExportQueue {
+    /// Creates a bounded queue with explicit batch and byte limits.
+    #[must_use]
+    pub const fn new(max_batches: usize, max_bytes: usize) -> Self {
+        Self {
+            max_batches,
+            max_bytes,
+            batches: VecDeque::new(),
+            queued_bytes: 0,
+            dropped: 0,
+        }
+    }
+
+    /// Enqueues a batch, dropping the oldest queued batch when the queue is at
+    /// capacity or over its byte budget. Returns `true` when an older batch was
+    /// dropped under backpressure.
+    pub fn enqueue(&mut self, batch: TelemetryExportBatch) -> bool {
+        let mut dropped_any = false;
+        if batch.payload.len() > self.max_bytes || self.max_batches == 0 {
+            self.dropped = self.dropped.saturating_add(1);
+            return true;
+        }
+        while self.batches.len() >= self.max_batches
+            || self.queued_bytes.saturating_add(batch.payload.len()) > self.max_bytes
+        {
+            let Some(oldest) = self.batches.pop_front() else {
+                break;
+            };
+            self.queued_bytes = self.queued_bytes.saturating_sub(oldest.payload.len());
+            self.dropped = self.dropped.saturating_add(1);
+            dropped_any = true;
+        }
+        self.queued_bytes = self.queued_bytes.saturating_add(batch.payload.len());
+        self.batches.push_back(batch);
+        dropped_any
+    }
+
+    /// Drains all queued batches in sequence order.
+    pub fn drain(&mut self) -> Vec<TelemetryExportBatch> {
+        self.queued_bytes = 0;
+        self.batches.drain(..).collect()
+    }
+
+    /// Immediately purges all queued batches on consent revoke.
+    pub fn purge(&mut self) {
+        self.queued_bytes = 0;
+        self.batches.clear();
+    }
+
+    /// Returns queued batch count.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.batches.len()
+    }
+
+    /// Returns whether the queue is empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.batches.is_empty()
+    }
+
+    /// Returns queued payload bytes.
+    #[must_use]
+    pub const fn queued_bytes(&self) -> usize {
+        self.queued_bytes
+    }
+
+    /// Returns batches dropped because of capacity/backpressure.
+    #[must_use]
+    pub const fn dropped(&self) -> u64 {
+        self.dropped
+    }
+}
+
 /// Telemetry consent or projection error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TelemetryError {
@@ -725,5 +822,29 @@ mod tests {
             project_public(&observation(), &consent, &scope, 200, 1_000, 60_000),
             Err(TelemetryError::InvalidBucket)
         );
+    }
+    #[test]
+    fn export_queue_is_bounded_and_purges_on_revoke() {
+        let mut queue = TelemetryExportQueue::new(2, 8);
+        let batch = |sequence: u64, len: usize| TelemetryExportBatch {
+            sequence,
+            submitted_at_ms: sequence,
+            payload: alloc::vec![1_u8; len],
+            digest: [0_u8; 48],
+        };
+        assert!(!queue.enqueue(batch(1, 4)));
+        assert!(!queue.enqueue(batch(2, 4)));
+        assert_eq!(queue.len(), 2);
+        assert!(queue.enqueue(batch(3, 2)));
+        assert_eq!(queue.len(), 2);
+        assert_eq!(queue.dropped(), 1);
+        assert_eq!(queue.queued_bytes(), 6);
+        assert!(queue.enqueue(batch(4, 9)));
+        assert_eq!(queue.len(), 2);
+        queue.purge();
+        assert!(queue.is_empty());
+        assert_eq!(queue.queued_bytes(), 0);
+        assert!(!queue.enqueue(batch(5, 1)));
+        assert_eq!(queue.drain().len(), 1);
     }
 }

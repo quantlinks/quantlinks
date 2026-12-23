@@ -2,6 +2,7 @@
 //! bridging of cross-envelope messaging frames.
 #![allow(
     clippy::arithmetic_side_effects,
+    clippy::disallowed_methods,
     clippy::indexing_slicing,
     clippy::integer_division_remainder_used,
     clippy::missing_errors_doc,
@@ -22,7 +23,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::{Condvar, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use net_api::MessageFrame;
 use net_config::MessagingConfig;
@@ -111,7 +112,7 @@ pub struct FrameTransportRuntime {
     /// Work/shutdown wake signal for the worker wait.
     wakeup: Arc<Wakeup>,
     /// Worker thread handle.
-    worker: Option<JoinHandle<()>>,
+    worker: Mutex<Option<JoinHandle<()>>>,
 }
 
 /// Condvar-backed bounded wait that can be interrupted by new outbound work
@@ -269,7 +270,7 @@ impl FrameTransportRuntime {
             stop,
             status,
             wakeup,
-            worker: Some(worker),
+            worker: Mutex::new(Some(worker)),
         }))
     }
 
@@ -286,15 +287,25 @@ impl FrameTransportRuntime {
     pub(crate) fn wake(&self) {
         self.wakeup.notify();
     }
+
+    /// Stops the transport worker and joins it. Idempotent.
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+        self.wakeup.notify();
+        let worker = self
+            .worker
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .take();
+        if let Some(worker) = worker {
+            let _joined = worker.join();
+        }
+    }
 }
 
 impl Drop for FrameTransportRuntime {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        self.wakeup.notify();
-        if let Some(worker) = self.worker.take() {
-            let _joined = worker.join();
-        }
+        self.stop();
     }
 }
 
@@ -318,8 +329,31 @@ fn transport_worker(
     status: Arc<Mutex<FrameTransportStatus>>,
     wakeup: Arc<Wakeup>,
 ) {
+    let mut last_announce = Instant::now();
+    let announce_interval = Duration::from_secs(30);
     while !stop.load(Ordering::Relaxed) {
         let now_ms = clock.load(Ordering::Relaxed);
+        if radio_enabled && last_announce.elapsed() >= announce_interval {
+            let mut mesh_guard = mesh.lock().unwrap_or_else(|poison| poison.into_inner());
+            if mesh_guard.local_endpoint().is_some() {
+                let _ignored = mesh_guard.originate_announce(vec![1_u8, 0]);
+            }
+            last_announce = Instant::now();
+        }
+        let retransmits = mesh_links
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .poll_pending(Instant::now());
+        if !retransmits.is_empty() {
+            let mut mesh_guard = mesh.lock().unwrap_or_else(|poison| poison.into_inner());
+            for (remote, chunks) in retransmits {
+                for chunk in chunks {
+                    if mesh_guard.originate_link(remote, chunk, now_ms).is_err() {
+                        let _ignored = mesh_guard.originate_path_request(remote);
+                    }
+                }
+            }
+        }
         let outbound = {
             let mut guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
             match guard.transmit_messages(now_ms, max_frames) {
@@ -349,8 +383,9 @@ fn transport_worker(
                 };
                 if attached {
                     let sent = {
-                        let guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
-                        guard.transport_send_radio_frame(&encoded).is_ok()
+                        let mut guard =
+                            services.lock().unwrap_or_else(|poison| poison.into_inner());
+                        guard.transport_send_radio_frame(&encoded, now_ms).is_ok()
                     };
                     if sent {
                         tx_delta = tx_delta.saturating_add(1);
@@ -379,6 +414,8 @@ fn transport_worker(
                             .originate_link(resource_frame.destination, payload, now_ms)
                             .is_err()
                     {
+                        let _ignored =
+                            mesh_guard.originate_path_request(resource_frame.destination);
                         tx_error_delta = tx_error_delta.saturating_add(1);
                     }
                 }
@@ -392,9 +429,9 @@ fn transport_worker(
                     continue;
                 }
                 let sent = {
-                    let guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
+                    let mut guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
                     guard
-                        .transport_send_radio_frame(&transmission.bytes)
+                        .transport_send_radio_frame(&transmission.bytes, now_ms)
                         .is_ok()
                 };
                 if sent {
@@ -477,6 +514,8 @@ fn transport_worker(
                                                         .originate_link(remote, chunk, now_ms)
                                                         .is_err()
                                                     {
+                                                        let _ignored = mesh_guard
+                                                            .originate_path_request(remote);
                                                         tx_error_delta =
                                                             tx_error_delta.saturating_add(1);
                                                     }
@@ -538,11 +577,11 @@ fn transport_worker(
                                     continue;
                                 }
                                 let sent = {
-                                    let guard = services
+                                    let mut guard = services
                                         .lock()
                                         .unwrap_or_else(|poison| poison.into_inner());
                                     guard
-                                        .transport_send_radio_frame(&transmission.bytes)
+                                        .transport_send_radio_frame(&transmission.bytes, now_ms)
                                         .is_ok()
                                 };
                                 if sent {

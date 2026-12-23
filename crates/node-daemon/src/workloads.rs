@@ -652,17 +652,70 @@ impl DtnRuntime {
             .map_or_else(Vec::new, |runtime| runtime.take_received(max))
     }
 
-    /// Sends one wire frame through the configured radio modem.
+    /// Sends one wire frame through the configured radio modem after enforcing
+    /// the signed spectrum policy, airtime duty-cycle/byte budgets, and
+    /// persisted ledger accounting.
     ///
     /// # Errors
     ///
-    /// Returns an operation error when no radio is configured or transmit fails.
-    pub fn send_radio_frame(&self, frame: &[u8]) -> Result<(), DaemonError> {
-        let radio = self
+    /// Returns a regulatory refusal when no policy/ledger is configured or the
+    /// transmission would exceed policy budgets, or an operation error when the
+    /// modem write fails.
+    pub fn send_radio_frame_gated(&mut self, frame: &[u8], now_ms: u64) -> Result<(), DaemonError> {
+        let Some(profile) = self.regulatory.clone() else {
+            return Err(DaemonError::RegulatoryRefused(String::from(
+                "radio transmit requires signed spectrum policy",
+            )));
+        };
+        let band = profile
+            .allowed_bands()
+            .iter()
+            .next()
+            .cloned()
+            .ok_or_else(|| {
+                DaemonError::RegulatoryRefused(String::from("spectrum policy has no allowed band"))
+            })?;
+        let request = TransmitRequest {
+            node: AirNodeId::from_u64(1),
+            interface: InterfaceId::new(0),
+            channel: 0,
+            band,
+            channel_width_khz: 1,
+            tx_power_dbm: 0,
+            frame_bytes: frame.len(),
+            lbt_clear: true,
+        };
+        let receipt = {
+            let ledger = self.ledger.as_mut().ok_or_else(|| {
+                DaemonError::RegulatoryRefused(String::from("airtime ledger unavailable"))
+            })?;
+            ledger
+                .transmit(&request, now_ms)
+                .map_err(|error| DaemonError::RegulatoryRefused(error.to_string()))?
+        };
+        let send_result = self
             .radio
             .as_ref()
-            .ok_or_else(|| DaemonError::Operation(String::from("radio modem is not configured")))?;
-        radio.send_frame(frame).map_err(DaemonError::Operation)
+            .ok_or_else(|| DaemonError::Operation(String::from("radio modem is not configured")))?
+            .send_frame(frame);
+        if let Err(error) = send_result {
+            self.persist_ledger()?;
+            return Err(DaemonError::Operation(error));
+        }
+        let ledger = self.ledger.as_mut().ok_or_else(|| {
+            DaemonError::RegulatoryRefused(String::from("airtime ledger unavailable"))
+        })?;
+        ledger
+            .record_delivery(frame.len(), receipt.plan.airtime_ms.max(1))
+            .map_err(|error| DaemonError::RegulatoryRefused(error.to_string()))?;
+        self.persist_ledger()
+    }
+
+    /// Stops the attached radio worker and closes the modem. Idempotent.
+    pub fn stop_radio(&mut self) {
+        if let Some(radio) = self.radio.as_mut() {
+            radio.stop();
+        }
     }
 
     /// Decodes inbound radio frames into custody and returns the enqueued count.
@@ -1287,17 +1340,22 @@ impl WorkloadServices {
             .map_or_else(Vec::new, |dtn| dtn.take_radio_frames(max))
     }
 
-    /// Sends one wire frame through the configured radio modem.
+    /// Sends one wire frame through the configured radio modem after airtime
+    /// policy and ledger gating.
     ///
     /// # Errors
     ///
-    /// Returns role or radio transmit errors.
-    pub fn transport_send_radio_frame(&self, frame: &[u8]) -> Result<(), DaemonError> {
+    /// Returns role, regulatory, or radio transmit errors.
+    pub fn transport_send_radio_frame(
+        &mut self,
+        frame: &[u8],
+        now_ms: u64,
+    ) -> Result<(), DaemonError> {
         let dtn = self
             .dtn
-            .as_ref()
+            .as_mut()
             .ok_or_else(|| DaemonError::Operation(String::from("DTN runtime is not configured")))?;
-        dtn.send_radio_frame(frame)
+        dtn.send_radio_frame_gated(frame, now_ms)
     }
 
     /// Polls inbound radio frames into custody.
@@ -2151,6 +2209,9 @@ impl WorkloadServices {
             gateway.close(0, b"emergency-stop");
         }
         self.gateway_runtime = None;
+        if let Some(dtn) = &mut self.dtn {
+            dtn.stop_radio();
+        }
     }
 
     /// Registers a known blob size on the plugin host authorization state (tests).
@@ -2465,6 +2526,24 @@ mod radio_tests {
         })
         .unwrap();
         (runtime, inbox, sent)
+    }
+
+    #[test]
+    fn gated_radio_send_enforces_ledger_and_stop_coordination() {
+        let mut dtn = DtnRuntime::open(&temp_dir("gated"), Some(regulatory(20))).unwrap();
+        let (runtime, _inbox, sent) = fake_runtime(false);
+        dtn.attach_radio_runtime(runtime);
+        wait_attached(|| dtn.radio_status());
+        dtn.send_radio_frame_gated(b"hello", 1_000).unwrap();
+        assert_eq!(dtn.ledger_sequence(), Some(1));
+        assert_eq!(sent.lock().unwrap().len(), 1);
+        assert!(matches!(
+            dtn.send_radio_frame_gated(&vec![0_u8; 9_000], 1_100),
+            Err(DaemonError::RegulatoryRefused(_))
+        ));
+        dtn.stop_radio();
+        assert!(dtn.radio_status().is_some_and(|status| !status.attached));
+        assert!(dtn.send_radio_frame_gated(b"after-stop", 1_200).is_err());
     }
 
     #[test]

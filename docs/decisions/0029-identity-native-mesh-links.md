@@ -1,6 +1,6 @@
 # 0029 — Identity-native mesh and link layer, wire-incompatible with Reticulum
 
-- **Status:** accepted; implementation in progress (see [mesh-links-design.md](../mesh-links-design.md))
+- **Status:** accepted; implementation in progress — link handshake/sessions with retransmission and timeouts, internal single-radio interface registry, role-scoped flood filtering, periodic scoped announces, and airtime-gated radio sends landed (multi-interface config/UI, regional presets, automatic discovery/link setup, role-scoped per-neighbour queues, and NAT/relay rendezvous remain open; see [mesh-links-design.md](../mesh-links-design.md))
 - **Date:** 2026-12-21
 - **Deciders:** maintainers / owner
 
