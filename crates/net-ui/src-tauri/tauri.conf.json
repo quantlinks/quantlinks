@@ -5,8 +5,8 @@
   "identifier": "org.quantlinks.control",
   "build": {
     "frontendDist": "../web/dist",
-    "beforeBuildCommand": "cd web && npm run build",
-    "beforeDevCommand": "cd web && npm run build"
+    "beforeBuildCommand": "cd web && pnpm run build",
+    "beforeDevCommand": "cd web && pnpm run build"
   },
   "app": {
     "windows": [

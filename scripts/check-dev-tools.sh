@@ -38,7 +38,7 @@ done
 
 required=()
 if [[ "$mode" == "core" || "$mode" == "lint" || "$mode" == "all" ]]; then
-  required+=(cargo rustc node npm python3 bash)
+  required+=(cargo rustc node pnpm python3 bash)
 fi
 if [[ "$mode" == "lint" || "$mode" == "all" ]]; then
   required+=(gitleaks ast-grep semgrep cargo-deny typos shellcheck typst)
@@ -67,7 +67,8 @@ check_command() {
 file_hint_for() {
   case "$1" in
     cargo | rustc) echo "install Rust via rustup (https://rustup.rs); the toolchain is pinned in rust-toolchain.toml" ;;
-    node | npm) echo "install Node.js 24 + npm (for example via nvm, fnm, or your system package manager)" ;;
+    node) echo "install Node.js 24 (for example via nvm, fnm, or your system package manager)" ;;
+    pnpm) echo "install pnpm 11 (for example: corepack enable, or see https://pnpm.io/installation)" ;;
     python3 | python) echo "install Python 3 (python3 or python must be on PATH)" ;;
     bash) echo "use a bash-capable shell (macOS/Linux, or WSL/Git Bash on Windows)" ;;
     gitleaks) echo "install gitleaks (for example: brew install gitleaks, or see the gitleaks release instructions)" ;;
@@ -110,6 +111,18 @@ if command -v node >/dev/null 2>&1; then
   fi
 fi
 
+if command -v pnpm >/dev/null 2>&1; then
+  pnpm_version="$(pnpm --version 2>/dev/null || true)"
+  pnpm_major="${pnpm_version%%.*}"
+  if [[ ! "$pnpm_major" =~ ^[0-9]+$ ]] || (( pnpm_major < 11 )); then
+    missing+=("pnpm>=11")
+    notes+=("pnpm: pnpm 11 or newer is required (found ${pnpm_version:-unknown})")
+    if [[ "$quiet" == "0" ]]; then
+      echo "OUTDATED pnpm (found ${pnpm_version:-unknown}, need >= 11)"
+    fi
+  fi
+fi
+
 if [[ "$mode" == "lint" || "$mode" == "all" ]]; then
   for optional in kani rustup; do
     if command -v "$optional" >/dev/null 2>&1; then
@@ -118,10 +131,6 @@ if [[ "$mode" == "lint" || "$mode" == "all" ]]; then
       fi
     fi
   done
-  if ! command -v npx >/dev/null 2>&1; then
-    missing+=("npx")
-    notes+=("npx: install Node.js 24 + npm to run the ui/docs Playwright checks")
-  fi
 fi
 
 if (( ${#missing[@]} == 0 )); then

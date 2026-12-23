@@ -151,11 +151,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         run: rustup show
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: crates/net-ui/web/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-          cache: npm
-          cache-dependency-path: crates/net-ui/web/package-lock.json
+          cache: pnpm
+          cache-dependency-path: crates/net-ui/web/pnpm-lock.yaml
       - name: Install Linux desktop and native package dependencies
         run: |
           sudo apt-get update
@@ -163,9 +166,10 @@ jobs:
       - name: Build frontend bundle
         working-directory: crates/net-ui/web
         run: |
-          npm ci
-          npm run build
-          npm run typecheck
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm run lint
+          pnpm run typecheck
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: cargo-auditable@0.7.8
@@ -208,17 +212,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         run: rustup show
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: crates/net-ui/web/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-          cache: npm
-          cache-dependency-path: crates/net-ui/web/package-lock.json
+          cache: pnpm
+          cache-dependency-path: crates/net-ui/web/pnpm-lock.yaml
       - name: Build frontend bundle
         working-directory: crates/net-ui/web
         run: |
-          npm ci
-          npm run build
-          npm run typecheck
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm run lint
+          pnpm run typecheck
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: cargo-auditable@0.7.8
@@ -284,18 +292,22 @@ jobs:
       - name: Install pinned Rust toolchain
         shell: bash
         run: rustup show
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: crates/net-ui/web/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-          cache: npm
-          cache-dependency-path: crates/net-ui/web/package-lock.json
+          cache: pnpm
+          cache-dependency-path: crates/net-ui/web/pnpm-lock.yaml
       - name: Build frontend bundle
         shell: bash
         working-directory: crates/net-ui/web
         run: |
-          npm ci
-          npm run build
-          npm run typecheck
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm run lint
+          pnpm run typecheck
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: cargo-auditable@0.7.8

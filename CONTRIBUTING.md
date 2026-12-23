@@ -33,7 +33,7 @@ Core prerequisites for `./scripts/dev.sh` and workspace builds:
 
 - Rust via [rustup](https://rustup.rs); the pinned toolchain is in
   `rust-toolchain.toml` (`rustup show` installs it).
-- Node.js 24 + npm for the shared frontend and desktop bundle.
+- Node.js 24 + pnpm for the shared frontend and desktop bundle.
 - Python 3 and bash for the local helper scripts (macOS/Linux, or WSL/Git Bash
   on Windows).
 - Optional but recommended for reproducible desktop builds: the Linux Tauri

@@ -12,10 +12,10 @@ export interface SettingField {
   options: string[];
   nullable: boolean;
   constraints: string[];
-  minimum?: number;
-  maximum?: number;
-  minItems?: number;
-  uniqueItems?: boolean;
+  minimum?: number | undefined;
+  maximum?: number | undefined;
+  minItems?: number | undefined;
+  uniqueItems?: boolean | undefined;
 }
 
 interface SchemaNode {
@@ -57,8 +57,15 @@ const SETTING_ORDER = [
   "secrets",
 ];
 
+function isSchemaDocument(value: unknown): value is SchemaDocument {
+  return typeof value === "object" && value !== null;
+}
+
 function schemaDocument(): SchemaDocument {
-  return CONFIG_SCHEMA as SchemaDocument;
+  if (!isSchemaDocument(CONFIG_SCHEMA)) {
+    throw new Error("embedded config schema is invalid");
+  }
+  return CONFIG_SCHEMA;
 }
 
 function resolveNode(node: SchemaNode, root: SchemaDocument): SchemaNode {
@@ -131,14 +138,14 @@ function defaultValueText(value: unknown): string {
 function constraintText(field: {
   options: string[];
   nullable: boolean;
-  minimum?: number;
-  maximum?: number;
-  minLength?: number;
-  maxLength?: number;
-  pattern?: string;
-  minItems?: number;
-  uniqueItems?: boolean;
-  itemTypes?: string[];
+  minimum?: number | undefined;
+  maximum?: number | undefined;
+  minLength?: number | undefined;
+  maxLength?: number | undefined;
+  pattern?: string | undefined;
+  minItems?: number | undefined;
+  uniqueItems?: boolean | undefined;
+  itemTypes?: string[] | undefined;
 }): string[] {
   const constraints: string[] = [];
   if (field.options.length > 0) constraints.push(`allowed: ${field.options.join(", ")}`);
@@ -177,12 +184,13 @@ function fieldFromProperty(
   const types = nodeTypes(property);
   const resolvedTypes = nodeTypes(resolved);
   const allTypes = types.length > 0 ? types : resolvedTypes;
-  const nonNullTypes = allTypes.filter((value) => value !== "null");
+  const allTypesSet = new Set(allTypes);
+  const nonNullTypeSet = new Set(allTypes.filter((value) => value !== "null"));
   const options = enumOptions(property, root).length > 0 ? enumOptions(property, root) : enumOptions(resolved, root);
   const constValue = property.const ?? resolved.const;
   const nullable =
     stripped.nullable ||
-    allTypes.includes("null") ||
+    allTypesSet.has("null") ||
     property.default === null ||
     (property.default === undefined && resolved.default === null);
 
@@ -191,11 +199,11 @@ function fieldFromProperty(
     kind = "readonly";
   } else if (options.length > 0) {
     kind = "select";
-  } else if (nonNullTypes.includes("boolean")) {
+  } else if (nonNullTypeSet.has("boolean")) {
     kind = "boolean";
-  } else if (nonNullTypes.includes("integer") || nonNullTypes.includes("number")) {
+  } else if (nonNullTypeSet.has("integer") || nonNullTypeSet.has("number")) {
     kind = "number";
-  } else if (nonNullTypes.includes("array")) {
+  } else if (nonNullTypeSet.has("array")) {
     kind = "list";
   }
 
@@ -268,7 +276,7 @@ export function settingFieldsFromSchema(): SettingField[] {
       fields.push(fieldFromProperty("", section, property, root));
     }
   }
-  const version = properties.version;
+  const version = properties["version"];
   if (version) fields.push(fieldFromProperty("", "version", version, root));
   return fields;
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { locatorText, navigate, openApp, stripIsolation, surfaceText } from "./helpers";
+import { navigate, openApp, stripIsolation, surfaceText } from "./helpers";
 
 const SURFACES: Array<{ route: string; marker: RegExp }> = [
   { route: "overview", marker: /headless-relay/i },

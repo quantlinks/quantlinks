@@ -121,7 +121,7 @@ strings fail before any OS command runs.
 - **Settings forms come from `docs/config-schema.json`;** if the UI build
   reports a missing schema or stale generated content, run
   `cargo run --locked -p net-release --bin quantlinks-docs -- references --root . --write`
-  then rebuild the frontend (`cd crates/net-ui/web && npm ci && npm run build`).
+  then rebuild the frontend (`cd crates/net-ui/web && pnpm install --frozen-lockfile && pnpm run build`).
 - Connect preset apply, Network kill-switch changes, and Settings proposals
   require a fresh Plan, diff review, confirmation checkbox, and Apply; a
   missing apply button means no fresh plan is present or the draft/preset was

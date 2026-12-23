@@ -129,12 +129,12 @@ PE machine type for `netd.exe` and `wintun.dll` before installing.
 Prerequisites:
 
 - Rust toolchain pinned by `rust-toolchain.toml` (`rustup show` installs it).
-- Node.js 24 + npm for the shared frontend/Tauri desktop bundle.
+- Node.js 24 + pnpm for the shared frontend/Tauri desktop bundle.
 - Python 3 and bash for `scripts/dev.sh` and the local helper scripts
   (macOS/Linux; Windows contributors can use WSL or Git Bash for the scripts).
 - Linux Tauri deps: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
   `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`; optional
-  `rpm`, `dpkg-dev`, `npm`. These dependencies are also required by
+  `rpm`, `dpkg-dev`, `pnpm`. These dependencies are also required by
   `verify-reproducible.sh` when it builds the embedded desktop shell.
 - Windows: MSVC build tools, NASM (`aws-lc-sys`), NSIS for the installer, and a
   provisioned `wintun.dll` for release packaging.
@@ -156,7 +156,7 @@ Build and test:
 ```sh
 cargo build --workspace
 cargo test --workspace --all-targets --all-features
-cd crates/net-ui/web && npm ci && npm run build && npm run typecheck && cd ../../..
+cd crates/net-ui/web && pnpm install --frozen-lockfile && pnpm run build && pnpm run typecheck && cd ../../..
 ./scripts/lint.sh all
 ```
 

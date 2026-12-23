@@ -160,9 +160,9 @@ sudo -u quantlinks netctl --state-dir /var/lib/quantlinks --role headless-relay 
 <p>Prerequisites:</p>
 <ul>
 <li>Rust toolchain pinned by <code>rust-toolchain.toml</code> (<code>rustup show</code> installs it).</li>
-<li>Node.js 24 + npm for the shared frontend/Tauri desktop bundle.</li>
+<li>Node.js 24 + pnpm for the shared frontend/Tauri desktop bundle.</li>
 <li>Python 3 and bash for <code>scripts/dev.sh</code> and the local helper scripts (macOS/Linux; Windows contributors can use WSL or Git Bash for the scripts).</li>
-<li>Linux Tauri deps: <code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, <code>patchelf</code>; optional <code>rpm</code>, <code>dpkg-dev</code>, <code>npm</code>. These dependencies are also required by <code>verify-reproducible.sh</code> when it builds the embedded desktop shell.</li>
+<li>Linux Tauri deps: <code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, <code>patchelf</code>; optional <code>rpm</code>, <code>dpkg-dev</code>, <code>pnpm</code>. These dependencies are also required by <code>verify-reproducible.sh</code> when it builds the embedded desktop shell.</li>
 <li>Windows: MSVC build tools, NASM (<code>aws-lc-sys</code>), NSIS for the installer, and a provisioned <code>wintun.dll</code> for release packaging.</li>
 </ul>
 <p>Check the core tools with:</p>
@@ -172,7 +172,7 @@ sudo -u quantlinks netctl --state-dir /var/lib/quantlinks --role headless-relay 
 <p>Build and test:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">cargo build --workspace
 cargo test --workspace --all-targets --all-features
-cd crates/net-ui/web &amp;&amp; npm ci &amp;&amp; npm run build &amp;&amp; npm run typecheck &amp;&amp; cd ../../..
+cd crates/net-ui/web &amp;&amp; pnpm install --frozen-lockfile &amp;&amp; pnpm run build &amp;&amp; pnpm run typecheck &amp;&amp; cd ../../..
 ./scripts/lint.sh all
 </code></pre></div>
 <p>Build platform artifacts:</p>

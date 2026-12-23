@@ -31,7 +31,7 @@ cd quantlinks
 ```
 
 Prerequisites for `./scripts/dev.sh` are Rust via `rustup` (the pinned toolchain
-is in `rust-toolchain.toml`), Node.js 24 + npm, Python 3, and bash (macOS/Linux,
+is in `rust-toolchain.toml`), Node.js 24 + pnpm, Python 3, and bash (macOS/Linux,
 or WSL/Git Bash on Windows). Check your environment with:
 
 ```sh

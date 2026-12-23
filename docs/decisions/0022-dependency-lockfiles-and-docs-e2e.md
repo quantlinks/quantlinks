@@ -23,12 +23,12 @@ manual browser verification.
   `docs/supply-chain-pins.json`, and add
   `scripts/verify/check-lockfiles.py` (wired into `./scripts/lint.sh deny` and
   supply-chain review) to verify:
-  - every Cargo.lock and package-lock.json is covered by `.github/dependabot.yml`;
+  - every Cargo.lock and pnpm-lock.yaml is covered by `.github/dependabot.yml`;
   - the Tauri manifest and lockfile agree on exact pins;
   - desktop advisory floors are met.
 - Extend `.github/dependabot.yml` to weekly updates for `/`,
   `/crates/net-ui/src-tauri`, `/fuzz`, `/property-tests`,
-  `/crates/net-ui/web` (npm), and GitHub Actions.
+  `/crates/net-ui/web` (pnpm), and GitHub Actions.
 - Add docs-site Playwright smoke tests
   (`crates/net-ui/web/playwright.docs.config.ts`, `tests-docs/`) covering
   root/nested search links, theme persistence, code-copy, mobile navigation, and

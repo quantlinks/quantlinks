@@ -73,14 +73,15 @@ workspace_target_dir() {
 
 build_frontend() {
   require_command node
-  require_command npm
+  require_command pnpm
   (
     cd "$root/crates/net-ui/web"
     if [[ ! -d node_modules ]]; then
-      npm ci
+      pnpm install --frozen-lockfile
     fi
-    npm run build
-    npm run typecheck
+    pnpm run build
+    pnpm run lint
+    pnpm run typecheck
   )
 }
 

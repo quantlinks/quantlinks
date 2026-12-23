@@ -163,7 +163,7 @@ async function applyConfigPlan(
   state.planSource = null;
   state.settingsDraft = {};
   await loadState(client, state);
-  if (state.status) state.status.generation = response.generation;
+  state.status.generation = response.generation;
   return response;
 }
 
@@ -284,7 +284,7 @@ function renderApplyControls(ctx: ViewContext, source: "network" | "connect"): H
 
 async function runAction(
   ctx: ViewContext,
-  action: () => Promise<void>,
+  action: () => Promise<void> | void,
 ): Promise<void> {
   try {
     await action();
@@ -2499,7 +2499,7 @@ function renderSettings(ctx: ViewContext): HTMLElement {
   const form = el("form", { class: "settings-form", id: "settings-form" });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    void runAction(ctx, async () => {
+    void runAction(ctx, () => {
       if (!state.status) throw new Error(i18n.t("loading"));
       const hasStaged = SETTING_FIELDS.some((field) => {
         const value = state.settingsDraft[field.key];
@@ -2512,7 +2512,7 @@ function renderSettings(ctx: ViewContext): HTMLElement {
         patch = renderSettingsPatch(state.settingsDraft);
       } catch (error) {
         const key = error instanceof Error ? error.message : String(error);
-        throw new Error(i18n.t("settings-invalid-value", { key }));
+        throw new Error(i18n.t("settings-invalid-value", { key }), { cause: error });
       }
       state.draftToml = patch;
       invalidatePlan(state);
@@ -2702,7 +2702,7 @@ function renderDocs(anchor: string | null, ctx: ViewContext): HTMLElement {
       {
         id: `doc-toc-${docSection.anchor}`,
         href: `#/docs/${docSection.anchor}`,
-        ariaCurrent: current ? "location" : undefined,
+        ...(current ? { ariaCurrent: "location" as const } : {}),
         data: { docAnchor: docSection.anchor, focusKey: `docs:${docSection.anchor}` },
       },
       [docSection.title],

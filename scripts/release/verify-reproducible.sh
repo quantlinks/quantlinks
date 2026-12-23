@@ -30,7 +30,7 @@ build_once() {
 }
 
 if [[ "$include_desktop" == "1" && ! -f crates/net-ui/web/dist/index.html ]]; then
-  echo "error: desktop reproducibility requires crates/net-ui/web/dist/index.html; build the frontend first (cd crates/net-ui/web && npm ci && npm run build)" >&2
+  echo "error: desktop reproducibility requires crates/net-ui/web/dist/index.html; build the frontend first (cd crates/net-ui/web && pnpm install --frozen-lockfile && pnpm run build)" >&2
   exit 1
 fi
 

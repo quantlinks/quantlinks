@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { navigate, openApp } from "./helpers";
 
@@ -60,12 +60,19 @@ test.describe("accessibility", () => {
       );
       const missing: string[] = [];
       for (const element of elements) {
-        const html = element as HTMLElement;
+        if (!(element instanceof HTMLElement)) continue;
+        const html = element;
+        const formControl =
+          element instanceof HTMLInputElement ||
+          element instanceof HTMLSelectElement ||
+          element instanceof HTMLTextAreaElement
+            ? element
+            : null;
         const label =
           html.getAttribute("aria-label") ??
           html.getAttribute("title") ??
           (html.id ? document.querySelector(`label[for="${html.id}"]`)?.textContent : null) ??
-          (element as HTMLInputElement).labels?.[0]?.textContent ??
+          formControl?.labels?.[0]?.textContent ??
           element.textContent;
         if (!label || label.trim().length === 0) {
           missing.push(`${element.tagName.toLowerCase()}#${html.id}.${html.className}`);

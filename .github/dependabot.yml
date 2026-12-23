@@ -23,6 +23,7 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 0
+  # Dependabot uses the npm ecosystem to maintain pnpm lockfiles.
   - package-ecosystem: npm
     directory: /crates/net-ui/web
     schedule:

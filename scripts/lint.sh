@@ -185,6 +185,7 @@ if missing:
 
 check_ui_assets() {
   python3 - <<'PY'
+import json
 import pathlib
 import sys
 
@@ -192,7 +193,7 @@ web = pathlib.Path("crates/net-ui/web")
 errors = []
 index = web / "dist" / "index.html"
 if not index.is_file():
-    errors.append(f"missing built UI bundle {index}; run npm run build in crates/net-ui/web")
+    errors.append(f"missing built UI bundle {index}; run pnpm run build in crates/net-ui/web")
 else:
     html = index.read_text(encoding="utf-8")
     for needle in ['src="/app.js"', 'href="/app.css"']:
@@ -209,8 +210,8 @@ for asset in ["app.js", "app.css"]:
         errors.append(f"missing built UI asset {path}")
 if not list((web / "dist" / "fonts").glob("*.woff2")):
     errors.append("missing bundled fonts in crates/net-ui/web/dist/fonts")
-if not (web / "package-lock.json").is_file():
-    errors.append("missing crates/net-ui/web/package-lock.json")
+if not (web / "pnpm-lock.yaml").is_file():
+    errors.append("missing crates/net-ui/web/pnpm-lock.yaml")
 for locale in ["en", "fr", "zh-CN", "ar", "es", "pseudo"]:
     path = web / "locales" / f"{locale}.ftl"
     if not path.is_file():
@@ -846,17 +847,18 @@ PY
 
 run_ui() {
   require node
-  require npm
+  require pnpm
   if [[ ! -d crates/net-ui/web/node_modules ]]; then
-    echo "error: crates/net-ui/web/node_modules is missing; run npm ci in crates/net-ui/web" >&2
+    echo "error: crates/net-ui/web/node_modules is missing; run pnpm install --frozen-lockfile in crates/net-ui/web" >&2
     exit 1
   fi
   (
     cd crates/net-ui/web
-    npm run build
-    npm run typecheck
-    npm test -- --ignore-snapshots
-    npm run test:docs
+    pnpm run build
+    pnpm run lint
+    pnpm run typecheck
+    pnpm exec playwright test --ignore-snapshots
+    pnpm run test:docs
   )
 }
 
@@ -900,7 +902,7 @@ run_shell() {
 
 run_live_e2e() {
   require node
-  require npm
+  require pnpm
   require python3
   ./scripts/release/live-e2e.sh
 }

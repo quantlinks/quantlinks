@@ -183,11 +183,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
         run: rustup show
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: crates/net-ui/web/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-          cache: npm
-          cache-dependency-path: crates/net-ui/web/package-lock.json
+          cache: pnpm
+          cache-dependency-path: crates/net-ui/web/pnpm-lock.yaml
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           shared-key: reproducible
@@ -198,9 +201,10 @@ jobs:
       - name: Build shipped frontend bundle for embedded desktop reproducibility
         working-directory: crates/net-ui/web
         run: |
-          npm ci
-          npm run build
-          npm run typecheck
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm run lint
+          pnpm run typecheck
       - name: Verify identical SHA-384 binaries across clean release builds
         env:
           REPRO_PACKAGES: net-release

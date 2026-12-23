@@ -1,0 +1,12 @@
+packages:
+  - "."
+
+allowBuilds:
+  esbuild: true
+
+strictPeerDependencies: true
+autoInstallPeers: false
+strictDepBuilds: true
+verifyDepsBeforeRun: error
+engineStrict: true
+saveExact: true

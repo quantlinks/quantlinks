@@ -67,11 +67,12 @@ anchors are incomplete, or the compiled frontend bundle is missing.
 
 ```sh
 cd crates/net-ui/web
-npm ci
-npm run build        # writes web/dist embedded by build.rs
-npm run typecheck
-npx playwright install chromium webkit
-npm test             # surfaces, axe accessibility, CSP/security, screenshots
+pnpm install --frozen-lockfile
+pnpm run build        # writes web/dist embedded by build.rs
+pnpm run lint         # type-aware Oxlint over app, tests, and scripts
+pnpm run typecheck    # strict TypeScript compiler check
+pnpm exec playwright install chromium webkit
+pnpm run test         # surfaces, axe accessibility, CSP/security, screenshots
 ```
 
 Playwright runs every surface on Chromium (WebView2/Blink class) and WebKit

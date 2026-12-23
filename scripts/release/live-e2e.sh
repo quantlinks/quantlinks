@@ -10,11 +10,11 @@ if [[ ! -x "$netd" ]]; then
   cargo build --locked -p node-daemon --bin netd >/dev/null
 fi
 if [[ ! -f crates/net-ui/web/dist/index.html ]]; then
-  echo "error: frontend bundle missing; run npm ci && npm run build in crates/net-ui/web" >&2
+  echo "error: frontend bundle missing; run pnpm install --frozen-lockfile && pnpm run build in crates/net-ui/web" >&2
   exit 1
 fi
 if [[ ! -d crates/net-ui/web/node_modules ]]; then
-  echo "error: node_modules missing; run npm ci in crates/net-ui/web" >&2
+  echo "error: node_modules missing; run pnpm install --frozen-lockfile in crates/net-ui/web" >&2
   exit 1
 fi
 
@@ -117,5 +117,5 @@ fi
   QUANTLINKS_LIVE_URL="http://127.0.0.1:${port}" \
   QUANTLINKS_LIVE_TOKEN="$token" \
   QUANTLINKS_LIVE_ROLE="desktop" \
-    npx playwright test --config playwright.live.config.ts tests/live-e2e.spec.ts
+    pnpm exec playwright test --config playwright.live.config.ts tests/live-e2e.spec.ts
 )

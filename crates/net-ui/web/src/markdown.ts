@@ -12,7 +12,7 @@ export function parseDocSections(markdown: string): DocSection[] {
   for (let index = 0; index < matches.length; index += 1) {
     const match = matches[index];
     if (!match) continue;
-    const start = (match.index ?? 0) + match[0].length;
+    const start = match.index + match[0].length;
     const next = matches[index + 1];
     const end = next?.index ?? markdown.length;
     const anchor = match[2] ?? "";
@@ -53,7 +53,7 @@ function renderInline(text: string): Node[] {
     /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\)|<https?:\/\/[^>\s]+>|https?:\/\/[^\s<]+)/g;
   let cursor = 0;
   for (const match of text.matchAll(pattern)) {
-    const index = match.index ?? 0;
+    const index = match.index;
     if (index > cursor) nodes.push(document.createTextNode(text.slice(cursor, index)));
     const token = match[0];
     if (token.startsWith("`")) {

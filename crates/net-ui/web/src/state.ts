@@ -8,7 +8,6 @@ import type {
   DoctorResponse,
   ExplainConfigResponse,
   ListMessagesResponse,
-  ListWorkloadsResponse,
   LogLine,
   NetApiClient,
   NodeStatus,
@@ -18,8 +17,6 @@ import type {
   UpdatePlanResponse,
   WorkloadStatus,
   WriteSupportBundleResponse,
-
-  ListSupportBundlesResponse,
   SupportAgentBundleInfo,
   SupportBundleInfo,
 } from "./api";
@@ -232,8 +229,8 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   }
   const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (failures.length > 0) {
-    const messages = new Set(failures.map((failure) => String(failure.reason)));
-    state.error = Array.from(messages).join("; ");
+    const errorMessages = new Set(failures.map((failure) => String(failure.reason)));
+    state.error = Array.from(errorMessages).join("; ");
   }
 }
 

@@ -204,7 +204,7 @@ require target-hardware measurement before any field claim.
   treated as an external audit or SLA.
 - **Dependency and docs UI regression coverage:** the Tauri desktop stack pins
   patched GTK/GLib releases; `scripts/verify/check-lockfiles.py` enforces
-  Dependabot coverage of every Cargo/npm lockfile, exact Tauri pins, and desktop
+  Dependabot coverage of every Cargo/pnpm lockfile, exact Tauri pins, and desktop
   advisory floors; the docs-site Playwright smoke verifies search navigation
   from nested pages, theme persistence, code copy, mobile navigation, and
   RTL/localized layouts in CI.
