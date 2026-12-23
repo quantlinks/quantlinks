@@ -1766,3 +1766,193 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+
+.setup-card,
+.people-card,
+.profiles-card,
+.privacy-summary-card {
+  border-inline-start: 3px solid var(--accent);
+}
+
+.setup-steps {
+  list-style: none;
+  margin: 0.6rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.setup-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.setup-step-title {
+  font-weight: 600;
+}
+
+.setup-step .inline-link,
+.check-item .inline-link {
+  margin-inline-start: auto;
+}
+
+.status-pill {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.status-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.status-pending {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.check-list {
+  list-style: none;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.check-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem 0.6rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+
+.check-marker {
+  font-weight: 700;
+  inline-size: 1.1rem;
+  text-align: center;
+}
+
+.check-ok {
+  background: var(--ok-bg);
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--border));
+}
+
+.check-notice {
+  background: var(--warn-bg);
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--border));
+}
+
+.check-action {
+  background: var(--danger-bg);
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+}
+
+.contact-link-block {
+  margin-block: 0.6rem 1rem;
+}
+
+.contact-link-block input,
+.contact-add-form input,
+.profile-add-form input {
+  inline-size: 100%;
+  max-inline-size: 48rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.contact-add-form,
+.profile-add-form {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.65rem;
+  margin-block: 0.7rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+
+.contact-list,
+.profile-list {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.contact-card,
+.profile-card {
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.contact-card.blocked {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+}
+
+.contact-name,
+.profile-name {
+  margin: 0 0 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.contact-peer {
+  margin: 0.2rem 0;
+  overflow-wrap: anywhere;
+}
+
+.safety-label {
+  margin: 0.5rem 0 0.1rem;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+.safety-number {
+  display: inline-block;
+  padding: 0.15rem 0.4rem;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+.blocked-note {
+  margin: 0.2rem 0;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.profile-patch {
+  margin-block: 0.4rem;
+}
+
+.profile-patch pre {
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.86rem;
+}
+
+.inline-link {
+  color: var(--accent);
+  font-weight: 600;
+}

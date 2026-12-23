@@ -58,7 +58,11 @@ For a self-contained two-node example, see the
 - **Overview:** read role, active preset, configuration generation, envelope,
   connection state, peers, queue depth, airtime utilization, suite state,
   contact window, duty-cycle compliance, per-path paths/RTT, policy provenance;
-  **Refresh** reloads live state.
+  **Refresh** reloads live state. A dismissible first-run setup guide tracks
+  role confirmation, a read-only **Check connection** run, adding a contact,
+  and sending a message. The **Privacy and sharing summary** links to existing
+  controls for telemetry, the VPN kill switch, routing profile, DHT, resolver,
+  and support sharing without changing any setting.
 - **Connect:** choose Fast transfer, Private browse, Anonymous, LAN mesh,
   Field, or Deep space after reviewing its protection and exposure statement.
   Selecting a preset plans a typed change; apply requires diff review and
@@ -68,7 +72,13 @@ For a self-contained two-node example, see the
   the inbound/outbound/relayed history. Transport exchange is configured under
   `[messaging]` / `[store_forward]` in Settings (daemon restart required for
   messaging transport changes).
-- **Peers & Requests:** review pending capability delegations as effect
+- **Peers & Requests:** maintain a local address book in **People**, share a
+  `p2p://contact` link, add contacts from links or identifiers, compare a
+  safety number, mark verification locally, block/unblock, and jump to
+  Messages with a destination prefilled; contact names label message history
+  and the destination picker. Contacts, verification labels, and blocks are
+  local client reminders only: they grant no capabilities and do not replace
+  network-level policy. Review pending capability delegations as effect
   previews with provenance chain, scoped capabilities, expiry, and a developer
   disclosure for encodings/CIDs/byte ranges. **Revoke this delegation** blocks
   future use immediately. Raw tokens are never displayed.
@@ -77,7 +87,9 @@ For a self-contained two-node example, see the
   session events, and plugin token/fuel/memory/disk accounting. Lifecycle
   actions use `netctl workload-action`.
 - **Network:** view effective network/routing/resolver/VPN keys with
-  provenance; stage `vpn.kill_switch`; use an explicitly confirmed emergency
+  provenance; stage `vpn.kill_switch`; save/load/delete named **connection
+  profiles** as locally stored TOML patches that still require plan, diff
+  review, confirmation, and apply; use an explicitly confirmed emergency
   stop (idempotent, restores host network state, preserves identity and
   airtime/regulatory ledgers); and edit the desired TOML patch through
   **Plan → review → confirm → Apply**.

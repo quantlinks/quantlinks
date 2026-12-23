@@ -20,7 +20,15 @@ import type {
   SupportAgentBundleInfo,
   SupportBundleInfo,
 } from "./api";
+import type { ConnectionCheckResult } from "./health";
 import { setTomlKillSwitch } from "./settings";
+import {
+  type Contact,
+  type SavedProfile,
+  loadContacts,
+  loadProfiles,
+  loadSetupDismissed,
+} from "./workspace";
 
 export interface DelegationRequest {
   id: string;
@@ -101,6 +109,10 @@ export interface AppState {
   leakDetail: string;
   supportBundlePath: string;
   supportBundleReviewed: boolean;
+  contacts: Contact[];
+  profiles: SavedProfile[];
+  connectionCheck: ConnectionCheckResult | null;
+  onboardingDismissed: boolean;
   notice: string;
   error: string;
 }
@@ -163,6 +175,10 @@ export function createState(): AppState {
     leakDetail: "",
     supportBundleReviewed: false,
     supportBundlePath: "",
+    contacts: loadContacts(),
+    profiles: loadProfiles(),
+    connectionCheck: null,
+    onboardingDismissed: loadSetupDismissed(),
     notice: "",
     error: "",
   };

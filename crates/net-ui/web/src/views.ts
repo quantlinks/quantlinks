@@ -1,4 +1,5 @@
 import type { ApplyConfigResponse, ConfigPlanResponse, NetApiClient, WorkloadStatus } from "./api";
+import { runConnectionCheck } from "./health";
 import { el } from "./dom";
 import type { I18n } from "./i18n";
 import { parseDocSections, renderMarkdownBody } from "./markdown";
@@ -18,6 +19,20 @@ import {
   setTomlKillSwitch,
   settingDisplayValue,
 } from "./settings";
+import {
+  buildContactLink,
+  computeSafetyNumber,
+  contactLabel,
+  parseContactLink,
+  saveContacts,
+  saveProfiles,
+  saveSetupDismissed,
+  shortPeerIdentifier,
+  validateContactName,
+  validateProfileDescription,
+  validateProfileName,
+  validateProfileToml,
+} from "./workspace";
 import { DOCS_MARKDOWN, DOCS_VERSION } from "../.generated/content";
 
 export interface ViewContext {
@@ -332,12 +347,615 @@ export function renderSurface(
   }
 }
 
+function surfaceAnchor(i18n: I18n, route: string, labelKey: string): HTMLAnchorElement {
+  return el(
+    "a",
+    {
+      class: "inline-link",
+      href: `#/${route}`,
+      ariaLabel: i18n.t(labelKey),
+    },
+    [i18n.t(labelKey)],
+  );
+}
+
+async function performConnectionCheck(ctx: ViewContext): Promise<void> {
+  const result = await runConnectionCheck(ctx.client, ctx.state);
+  ctx.state.connectionCheck = result;
+  ctx.setNotice(
+    ctx.i18n.t("connection-check-done", {
+      actions: result.actions,
+      notices: result.notices,
+    }),
+  );
+}
+
+function renderSetupCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const hasOutbound = (state.messages?.messages ?? []).some(
+    (message) => message.direction === "outbound",
+  );
+  const steps: Array<{ id: string; done: boolean; titleKey: string; control: Node }> = [
+    {
+      id: "role",
+      done: state.status !== null,
+      titleKey: "setup-step-role",
+      control: surfaceAnchor(i18n, "connect", "setup-open-connect"),
+    },
+    {
+      id: "check",
+      done: state.connectionCheck !== null,
+      titleKey: "setup-step-check",
+      control: (() => {
+        const button = el(
+          "button",
+          {
+            type: "button",
+            id: "setup-check-button",
+            ariaLabel: i18n.t("setup-run-check"),
+          },
+          [i18n.t("setup-run-check")],
+        );
+        button.addEventListener("click", () => {
+          void runAction(ctx, async () => {
+            await performConnectionCheck(ctx);
+          });
+        });
+        return button;
+      })(),
+    },
+    {
+      id: "contact",
+      done: state.contacts.length > 0,
+      titleKey: "setup-step-contact",
+      control: surfaceAnchor(i18n, "peers-requests", "setup-open-people"),
+    },
+    {
+      id: "message",
+      done: hasOutbound,
+      titleKey: "setup-step-message",
+      control: surfaceAnchor(i18n, "connect", "setup-open-messages"),
+    },
+  ];
+  const completed = steps.filter((step) => step.done).length;
+  const list = el("ol", { class: "setup-steps", id: "setup-steps" });
+  for (const step of steps) {
+    const badge = el(
+      "span",
+      { class: step.done ? "status-pill status-ok" : "status-pill status-pending" },
+      [step.done ? i18n.t("setup-done") : i18n.t("setup-todo")],
+    );
+    list.append(
+      el("li", { class: step.done ? "setup-step done" : "setup-step", id: `setup-${step.id}` }, [
+        el("span", { class: "setup-step-title" }, [i18n.t(step.titleKey)]),
+        badge,
+        step.control,
+      ]),
+    );
+  }
+  const dismiss = el(
+    "button",
+    { type: "button", id: "setup-dismiss", ariaLabel: i18n.t("setup-dismiss") },
+    [i18n.t("setup-dismiss")],
+  );
+  dismiss.addEventListener("click", () => {
+    state.onboardingDismissed = true;
+    saveSetupDismissed(true);
+    ctx.setNotice(i18n.t("setup-dismissed"));
+    ctx.rerender();
+  });
+  return card(
+    i18n.t("setup-title"),
+    [
+      el("p", { class: "intro" }, [
+        i18n.t("setup-progress", { completed, total: steps.length }),
+      ]),
+      list,
+      el("div", { class: "action-row" }, [dismiss]),
+    ],
+    "card setup-card",
+  );
+}
+
+function renderConnectionCheckCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const button = el(
+    "button",
+    {
+      type: "button",
+      id: "connection-check-run",
+      ariaLabel: i18n.t("connection-check-run"),
+      data: { helpAnchor: "overview" },
+    },
+    [i18n.t("connection-check-run")],
+  );
+  button.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      await performConnectionCheck(ctx);
+    });
+  });
+  const children: Array<Node | string | null | undefined> = [
+    el("p", { class: "intro" }, [i18n.t("connection-check-intro")]),
+    el("div", { class: "action-row" }, [
+      button,
+      helpLink(i18n, "connection-check-run", "overview"),
+    ]),
+  ];
+  const result = state.connectionCheck;
+  if (result) {
+    const summaryKey =
+      result.actions > 0
+        ? "connection-check-summary-actions"
+        : result.notices > 0
+          ? "connection-check-summary-notices"
+          : "connection-check-summary-ok";
+    const resultBox = el("div", { class: "connection-check-result", id: "connection-check-result" }, [
+      el("p", { class: "connection-check-summary", role: "status" }, [
+        i18n.t(summaryKey, { actions: result.actions, notices: result.notices }),
+      ]),
+    ]);
+    const list = el("ul", { class: "check-list" });
+    for (const item of result.items) {
+      const detail = i18n.t(item.detailKey, item.args);
+      const row = el("li", { class: `check-item check-${item.severity}`, data: { checkId: item.id } }, [
+        el("span", { class: "check-marker", ariaHidden: true }, [
+          item.severity === "ok" ? "✓" : item.severity === "notice" ? "•" : "!",
+        ]),
+        el("span", { class: "check-detail" }, [detail]),
+      ]);
+      if (item.route) {
+        row.append(surfaceAnchor(i18n, item.route, "check-open-surface"));
+      }
+      list.append(row);
+    }
+    resultBox.append(list);
+    children.push(resultBox);
+  }
+  return card(i18n.t("connection-check-title"), children);
+}
+
+function renderPrivacySummaryCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const explainValue = (key: string): string | null =>
+    state.explain?.entries.find((entry) => entry.key === key)?.value ?? null;
+  const diagnostics = state.diagnostics;
+  const telemetryValue =
+    diagnostics === null
+      ? i18n.t("privacy-unknown")
+      : diagnostics.telemetry_consent?.active === true ||
+          diagnostics.service?.telemetry_enabled === true
+        ? i18n.t("privacy-on")
+        : i18n.t("privacy-off");
+  const killSwitchValue = state.killSwitch
+    ? i18n.t("privacy-on")
+    : i18n.t("privacy-off");
+  const routingValue = explainValue("routing.default_profile") ?? state.status?.preset ?? i18n.t("privacy-unknown");
+  const dhtRaw = explainValue("network.enable_dht");
+  const dhtValue =
+    dhtRaw === null
+      ? i18n.t("privacy-unknown")
+      : dhtRaw === "true"
+        ? i18n.t("privacy-on")
+        : i18n.t("privacy-off");
+  const resolverValue =
+    explainValue("resolver.upstream") ?? explainValue("vpn.dns_mode") ?? i18n.t("privacy-unknown");
+  const inbox = diagnostics?.support_inbox;
+  const supportValue = inbox
+    ? i18n.t("privacy-support-value", {
+        pending: inbox.pending_bundles,
+        readers: inbox.authorized_readers,
+      })
+    : i18n.t("privacy-off");
+
+  const row = (label: string, value: string, route: string, linkKey: string): [string, Node] => [
+    label,
+    el("span", {}, [value, " ", surfaceAnchor(i18n, route, linkKey)]),
+  ];
+  return card(
+    i18n.t("privacy-summary-title"),
+    [
+      el("p", { class: "intro" }, [i18n.t("privacy-summary-intro")]),
+      definitionList([
+        row(i18n.t("privacy-telemetry"), telemetryValue, "diagnostics", "privacy-open-diagnostics"),
+        row(i18n.t("privacy-kill-switch"), killSwitchValue, "network", "privacy-open-network"),
+        row(i18n.t("privacy-routing"), routingValue, "connect", "privacy-open-connect"),
+        row(i18n.t("privacy-dht"), dhtValue, "network", "privacy-open-network"),
+        row(i18n.t("privacy-resolver"), resolverValue, "network", "privacy-open-network"),
+        row(i18n.t("privacy-support"), supportValue, "diagnostics", "privacy-open-diagnostics"),
+      ]),
+    ],
+    "card privacy-summary-card",
+  );
+}
+
+function renderPeopleCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const localId = state.messages?.local_id.trim() ?? "";
+  const children: Array<Node | string | null | undefined> = [
+    el("p", { class: "intro" }, [i18n.t("people-intro")]),
+  ];
+
+  const link = localId.length > 0 ? buildContactLink(localId, localId) : null;
+  if (link) {
+    const linkInput = el("input", {
+      id: "contact-link-value",
+      type: "text",
+      ariaLabel: i18n.t("people-your-link"),
+      value: link,
+    });
+    linkInput.readOnly = true;
+    const copy = el(
+      "button",
+      { type: "button", id: "contact-link-copy", ariaLabel: i18n.t("contact-link-copy") },
+      [i18n.t("contact-link-copy")],
+    );
+    copy.addEventListener("click", () => {
+      void runAction(ctx, async () => {
+        await navigator.clipboard.writeText(link);
+        ctx.setNotice(i18n.t("contact-link-copied"));
+      });
+    });
+    children.push(
+      el("div", { class: "contact-link-block" }, [
+        el("label", { class: "field-label", for: "contact-link-value" }, [
+          i18n.t("people-your-link"),
+        ]),
+        linkInput,
+        el("div", { class: "action-row" }, [copy]),
+        el("p", { class: "explainer" }, [i18n.t("people-link-explainer")]),
+      ]),
+    );
+  } else {
+    children.push(el("p", { class: "explainer" }, [i18n.t("people-link-unavailable")]));
+  }
+
+  const linkInput = el("input", {
+    id: "contact-add-input",
+    type: "text",
+    ariaLabel: i18n.t("contact-add-link-label"),
+  });
+  linkInput.setAttribute("placeholder", i18n.t("contact-add-link-placeholder"));
+  const nameInput = el("input", {
+    id: "contact-add-petname",
+    type: "text",
+    ariaLabel: i18n.t("contact-add-petname-label"),
+  });
+  nameInput.setAttribute("placeholder", i18n.t("contact-add-petname-placeholder"));
+  const addButton = el(
+    "button",
+    { type: "button", id: "contact-add-button", ariaLabel: i18n.t("contact-add-button") },
+    [i18n.t("contact-add-button")],
+  );
+  addButton.addEventListener("click", () => {
+    void runAction(ctx, () => {
+      const parsed = parseContactLink(linkInput.value);
+      const enteredName = validateContactName(nameInput.value, false);
+      const existing = state.contacts.find((contact) => contact.peer === parsed.peer);
+      if (existing) {
+        if (enteredName.length > 0) existing.petname = enteredName;
+        else if (parsed.claimedName.length > 0) existing.claimedName = parsed.claimedName;
+        saveContacts(state.contacts);
+        ctx.setNotice(i18n.t("contact-updated"));
+        return;
+      }
+      if (state.contacts.length >= 4096) {
+        throw new Error(i18n.t("contact-limit"));
+      }
+      const petname =
+        enteredName ||
+        parsed.claimedName ||
+        shortPeerIdentifier(parsed.peer);
+      state.contacts.push({
+        peer: parsed.peer,
+        petname: validateContactName(petname, true),
+        claimedName: parsed.claimedName,
+        note: "",
+        verified: false,
+        blocked: false,
+        createdAtMs: Date.now(),
+      });
+      saveContacts(state.contacts);
+      ctx.setNotice(i18n.t("contact-added"));
+    });
+  });
+  children.push(
+    el("div", { class: "contact-add-form" }, [
+      el("div", { class: "form-row" }, [
+        el("label", { class: "field-label", for: "contact-add-input" }, [
+          i18n.t("contact-add-link-label"),
+        ]),
+        linkInput,
+      ]),
+      el("div", { class: "form-row" }, [
+        el("label", { class: "field-label", for: "contact-add-petname" }, [
+          i18n.t("contact-add-petname-label"),
+        ]),
+        nameInput,
+      ]),
+      el("div", { class: "action-row" }, [addButton]),
+    ]),
+  );
+
+  if (state.contacts.length === 0) {
+    children.push(el("p", { class: "empty" }, [i18n.t("contacts-empty")]));
+  } else {
+    const list = el("div", { class: "contact-list", id: "contact-list" });
+    state.contacts.forEach((contact, index) => {
+      const displayName = contactLabel(state.contacts, contact.peer);
+      const badge = el(
+        "span",
+        {
+          class: contact.verified ? "status-pill status-ok" : "status-pill status-pending",
+          id: `contact-verified-${index}`,
+        },
+        [contact.verified ? i18n.t("contact-verified") : i18n.t("contact-unverified")],
+      );
+      const article = el("article", {
+        class: contact.blocked ? "contact-card blocked" : "contact-card",
+        ariaLabel: i18n.t("contact-card-label", { name: displayName }),
+        data: { contactPeer: contact.peer },
+      });
+      article.append(
+        el("h3", { class: "contact-name" }, [displayName, " ", badge]),
+      );
+      if (contact.blocked) {
+        article.append(el("p", { class: "blocked-note" }, [i18n.t("contact-blocked")]));
+      }
+      article.append(
+        el("p", { class: "contact-peer" }, [
+          el("code", { title: contact.peer }, [shortPeerIdentifier(contact.peer)]),
+        ]),
+      );
+      if (contact.claimedName.length > 0 && contact.claimedName !== displayName) {
+        article.append(
+          el("p", { class: "explainer" }, [
+            i18n.t("contact-claimed-name", { name: contact.claimedName }),
+          ]),
+        );
+      }
+      const safety = el("code", {
+        class: "safety-number",
+        id: `contact-safety-${index}`,
+        data: { safetyPeer: contact.peer },
+      }, [i18n.t("safety-calculating")]);
+      if (localId.length > 0) {
+        void (async () => {
+          try {
+            safety.textContent = await computeSafetyNumber(localId, contact.peer);
+          } catch {
+            safety.textContent = i18n.t("safety-unavailable");
+          }
+        })();
+      } else {
+        safety.textContent = i18n.t("safety-local-missing");
+      }
+      article.append(
+        el("p", { class: "safety-label" }, [i18n.t("safety-number-label")]),
+        safety,
+        el("p", { class: "explainer" }, [i18n.t("safety-number-explainer")]),
+      );
+
+      const messageButton = el(
+        "button",
+        {
+          type: "button",
+          id: `contact-message-${index}`,
+          ariaLabel: i18n.t("contact-message", { name: displayName }),
+          disabled: contact.blocked,
+        },
+        [i18n.t("contact-message-action")],
+      );
+      messageButton.addEventListener("click", () => {
+        if (contact.blocked) return;
+        state.messageDraftDestination = contact.peer;
+        ctx.setNotice(i18n.t("contact-message-ready", { name: displayName }));
+        window.location.hash = "#/connect";
+      });
+      const verifyButton = el(
+        "button",
+        {
+          type: "button",
+          id: `contact-verify-${index}`,
+          ariaLabel: contact.verified
+            ? i18n.t("contact-unverify-action", { name: displayName })
+            : i18n.t("contact-verify-action", { name: displayName }),
+        },
+        [contact.verified ? i18n.t("contact-unverify") : i18n.t("contact-verify")],
+      );
+      verifyButton.addEventListener("click", () => {
+        contact.verified = !contact.verified;
+        saveContacts(state.contacts);
+        ctx.setNotice(
+          contact.verified
+            ? i18n.t("contact-marked-verified")
+            : i18n.t("contact-marked-unverified"),
+        );
+        ctx.rerender();
+      });
+      const blockButton = el(
+        "button",
+        {
+          type: "button",
+          id: contact.blocked ? `contact-unblock-${index}` : `contact-block-${index}`,
+          ariaLabel: contact.blocked
+            ? i18n.t("contact-unblock-action", { name: displayName })
+            : i18n.t("contact-block-action", { name: displayName }),
+        },
+        [contact.blocked ? i18n.t("contact-unblock") : i18n.t("contact-block")],
+      );
+      blockButton.addEventListener("click", () => {
+        contact.blocked = !contact.blocked;
+        if (contact.blocked) contact.verified = false;
+        saveContacts(state.contacts);
+        ctx.setNotice(
+          contact.blocked
+            ? i18n.t("contact-blocked-notice")
+            : i18n.t("contact-unblocked-notice"),
+        );
+        ctx.rerender();
+      });
+      const removeButton = el(
+        "button",
+        {
+          type: "button",
+          class: "danger-button",
+          id: `contact-remove-${index}`,
+          ariaLabel: i18n.t("contact-remove-action", { name: displayName }),
+        },
+        [i18n.t("contact-remove")],
+      );
+      removeButton.addEventListener("click", () => {
+        state.contacts = state.contacts.filter((entry) => entry.peer !== contact.peer);
+        saveContacts(state.contacts);
+        ctx.setNotice(i18n.t("contact-removed"));
+        ctx.rerender();
+      });
+      article.append(
+        el("div", { class: "action-row" }, [
+          messageButton,
+          verifyButton,
+          blockButton,
+          removeButton,
+        ]),
+      );
+      list.append(article);
+    });
+    children.push(list);
+  }
+  return card(i18n.t("people-title"), children, "card people-card");
+}
+
+function renderProfilesCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const children: Array<Node | string | null | undefined> = [
+    el("p", { class: "intro" }, [i18n.t("profiles-intro")]),
+  ];
+  if (state.profiles.length === 0) {
+    children.push(el("p", { class: "empty" }, [i18n.t("profiles-empty")]));
+  } else {
+    const list = el("div", { class: "profile-list", id: "profile-list" });
+    state.profiles.forEach((profile, index) => {
+      const article = el("article", {
+        class: "profile-card",
+        ariaLabel: i18n.t("profile-card-label", { name: profile.name }),
+      });
+      article.append(el("h3", { class: "profile-name" }, [profile.name]));
+      if (profile.description.length > 0) {
+        article.append(el("p", { class: "explainer" }, [profile.description]));
+      }
+      article.append(
+        el("details", { class: "profile-patch" }, [
+          el("summary", {}, [i18n.t("profile-show-patch")]),
+          el("pre", {}, [profile.toml]),
+        ]),
+      );
+      const load = el(
+        "button",
+        {
+          type: "button",
+          id: `profile-load-${index}`,
+          ariaLabel: i18n.t("profile-load-action", { name: profile.name }),
+        },
+        [i18n.t("profile-load")],
+      );
+      load.addEventListener("click", () => {
+        state.draftToml = profile.toml;
+        state.settingsDraft = {};
+        invalidatePlan(state);
+        state.plan = null;
+        state.plannedToml = "";
+        state.planSource = null;
+        ctx.setNotice(i18n.t("profile-loaded", { name: profile.name }));
+        ctx.rerender();
+      });
+      const remove = el(
+        "button",
+        {
+          type: "button",
+          class: "danger-button",
+          id: `profile-delete-${index}`,
+          ariaLabel: i18n.t("profile-delete-action", { name: profile.name }),
+        },
+        [i18n.t("profile-delete")],
+      );
+      remove.addEventListener("click", () => {
+        state.profiles = state.profiles.filter((entry) => entry.name !== profile.name);
+        saveProfiles(state.profiles);
+        ctx.setNotice(i18n.t("profile-deleted", { name: profile.name }));
+        ctx.rerender();
+      });
+      article.append(el("div", { class: "action-row" }, [load, remove]));
+      list.append(article);
+    });
+    children.push(list);
+  }
+
+  const nameInput = el("input", {
+    id: "profile-name",
+    type: "text",
+    ariaLabel: i18n.t("profile-name-label"),
+  });
+  nameInput.setAttribute("placeholder", i18n.t("profile-name-placeholder"));
+  const descriptionInput = el("input", {
+    id: "profile-description",
+    type: "text",
+    ariaLabel: i18n.t("profile-description-label"),
+  });
+  const save = el(
+    "button",
+    { type: "button", id: "profile-save-button", ariaLabel: i18n.t("profile-save") },
+    [i18n.t("profile-save")],
+  );
+  save.addEventListener("click", () => {
+    void runAction(ctx, () => {
+      const name = validateProfileName(nameInput.value);
+      const description = validateProfileDescription(descriptionInput.value);
+      const toml = validateProfileToml(state.draftToml);
+      const existingIndex = state.profiles.findIndex((profile) => profile.name === name);
+      if (existingIndex < 0 && state.profiles.length >= 32) {
+        throw new Error(i18n.t("profile-limit"));
+      }
+      const profile = { name, description, toml, updatedAtMs: Date.now() };
+      const next = state.profiles.filter((entry) => entry.name !== name);
+      next.push(profile);
+      state.profiles = next;
+      saveProfiles(state.profiles);
+      ctx.setNotice(
+        existingIndex >= 0
+          ? i18n.t("profile-updated", { name })
+          : i18n.t("profile-saved", { name }),
+      );
+    });
+  });
+  children.push(
+    el("div", { class: "profile-add-form" }, [
+      el("div", { class: "form-row" }, [
+        el("label", { class: "field-label", for: "profile-name" }, [
+          i18n.t("profile-name-label"),
+        ]),
+        nameInput,
+      ]),
+      el("div", { class: "form-row" }, [
+        el("label", { class: "field-label", for: "profile-description" }, [
+          i18n.t("profile-description-label"),
+        ]),
+        descriptionInput,
+      ]),
+      el("div", { class: "action-row" }, [save]),
+    ]),
+  );
+  return card(i18n.t("profiles-title"), children, "card profiles-card");
+}
+
 function renderOverview(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
   const section = el("section", { class: "surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "overview-title", "overview"));
   section.append(el("p", { class: "intro" }, [i18n.t("overview-intro")]));
+  if (!state.onboardingDismissed) {
+    section.append(renderSetupCard(ctx));
+  }
 
   const status = state.status;
   if (status) {
@@ -414,6 +1032,8 @@ function renderOverview(ctx: ViewContext): HTMLElement {
         ),
   ]);
   section.append(pathsCard);
+  section.append(renderConnectionCheckCard(ctx));
+  section.append(renderPrivacySummaryCard(ctx));
 
   const actions = el("div", { class: "action-row" }, [
     el(
@@ -435,6 +1055,20 @@ function renderOverview(ctx: ViewContext): HTMLElement {
       ctx.setNotice(i18n.t("refreshed"));
     });
   });
+  if (state.onboardingDismissed) {
+    const showSetup = el(
+      "button",
+      { type: "button", id: "setup-show", ariaLabel: i18n.t("setup-show") },
+      [i18n.t("setup-show")],
+    );
+    showSetup.addEventListener("click", () => {
+      state.onboardingDismissed = false;
+      saveSetupDismissed(false);
+      ctx.setNotice(i18n.t("setup-shown"));
+      ctx.rerender();
+    });
+    actions.append(showSetup);
+  }
   section.append(actions);
   return section;
 }
@@ -487,6 +1121,7 @@ function renderMessages(ctx: ViewContext): HTMLElement {
   destination.addEventListener("input", () => {
     state.messageDraftDestination = destination.value;
   });
+  destination.setAttribute("list", "messages-contact-options");
   body.addEventListener("input", () => {
     state.messageDraftBody = body.value;
   });
@@ -509,6 +1144,10 @@ function renderMessages(ctx: ViewContext): HTMLElement {
       if (!target || !state.messageDraftBody) {
         throw new Error(i18n.t("messages-required"));
       }
+      const recipient = state.contacts.find((contact) => contact.peer === target);
+      if (recipient?.blocked) {
+        throw new Error(i18n.t("contact-blocked-send"));
+      }
       const expires = Number.parseInt(state.messageDraftExpiry || "0", 10);
       const response = await client.sendMessage(
         target,
@@ -523,7 +1162,15 @@ function renderMessages(ctx: ViewContext): HTMLElement {
       await loadState(client, state);
     });
   });
+  const contactOptions = el("datalist", { id: "messages-contact-options" });
+  for (const contact of state.contacts) {
+    if (contact.blocked) continue;
+    contactOptions.append(
+      el("option", { value: contact.peer }, [contactLabel(state.contacts, contact.peer)]),
+    );
+  }
   cardEl.append(
+    contactOptions,
     el("div", { class: "form-row" }, [
       el("label", { class: "field-label", for: destinationId }, [i18n.t("messages-destination-label")]),
       destination,
@@ -554,8 +1201,8 @@ function renderMessages(ctx: ViewContext): HTMLElement {
           ],
           rows.map((message) => [
             message.direction,
-            message.source,
-            message.destination,
+            contactLabel(state.contacts, message.source),
+            contactLabel(state.contacts, message.destination),
             message.envelope,
             message.status,
             message.body,
@@ -742,6 +1389,7 @@ function renderPeersRequests(ctx: ViewContext): HTMLElement {
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "peers-title", "delegation"));
   section.append(el("p", { class: "intro" }, [i18n.t("peers-intro")]));
+  section.append(renderPeopleCard(ctx));
 
   if (state.status) {
     section.append(
@@ -963,6 +1611,7 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
       el("p", { class: "explainer" }, [i18n.t("network-kill-switch-explainer")]),
     ]),
   );
+  section.append(renderProfilesCard(ctx));
 
   const emergencyConfirmId = "network-emergency-confirm";
   const emergencyConfirm = el("input", {
