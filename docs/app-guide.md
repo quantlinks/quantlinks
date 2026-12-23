@@ -190,6 +190,7 @@ hosts:
 [messaging]
 udp_bind = "127.0.0.1:9443"
 udp_peers = ["127.0.0.1:9444"]
+udp_peer_ids = ["0123456789abcdef0123456789abcdef"]
 bridge_radio = true
 poll_interval_ms = 20
 max_frames_per_poll = 256

@@ -106,8 +106,9 @@ strings fail before any OS command runs.
   opens the correct URL for the development state directory.
 - **Messages show as queued but do not move:** queued messages are drained by
   the `[messaging]` transport worker, which is disabled when `udp_bind` is
-  unset and no radio bridge is available. Set `udp_bind`/`udp_peers` (and
-  matching `[radio]`/`bridge_radio` if using a modem), restart `netd`, then
+  unset and no radio bridge is available. Set `udp_bind`/`udp_peers` with matching
+  `udp_peer_ids` (and matching `[radio]`/`bridge_radio` if using a modem),
+  restart `netd`, then
   check the `frame-transport` subsystem and `daemon_messaging_*` metrics on
   Diagnostics or run `netctl logs`.
 - **Settings forms come from `docs/config-schema.json`;** if the UI build

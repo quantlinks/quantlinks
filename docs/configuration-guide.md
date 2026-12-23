@@ -81,6 +81,7 @@ Secret handles are references only:
 [messaging]
 udp_bind = "127.0.0.1:9443"
 udp_peers = ["127.0.0.1:9444"]
+udp_peer_ids = ["0123456789abcdef0123456789abcdef"]
 bridge_radio = true
 poll_interval_ms = 20
 max_frames_per_poll = 256
@@ -119,7 +120,8 @@ Raw keys, seeds, or `PRIVATE KEY` material are rejected.
 - `resilience.max_rtt_ms` is 1–600,000; `contact_plan_id` is 1–128 printable
   bytes when set.
 - `messaging.udp_bind` is a `host:port`/`ip:port` address when set;
-  `messaging.udp_peers` entries are `host:port`; `poll_interval_ms` is
+  `messaging.udp_peers` entries are `host:port` and `messaging.udp_peer_ids`
+  lists one 32-hex mesh endpoint id per peer; `poll_interval_ms` is
   1–5,000 and `max_frames_per_poll` is 1–1,024. Messaging transport changes
   require restarting `netd`.
 - `store_forward.location` is 1–4,096 printable bytes when set;

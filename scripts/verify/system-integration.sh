@@ -643,6 +643,45 @@ fi
 echo "system-integration: two real netd processes exchange a live UDP message"
 alpha_port="$(free_port)"
 beta_port="$(free_port)"
+endpoint_id_for_state() {
+  "$python_bin" - "$1" <<'PY'
+import glob, hashlib, json, sys
+state = sys.argv[1]
+files = glob.glob(f"{state}/keystore-fallback/*/__ql_keystore_meta")
+if not files:
+    raise SystemExit(f"missing keystore metadata under {state}")
+records = json.load(open(files[0], encoding="utf-8"))
+node = next(record for record in records if record.get("key_id") == "node")
+public_key = bytes(node["public_key"])
+print(hashlib.sha384(b"quantlinks.mesh.endpoint.v1" + public_key).hexdigest()[:32])
+PY
+}
+for peer in alpha beta; do
+  if [[ "$peer" == "alpha" ]]; then
+    peer_state="$work/state-alpha"
+    peer_session="$work/alpha-bootstrap-session.json"
+  else
+    peer_state="$work/state-beta"
+    peer_session="$work/beta-bootstrap-session.json"
+  fi
+  mkdir -p "$peer_state"
+  cat > "$peer_state/config.toml" <<EOF
+[node]
+display_name = "${peer}"
+EOF
+  "$netd" --role desktop --state-dir "$peer_state" --session-file "$peer_session" \
+    --time-unix 1800000000 >> "$artifacts/${peer}-peer.log" 2>&1 &
+  bootstrap_pid=$!
+  wait_file "$peer_session" "${peer} bootstrap session"
+  kill "$bootstrap_pid" >/dev/null 2>&1 || true
+  wait "$bootstrap_pid" 2>/dev/null || true
+  peer_id="$(endpoint_id_for_state "$peer_state")"
+  if [[ "$peer" == "alpha" ]]; then
+    alpha_id="$peer_id"
+  else
+    beta_id="$peer_id"
+  fi
+done
 for peer in alpha beta; do
   if [[ "$peer" == "alpha" ]]; then
     peer_state="$work/state-alpha"
@@ -660,6 +699,7 @@ display_name = "alpha"
 [messaging]
 udp_bind = "127.0.0.1:${alpha_port}"
 udp_peers = ["127.0.0.1:${beta_port}"]
+udp_peer_ids = ["${beta_id}"]
 poll_interval_ms = 20
 max_frames_per_poll = 256
 EOF
@@ -671,6 +711,7 @@ display_name = "beta"
 [messaging]
 udp_bind = "127.0.0.1:${beta_port}"
 udp_peers = ["127.0.0.1:${alpha_port}"]
+udp_peer_ids = ["${alpha_id}"]
 poll_interval_ms = 20
 max_frames_per_poll = 256
 EOF
