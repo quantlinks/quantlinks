@@ -19,6 +19,7 @@
 extern crate alloc;
 
 pub mod audit;
+pub mod connectivity;
 pub mod daemon;
 pub mod error;
 pub mod fastpath;
@@ -53,6 +54,9 @@ pub mod workspace;
 
 pub use audit::{
     CONTROL_AUDIT_FILE_NAME, ControlAuditEntry, ControlAuditLog, MAX_CONTROL_AUDIT_ENTRIES,
+};
+pub use connectivity::{
+    CONNECTIVITY_FILE_NAME, ConnectivityMode, ConnectivityStore, MAX_PAUSE_REASON_BYTES,
 };
 pub use daemon::{Daemon, DaemonConfig, LaunchCredentials};
 pub use error::DaemonError;
