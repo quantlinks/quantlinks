@@ -143,6 +143,16 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         summary: "Read bounded file or site content for a persisted share-link descriptor with size limit and content digest.",
     },
     ActionDescriptor {
+        rpc: "SyncFolderExchange",
+        scope: SCOPE_CONFIG,
+        mutating: true,
+        requires_confirmation: false,
+        idempotency_key: true,
+        audit: true,
+        ui_surface: "workspace",
+        summary: "Create CRDT sync documents for persisted sync folders, append local text, generate delta payloads, and apply remote deltas.",
+    },
+    ActionDescriptor {
         rpc: "Subscribe",
         scope: SCOPE_READ,
         mutating: false,

@@ -424,6 +424,37 @@ pub fn execute<C: DaemonClient>(
                 ),
             )
         }
+        Command::WorkspaceSyncExchange {
+            folder_id,
+            action,
+            document_id,
+            index,
+            text,
+            state_vector_hex,
+            delta_hex,
+            idempotency_key,
+        } => {
+            let response = client.sync_folder_exchange(
+                folder_id,
+                action,
+                document_id,
+                *index,
+                text,
+                state_vector_hex,
+                delta_hex,
+                idempotency_key,
+            )?;
+            output(
+                &response,
+                format!(
+                    "sync exchange: action={action} document={} changed={} text_bytes={} delta_bytes={}",
+                    response.document_id,
+                    response.changed,
+                    response.text.len(),
+                    response.delta_hex.len()
+                ),
+            )
+        }
         Command::WorkspaceReadLink { id, max_bytes } => {
             let response = client.read_share_link(id, *max_bytes)?;
             output(

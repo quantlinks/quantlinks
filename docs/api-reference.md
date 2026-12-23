@@ -21,6 +21,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `UpdateDnsBlocklist` | `session:config` | `UpdateDnsBlocklistRequest` | `UpdateDnsBlocklistResponse` | Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement. |
 | `InstallPlugin` | `session:config` | `InstallPluginRequest` | `InstallPluginResponse` | Install a signed plugin manifest and wasm component from host-local files, persist them, verify the bound pq-UCAN token chain, and start the sandboxed plugin. |
 | `ReadShareLink` | `session:read` | `ReadShareLinkRequest` | `ReadShareLinkResponse` | Read bounded file or site content for a persisted share-link descriptor with size limit and content digest. |
+| `SyncFolderExchange` | `session:config` | `SyncFolderExchangeRequest` | `SyncFolderExchangeResponse` | Create CRDT sync documents for persisted sync folders, append local text, generate delta payloads, and apply remote deltas. |
 | `Subscribe` | `session:read` | `SubscribeRequest` | `stream ApiEvent` | Server-stream `ApiEvent` records after a sequence number (one push stream per client). |
 | `PlanConfig` | `session:config` | `PlanConfigRequest` | `ConfigPlanResponse` | Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state. |
 | `ApplyConfig` | `session:config` | `ApplyConfigRequest` | `ApplyConfigResponse` | Apply a reviewed config plan using the expected generation and an idempotency key. |
@@ -72,6 +73,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `UpdateDnsBlocklist` | `network` | true | false | true | true | `session:config` |
 | `InstallPlugin` | `plugins` | true | true | true | true | `session:config` |
 | `ReadShareLink` | `workspace` | false | false | false | true | `session:read` |
+| `SyncFolderExchange` | `workspace` | true | false | true | true | `session:config` |
 | `Subscribe` | `overview` | false | false | false | false | `session:read` |
 | `PlanConfig` | `settings` | false | false | false | true | `session:config` |
 | `ApplyConfig` | `settings` | true | true | true | true | `session:config` |
@@ -599,6 +601,14 @@ Fields: `bundle_id`: `string`, `grant_id`: `string`, `inbox_id`: `string`, `reci
 ### `SupportSubmissionInfo`
 
 Fields: `bundle_id`: `string`, `invite_id`: `string`, `sender`: `string`, `recipient`: `string`, `package_size`: `uint64`, `package_digest_hex`: `string`, `accepted`: `bool`, `status`: `string`.
+
+### `SyncFolderExchangeRequest`
+
+Fields: `session_chain`: `bytes`, `folder_id`: `string`, `action`: `string`, `document_id`: `string`, `index`: `uint32`, `text`: `string`, `state_vector_hex`: `string`, `delta_hex`: `string`, `idempotency_key`: `string`.
+
+### `SyncFolderExchangeResponse`
+
+Fields: `changed`: `bool`, `document_id`: `string`, `text`: `string`, `delta_hex`: `string`.
 
 ### `TelemetryConsentInfo`
 

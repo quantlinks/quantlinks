@@ -33,10 +33,11 @@ use crate::messages::{
     RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
     SaveProfileResponse, SendMessageRequest, SendMessageResponse, SetConnectivityPausedRequest,
     SetConnectivityPausedResponse, SubscribeRequest, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
-    TransmitMessagesRequest, TransmitMessagesResponse, UpdateDnsBlocklistRequest,
-    UpdateDnsBlocklistResponse, UpdatePlanResponse, WorkloadActionRequest,
-    WriteSupportBundleRequest, WriteSupportBundleResponse,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SyncFolderExchangeRequest,
+    SyncFolderExchangeResponse, TelemetryConsentInfo, TransmitMessagesRequest,
+    TransmitMessagesResponse, UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse,
+    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
+    WriteSupportBundleResponse,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
 
@@ -201,6 +202,17 @@ where
                     >::default());
                     grpc.unary(
                         UnaryAdapter::new(move |req| api.set_connectivity_paused(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/SyncFolderExchange" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        SyncFolderExchangeResponse,
+                        SyncFolderExchangeRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.sync_folder_exchange(req)),
                         request,
                     )
                     .await

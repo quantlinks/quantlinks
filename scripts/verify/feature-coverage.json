@@ -1024,6 +1024,29 @@
         }
       ],
       "gap": "share-link read bounded file serving covered by daemon/CLI/UI tests; cross-peer network transfer remains mediated by existing resource/messaging transport"
+    },
+    "SyncFolderExchange": {
+      "tiers": [
+        "rust-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/workspace_extras.rs",
+          "contains": "sync_folder_exchange_updates_crdt_document_and_produces_delta"
+        },
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "sync CRDT exchange covered by daemon integration and CLI mock tests; background peer push loop tracked separately"
     }
   },
   "ui_routes": {
@@ -2363,6 +2386,24 @@
         }
       ],
       "gap": "workspace read-link covered by parser/mock tests; live daemon assertion pending"
+    },
+    "workspace sync-exchange": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace sync-exchange covered by parser/mock tests; live daemon assertion pending"
     }
   },
   "config_sections": {

@@ -24,8 +24,8 @@ use net_api::{
     RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
     SendMessageRequest, SetConnectivityPausedRequest, ShareSupportBundleRequest,
     StartResourceTransferRequest, SubmitSupportSubmissionRequest, SubscribeRequest,
-    TransmitMessagesRequest, UpdateDnsBlocklistRequest, WorkloadActionRequest,
-    WriteSupportBundleRequest, to_json,
+    SyncFolderExchangeRequest, TransmitMessagesRequest, UpdateDnsBlocklistRequest,
+    WorkloadActionRequest, WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
 
@@ -487,6 +487,30 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
                 session_chain,
                 paused,
                 reason,
+                idempotency_key,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::SyncFolderExchange {
+            session_chain,
+            folder_id,
+            action,
+            document_id,
+            index,
+            text,
+            state_vector_hex,
+            delta_hex,
+            idempotency_key,
+        } => api
+            .sync_folder_exchange(SyncFolderExchangeRequest {
+                session_chain,
+                folder_id,
+                action,
+                document_id,
+                index,
+                text,
+                state_vector_hex,
+                delta_hex,
                 idempotency_key,
             })
             .map_err(|error| error.to_string())

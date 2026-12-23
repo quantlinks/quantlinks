@@ -241,6 +241,11 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Validate and persist DNS blocklist/allowlist rules",
     },
     CommandSpec {
+        command: "workspace sync-exchange",
+        api_methods: &["SyncFolderExchange"],
+        summary: "Create CRDT documents, append text, and exchange sync deltas for a sync folder",
+    },
+    CommandSpec {
         command: "workspace read-link",
         api_methods: &["ReadShareLink"],
         summary: "Read bounded content for a persisted share link",
@@ -623,6 +628,25 @@ pub enum Command {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Exchange CRDT sync data for a sync folder.
+    WorkspaceSyncExchange {
+        /// Folder identifier.
+        folder_id: String,
+        /// Action.
+        action: String,
+        /// Document identifier.
+        document_id: String,
+        /// Character index.
+        index: u32,
+        /// Text payload.
+        text: String,
+        /// Peer state vector hex.
+        state_vector_hex: String,
+        /// Delta message hex.
+        delta_hex: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Read bounded content for a persisted share link.
     WorkspaceReadLink {
         /// Share link identifier.
@@ -828,6 +852,7 @@ impl Command {
             Self::WorkspaceProfileDelete { .. } => "workspace profile delete",
             Self::WorkspacePause { .. } => "workspace pause",
             Self::WorkspaceResume { .. } => "workspace resume",
+            Self::WorkspaceSyncExchange { .. } => "workspace sync-exchange",
             Self::WorkspaceReadLink { .. } => "workspace read-link",
             Self::WorkspaceExtras { .. } => "workspace extras",
             Self::Requests => "requests",
@@ -2196,6 +2221,7 @@ fn parse_workspace(
         && subcommand != "resume"
         && subcommand != "extras"
         && subcommand != "read-link"
+        && subcommand != "sync-exchange"
     {
         drain_only_globals(cursor, globals)?;
         return Ok(Command::Workspace);
@@ -2208,6 +2234,7 @@ fn parse_workspace(
         "resume" => parse_workspace_pause(cursor, globals, false),
         "extras" => parse_workspace_extras(cursor, globals),
         "read-link" => parse_workspace_read_link(cursor, globals),
+        "sync-exchange" => parse_workspace_sync_exchange(cursor, globals),
         _ => Ok(Command::Workspace),
     }
 }
@@ -2438,6 +2465,86 @@ fn parse_workspace_pause(
             idempotency_key.unwrap_or_else(|| String::from("netctl-workspace-resume"));
         Ok(Command::WorkspaceResume { idempotency_key })
     }
+}
+
+fn parse_workspace_sync_exchange(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut folder_id: Option<String> = None;
+    let mut action: Option<String> = None;
+    let mut document_id = String::new();
+    let mut index = 0_u32;
+    let mut text = String::new();
+    let mut state_vector_hex = String::new();
+    let mut delta_hex = String::new();
+    let mut idempotency_key: Option<String> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--folder" => {
+                let _consumed = cursor.take();
+                folder_id = Some(cursor.value("--folder")?);
+            }
+            "--action" => {
+                let _consumed = cursor.take();
+                action = Some(cursor.value("--action")?);
+            }
+            "--document" => {
+                let _consumed = cursor.take();
+                document_id = cursor.value("--document")?;
+            }
+            "--index" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--index")?;
+                index = value
+                    .parse::<u32>()
+                    .map_err(|error| CliError::usage(format!("invalid --index: {error}")))?;
+            }
+            "--text" => {
+                let _consumed = cursor.take();
+                text = cursor.value("--text")?;
+            }
+            "--state-vector" => {
+                let _consumed = cursor.take();
+                state_vector_hex = cursor.value("--state-vector")?;
+            }
+            "--delta" => {
+                let _consumed = cursor.take();
+                delta_hex = cursor.value("--delta")?;
+            }
+            "--idempotency-key" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--idempotency-key")?;
+                if value.is_empty() {
+                    return Err(CliError::usage("--idempotency-key must be non-empty"));
+                }
+                idempotency_key = Some(value);
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    let folder_id =
+        folder_id.ok_or_else(|| CliError::usage("workspace sync-exchange requires --folder ID"))?;
+    let action = action
+        .ok_or_else(|| CliError::usage("workspace sync-exchange requires --action ACTION"))?;
+    let idempotency_key =
+        idempotency_key.unwrap_or_else(|| format!("netctl-sync-exchange-{folder_id}-{action}"));
+    Ok(Command::WorkspaceSyncExchange {
+        folder_id,
+        action,
+        document_id,
+        index,
+        text,
+        state_vector_hex,
+        delta_hex,
+        idempotency_key,
+    })
 }
 
 fn parse_workspace_read_link(

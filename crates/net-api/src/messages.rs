@@ -2743,3 +2743,54 @@ pub struct ReadShareLinkResponse {
     #[prost(bytes = "vec", tag = "7")]
     pub content: Vec<u8>,
 }
+
+/// SyncFolderExchange request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyncFolderExchangeRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Sync folder identifier.
+    #[prost(string, tag = "2")]
+    pub folder_id: String,
+    /// Action (`create_document`, `append_text`, `delta`, `apply_delta`).
+    #[prost(string, tag = "3")]
+    pub action: String,
+    /// CRDT document identifier.
+    #[prost(string, tag = "4")]
+    pub document_id: String,
+    /// Optional character index for local text insertion.
+    #[prost(uint32, tag = "5")]
+    pub index: u32,
+    /// Text payload for local insertion.
+    #[prost(string, tag = "6")]
+    pub text: String,
+    /// Peer state vector hex for delta generation.
+    #[prost(string, tag = "7")]
+    pub state_vector_hex: String,
+    /// Encoded delta message hex for remote apply.
+    #[prost(string, tag = "8")]
+    pub delta_hex: String,
+    /// Idempotency key.
+    #[prost(string, tag = "9")]
+    pub idempotency_key: String,
+}
+
+/// SyncFolderExchange response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyncFolderExchangeResponse {
+    /// Whether state changed.
+    #[prost(bool, tag = "1")]
+    pub changed: bool,
+    /// CRDT document identifier.
+    #[prost(string, tag = "2")]
+    pub document_id: String,
+    /// Converged document text after the operation.
+    #[prost(string, tag = "3")]
+    pub text: String,
+    /// Generated delta message hex, when requested.
+    #[prost(string, tag = "4")]
+    pub delta_hex: String,
+}

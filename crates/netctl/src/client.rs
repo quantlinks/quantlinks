@@ -15,8 +15,9 @@ use net_api::{
     RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
     SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
-    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse,
-    UpdateDnsBlocklistResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    SupportSubmissionInfo, SyncFolderExchangeResponse, TelemetryConsentInfo,
+    TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -253,6 +254,26 @@ pub trait DaemonClient {
     ///
     /// Returns transport or API errors.
     fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, CliError>;
+    /// Exchanges CRDT sync data for a sync folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "CLI client mirrors request fields for sync exchange"
+    )]
+    fn sync_folder_exchange(
+        &self,
+        folder_id: &str,
+        action: &str,
+        document_id: &str,
+        index: u32,
+        text: &str,
+        state_vector_hex: &str,
+        delta_hex: &str,
+        idempotency_key: &str,
+    ) -> Result<SyncFolderExchangeResponse, CliError>;
     /// Reads bounded content for a persisted share link.
     ///
     /// # Errors
@@ -876,6 +897,34 @@ impl DaemonClient for LocalApiClient {
         self.call(LocalCall::Subscribe {
             session_chain: self.read_chain(),
             after_sequence,
+        })
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "CLI client mirrors request fields for sync exchange"
+    )]
+    fn sync_folder_exchange(
+        &self,
+        folder_id: &str,
+        action: &str,
+        document_id: &str,
+        index: u32,
+        text: &str,
+        state_vector_hex: &str,
+        delta_hex: &str,
+        idempotency_key: &str,
+    ) -> Result<SyncFolderExchangeResponse, CliError> {
+        self.call(LocalCall::SyncFolderExchange {
+            session_chain: self.admin_chain(),
+            folder_id: String::from(folder_id),
+            action: String::from(action),
+            document_id: String::from(document_id),
+            index,
+            text: String::from(text),
+            state_vector_hex: String::from(state_vector_hex),
+            delta_hex: String::from(delta_hex),
+            idempotency_key: String::from(idempotency_key),
         })
     }
 

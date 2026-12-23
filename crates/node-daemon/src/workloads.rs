@@ -1752,6 +1752,20 @@ impl WorkloadServices {
         Ok(sync.e0_batch(key)?)
     }
 
+    /// Returns a sync document state vector for delta generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, document, backend, or persistence errors.
+    pub fn sync_state_vector(&mut self, document_id: &str) -> Result<Vec<u8>, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sync = self
+            .sync
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
+        Ok(sync.document_state_vector(document_id)?)
+    }
+
     /// Returns current converged text for a sync document.
     ///
     /// # Errors

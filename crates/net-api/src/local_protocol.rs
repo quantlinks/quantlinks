@@ -343,6 +343,28 @@ pub enum LocalCall {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Exchange CRDT sync data for a sync folder.
+    SyncFolderExchange {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Folder identifier.
+        folder_id: String,
+        /// Action.
+        action: String,
+        /// Document identifier.
+        document_id: String,
+        /// Character index.
+        index: u32,
+        /// Text payload.
+        text: String,
+        /// Peer state vector hex.
+        state_vector_hex: String,
+        /// Delta message hex.
+        delta_hex: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Read bounded share-link content.
     ReadShareLink {
         /// Encoded E1 admin session chain.

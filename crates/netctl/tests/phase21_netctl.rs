@@ -281,6 +281,22 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 String::from("pause-1"),
             ]);
         }
+        "workspace sync-exchange" => {
+            parts.extend([
+                String::from("--folder"),
+                String::from("sync-1"),
+                String::from("--action"),
+                String::from("append_text"),
+                String::from("--document"),
+                String::from("doc-1"),
+                String::from("--index"),
+                String::from("0"),
+                String::from("--text"),
+                String::from("hello"),
+                String::from("--idempotency-key"),
+                String::from("sync-exchange-1"),
+            ]);
+        }
         "workspace read-link" => {
             parts.extend([String::from("--id"), String::from("share-1")]);
         }
@@ -700,6 +716,30 @@ impl DaemonClient for MockClient {
         })
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mock client mirrors request fields for sync exchange"
+    )]
+    fn sync_folder_exchange(
+        &self,
+        _folder_id: &str,
+        _action: &str,
+        document_id: &str,
+        _index: u32,
+        _text: &str,
+        _state_vector_hex: &str,
+        _delta_hex: &str,
+        _idempotency_key: &str,
+    ) -> Result<net_api::SyncFolderExchangeResponse, CliError> {
+        self.record("SyncFolderExchange");
+        Ok(net_api::SyncFolderExchangeResponse {
+            changed: true,
+            document_id: String::from(document_id),
+            text: String::from("hello"),
+            delta_hex: String::new(),
+        })
+    }
+
     fn read_share_link(
         &self,
         id: &str,
@@ -992,6 +1032,20 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
         (Command::Sites, "ListWorkloads", "sites"),
         (Command::Media, "ListWorkloads", "media"),
         (Command::Plugins, "ListWorkloads", "plugins"),
+        (
+            Command::WorkspaceSyncExchange {
+                folder_id: String::from("sync-1"),
+                action: String::from("append_text"),
+                document_id: String::from("doc-1"),
+                index: 0,
+                text: String::from("hello"),
+                state_vector_hex: String::new(),
+                delta_hex: String::new(),
+                idempotency_key: String::from("sync-exchange-1"),
+            },
+            "SyncFolderExchange",
+            "sync exchange: action=append_text",
+        ),
         (
             Command::WorkspaceReadLink {
                 id: String::from("share-1"),

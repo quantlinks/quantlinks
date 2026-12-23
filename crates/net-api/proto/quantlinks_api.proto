@@ -16,6 +16,7 @@ service NodeApi {
   rpc UpdateDnsBlocklist(UpdateDnsBlocklistRequest) returns (UpdateDnsBlocklistResponse);
   rpc InstallPlugin(InstallPluginRequest) returns (InstallPluginResponse);
   rpc ReadShareLink(ReadShareLinkRequest) returns (ReadShareLinkResponse);
+  rpc SyncFolderExchange(SyncFolderExchangeRequest) returns (SyncFolderExchangeResponse);
   rpc Subscribe(SubscribeRequest) returns (stream ApiEvent);
   rpc PlanConfig(PlanConfigRequest) returns (ConfigPlanResponse);
   rpc ApplyConfig(ApplyConfigRequest) returns (ApplyConfigResponse);
@@ -1078,4 +1079,23 @@ message ReadShareLinkResponse {
   uint64 size_bytes = 5;
   string digest_hex = 6;
   bytes content = 7;
+}
+
+message SyncFolderExchangeRequest {
+  bytes session_chain = 1;
+  string folder_id = 2;
+  string action = 3;
+  string document_id = 4;
+  uint32 index = 5;
+  string text = 6;
+  string state_vector_hex = 7;
+  string delta_hex = 8;
+  string idempotency_key = 9;
+}
+
+message SyncFolderExchangeResponse {
+  bool changed = 1;
+  string document_id = 2;
+  string text = 3;
+  string delta_hex = 4;
 }

@@ -14,7 +14,10 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use net_api::{GetWorkspaceRequest, MutateWorkspaceExtrasRequest, ReadShareLinkRequest};
+use net_api::{
+    GetWorkspaceRequest, MutateWorkspaceExtrasRequest, ReadShareLinkRequest,
+    SyncFolderExchangeRequest,
+};
 use net_config::ConfigDocument;
 use node_daemon::{Daemon, DaemonConfig, MemoryJournal, MockHostNetwork, NodeRole};
 
@@ -265,6 +268,111 @@ fn share_link_read_serves_bounded_file_content() {
         max_bytes: 4,
     });
     assert!(too_large.is_err());
+    drop(daemon);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn sync_folder_exchange_updates_crdt_document_and_produces_delta() {
+    let dir = temp_dir();
+    let daemon = start(&dir);
+    let created = daemon
+        .api()
+        .mutate_workspace_extras(request(
+            &daemon,
+            "sync_add",
+            "",
+            "",
+            dir.join("notes").to_string_lossy().as_ref(),
+            "",
+            "Notes",
+            "prompt",
+            "",
+            "sync-doc-add",
+        ))
+        .unwrap();
+    let folder_id = created.sync_folders[0].id.clone();
+    let create = daemon
+        .api()
+        .sync_folder_exchange(SyncFolderExchangeRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            folder_id: folder_id.clone(),
+            action: String::from("create_document"),
+            document_id: String::from("notes-main"),
+            index: 0,
+            text: String::new(),
+            state_vector_hex: String::new(),
+            delta_hex: String::new(),
+            idempotency_key: String::from("sync-doc-create"),
+        })
+        .unwrap();
+    assert!(create.changed);
+    assert_eq!(create.document_id, "notes-main");
+    assert_eq!(create.text, "");
+
+    let appended = daemon
+        .api()
+        .sync_folder_exchange(SyncFolderExchangeRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            folder_id: folder_id.clone(),
+            action: String::from("append_text"),
+            document_id: String::from("notes-main"),
+            index: 0,
+            text: String::from("hello sync"),
+            state_vector_hex: String::new(),
+            delta_hex: String::new(),
+            idempotency_key: String::from("sync-doc-append"),
+        })
+        .unwrap();
+    assert!(appended.changed);
+    assert_eq!(appended.text, "hello sync");
+
+    let _other = daemon
+        .api()
+        .sync_folder_exchange(SyncFolderExchangeRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            folder_id: folder_id.clone(),
+            action: String::from("create_document"),
+            document_id: String::from("notes-other"),
+            index: 0,
+            text: String::new(),
+            state_vector_hex: String::new(),
+            delta_hex: String::new(),
+            idempotency_key: String::from("sync-doc-other"),
+        })
+        .unwrap();
+    let peer_state = daemon
+        .api()
+        .sync_folder_exchange(SyncFolderExchangeRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            folder_id: folder_id.clone(),
+            action: String::from("state_vector"),
+            document_id: String::from("notes-other"),
+            index: 0,
+            text: String::new(),
+            state_vector_hex: String::new(),
+            delta_hex: String::new(),
+            idempotency_key: String::from("sync-doc-state"),
+        })
+        .unwrap();
+    let delta = daemon
+        .api()
+        .sync_folder_exchange(SyncFolderExchangeRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            folder_id,
+            action: String::from("delta"),
+            document_id: String::from("notes-main"),
+            index: 0,
+            text: String::new(),
+            state_vector_hex: peer_state.delta_hex,
+            delta_hex: String::new(),
+            idempotency_key: String::from("sync-doc-delta"),
+        })
+        .unwrap();
+    assert!(!delta.changed);
+    assert!(!delta.delta_hex.is_empty());
+    assert_eq!(delta.text, "hello sync");
+
     drop(daemon);
     std::fs::remove_dir_all(dir).unwrap();
 }

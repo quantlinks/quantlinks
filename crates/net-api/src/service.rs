@@ -41,7 +41,8 @@ use crate::messages::{
     ShareSupportBundleRequest, StartResourceTransferRequest, StartResourceTransferResponse,
     SubmitSupportSubmissionRequest, SubscribeRequest, SupportAgentBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
-    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse,
+    SupportSubmissionInfo, SyncFolderExchangeRequest, SyncFolderExchangeResponse,
+    TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse,
     UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse, UpdatePlanResponse,
     WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
@@ -185,6 +186,29 @@ pub trait ApiStateSource: Send + Sync {
     ) -> Result<UpdateDnsBlocklistResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "DNS policy is not supported by this state source",
+        )))
+    }
+    /// Applies or exchanges CRDT sync data for a sync folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, role, CRDT, or state errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "state-source sync exchange mirrors request fields for one CRDT operation"
+    )]
+    fn sync_folder_exchange(
+        &self,
+        _folder_id: &str,
+        _action: &str,
+        _document_id: &str,
+        _index: u32,
+        _text: &str,
+        _state_vector_hex: &str,
+        _delta_hex: &str,
+    ) -> Result<SyncFolderExchangeResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "sync folder exchange is not supported by this state source",
         )))
     }
     /// Reads bounded content for a share-link descriptor.
@@ -846,6 +870,38 @@ impl<S: ApiStateSource> NodeApi<S> {
         }
         self.state
             .set_connectivity_paused(request.paused, &request.reason, 0)
+    }
+
+    /// Applies or exchanges CRDT sync data for a sync folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, role, CRDT, or state errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "sync exchange mirrors request fields for one CRDT operation"
+    )]
+    pub fn sync_folder_exchange(
+        &self,
+        request: SyncFolderExchangeRequest,
+    ) -> Result<SyncFolderExchangeResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state.sync_folder_exchange(
+            &request.folder_id,
+            &request.action,
+            &request.document_id,
+            request.index,
+            &request.text,
+            &request.state_vector_hex,
+            &request.delta_hex,
+        )
     }
 
     /// Reads bounded content for a share-link descriptor.
