@@ -241,6 +241,12 @@ impl LocalRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LocalCall {
+    /// Fetch persisted workspace contacts, profiles, and connectivity intent.
+    GetWorkspace {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+    },
     /// Fetch node status.
     GetNodeStatus {
         /// Encoded E1 admin session chain.
