@@ -417,6 +417,120 @@ impl DaemonState {
         Ok(guard.profiles().to_vec())
     }
 
+    /// Adds or updates a local contact preference and persists it when a state directory is set.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, lock, or persistence errors.
+    pub fn upsert_contact(
+        &self,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        now_ms: u64,
+    ) -> Result<bool, DaemonError> {
+        let mut guard = self
+            .contacts
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
+        let added = guard.upsert(peer, petname, claimed_name, now_ms)?;
+        if let Some(dir) = &self.state_dir {
+            guard.save(dir)?;
+        }
+        Ok(added)
+    }
+
+    /// Sets local verification state for a contact and persists it.
+    ///
+    /// # Errors
+    ///
+    /// Returns lookup, lock, or persistence errors.
+    pub fn set_contact_verified(&self, peer: &str, verified: bool) -> Result<(), DaemonError> {
+        let mut guard = self
+            .contacts
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
+        guard.set_verified(peer, verified)?;
+        if let Some(dir) = &self.state_dir {
+            guard.save(dir)?;
+        }
+        Ok(())
+    }
+
+    /// Sets local block state for a contact and persists it.
+    ///
+    /// # Errors
+    ///
+    /// Returns lookup, lock, or persistence errors.
+    pub fn set_contact_blocked(&self, peer: &str, blocked: bool) -> Result<(), DaemonError> {
+        let mut guard = self
+            .contacts
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
+        guard.set_blocked(peer, blocked)?;
+        if let Some(dir) = &self.state_dir {
+            guard.save(dir)?;
+        }
+        Ok(())
+    }
+
+    /// Removes a local contact and persists the result.
+    ///
+    /// # Errors
+    ///
+    /// Returns lock or persistence errors.
+    pub fn remove_contact(&self, peer: &str) -> Result<bool, DaemonError> {
+        let mut guard = self
+            .contacts
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
+        let removed = guard.remove(peer);
+        if removed && let Some(dir) = &self.state_dir {
+            guard.save(dir)?;
+        }
+        Ok(removed)
+    }
+
+    /// Saves or replaces a labeled profile patch and persists it.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, limit, lock, or persistence errors.
+    pub fn save_workspace_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        now_ms: u64,
+    ) -> Result<bool, DaemonError> {
+        let mut guard = self
+            .profiles
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("profiles state lock poisoned")))?;
+        let replaced = guard.save_profile(name, description, toml, now_ms)?;
+        if let Some(dir) = &self.state_dir {
+            guard.save(dir)?;
+        }
+        Ok(replaced)
+    }
+
+    /// Deletes a saved profile and persists the result.
+    ///
+    /// # Errors
+    ///
+    /// Returns lock or persistence errors.
+    pub fn delete_workspace_profile(&self, name: &str) -> Result<bool, DaemonError> {
+        let mut guard = self
+            .profiles
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("profiles state lock poisoned")))?;
+        let removed = guard.delete(name);
+        if removed && let Some(dir) = &self.state_dir {
+            guard.save(dir)?;
+        }
+        Ok(removed)
+    }
+
     /// Sets the injected daemon clock used by observability timestamps.
     ///
     /// # Errors
