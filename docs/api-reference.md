@@ -168,6 +168,10 @@ Fields: `key`: `string`, `value`: `string`, `layers`: `repeated string`.
 
 Fields: `expected_generation`: `uint64`, `next_generation`: `uint64`, `changes`: `repeated ConfigChange`, `torn_down_sessions`: `repeated string`, `torn_down_tunnels`: `repeated string`, `predicted_airtime_ms_per_day`: `uint64`, `envelopes_affected`: `repeated string`, `suite_policy_implications`: `repeated string`, `contact_plan_implications`: `repeated string`.
 
+### `ConnectivityStatus`
+
+Fields: `paused`: `bool`, `since_ms`: `uint64`, `reason`: `string`.
+
 ### `ContactWindowEvent`
 
 Fields: `peer_id`: `string`, `start_ms`: `uint64`, `end_ms`: `uint64`, `active`: `bool`.
@@ -547,6 +551,14 @@ Fields: `id`: `string`, `kind`: `string`, `state`: `string`, `cause`: `string`, 
 ### `WorkloadTransitionEvent`
 
 Fields: `workload_id`: `string`, `kind`: `string`, `from_state`: `string`, `to_state`: `string`, `cause`: `string`.
+
+### `WorkspaceContact`
+
+Fields: `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `note`: `string`, `verified`: `bool`, `blocked`: `bool`, `created_at_ms`: `uint64`.
+
+### `WorkspaceProfile`
+
+Fields: `name`: `string`, `description`: `string`, `toml`: `string`, `updated_at_ms`: `uint64`.
 
 ### `WriteSupportBundleRequest`
 

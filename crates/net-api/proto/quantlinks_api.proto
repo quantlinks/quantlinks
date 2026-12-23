@@ -861,3 +861,26 @@ message ApplyFastPathRendezvousRequest {
   string local_bind = 5;
   uint64 probe_timeout_ms = 6;
 }
+
+message WorkspaceContact {
+  string peer = 1;
+  string petname = 2;
+  string claimed_name = 3;
+  string note = 4;
+  bool verified = 5;
+  bool blocked = 6;
+  uint64 created_at_ms = 7;
+}
+
+message WorkspaceProfile {
+  string name = 1;
+  string description = 2;
+  string toml = 3;
+  uint64 updated_at_ms = 4;
+}
+
+message ConnectivityStatus {
+  bool paused = 1;
+  uint64 since_ms = 2;
+  string reason = 3;
+}

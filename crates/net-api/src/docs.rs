@@ -447,6 +447,9 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "BeginFastPathRendezvousRequest",
     "FastPathRendezvousInfo",
     "ApplyFastPathRendezvousRequest",
+    "WorkspaceContact",
+    "WorkspaceProfile",
+    "ConnectivityStatus",
 ];
 
 /// Returns the checked-in proto3 IDL text.

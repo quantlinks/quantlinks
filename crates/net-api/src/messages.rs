@@ -2206,3 +2206,63 @@ pub struct ApplyFastPathRendezvousRequest {
     #[prost(uint64, tag = "6")]
     pub probe_timeout_ms: u64,
 }
+
+/// One local contact preference record exposed by workspace API calls.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceContact {
+    /// Peer identifier.
+    #[prost(string, tag = "1")]
+    pub peer: String,
+    /// Local friendly name.
+    #[prost(string, tag = "2")]
+    pub petname: String,
+    /// Unverified claimed name from a contact link.
+    #[prost(string, tag = "3")]
+    pub claimed_name: String,
+    /// Optional local note.
+    #[prost(string, tag = "4")]
+    pub note: String,
+    /// Local verification reminder.
+    #[prost(bool, tag = "5")]
+    pub verified: bool,
+    /// Local block guard state.
+    #[prost(bool, tag = "6")]
+    pub blocked: bool,
+    /// Creation timestamp in milliseconds.
+    #[prost(uint64, tag = "7")]
+    pub created_at_ms: u64,
+}
+
+/// One saved connection-profile record exposed by workspace API calls.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceProfile {
+    /// Profile name.
+    #[prost(string, tag = "1")]
+    pub name: String,
+    /// Optional description.
+    #[prost(string, tag = "2")]
+    pub description: String,
+    /// Validated TOML patch fragment.
+    #[prost(string, tag = "3")]
+    pub toml: String,
+    /// Last update timestamp in milliseconds.
+    #[prost(uint64, tag = "4")]
+    pub updated_at_ms: u64,
+}
+
+/// Connectivity intent status exposed to local clients.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConnectivityStatus {
+    /// Whether networking is intended paused.
+    #[prost(bool, tag = "1")]
+    pub paused: bool,
+    /// Pause start timestamp in milliseconds when paused.
+    #[prost(uint64, tag = "2")]
+    pub since_ms: u64,
+    /// Operator-facing pause reason when paused.
+    #[prost(string, tag = "3")]
+    pub reason: String,
+}

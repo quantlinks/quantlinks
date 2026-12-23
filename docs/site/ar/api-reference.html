@@ -251,6 +251,8 @@
 <p>Fields: <code>key</code>: <code>string</code>, <code>value</code>: <code>string</code>, <code>layers</code>: <code>repeated string</code>.</p>
 <h3 id="configplanresponse"><code>ConfigPlanResponse</code></h3>
 <p>Fields: <code>expected_generation</code>: <code>uint64</code>, <code>next_generation</code>: <code>uint64</code>, <code>changes</code>: <code>repeated ConfigChange</code>, <code>torn_down_sessions</code>: <code>repeated string</code>, <code>torn_down_tunnels</code>: <code>repeated string</code>, <code>predicted_airtime_ms_per_day</code>: <code>uint64</code>, <code>envelopes_affected</code>: <code>repeated string</code>, <code>suite_policy_implications</code>: <code>repeated string</code>, <code>contact_plan_implications</code>: <code>repeated string</code>.</p>
+<h3 id="connectivitystatus"><code>ConnectivityStatus</code></h3>
+<p>Fields: <code>paused</code>: <code>bool</code>, <code>since_ms</code>: <code>uint64</code>, <code>reason</code>: <code>string</code>.</p>
 <h3 id="contactwindowevent"><code>ContactWindowEvent</code></h3>
 <p>Fields: <code>peer_id</code>: <code>string</code>, <code>start_ms</code>: <code>uint64</code>, <code>end_ms</code>: <code>uint64</code>, <code>active</code>: <code>bool</code>.</p>
 <h3 id="createsupportinviterequest"><code>CreateSupportInviteRequest</code></h3>
@@ -441,6 +443,10 @@
 <p>Fields: <code>id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>state</code>: <code>string</code>, <code>cause</code>: <code>string</code>, <code>restart_count</code>: <code>uint32</code>.</p>
 <h3 id="workloadtransitionevent"><code>WorkloadTransitionEvent</code></h3>
 <p>Fields: <code>workload_id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>from_state</code>: <code>string</code>, <code>to_state</code>: <code>string</code>, <code>cause</code>: <code>string</code>.</p>
+<h3 id="workspacecontact"><code>WorkspaceContact</code></h3>
+<p>Fields: <code>peer</code>: <code>string</code>, <code>petname</code>: <code>string</code>, <code>claimed_name</code>: <code>string</code>, <code>note</code>: <code>string</code>, <code>verified</code>: <code>bool</code>, <code>blocked</code>: <code>bool</code>, <code>created_at_ms</code>: <code>uint64</code>.</p>
+<h3 id="workspaceprofile"><code>WorkspaceProfile</code></h3>
+<p>Fields: <code>name</code>: <code>string</code>, <code>description</code>: <code>string</code>, <code>toml</code>: <code>string</code>, <code>updated_at_ms</code>: <code>uint64</code>.</p>
 <h3 id="writesupportbundlerequest"><code>WriteSupportBundleRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reviewer</code>: <code>string</code>, <code>expected_digest_hex</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
 <h3 id="writesupportbundleresponse"><code>WriteSupportBundleResponse</code></h3>
@@ -467,6 +473,7 @@
 <li><a class="toc-link toc-link-sub" href="#configchange">ConfigChange</a></li>
 <li><a class="toc-link toc-link-sub" href="#configexplainentry">ConfigExplainEntry</a></li>
 <li><a class="toc-link toc-link-sub" href="#configplanresponse">ConfigPlanResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#connectivitystatus">ConnectivityStatus</a></li>
 <li><a class="toc-link toc-link-sub" href="#contactwindowevent">ContactWindowEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#createsupportinviterequest">CreateSupportInviteRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#delegationdisclosure">DelegationDisclosure</a></li>
@@ -562,6 +569,8 @@
 <li><a class="toc-link toc-link-sub" href="#workloadactionrequest">WorkloadActionRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#workloadstatus">WorkloadStatus</a></li>
 <li><a class="toc-link toc-link-sub" href="#workloadtransitionevent">WorkloadTransitionEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#workspacecontact">WorkspaceContact</a></li>
+<li><a class="toc-link toc-link-sub" href="#workspaceprofile">WorkspaceProfile</a></li>
 <li><a class="toc-link toc-link-sub" href="#writesupportbundlerequest">WriteSupportBundleRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#writesupportbundleresponse">WriteSupportBundleResponse</a></li>
 <li><a class="toc-link" href="#json-transcoding">JSON transcoding</a></li>
