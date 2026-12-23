@@ -1084,7 +1084,11 @@ function handleApi(req, res) {
         return;
     }
     } catch (error) {
-      jsonBody(res, 200, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      if (error instanceof Error && error.message === "invalid DNS blocklist/allowlist entry") {
+        jsonBody(res, 200, { ok: false, error: "invalid DNS blocklist/allowlist entry" });
+        return;
+      }
+      jsonBody(res, 200, { ok: false, error: "invalid local API request" });
       return;
     }
     jsonBody(res, 200, { ok: true, result });
