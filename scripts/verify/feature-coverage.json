@@ -230,25 +230,24 @@
     "Doctor": {
       "tiers": [
         "system-integration",
-        "live-e2e"
+        "rust-integration"
       ],
       "evidence": [
         {
           "path": "scripts/verify/system-integration.sh",
-          "contains": "ctl doctor --json"
+          "contains": "doctor repair idempotent on clean journal"
         },
         {
-          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
-          "contains": "diagnostics leak test, doctor inspect"
+          "path": "crates/node-daemon/tests/phase19_daemon.rs",
+          "contains": "crash_reconcile_restores_journaled_network_state_and_doctor_repairs_orphans"
         }
       ],
       "negative": [
         {
-          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
-          "contains": "live API rejects every web method"
+          "path": "crates/node-daemon/tests/wave2_daemon_safety.rs",
+          "contains": "doctor_repair_refuses_to_race_a_live_instance_lock"
         }
-      ],
-      "gap": "Doctor repair mutates host network state and is covered by mocked-host Rust integration instead of the live host harness."
+      ]
     },
     "PlanUpdate": {
       "tiers": [
@@ -485,61 +484,69 @@
     "ReadSupportBundleAsAgent": {
       "tiers": [
         "rust-unit",
-        "system-integration"
+        "system-integration",
+        "rust-integration"
       ],
       "evidence": [
         {
-          "path": "crates/node-daemon/src/support_agent.rs",
-          "contains": "read_only_agent_gets_untrusted_envelope_without_reply_or_tools"
+          "path": "crates/node-daemon/tests/feature_completion.rs",
+          "contains": "support_share_submit_list_and_agent_read_round_trip"
         },
         {
           "path": "scripts/verify/system-integration.sh",
-          "contains": "support-read-agent"
+          "contains": "support inbox authorized agent read consumes one-time grant"
         }
       ],
       "negative": [
         {
           "path": "scripts/verify/system-integration.sh",
-          "contains": "support-read-agent"
+          "contains": "one-time support bundle read was accepted twice"
         }
-      ],
-      "gap": "Positive live agent reads need a sender-side encrypted submission flow over the public API; current public path covers not-found refusal and unit tests cover untrusted envelope behavior."
+      ]
     },
     "ListDelegations": {
       "tiers": [
-        "system-integration"
+        "system-integration",
+        "rust-integration"
       ],
       "evidence": [
         {
+          "path": "crates/node-daemon/tests/feature_completion.rs",
+          "contains": "delegation_enqueue_persists_lists_and_revokes"
+        },
+        {
           "path": "scripts/verify/system-integration.sh",
-          "contains": "delegation listing"
+          "contains": "enqueued delegation listed"
         }
       ],
       "negative": [
-        {
-          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
-          "contains": "live API rejects every web method"
-        }
-      ],
-      "gap": "Live listing only observes an empty inbox because no public action enqueues a pending delegation."
-    },
-    "RevokeDelegation": {
-      "tiers": [
-        "system-integration"
-      ],
-      "evidence": [
         {
           "path": "scripts/verify/system-integration.sh",
           "contains": "revoke missing delegation"
         }
+      ]
+    },
+    "RevokeDelegation": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/feature_completion.rs",
+          "contains": "delegation_enqueue_persists_lists_and_revokes"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "revoke enqueued delegation"
+        }
       ],
       "negative": [
         {
-          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
-          "contains": "live API rejects every web method"
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "revoke missing delegation"
         }
-      ],
-      "gap": "Daemon enqueue path for pending delegations is not exposed; live path covers not-found revocation and idempotent response."
+      ]
     },
     "LeakTest": {
       "tiers": [
@@ -638,6 +645,138 @@
         {
           "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
           "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "EnqueueDelegation": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl enqueue-delegation"
+        },
+        {
+          "path": "crates/node-daemon/tests/feature_completion.rs",
+          "contains": "delegation_enqueue_persists_lists_and_revokes"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "delegation enqueue idempotent duplicate"
+        }
+      ]
+    },
+    "ShareSupportBundle": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl support-inbox share"
+        },
+        {
+          "path": "crates/node-daemon/tests/feature_completion.rs",
+          "contains": "support_share_submit_list_and_agent_read_round_trip"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "negative-support-share"
+        }
+      ]
+    },
+    "SubmitSupportSubmission": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl support-inbox submit"
+        },
+        {
+          "path": "crates/node-daemon/tests/feature_completion.rs",
+          "contains": "support_share_submit_list_and_agent_read_round_trip"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "negative-support-reread"
+        }
+      ]
+    },
+    "StartResourceTransfer": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl resource-transfer"
+        },
+        {
+          "path": "crates/node-daemon/tests/feature_completion.rs",
+          "contains": "resource_transfer_api_queues_outbound_transfer"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/feature_completion.rs",
+          "contains": "resource_transfer_api_queues_outbound_transfer"
+        }
+      ]
+    },
+    "BeginFastPathRendezvous": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl fastpath-rendezvous begin"
+        },
+        {
+          "path": "crates/node-daemon/tests/feature_completion.rs",
+          "contains": "fast_path_rendezvous_probes_direct_candidate_and_falls_back_to_relay"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "fastpath rendezvous begin offer"
+        }
+      ]
+    },
+    "ApplyFastPathRendezvous": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl fastpath-rendezvous apply"
+        },
+        {
+          "path": "crates/node-daemon/tests/feature_completion.rs",
+          "contains": "fast_path_rendezvous_probes_direct_candidate_and_falls_back_to_relay"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "fastpath rendezvous relay fallback"
         }
       ]
     }
@@ -1673,6 +1812,114 @@
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
       ]
+    },
+    "telemetry ingest-status": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl telemetry ingest-status"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "support-inbox share": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl support-inbox share"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "negative-support-share"
+        }
+      ]
+    },
+    "support-inbox submit": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl support-inbox submit"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "negative-support-reread"
+        }
+      ]
+    },
+    "enqueue-delegation": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl enqueue-delegation"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "delegation enqueue idempotent duplicate"
+        }
+      ]
+    },
+    "resource-transfer": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl resource-transfer"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "resource transfer api"
+        }
+      ]
+    },
+    "fastpath-rendezvous": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl fastpath-rendezvous begin"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "fastpath rendezvous begin offer"
+        }
+      ]
     }
   },
   "config_sections": {
@@ -1871,6 +2118,28 @@
         {
           "path": "crates/net-config/tests/feature_sections.rs",
           "contains": "\"secrets\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        }
+      ]
+    },
+    "telemetry": {
+      "tiers": [
+        "rust-integration",
+        "system-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"telemetry\""
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "[telemetry]"
         }
       ],
       "negative": [

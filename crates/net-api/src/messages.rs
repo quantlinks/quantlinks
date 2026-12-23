@@ -1373,6 +1373,9 @@ pub struct SupportInboxActionResponse {
     /// Updated inbox summary.
     #[prost(message, optional, tag = "2")]
     pub inbox: Option<SupportInboxInfo>,
+    /// Signed invite transport message in hex, present when an invite is created.
+    #[prost(string, tag = "3")]
+    pub invite_message_hex: String,
 }
 
 /// Support inbox summary status row.
@@ -1980,4 +1983,226 @@ pub struct IngestMessageFramesResponse {
     /// Bounded rejection reasons.
     #[prost(string, repeated, tag = "5")]
     pub errors: Vec<String>,
+}
+
+/// Enqueue a pending capability delegation request.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EnqueueDelegationRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Pending delegation record (effect preview, never a raw token).
+    #[prost(message, optional, tag = "2")]
+    pub delegation: Option<DelegationRecord>,
+}
+
+/// Enqueue response.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EnqueueDelegationResponse {
+    /// Whether a new record was inserted (false for idempotent duplicates).
+    #[prost(bool, tag = "1")]
+    pub enqueued: bool,
+    /// Delegation identifier.
+    #[prost(string, tag = "2")]
+    pub id: String,
+}
+
+/// Share a reviewed support bundle using a signed inbox invite.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShareSupportBundleRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Signed invite transport message in hex.
+    #[prost(string, tag = "2")]
+    pub invite_message_hex: String,
+    /// Recipient ML-KEM public key in hex.
+    #[prost(string, tag = "3")]
+    pub recipient_kem_public_key_hex: String,
+    /// Optional raw reviewed bundle plaintext bytes; empty uses the prepared draft.
+    #[prost(bytes, tag = "4")]
+    pub plaintext: Vec<u8>,
+    /// Optional package expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "5")]
+    pub package_expires_at_ms: u64,
+    /// Optional grant expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "6")]
+    pub grant_expires_at_ms: u64,
+    /// Optional injected current timestamp in milliseconds.
+    #[prost(uint64, tag = "7")]
+    pub now_ms: u64,
+}
+
+/// Result of sealing and signing a private support share.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SupportShareInfo {
+    /// Bundle identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub bundle_id: String,
+    /// Grant identifier in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub grant_id: String,
+    /// Inbox identifier in lowercase hex.
+    #[prost(string, tag = "3")]
+    pub inbox_id: String,
+    /// Recipient reader identifier in lowercase hex.
+    #[prost(string, tag = "4")]
+    pub recipient_id: String,
+    /// Invite verification code for out-of-band comparison.
+    #[prost(uint32, tag = "5")]
+    pub verification_code: u32,
+    /// Encoded encrypted package size in bytes.
+    #[prost(uint64, tag = "6")]
+    pub package_size: u64,
+    /// Encoded encrypted package digest in lowercase hex.
+    #[prost(string, tag = "7")]
+    pub package_digest_hex: String,
+    /// Complete signed support transport message in hex.
+    #[prost(string, tag = "8")]
+    pub transport_message_hex: String,
+    /// Package creation timestamp in milliseconds.
+    #[prost(uint64, tag = "9")]
+    pub created_at_ms: u64,
+}
+
+/// Submit a signed support transport submission to the local inbox.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SubmitSupportSubmissionRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Signed support transport message in hex.
+    #[prost(string, tag = "2")]
+    pub message_hex: String,
+    /// Optional injected current timestamp in milliseconds.
+    #[prost(uint64, tag = "3")]
+    pub now_ms: u64,
+}
+
+/// Result of admitting one support submission.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SupportSubmissionInfo {
+    /// Admitted bundle identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub bundle_id: String,
+    /// Consumed invite identifier in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub invite_id: String,
+    /// Sender identifier in lowercase hex.
+    #[prost(string, tag = "3")]
+    pub sender: String,
+    /// Recipient identifier in lowercase hex.
+    #[prost(string, tag = "4")]
+    pub recipient: String,
+    /// Encoded encrypted package size in bytes.
+    #[prost(uint64, tag = "5")]
+    pub package_size: u64,
+    /// Encoded encrypted package digest in lowercase hex.
+    #[prost(string, tag = "6")]
+    pub package_digest_hex: String,
+    /// Whether the submission was accepted.
+    #[prost(bool, tag = "7")]
+    pub accepted: bool,
+    /// Stable status string.
+    #[prost(string, tag = "8")]
+    pub status: String,
+}
+
+/// Start an outbound constrained resource transfer.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StartResourceTransferRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Destination mesh endpoint in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub destination_hex: String,
+    /// Resource content bytes.
+    #[prost(bytes, tag = "3")]
+    pub content: Vec<u8>,
+}
+
+/// Started resource transfer identifier and metadata.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StartResourceTransferResponse {
+    /// Resource identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub resource_id: String,
+    /// Destination endpoint in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub destination: String,
+    /// Content size in bytes.
+    #[prost(uint64, tag = "3")]
+    pub bytes: u64,
+}
+
+/// Start a fast-path direct-versus-relay rendezvous exchange.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BeginFastPathRendezvousRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// 16-byte session identifier in hex; empty generates a random id.
+    #[prost(string, tag = "2")]
+    pub session_id_hex: String,
+    /// Local direct UDP candidate addresses (`ip:port`).
+    #[prost(string, repeated, tag = "3")]
+    pub local_candidates: Vec<String>,
+    /// Optional relay forwarding address (`ip:port`).
+    #[prost(string, tag = "4")]
+    pub relay: String,
+}
+
+/// Fast-path rendezvous status and optional offer/answer message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FastPathRendezvousInfo {
+    /// Session identifier in lowercase hex.
+    #[prost(string, tag = "1")]
+    pub session_id_hex: String,
+    /// Encoded rendezvous offer message in hex when beginning an exchange.
+    #[prost(string, tag = "2")]
+    pub offer_message_hex: String,
+    /// Selected path (`direct`, `relay`, or `unavailable`).
+    #[prost(string, tag = "3")]
+    pub selected_path: String,
+    /// Whether a direct candidate was confirmed.
+    #[prost(bool, tag = "4")]
+    pub direct_confirmed: bool,
+    /// Whether an encrypted relay path is available.
+    #[prost(bool, tag = "5")]
+    pub relay_available: bool,
+}
+
+/// Apply a peer rendezvous answer and optionally probe/confirm direct candidates.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ApplyFastPathRendezvousRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Session identifier in lowercase hex.
+    #[prost(string, tag = "2")]
+    pub session_id_hex: String,
+    /// Encoded peer rendezvous message in hex.
+    #[prost(string, tag = "3")]
+    pub peer_message_hex: String,
+    /// Optional candidate address to confirm directly.
+    #[prost(string, tag = "4")]
+    pub confirm_candidate: String,
+    /// Optional local UDP bind address for hole-punch probing.
+    #[prost(string, tag = "5")]
+    pub local_bind: String,
+    /// Probe timeout in milliseconds (0 uses 500 ms).
+    #[prost(uint64, tag = "6")]
+    pub probe_timeout_ms: u64,
 }

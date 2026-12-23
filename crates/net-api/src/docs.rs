@@ -120,6 +120,36 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "IngestMessageFramesRequest",
         "IngestMessageFramesResponse",
     ),
+    (
+        "EnqueueDelegation",
+        "EnqueueDelegationRequest",
+        "EnqueueDelegationResponse",
+    ),
+    (
+        "ShareSupportBundle",
+        "ShareSupportBundleRequest",
+        "SupportShareInfo",
+    ),
+    (
+        "SubmitSupportSubmission",
+        "SubmitSupportSubmissionRequest",
+        "SupportSubmissionInfo",
+    ),
+    (
+        "StartResourceTransfer",
+        "StartResourceTransferRequest",
+        "StartResourceTransferResponse",
+    ),
+    (
+        "BeginFastPathRendezvous",
+        "BeginFastPathRendezvousRequest",
+        "FastPathRendezvousInfo",
+    ),
+    (
+        "ApplyFastPathRendezvous",
+        "ApplyFastPathRendezvousRequest",
+        "FastPathRendezvousInfo",
+    ),
 ];
 
 /// RPC documentation metadata: name, required admin scope, and summary.
@@ -274,6 +304,36 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         SCOPE_CONFIG,
         "Ingest inbound frames, reassemble E0 parcels, deliver local messages to the inbox, and automatically relay messages addressed to other peers across envelopes.",
     ),
+    (
+        "EnqueueDelegation",
+        SCOPE_CONFIG,
+        "Enqueue one pending capability delegation effect preview for operator review, persisted under the state directory.",
+    ),
+    (
+        "ShareSupportBundle",
+        SCOPE_CONFIG,
+        "Verify a signed support inbox invite, seal and sign a reviewed bundle for private sharing, and return the signed transport message and verification code.",
+    ),
+    (
+        "SubmitSupportSubmission",
+        SCOPE_CONFIG,
+        "Verify a signed support transport submission and admit its one-time encrypted bundle into the local support inbox.",
+    ),
+    (
+        "StartResourceTransfer",
+        SCOPE_CONFIG,
+        "Start an outbound constrained resumable resource transfer to a mesh endpoint.",
+    ),
+    (
+        "BeginFastPathRendezvous",
+        SCOPE_CONFIG,
+        "Begin a direct-versus-relay fast-path rendezvous exchange and return the signed offer message.",
+    ),
+    (
+        "ApplyFastPathRendezvous",
+        SCOPE_CONFIG,
+        "Apply a peer rendezvous answer, attempt optional direct UDP hole-punch confirmation, and select direct or relay path.",
+    ),
 ];
 
 /// Required message names in the proto schema.
@@ -376,6 +436,17 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "ReadSupportBundleAsAgentRequest",
     "SupportAgentBundleInfo",
     "TelemetryIngestInfo",
+    "EnqueueDelegationRequest",
+    "EnqueueDelegationResponse",
+    "ShareSupportBundleRequest",
+    "SupportShareInfo",
+    "SubmitSupportSubmissionRequest",
+    "SupportSubmissionInfo",
+    "StartResourceTransferRequest",
+    "StartResourceTransferResponse",
+    "BeginFastPathRendezvousRequest",
+    "FastPathRendezvousInfo",
+    "ApplyFastPathRendezvousRequest",
 ];
 
 /// Returns the checked-in proto3 IDL text.

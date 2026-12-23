@@ -15,14 +15,15 @@ Complete declarative configuration document.
 | `crypto` | `CryptoConfig` | Crypto settings. |  | `{"require_post_quantum":true,"rotation_months":12,"suite_floor":1}` |
 | `media` | `MediaConfig` | Media settings. |  | `{"max_video_bitrate_bps":500000,"max_video_fps":2,"ptt_enabled":false,"video_enabled":false}` |
 | `messaging` | `MessagingConfig` | Automatic live frame transport settings. |  | `{"bridge_radio":true,"max_frames_per_poll":256,"poll_interval_ms":20,"udp_bind":null,"udp_peer_ids":[],"udp_peers":[]}` |
-| `network` | `NetworkConfig` | Network settings. |  | `{"allowed_routing_profiles":["direct-multipath"],"dht_bootstrap":[],"enable_dht":false,"listen_port":4433,"max_peers":64}` |
+| `network` | `NetworkConfig` | Network settings. |  | `{"allowed_routing_profiles":["direct-multipath"],"dht_bootstrap":[],"enable_dht":false,"interfaces":[],"listen_port":4433,"max_peers":64}` |
 | `node` | `NodeConfig` | Node settings. |  | `{"display_name":null,"link_rate_bps":null,"preset":"fast-transfer","role":"desktop"}` |
 | `plugins` | `PluginsConfig` | Plugin settings. |  | `{"enabled":false,"max_disk_bytes":67108864,"max_fuel":10000000,"max_memory_bytes":16777216}` |
-| `radio` | `RadioConfig` | External radio modem settings. |  | `{"bandwidth_khz":null,"baud":115200,"coding_rate":null,"device":null,"enabled":false,"frequency_hz":null,"kind":"rnode","mtu":255,"spreading_factor":null,"tx_power_dbm":null}` |
+| `radio` | `RadioConfig` | External radio modem settings. |  | `{"bandwidth_khz":null,"baud":115200,"coding_rate":null,"device":null,"enabled":false,"frequency_hz":null,"kind":"rnode","mtu":255,"region_preset":null,"spreading_factor":null,"tx_power_dbm":null}` |
 | `resilience` | `ResilienceConfig` | Resilience settings. |  | `{"contact_plan_id":null,"deep_space_mode":false,"max_rtt_ms":2000}` |
 | `routing` | `RoutingConfig` | Routing settings. |  | `{"allow_garlic":false,"allow_relay":false,"default_profile":"direct-multipath","max_hop_count":4}` |
 | `secrets` | `SecretsConfig` | Secret handle references. |  | `{"node_key_handle":null,"user_identity_handle":null}` |
 | `store_forward` | `StoreForwardConfig` | Store-and-forward location, storage quota, and message expiry settings. |  | `{"location":null,"max_bytes":67108864,"max_entries":4096,"max_sneakernet_bundles":64,"max_sneakernet_bytes":4194304,"message_expiry_secs":2592000}` |
+| `telemetry` | `TelemetryConfig` | Telemetry ingest and node-side submission settings. |  | `{"ingest_admin_token_file":null,"ingest_enabled":false,"ingest_listen":"127.0.0.1:4319","ingest_threshold":2,"ingest_window_ms":3600000,"public_submit_url":null}` |
 | `version` | `integer` | Schema version (must be `1`). | must be `1`; minimum 0 | `1` |
 | `vpn` | `VpnConfig` | VPN settings. |  | `{"dns_mode":"disabled","enabled":false,"kill_switch":false,"routes":[],"split_tunnel":false}` |
 
@@ -59,6 +60,43 @@ Media workload settings.
 | `ptt_enabled` | `boolean` | Enable push-to-talk voice. |  | `false` |
 | `video_enabled` | `boolean` | Enable one-way live video. |  | `false` |
 
+### `MeshInterfaceConfig`
+
+One additional declared mesh interface.
+
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `baud` | `integer` | Optional serial baud rate for RNode/KISS interfaces. | minimum 1 | `115200` |
+| `device` | `string` or `null` | Optional serial device path for RNode/KISS interfaces. | length 1-255 | `null` |
+| `enabled` | `boolean` | Whether the interface is enabled. |  | `true` |
+| `kind` | `MeshInterfaceKindConfig` | Interface driver class. | one of: `rnode`, `kiss`, `udp`, `quic`, `lan`, `relay` | `udp` |
+| `mtu` | `integer` | Interface payload MTU in bytes (1-4096). | range 1-4096 | `255` |
+| `name` | `string` | Operator-visible interface name (1-64 printable bytes, unique). | length 1-64 | `mesh0` |
+| `role` | `MeshInterfaceRoleConfig` | Scoped routing role. | one of: `local`, `relay`, `uplink` | `local` |
+
+### `MeshInterfaceKindConfig`
+
+Supported mesh interface driver classes.
+
+| Value | Description |
+| --- | --- |
+| `rnode` | External `RNode` serial modem. |
+| `kiss` | KISS TNC serial modem. |
+| `udp` | Direct UDP peer transport. |
+| `quic` | Direct QUIC peer transport. |
+| `lan` | LAN discovery transport. |
+| `relay` | Relay client transport. |
+
+### `MeshInterfaceRoleConfig`
+
+Routing role for one mesh interface.
+
+| Value | Description |
+| --- | --- |
+| `local` | Local segment only; never relay floods to another local segment. |
+| `relay` | Relay traffic for other mesh endpoints. |
+| `uplink` | Boundary/uplink toward another network segment. |
+
 ### `MessagingConfig`
 
 Automatic live frame transport settings for cross-envelope messaging.
@@ -81,6 +119,7 @@ Network and discovery settings.
 | `allowed_routing_profiles` | `array` | Allowed routing profiles (non-empty, unique). | at least 1 item(s); unique items; each item: one of: `direct-multipath`, `compact-spanning-mesh`, `garlic-mixnet`, `constrained-parcel` | `["direct-multipath"]` |
 | `dht_bootstrap` | `array` | DHT bootstrap endpoints (each 1-255 bytes, no control characters). | each item: length 1-255 | `[]` |
 | `enable_dht` | `boolean` | Enable DHT discovery (E2+ only). |  | `false` |
+| `interfaces` | `array` | Additional mesh interfaces configured alongside the legacy `[radio]` modem. |  | `[]` |
 | `listen_port` | `integer` | Local listen port (0 = ephemeral). | range 0-65535 | `4433` |
 | `max_peers` | `integer` | Maximum connected peers (1-4096). | range 1-4096 | `64` |
 
@@ -145,6 +184,7 @@ External LoRa modem (USB serial `RNode` or KISS TNC) settings.
 | `frequency_hz` | `integer` or `null` | Carrier frequency in Hz (required when enabled). | minimum 1 | `null` |
 | `kind` | `RadioKind` | Modem serial protocol. | one of: `rnode`, `kiss` | `rnode` |
 | `mtu` | `integer` | E0 payload MTU in bytes (1-255). | range 1-255 | `255` |
+| `region_preset` | `RadioRegionPreset` or `null` | Optional regional preset used for radio parameters not set explicitly. | one of: `us915`, `eu868`, `au915`, `as923`, `in865`, `kr920` | `null` |
 | `spreading_factor` | `integer` or `null` | LoRa spreading factor (7-12). | range 7-12 | `null` |
 | `tx_power_dbm` | `integer` or `null` | Transmit power in dBm (-20 to 30). | range -20-30 | `null` |
 
@@ -156,6 +196,20 @@ Radio modem protocol kind.
 | --- | --- |
 | `rnode` | `RNode` firmware serial protocol. |
 | `kiss` | KISS TNC serial protocol. |
+
+### `RadioRegionPreset`
+
+Regional LoRa radio presets that supply modem parameters when explicit
+frequency/bandwidth/SF/CR/TX-power values are not set.
+
+| Value | Description |
+| --- | --- |
+| `us915` | United States 902-928 `MHz` ISM band. |
+| `eu868` | Europe 863-870 `MHz` SRD band. |
+| `au915` | Australia/New Zealand 915-928 `MHz` band. |
+| `as923` | Asia-Pacific 923 `MHz` band. |
+| `in865` | India 865-867 `MHz` band. |
+| `kr920` | Korea 920-923 `MHz` band. |
 
 ### `ResilienceConfig`
 
@@ -214,6 +268,19 @@ Store-and-forward custody location, quota, and message expiry settings.
 | `max_sneakernet_bundles` | `integer` | Maximum stored sneakernet bundles (1-65,535). | range 1-65535 | `64` |
 | `max_sneakernet_bytes` | `integer` | Maximum total sneakernet bundle bytes (1 B to 1 `TiB`). | range 1-1099511627776 | `4194304` |
 | `message_expiry_secs` | `integer` | Default message expiry in seconds (1 second to 365 days). | range 1-31536000 | `2592000` |
+
+### `TelemetryConfig`
+
+Telemetry ingest and node-side public submission settings.
+
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `ingest_admin_token_file` | `string` or `null` | Optional file containing the 64-hex-character ingest admin token. | length 1-4096 | `null` |
+| `ingest_enabled` | `boolean` | Start the daemon-owned authenticated public telemetry ingest service. |  | `false` |
+| `ingest_listen` | `string` | Ingest bind address (`host:port` or `ip:port`); defaults to loopback. | length 3-255 | `127.0.0.1:4319` |
+| `ingest_threshold` | `integer` | Minimum distinct-node cell threshold (2-10,000). | range 2-10000 | `2` |
+| `ingest_window_ms` | `integer` | Public aggregation window in milliseconds (1 ms to 24 hours). | range 1-86400000 | `3600000` |
+| `public_submit_url` | `string` or `null` | Optional `http://host:port` collector endpoint used by the node-side public telemetry submission client. | length 8-2048 | `null` |
 
 ### `VpnConfig`
 

@@ -81,6 +81,115 @@
       },
       "type": "object"
     },
+    "MeshInterfaceConfig": {
+      "additionalProperties": false,
+      "description": "One additional declared mesh interface.",
+      "properties": {
+        "baud": {
+          "default": 115200,
+          "description": "Optional serial baud rate for RNode/KISS interfaces.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "device": {
+          "default": null,
+          "description": "Optional serial device path for RNode/KISS interfaces.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "default": true,
+          "description": "Whether the interface is enabled.",
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/MeshInterfaceKindConfig",
+          "default": "udp",
+          "description": "Interface driver class."
+        },
+        "mtu": {
+          "default": 255,
+          "description": "Interface payload MTU in bytes (1-4096).",
+          "format": "uint16",
+          "maximum": 4096,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "name": {
+          "default": "mesh0",
+          "description": "Operator-visible interface name (1-64 printable bytes, unique).",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/MeshInterfaceRoleConfig",
+          "default": "local",
+          "description": "Scoped routing role."
+        }
+      },
+      "type": "object"
+    },
+    "MeshInterfaceKindConfig": {
+      "description": "Supported mesh interface driver classes.",
+      "oneOf": [
+        {
+          "const": "rnode",
+          "description": "External `RNode` serial modem.",
+          "type": "string"
+        },
+        {
+          "const": "kiss",
+          "description": "KISS TNC serial modem.",
+          "type": "string"
+        },
+        {
+          "const": "udp",
+          "description": "Direct UDP peer transport.",
+          "type": "string"
+        },
+        {
+          "const": "quic",
+          "description": "Direct QUIC peer transport.",
+          "type": "string"
+        },
+        {
+          "const": "lan",
+          "description": "LAN discovery transport.",
+          "type": "string"
+        },
+        {
+          "const": "relay",
+          "description": "Relay client transport.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeshInterfaceRoleConfig": {
+      "description": "Routing role for one mesh interface.",
+      "oneOf": [
+        {
+          "const": "local",
+          "description": "Local segment only; never relay floods to another local segment.",
+          "type": "string"
+        },
+        {
+          "const": "relay",
+          "description": "Relay traffic for other mesh endpoints.",
+          "type": "string"
+        },
+        {
+          "const": "uplink",
+          "description": "Boundary/uplink toward another network segment.",
+          "type": "string"
+        }
+      ]
+    },
     "MessagingConfig": {
       "additionalProperties": false,
       "description": "Automatic live frame transport settings for cross-envelope messaging.",
@@ -169,6 +278,15 @@
           "default": false,
           "description": "Enable DHT discovery (E2+ only).",
           "type": "boolean"
+        },
+        "interfaces": {
+          "default": [],
+          "description": "Additional mesh interfaces configured alongside the legacy `[radio]` modem.",
+          "items": {
+            "$ref": "#/$defs/MeshInterfaceConfig"
+          },
+          "maxItems": 16,
+          "type": "array"
         },
         "listen_port": {
           "default": 4433,
@@ -396,6 +514,18 @@
           "minimum": 1,
           "type": "integer"
         },
+        "region_preset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RadioRegionPreset"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional regional preset used for radio parameters not set explicitly."
+        },
         "spreading_factor": {
           "default": null,
           "description": "LoRa spreading factor (7-12).",
@@ -432,6 +562,41 @@
         {
           "const": "kiss",
           "description": "KISS TNC serial protocol.",
+          "type": "string"
+        }
+      ]
+    },
+    "RadioRegionPreset": {
+      "description": "Regional LoRa radio presets that supply modem parameters when explicit\nfrequency/bandwidth/SF/CR/TX-power values are not set.",
+      "oneOf": [
+        {
+          "const": "us915",
+          "description": "United States 902-928 `MHz` ISM band.",
+          "type": "string"
+        },
+        {
+          "const": "eu868",
+          "description": "Europe 863-870 `MHz` SRD band.",
+          "type": "string"
+        },
+        {
+          "const": "au915",
+          "description": "Australia/New Zealand 915-928 `MHz` band.",
+          "type": "string"
+        },
+        {
+          "const": "as923",
+          "description": "Asia-Pacific 923 `MHz` band.",
+          "type": "string"
+        },
+        {
+          "const": "in865",
+          "description": "India 865-867 `MHz` band.",
+          "type": "string"
+        },
+        {
+          "const": "kr920",
+          "description": "Korea 920-923 `MHz` band.",
           "type": "string"
         }
       ]
@@ -616,6 +781,61 @@
       },
       "type": "object"
     },
+    "TelemetryConfig": {
+      "additionalProperties": false,
+      "description": "Telemetry ingest and node-side public submission settings.",
+      "properties": {
+        "ingest_admin_token_file": {
+          "default": null,
+          "description": "Optional file containing the 64-hex-character ingest admin token.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ingest_enabled": {
+          "default": false,
+          "description": "Start the daemon-owned authenticated public telemetry ingest service.",
+          "type": "boolean"
+        },
+        "ingest_listen": {
+          "default": "127.0.0.1:4319",
+          "description": "Ingest bind address (`host:port` or `ip:port`); defaults to loopback.",
+          "maxLength": 255,
+          "minLength": 3,
+          "type": "string"
+        },
+        "ingest_threshold": {
+          "default": 2,
+          "description": "Minimum distinct-node cell threshold (2-10,000).",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 2,
+          "type": "integer"
+        },
+        "ingest_window_ms": {
+          "default": 3600000,
+          "description": "Public aggregation window in milliseconds (1 ms to 24 hours).",
+          "format": "uint64",
+          "maximum": 86400000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "public_submit_url": {
+          "default": null,
+          "description": "Optional `http://host:port` collector endpoint used by the node-side\npublic telemetry submission client.",
+          "maxLength": 2048,
+          "minLength": 8,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "VpnConfig": {
       "additionalProperties": false,
       "description": "VPN and tunnel settings.",
@@ -697,6 +917,7 @@
         ],
         "dht_bootstrap": [],
         "enable_dht": false,
+        "interfaces": [],
         "listen_port": 4433,
         "max_peers": 64
       },
@@ -733,6 +954,7 @@
         "frequency_hz": null,
         "kind": "rnode",
         "mtu": 255,
+        "region_preset": null,
         "spreading_factor": null,
         "tx_power_dbm": null
       },
@@ -776,6 +998,18 @@
         "message_expiry_secs": 2592000
       },
       "description": "Store-and-forward location, storage quota, and message expiry settings."
+    },
+    "telemetry": {
+      "$ref": "#/$defs/TelemetryConfig",
+      "default": {
+        "ingest_admin_token_file": null,
+        "ingest_enabled": false,
+        "ingest_listen": "127.0.0.1:4319",
+        "ingest_threshold": 2,
+        "ingest_window_ms": 3600000,
+        "public_submit_url": null
+      },
+      "description": "Telemetry ingest and node-side submission settings."
     },
     "version": {
       "const": 1,

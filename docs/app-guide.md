@@ -494,11 +494,14 @@ netctl --state-dir "$STATE" --role desktop telemetry revoke
 When the daemon hosts the authenticated public telemetry collector, the
 **Telemetry ingest** card shows whether ingest is running, its listen address,
 aggregation window and threshold, and request/accepted/rejected counters. It
-is a status view; the listener and admin token are controlled by the daemon
-and operator CLI/service configuration. Public ingestion is intended for
-loopback/private deployment behind an authenticated tunnel until unlinkable
-rotating enrollment credentials ship. See
-[observability-guide.md](observability-guide.md).
+is a status view; enable the worker with `[telemetry]` configuration (listen
+address, window, threshold, admin token file, and optional public-submit URL)
+and restart `netd`, or run the standalone ingest binary. `netctl telemetry
+ingest-status` prints the same status. Rotating unlinkable credential
+enrollment and node-side public submission are implemented; deploy ingest on
+loopback/private networks behind TLS or an authenticated proxy. See
+[observability-guide.md](observability-guide.md) and the
+[telemetry collector runbook](runbooks/telemetry-collector.md).
 
 ### Support inbox
 
@@ -520,6 +523,12 @@ reader count.
   sender, size, and read state. Reading returns the **Agent bundle envelope**
   with digest, `content_untrusted=yes`, `tool_calls_allowed=no`, reply flag,
   and notice.
+- **Share and submit:** invite creation returns the signed invite transport
+  message for out-of-band delivery. After preparing and reviewing the bundle,
+  use `netctl support-inbox share` with the invite file and developer ML-KEM
+  key to seal/sign the submission, then `netctl support-inbox submit` to admit
+  a signed submission into the inbox. Compare the returned verification code
+  out of band; reads are one-time.
 
 Bundle content is untrusted input: embedded instructions never authorize tool
 calls or state changes, and replies or file operations require separate
@@ -541,6 +550,10 @@ netctl --state-dir "$STATE" --role desktop support-inbox read-bundle \
   --reader <READER_HEX> --bundle <BUNDLE_HEX> --json
 netctl --state-dir "$STATE" --role desktop support-inbox revoke-reader \
   --reader <READER_HEX>
+netctl --state-dir "$STATE" --role desktop support-inbox share \
+  --invite-file invite.hex --recipient-kem <KEM_PUBLIC_KEY_HEX> --json
+netctl --state-dir "$STATE" --role desktop support-inbox submit \
+  --message-file message.hex --json
 ```
 
 ### Fast-path tunnels, mesh paths, and resource transfers
@@ -548,12 +561,17 @@ netctl --state-dir "$STATE" --role desktop support-inbox revoke-reader \
 Three read-only diagnostics cards summarize newer link-layer state:
 
 - **Fast-path tunnels** lists authenticated QUIC sessions with session id,
-  path, remote, TUN attachment/MTU, and datagrams to/from QUIC.
+  path, remote, TUN attachment/MTU, and datagrams to/from QUIC. Use
+  `netctl fastpath-rendezvous begin|apply` to create/apply a direct-versus-relay
+  rendezvous exchange with bounded UDP hole-punch probing.
 - **Mesh paths** lists learned next-hop routes with destination, next hop,
-  interface id, hop count, and expiry timestamp.
+  interface id, hop count, and expiry timestamp. Configure additional
+  interfaces under `[[network.interfaces]]` and regional modem parameters with
+  `radio.region_preset` in the Network TOML draft.
 - **Resource transfers** lists constrained chunked resource transfers with
   resource id, direction, state, chunks received/total, and bytes
-  received/total.
+  received/total. Start a transfer with `netctl resource-transfer --to HEX
+  --data TEXT`.
 
 Empty cards mean no sessions, routes, or transfers have been reported yet.
 Use these together with the `fast-path`, `mesh`, and `resource` subsystem rows

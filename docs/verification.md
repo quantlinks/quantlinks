@@ -94,11 +94,10 @@ The repository gates cover the shipped surfaces end to end:
   evidence fails. The gate also checks that the frontend API method table, the
   real web dispatch table, and the Playwright mock server cannot drift apart.
   New or removed surfaces fail `./scripts/lint.sh policy` until the matrix is
-  updated, the machine-readable report is written to
-  `target/feature-coverage-report.json` and uploaded from CI, and remaining
-  tracked gaps (for example agent bundle reads before a sender-side submission
-  API exists) are printed explicitly rather than silently treated as live
-  coverage. The verification lane is selected whenever action, command, schema,
+  updated, and the machine-readable report is written to
+  `target/feature-coverage-report.json` and uploaded from CI; every shipped
+  surface has positive and negative evidence, including live sender-side support
+  share/submission and agent-read paths. The verification lane is selected whenever action, command, schema,
   role, or UI-surface metadata changes.
 - **Verification pipeline:** all eight stages, Kani/Bolero/fuzz, virtual-time
   simulators, conformance vectors, commons acceptance, and threat-model

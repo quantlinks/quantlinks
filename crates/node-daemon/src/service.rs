@@ -20,13 +20,15 @@ use net_api::{
     ApiError, ApiEvent, ApiStateSource, ApplyConfigResponse, ApplyUpdateResponse, ConfigChange,
     ConfigExplainEntry, ConfigPlanResponse, DiagnosticsMetric, DiagnosticsMetricLabel,
     DiagnosticsService, DiagnosticsSnapshot, DiagnosticsSubsystem, DiagnosticsUpdateSummary,
-    DoctorResponse, EmergencyStopEvent, EmergencyStopResponse, EventClass, EventStream,
-    ExplainConfigResponse, IngestMessageFramesResponse, LeakCheckResult, LeakTestResponse,
-    ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
-    ListWorkloadsResponse, LogLine, LogTailResponse, MessageFrame, NodeStatus, OperationHandle,
-    PolicyProvenanceEvent, RevokeDelegationResponse, SendMessageResponse, SupportAgentBundleInfo,
-    SupportBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse, SupportInboxInfo,
-    SupportRedactionCount, SupportRedactionSummary, TelemetryConsentInfo, TransmitMessagesResponse,
+    DoctorResponse, EmergencyStopEvent, EmergencyStopResponse, EnqueueDelegationResponse,
+    EventClass, EventStream, ExplainConfigResponse, FastPathRendezvousInfo,
+    IngestMessageFramesResponse, LeakCheckResult, LeakTestResponse, ListDelegationsResponse,
+    ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogLine,
+    LogTailResponse, MessageFrame, NodeStatus, OperationHandle, PolicyProvenanceEvent,
+    RevokeDelegationResponse, SendMessageResponse, StartResourceTransferResponse,
+    SupportAgentBundleInfo, SupportBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, SupportInboxInfo, SupportRedactionCount, SupportRedactionSummary,
+    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse,
     UpdatePlanResponse, WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleResponse,
 };
 use net_config::{
@@ -244,7 +246,7 @@ impl DaemonState {
         let messaging_config = document.messaging.clone();
         let radio_enabled = document.radio.enabled;
         let clock = Arc::new(AtomicU64::new(clock_ms));
-        let mesh = Arc::new(Mutex::new(MeshRuntime::from_radio_config(&document.radio)));
+        let mesh = Arc::new(Mutex::new(MeshRuntime::from_config(&document)));
         let mesh_links = Arc::new(Mutex::new(MeshLinkRuntime::new()));
         let mesh_link_identity = Arc::new(Mutex::new(None));
         let resources = Arc::new(Mutex::new(ResourceRuntime::open(state_dir)?));
@@ -346,6 +348,30 @@ impl DaemonState {
                     restored_from_journal,
                 },
             );
+        }
+        let telemetry_config = state.lock()?.config.telemetry.clone();
+        if telemetry_config.ingest_enabled {
+            let listen = telemetry_config.ingest_listen.parse().map_err(|error| {
+                DaemonError::InvalidConfig(format!("telemetry.ingest_listen is invalid: {error}"))
+            })?;
+            let token_file = telemetry_config
+                .ingest_admin_token_file
+                .as_deref()
+                .ok_or_else(|| {
+                    DaemonError::InvalidConfig(String::from(
+                        "telemetry.ingest_enabled requires telemetry.ingest_admin_token_file",
+                    ))
+                })?;
+            let admin_token = crate::telemetry_export::load_admin_token_file(token_file)?;
+            let _started = state.start_telemetry_ingest(
+                listen,
+                telemetry_config.ingest_window_ms,
+                telemetry_config.ingest_threshold,
+                net_telemetry_collector::CollectorServiceConfig {
+                    admin_token: Some(admin_token),
+                    ..net_telemetry_collector::CollectorServiceConfig::default()
+                },
+            )?;
         }
         Ok(state)
     }
@@ -1151,7 +1177,7 @@ impl DaemonState {
     ///
     /// Returns an operation error if the resource runtime lock is poisoned or
     /// the content cannot be offered.
-    pub fn start_resource_transfer(
+    pub fn start_resource_transfer_native(
         &self,
         destination: net_mesh::EndpointId,
         content: Vec<u8>,
@@ -1664,6 +1690,7 @@ impl DaemonState {
         let summary = support.summary(now_ms);
         Ok(SupportInboxActionResponse {
             id,
+            invite_message_hex: String::new(),
             inbox: Some(SupportInboxInfo {
                 inbox_id: support.inbox_id().to_string(),
                 pending_bundles: u64::try_from(summary.pending_bundles).unwrap_or(u64::MAX),
@@ -1690,6 +1717,174 @@ impl DaemonState {
         support
             .authorize_respond(net_support::SupportId::from_bytes(reader), now_ms)
             .map_err(|error| DaemonError::Operation(error.to_string()))
+    }
+
+    /// Encodes a signed invite wire message for one local invite id.
+    pub fn support_invite_message_hex(
+        &self,
+        id: net_support::SupportId,
+    ) -> Result<String, DaemonError> {
+        let identity = self
+            .mesh_link_identity
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh link identity lock poisoned")))?
+            .clone()
+            .ok_or_else(|| {
+                DaemonError::Operation(String::from(
+                    "node signing identity is unavailable for support invite signing",
+                ))
+            })?;
+        let signed = {
+            let support = self
+                .support
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
+            support.signed_invite(id, &identity)?
+        };
+        let wire = net_support::SupportTransportMessage::Invite(signed)
+            .encode()
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        Ok(hex_bytes(&wire))
+    }
+
+    /// Seals and signs a reviewed support bundle for private sharing.
+    pub fn support_share_bundle_native(
+        &self,
+        invite_message: &[u8],
+        recipient_kem_public_key: &[u8],
+        plaintext: Option<Vec<u8>>,
+        package_expires_at_ms: u64,
+        grant_expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<SupportShareInfo, DaemonError> {
+        let message = net_support::SupportTransportMessage::decode(invite_message)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let net_support::SupportTransportMessage::Invite(signed_invite) = message else {
+            return Err(DaemonError::Operation(String::from(
+                "support share requires a signed invite message",
+            )));
+        };
+        let identity = self
+            .mesh_link_identity
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh link identity lock poisoned")))?
+            .clone()
+            .ok_or_else(|| {
+                DaemonError::Operation(String::from(
+                    "node signing identity is unavailable for support sharing",
+                ))
+            })?;
+        let effective_now = if now_ms == 0 {
+            self.lock()?.virtual_ms
+        } else {
+            now_ms
+        };
+        let payload = if let Some(bytes) = plaintext {
+            bytes
+        } else {
+            let draft = self
+                .support_bundle_draft
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("support bundle lock poisoned")))?
+                .clone()
+                .ok_or_else(|| {
+                    DaemonError::Operation(String::from(
+                        "prepare a support bundle preview before sharing it",
+                    ))
+                })?;
+            let _preview = draft
+                .review()
+                .map_err(|error| DaemonError::Operation(error.to_string()))?;
+            draft
+                .payload_bytes()
+                .map_err(|error| DaemonError::Operation(error.to_string()))?
+        };
+        let default_expiry = effective_now
+            .saturating_add(7 * 24 * 3_600_000)
+            .min(signed_invite.invite.expires_at_ms);
+        let package_expiry = if package_expires_at_ms == 0 {
+            default_expiry
+        } else {
+            package_expires_at_ms
+        };
+        let grant_expiry = if grant_expires_at_ms == 0 {
+            default_expiry
+        } else {
+            grant_expires_at_ms
+        };
+        let random_id = || -> Result<net_support::SupportId, DaemonError> {
+            let bytes = net_crypto::random_array::<16>().map_err(|_| {
+                DaemonError::Operation(String::from("support identifier generation failed"))
+            })?;
+            Ok(net_support::SupportId::from_bytes(bytes))
+        };
+        let bundle_id = random_id()?;
+        let grant_id = random_id()?;
+        let sender =
+            net_support::SupportId::from_identity_public_key(identity.public_key().as_bytes());
+        let (submission, wire) = net_support::prepare_share_submission(
+            &signed_invite,
+            &identity,
+            sender,
+            bundle_id,
+            grant_id,
+            recipient_kem_public_key,
+            effective_now,
+            package_expiry,
+            grant_expiry,
+            effective_now,
+            &payload,
+        )
+        .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        Ok(SupportShareInfo {
+            bundle_id: bundle_id.to_string(),
+            grant_id: grant_id.to_string(),
+            inbox_id: signed_invite.invite.inbox.to_string(),
+            recipient_id: signed_invite.invite.recipient.to_string(),
+            verification_code: signed_invite.invite.verification_code,
+            package_size: u64::try_from(submission.package.len()).unwrap_or(u64::MAX),
+            package_digest_hex: hex_bytes(&submission.grant.grant.package_digest),
+            transport_message_hex: hex_bytes(&wire),
+            created_at_ms: effective_now,
+        })
+    }
+
+    /// Verifies a signed support transport submission and admits it locally.
+    pub fn support_submit_transport_message(
+        &self,
+        message_bytes: &[u8],
+        now_ms: u64,
+    ) -> Result<SupportSubmissionInfo, DaemonError> {
+        let message = net_support::SupportTransportMessage::decode(message_bytes)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let net_support::SupportTransportMessage::Submission(submission) = message else {
+            return Err(DaemonError::Operation(String::from(
+                "support inbox admission requires a submission message",
+            )));
+        };
+        let effective_now = if now_ms == 0 {
+            self.lock()?.virtual_ms
+        } else {
+            now_ms
+        };
+        let grant = submission
+            .verify(effective_now)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let id = self.support_submit_submission(
+            *submission.invite_id.as_bytes(),
+            submission.clone(),
+            effective_now,
+        )?;
+        Ok(SupportSubmissionInfo {
+            bundle_id: id,
+            invite_id: submission.invite_id.to_string(),
+            sender: grant.sender.to_string(),
+            recipient: grant.recipient.to_string(),
+            package_size: grant.package_size,
+            package_digest_hex: hex_bytes(&grant.package_digest),
+            accepted: true,
+            status: String::from("accepted"),
+        })
     }
 
     /// Returns current telemetry consent status.
@@ -1816,6 +2011,93 @@ impl DaemonState {
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("telemetry ingest lock poisoned")))?;
         Ok(slot.as_ref().map(TelemetryIngestRuntime::status))
+    }
+
+    /// Enrolls a rotating unlinkable public telemetry credential using the
+    /// configured endpoint and admin token file.
+    ///
+    /// # Errors
+    ///
+    /// Returns config, token-file, lock, network, or persistence errors.
+    pub fn telemetry_enroll_unlinkable(&self, expires_at_ms: u64) -> Result<String, DaemonError> {
+        let telemetry_config = self.lock()?.config.telemetry.clone();
+        let endpoint = telemetry_config.public_submit_url.ok_or_else(|| {
+            DaemonError::InvalidConfig(String::from(
+                "telemetry.public_submit_url is not configured",
+            ))
+        })?;
+        let token_file = telemetry_config.ingest_admin_token_file.ok_or_else(|| {
+            DaemonError::InvalidConfig(String::from(
+                "telemetry.ingest_admin_token_file is not configured",
+            ))
+        })?;
+        let admin_token = crate::telemetry_export::load_admin_token_file(&token_file)?;
+        let credential =
+            crate::telemetry_export::enroll_unlinkable(&endpoint, &admin_token, expires_at_ms)?;
+        let id = crate::telemetry::hex_bytes(&credential.credential_id);
+        let mut telemetry = self
+            .telemetry
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?;
+        telemetry.store_public_credential(credential)?;
+        Ok(id)
+    }
+
+    /// Projects a public observation under active consent and submits the
+    /// minimized public-safe fields using the enrolled rotating credential.
+    ///
+    /// # Errors
+    ///
+    /// Returns consent, credential, configuration, lock, or network errors.
+    pub fn telemetry_submit_public(
+        &self,
+        observation: &net_telemetry::PublicObservation,
+        now_ms: u64,
+        window_ms: u64,
+        bucket_ms: u64,
+    ) -> Result<u64, DaemonError> {
+        let endpoint = self
+            .lock()?
+            .config
+            .telemetry
+            .public_submit_url
+            .clone()
+            .ok_or_else(|| {
+                DaemonError::InvalidConfig(String::from(
+                    "telemetry.public_submit_url is not configured",
+                ))
+            })?;
+        let (sequence, credential, minimized) = {
+            let mut telemetry = self
+                .telemetry
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?;
+            let snapshot = telemetry
+                .project_public(observation, now_ms, window_ms, bucket_ms)
+                .map_err(|error| DaemonError::Operation(error.to_string()))?;
+            let sequence = telemetry.take_next_public_sequence()?;
+            let credential = telemetry.public_credential().cloned().ok_or_else(|| {
+                DaemonError::Operation(String::from("public telemetry credential is not enrolled"))
+            })?;
+            if now_ms >= credential.expires_at_ms {
+                return Err(DaemonError::Operation(String::from(
+                    "public telemetry credential has expired",
+                )));
+            }
+            (
+                sequence,
+                credential,
+                crate::telemetry_export::observation_from_projection(&snapshot),
+            )
+        };
+        crate::telemetry_export::submit_public_observation(
+            &endpoint,
+            &credential,
+            sequence,
+            now_ms,
+            alloc::vec![minimized],
+        )?;
+        Ok(sequence)
     }
 
     /// Returns fast-path session status rows.
@@ -2326,6 +2608,11 @@ impl ApiStateSource for DaemonState {
         if prepared.document.messaging != inner.config.messaging {
             return Err(ApiError::from(DaemonError::InvalidConfig(String::from(
                 "messaging transport changes require a netd restart",
+            ))));
+        }
+        if prepared.document.telemetry != inner.config.telemetry {
+            return Err(ApiError::from(DaemonError::InvalidConfig(String::from(
+                "telemetry ingest/export changes require a netd restart",
             ))));
         }
         let request_detail = format!(
@@ -2856,8 +3143,13 @@ impl ApiStateSource for DaemonState {
             now_ms,
         )
         .map_err(ApiError::from)?;
-        self.support_action_response(id, now_ms)
-            .map_err(ApiError::from)
+        let mut response = self
+            .support_action_response(id, now_ms)
+            .map_err(ApiError::from)?;
+        response.invite_message_hex = self
+            .support_invite_message_hex(invite_id)
+            .map_err(ApiError::from)?;
+        Ok(response)
     }
 
     fn authorize_support_reader(
@@ -3009,6 +3301,168 @@ impl ApiStateSource for DaemonState {
         Ok(RevokeDelegationResponse {
             revoked,
             delegation_id: delegation_id.to_string(),
+        })
+    }
+
+    fn enqueue_delegation(
+        &self,
+        record: net_api::DelegationRecord,
+    ) -> Result<EnqueueDelegationResponse, ApiError> {
+        let id = record.id.clone();
+        let enqueued = self.enqueue_delegation(record).map_err(ApiError::from)?;
+        Ok(EnqueueDelegationResponse { enqueued, id })
+    }
+
+    fn share_support_bundle(
+        &self,
+        invite_message: &[u8],
+        recipient_kem_public_key: &[u8],
+        plaintext: Option<Vec<u8>>,
+        package_expires_at_ms: u64,
+        grant_expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<SupportShareInfo, ApiError> {
+        self.support_share_bundle_native(
+            invite_message,
+            recipient_kem_public_key,
+            plaintext,
+            package_expires_at_ms,
+            grant_expires_at_ms,
+            now_ms,
+        )
+        .map_err(ApiError::from)
+    }
+
+    fn submit_support_submission(
+        &self,
+        message: &[u8],
+        now_ms: u64,
+    ) -> Result<SupportSubmissionInfo, ApiError> {
+        self.support_submit_transport_message(message, now_ms)
+            .map_err(ApiError::from)
+    }
+
+    fn start_resource_transfer(
+        &self,
+        destination_hex: &str,
+        content: &[u8],
+    ) -> Result<StartResourceTransferResponse, ApiError> {
+        let endpoint = parse_endpoint_hex(destination_hex).map_err(ApiError::from)?;
+        let resource_id = self
+            .start_resource_transfer_native(endpoint, content.to_vec())
+            .map_err(ApiError::from)?;
+        Ok(StartResourceTransferResponse {
+            resource_id,
+            destination: destination_hex.trim().to_ascii_lowercase(),
+            bytes: u64::try_from(content.len()).unwrap_or(u64::MAX),
+        })
+    }
+
+    fn begin_fast_path_rendezvous(
+        &self,
+        session_id_hex: &str,
+        local_candidates: &[String],
+        relay: &str,
+    ) -> Result<FastPathRendezvousInfo, ApiError> {
+        let session_id = parse_session_id_hex(session_id_hex).map_err(ApiError::from)?;
+        let candidates = parse_socket_addrs(local_candidates).map_err(ApiError::from)?;
+        let relay_addr = parse_optional_socket_addr(relay).map_err(ApiError::from)?;
+        let mut runtime = self.fastpath.lock().map_err(|_| {
+            ApiError::from(DaemonError::Operation(String::from(
+                "fast-path lock poisoned",
+            )))
+        })?;
+        let offer = runtime
+            .begin_rendezvous(session_id, candidates, relay_addr)
+            .map_err(ApiError::from)?;
+        let encoded = offer
+            .encode()
+            .map_err(|error| ApiError::from(DaemonError::Operation(error.to_string())))?;
+        let path = String::from(
+            runtime
+                .rendezvous_path(session_id)
+                .map_or("unavailable", fastpath_path_key),
+        );
+        Ok(FastPathRendezvousInfo {
+            session_id_hex: hex_bytes(&session_id),
+            offer_message_hex: hex_bytes(&encoded),
+            selected_path: path,
+            direct_confirmed: false,
+            relay_available: relay_addr.is_some(),
+        })
+    }
+
+    fn apply_fast_path_rendezvous(
+        &self,
+        session_id_hex: &str,
+        peer_message: &[u8],
+        confirm_candidate: &str,
+        local_bind: &str,
+        probe_timeout_ms: u64,
+    ) -> Result<FastPathRendezvousInfo, ApiError> {
+        let session_id = parse_session_id_hex(session_id_hex).map_err(ApiError::from)?;
+        let mut runtime = self.fastpath.lock().map_err(|_| {
+            ApiError::from(DaemonError::Operation(String::from(
+                "fast-path lock poisoned",
+            )))
+        })?;
+        let _path = runtime
+            .handle_rendezvous(session_id, peer_message)
+            .map_err(ApiError::from)?;
+        let probed = if local_bind.trim().is_empty() {
+            None
+        } else {
+            let bind = local_bind
+                .trim()
+                .parse::<core::net::SocketAddr>()
+                .map_err(|error| {
+                    ApiError::from(DaemonError::Operation(format!(
+                        "invalid local_bind address: {error}"
+                    )))
+                })?;
+            let candidates = runtime.rendezvous_peer_candidates(session_id);
+            let timeout = if probe_timeout_ms == 0 {
+                500
+            } else {
+                probe_timeout_ms.min(10_000)
+            };
+            crate::fastpath::punch_udp_candidate(
+                bind,
+                session_id,
+                &candidates,
+                Duration::from_millis(timeout),
+            )
+            .map_err(ApiError::from)?
+        };
+        if !confirm_candidate.trim().is_empty() {
+            let candidate = confirm_candidate
+                .trim()
+                .parse::<core::net::SocketAddr>()
+                .map_err(|error| {
+                    ApiError::from(DaemonError::Operation(format!(
+                        "invalid confirm_candidate address: {error}"
+                    )))
+                })?;
+            let _confirmed = runtime
+                .confirm_rendezvous_direct(session_id, candidate)
+                .map_err(ApiError::from)?;
+        }
+        if let Some(candidate) = probed {
+            let _confirmed = runtime
+                .confirm_rendezvous_direct(session_id, candidate)
+                .map_err(ApiError::from)?;
+        }
+        let exchange = runtime.rendezvous_exchange(session_id).ok_or_else(|| {
+            ApiError::from(DaemonError::Operation(String::from(
+                "unknown fast-path rendezvous session",
+            )))
+        })?;
+        Ok(FastPathRendezvousInfo {
+            session_id_hex: hex_bytes(&session_id),
+            offer_message_hex: String::new(),
+            selected_path: String::from(fastpath_path_key(exchange.selected_path())),
+            direct_confirmed: exchange.direct_confirmed,
+            relay_available: exchange.relay_available,
         })
     }
 
@@ -3508,6 +3962,103 @@ fn workload_kind(id: &str) -> WorkloadKind {
 }
 
 /// Formats bytes as lowercase hexadecimal.
+fn parse_endpoint_hex(text: &str) -> Result<net_mesh::EndpointId, DaemonError> {
+    let trimmed = text.trim();
+    if trimmed.len() != 32 || !trimmed.chars().all(|ch| ch.is_ascii_hexdigit()) {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "mesh endpoint id must be 32 hex characters",
+        )));
+    }
+    let bytes = decode_hex_bytes(trimmed)
+        .map_err(|()| DaemonError::InvalidConfig(String::from("invalid mesh endpoint id")))?;
+    let array: [u8; 16] = bytes
+        .try_into()
+        .map_err(|_| DaemonError::InvalidConfig(String::from("invalid mesh endpoint id")))?;
+    Ok(net_mesh::EndpointId::from_bytes(array))
+}
+
+/// Parses a 32-hex-character fast-path session id or generates a random one.
+fn parse_session_id_hex(text: &str) -> Result<[u8; 16], DaemonError> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return net_crypto::random_array::<16>().map_err(|_| {
+            DaemonError::Operation(String::from("session identifier generation failed"))
+        });
+    }
+    if trimmed.len() != 32 || !trimmed.chars().all(|ch| ch.is_ascii_hexdigit()) {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "session id must be 32 hex characters",
+        )));
+    }
+    let bytes = decode_hex_bytes(trimmed)
+        .map_err(|()| DaemonError::InvalidConfig(String::from("invalid session id")))?;
+    bytes
+        .try_into()
+        .map_err(|_| DaemonError::InvalidConfig(String::from("invalid session id")))
+}
+
+/// Decodes an even-length ASCII hex string.
+#[allow(
+    clippy::as_conversions,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::integer_division_remainder_used,
+    reason = "hex decoding operates on a validated even-length ASCII string with bounded indices"
+)]
+fn decode_hex_bytes(text: &str) -> Result<Vec<u8>, ()> {
+    if !text.len().is_multiple_of(2) || !text.is_ascii() {
+        return Err(());
+    }
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    let mut index = 0_usize;
+    while index + 1 < bytes.len() {
+        let high = (bytes[index] as char).to_digit(16).ok_or(())?;
+        let low = (bytes[index + 1] as char).to_digit(16).ok_or(())?;
+        out.push(u8::try_from((high << 4) | low).map_err(|_| ())?);
+        index += 2;
+    }
+    Ok(out)
+}
+
+/// Parses candidate socket addresses from configuration/API strings.
+fn parse_socket_addrs(candidates: &[String]) -> Result<Vec<core::net::SocketAddr>, DaemonError> {
+    let mut out = Vec::with_capacity(candidates.len());
+    for candidate in candidates {
+        let trimmed = candidate.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let address = trimmed.parse::<core::net::SocketAddr>().map_err(|error| {
+            DaemonError::InvalidConfig(format!("invalid candidate address {trimmed}: {error}"))
+        })?;
+        out.push(address);
+    }
+    Ok(out)
+}
+
+/// Parses an optional socket address string.
+fn parse_optional_socket_addr(text: &str) -> Result<Option<core::net::SocketAddr>, DaemonError> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    trimmed
+        .parse::<core::net::SocketAddr>()
+        .map(Some)
+        .map_err(|error| DaemonError::InvalidConfig(format!("invalid relay address: {error}")))
+}
+
+/// Returns the stable fast-path path key.
+const fn fastpath_path_key(path: net_fastpath::FastPathPath) -> &'static str {
+    match path {
+        net_fastpath::FastPathPath::Direct => "direct",
+        net_fastpath::FastPathPath::Relay => "relay",
+        net_fastpath::FastPathPath::Unavailable => "unavailable",
+    }
+}
+
+/// Encodes bytes as lowercase hex.
 fn hex_bytes(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().saturating_mul(2));
     for byte in bytes {

@@ -261,6 +261,8 @@ fn classify_key(key: &str) -> ChangeClass {
         ChangeClass::StoreForward
     } else if key.starts_with("messaging.") {
         ChangeClass::Messaging
+    } else if key.starts_with("telemetry.") {
+        ChangeClass::General
     } else if key.starts_with("secrets.") {
         ChangeClass::Secrets
     } else {

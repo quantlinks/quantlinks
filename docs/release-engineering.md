@@ -377,7 +377,7 @@ host run.
 
 The scheduled continuous-verification workflow uploads `target/supply-chain`
 artifacts. `cargo-vet` is not enabled because the project
-does not yet maintain an external audit set; the documented equivalent is the
+does not maintain an external audit set; the documented equivalent is the
 pinned-upstream checklist above plus `cargo-deny` advisory/license/ban/source
 checks, `cargo-policy.py`, reproducible builds, `cargo-auditable` metadata,
 CycloneDX SBOMs, and SLSA provenance. Adopt `cargo-vet` when an audit set with

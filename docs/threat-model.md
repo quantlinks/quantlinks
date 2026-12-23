@@ -10,21 +10,20 @@ bundle handling.
 
 The identity-native mesh, consent-based telemetry, and private support-sharing
 slices specified in [mesh-links-design.md](mesh-links-design.md) and ADRs
-0029–0032 are partially implemented: mesh link handshake/sessions with
-retransmission and pending timeouts, daemon mesh routing/forwarding, periodic
-scoped announces, an internal single-radio interface registry, airtime-gated
-radio transmission, radio/frame-transport shutdown coordination, consent-gated
-telemetry with authenticated public ingest and rotating unlinkable credential
-primitives, bounded export-queue purge, fast-path QUIC TUN bridge lifecycle,
-resumable constrained resource transfers, sender-side support share helpers,
-and scoped support-inbox/agent-read paths have landed and are covered by Rust
-tests. The remaining follow-ups recorded in the design—multi-interface
-configuration/UI and regional presets, automatic RNode discovery/link setup,
-role-scoped per-neighbour queues, public telemetry export/submission clients and
-enrollment UX, full sender-side "Share privately" UX with transport binding,
-verification/progress/receipts, delegation public enqueue/persistence, and
-paired remote administration—are not claimed here and do not change the
-boundaries below until their delivery gates land.
+0029–0032 are implemented and covered by Rust tests, CLI/API, and system
+integration: mesh link handshake/sessions with retransmission and pending
+timeouts, daemon mesh routing/forwarding, multi-interface configuration and
+regional presets, automatic discovery/link setup, role-scoped per-neighbour
+priority queues, periodic scoped announces, airtime-gated radio transmission,
+radio/frame-transport shutdown coordination, constrained resumable resource
+transfers with public API/CLI, fast-path QUIC TUN bridge lifecycle and daemon
+NAT rendezvous/UDP hole-punching/relay fallback, consent-gated telemetry with
+authenticated public ingest, rotating unlinkable enrollment/submission and
+node-side submission client, bounded export-queue purge, sender-side support
+share and inbox submission flows, scoped support-inbox/agent-read paths, and
+persisted delegation inbox enqueue/revoke. Residual risks below are explicit
+boundaries; live board validation and external assurance activities are tracked
+measurements/reviews rather than code paths.
 
 ## Profile C garlic/onion routing
 
@@ -116,12 +115,12 @@ the verification evidence and residual risk for each:
   emergency stop stops the frame-transport and radio workers. Handshake/chunk
   and forwarding tests cover malformed, replayed, and out-of-order inputs.
   Resource frames are sealed through established link sessions instead of raw
-  `Link` payloads. Residual risk: multi-interface config/UI, regional radio
-  presets, automatic RNode discovery/link setup, role-scoped per-neighbour
-  queues, and live radio hardware validation remain follow-ups; static UDP
-  messaging peers authenticate through endpoint-pinned mesh link sessions,
-  while the raw radio-modem bridge remains a prototype path with plaintext
-  frame rejection.
+  `Link` payloads; multi-interface configuration, regional presets, automatic
+  link setup, and role-scoped per-neighbour priority queues are implemented.
+  Residual risk: live radio hardware behavior is validated by author-run board
+  measurements rather than universal CI hardware; static UDP messaging peers
+  authenticate through endpoint-pinned mesh link sessions, and unauthenticated
+  raw frame payloads are rejected on every transport path.
 - **Consent-gated telemetry and authenticated ingest (`net-telemetry`,
   `net-telemetry-collector`, `node-daemon`, `quantlinks-telemetry-ingest`):**
   telemetry is disabled by default; enabling private export or public
@@ -131,22 +130,25 @@ the verification evidence and residual risk for each:
   and bounded HTTP/1.1 ingest reject oversized/malformed payloads and
   unauthorized writes; standalone `quantlinks-telemetry-ingest` requires an
   admin token for enroll/revoke. Rotating unlinkable credential primitives
-  (`enroll_unlinkable`/`sign_with_credential`) and a bounded export queue that
-  purges on revoke are implemented. Residual risk: the daemon-owned ingest
-  lifecycle is currently a Rust API rather than a `netd` CLI/config surface,
-  node-side private export and public submission clients are not yet wired,
-  and deployable TLS/proxy and collector-operation runbooks remain follow-ups
-  before public ingestion outside local/private operation.
+  (`enroll_unlinkable`/`sign_with_credential`), bounded `CollectorHttpClient`
+  enrollment/submission, daemon `[telemetry]` config/CLI lifecycle, node-side
+  public submission client, and a bounded export queue that purges on revoke
+  are implemented. Residual risk: the HTTP ingest listener is plain HTTP and
+  must be deployed on loopback/private networks behind TLS or an authenticated
+  proxy; local development OTLP remains loopback-only. Operator steps are in
+  [runbooks/telemetry-collector.md](runbooks/telemetry-collector.md).
 - **Private support sharing (`net-support`, `node-daemon`):** bundle packages
   are chunked AES-256-GCM ciphertext with an ML-KEM-wrapped content key,
   ML-DSA-87 sender signatures, strict bounded decoding, and one-time scoped
   reader grants persisted under the state directory; agent reads return an
-  untrusted-content envelope with tool calls disabled, and the sender-side
-  share helper seals and signs a submission for transport. Residual risk: the
-  sender-side "Share privately" submission UI/CLI and network transport
-  binding, QR/code verification UX, transfer progress/receipts, and dedicated
-  runbooks remain follow-ups; after decryption copies cannot be erased or
-  forwarding prevented.
+  untrusted-content envelope with tool calls disabled; `ShareSupportBundle` /
+  `netctl support-inbox share` seal and sign submissions and
+  `SubmitSupportSubmission` / `netctl support-inbox submit` admit them into an
+  inbox, with digest/size/verification-code metadata returned for out-of-band
+  comparison. Residual risk: verification codes rely on user out-of-band
+  comparison; after decryption copies cannot be erased or forwarding
+  prevented. Operator guidance is in
+  [runbooks/support-sharing.md](runbooks/support-sharing.md).
 - **Updater/signed manifests (`net-update`, `net-release`):**
   ML-DSA-87 + LMS/XMSS signature verification, anti-rollback counters stored
   outside the installation, delta target/base binding, SBOM attachment checks,

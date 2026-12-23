@@ -84,6 +84,8 @@
 <li><a class="nav-link" href="../en/runbooks/identity-rotation.html">Identity rotation</a></li>
 <li><a class="nav-link" href="../en/runbooks/orphaned-route-recovery.html">Orphaned-route recovery</a></li>
 <li><a class="nav-link" href="../en/runbooks/incident-response.html">Incident response</a></li>
+<li><a class="nav-link" href="../en/runbooks/telemetry-collector.html">Telemetry collector operation</a></li>
+<li><a class="nav-link" href="../en/runbooks/support-sharing.html">Private support sharing</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Documentation</p><ul class="nav-list"><li><a class="nav-link" href="../en/documentation-guide.html">Documentation guide</a></li>
 </ul></section>
@@ -209,7 +211,7 @@ python3 scripts/release/cut-release.py --push-only
 <h2 id="signing-and-platform-notes">Signing and platform notes</h2>
 <ul>
 <li><strong>macOS:</strong> official tags with all six Apple/signing secrets in the protected <code>release</code> environment import the Developer ID <code>.p12</code> into an ephemeral keychain (<code>scripts/release/macos-signing.py</code>), sign the universal app, submit the <code>.dmg</code> (or <code>.zip</code>) to <code>notarytool</code>, and staple the result. Partial secrets fail closed; no secrets configured keeps ad-hoc signed smoke builds. <code>scripts/release/notarize-macos.sh</code> performs the notarization itself and the keychain is removed after the job.</li>
-<li><strong>Windows:</strong> NSIS installers are packaged and smoke-installed in CI. Windows signing remains an explicit owner-managed follow-up until a signing provider and certificate are configured; do not claim Authenticode signatures for unsigned builds.</li>
+<li><strong>Windows:</strong> NSIS installers are packaged and smoke-installed in CI. Windows signing is an explicit owner-managed task until a signing provider and certificate are configured; do not claim Authenticode signatures for unsigned builds.</li>
 <li><strong>Offline update manifests:</strong> production manifests are signed offline with ML-DSA-87 plus stateful LMS/XMSS as described in <code>docs/update-signing.md</code>. CI generates unsigned templates only.</li>
 <li><strong>Release evidence verification:</strong> <code>scripts/release/verify-release-evidence.py</code> verifies <code>SHA384SUMS</code>, SLSA provenance subjects/digests, CycloneDX 1.5 SBOM structure, release-id/channel metadata, and unsigned manifest templates against every archive. It runs in the supply-chain and draft-attach jobs and can be run locally with <code>--evidence-dir</code>, <code>--release-id</code>, and <code>--channel</code>.</li>
 <li><strong>Reproducibility:</strong> <code>scripts/release/verify-reproducible.sh</code> is the release reproducibility gate; the scheduled verification workflow runs it with the frontend bundle built before packaging.</li>

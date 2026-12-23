@@ -6,12 +6,14 @@ use alloc::vec::Vec;
 
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
-    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, IngestMessageFramesResponse,
-    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
-    ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse, LogTailResponse, MessageFrame,
-    NodeStatus, OperationHandle, RevokeDelegationResponse, SendMessageResponse,
-    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, FastPathRendezvousInfo,
+    IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse, ListMessagesResponse,
+    ListSupportBundlesResponse, ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse,
+    LogTailResponse, MessageFrame, NodeStatus, OperationHandle, RevokeDelegationResponse,
+    SendMessageResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
+    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -322,6 +324,103 @@ pub trait DaemonClient {
         Err(CliError::new(
             CliErrorKind::Internal,
             "message ingestion is not supported by this client",
+        ))
+    }
+    /// Enqueues one pending capability delegation.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn enqueue_delegation(
+        &self,
+        _record: &net_api::DelegationRecord,
+    ) -> Result<net_api::EnqueueDelegationResponse, CliError> {
+        Err(CliError::new(
+            CliErrorKind::Internal,
+            "enqueue-delegation is not supported by this client",
+        ))
+    }
+    /// Shares a reviewed support bundle with a signed invite.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn share_support_bundle(
+        &self,
+        _invite_message_hex: &str,
+        _recipient_kem_public_key_hex: &str,
+        _plaintext: &[u8],
+        _package_expires_at_ms: u64,
+        _grant_expires_at_ms: u64,
+        _now_ms: u64,
+    ) -> Result<SupportShareInfo, CliError> {
+        Err(CliError::new(
+            CliErrorKind::Internal,
+            "support-inbox share is not supported by this client",
+        ))
+    }
+    /// Submits a signed support transport message to the local inbox.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn submit_support_submission(
+        &self,
+        _message_hex: &str,
+        _now_ms: u64,
+    ) -> Result<SupportSubmissionInfo, CliError> {
+        Err(CliError::new(
+            CliErrorKind::Internal,
+            "support-inbox submit is not supported by this client",
+        ))
+    }
+    /// Starts a constrained resource transfer.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn start_resource_transfer(
+        &self,
+        _destination_hex: &str,
+        _content: &[u8],
+    ) -> Result<StartResourceTransferResponse, CliError> {
+        Err(CliError::new(
+            CliErrorKind::Internal,
+            "resource-transfer is not supported by this client",
+        ))
+    }
+    /// Begins a fast-path rendezvous exchange.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn begin_fast_path_rendezvous(
+        &self,
+        _session_id_hex: &str,
+        _local_candidates: &[String],
+        _relay: &str,
+    ) -> Result<FastPathRendezvousInfo, CliError> {
+        Err(CliError::new(
+            CliErrorKind::Internal,
+            "fastpath-rendezvous begin is not supported by this client",
+        ))
+    }
+    /// Applies a peer fast-path rendezvous message.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn apply_fast_path_rendezvous(
+        &self,
+        _session_id_hex: &str,
+        _peer_message_hex: &str,
+        _confirm_candidate: &str,
+        _local_bind: &str,
+        _probe_timeout_ms: u64,
+    ) -> Result<FastPathRendezvousInfo, CliError> {
+        Err(CliError::new(
+            CliErrorKind::Internal,
+            "fastpath-rendezvous apply is not supported by this client",
         ))
     }
 }
@@ -733,6 +832,92 @@ impl DaemonClient for LocalApiClient {
             session_chain: self.admin_chain(),
             frames: frames.to_vec(),
             now_ms,
+        })
+    }
+
+    fn enqueue_delegation(
+        &self,
+        record: &net_api::DelegationRecord,
+    ) -> Result<net_api::EnqueueDelegationResponse, CliError> {
+        self.call(LocalCall::EnqueueDelegation {
+            session_chain: self.admin_chain(),
+            delegation: record.clone(),
+        })
+    }
+
+    fn share_support_bundle(
+        &self,
+        invite_message_hex: &str,
+        recipient_kem_public_key_hex: &str,
+        plaintext: &[u8],
+        package_expires_at_ms: u64,
+        grant_expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<SupportShareInfo, CliError> {
+        self.call(LocalCall::ShareSupportBundle {
+            session_chain: self.admin_chain(),
+            invite_message_hex: String::from(invite_message_hex),
+            recipient_kem_public_key_hex: String::from(recipient_kem_public_key_hex),
+            plaintext: plaintext.to_vec(),
+            package_expires_at_ms,
+            grant_expires_at_ms,
+            now_ms,
+        })
+    }
+
+    fn submit_support_submission(
+        &self,
+        message_hex: &str,
+        now_ms: u64,
+    ) -> Result<SupportSubmissionInfo, CliError> {
+        self.call(LocalCall::SubmitSupportSubmission {
+            session_chain: self.admin_chain(),
+            message_hex: String::from(message_hex),
+            now_ms,
+        })
+    }
+
+    fn start_resource_transfer(
+        &self,
+        destination_hex: &str,
+        content: &[u8],
+    ) -> Result<StartResourceTransferResponse, CliError> {
+        self.call(LocalCall::StartResourceTransfer {
+            session_chain: self.admin_chain(),
+            destination_hex: String::from(destination_hex),
+            content: content.to_vec(),
+        })
+    }
+
+    fn begin_fast_path_rendezvous(
+        &self,
+        session_id_hex: &str,
+        local_candidates: &[String],
+        relay: &str,
+    ) -> Result<FastPathRendezvousInfo, CliError> {
+        self.call(LocalCall::BeginFastPathRendezvous {
+            session_chain: self.admin_chain(),
+            session_id_hex: String::from(session_id_hex),
+            local_candidates: local_candidates.to_vec(),
+            relay: String::from(relay),
+        })
+    }
+
+    fn apply_fast_path_rendezvous(
+        &self,
+        session_id_hex: &str,
+        peer_message_hex: &str,
+        confirm_candidate: &str,
+        local_bind: &str,
+        probe_timeout_ms: u64,
+    ) -> Result<FastPathRendezvousInfo, CliError> {
+        self.call(LocalCall::ApplyFastPathRendezvous {
+            session_chain: self.admin_chain(),
+            session_id_hex: String::from(session_id_hex),
+            peer_message_hex: String::from(peer_message_hex),
+            confirm_candidate: String::from(confirm_candidate),
+            local_bind: String::from(local_bind),
+            probe_timeout_ms,
         })
     }
 }

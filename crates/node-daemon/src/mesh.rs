@@ -14,7 +14,9 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write as _;
 
-use net_config::{RadioConfig, RadioKind};
+use net_config::{
+    ConfigDocument, MeshInterfaceKindConfig, MeshInterfaceRoleConfig, RadioConfig, RadioKind,
+};
 use net_mesh::packet::{MAX_MESH_PAYLOAD_BYTES, broadcast_endpoint};
 use net_mesh::{
     DropReason, EndpointId, InterfaceId, MAX_MESH_HOP_LIMIT, MeshError, MeshPacket, MeshRouter,
@@ -35,6 +37,10 @@ const DEFAULT_SEEN_CAPACITY: usize = 4_096;
 const DEFAULT_ANNOUNCE_TTL_MS: u64 = 3_600_000;
 /// Default duplicate-suppression window (one minute).
 const DEFAULT_DEDUPE_TTL_MS: u64 = 60_000;
+/// Maximum queued transmissions per neighbour/interface queue.
+pub const MAX_NEIGHBOUR_QUEUE_DEPTH: usize = 64;
+/// Maximum total queued transmissions across all queues.
+pub const MAX_TOTAL_QUEUE_DEPTH: usize = 512;
 
 /// Physical or logical mesh interface kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +49,14 @@ pub enum MeshInterfaceKind {
     Rnode,
     /// KISS TNC serial modem.
     Kiss,
+    /// Direct UDP peer transport.
+    Udp,
+    /// Direct QUIC peer transport.
+    Quic,
+    /// LAN discovery transport.
+    Lan,
+    /// Relay client transport.
+    Relay,
 }
 
 impl MeshInterfaceKind {
@@ -52,6 +66,22 @@ impl MeshInterfaceKind {
         match self {
             Self::Rnode => "rnode",
             Self::Kiss => "kiss",
+            Self::Udp => "udp",
+            Self::Quic => "quic",
+            Self::Lan => "lan",
+            Self::Relay => "relay",
+        }
+    }
+
+    /// Maps a configuration interface kind into the daemon representation.
+    const fn from_config(kind: MeshInterfaceKindConfig) -> Self {
+        match kind {
+            MeshInterfaceKindConfig::Rnode => Self::Rnode,
+            MeshInterfaceKindConfig::Kiss => Self::Kiss,
+            MeshInterfaceKindConfig::Quic => Self::Quic,
+            MeshInterfaceKindConfig::Lan => Self::Lan,
+            MeshInterfaceKindConfig::Relay => Self::Relay,
+            _ => Self::Udp,
         }
     }
 }
@@ -75,6 +105,15 @@ impl MeshInterfaceRole {
             Self::Local => "local",
             Self::Relay => "relay",
             Self::Uplink => "uplink",
+        }
+    }
+
+    /// Maps a configuration interface role into the daemon representation.
+    const fn from_config(role: MeshInterfaceRoleConfig) -> Self {
+        match role {
+            MeshInterfaceRoleConfig::Relay => Self::Relay,
+            MeshInterfaceRoleConfig::Uplink => Self::Uplink,
+            _ => Self::Local,
         }
     }
 }
@@ -129,6 +168,25 @@ impl MeshInterfaceRegistry {
                 role: MeshInterfaceRole::Local,
                 enabled: true,
                 mtu: config.mtu,
+            });
+        }
+        registry
+    }
+
+    /// Builds a registry from the legacy `[radio]` section plus declared
+    /// `[[network.interfaces]]` entries.
+    #[must_use]
+    pub fn from_config(document: &ConfigDocument) -> Self {
+        let mut registry = Self::from_radio_config(&document.radio);
+        for (index, interface) in document.network.interfaces.iter().enumerate() {
+            let id = u32::try_from(index.saturating_add(2)).unwrap_or(u32::MAX);
+            let _result = registry.register(MeshInterface {
+                id: InterfaceId(id),
+                name: interface.name.clone(),
+                kind: MeshInterfaceKind::from_config(interface.kind),
+                role: MeshInterfaceRole::from_config(interface.role),
+                enabled: interface.enabled,
+                mtu: interface.mtu,
             });
         }
         registry
@@ -243,6 +301,68 @@ pub struct MeshCounters {
     pub errors: u64,
 }
 
+/// Traffic priority class used by role-scoped per-neighbour queues.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MeshTrafficClass {
+    /// Routing control traffic (announcements, path requests, handshakes).
+    Control,
+    /// Interactive messages and link data.
+    Message,
+    /// Bulk resource transfer chunks that yield to messages.
+    Bulk,
+}
+
+/// Bounded per-neighbour priority queues.
+#[derive(Debug, Clone, Default)]
+struct NeighbourQueue {
+    /// Routing control traffic.
+    control: VecDeque<MeshTransmission>,
+    /// Interactive message/link traffic.
+    message: VecDeque<MeshTransmission>,
+    /// Bulk resource traffic.
+    bulk: VecDeque<MeshTransmission>,
+}
+
+impl NeighbourQueue {
+    /// Returns total queued transmissions.
+    fn len(&self) -> usize {
+        self.control
+            .len()
+            .saturating_add(self.message.len())
+            .saturating_add(self.bulk.len())
+    }
+
+    /// Pushes one transmission when the per-neighbour bound permits it.
+    fn push(&mut self, class: MeshTrafficClass, transmission: MeshTransmission) -> bool {
+        if self.len() >= MAX_NEIGHBOUR_QUEUE_DEPTH {
+            return false;
+        }
+        match class {
+            MeshTrafficClass::Control => self.control.push_back(transmission),
+            MeshTrafficClass::Message => self.message.push_back(transmission),
+            MeshTrafficClass::Bulk => self.bulk.push_back(transmission),
+        }
+        true
+    }
+
+    /// Pops the highest-priority queued transmission.
+    fn pop(&mut self) -> Option<MeshTransmission> {
+        self.control
+            .pop_front()
+            .or_else(|| self.message.pop_front())
+            .or_else(|| self.bulk.pop_front())
+    }
+}
+
+/// Queue key for one interface and next-hop neighbour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct QueueKey {
+    /// Egress interface.
+    interface: InterfaceId,
+    /// Unicast next hop, or `None` for flood traffic.
+    next_hop: Option<EndpointId>,
+}
+
 /// Daemon mesh binding with interface registry, optional local endpoint, and
 /// sans-io router.
 #[derive(Debug, Clone)]
@@ -255,8 +375,10 @@ pub struct MeshRuntime {
     router: Option<MeshRouter>,
     /// Counters for diagnostics.
     counters: MeshCounters,
-    /// Locally originated frames waiting for the radio worker.
-    outbound: VecDeque<MeshTransmission>,
+    /// Role-scoped per-neighbour/interface priority queues.
+    queues: alloc::collections::BTreeMap<QueueKey, NeighbourQueue>,
+    /// Total queued transmissions across all queues.
+    queued_total: usize,
     /// Per-origin packet sequence.
     next_sequence: u64,
 }
@@ -271,7 +393,23 @@ impl MeshRuntime {
             local: None,
             router: None,
             counters: MeshCounters::default(),
-            outbound: VecDeque::new(),
+            queues: alloc::collections::BTreeMap::new(),
+            queued_total: 0,
+            next_sequence: 0,
+        }
+    }
+
+    /// Creates a runtime from the full daemon configuration, including both
+    /// the legacy `[radio]` section and declared `[[network.interfaces]]`.
+    #[must_use]
+    pub fn from_config(document: &ConfigDocument) -> Self {
+        Self {
+            registry: MeshInterfaceRegistry::from_config(document),
+            local: None,
+            router: None,
+            counters: MeshCounters::default(),
+            queues: alloc::collections::BTreeMap::new(),
+            queued_total: 0,
             next_sequence: 0,
         }
     }
@@ -290,7 +428,8 @@ impl MeshRuntime {
             local: Some(local),
             router: None,
             counters: MeshCounters::default(),
-            outbound: VecDeque::new(),
+            queues: alloc::collections::BTreeMap::new(),
+            queued_total: 0,
             next_sequence: 0,
         };
         runtime.configure_router(local)?;
@@ -353,11 +492,12 @@ impl MeshRuntime {
             .as_ref()
             .map_or(0, |router| router.paths().len());
         let mut detail = format!(
-            "interfaces={} enabled={} local_configured={} paths={} received={} delivered={} forwarded={} flooded={} dropped={} errors={}",
+            "interfaces={} enabled={} local_configured={} paths={} queued={} received={} delivered={} forwarded={} flooded={} dropped={} errors={}",
             self.registry.interfaces.len(),
             self.registry.enabled_count(),
             self.local.is_some(),
             paths,
+            self.queued_total,
             self.counters.received,
             self.counters.delivered,
             self.counters.forwarded,
@@ -375,6 +515,50 @@ impl MeshRuntime {
             }
         }
         detail
+    }
+
+    /// Enqueues one outbound transmission in the role-scoped per-neighbour
+    /// queue for its egress interface and next hop.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit error when the per-neighbour or total queue bound is
+    /// reached.
+    fn enqueue(
+        &mut self,
+        class: MeshTrafficClass,
+        transmission: MeshTransmission,
+    ) -> Result<(), MeshError> {
+        if self.queued_total >= MAX_TOTAL_QUEUE_DEPTH {
+            self.counters.dropped = self.counters.dropped.saturating_add(1);
+            return Err(MeshError::LimitExceeded("mesh neighbour queue"));
+        }
+        let key = QueueKey {
+            interface: transmission.interface,
+            next_hop: transmission.next_hop,
+        };
+        let queue = self.queues.entry(key).or_default();
+        if !queue.push(class, transmission) {
+            self.counters.dropped = self.counters.dropped.saturating_add(1);
+            return Err(MeshError::LimitExceeded("mesh neighbour queue"));
+        }
+        self.queued_total = self.queued_total.saturating_add(1);
+        Ok(())
+    }
+
+    /// Returns the queue depth for one `(interface, next-hop)` neighbour.
+    #[must_use]
+    pub fn neighbour_queue_depth(
+        &self,
+        interface: InterfaceId,
+        next_hop: Option<EndpointId>,
+    ) -> usize {
+        self.queues
+            .get(&QueueKey {
+                interface,
+                next_hop,
+            })
+            .map_or(0, NeighbourQueue::len)
     }
 
     /// Originates a broadcast announcement carrying `payload` and queues it
@@ -433,12 +617,15 @@ impl MeshRuntime {
         }
         let bytes = encode_mesh_radio_frame(local, packet)?;
         for interface in enabled {
-            self.outbound.push_back(MeshTransmission {
-                interface,
-                next_hop: None,
-                flood: true,
-                bytes: bytes.clone(),
-            });
+            self.enqueue(
+                MeshTrafficClass::Control,
+                MeshTransmission {
+                    interface,
+                    next_hop: None,
+                    flood: true,
+                    bytes: bytes.clone(),
+                },
+            )?;
         }
         Ok(())
     }
@@ -456,7 +643,35 @@ impl MeshRuntime {
         payload: Vec<u8>,
         now_ms: u64,
     ) -> Result<u64, MeshError> {
-        self.originate_unicast(PacketKind::Data, destination, payload, now_ms)
+        self.originate_unicast(
+            PacketKind::Data,
+            destination,
+            payload,
+            now_ms,
+            MeshTrafficClass::Message,
+        )
+    }
+
+    /// Originates a bulk/resource unicast data packet that yields to
+    /// interactive messages in per-neighbour queues.
+    ///
+    /// # Errors
+    ///
+    /// Returns a configuration, route, or limit error when the local endpoint
+    /// is unconfigured, no unexpired path exists, or the payload is too large.
+    pub fn originate_bulk_data(
+        &mut self,
+        destination: EndpointId,
+        payload: Vec<u8>,
+        now_ms: u64,
+    ) -> Result<u64, MeshError> {
+        self.originate_unicast(
+            PacketKind::Data,
+            destination,
+            payload,
+            now_ms,
+            MeshTrafficClass::Bulk,
+        )
     }
 
     /// Originates a unicast link packet along the current path to
@@ -472,7 +687,13 @@ impl MeshRuntime {
         payload: Vec<u8>,
         now_ms: u64,
     ) -> Result<u64, MeshError> {
-        self.originate_unicast(PacketKind::Link, destination, payload, now_ms)
+        self.originate_unicast(
+            PacketKind::Link,
+            destination,
+            payload,
+            now_ms,
+            MeshTrafficClass::Message,
+        )
     }
 
     /// Originates a unicast packet of `kind` along the current path.
@@ -482,6 +703,7 @@ impl MeshRuntime {
         destination: EndpointId,
         payload: Vec<u8>,
         now_ms: u64,
+        class: MeshTrafficClass,
     ) -> Result<u64, MeshError> {
         let local = self.local.ok_or(MeshError::InvalidEncoding(
             "mesh local endpoint is not configured",
@@ -510,18 +732,40 @@ impl MeshRuntime {
             payload,
         )?;
         let bytes = encode_mesh_radio_frame(local, &packet)?;
-        self.outbound.push_back(MeshTransmission {
-            interface: route_interface,
-            next_hop: Some(route_next_hop),
-            flood: false,
-            bytes,
-        });
+        self.enqueue(
+            class,
+            MeshTransmission {
+                interface: route_interface,
+                next_hop: Some(route_next_hop),
+                flood: false,
+                bytes,
+            },
+        )?;
         Ok(self.next_sequence)
     }
 
-    /// Drains queued locally originated frames for transmission.
+    /// Drains queued locally originated frames in priority order: control
+    /// first, then messages, then bulk traffic, interleaving neighbours fairly.
     pub fn drain_outbound(&mut self) -> Vec<MeshTransmission> {
-        self.outbound.drain(..).collect()
+        let mut drained = Vec::new();
+        loop {
+            let mut progress = false;
+            let keys: Vec<QueueKey> = self.queues.keys().copied().collect();
+            for key in keys {
+                if let Some(queue) = self.queues.get_mut(&key)
+                    && let Some(transmission) = queue.pop()
+                {
+                    drained.push(transmission);
+                    self.queued_total = self.queued_total.saturating_sub(1);
+                    progress = true;
+                }
+            }
+            if !progress {
+                break;
+            }
+        }
+        self.queues.retain(|_, queue| queue.len() > 0);
+        drained
     }
 
     /// Returns unexpired learned paths as printable API/UI records.

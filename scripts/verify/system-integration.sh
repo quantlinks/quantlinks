@@ -145,7 +145,8 @@ collector_bin="$debug_dir/quantlinks-telemetry-collector${exe_suffix}"
 ingest_bin="$debug_dir/quantlinks-telemetry-ingest${exe_suffix}"
 fixture_bin="$debug_dir/examples/update_fixture${exe_suffix}"
 policy_fixture_bin="$debug_dir/examples/policy_fixture${exe_suffix}"
-for binary in "$netd" "$netctl_bin" "$update_server_bin" "$collector_bin" "$ingest_bin" "$fixture_bin" "$policy_fixture_bin"; do
+support_fixture_bin="$debug_dir/examples/support_fixture${exe_suffix}"
+for binary in "$netd" "$netctl_bin" "$update_server_bin" "$collector_bin" "$ingest_bin" "$fixture_bin" "$policy_fixture_bin" "$support_fixture_bin"; do
   if [[ ! -x "$binary" ]]; then
     echo "error: missing binary $binary" >&2
     exit 1
@@ -172,6 +173,7 @@ spectrum_policy="$work/spectrum-policy.json"
 update_port="$(free_port)"
 collector_port="$(free_port)"
 ingest_port="$(free_port)"
+embedded_ingest_port="$(free_port)"
 web_port="$(free_port)"
 admin_token_file="$work/telemetry-admin-token.hex"
 "$python_bin" - "$admin_token_file" <<'PY'
@@ -195,6 +197,15 @@ wait_http "http://127.0.0.1:$ingest_port/healthz" "telemetry ingest service"
 state="$work/state-desktop"
 session="$work/desktop-session.json"
 mkdir -p "$state"
+cat > "$state/config.toml" <<EOF
+[telemetry]
+ingest_enabled = true
+ingest_listen = "127.0.0.1:${embedded_ingest_port}"
+ingest_window_ms = 900000
+ingest_threshold = 2
+ingest_admin_token_file = "${admin_token_file}"
+public_submit_url = "http://127.0.0.1:${ingest_port}"
+EOF
 start_netd() {
   "$netd" --role desktop --state-dir "$state" --session-file "$session" \
     --web --web-port "$web_port" \
@@ -229,8 +240,8 @@ json_assert "$artifacts/status.json" 'v["role"] == "desktop"' "desktop role stat
 echo "system-integration: config plan/apply, diagnostics, update fetch, support bundle, doctor"
 ctl diagnostics --json > "$artifacts/diagnostics.json"
 json_assert "$artifacts/diagnostics.json" \
-  'v["service"]["name"] == "netd" and v["service"]["telemetry_enabled"] and any(m["name"] == "host_cpu_count" for m in v["metrics"]) and any(m["name"] == "host_memory_total_bytes" for m in v["metrics"]) and any(m["name"] == "process_memory_bytes" for m in v["metrics"])' \
-  "daemon diagnostics include telemetry, host, and process metrics"
+  'v["service"]["name"] == "netd" and v["service"]["telemetry_enabled"] and any(m["name"] == "host_cpu_count" for m in v["metrics"]) and any(m["name"] == "host_memory_total_bytes" for m in v["metrics"]) and any(m["name"] == "process_memory_bytes" for m in v["metrics"]) and v["telemetry_ingest"]["running"]' \
+  "daemon diagnostics include telemetry, host, and process metrics with configured ingest"
 ctl config plan --expected-generation 0 --desired $'[network]\nmax_peers = 32\n' --json > "$artifacts/config-plan.json"
 json_assert "$artifacts/config-plan.json" 'v["next_generation"] == 1' "config plan next generation"
 ctl --confirm config apply --expected-generation 0 --desired $'[network]\nmax_peers = 32\n' --idempotency-key sysint-config --json > "$artifacts/config-apply.json"
@@ -278,6 +289,35 @@ ctl --confirm revoke-delegation missing-delegation --idempotency-key sysint-revo
 json_assert "$artifacts/revoke-delegation.json" \
   'v["delegation_id"] == "missing-delegation" and v["revoked"] == False' \
   "revoke missing delegation"
+cat > "$artifacts/delegation-record.json" <<'EOF'
+{
+  "id": "sysint-delegation",
+  "requester": "did:key:zSysintRequester",
+  "gender": "",
+  "effect": {"action": "message.send", "resource": "peer", "expires_at_ms": 2000000000000},
+  "provenance": [{"role": "root", "signer": "did:key:zRoot"}],
+  "scopes": ["message:send"],
+  "disclosure": {"encoding": "base64", "cid": "bafy", "byte_range": "0-10"}
+}
+EOF
+ctl enqueue-delegation --record-file "$artifacts/delegation-record.json" --json \
+  > "$artifacts/enqueue-delegation.json"
+json_assert "$artifacts/enqueue-delegation.json" \
+  'v["enqueued"] and v["id"] == "sysint-delegation"' \
+  "delegation enqueue"
+ctl enqueue-delegation --record-file "$artifacts/delegation-record.json" --json \
+  > "$artifacts/enqueue-delegation-duplicate.json"
+json_assert "$artifacts/enqueue-delegation-duplicate.json" 'not v["enqueued"]' \
+  "delegation enqueue idempotent duplicate"
+ctl requests --json > "$artifacts/requests-with-enqueued.json"
+json_assert "$artifacts/requests-with-enqueued.json" \
+  'any(d["id"] == "sysint-delegation" for d in v["delegations"])' \
+  "enqueued delegation listed"
+ctl --confirm revoke-delegation sysint-delegation --idempotency-key sysint-revoke-2 --json \
+  > "$artifacts/revoke-enqueued-delegation.json"
+json_assert "$artifacts/revoke-enqueued-delegation.json" \
+  'v["delegation_id"] == "sysint-delegation" and v["revoked"]' \
+  "revoke enqueued delegation"
 
 ctl config apply --expected-generation 1 --desired $'[network]\nmax_peers = 33\n' \
   --idempotency-key sysint-missing-confirm --json \
@@ -318,16 +358,25 @@ ctl diagnostics --json > "$artifacts/diagnostics-telemetry.json"
 json_assert "$artifacts/diagnostics-telemetry.json" \
   'v["telemetry_consent"]["active"] and v["telemetry_consent"]["digest_hex"]' \
   "diagnostics telemetry consent"
+ctl telemetry ingest-status --json > "$artifacts/telemetry-ingest-status.json"
+json_assert "$artifacts/telemetry-ingest-status.json" \
+  'v["running"] and v["window_ms"] == 900000 and v["threshold"] == 2' \
+  "telemetry ingest status CLI"
 ctl telemetry revoke --json > "$artifacts/telemetry-revoke.json"
 json_assert "$artifacts/telemetry-revoke.json" 'not v["active"]' "telemetry consent revoke"
 
-support_recipient="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 support_reader="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-ctl support-inbox invite --recipient "$support_recipient" --code 123456 \
+ctl support-inbox invite --recipient "$support_reader" --code 123456 \
   --ttl-seconds 86400 --json > "$artifacts/support-invite.json"
 json_assert "$artifacts/support-invite.json" \
-  'len(v["id"]) == 32 and v["inbox"]["active_invites"] >= 1' \
+  'len(v["id"]) == 32 and v["inbox"]["active_invites"] >= 1 and len(v["invite_message_hex"]) > 200' \
   "support inbox invite"
+"$python_bin" - "$artifacts/support-invite.json" "$artifacts/support-invite.hex" <<'PY'
+import json, sys
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+with open(sys.argv[2], "w", encoding="utf-8") as handle:
+    handle.write(payload["invite_message_hex"])
+PY
 ctl support-inbox authorize-reader --reader "$support_reader" --scopes list,read \
   --ttl-seconds 86400 --json > "$artifacts/support-authorize.json"
 json_assert "$artifacts/support-authorize.json" \
@@ -342,9 +391,12 @@ ctl support-inbox read-bundle --reader "$support_reader" --bundle \
   echo "error: unknown support bundle read was accepted" >&2
   exit 1
 }
-ctl support-inbox revoke-reader --reader "$support_reader" --json > "$artifacts/support-revoke.json"
-json_assert "$artifacts/support-revoke.json" 'v["inbox"]["authorized_readers"] == 0' \
-  "support inbox revoke reader"
+ctl support-inbox share --invite-file "$artifacts/support-invite.hex" --recipient-kem \
+  "placeholder" --json > "$artifacts/negative-support-share.json" 2> "$artifacts/negative-support-share.err" && {
+  echo "error: support share with malformed recipient KEM was accepted" >&2
+  exit 1
+}
+grep -qiE "recipient_kem|support|invalid" "$artifacts/negative-support-share.err"
 
 ctl send-message --to moon --body "hello from system integration" --expires-in 3600 \
   --json > "$artifacts/message-send.json"
@@ -372,6 +424,38 @@ ctl ingest-message-frames --frames-json "$(cat "$artifacts/messages-frames.json"
   > "$artifacts/messages-ingest.json"
 json_assert "$artifacts/messages-ingest.json" 'v["accepted"] >= 1 and v["rejected"] == 0' \
   "ingest transmitted frame"
+
+ctl fastpath-rendezvous begin --candidate 127.0.0.1:4444 --relay 127.0.0.1:4444 --json \
+  > "$artifacts/fastpath-begin.json"
+json_assert "$artifacts/fastpath-begin.json" \
+  'len(v["session_id_hex"]) == 32 and v["relay_available"] and len(v["offer_message_hex"]) > 20' \
+  "fastpath rendezvous begin offer"
+"$python_bin" - "$artifacts/fastpath-begin.json" "$artifacts/fastpath-answer.hex" <<'PY_FP'
+import json, socket, struct, sys
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+offer = bytes.fromhex(payload["offer_message_hex"])
+answer = bytearray(b"QFP1")
+answer.append(2)
+answer.extend(offer[5:21])
+answer.append(0)
+answer.append(1)
+answer.append(4)
+answer.extend(struct.pack(">H", 4444))
+answer.extend(socket.inet_aton("127.0.0.1"))
+answer.extend(b"\x00\x00")
+with open(sys.argv[2], "w", encoding="utf-8") as handle:
+    handle.write(answer.hex())
+PY_FP
+ctl fastpath-rendezvous apply --session "$(json_value "$artifacts/fastpath-begin.json" session_id_hex)" \
+  --message-file "$artifacts/fastpath-answer.hex" --json > "$artifacts/fastpath-apply.json"
+json_assert "$artifacts/fastpath-apply.json" \
+  'v["selected_path"] == "relay" and v["relay_available"]' \
+  "fastpath rendezvous relay fallback"
+ctl resource-transfer --to 11111111111111111111111111111111 --data "hello" --json \
+  > "$artifacts/resource-transfer.json"
+json_assert "$artifacts/resource-transfer.json" \
+  'v["bytes"] == 5 and len(v["resource_id"]) == 32' \
+  "resource transfer api"
 
 ctl workloads --json > "$artifacts/workloads.json"
 json_assert "$artifacts/workloads.json" \
@@ -420,6 +504,41 @@ test -f "$state/update/slots/slot-b/artifact.bin"
 
 ctl support-bundle prepare --json > "$artifacts/support-preview.json"
 json_assert "$artifacts/support-preview.json" 'v["ready_for_approval"] and len(v["artifact_names"]) >= 4' "support bundle preview"
+"$support_fixture_bin" > "$artifacts/support-recipient-kem.hex"
+ctl support-inbox share --invite-file "$artifacts/support-invite.hex" --recipient-kem \
+  "$(cat "$artifacts/support-recipient-kem.hex")" --json > "$artifacts/support-share.json"
+json_assert "$artifacts/support-share.json" \
+  'len(v["bundle_id"]) == 32 and v["verification_code"] == 123456 and v["package_size"] > 0 and len(v["transport_message_hex"]) > 100' \
+  "support share package sealing"
+"$python_bin" - "$artifacts/support-share.json" "$artifacts/support-message.hex" <<'PY'
+import json, sys
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+with open(sys.argv[2], "w", encoding="utf-8") as handle:
+    handle.write(payload["transport_message_hex"])
+PY
+ctl support-inbox submit --message-file "$artifacts/support-message.hex" --json \
+  > "$artifacts/support-submit.json"
+json_assert "$artifacts/support-submit.json" \
+  'v["accepted"] and v["status"] == "accepted" and len(v["bundle_id"]) == 32' \
+  "support submission admission"
+ctl support-inbox list-bundles --reader "$support_reader" --json > "$artifacts/support-list-bundles.json"
+json_assert "$artifacts/support-list-bundles.json" \
+  'len(v["bundles"]) == 1 and not v["bundles"][0]["read"]' \
+  "support inbox bundled submission listed"
+support_bundle_id="$(json_value "$artifacts/support-share.json" bundle_id)"
+ctl support-inbox read-bundle --reader "$support_reader" --bundle "$support_bundle_id" --json \
+  > "$artifacts/support-read-agent.json"
+json_assert "$artifacts/support-read-agent.json" \
+  'v["content_untrusted"] and not v["tool_calls_allowed"] and v["read_consumed"]' \
+  "support inbox authorized agent read consumes one-time grant"
+ctl support-inbox read-bundle --reader "$support_reader" --bundle "$support_bundle_id" --json \
+  > "$artifacts/negative-support-reread.json" 2> "$artifacts/negative-support-reread.err" && {
+  echo "error: one-time support bundle read was accepted twice" >&2
+  exit 1
+}
+ctl support-inbox revoke-reader --reader "$support_reader" --json > "$artifacts/support-revoke.json"
+json_assert "$artifacts/support-revoke.json" 'v["inbox"]["authorized_readers"] == 0' \
+  "support inbox revoke reader"
 digest="$(json_value "$artifacts/support-preview.json" digest_hex)"
 ctl support-bundle write --reviewer sysint --expected-digest "$digest" --json \
   > "$artifacts/negative-support-confirm.json" 2> "$artifacts/negative-support-confirm.err" && {
@@ -439,6 +558,8 @@ test -f "$output_dir/service.json"
 cp -R "$output_dir" "$artifacts/support-bundle"
 ctl doctor --json > "$artifacts/doctor.json"
 json_assert "$artifacts/doctor.json" 'v["healthy"]' "doctor healthy"
+ctl --confirm doctor --repair --json > "$artifacts/doctor-repair.json"
+json_assert "$artifacts/doctor-repair.json" 'v["healthy"]' "doctor repair idempotent on clean journal"
 ctl logs --max-lines 20 --json > "$artifacts/logs.json"
 json_assert "$artifacts/logs.json" 'len(v["lines"]) > 0' "bounded logs"
 ctl events --after-sequence 0 --json > "$artifacts/events.json"

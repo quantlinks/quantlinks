@@ -78,21 +78,16 @@ impl RadioModemSettings {
             .device
             .clone()
             .ok_or_else(|| DaemonError::InvalidConfig(String::from("radio.device is required")))?;
-        let frequency_hz = config.frequency_hz.ok_or_else(|| {
-            DaemonError::InvalidConfig(String::from("radio.frequency_hz is required"))
+        let parameters = config.effective_parameters().ok_or_else(|| {
+            DaemonError::InvalidConfig(String::from(
+                "radio frequency, bandwidth, SF, CR, and TX power are required (or set region_preset)",
+            ))
         })?;
-        let bandwidth_khz = config.bandwidth_khz.ok_or_else(|| {
-            DaemonError::InvalidConfig(String::from("radio.bandwidth_khz is required"))
-        })?;
-        let spreading_factor = config.spreading_factor.ok_or_else(|| {
-            DaemonError::InvalidConfig(String::from("radio.spreading_factor is required"))
-        })?;
-        let coding_rate = config.coding_rate.ok_or_else(|| {
-            DaemonError::InvalidConfig(String::from("radio.coding_rate is required"))
-        })?;
-        let tx_power_dbm = config.tx_power_dbm.ok_or_else(|| {
-            DaemonError::InvalidConfig(String::from("radio.tx_power_dbm is required"))
-        })?;
+        let frequency_hz = parameters.frequency_hz;
+        let bandwidth_khz = parameters.bandwidth_khz;
+        let spreading_factor = parameters.spreading_factor;
+        let coding_rate = parameters.coding_rate;
+        let tx_power_dbm = parameters.tx_power_dbm;
         let bandwidth_hz = u32::from(bandwidth_khz)
             .checked_mul(1_000)
             .ok_or_else(|| DaemonError::InvalidConfig(String::from("radio bandwidth overflow")))?;

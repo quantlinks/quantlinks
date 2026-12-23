@@ -86,7 +86,10 @@ cycle and byte budgets before a modem write.
 
 Edit the user configuration at `<state-dir>/config.toml` (or start `netd`
 with the desired document) with a constrained role and radio section, then
-restart `netd` — radio changes require a daemon restart:
+restart `netd` — radio changes require a daemon restart. You can select a
+regional preset (`region_preset = "us915"`, `"eu868"`, `"au915"`, `"as923"`,
+`"in865"`, or `"kr920"`) to supply frequency, bandwidth, SF, CR, and TX-power
+defaults; any explicit field overrides the preset:
 
 ```toml
 version = 1

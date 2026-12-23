@@ -59,6 +59,20 @@ stack. Values marked configurable are in the
 - `network.max_peers`: 1–4096. `network.listen_port`: u16 (`0` ephemeral).
 - `network.dht_bootstrap` entries: 1–255 bytes, no control chars.
 - `network.allowed_routing_profiles`: non-empty, unique.
+- `network.interfaces`: ≤16 entries; unique printable names 1–64 bytes; MTU
+  1–4096; enabled RNode/KISS entries require a device path and non-zero baud.
+- `radio.region_preset`: optional `us915`, `eu868`, `au915`, `as923`, `in865`,
+  or `kr920`; enabled radio requires a device plus explicit parameters or a
+  preset. Radio config changes require restart.
+- `telemetry.ingest_listen`: `host:port`/`ip:port`, 3–255 bytes;
+  `ingest_window_ms` 1 ms–24 h; `ingest_threshold` 2–10,000;
+  `ingest_enabled` requires `ingest_admin_token_file` (64 hex chars);
+  `public_submit_url` must be `http://` and ≤2,048 bytes. Telemetry config
+  changes require restart.
+- Mesh per-neighbour queues: ≤64 transmissions per neighbour/interface and ≤512
+  total; control, message, and bulk traffic drain in priority order.
+- Support sharing: packages ≤16 MiB, one-time grants, invite TTL ≤30 days;
+  support reader scopes are `list`, `read`, `respond`, and `delete`.
 - `crypto.suite_floor`: non-zero; `crypto.rotation_months`: 1–120.
 - `routing.max_hop_count`: 1–32; `routing.allow_garlic` requires `allow_relay`.
 - `vpn.routes`: entries 1–64 bytes, CIDR-like; host command programming

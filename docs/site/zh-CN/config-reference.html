@@ -84,6 +84,8 @@
 <li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
 <li><a class="nav-link" href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
 <li><a class="nav-link" href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/telemetry-collector.html">遥测收集器运行</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/support-sharing.html">私有支持共享</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">文档</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/documentation-guide.html">文档指南</a></li>
 </ul></section>
@@ -114,14 +116,15 @@
 <tr><td><code>crypto</code></td><td><code>CryptoConfig</code></td><td>Crypto settings.</td><td></td><td><code>{&quot;require_post_quantum&quot;:true,&quot;rotation_months&quot;:12,&quot;suite_floor&quot;:1}</code></td></tr>
 <tr><td><code>media</code></td><td><code>MediaConfig</code></td><td>Media settings.</td><td></td><td><code>{&quot;max_video_bitrate_bps&quot;:500000,&quot;max_video_fps&quot;:2,&quot;ptt_enabled&quot;:false,&quot;video_enabled&quot;:false}</code></td></tr>
 <tr><td><code>messaging</code></td><td><code>MessagingConfig</code></td><td>Automatic live frame transport settings.</td><td></td><td><code>{&quot;bridge_radio&quot;:true,&quot;max_frames_per_poll&quot;:256,&quot;poll_interval_ms&quot;:20,&quot;udp_bind&quot;:null,&quot;udp_peer_ids&quot;:[],&quot;udp_peers&quot;:[]}</code></td></tr>
-<tr><td><code>network</code></td><td><code>NetworkConfig</code></td><td>Network settings.</td><td></td><td><code>{&quot;allowed_routing_profiles&quot;:[&quot;direct-multipath&quot;],&quot;dht_bootstrap&quot;:[],&quot;enable_dht&quot;:false,&quot;listen_port&quot;:4433,&quot;max_peers&quot;:64}</code></td></tr>
+<tr><td><code>network</code></td><td><code>NetworkConfig</code></td><td>Network settings.</td><td></td><td><code>{&quot;allowed_routing_profiles&quot;:[&quot;direct-multipath&quot;],&quot;dht_bootstrap&quot;:[],&quot;enable_dht&quot;:false,&quot;interfaces&quot;:[],&quot;listen_port&quot;:4433,&quot;max_peers&quot;:64}</code></td></tr>
 <tr><td><code>node</code></td><td><code>NodeConfig</code></td><td>Node settings.</td><td></td><td><code>{&quot;display_name&quot;:null,&quot;link_rate_bps&quot;:null,&quot;preset&quot;:&quot;fast-transfer&quot;,&quot;role&quot;:&quot;desktop&quot;}</code></td></tr>
 <tr><td><code>plugins</code></td><td><code>PluginsConfig</code></td><td>Plugin settings.</td><td></td><td><code>{&quot;enabled&quot;:false,&quot;max_disk_bytes&quot;:67108864,&quot;max_fuel&quot;:10000000,&quot;max_memory_bytes&quot;:16777216}</code></td></tr>
-<tr><td><code>radio</code></td><td><code>RadioConfig</code></td><td>External radio modem settings.</td><td></td><td><code>{&quot;bandwidth_khz&quot;:null,&quot;baud&quot;:115200,&quot;coding_rate&quot;:null,&quot;device&quot;:null,&quot;enabled&quot;:false,&quot;frequency_hz&quot;:null,&quot;kind&quot;:&quot;rnode&quot;,&quot;mtu&quot;:255,&quot;spreading_factor&quot;:null,&quot;tx_power_dbm&quot;:null}</code></td></tr>
+<tr><td><code>radio</code></td><td><code>RadioConfig</code></td><td>External radio modem settings.</td><td></td><td><code>{&quot;bandwidth_khz&quot;:null,&quot;baud&quot;:115200,&quot;coding_rate&quot;:null,&quot;device&quot;:null,&quot;enabled&quot;:false,&quot;frequency_hz&quot;:null,&quot;kind&quot;:&quot;rnode&quot;,&quot;mtu&quot;:255,&quot;region_preset&quot;:null,&quot;spreading_factor&quot;:null,&quot;tx_power_dbm&quot;:null}</code></td></tr>
 <tr><td><code>resilience</code></td><td><code>ResilienceConfig</code></td><td>Resilience settings.</td><td></td><td><code>{&quot;contact_plan_id&quot;:null,&quot;deep_space_mode&quot;:false,&quot;max_rtt_ms&quot;:2000}</code></td></tr>
 <tr><td><code>routing</code></td><td><code>RoutingConfig</code></td><td>Routing settings.</td><td></td><td><code>{&quot;allow_garlic&quot;:false,&quot;allow_relay&quot;:false,&quot;default_profile&quot;:&quot;direct-multipath&quot;,&quot;max_hop_count&quot;:4}</code></td></tr>
 <tr><td><code>secrets</code></td><td><code>SecretsConfig</code></td><td>Secret handle references.</td><td></td><td><code>{&quot;node_key_handle&quot;:null,&quot;user_identity_handle&quot;:null}</code></td></tr>
 <tr><td><code>store_forward</code></td><td><code>StoreForwardConfig</code></td><td>Store-and-forward location, storage quota, and message expiry settings.</td><td></td><td><code>{&quot;location&quot;:null,&quot;max_bytes&quot;:67108864,&quot;max_entries&quot;:4096,&quot;max_sneakernet_bundles&quot;:64,&quot;max_sneakernet_bytes&quot;:4194304,&quot;message_expiry_secs&quot;:2592000}</code></td></tr>
+<tr><td><code>telemetry</code></td><td><code>TelemetryConfig</code></td><td>Telemetry ingest and node-side submission settings.</td><td></td><td><code>{&quot;ingest_admin_token_file&quot;:null,&quot;ingest_enabled&quot;:false,&quot;ingest_listen&quot;:&quot;127.0.0.1:4319&quot;,&quot;ingest_threshold&quot;:2,&quot;ingest_window_ms&quot;:3600000,&quot;public_submit_url&quot;:null}</code></td></tr>
 <tr><td><code>version</code></td><td><code>integer</code></td><td>Schema version (must be <code>1</code>).</td><td>must be <code>1</code>; minimum 0</td><td><code>1</code></td></tr>
 <tr><td><code>vpn</code></td><td><code>VpnConfig</code></td><td>VPN settings.</td><td></td><td><code>{&quot;dns_mode&quot;:&quot;disabled&quot;,&quot;enabled&quot;:false,&quot;kill_switch&quot;:false,&quot;routes&quot;:[],&quot;split_tunnel&quot;:false}</code></td></tr>
 </tbody></table></div>
@@ -148,6 +151,34 @@
 <tr><td><code>ptt_enabled</code></td><td><code>boolean</code></td><td>Enable push-to-talk voice.</td><td></td><td><code>false</code></td></tr>
 <tr><td><code>video_enabled</code></td><td><code>boolean</code></td><td>Enable one-way live video.</td><td></td><td><code>false</code></td></tr>
 </tbody></table></div>
+<h3 id="meshinterfaceconfig"><code>MeshInterfaceConfig</code></h3>
+<p>One additional declared mesh interface.</p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>baud</code></td><td><code>integer</code></td><td>Optional serial baud rate for RNode/KISS interfaces.</td><td>minimum 1</td><td><code>115200</code></td></tr>
+<tr><td><code>device</code></td><td><code>string</code> or <code>null</code></td><td>Optional serial device path for RNode/KISS interfaces.</td><td>length 1-255</td><td><code>null</code></td></tr>
+<tr><td><code>enabled</code></td><td><code>boolean</code></td><td>Whether the interface is enabled.</td><td></td><td><code>true</code></td></tr>
+<tr><td><code>kind</code></td><td><code>MeshInterfaceKindConfig</code></td><td>Interface driver class.</td><td>one of: <code>rnode</code>, <code>kiss</code>, <code>udp</code>, <code>quic</code>, <code>lan</code>, <code>relay</code></td><td><code>udp</code></td></tr>
+<tr><td><code>mtu</code></td><td><code>integer</code></td><td>Interface payload MTU in bytes (1-4096).</td><td>range 1-4096</td><td><code>255</code></td></tr>
+<tr><td><code>name</code></td><td><code>string</code></td><td>Operator-visible interface name (1-64 printable bytes, unique).</td><td>length 1-64</td><td><code>mesh0</code></td></tr>
+<tr><td><code>role</code></td><td><code>MeshInterfaceRoleConfig</code></td><td>Scoped routing role.</td><td>one of: <code>local</code>, <code>relay</code>, <code>uplink</code></td><td><code>local</code></td></tr>
+</tbody></table></div>
+<h3 id="meshinterfacekindconfig"><code>MeshInterfaceKindConfig</code></h3>
+<p>Supported mesh interface driver classes.</p>
+<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<tr><td><code>rnode</code></td><td>External <code>RNode</code> serial modem.</td></tr>
+<tr><td><code>kiss</code></td><td>KISS TNC serial modem.</td></tr>
+<tr><td><code>udp</code></td><td>Direct UDP peer transport.</td></tr>
+<tr><td><code>quic</code></td><td>Direct QUIC peer transport.</td></tr>
+<tr><td><code>lan</code></td><td>LAN discovery transport.</td></tr>
+<tr><td><code>relay</code></td><td>Relay client transport.</td></tr>
+</tbody></table></div>
+<h3 id="meshinterfaceroleconfig"><code>MeshInterfaceRoleConfig</code></h3>
+<p>Routing role for one mesh interface.</p>
+<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<tr><td><code>local</code></td><td>Local segment only; never relay floods to another local segment.</td></tr>
+<tr><td><code>relay</code></td><td>Relay traffic for other mesh endpoints.</td></tr>
+<tr><td><code>uplink</code></td><td>Boundary/uplink toward another network segment.</td></tr>
+</tbody></table></div>
 <h3 id="messagingconfig"><code>MessagingConfig</code></h3>
 <p>Automatic live frame transport settings for cross-envelope messaging.</p>
 <div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
@@ -164,6 +195,7 @@
 <tr><td><code>allowed_routing_profiles</code></td><td><code>array</code></td><td>Allowed routing profiles (non-empty, unique).</td><td>at least 1 item(s); unique items; each item: one of: <code>direct-multipath</code>, <code>compact-spanning-mesh</code>, <code>garlic-mixnet</code>, <code>constrained-parcel</code></td><td><code>[&quot;direct-multipath&quot;]</code></td></tr>
 <tr><td><code>dht_bootstrap</code></td><td><code>array</code></td><td>DHT bootstrap endpoints (each 1-255 bytes, no control characters).</td><td>each item: length 1-255</td><td><code>[]</code></td></tr>
 <tr><td><code>enable_dht</code></td><td><code>boolean</code></td><td>Enable DHT discovery (E2+ only).</td><td></td><td><code>false</code></td></tr>
+<tr><td><code>interfaces</code></td><td><code>array</code></td><td>Additional mesh interfaces configured alongside the legacy <code>[radio]</code> modem.</td><td></td><td><code>[]</code></td></tr>
 <tr><td><code>listen_port</code></td><td><code>integer</code></td><td>Local listen port (0 = ephemeral).</td><td>range 0-65535</td><td><code>4433</code></td></tr>
 <tr><td><code>max_peers</code></td><td><code>integer</code></td><td>Maximum connected peers (1-4096).</td><td>range 1-4096</td><td><code>64</code></td></tr>
 </tbody></table></div>
@@ -213,6 +245,7 @@
 <tr><td><code>frequency_hz</code></td><td><code>integer</code> or <code>null</code></td><td>Carrier frequency in Hz (required when enabled).</td><td>minimum 1</td><td><code>null</code></td></tr>
 <tr><td><code>kind</code></td><td><code>RadioKind</code></td><td>Modem serial protocol.</td><td>one of: <code>rnode</code>, <code>kiss</code></td><td><code>rnode</code></td></tr>
 <tr><td><code>mtu</code></td><td><code>integer</code></td><td>E0 payload MTU in bytes (1-255).</td><td>range 1-255</td><td><code>255</code></td></tr>
+<tr><td><code>region_preset</code></td><td><code>RadioRegionPreset</code> or <code>null</code></td><td>Optional regional preset used for radio parameters not set explicitly.</td><td>one of: <code>us915</code>, <code>eu868</code>, <code>au915</code>, <code>as923</code>, <code>in865</code>, <code>kr920</code></td><td><code>null</code></td></tr>
 <tr><td><code>spreading_factor</code></td><td><code>integer</code> or <code>null</code></td><td>LoRa spreading factor (7-12).</td><td>range 7-12</td><td><code>null</code></td></tr>
 <tr><td><code>tx_power_dbm</code></td><td><code>integer</code> or <code>null</code></td><td>Transmit power in dBm (-20 to 30).</td><td>range -20-30</td><td><code>null</code></td></tr>
 </tbody></table></div>
@@ -221,6 +254,16 @@
 <div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>rnode</code></td><td><code>RNode</code> firmware serial protocol.</td></tr>
 <tr><td><code>kiss</code></td><td>KISS TNC serial protocol.</td></tr>
+</tbody></table></div>
+<h3 id="radioregionpreset"><code>RadioRegionPreset</code></h3>
+<p>Regional LoRa radio presets that supply modem parameters when explicit frequency/bandwidth/SF/CR/TX-power values are not set.</p>
+<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<tr><td><code>us915</code></td><td>United States 902-928 <code>MHz</code> ISM band.</td></tr>
+<tr><td><code>eu868</code></td><td>Europe 863-870 <code>MHz</code> SRD band.</td></tr>
+<tr><td><code>au915</code></td><td>Australia/New Zealand 915-928 <code>MHz</code> band.</td></tr>
+<tr><td><code>as923</code></td><td>Asia-Pacific 923 <code>MHz</code> band.</td></tr>
+<tr><td><code>in865</code></td><td>India 865-867 <code>MHz</code> band.</td></tr>
+<tr><td><code>kr920</code></td><td>Korea 920-923 <code>MHz</code> band.</td></tr>
 </tbody></table></div>
 <h3 id="resilienceconfig"><code>ResilienceConfig</code></h3>
 <p>Resilience and contact-plan settings.</p>
@@ -263,6 +306,16 @@
 <tr><td><code>max_sneakernet_bytes</code></td><td><code>integer</code></td><td>Maximum total sneakernet bundle bytes (1 B to 1 <code>TiB</code>).</td><td>range 1-1099511627776</td><td><code>4194304</code></td></tr>
 <tr><td><code>message_expiry_secs</code></td><td><code>integer</code></td><td>Default message expiry in seconds (1 second to 365 days).</td><td>range 1-31536000</td><td><code>2592000</code></td></tr>
 </tbody></table></div>
+<h3 id="telemetryconfig"><code>TelemetryConfig</code></h3>
+<p>Telemetry ingest and node-side public submission settings.</p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>ingest_admin_token_file</code></td><td><code>string</code> or <code>null</code></td><td>Optional file containing the 64-hex-character ingest admin token.</td><td>length 1-4096</td><td><code>null</code></td></tr>
+<tr><td><code>ingest_enabled</code></td><td><code>boolean</code></td><td>Start the daemon-owned authenticated public telemetry ingest service.</td><td></td><td><code>false</code></td></tr>
+<tr><td><code>ingest_listen</code></td><td><code>string</code></td><td>Ingest bind address (<code>host:port</code> or <code>ip:port</code>); defaults to loopback.</td><td>length 3-255</td><td><code>127.0.0.1:4319</code></td></tr>
+<tr><td><code>ingest_threshold</code></td><td><code>integer</code></td><td>Minimum distinct-node cell threshold (2-10,000).</td><td>range 2-10000</td><td><code>2</code></td></tr>
+<tr><td><code>ingest_window_ms</code></td><td><code>integer</code></td><td>Public aggregation window in milliseconds (1 ms to 24 hours).</td><td>range 1-86400000</td><td><code>3600000</code></td></tr>
+<tr><td><code>public_submit_url</code></td><td><code>string</code> or <code>null</code></td><td>Optional <code>http://host:port</code> collector endpoint used by the node-side public telemetry submission client.</td><td>length 8-2048</td><td><code>null</code></td></tr>
+</tbody></table></div>
 <h3 id="vpnconfig"><code>VpnConfig</code></h3>
 <p>VPN and tunnel settings.</p>
 <div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
@@ -291,6 +344,9 @@
 <li><a class="toc-link toc-link-sub" href="#cryptoconfig">CryptoConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#dnsmode">DnsMode</a></li>
 <li><a class="toc-link toc-link-sub" href="#mediaconfig">MediaConfig</a></li>
+<li><a class="toc-link toc-link-sub" href="#meshinterfaceconfig">MeshInterfaceConfig</a></li>
+<li><a class="toc-link toc-link-sub" href="#meshinterfacekindconfig">MeshInterfaceKindConfig</a></li>
+<li><a class="toc-link toc-link-sub" href="#meshinterfaceroleconfig">MeshInterfaceRoleConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#messagingconfig">MessagingConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#networkconfig">NetworkConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#nodeconfig">NodeConfig</a></li>
@@ -299,12 +355,14 @@
 <li><a class="toc-link toc-link-sub" href="#presetname">PresetName</a></li>
 <li><a class="toc-link toc-link-sub" href="#radioconfig">RadioConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#radiokind">RadioKind</a></li>
+<li><a class="toc-link toc-link-sub" href="#radioregionpreset">RadioRegionPreset</a></li>
 <li><a class="toc-link toc-link-sub" href="#resilienceconfig">ResilienceConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#routingconfig">RoutingConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#routingprofilename">RoutingProfileName</a></li>
 <li><a class="toc-link toc-link-sub" href="#secretref">SecretRef</a></li>
 <li><a class="toc-link toc-link-sub" href="#secretsconfig">SecretsConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#storeforwardconfig">StoreForwardConfig</a></li>
+<li><a class="toc-link toc-link-sub" href="#telemetryconfig">TelemetryConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#vpnconfig">VpnConfig</a></li>
 <li><a class="toc-link" href="#validation-and-cross-field-rules">Validation and cross-field rules</a></li>
 </ul></aside>

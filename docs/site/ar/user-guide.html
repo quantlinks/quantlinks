@@ -84,6 +84,8 @@
 <li><a class="nav-link" href="../ar/runbooks/identity-rotation.html">تدوير الهوية</a></li>
 <li><a class="nav-link" href="../ar/runbooks/orphaned-route-recovery.html">استعادة المسارات اليتيمة</a></li>
 <li><a class="nav-link" href="../ar/runbooks/incident-response.html">الاستجابة للحوادث</a></li>
+<li><a class="nav-link" href="../ar/runbooks/telemetry-collector.html">تشغيل جامع القياس</a></li>
+<li><a class="nav-link" href="../ar/runbooks/support-sharing.html">مشاركة الدعم الخاص</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">التوثيق</p><ul class="nav-list"><li><a class="nav-link" href="../ar/documentation-guide.html">دليل التوثيق</a></li>
 </ul></section>
@@ -137,7 +139,7 @@ netd --role desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; \
 <li><strong>Network:</strong> view effective network/routing/resolver/VPN keys with provenance; stage <code>vpn.kill_switch</code>; use an explicitly confirmed emergency stop (idempotent, restores host network state, preserves identity and airtime/regulatory ledgers); and edit the desired TOML patch through <strong>Plan → review → confirm → Apply</strong>.</li>
 <li><strong>Policy:</strong> read suite status and effective policy/policy-key provenance. Child policy layers may only restrict lower layers.</li>
 <li><strong>Resilience:</strong> view effective resilience/contact-plan/store-forward settings, contact window, airtime state, and transfer delivery estimates. See <a href="constrained-guide.html">constrained-guide.md</a>.</li>
-<li><strong>Diagnostics:</strong> bounded qlog/log viewer, link budget, resolver leak test, redacted support-bundle prepare/review/write, doctor inspect/repair, signed update plan/apply (local manifest/path or allowlisted URLs), telemetry consent grant/revoke (owner step-up plus expiry), telemetry ingest status, support-inbox invite/reader/list/agent-read controls, fast-path tunnel, mesh-path, resource-transfer, and radio-modem cards, aggregate service/OS metrics, and optional service probes. See <a href="observability-guide.html">observability-guide.md</a>, <a href="update-signing.html">update-signing.md</a>, and <a href="radio-hardware.html">radio-hardware.md</a>.</li>
+<li><strong>Diagnostics:</strong> bounded qlog/log viewer, link budget, resolver leak test, redacted support-bundle prepare/review/write, doctor inspect/repair, signed update plan/apply (local manifest/path or allowlisted URLs), telemetry consent grant/revoke (owner step-up plus expiry), telemetry ingest status, support-inbox invite/reader/share/submit/list/agent-read controls, delegation enqueue/revoke, fast-path rendezvous and tunnel, mesh-path, resource-transfer, and radio-modem cards, aggregate service/OS metrics, and optional service probes. See <a href="observability-guide.html">observability-guide.md</a>, <a href="update-signing.html">update-signing.md</a>, and <a href="radio-hardware.html">radio-hardware.md</a>.</li>
 <li><strong>Settings:</strong> schema-driven forms for every configuration field showing description, default, constraints, effective value, and provenance chain. Editing stages a proposal in memory; <strong>Stage settings preview</strong> writes a typed TOML patch into Network. Nothing is applied until Network Plan, diff review, and confirmation. See <a href="settings-reference.html">settings-reference.md</a>.</li>
 <li><strong>Docs:</strong> versioned in-app documentation pinned to build anchors with contextual help links on every control.</li>
 </ul>

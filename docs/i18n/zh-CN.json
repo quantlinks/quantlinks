@@ -23,6 +23,8 @@
     "page-runbook-identity-rotation": "身份轮换",
     "page-runbook-orphaned-route-recovery": "孤立路由恢复",
     "page-runbook-incident-response": "事件响应",
+    "page-runbook-telemetry-collector": "遥测收集器运行",
+    "page-runbook-support-sharing": "私有支持共享",
     "page-ui-guide": "应用内控制平面指南",
     "page-quickstart": "快速开始",
     "page-two-node-tutorial": "双节点演练",

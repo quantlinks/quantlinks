@@ -40,6 +40,12 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `ListMessages` | `session:read` | `ListMessagesRequest` | `ListMessagesResponse` | List inbound, outbound, and relayed messages with envelope, status, and store-and-forward location/quota/expiry state. |
 | `TransmitMessages` | `session:config` | `TransmitMessagesRequest` | `TransmitMessagesResponse` | Drain due queued messages into canonical E0 parcel frames or direct-stream frames for transport/radio delivery. |
 | `IngestMessageFrames` | `session:config` | `IngestMessageFramesRequest` | `IngestMessageFramesResponse` | Ingest inbound frames, reassemble E0 parcels, deliver local messages to the inbox, and automatically relay messages addressed to other peers across envelopes. |
+| `EnqueueDelegation` | `session:config` | `EnqueueDelegationRequest` | `EnqueueDelegationResponse` | Enqueue one pending capability delegation effect preview for operator review, persisted under the state directory. |
+| `ShareSupportBundle` | `session:config` | `ShareSupportBundleRequest` | `SupportShareInfo` | Verify a signed support inbox invite, seal and sign a reviewed bundle for private sharing, and return the signed transport message and verification code. |
+| `SubmitSupportSubmission` | `session:config` | `SubmitSupportSubmissionRequest` | `SupportSubmissionInfo` | Verify a signed support transport submission and admit its one-time encrypted bundle into the local support inbox. |
+| `StartResourceTransfer` | `session:config` | `StartResourceTransferRequest` | `StartResourceTransferResponse` | Start an outbound constrained resumable resource transfer to a mesh endpoint. |
+| `BeginFastPathRendezvous` | `session:config` | `BeginFastPathRendezvousRequest` | `FastPathRendezvousInfo` | Begin a direct-versus-relay fast-path rendezvous exchange and return the signed offer message. |
+| `ApplyFastPathRendezvous` | `session:config` | `ApplyFastPathRendezvousRequest` | `FastPathRendezvousInfo` | Apply a peer rendezvous answer, attempt optional direct UDP hole-punch confirmation, and select direct or relay path. |
 
 ## Control actions
 
@@ -75,6 +81,12 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `ListMessages` | `connect` | false | false | false | false | `session:read` |
 | `TransmitMessages` | `connect` | true | false | false | false | `session:config` |
 | `IngestMessageFrames` | `connect` | true | false | false | false | `session:config` |
+| `EnqueueDelegation` | `security` | true | false | false | true | `session:config` |
+| `ShareSupportBundle` | `support` | false | false | false | true | `session:config` |
+| `SubmitSupportSubmission` | `support` | true | false | false | true | `session:config` |
+| `StartResourceTransfer` | `diagnostics` | true | false | false | false | `session:config` |
+| `BeginFastPathRendezvous` | `diagnostics` | true | false | false | false | `session:config` |
+| `ApplyFastPathRendezvous` | `diagnostics` | true | false | false | false | `session:config` |
 
 ## Limits and mutation safety
 
@@ -124,6 +136,10 @@ Fields: `session_chain`: `bytes`, `expected_generation`: `uint64`, `desired_toml
 
 Fields: `operation`: `OperationHandle`, `generation`: `uint64`, `changed_keys`: `repeated string`.
 
+### `ApplyFastPathRendezvousRequest`
+
+Fields: `session_chain`: `bytes`, `session_id_hex`: `string`, `peer_message_hex`: `string`, `confirm_candidate`: `string`, `local_bind`: `string`, `probe_timeout_ms`: `uint64`.
+
 ### `ApplyUpdateRequest`
 
 Fields: `session_chain`: `bytes`, `signed_manifest_json`: `string`, `artifact`: `bytes`, `artifact_path`: `string`, `idempotency_key`: `string`, `manifest_url`: `string`, `artifact_url`: `string`.
@@ -135,6 +151,10 @@ Fields: `activated`: `bool`, `slot`: `string`, `release`: `UpdateInstalledReleas
 ### `AuthorizeSupportReaderRequest`
 
 Fields: `session_chain`: `bytes`, `reader_hex`: `string`, `scopes`: `repeated string`, `ttl_seconds`: `uint64`.
+
+### `BeginFastPathRendezvousRequest`
+
+Fields: `session_chain`: `bytes`, `session_id_hex`: `string`, `local_candidates`: `repeated string`, `relay`: `string`.
 
 ### `ConfigChange`
 
@@ -220,6 +240,14 @@ Fields: `session_chain`: `bytes`, `reason`: `string`, `idempotency_key`: `string
 
 Fields: `completed`: `bool`, `steps`: `repeated string`, `identity_preserved`: `bool`, `ledger_preserved`: `bool`.
 
+### `EnqueueDelegationRequest`
+
+Fields: `session_chain`: `bytes`, `delegation`: `DelegationRecord`.
+
+### `EnqueueDelegationResponse`
+
+Fields: `enqueued`: `bool`, `id`: `string`.
+
 ### `ExplainConfigRequest`
 
 Fields: `session_chain`: `bytes`.
@@ -227,6 +255,10 @@ Fields: `session_chain`: `bytes`.
 ### `ExplainConfigResponse`
 
 Fields: `entries`: `repeated ConfigExplainEntry`.
+
+### `FastPathRendezvousInfo`
+
+Fields: `session_id_hex`: `string`, `offer_message_hex`: `string`, `selected_path`: `string`, `direct_confirmed`: `bool`, `relay_available`: `bool`.
 
 ### `FastPathSessionInfo`
 
@@ -408,6 +440,22 @@ Fields: `session_chain`: `bytes`, `destination`: `string`, `body`: `string`, `ex
 
 Fields: `message_id`: `string`, `envelope`: `string`, `status`: `string`, `fragments`: `uint32`, `queued_bytes`: `uint64`, `expires_at_ms`: `uint64`, `local_id`: `string`.
 
+### `ShareSupportBundleRequest`
+
+Fields: `session_chain`: `bytes`, `invite_message_hex`: `string`, `recipient_kem_public_key_hex`: `string`, `plaintext`: `bytes`, `package_expires_at_ms`: `uint64`, `grant_expires_at_ms`: `uint64`, `now_ms`: `uint64`.
+
+### `StartResourceTransferRequest`
+
+Fields: `session_chain`: `bytes`, `destination_hex`: `string`, `content`: `bytes`.
+
+### `StartResourceTransferResponse`
+
+Fields: `resource_id`: `string`, `destination`: `string`, `bytes`: `uint64`.
+
+### `SubmitSupportSubmissionRequest`
+
+Fields: `session_chain`: `bytes`, `message_hex`: `string`, `now_ms`: `uint64`.
+
 ### `SubscribeRequest`
 
 Fields: `session_chain`: `bytes`, `after_sequence`: `uint64`.
@@ -430,7 +478,7 @@ Fields: `artifact_names`: `repeated string`, `digest_hex`: `string`, `ready_for_
 
 ### `SupportInboxActionResponse`
 
-Fields: `id`: `string`, `inbox`: `SupportInboxInfo`.
+Fields: `id`: `string`, `inbox`: `SupportInboxInfo`, `invite_message_hex`: `string`.
 
 ### `SupportInboxInfo`
 
@@ -443,6 +491,14 @@ Fields: `class`: `string`, `count`: `uint64`.
 ### `SupportRedactionSummary`
 
 Fields: `fields_redacted`: `uint64`, `total_occurrences`: `uint64`, `by_class`: `repeated SupportRedactionCount`.
+
+### `SupportShareInfo`
+
+Fields: `bundle_id`: `string`, `grant_id`: `string`, `inbox_id`: `string`, `recipient_id`: `string`, `verification_code`: `uint32`, `package_size`: `uint64`, `package_digest_hex`: `string`, `transport_message_hex`: `string`, `created_at_ms`: `uint64`.
+
+### `SupportSubmissionInfo`
+
+Fields: `bundle_id`: `string`, `invite_id`: `string`, `sender`: `string`, `recipient`: `string`, `package_size`: `uint64`, `package_digest_hex`: `string`, `accepted`: `bool`, `status`: `string`.
 
 ### `TelemetryConsentInfo`
 

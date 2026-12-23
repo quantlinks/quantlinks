@@ -324,10 +324,17 @@ impl ServiceState {
                 self.handle_public_dataset(path)
             }
             ("POST", "/v1/admin/enroll") => self.handle_enroll(config, request, now_ms),
-            ("POST", "/v1/admin/revoke") => self.handle_revoke(config, request, now_ms),
-            ("GET", "/v1/telemetry/submissions" | "/v1/admin/enroll" | "/v1/admin/revoke") => {
-                (405, error_json("method not allowed"))
+            ("POST", "/v1/admin/enroll-unlinkable") => {
+                self.handle_enroll_unlinkable(config, request, now_ms)
             }
+            ("POST", "/v1/admin/revoke") => self.handle_revoke(config, request, now_ms),
+            (
+                "GET",
+                "/v1/telemetry/submissions"
+                | "/v1/admin/enroll"
+                | "/v1/admin/enroll-unlinkable"
+                | "/v1/admin/revoke",
+            ) => (405, error_json("method not allowed")),
             _ => (404, error_json("unknown route")),
         }
     }
@@ -446,6 +453,37 @@ impl ServiceState {
             return (500, error_json("collector lock poisoned"));
         };
         match collector.enroll(&authorization, public_key, body.expires_at_ms, now_ms) {
+            Ok(id) => (
+                201,
+                serde_json::json!({"credential_id": id.to_string()}).to_string(),
+            ),
+            Err(error) => (
+                collector_error_status(&error),
+                error_json(&error.to_string()),
+            ),
+        }
+    }
+
+    fn handle_enroll_unlinkable(
+        &self,
+        config: &CollectorServiceConfig,
+        request: &HttpRequest,
+        now_ms: u64,
+    ) -> (u16, String) {
+        if let Err(response) = authorize_admin(config, request) {
+            return response;
+        }
+        let Ok(body) = serde_json::from_slice::<EnrollRequest>(&request.body) else {
+            return (400, error_json("invalid enroll JSON"));
+        };
+        let Ok(public_key) = decode_hex(&body.public_key_hex) else {
+            return (400, error_json("public_key_hex must be even-length hex"));
+        };
+        let authorization = admin_authorization(now_ms);
+        let Ok(mut collector) = self.collector.lock() else {
+            return (500, error_json("collector lock poisoned"));
+        };
+        match collector.enroll_unlinkable(&authorization, public_key, body.expires_at_ms, now_ms) {
             Ok(id) => (
                 201,
                 serde_json::json!({"credential_id": id.to_string()}).to_string(),

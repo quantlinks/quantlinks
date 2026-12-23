@@ -43,6 +43,6 @@ and CI must gate duty-cycle, byte-budget, and 5 bps feasibility assertions.
 - Regulatory changes ship as policy bundle data, not code changes; invalid or
   incomplete bundles fail closed.
 - Loopback/mock driver tests cover every interface framing path in CI without
-  hardware; hardware-in-the-loop testing remains an explicit ignored follow-up.
-- No actual hardware energy measurements or radio drivers beyond deterministic
-  framing/driver paths are claimed here; hardware follow-ups remain.
+  hardware; live board runs are recorded hardware measurements.
+- Radio drivers are exercised by deterministic framing/driver paths and
+  author-run hardware measurements; no universal hardware energy claim is made.

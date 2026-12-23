@@ -44,15 +44,17 @@ unreviewed codec dependency or breaking `cargo deny` supply-chain policy.
 - Quality estimates are deterministic control-plane indicators, not calibrated
   perceptual scores.
 
-### Follow-ups
+### Operational notes
 
-- Evaluate a feature-gated external Opus/AV1/VP9 backend with licence,
-  sanitizer, fuzzing, and supply-chain review when production passthrough is
-  required.
+- External Opus/AV1/VP9 backends are intentionally not bundled; a deployment
+  requiring standards bitstream passthrough must add a separately reviewed
+  feature-gated backend with licence, sanitizer, fuzzing, and supply-chain
+  review.
 
 ## Alternatives considered
 
-- **Link C codec libraries now:** rejected for now because it adds
-  platform build/toolchain and licence review scope not yet approved.
+- **Link C codec libraries now:** rejected because it adds platform
+  build/toolchain and licence review scope outside the portable reference
+  codec profile.
 - **Keep metadata-only providers:** rejected because encode/decode boundaries
   and quality/capture tests are required to exercise live media policy.

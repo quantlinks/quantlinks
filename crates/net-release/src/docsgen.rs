@@ -84,7 +84,7 @@ pub const REQUIRED_SITE_STRINGS: [&str; 64] = [
 ];
 
 /// Required operational runbooks.
-pub const REQUIRED_RUNBOOKS: [(&str, &str); 4] = [
+pub const REQUIRED_RUNBOOKS: [(&str, &str); 6] = [
     (
         "runbook-relay-operation",
         "docs/runbooks/relay-operation.md",
@@ -100,6 +100,14 @@ pub const REQUIRED_RUNBOOKS: [(&str, &str); 4] = [
     (
         "runbook-incident-response",
         "docs/runbooks/incident-response.md",
+    ),
+    (
+        "runbook-telemetry-collector",
+        "docs/runbooks/telemetry-collector.md",
+    ),
+    (
+        "runbook-support-sharing",
+        "docs/runbooks/support-sharing.md",
     ),
 ];
 
@@ -134,7 +142,7 @@ pub struct DocPageSpec {
 }
 
 /// Pages emitted into every localized docs site.
-pub const DOC_PAGES: [DocPageSpec; 38] = [
+pub const DOC_PAGES: [DocPageSpec; 40] = [
     DocPageSpec {
         slug: "home",
         title_key: "page-home",
@@ -198,6 +206,16 @@ pub const DOC_PAGES: [DocPageSpec; 38] = [
     DocPageSpec {
         slug: "runbooks/incident-response",
         title_key: "page-runbook-incident-response",
+        runbook: true,
+    },
+    DocPageSpec {
+        slug: "runbooks/telemetry-collector",
+        title_key: "page-runbook-telemetry-collector",
+        runbook: true,
+    },
+    DocPageSpec {
+        slug: "runbooks/support-sharing",
+        title_key: "page-runbook-support-sharing",
         runbook: true,
     },
     DocPageSpec {
@@ -1147,6 +1165,14 @@ fn page_markdown(root: &Path) -> Result<BTreeMap<&'static str, String>, ReleaseE
         "runbooks/incident-response",
         read_doc(root, "docs/runbooks/incident-response.md")?,
     ));
+    drop(pages.insert(
+        "runbooks/telemetry-collector",
+        read_doc(root, "docs/runbooks/telemetry-collector.md")?,
+    ));
+    drop(pages.insert(
+        "runbooks/support-sharing",
+        read_doc(root, "docs/runbooks/support-sharing.md")?,
+    ));
     drop(pages.insert("ui-guide", String::from(net_ui::UI_GUIDE_MARKDOWN)));
     drop(pages.insert("quickstart", read_doc(root, "docs/quickstart.md")?));
     drop(pages.insert(
@@ -1262,6 +1288,8 @@ const NAV_GROUPS: [(&str, &[&str]); 5] = [
             "runbooks/identity-rotation",
             "runbooks/orphaned-route-recovery",
             "runbooks/incident-response",
+            "runbooks/telemetry-collector",
+            "runbooks/support-sharing",
         ],
     ),
     ("nav_documentation", &["documentation-guide"]),

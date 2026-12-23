@@ -622,6 +622,7 @@ impl WebApiBackend for MockBackend {
         ttl_seconds: u64,
     ) -> Result<SupportInboxActionResponse, String> {
         Ok(SupportInboxActionResponse {
+            invite_message_hex: String::new(),
             id: format!("invite-{recipient_hex}-{verification_code}-{ttl_seconds}"),
             inbox: None,
         })
@@ -634,6 +635,7 @@ impl WebApiBackend for MockBackend {
         ttl_seconds: u64,
     ) -> Result<SupportInboxActionResponse, String> {
         Ok(SupportInboxActionResponse {
+            invite_message_hex: String::new(),
             id: format!("reader-{reader_hex}-{}-{ttl_seconds}", scopes.join("+")),
             inbox: None,
         })
@@ -644,6 +646,7 @@ impl WebApiBackend for MockBackend {
         reader_hex: &str,
     ) -> Result<SupportInboxActionResponse, String> {
         Ok(SupportInboxActionResponse {
+            invite_message_hex: String::new(),
             id: format!("revoked-{reader_hex}"),
             inbox: None,
         })

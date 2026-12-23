@@ -19,10 +19,12 @@ use crate::auth::{
 };
 use crate::error::ApiError;
 use crate::messages::{
-    ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest, ApplyUpdateResponse,
-    AuthorizeSupportReaderRequest, ConfigPlanResponse, CreateSupportInviteRequest,
+    ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyFastPathRendezvousRequest,
+    ApplyUpdateRequest, ApplyUpdateResponse, AuthorizeSupportReaderRequest,
+    BeginFastPathRendezvousRequest, ConfigPlanResponse, CreateSupportInviteRequest,
     DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
-    EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
+    EmergencyStopResponse, EnqueueDelegationRequest, EnqueueDelegationResponse,
+    ExplainConfigRequest, ExplainConfigResponse, FastPathRendezvousInfo, GetDiagnosticsRequest,
     GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, GrantTelemetryConsentRequest,
     IngestMessageFramesRequest, IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse,
     ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
@@ -31,8 +33,10 @@ use crate::messages::{
     PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
     ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
     RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SendMessageRequest,
-    SendMessageResponse, SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, TelemetryConsentInfo, TransmitMessagesRequest,
+    SendMessageResponse, ShareSupportBundleRequest, StartResourceTransferRequest,
+    StartResourceTransferResponse, SubmitSupportSubmissionRequest, SubscribeRequest,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest,
     TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
     WriteSupportBundleResponse,
 };
@@ -417,6 +421,97 @@ pub trait ApiStateSource: Send + Sync {
     ) -> Result<IngestMessageFramesResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "message ingestion is not supported by this state source",
+        )))
+    }
+    /// Enqueues one pending capability delegation.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn enqueue_delegation(
+        &self,
+        _record: crate::messages::DelegationRecord,
+    ) -> Result<EnqueueDelegationResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "delegation inbox is not supported by this state source",
+        )))
+    }
+    /// Seals and signs a support bundle share submission.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, crypto, or state errors.
+    fn share_support_bundle(
+        &self,
+        _invite_message: &[u8],
+        _recipient_kem_public_key: &[u8],
+        _plaintext: Option<Vec<u8>>,
+        _package_expires_at_ms: u64,
+        _grant_expires_at_ms: u64,
+        _now_ms: u64,
+    ) -> Result<SupportShareInfo, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "support sharing is not supported by this state source",
+        )))
+    }
+    /// Verifies and admits a signed support submission wire message.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, policy, or state errors.
+    fn submit_support_submission(
+        &self,
+        _message: &[u8],
+        _now_ms: u64,
+    ) -> Result<SupportSubmissionInfo, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "support submissions are not supported by this state source",
+        )))
+    }
+    /// Starts an outbound constrained resource transfer.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn start_resource_transfer(
+        &self,
+        _destination_hex: &str,
+        _content: &[u8],
+    ) -> Result<StartResourceTransferResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "resource transfers are not supported by this state source",
+        )))
+    }
+    /// Begins a fast-path rendezvous exchange.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn begin_fast_path_rendezvous(
+        &self,
+        _session_id_hex: &str,
+        _local_candidates: &[String],
+        _relay: &str,
+    ) -> Result<FastPathRendezvousInfo, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "fast-path rendezvous is not supported by this state source",
+        )))
+    }
+    /// Applies a peer fast-path rendezvous message and optional probe.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, network, or state errors.
+    fn apply_fast_path_rendezvous(
+        &self,
+        _session_id_hex: &str,
+        _peer_message: &[u8],
+        _confirm_candidate: &str,
+        _local_bind: &str,
+        _probe_timeout_ms: u64,
+    ) -> Result<FastPathRendezvousInfo, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "fast-path rendezvous is not supported by this state source",
         )))
     }
 }
@@ -1271,6 +1366,168 @@ impl<S: ApiStateSource> NodeApi<S> {
         self.state
             .ingest_message_frames(&request.frames, request.now_ms)
     }
+
+    /// Enqueues one pending capability delegation for review.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn enqueue_delegation(
+        &self,
+        request: EnqueueDelegationRequest,
+    ) -> Result<EnqueueDelegationResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        let record = request.delegation.ok_or_else(|| {
+            ApiError::InvalidRequest(String::from("delegation record is required"))
+        })?;
+        self.state.enqueue_delegation(record)
+    }
+
+    /// Shares a reviewed support bundle with a signed inbox invite.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, crypto, or state errors.
+    pub fn share_support_bundle(
+        &self,
+        request: ShareSupportBundleRequest,
+    ) -> Result<SupportShareInfo, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        let invite = decode_hex_text(&request.invite_message_hex, "invite_message_hex")?;
+        let kem = decode_hex_text(
+            &request.recipient_kem_public_key_hex,
+            "recipient_kem_public_key_hex",
+        )?;
+        let plaintext = if request.plaintext.is_empty() {
+            None
+        } else {
+            Some(request.plaintext)
+        };
+        self.state.share_support_bundle(
+            &invite,
+            &kem,
+            plaintext,
+            request.package_expires_at_ms,
+            request.grant_expires_at_ms,
+            request.now_ms,
+        )
+    }
+
+    /// Verifies and admits a signed support transport submission.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, policy, or state errors.
+    pub fn submit_support_submission(
+        &self,
+        request: SubmitSupportSubmissionRequest,
+    ) -> Result<SupportSubmissionInfo, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        let message = decode_hex_text(&request.message_hex, "message_hex")?;
+        self.state
+            .submit_support_submission(&message, request.now_ms)
+    }
+
+    /// Starts an outbound constrained resource transfer.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn start_resource_transfer(
+        &self,
+        request: StartResourceTransferRequest,
+    ) -> Result<StartResourceTransferResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.destination_hex.trim().len() != 32 {
+            return Err(ApiError::InvalidRequest(String::from(
+                "destination_hex must be a 32-character mesh endpoint id",
+            )));
+        }
+        self.state
+            .start_resource_transfer(&request.destination_hex, &request.content)
+    }
+
+    /// Begins a direct-versus-relay fast-path rendezvous exchange.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn begin_fast_path_rendezvous(
+        &self,
+        request: BeginFastPathRendezvousRequest,
+    ) -> Result<FastPathRendezvousInfo, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        self.state.begin_fast_path_rendezvous(
+            &request.session_id_hex,
+            &request.local_candidates,
+            &request.relay,
+        )
+    }
+
+    /// Applies a peer fast-path rendezvous message and optional probe.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, network, or state errors.
+    pub fn apply_fast_path_rendezvous(
+        &self,
+        request: ApplyFastPathRendezvousRequest,
+    ) -> Result<FastPathRendezvousInfo, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        let message = decode_hex_text(&request.peer_message_hex, "peer_message_hex")?;
+        self.state.apply_fast_path_rendezvous(
+            &request.session_id_hex,
+            &message,
+            &request.confirm_candidate,
+            &request.local_bind,
+            request.probe_timeout_ms,
+        )
+    }
+}
+
+/// Decodes a bounded lowercase/uppercase hex string.
+#[allow(
+    clippy::as_conversions,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::integer_division_remainder_used,
+    reason = "hex decoding operates on a validated even-length ASCII string with bounded indices"
+)]
+fn decode_hex_text(text: &str, field: &str) -> Result<Vec<u8>, ApiError> {
+    let trimmed = text.trim();
+    if !trimmed.len().is_multiple_of(2) || !trimmed.is_ascii() {
+        return Err(ApiError::InvalidRequest(alloc::format!(
+            "{field} must be even-length hex"
+        )));
+    }
+    let bytes = trimmed.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    let mut index = 0;
+    while index + 1 < bytes.len() {
+        let high = (bytes[index] as char).to_digit(16).ok_or_else(|| {
+            ApiError::InvalidRequest(alloc::format!("{field} contains non-hex characters"))
+        })?;
+        let low = (bytes[index + 1] as char).to_digit(16).ok_or_else(|| {
+            ApiError::InvalidRequest(alloc::format!("{field} contains non-hex characters"))
+        })?;
+        out.push(u8::try_from((high << 4) | low).map_err(|_| {
+            ApiError::InvalidRequest(alloc::format!("{field} contains invalid hex"))
+        })?);
+        index += 2;
+    }
+    Ok(out)
 }
 
 /// Validates manifest JSON/URL source selection and bounds.

@@ -84,6 +84,8 @@
 <li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
 <li><a class="nav-link" href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
 <li><a class="nav-link" href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/telemetry-collector.html">遥测收集器运行</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/support-sharing.html">私有支持共享</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">文档</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/documentation-guide.html">文档指南</a></li>
 </ul></section>
@@ -140,6 +142,12 @@
 <tr><td><code>ListMessages</code></td><td><code>session:read</code></td><td><code>ListMessagesRequest</code></td><td><code>ListMessagesResponse</code></td><td>List inbound, outbound, and relayed messages with envelope, status, and store-and-forward location/quota/expiry state.</td></tr>
 <tr><td><code>TransmitMessages</code></td><td><code>session:config</code></td><td><code>TransmitMessagesRequest</code></td><td><code>TransmitMessagesResponse</code></td><td>Drain due queued messages into canonical E0 parcel frames or direct-stream frames for transport/radio delivery.</td></tr>
 <tr><td><code>IngestMessageFrames</code></td><td><code>session:config</code></td><td><code>IngestMessageFramesRequest</code></td><td><code>IngestMessageFramesResponse</code></td><td>Ingest inbound frames, reassemble E0 parcels, deliver local messages to the inbox, and automatically relay messages addressed to other peers across envelopes.</td></tr>
+<tr><td><code>EnqueueDelegation</code></td><td><code>session:config</code></td><td><code>EnqueueDelegationRequest</code></td><td><code>EnqueueDelegationResponse</code></td><td>Enqueue one pending capability delegation effect preview for operator review, persisted under the state directory.</td></tr>
+<tr><td><code>ShareSupportBundle</code></td><td><code>session:config</code></td><td><code>ShareSupportBundleRequest</code></td><td><code>SupportShareInfo</code></td><td>Verify a signed support inbox invite, seal and sign a reviewed bundle for private sharing, and return the signed transport message and verification code.</td></tr>
+<tr><td><code>SubmitSupportSubmission</code></td><td><code>session:config</code></td><td><code>SubmitSupportSubmissionRequest</code></td><td><code>SupportSubmissionInfo</code></td><td>Verify a signed support transport submission and admit its one-time encrypted bundle into the local support inbox.</td></tr>
+<tr><td><code>StartResourceTransfer</code></td><td><code>session:config</code></td><td><code>StartResourceTransferRequest</code></td><td><code>StartResourceTransferResponse</code></td><td>Start an outbound constrained resumable resource transfer to a mesh endpoint.</td></tr>
+<tr><td><code>BeginFastPathRendezvous</code></td><td><code>session:config</code></td><td><code>BeginFastPathRendezvousRequest</code></td><td><code>FastPathRendezvousInfo</code></td><td>Begin a direct-versus-relay fast-path rendezvous exchange and return the signed offer message.</td></tr>
+<tr><td><code>ApplyFastPathRendezvous</code></td><td><code>session:config</code></td><td><code>ApplyFastPathRendezvousRequest</code></td><td><code>FastPathRendezvousInfo</code></td><td>Apply a peer rendezvous answer, attempt optional direct UDP hole-punch confirmation, and select direct or relay path.</td></tr>
 </tbody></table></div>
 <h2 id="control-actions">Control actions</h2>
 <div class="table-wrap"><table><thead><tr><th>Action</th><th>Surface</th><th>Mutating</th><th>Confirm</th><th>Idempotency</th><th>Audit</th><th>Scope</th></tr></thead><tbody>
@@ -173,6 +181,12 @@
 <tr><td><code>ListMessages</code></td><td><code>connect</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
 <tr><td><code>TransmitMessages</code></td><td><code>connect</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
 <tr><td><code>IngestMessageFrames</code></td><td><code>connect</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
+<tr><td><code>EnqueueDelegation</code></td><td><code>security</code></td><td>true</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>ShareSupportBundle</code></td><td><code>support</code></td><td>false</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>SubmitSupportSubmission</code></td><td><code>support</code></td><td>true</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>StartResourceTransfer</code></td><td><code>diagnostics</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
+<tr><td><code>BeginFastPathRendezvous</code></td><td><code>diagnostics</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
+<tr><td><code>ApplyFastPathRendezvous</code></td><td><code>diagnostics</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
 </tbody></table></div>
 <h2 id="limits-and-mutation-safety">Limits and mutation safety</h2>
 <ul>
@@ -211,12 +225,16 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>expected_generation</code>: <code>uint64</code>, <code>desired_toml</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
 <h3 id="applyconfigresponse"><code>ApplyConfigResponse</code></h3>
 <p>Fields: <code>operation</code>: <code>OperationHandle</code>, <code>generation</code>: <code>uint64</code>, <code>changed_keys</code>: <code>repeated string</code>.</p>
+<h3 id="applyfastpathrendezvousrequest"><code>ApplyFastPathRendezvousRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>session_id_hex</code>: <code>string</code>, <code>peer_message_hex</code>: <code>string</code>, <code>confirm_candidate</code>: <code>string</code>, <code>local_bind</code>: <code>string</code>, <code>probe_timeout_ms</code>: <code>uint64</code>.</p>
 <h3 id="applyupdaterequest"><code>ApplyUpdateRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>signed_manifest_json</code>: <code>string</code>, <code>artifact</code>: <code>bytes</code>, <code>artifact_path</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>, <code>manifest_url</code>: <code>string</code>, <code>artifact_url</code>: <code>string</code>.</p>
 <h3 id="applyupdateresponse"><code>ApplyUpdateResponse</code></h3>
 <p>Fields: <code>activated</code>: <code>bool</code>, <code>slot</code>: <code>string</code>, <code>release</code>: <code>UpdateInstalledRelease</code>, <code>previous</code>: <code>UpdateInstalledRelease</code>, <code>cause</code>: <code>string</code>, <code>stored_counter</code>: <code>uint64</code>.</p>
 <h3 id="authorizesupportreaderrequest"><code>AuthorizeSupportReaderRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reader_hex</code>: <code>string</code>, <code>scopes</code>: <code>repeated string</code>, <code>ttl_seconds</code>: <code>uint64</code>.</p>
+<h3 id="beginfastpathrendezvousrequest"><code>BeginFastPathRendezvousRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>session_id_hex</code>: <code>string</code>, <code>local_candidates</code>: <code>repeated string</code>, <code>relay</code>: <code>string</code>.</p>
 <h3 id="configchange"><code>ConfigChange</code></h3>
 <p>Fields: <code>key</code>: <code>string</code>, <code>class</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>old_value</code>: <code>string</code>, <code>new_value</code>: <code>string</code>.</p>
 <h3 id="configexplainentry"><code>ConfigExplainEntry</code></h3>
@@ -259,10 +277,16 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reason</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
 <h3 id="emergencystopresponse"><code>EmergencyStopResponse</code></h3>
 <p>Fields: <code>completed</code>: <code>bool</code>, <code>steps</code>: <code>repeated string</code>, <code>identity_preserved</code>: <code>bool</code>, <code>ledger_preserved</code>: <code>bool</code>.</p>
+<h3 id="enqueuedelegationrequest"><code>EnqueueDelegationRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>delegation</code>: <code>DelegationRecord</code>.</p>
+<h3 id="enqueuedelegationresponse"><code>EnqueueDelegationResponse</code></h3>
+<p>Fields: <code>enqueued</code>: <code>bool</code>, <code>id</code>: <code>string</code>.</p>
 <h3 id="explainconfigrequest"><code>ExplainConfigRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="explainconfigresponse"><code>ExplainConfigResponse</code></h3>
 <p>Fields: <code>entries</code>: <code>repeated ConfigExplainEntry</code>.</p>
+<h3 id="fastpathrendezvousinfo"><code>FastPathRendezvousInfo</code></h3>
+<p>Fields: <code>session_id_hex</code>: <code>string</code>, <code>offer_message_hex</code>: <code>string</code>, <code>selected_path</code>: <code>string</code>, <code>direct_confirmed</code>: <code>bool</code>, <code>relay_available</code>: <code>bool</code>.</p>
 <h3 id="fastpathsessioninfo"><code>FastPathSessionInfo</code></h3>
 <p>Fields: <code>session_id</code>: <code>string</code>, <code>path</code>: <code>string</code>, <code>remote</code>: <code>string</code>, <code>peer_key_prefix</code>: <code>string</code>, <code>tun_attached</code>: <code>bool</code>, <code>tun_mtu</code>: <code>uint32</code>, <code>datagrams_to_quic</code>: <code>uint64</code>, <code>datagrams_from_quic</code>: <code>uint64</code>.</p>
 <h3 id="getdiagnosticsrequest"><code>GetDiagnosticsRequest</code></h3>
@@ -353,6 +377,14 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>destination</code>: <code>string</code>, <code>body</code>: <code>string</code>, <code>expires_in_secs</code>: <code>uint64</code>.</p>
 <h3 id="sendmessageresponse"><code>SendMessageResponse</code></h3>
 <p>Fields: <code>message_id</code>: <code>string</code>, <code>envelope</code>: <code>string</code>, <code>status</code>: <code>string</code>, <code>fragments</code>: <code>uint32</code>, <code>queued_bytes</code>: <code>uint64</code>, <code>expires_at_ms</code>: <code>uint64</code>, <code>local_id</code>: <code>string</code>.</p>
+<h3 id="sharesupportbundlerequest"><code>ShareSupportBundleRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>invite_message_hex</code>: <code>string</code>, <code>recipient_kem_public_key_hex</code>: <code>string</code>, <code>plaintext</code>: <code>bytes</code>, <code>package_expires_at_ms</code>: <code>uint64</code>, <code>grant_expires_at_ms</code>: <code>uint64</code>, <code>now_ms</code>: <code>uint64</code>.</p>
+<h3 id="startresourcetransferrequest"><code>StartResourceTransferRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>destination_hex</code>: <code>string</code>, <code>content</code>: <code>bytes</code>.</p>
+<h3 id="startresourcetransferresponse"><code>StartResourceTransferResponse</code></h3>
+<p>Fields: <code>resource_id</code>: <code>string</code>, <code>destination</code>: <code>string</code>, <code>bytes</code>: <code>uint64</code>.</p>
+<h3 id="submitsupportsubmissionrequest"><code>SubmitSupportSubmissionRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>message_hex</code>: <code>string</code>, <code>now_ms</code>: <code>uint64</code>.</p>
 <h3 id="subscriberequest"><code>SubscribeRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>after_sequence</code>: <code>uint64</code>.</p>
 <h3 id="suitestatusevent"><code>SuiteStatusEvent</code></h3>
@@ -364,13 +396,17 @@
 <h3 id="supportbundlepreviewresponse"><code>SupportBundlePreviewResponse</code></h3>
 <p>Fields: <code>artifact_names</code>: <code>repeated string</code>, <code>digest_hex</code>: <code>string</code>, <code>ready_for_approval</code>: <code>bool</code>, <code>redactions</code>: <code>SupportRedactionSummary</code>.</p>
 <h3 id="supportinboxactionresponse"><code>SupportInboxActionResponse</code></h3>
-<p>Fields: <code>id</code>: <code>string</code>, <code>inbox</code>: <code>SupportInboxInfo</code>.</p>
+<p>Fields: <code>id</code>: <code>string</code>, <code>inbox</code>: <code>SupportInboxInfo</code>, <code>invite_message_hex</code>: <code>string</code>.</p>
 <h3 id="supportinboxinfo"><code>SupportInboxInfo</code></h3>
 <p>Fields: <code>inbox_id</code>: <code>string</code>, <code>pending_bundles</code>: <code>uint64</code>, <code>active_invites</code>: <code>uint64</code>, <code>authorized_readers</code>: <code>uint64</code>.</p>
 <h3 id="supportredactioncount"><code>SupportRedactionCount</code></h3>
 <p>Fields: <code>class</code>: <code>string</code>, <code>count</code>: <code>uint64</code>.</p>
 <h3 id="supportredactionsummary"><code>SupportRedactionSummary</code></h3>
 <p>Fields: <code>fields_redacted</code>: <code>uint64</code>, <code>total_occurrences</code>: <code>uint64</code>, <code>by_class</code>: <code>repeated SupportRedactionCount</code>.</p>
+<h3 id="supportshareinfo"><code>SupportShareInfo</code></h3>
+<p>Fields: <code>bundle_id</code>: <code>string</code>, <code>grant_id</code>: <code>string</code>, <code>inbox_id</code>: <code>string</code>, <code>recipient_id</code>: <code>string</code>, <code>verification_code</code>: <code>uint32</code>, <code>package_size</code>: <code>uint64</code>, <code>package_digest_hex</code>: <code>string</code>, <code>transport_message_hex</code>: <code>string</code>, <code>created_at_ms</code>: <code>uint64</code>.</p>
+<h3 id="supportsubmissioninfo"><code>SupportSubmissionInfo</code></h3>
+<p>Fields: <code>bundle_id</code>: <code>string</code>, <code>invite_id</code>: <code>string</code>, <code>sender</code>: <code>string</code>, <code>recipient</code>: <code>string</code>, <code>package_size</code>: <code>uint64</code>, <code>package_digest_hex</code>: <code>string</code>, <code>accepted</code>: <code>bool</code>, <code>status</code>: <code>string</code>.</p>
 <h3 id="telemetryconsentinfo"><code>TelemetryConsentInfo</code></h3>
 <p>Fields: <code>active</code>: <code>bool</code>, <code>private_export</code>: <code>bool</code>, <code>public_publish</code>: <code>bool</code>, <code>public_fields</code>: <code>repeated string</code>, <code>expires_at_ms</code>: <code>uint64</code>, <code>digest_hex</code>: <code>string</code>.</p>
 <h3 id="telemetryingestinfo"><code>TelemetryIngestInfo</code></h3>
@@ -413,9 +449,11 @@
 <li><a class="toc-link toc-link-sub" href="#apievent">ApiEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#applyconfigrequest">ApplyConfigRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#applyconfigresponse">ApplyConfigResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#applyfastpathrendezvousrequest">ApplyFastPathRendezvousRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#applyupdaterequest">ApplyUpdateRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#applyupdateresponse">ApplyUpdateResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#authorizesupportreaderrequest">AuthorizeSupportReaderRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#beginfastpathrendezvousrequest">BeginFastPathRendezvousRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#configchange">ConfigChange</a></li>
 <li><a class="toc-link toc-link-sub" href="#configexplainentry">ConfigExplainEntry</a></li>
 <li><a class="toc-link toc-link-sub" href="#configplanresponse">ConfigPlanResponse</a></li>
@@ -437,8 +475,11 @@
 <li><a class="toc-link toc-link-sub" href="#emergencystopevent">EmergencyStopEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#emergencystoprequest">EmergencyStopRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#emergencystopresponse">EmergencyStopResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#enqueuedelegationrequest">EnqueueDelegationRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#enqueuedelegationresponse">EnqueueDelegationResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#explainconfigrequest">ExplainConfigRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#explainconfigresponse">ExplainConfigResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#fastpathrendezvousinfo">FastPathRendezvousInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#fastpathsessioninfo">FastPathSessionInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#getdiagnosticsrequest">GetDiagnosticsRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#getnodestatusrequest">GetNodeStatusRequest</a></li>
@@ -484,6 +525,10 @@
 <li><a class="toc-link toc-link-sub" href="#revoketelemetryconsentrequest">RevokeTelemetryConsentRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#sendmessagerequest">SendMessageRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#sendmessageresponse">SendMessageResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#sharesupportbundlerequest">ShareSupportBundleRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#startresourcetransferrequest">StartResourceTransferRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#startresourcetransferresponse">StartResourceTransferResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#submitsupportsubmissionrequest">SubmitSupportSubmissionRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#subscriberequest">SubscribeRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#suitestatusevent">SuiteStatusEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportagentbundleinfo">SupportAgentBundleInfo</a></li>
@@ -493,6 +538,8 @@
 <li><a class="toc-link toc-link-sub" href="#supportinboxinfo">SupportInboxInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportredactioncount">SupportRedactionCount</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportredactionsummary">SupportRedactionSummary</a></li>
+<li><a class="toc-link toc-link-sub" href="#supportshareinfo">SupportShareInfo</a></li>
+<li><a class="toc-link toc-link-sub" href="#supportsubmissioninfo">SupportSubmissionInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#telemetryconsentinfo">TelemetryConsentInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#telemetryingestinfo">TelemetryIngestInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#timetocompleteevent">TimeToCompleteEvent</a></li>

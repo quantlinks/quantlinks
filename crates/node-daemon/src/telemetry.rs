@@ -31,8 +31,25 @@ use crate::error::DaemonError;
 
 /// Persisted telemetry consent file name.
 pub const TELEMETRY_CONSENT_FILE_NAME: &str = "telemetry-consent.json";
+/// Persisted rotating public-submission credential file name.
+pub const TELEMETRY_CREDENTIAL_FILE_NAME: &str = "telemetry-credential.json";
 const TELEMETRY_CONSENT_VERSION: u32 = 1;
+const TELEMETRY_CREDENTIAL_VERSION: u32 = 1;
 const MAX_TELEMETRY_CONSENT_BYTES: u64 = 64 * 1024;
+const MAX_TELEMETRY_CREDENTIAL_BYTES: u64 = 16 * 1024;
+
+/// Persisted rotating unlinkable public-submission credential.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicTelemetryCredential {
+    /// Rotating credential identifier.
+    pub credential_id: [u8; 16],
+    /// Ephemeral signature seed for the rotating key.
+    pub seed: [u8; 32],
+    /// Credential expiry timestamp in milliseconds.
+    pub expires_at_ms: u64,
+    /// Next monotonic submission sequence.
+    pub next_sequence: u64,
+}
 
 /// Bounded telemetry consent status for diagnostics/API/UI.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,11 +72,13 @@ pub struct TelemetryConsentStatus {
 #[derive(Debug, Clone)]
 pub struct TelemetryRuntime {
     path: Option<PathBuf>,
+    credential_path: Option<PathBuf>,
     consent: TelemetryConsent,
     scope: TelemetryScope,
     granted_at_ms: u64,
     expires_at_ms: u64,
     export_queue: TelemetryExportQueue,
+    public_credential: Option<PublicTelemetryCredential>,
 }
 
 impl TelemetryRuntime {
@@ -72,7 +91,15 @@ impl TelemetryRuntime {
             DaemonError::Journal(format!("cannot create telemetry state dir: {error}"))
         })?;
         let path = dir.join(TELEMETRY_CONSENT_FILE_NAME);
+        let credential_path = dir.join(TELEMETRY_CREDENTIAL_FILE_NAME);
         let mut runtime = Self::empty(Some(path.clone()));
+        runtime.credential_path = Some(credential_path);
+        if let Some(stored_path) = runtime.credential_path.as_ref()
+            && stored_path.exists()
+            && let Ok(credential) = load_credential(stored_path)
+        {
+            runtime.public_credential = Some(credential);
+        }
         if !path.exists() {
             return Ok(runtime);
         }
@@ -119,12 +146,77 @@ impl TelemetryRuntime {
     fn empty(path: Option<PathBuf>) -> Self {
         Self {
             path,
+            credential_path: None,
             consent: TelemetryConsent::disabled(),
             scope: TelemetryScope::default(),
             granted_at_ms: 0,
             expires_at_ms: 0,
             export_queue: TelemetryExportQueue::new(64, 1024 * 1024),
+            public_credential: None,
         }
+    }
+
+    /// Returns the stored rotating public credential, if enrolled.
+    #[must_use]
+    pub const fn public_credential(&self) -> Option<&PublicTelemetryCredential> {
+        self.public_credential.as_ref()
+    }
+
+    /// Persists a newly enrolled rotating public credential.
+    pub fn store_public_credential(
+        &mut self,
+        credential: PublicTelemetryCredential,
+    ) -> Result<(), DaemonError> {
+        self.public_credential = Some(credential);
+        self.persist_credential()
+    }
+
+    /// Returns the next submission sequence and increments it durably.
+    pub fn take_next_public_sequence(&mut self) -> Result<u64, DaemonError> {
+        let Some(credential) = self.public_credential.as_mut() else {
+            return Err(DaemonError::Operation(String::from(
+                "public telemetry credential is not enrolled",
+            )));
+        };
+        let sequence = credential.next_sequence.max(1);
+        credential.next_sequence = sequence.saturating_add(1);
+        self.persist_credential()?;
+        Ok(sequence)
+    }
+
+    fn persist_credential(&self) -> Result<(), DaemonError> {
+        let Some(path) = &self.credential_path else {
+            return Ok(());
+        };
+        let Some(credential) = &self.public_credential else {
+            return Ok(());
+        };
+        let stored = PersistedCredential {
+            version: TELEMETRY_CREDENTIAL_VERSION,
+            credential_id_hex: hex(&credential.credential_id),
+            seed_hex: hex(&credential.seed),
+            expires_at_ms: credential.expires_at_ms,
+            next_sequence: credential.next_sequence,
+        };
+        let bytes = serde_json::to_vec_pretty(&stored).map_err(|error| {
+            DaemonError::Journal(format!("cannot encode telemetry credential: {error}"))
+        })?;
+        let temp = path.with_extension("tmp");
+        fs::write(&temp, &bytes).map_err(|error| {
+            DaemonError::Journal(format!("cannot write telemetry credential: {error}"))
+        })?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _permissions = fs::set_permissions(&temp, fs::Permissions::from_mode(0o600));
+        }
+        if fs::rename(&temp, path).is_err() {
+            let _removed = fs::remove_file(path);
+            fs::rename(&temp, path).map_err(|error| {
+                DaemonError::Journal(format!("cannot replace telemetry credential: {error}"))
+            })?;
+        }
+        Ok(())
     }
 
     /// Grants consent for a validated scope after owner authorization.
@@ -274,6 +366,48 @@ impl TelemetryRuntime {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+struct PersistedCredential {
+    version: u32,
+    credential_id_hex: String,
+    seed_hex: String,
+    expires_at_ms: u64,
+    next_sequence: u64,
+}
+
+fn load_credential(path: &Path) -> Result<PublicTelemetryCredential, DaemonError> {
+    let metadata = fs::metadata(path).map_err(|error| {
+        DaemonError::Journal(format!("cannot inspect telemetry credential: {error}"))
+    })?;
+    if metadata.len() > MAX_TELEMETRY_CREDENTIAL_BYTES {
+        return Err(DaemonError::Journal(String::from(
+            "telemetry credential file exceeds size limit",
+        )));
+    }
+    let bytes = fs::read(path).map_err(|error| {
+        DaemonError::Journal(format!("cannot read telemetry credential: {error}"))
+    })?;
+    let stored: PersistedCredential = serde_json::from_slice(&bytes).map_err(|error| {
+        DaemonError::Journal(format!("telemetry credential file is malformed: {error}"))
+    })?;
+    if stored.version != TELEMETRY_CREDENTIAL_VERSION {
+        return Err(DaemonError::Journal(format!(
+            "unsupported telemetry credential version {}",
+            stored.version
+        )));
+    }
+    let credential_id = decode_fixed_hex::<16>(&stored.credential_id_hex)
+        .map_err(|()| DaemonError::Journal(String::from("invalid telemetry credential id")))?;
+    let seed = decode_fixed_hex::<32>(&stored.seed_hex)
+        .map_err(|()| DaemonError::Journal(String::from("invalid telemetry credential seed")))?;
+    Ok(PublicTelemetryCredential {
+        credential_id,
+        seed,
+        expires_at_ms: stored.expires_at_ms,
+        next_sequence: stored.next_sequence,
+    })
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 struct PersistedConsent {
     version: u32,
     scope: Option<PersistedScope>,
@@ -358,6 +492,10 @@ pub(crate) fn parse_field(name: &str) -> Option<TelemetryField> {
         "logs" => TelemetryField::Logs,
         _ => return None,
     })
+}
+
+pub(crate) fn hex_bytes(bytes: &[u8]) -> String {
+    hex(bytes)
 }
 
 fn hex(bytes: &[u8]) -> String {

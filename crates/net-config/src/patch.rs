@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::ConfigError;
 use crate::schema::{
-    ConfigDocument, DnsMode, NodeRoleName, PresetName, RadioKind, RoutingProfileName, SecretRef,
+    ConfigDocument, DnsMode, MeshInterfaceConfig, NodeRoleName, PresetName, RadioKind,
+    RadioRegionPreset, RoutingProfileName, SecretRef,
 };
 
 /// Node patch.
@@ -39,6 +40,8 @@ pub struct NetworkPatch {
     pub dht_bootstrap: Option<Vec<String>>,
     /// Allowed routing profiles.
     pub allowed_routing_profiles: Option<Vec<RoutingProfileName>>,
+    /// Additional mesh interfaces.
+    pub interfaces: Option<Vec<MeshInterfaceConfig>>,
 }
 
 /// Crypto patch.
@@ -131,6 +134,8 @@ pub struct RadioPatch {
     pub enabled: Option<bool>,
     /// Modem serial protocol.
     pub kind: Option<RadioKind>,
+    /// Regional radio parameter preset.
+    pub region_preset: Option<RadioRegionPreset>,
     /// Serial device path or COM port.
     pub device: Option<String>,
     /// Serial baud rate.
@@ -165,6 +170,24 @@ pub struct MessagingPatch {
     pub poll_interval_ms: Option<u64>,
     /// Max frames per poll.
     pub max_frames_per_poll: Option<u32>,
+}
+
+/// Telemetry ingest and public submission patch.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct TelemetryPatch {
+    /// Enable daemon-owned ingest.
+    pub ingest_enabled: Option<bool>,
+    /// Ingest bind address.
+    pub ingest_listen: Option<String>,
+    /// Aggregation window milliseconds.
+    pub ingest_window_ms: Option<u64>,
+    /// Cell threshold.
+    pub ingest_threshold: Option<u32>,
+    /// Admin token file path.
+    pub ingest_admin_token_file: Option<String>,
+    /// Node-side public submission URL.
+    pub public_submit_url: Option<String>,
 }
 
 /// Store-and-forward patch.
@@ -223,6 +246,8 @@ pub struct ConfigPatch {
     pub store_forward: Option<StoreForwardPatch>,
     /// Messaging transport patch.
     pub messaging: Option<MessagingPatch>,
+    /// Telemetry ingest/submission patch.
+    pub telemetry: Option<TelemetryPatch>,
     /// Secrets patch.
     pub secrets: Option<SecretsPatch>,
 }
@@ -300,6 +325,10 @@ impl ConfigPatch {
                     .allowed_routing_profiles
                     .clone_from(profiles);
                 touched.push(String::from("network.allowed_routing_profiles"));
+            }
+            if let Some(interfaces) = &network.interfaces {
+                document.network.interfaces.clone_from(interfaces);
+                touched.push(String::from("network.interfaces"));
             }
         }
         if let Some(crypto) = &self.crypto {
@@ -415,6 +444,10 @@ impl ConfigPatch {
                 document.radio.kind = kind;
                 touched.push(String::from("radio.kind"));
             }
+            if let Some(preset) = radio.region_preset {
+                document.radio.region_preset = Some(preset);
+                touched.push(String::from("radio.region_preset"));
+            }
             if let Some(device) = &radio.device {
                 document.radio.device = Some(device.clone());
                 touched.push(String::from("radio.device"));
@@ -498,6 +531,32 @@ impl ConfigPatch {
             if let Some(max_frames) = messaging.max_frames_per_poll {
                 document.messaging.max_frames_per_poll = max_frames;
                 touched.push(String::from("messaging.max_frames_per_poll"));
+            }
+        }
+        if let Some(telemetry) = &self.telemetry {
+            if let Some(enabled) = telemetry.ingest_enabled {
+                document.telemetry.ingest_enabled = enabled;
+                touched.push(String::from("telemetry.ingest_enabled"));
+            }
+            if let Some(listen) = &telemetry.ingest_listen {
+                document.telemetry.ingest_listen.clone_from(listen);
+                touched.push(String::from("telemetry.ingest_listen"));
+            }
+            if let Some(window) = telemetry.ingest_window_ms {
+                document.telemetry.ingest_window_ms = window;
+                touched.push(String::from("telemetry.ingest_window_ms"));
+            }
+            if let Some(threshold) = telemetry.ingest_threshold {
+                document.telemetry.ingest_threshold = threshold;
+                touched.push(String::from("telemetry.ingest_threshold"));
+            }
+            if let Some(path) = &telemetry.ingest_admin_token_file {
+                document.telemetry.ingest_admin_token_file = Some(path.clone());
+                touched.push(String::from("telemetry.ingest_admin_token_file"));
+            }
+            if let Some(url) = &telemetry.public_submit_url {
+                document.telemetry.public_submit_url = Some(url.clone());
+                touched.push(String::from("telemetry.public_submit_url"));
             }
         }
         if let Some(secrets) = &self.secrets {

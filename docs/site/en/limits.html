@@ -84,6 +84,8 @@
 <li><a class="nav-link" href="../en/runbooks/identity-rotation.html">Identity rotation</a></li>
 <li><a class="nav-link" href="../en/runbooks/orphaned-route-recovery.html">Orphaned-route recovery</a></li>
 <li><a class="nav-link" href="../en/runbooks/incident-response.html">Incident response</a></li>
+<li><a class="nav-link" href="../en/runbooks/telemetry-collector.html">Telemetry collector operation</a></li>
+<li><a class="nav-link" href="../en/runbooks/support-sharing.html">Private support sharing</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Documentation</p><ul class="nav-list"><li><a class="nav-link" href="../en/documentation-guide.html">Documentation guide</a></li>
 </ul></section>
@@ -141,6 +143,11 @@
 <li><code>network.max_peers</code>: 1–4096. <code>network.listen_port</code>: u16 (<code>0</code> ephemeral).</li>
 <li><code>network.dht_bootstrap</code> entries: 1–255 bytes, no control chars.</li>
 <li><code>network.allowed_routing_profiles</code>: non-empty, unique.</li>
+<li><code>network.interfaces</code>: ≤16 entries; unique printable names 1–64 bytes; MTU 1–4096; enabled RNode/KISS entries require a device path and non-zero baud.</li>
+<li><code>radio.region_preset</code>: optional <code>us915</code>, <code>eu868</code>, <code>au915</code>, <code>as923</code>, <code>in865</code>, or <code>kr920</code>; enabled radio requires a device plus explicit parameters or a preset. Radio config changes require restart.</li>
+<li><code>telemetry.ingest_listen</code>: <code>host:port</code>/<code>ip:port</code>, 3–255 bytes; <code>ingest_window_ms</code> 1 ms–24 h; <code>ingest_threshold</code> 2–10,000; <code>ingest_enabled</code> requires <code>ingest_admin_token_file</code> (64 hex chars); <code>public_submit_url</code> must be <code>http://</code> and ≤2,048 bytes. Telemetry config changes require restart.</li>
+<li>Mesh per-neighbour queues: ≤64 transmissions per neighbour/interface and ≤512 total; control, message, and bulk traffic drain in priority order.</li>
+<li>Support sharing: packages ≤16 MiB, one-time grants, invite TTL ≤30 days; support reader scopes are <code>list</code>, <code>read</code>, <code>respond</code>, and <code>delete</code>.</li>
 <li><code>crypto.suite_floor</code>: non-zero; <code>crypto.rotation_months</code>: 1–120.</li>
 <li><code>routing.max_hop_count</code>: 1–32; <code>routing.allow_garlic</code> requires <code>allow_relay</code>.</li>
 <li><code>vpn.routes</code>: entries 1–64 bytes, CIDR-like; host command programming re-validates strict IPv4/IPv6 CIDR prefixes and rejects whitespace/control characters before spawning commands.</li>

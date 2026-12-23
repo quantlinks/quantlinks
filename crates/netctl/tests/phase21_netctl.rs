@@ -218,6 +218,42 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 String::from("revoke-1"),
             ]);
         }
+        "support-inbox share" => {
+            let path = std::env::temp_dir()
+                .join(format!("quantlinks-p21-invite-{}.hex", std::process::id()));
+            std::fs::write(&path, "00").unwrap();
+            parts.extend([
+                String::from("--invite-file"),
+                path.display().to_string(),
+                String::from("--recipient-kem"),
+                String::from("00"),
+            ]);
+        }
+        "support-inbox submit" => {
+            let path = std::env::temp_dir()
+                .join(format!("quantlinks-p21-message-{}.hex", std::process::id()));
+            std::fs::write(&path, "00").unwrap();
+            parts.extend([String::from("--message-file"), path.display().to_string()]);
+        }
+        "enqueue-delegation" => {
+            let path = std::env::temp_dir().join(format!(
+                "quantlinks-p21-delegation-{}.json",
+                std::process::id()
+            ));
+            std::fs::write(&path, r#"{"id":"req-1","requester":"did:key:zR","gender":"","provenance":[],"scopes":[]}"#).unwrap();
+            parts.extend([String::from("--record-file"), path.display().to_string()]);
+        }
+        "resource-transfer" => {
+            parts.extend([
+                String::from("--to"),
+                "11".repeat(16),
+                String::from("--data"),
+                String::from("bytes"),
+            ]);
+        }
+        "fastpath-rendezvous" => {
+            parts.push(String::from("begin"));
+        }
         "completion" => parts.push(String::from("bash")),
         _ => {}
     }

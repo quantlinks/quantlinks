@@ -210,6 +210,16 @@ impl SupportBundleDraft {
         })
     }
 
+    /// Returns canonical redacted bundle bytes suitable for encrypted sharing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ObsError::Serialization`] if artifact encoding fails.
+    pub fn payload_bytes(&self) -> Result<Vec<u8>, ObsError> {
+        serde_json::to_vec(&self.artifacts)
+            .map_err(|error| ObsError::Serialization(error.to_string()))
+    }
+
     /// Approves the reviewed bundle for writing.
     ///
     /// # Errors

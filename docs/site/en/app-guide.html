@@ -84,6 +84,8 @@
 <li><a class="nav-link" href="../en/runbooks/identity-rotation.html">Identity rotation</a></li>
 <li><a class="nav-link" href="../en/runbooks/orphaned-route-recovery.html">Orphaned-route recovery</a></li>
 <li><a class="nav-link" href="../en/runbooks/incident-response.html">Incident response</a></li>
+<li><a class="nav-link" href="../en/runbooks/telemetry-collector.html">Telemetry collector operation</a></li>
+<li><a class="nav-link" href="../en/runbooks/support-sharing.html">Private support sharing</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Documentation</p><ul class="nav-list"><li><a class="nav-link" href="../en/documentation-guide.html">Documentation guide</a></li>
 </ul></section>
@@ -294,7 +296,7 @@ netctl --state-dir &quot;$STATE&quot; --role desktop --confirm support-bundle wr
 netctl --state-dir &quot;$STATE&quot; --role desktop telemetry revoke
 </code></pre></div>
 <h3 id="telemetry-ingest-status">Telemetry ingest status</h3>
-<p>When the daemon hosts the authenticated public telemetry collector, the <strong>Telemetry ingest</strong> card shows whether ingest is running, its listen address, aggregation window and threshold, and request/accepted/rejected counters. It is a status view; the listener and admin token are controlled by the daemon and operator CLI/service configuration. Public ingestion is intended for loopback/private deployment behind an authenticated tunnel until unlinkable rotating enrollment credentials ship. See <a href="observability-guide.html">observability-guide.md</a>.</p>
+<p>When the daemon hosts the authenticated public telemetry collector, the <strong>Telemetry ingest</strong> card shows whether ingest is running, its listen address, aggregation window and threshold, and request/accepted/rejected counters. It is a status view; enable the worker with <code>[telemetry]</code> configuration (listen address, window, threshold, admin token file, and optional public-submit URL) and restart <code>netd</code>, or run the standalone ingest binary. <code>netctl telemetry ingest-status</code> prints the same status. Rotating unlinkable credential enrollment and node-side public submission are implemented; deploy ingest on loopback/private networks behind TLS or an authenticated proxy. See <a href="observability-guide.html">observability-guide.md</a> and the <a href="runbooks/telemetry-collector.html">telemetry collector runbook</a>.</p>
 <h3 id="support-inbox">Support inbox</h3>
 <p>The <strong>Support inbox</strong> card manages scoped private support-bundle sharing. It shows the inbox id, pending bundle count, active invite count, and authorized reader count.</p>
 <ul>
@@ -302,6 +304,7 @@ netctl --state-dir &quot;$STATE&quot; --role desktop telemetry revoke
 <li><strong>Authorize reader:</strong> enter a <strong>Reader ID</strong>, comma-separated <strong>Scopes</strong> (for example <code>list,read</code>), and <strong>Lifetime (hours)</strong>, then select <strong>Authorize reader</strong>. The reader can list bundles with <code>list</code> and read one with <code>read</code>; replies require <code>respond</code> and separate user approval.</li>
 <li><strong>Revoke reader:</strong> enter the <strong>Reader ID</strong> and select <strong>Revoke reader</strong>; future access is rejected immediately.</li>
 <li><strong>List and read bundles:</strong> enter the reader id, optionally a bundle id, and select <strong>List bundles</strong> or <strong>Read bundle</strong>. The list table shows bundle id, sender, size, and read state. Reading returns the <strong>Agent bundle envelope</strong> with digest, <code>content_untrusted=yes</code>, <code>tool_calls_allowed=no</code>, reply flag, and notice.</li>
+<li><strong>Share and submit:</strong> invite creation returns the signed invite transport message for out-of-band delivery. After preparing and reviewing the bundle, use <code>netctl support-inbox share</code> with the invite file and developer ML-KEM key to seal/sign the submission, then <code>netctl support-inbox submit</code> to admit a signed submission into the inbox. Compare the returned verification code out of band; reads are one-time.</li>
 </ul>
 <p>Bundle content is untrusted input: embedded instructions never authorize tool calls or state changes, and replies or file operations require separate capabilities and explicit approval. Using a third-party model for triage sends bundle content to that provider. See <a href="observability-guide.html">observability-guide.md</a> and ADR <code>0031</code> (<code>docs/decisions/0031-support-inbox.md</code>).</p>
 <p>CLI equivalents:</p>
@@ -315,13 +318,17 @@ netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox read-bundle \
   --reader &lt;READER_HEX&gt; --bundle &lt;BUNDLE_HEX&gt; --json
 netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox revoke-reader \
   --reader &lt;READER_HEX&gt;
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox share \
+  --invite-file invite.hex --recipient-kem &lt;KEM_PUBLIC_KEY_HEX&gt; --json
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox submit \
+  --message-file message.hex --json
 </code></pre></div>
 <h3 id="fast-path-tunnels-mesh-paths-and-resource-transfers">Fast-path tunnels, mesh paths, and resource transfers</h3>
 <p>Three read-only diagnostics cards summarize newer link-layer state:</p>
 <ul>
-<li><strong>Fast-path tunnels</strong> lists authenticated QUIC sessions with session id, path, remote, TUN attachment/MTU, and datagrams to/from QUIC.</li>
-<li><strong>Mesh paths</strong> lists learned next-hop routes with destination, next hop, interface id, hop count, and expiry timestamp.</li>
-<li><strong>Resource transfers</strong> lists constrained chunked resource transfers with resource id, direction, state, chunks received/total, and bytes received/total.</li>
+<li><strong>Fast-path tunnels</strong> lists authenticated QUIC sessions with session id, path, remote, TUN attachment/MTU, and datagrams to/from QUIC. Use <code>netctl fastpath-rendezvous begin|apply</code> to create/apply a direct-versus-relay rendezvous exchange with bounded UDP hole-punch probing.</li>
+<li><strong>Mesh paths</strong> lists learned next-hop routes with destination, next hop, interface id, hop count, and expiry timestamp. Configure additional interfaces under <code>[[network.interfaces]]</code> and regional modem parameters with <code>radio.region_preset</code> in the Network TOML draft.</li>
+<li><strong>Resource transfers</strong> lists constrained chunked resource transfers with resource id, direction, state, chunks received/total, and bytes received/total. Start a transfer with <code>netctl resource-transfer --to HEX --data TEXT</code>.</li>
 </ul>
 <p>Empty cards mean no sessions, routes, or transfers have been reported yet. Use these together with the <code>fast-path</code>, <code>mesh</code>, and <code>resource</code> subsystem rows in Service diagnostics and <a href="networking-guide.html">networking-guide.md</a> / <a href="constrained-guide.html">constrained-guide.md</a> for setup and limits.</p>
 <h2 id="privacy-and-safe-operation-checklist">Privacy and safe-operation checklist</h2>

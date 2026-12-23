@@ -527,6 +527,83 @@ pub enum LocalCall {
         /// Virtual time in milliseconds.
         now_ms: u64,
     },
+    /// Enqueue a pending capability delegation.
+    EnqueueDelegation {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Pending delegation record.
+        delegation: crate::messages::DelegationRecord,
+    },
+    /// Seal and sign a reviewed support bundle for private sharing.
+    ShareSupportBundle {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Signed invite transport message in hex.
+        invite_message_hex: String,
+        /// Recipient ML-KEM public key in hex.
+        recipient_kem_public_key_hex: String,
+        /// Optional raw reviewed bundle bytes.
+        #[serde(default)]
+        #[serde(with = "bytes_codec")]
+        plaintext: Vec<u8>,
+        /// Optional package expiry timestamp in milliseconds.
+        package_expires_at_ms: u64,
+        /// Optional grant expiry timestamp in milliseconds.
+        grant_expires_at_ms: u64,
+        /// Optional injected current timestamp in milliseconds.
+        now_ms: u64,
+    },
+    /// Submit a signed support transport submission to the local inbox.
+    SubmitSupportSubmission {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Signed support transport message in hex.
+        message_hex: String,
+        /// Optional injected current timestamp in milliseconds.
+        now_ms: u64,
+    },
+    /// Start an outbound constrained resource transfer.
+    StartResourceTransfer {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Destination mesh endpoint in lowercase hex.
+        destination_hex: String,
+        /// Resource content bytes.
+        #[serde(with = "bytes_codec")]
+        content: Vec<u8>,
+    },
+    /// Begin a fast-path rendezvous exchange.
+    BeginFastPathRendezvous {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Session identifier in hex; empty generates one.
+        session_id_hex: String,
+        /// Local direct candidate addresses.
+        local_candidates: Vec<String>,
+        /// Optional relay address.
+        relay: String,
+    },
+    /// Apply a peer fast-path rendezvous message.
+    ApplyFastPathRendezvous {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Session identifier in hex.
+        session_id_hex: String,
+        /// Peer rendezvous message in hex.
+        peer_message_hex: String,
+        /// Optional candidate to confirm directly.
+        confirm_candidate: String,
+        /// Optional local UDP bind for hole-punch probing.
+        local_bind: String,
+        /// Probe timeout in milliseconds.
+        probe_timeout_ms: u64,
+    },
 }
 
 /// Local IPC response envelope.
