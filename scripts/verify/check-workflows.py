@@ -110,6 +110,9 @@ def main() -> int:
             errors.append("ci.yml live-e2e job must run scripts/release/live-e2e.sh")
         if "live-e2e" not in jobs.get("ci-required", ""):
             errors.append("ci-required must depend on the live-e2e job")
+        ci_required = jobs.get("ci-required", "")
+        if "frontend-build" not in ci_required:
+            errors.append("ci-required must depend on the frontend-build job")
         if "QUANTLINKS_DESKTOP_BIN" not in (jobs.get("desktop", "") + integration):
             errors.append("ci.yml must run desktop --diagnostics-smoke with QUANTLINKS_DESKTOP_BIN")
         if "feature-coverage-report.json" not in jobs.get("verification", ""):

@@ -26,7 +26,7 @@ use net_api::{
 use net_local_ipc::LocalEndpoint;
 use net_ui::{DiagnosticProbe, WebApiBackend, dispatch_backend_call};
 use netctl::client::DaemonClient;
-use netctl::{LocalApiClient, SessionCredentials};
+use netctl::{CliErrorKind, LocalApiClient, SessionCredentials};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Listener, Manager};
@@ -166,13 +166,17 @@ impl ShellBackend {
         let client = self.client()?;
         match operation(client.as_ref()) {
             Ok(value) => Ok(value),
-            Err(first) => {
+            Err(first) if first.kind == CliErrorKind::Unauthorized => {
+                // Only a rejected cached session is safe to refresh and retry;
+                // transport/API errors after a committed non-idempotent
+                // mutation must not be replayed.
                 self.invalidate_session();
                 match self.client() {
                     Ok(refreshed) => operation(refreshed.as_ref()).map_err(|error| error.to_string()),
                     Err(_) => Err(first.to_string()),
                 }
             }
+            Err(error) => Err(error.to_string()),
         }
     }
 }

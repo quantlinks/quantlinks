@@ -41,6 +41,10 @@ const MAX_ENDPOINT_ID_BYTES: usize = 256;
 const FRAGMENT_ID_LABEL: &str = "cross-envelope-fragment";
 /// Maximum fragment TTL accepted by the E0 reassembler relative to now.
 const MAX_E0_FRAGMENT_TTL_SECS: u64 = 30 * 24 * 60 * 60;
+/// Maximum fragments accepted for one E0 message reassembly.
+const MAX_FRAGMENTS_PER_MESSAGE: usize = 4_096;
+/// Per-fragment metadata bytes charged against the reassembly quota.
+const FRAGMENT_METADATA_BYTES: usize = 32;
 
 /// Envelope chosen for a link/path.
 #[non_exhaustive]
@@ -588,6 +592,16 @@ impl E0Reassembler {
             return Ok(None);
         }
         let (header, chunk) = decode_fragment_header(&parcel.payload)?;
+        let total_fragments = usize::from(header.total);
+        if total_fragments == 0
+            || total_fragments > MAX_FRAGMENTS_PER_MESSAGE
+            || usize::from(header.index) >= total_fragments
+        {
+            return Err(DtnError::PolicyRejected(
+                "fragment count exceeds reassembly bound",
+            ));
+        }
+        let accounted = chunk.len().saturating_add(FRAGMENT_METADATA_BYTES);
         let header_expiry_ms = header.expiry_secs.saturating_mul(1_000);
         if header_expiry_ms <= now_ms {
             return Ok(None);
@@ -626,7 +640,7 @@ impl E0Reassembler {
             }
         }
         let missing = !self.pending.contains_key(&key);
-        if missing && self.total_bytes.saturating_add(chunk.len()) > self.max_bytes {
+        if missing && self.total_bytes.saturating_add(accounted) > self.max_bytes {
             return Err(DtnError::PolicyRejected("reassembly byte quota exceeded"));
         }
         let pending_entry = self.pending.entry(key).or_insert_with(|| PartialMessage {
@@ -648,19 +662,12 @@ impl E0Reassembler {
             return Ok(None);
         }
         let previous_bytes = pending_entry.bytes;
-        pending_entry.fragments.insert(header.index, chunk);
-        pending_entry.bytes = pending_entry
-            .fragments
-            .values()
-            .fold(0_usize, |sum, value| sum.saturating_add(value.len()));
-        let delta = pending_entry.bytes.saturating_sub(previous_bytes);
+        let delta = accounted;
         if self.total_bytes.saturating_add(delta) > self.max_bytes {
-            if let Some(restored) = self.pending.get_mut(&key) {
-                let _removed = restored.fragments.remove(&header.index);
-                restored.bytes = previous_bytes;
-            }
             return Err(DtnError::PolicyRejected("reassembly byte quota exceeded"));
         }
+        pending_entry.fragments.insert(header.index, chunk);
+        pending_entry.bytes = previous_bytes.saturating_add(delta);
         self.total_bytes = self.total_bytes.saturating_add(delta);
         let complete = pending_entry.total > 0
             && usize::from(pending_entry.total) == pending_entry.fragments.len();
@@ -1579,5 +1586,48 @@ mod tests {
         assert!(
             report.bytes_transmitted > u64::try_from(accepted.encode().unwrap().len()).unwrap()
         );
+    }
+
+    #[test]
+    fn reassembler_bounds_fragment_count_and_charges_metadata() {
+        let message = EnvelopeMessage::with_ttl(
+            "peer-a",
+            "peer-b",
+            TaiTime::new(100),
+            3_600,
+            BundlePriority::Normal,
+            Vec::new(),
+        )
+        .unwrap();
+        let mut reassembler = E0Reassembler::new(1, 64 * 1024).unwrap();
+        let mut parcel = fragment_message_for_e0(&message, handle(1), handle(2), 0)
+            .unwrap()
+            .remove(0);
+        let header = FragmentHeader {
+            message_id: message.id,
+            total: 2,
+            index: 0,
+            creation_secs: 100,
+            expiry_secs: 3_700,
+            priority: BundlePriority::Normal,
+        };
+        let mut payload = Vec::new();
+        encode_fragment_header(&header, &mut payload);
+        parcel.payload = payload;
+        assert!(reassembler.push(&parcel, 100_000).unwrap().is_none());
+        assert_eq!(reassembler.buffered_bytes(), FRAGMENT_METADATA_BYTES);
+        assert!(reassembler.push(&parcel, 100_000).unwrap().is_none());
+
+        let huge = FragmentHeader {
+            total: 4_097,
+            ..header
+        };
+        let mut huge_payload = Vec::new();
+        encode_fragment_header(&huge, &mut huge_payload);
+        parcel.payload = huge_payload;
+        assert!(matches!(
+            reassembler.push(&parcel, 100_000),
+            Err(DtnError::PolicyRejected(_))
+        ));
     }
 }

@@ -24,13 +24,22 @@ pub const SCOPE_TELEMETRY: &str = "telemetry:owner";
 /// Maximum verified session chains retained in the authority cache.
 const MAX_CACHED_SESSION_CHAINS: usize = 64;
 
-/// Verifies admin session chains against injected time/revocation state.
+/// Mutable verification context refreshed as time and revocations advance.
+#[derive(Debug, Clone)]
+struct AuthorityContext {
+    /// Time confidence at the last context refresh.
+    time: TimeConfidence,
+    /// Revocation state at the last context refresh.
+    revocations: RevocationState,
+    /// Monotonic instant when `time` was captured.
+    observed_at: std::time::Instant,
+}
+
+/// Verifies admin session chains against advancing time/revocation state.
 #[derive(Debug)]
 pub struct SessionAuthority {
-    /// Injected time confidence.
-    time: TimeConfidence,
-    /// Injected revocation state.
-    revocations: RevocationState,
+    /// Current mutable verification context.
+    context: Mutex<AuthorityContext>,
     /// Verified chains keyed by the SHA-384 digest of their wire bytes.
     verified: Mutex<BTreeMap<[u8; 48], VerifiedChain>>,
 }
@@ -41,9 +50,12 @@ impl Clone for SessionAuthority {
             .verified
             .lock()
             .map_or_else(|_| BTreeMap::new(), |guard| guard.clone());
+        let context = self
+            .context
+            .lock()
+            .map_or_else(|poison| poison.into_inner().clone(), |guard| guard.clone());
         Self {
-            time: self.time,
-            revocations: self.revocations.clone(),
+            context: Mutex::new(context),
             verified: Mutex::new(cached),
         }
     }
@@ -52,12 +64,61 @@ impl Clone for SessionAuthority {
 impl SessionAuthority {
     /// Creates a session authority.
     #[must_use]
-    pub const fn new(time: TimeConfidence, revocations: RevocationState) -> Self {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "authority advances the lease-time interval from monotonic wall-clock elapsed time between context refreshes"
+    )]
+    pub fn new(time: TimeConfidence, revocations: RevocationState) -> Self {
         Self {
-            time,
-            revocations,
+            context: Mutex::new(AuthorityContext {
+                time,
+                revocations,
+                observed_at: std::time::Instant::now(),
+            }),
             verified: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    /// Replaces the time/revocation context used by subsequent checks.
+    ///
+    /// # Errors
+    ///
+    /// Returns an internal error if the context lock is poisoned.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "context refresh records the monotonic instant used to advance lease time confidence"
+    )]
+    pub fn refresh_context(
+        &self,
+        time: TimeConfidence,
+        revocations: RevocationState,
+    ) -> Result<(), ApiError> {
+        {
+            let mut context = self
+                .context
+                .lock()
+                .map_err(|_| ApiError::Internal(String::from("session context lock poisoned")))?;
+            *context = AuthorityContext {
+                time,
+                revocations,
+                observed_at: std::time::Instant::now(),
+            };
+        }
+        Ok(())
+    }
+
+    /// Returns a copy of the current time/revocation context, advancing the
+    /// time-confidence interval by elapsed monotonic time since refresh.
+    fn current_context(&self) -> Result<(TimeConfidence, RevocationState), ApiError> {
+        let context = self
+            .context
+            .lock()
+            .map_err(|_| ApiError::Internal(String::from("session context lock poisoned")))?;
+        let elapsed = context.observed_at.elapsed().as_secs();
+        let earliest = context.time.earliest().saturating_add(elapsed);
+        let latest = context.time.latest().saturating_add(elapsed);
+        let time = TimeConfidence::from_interval(earliest, latest).unwrap_or(context.time);
+        Ok((time, context.revocations.clone()))
     }
 
     /// Authorizes an encoded session chain for a required admin scope.
@@ -79,6 +140,7 @@ impl SessionAuthority {
             )));
         }
         let digest = session_chain_digest(session_chain).map_err(ApiError::Auth)?;
+        let (time, revocations) = self.current_context()?;
         let cached = {
             let guard = self
                 .verified
@@ -87,12 +149,12 @@ impl SessionAuthority {
             guard.get(&digest).cloned()
         };
         let verified = if let Some(verified) = cached {
-            verified.recheck_context(&self.time, &self.revocations)?;
+            verified.recheck_context(&time, &revocations)?;
             verified
         } else {
             let chain = decode_e1_session_chain(session_chain)
                 .map_err(|_| ApiError::Unauthorized(String::from("invalid admin session chain")))?;
-            let verified = verify_chain_owned(chain, &self.time, &self.revocations)?;
+            let verified = verify_chain_owned(chain, &time, &revocations)?;
             {
                 let mut guard = self
                     .verified

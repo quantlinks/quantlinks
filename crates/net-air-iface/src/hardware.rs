@@ -353,28 +353,36 @@ impl HardwareSerialDriver {
         } else {
             KISS_FEND
         };
-        let Some(start) = self.rx_buffer.iter().position(|byte| *byte == flag) else {
-            if self.rx_buffer.len() > self.max_rx_bytes() {
-                self.rx_buffer.clear();
-                return Err(IfaceError::FrameTooLarge);
+        loop {
+            let Some(start) = self.rx_buffer.iter().position(|byte| *byte == flag) else {
+                if self.rx_buffer.len() > self.max_rx_bytes() {
+                    self.rx_buffer.clear();
+                    return Err(IfaceError::FrameTooLarge);
+                }
+                return Ok(None);
+            };
+            if start > 0 {
+                self.rx_buffer.drain(..start);
             }
-            return Ok(None);
-        };
-        if start > 0 {
-            self.rx_buffer.drain(..start);
-        }
-        if self.rx_buffer.len() < 2 {
-            return Ok(None);
-        }
-        let Some(offset) = self.rx_buffer[1..].iter().position(|byte| *byte == flag) else {
-            if self.rx_buffer.len() > self.max_rx_bytes() {
-                self.rx_buffer.clear();
-                return Err(IfaceError::FrameTooLarge);
+            if self.rx_buffer.len() < 2 {
+                return Ok(None);
             }
-            return Ok(None);
-        };
-        let end = offset.saturating_add(1);
-        Ok(Some(self.take_prefix(end.saturating_add(1))))
+            let Some(offset) = self.rx_buffer[1..].iter().position(|byte| *byte == flag) else {
+                if self.rx_buffer.len() > self.max_rx_bytes() {
+                    self.rx_buffer.clear();
+                    return Err(IfaceError::FrameTooLarge);
+                }
+                return Ok(None);
+            };
+            if offset == 0 {
+                // Empty delimiter frame (idle flag fill or duplicated FEND):
+                // drop one delimiter and keep scanning for a non-empty frame.
+                self.rx_buffer.remove(0);
+                continue;
+            }
+            let end = offset.saturating_add(2);
+            return Ok(Some(self.take_prefix(end)));
+        }
     }
 
     /// Moves the first `count` bytes out of `rx_buffer` without copying them.
@@ -775,5 +783,31 @@ impl InterfaceDriver for HardwareSerialDriver {
 
     fn last_wire_frame(&self) -> Option<&[u8]> {
         self.last_wire.as_deref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        reason = "unit test fixture uses fixed serial frame bytes"
+    )]
+
+    use super::*;
+
+    #[test]
+    fn extract_wire_skips_empty_delimiter_frames() {
+        let mut driver = HardwareSerialDriver::new("tty", 115_200, InterfaceKind::Serial, 256)
+            .expect("driver config");
+        driver.rx_buffer = vec![0x7E, 0x7E, 0x7E];
+        assert!(driver.extract_wire().expect("no error").is_none());
+        driver.rx_buffer = vec![0x7E, 0x7E, 0x01, 0x02, 0x7E];
+        let wire = driver.extract_wire().expect("no error").expect("frame");
+        assert_eq!(wire, vec![0x7E, 0x01, 0x02, 0x7E]);
+        let mut kiss = HardwareSerialDriver::new("tty", 115_200, InterfaceKind::Kiss, 256)
+            .expect("driver config");
+        kiss.rx_buffer = vec![0xC0, 0xC0];
+        assert!(kiss.extract_wire().expect("no error").is_none());
     }
 }

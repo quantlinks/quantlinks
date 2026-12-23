@@ -365,26 +365,28 @@ fn log_tail_returns_redacted_lines_and_preserves_bound() {
 }
 
 #[test]
-fn netd_systemd_unit_allows_resolver_atomic_temp_paths() {
+fn netd_systemd_unit_scopes_resolver_paths_without_writable_etc() {
     let unit = include_str!("../../../packaging/systemd/quantlinks-netd.service");
     let read_write = unit
         .lines()
         .find(|line| line.starts_with("ReadWritePaths="))
         .expect("systemd unit must declare ReadWritePaths");
-    for required in [
-        "/etc/resolv.conf",
-        "/etc/resolv.conf.tmp",
-        "/etc/resolv.conf.quantlinks-backup",
-        "/etc/resolv.conf.quantlinks-backup.tmp",
-    ] {
+    for required in ["/etc/resolv.conf", "/etc/resolv.conf.quantlinks-backup"] {
         assert!(
             read_write.split_whitespace().any(|path| path == required),
             "ReadWritePaths missing resolver path {required}: {read_write}"
         );
     }
     assert!(
-        read_write.split_whitespace().any(|path| path == "/etc"),
-        "ReadWritePaths must make /etc writable for temp creation under ProtectSystem=strict: {read_write}"
+        !read_write.split_whitespace().any(|path| path == "/etc"),
+        "ReadWritePaths must not expose all of /etc: {read_write}"
+    );
+    let linux = include_str!("../../../packaging/linux/build-release.sh");
+    assert!(
+        linux.contains(
+            "chown quantlinks:quantlinks /etc/resolv.conf /etc/resolv.conf.quantlinks-backup"
+        ),
+        "Linux packaging must provision scoped resolver file ownership"
     );
 }
 

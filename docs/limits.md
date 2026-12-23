@@ -70,15 +70,19 @@ stack. Values marked configurable are in the
 - `resilience.contact_plan_id`: 1–128 printable bytes; `max_rtt_ms`:
   1–600,000.
 - `messaging.udp_bind`: optional `host:port`/`ip:port` (3–255 bytes);
-  `messaging.udp_peers`: each 3–255 bytes; `poll_interval_ms`: 1–5,000;
-  `max_frames_per_poll`: 1–1,024. UDP wire frames carry a 4-byte magic, version,
-  envelope byte, bounded endpoint strings, and a payload up to 60 KiB.
+  `messaging.udp_peers`: each 3–255 bytes; `messaging.udp_peer_ids`: one
+  32-hex-character mesh endpoint id per peer; `poll_interval_ms`: 1–5,000;
+  `max_frames_per_poll`: 1–1,024. UDP wire frames are sealed and authenticated
+  through mesh link sessions bound to the configured peer endpoint id; plaintext
+  frame wire payloads are rejected.
 - `store_forward.location`: optional 1–4,096 printable bytes; `max_bytes` and
   `max_sneakernet_bytes`: 1 B–1 TiB; `max_entries`: 1–1,000,000;
   `max_sneakernet_bundles`: 1–65,535; `message_expiry_secs`: 1 second–365 days.
 - Cross-envelope E0 fragments carry a 37-byte header over a 231-byte parcel
   payload budget (194-byte body chunks); reassembly is bounded by configured
-  store-and-forward message/byte limits. E0–E3 relay conversion requires
+  store-and-forward message/byte limits, at most 4,096 fragments per message,
+  and a 32-byte per-fragment metadata charge against the byte quota. E0–E3
+  relay conversion requires
   matching endpoint handles and a valid route/contact window; expired messages
   are dropped rather than delivered late.
 - `secrets.*`: `keystore:<handle>`, total 10–128 chars, handle 1–119 chars from

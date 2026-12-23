@@ -42,17 +42,25 @@ bin="$PWD/target/release/examples/netns_probe"
 
 ip netns exec "$ns_b" "$bin" server 10.99.0.2:9999 > "$tmpdir/server.log" 2>&1 &
 server_pid=$!
-for _ in $(seq 1 100); do
-  if ip netns exec "$ns_a" python3 - <<'PY' >/dev/null 2>&1
-import socket
-with socket.create_connection(("10.99.0.2", 9999), timeout=0.1):
-    pass
-PY
-  then
-    break
-  fi
-  sleep 0.02
-done
+wait_for_udp_listener() {
+  local netns="$1" port="$2"
+  local hex_port
+  printf -v hex_port '%04X' "$port"
+  local deadline=$((SECONDS + 15))
+  while (( SECONDS < deadline )); do
+    if ! kill -0 "$server_pid" 2>/dev/null; then
+      echo "error: netns_probe server exited before listening" >&2
+      return 1
+    fi
+    if ip netns exec "$netns" grep -qiE ":${hex_port}[[:space:]]" /proc/net/udp 2>/dev/null; then
+      return 0
+    fi
+    sleep 0.05
+  done
+  echo "error: netns_probe UDP server on port $port did not become ready" >&2
+  return 1
+}
+wait_for_udp_listener "$ns_b" 9999
 ip netns exec "$ns_a" "$bin" client 10.99.0.2:9999
 wait "$server_pid"
 cat "$tmpdir/server.log"

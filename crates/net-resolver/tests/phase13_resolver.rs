@@ -448,3 +448,70 @@ fn linux_netns_resolver_scoping_privileged() {
     let config = ResolverConfig::new();
     assert!(SplitDnsResolver::new(config).is_ok());
 }
+
+#[test]
+fn resolver_cache_isolates_scoped_and_clearnet_answers() {
+    let scoped = upstream("scoped.doq.example", 853);
+    let clearnet = upstream("clearnet.doq.example", 853);
+    let mut config = ResolverConfig::new();
+    config
+        .add_scoped_resolver("corp.example", 7, scoped)
+        .unwrap();
+    config.set_clearnet_upstreams(vec![clearnet]);
+    let mut resolver = SplitDnsResolver::new(config).unwrap();
+    let mut backend = MockDoqBackend::new();
+    let internal = DnsRecord::A(Ipv4Addr::new(10, 10, 0, 1));
+    let public = DnsRecord::A(Ipv4Addr::new(93, 184, 216, 34));
+    backend
+        .insert_response("scoped.doq.example", "svc.corp.example", internal.clone())
+        .unwrap();
+    backend
+        .insert_response("clearnet.doq.example", "svc.corp.example", public.clone())
+        .unwrap();
+
+    let tunnel7 = resolver
+        .resolve(
+            "svc.corp.example",
+            RecordType::A,
+            Some(7),
+            Envelope::E2,
+            0,
+            &mut backend,
+        )
+        .unwrap();
+    assert_eq!(tunnel7.record, internal);
+    assert!(matches!(tunnel7.route, ResolveRoute::ScopedDoq { .. }));
+
+    let tunnel8 = resolver
+        .resolve(
+            "svc.corp.example",
+            RecordType::A,
+            Some(8),
+            Envelope::E2,
+            0,
+            &mut backend,
+        )
+        .unwrap();
+    assert_eq!(tunnel8.record, public);
+    assert!(matches!(tunnel8.route, ResolveRoute::ClearnetDoq { .. }));
+
+    let repeat7 = resolver
+        .resolve(
+            "svc.corp.example",
+            RecordType::A,
+            Some(7),
+            Envelope::E2,
+            1,
+            &mut backend,
+        )
+        .unwrap();
+    assert_eq!(repeat7.record, internal);
+    assert_eq!(repeat7.route, ResolveRoute::CacheHit);
+    assert_eq!(
+        backend.queried_upstreams(),
+        &[
+            String::from("scoped.doq.example"),
+            String::from("clearnet.doq.example"),
+        ]
+    );
+}

@@ -850,6 +850,13 @@ impl MessagingRuntime {
     /// Expires learned peer envelope entries older than the retention TTL.
     fn expire_peer_envelopes(&mut self, now_ms: u64) -> bool {
         let before = self.peer_envelopes.len();
+        // Loaded entries are seeded without a wall-clock observation time; treat
+        // them as observed now rather than expiring them on the first tick.
+        for seen_at in self.peer_envelope_seen.values_mut() {
+            if *seen_at == 0 && now_ms != 0 {
+                *seen_at = now_ms;
+            }
+        }
         let seen = &self.peer_envelope_seen;
         self.peer_envelopes.retain(|peer, _| {
             seen.get(peer)
@@ -1116,5 +1123,31 @@ mod tests {
             .unwrap();
         assert_eq!(response.rejected, 1);
         assert!(!runtime.peer_envelopes.contains_key("poison"));
+    }
+
+    #[test]
+    fn loaded_peer_envelopes_survive_restart_with_unix_clock() {
+        let dir = std::env::temp_dir().join(format!(
+            "quantlinks-messaging-reload-{}",
+            std::process::id()
+        ));
+        let _removed = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("messaging.json");
+        let stored = StoredMessaging {
+            local_id: String::from("desktop"),
+            messages: Vec::new(),
+            peer_envelopes: BTreeMap::from([(String::from("field-peer"), String::from("e0"))]),
+            sent_fragments: BTreeMap::new(),
+        };
+        fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
+        let mut runtime = MessagingRuntime::open("desktop", Some(path), false).unwrap();
+        let now_ms = 1_700_000_000_000_u64;
+        let _changed = runtime.expire_peer_envelopes(now_ms);
+        assert_eq!(
+            runtime.peer_envelopes.get("field-peer").map(String::as_str),
+            Some("e0")
+        );
+        let _cleanup_removed = fs::remove_dir_all(&dir);
     }
 }

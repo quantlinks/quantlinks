@@ -14,7 +14,7 @@ Complete declarative configuration document.
 | --- | --- | --- | --- | --- |
 | `crypto` | `CryptoConfig` | Crypto settings. |  | `{"require_post_quantum":true,"rotation_months":12,"suite_floor":1}` |
 | `media` | `MediaConfig` | Media settings. |  | `{"max_video_bitrate_bps":500000,"max_video_fps":2,"ptt_enabled":false,"video_enabled":false}` |
-| `messaging` | `MessagingConfig` | Automatic live frame transport settings. |  | `{"bridge_radio":true,"max_frames_per_poll":256,"poll_interval_ms":20,"udp_bind":null,"udp_peers":[]}` |
+| `messaging` | `MessagingConfig` | Automatic live frame transport settings. |  | `{"bridge_radio":true,"max_frames_per_poll":256,"poll_interval_ms":20,"udp_bind":null,"udp_peer_ids":[],"udp_peers":[]}` |
 | `network` | `NetworkConfig` | Network settings. |  | `{"allowed_routing_profiles":["direct-multipath"],"dht_bootstrap":[],"enable_dht":false,"listen_port":4433,"max_peers":64}` |
 | `node` | `NodeConfig` | Node settings. |  | `{"display_name":null,"link_rate_bps":null,"preset":"fast-transfer","role":"desktop"}` |
 | `plugins` | `PluginsConfig` | Plugin settings. |  | `{"enabled":false,"max_disk_bytes":67108864,"max_fuel":10000000,"max_memory_bytes":16777216}` |
@@ -69,6 +69,7 @@ Automatic live frame transport settings for cross-envelope messaging.
 | `max_frames_per_poll` | `integer` | Maximum outbound frames drained per poll pass (1-1,024). | range 1-1024 | `256` |
 | `poll_interval_ms` | `integer` | Transport worker poll interval in milliseconds (1-5,000). | range 1-5000 | `20` |
 | `udp_bind` | `string` or `null` | Optional UDP bind address (`host:port` or `ip:port`); `null` disables UDP transport. | length 3-255 | `null` |
+| `udp_peer_ids` | `array` | Expected mesh `EndpointId` (32 hex chars) for each `udp_peers` entry. | each item: length 32-32 | `[]` |
 | `udp_peers` | `array` | UDP peer endpoints (`host:port`) that receive outbound frames. | each item: length 3-255 | `[]` |
 
 ### `NetworkConfig`
@@ -231,7 +232,7 @@ VPN and tunnel settings.
 - `version` must be `1`; legacy v0 documents using `crypto.min_suite` or `network.dht` are migrated.
 - `routing.allow_garlic = true` requires `routing.allow_relay = true`.
 - `vpn.routes` entries must be non-empty CIDR-like `address/prefix` strings; host route programming re-validates them as IPv4/IPv6 CIDRs before running OS commands.
-- `messaging.udp_bind` is an optional `host:port` or `ip:port` UDP bind address (`null` disables UDP transport); `messaging.udp_peers` entries are `host:port` addresses. `poll_interval_ms` is 1-5,000 and `max_frames_per_poll` is 1-1,024; messaging transport changes require a netd restart.
+- `messaging.udp_bind` is an optional `host:port` or `ip:port` UDP bind address (`null` disables UDP transport); `messaging.udp_peers` entries are `host:port` addresses and `messaging.udp_peer_ids` must contain one 32-hex-character endpoint id per peer for authenticated sessions. `poll_interval_ms` is 1-5,000 and `max_frames_per_poll` is 1-1,024; messaging transport changes require a netd restart.
 - `store_forward.location` is an optional 1-4096 printable-byte directory path; relative paths resolve under the daemon state directory and `null` uses `<state-dir>/workloads/dtn`.
 - `store_forward.max_bytes`/`max_sneakernet_bytes` are 1 B-1 TiB, `max_entries` is 1-1,000,000, `max_sneakernet_bundles` is 1-65,535, and `message_expiry_secs` is 1 second-365 days. Location/quota/expiry changes apply live and migrate queued custody to a new location.
 - `secrets.node_key_handle` and `secrets.user_identity_handle` must be `keystore:<handle>` references (1-119 handle characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `-`; total at most 128 bytes). Raw key material is rejected.

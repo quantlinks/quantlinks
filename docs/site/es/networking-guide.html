@@ -180,8 +180,8 @@
 <li>Local per-peer zones hold canonicalized <code>A</code>, <code>AAAA</code>, and <code>TXT</code> records.</li>
 <li>Per-tunnel scoped resolvers and search domains bind suffix/tunnel ids to explicit DoQ upstreams. Tunnel queries never inherit another tunnel&#39;s resolver and fail closed with no upstream.</li>
 <li>Clearnet resolution uses explicitly configured DoQ upstreams only; there is no host-DNS fallback path.</li>
-<li>The local cache is populated only from an off-air ceremony or E1+ sources; E0-air cache population is rejected. Default cache TTL is 300 s and honors virtual-time expiry.</li>
-<li><code>/etc/resolv.conf</code> (Linux), macOS scoped resolver, or Windows NRPT is owned during tunnel lifetime: original content is saved, rendered config writes search domains and a local stub nameserver plus DoQ comments, and restore or crash repair returns the original.</li>
+<li>The local cache is populated only from an off-air ceremony or E1+ sources; E0-air cache population is rejected. Cache entries are scoped by tunnel and upstream, so split-horizon answers are never returned to another tunnel or clearnet lookups. Default cache TTL is 300 s and honors virtual-time expiry.</li>
+<li><code>/etc/resolv.conf</code> (Linux), macOS scoped resolver, or Windows NRPT is owned during tunnel lifetime: original content is saved, rendered config writes search domains and a local stub nameserver plus DoQ comments, and restore or crash repair returns the original. On Linux the systemd unit only exposes the exact resolver file and backup path read-write (never all of <code>/etc</code>), and the package grants <code>quantlinks</code> ownership of those two paths.</li>
 <li><code>netctl leak-test</code> or Diagnostics checks kill-switch, route-isolation, and resolver scoping, returning per-check results.</li>
 </ul>
 <h2 id="vpn-routes-and-kill-switch">VPN, routes, and kill switch</h2>

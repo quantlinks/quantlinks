@@ -172,6 +172,26 @@ pub enum CacheSource {
     E0Air,
 }
 
+/// Scope under which a cache entry was produced.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default)]
+enum CacheScope {
+    /// Explicitly populated ceremony/E1+ entry visible to all scopes.
+    #[default]
+    Global,
+    /// Answer produced by a per-tunnel scoped resolver.
+    Scoped {
+        /// Tunnel identifier selected for the lookup.
+        tunnel_id: u16,
+        /// Explicit upstream server name.
+        upstream: String,
+    },
+    /// Answer produced by a clearnet upstream.
+    Clearnet {
+        /// Explicit upstream server name.
+        upstream: String,
+    },
+}
+
 /// One cache entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CacheEntry {
@@ -184,8 +204,8 @@ struct CacheEntry {
 /// Local resolver cache populated only at ceremony/E1+.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ResolverCache {
-    /// Entries keyed by canonical name + record type.
-    entries: BTreeMap<(String, RecordType), CacheEntry>,
+    /// Entries keyed by scope, canonical name, and record type.
+    entries: BTreeMap<(CacheScope, String, RecordType), CacheEntry>,
 }
 
 impl ResolverCache {
@@ -211,6 +231,19 @@ impl ResolverCache {
         now_secs: u64,
         source: CacheSource,
     ) -> Result<(), ResolverError> {
+        self.insert_scoped(name, record, ttl_secs, now_secs, source, CacheScope::Global)
+    }
+
+    /// Inserts a record under a resolver scope, rejecting E0 air.
+    fn insert_scoped(
+        &mut self,
+        name: &str,
+        record: DnsRecord,
+        ttl_secs: u64,
+        now_secs: u64,
+        source: CacheSource,
+        scope: CacheScope,
+    ) -> Result<(), ResolverError> {
         if source == CacheSource::E0Air {
             return Err(ResolverError::E0AirForbidden);
         }
@@ -223,7 +256,7 @@ impl ResolverCache {
             .ok_or(ResolverError::InvalidConfig("cache expiry overflow"))?;
         self.prune_expired(now_secs);
         let _previous = self.entries.insert(
-            (canonical, record.record_type()),
+            (scope, canonical, record.record_type()),
             CacheEntry {
                 record,
                 expires_at_secs,
@@ -232,7 +265,7 @@ impl ResolverCache {
         Ok(())
     }
 
-    /// Peeks a non-expired cached record.
+    /// Peeks a non-expired cached record in the global (ceremony/E1+) scope.
     ///
     /// # Errors
     ///
@@ -243,10 +276,21 @@ impl ResolverCache {
         record_type: RecordType,
         now_secs: u64,
     ) -> Result<Option<DnsRecord>, ResolverError> {
+        self.peek_scoped(name, record_type, now_secs, &CacheScope::Global)
+    }
+
+    /// Peeks a non-expired cached record in `scope`.
+    fn peek_scoped(
+        &self,
+        name: &str,
+        record_type: RecordType,
+        now_secs: u64,
+        scope: &CacheScope,
+    ) -> Result<Option<DnsRecord>, ResolverError> {
         let canonical = canonical_name(name)?;
         Ok(self
             .entries
-            .get(&(canonical, record_type))
+            .get(&(scope.clone(), canonical, record_type))
             .filter(|entry| entry.expires_at_secs > now_secs)
             .map(|entry| entry.record.clone()))
     }
@@ -574,6 +618,10 @@ impl SplitDnsResolver {
     /// # Errors
     ///
     /// Returns scoping/upstream/backend/not-found errors.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "resolve keeps local-zone, scoped/clearnet cache, query, and stats flow together"
+    )]
     pub fn resolve(
         &mut self,
         name: &str,
@@ -616,6 +664,29 @@ impl SplitDnsResolver {
                 return Err(error);
             }
         };
+        let scope = match &plan {
+            UpstreamPlan::Scoped {
+                tunnel_id: plan_tunnel_id,
+                upstream,
+                ..
+            } => CacheScope::Scoped {
+                tunnel_id: *plan_tunnel_id,
+                upstream: String::from(upstream.server_name()),
+            },
+            UpstreamPlan::Clearnet { upstream } => CacheScope::Clearnet {
+                upstream: String::from(upstream.server_name()),
+            },
+        };
+        if let Some(record) = self
+            .cache
+            .peek_scoped(&canonical, record_type, now_secs, &scope)?
+        {
+            self.stats.cache_hits = self.stats.cache_hits.saturating_add(1);
+            return Ok(ResolvedRecord {
+                record,
+                route: ResolveRoute::CacheHit,
+            });
+        }
         match plan {
             UpstreamPlan::Scoped {
                 tunnel_id: plan_tunnel_id,
@@ -626,12 +697,13 @@ impl SplitDnsResolver {
                 let record = backend
                     .query(&upstream, &canonical, record_type)?
                     .ok_or(ResolverError::NotFound)?;
-                self.cache.insert(
+                self.cache.insert_scoped(
                     &canonical,
                     record.clone(),
                     self.config.cache_ttl_secs,
                     now_secs,
                     CacheSource::E1Plus,
+                    scope,
                 )?;
                 Ok(ResolvedRecord {
                     record,
@@ -646,12 +718,13 @@ impl SplitDnsResolver {
                 let record = backend
                     .query(&upstream, &canonical, record_type)?
                     .ok_or(ResolverError::NotFound)?;
-                self.cache.insert(
+                self.cache.insert_scoped(
                     &canonical,
                     record.clone(),
                     self.config.cache_ttl_secs,
                     now_secs,
                     CacheSource::E1Plus,
+                    scope,
                 )?;
                 Ok(ResolvedRecord {
                     record,

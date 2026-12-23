@@ -198,12 +198,15 @@ DIDs.
 - Clearnet resolution uses explicitly configured DoQ upstreams only; there is
   no host-DNS fallback path.
 - The local cache is populated only from an off-air ceremony or E1+ sources;
-  E0-air cache population is rejected. Default cache TTL is 300 s and honors
-  virtual-time expiry.
+  E0-air cache population is rejected. Cache entries are scoped by tunnel and
+  upstream, so split-horizon answers are never returned to another tunnel or
+  clearnet lookups. Default cache TTL is 300 s and honors virtual-time expiry.
 - `/etc/resolv.conf` (Linux), macOS scoped resolver, or Windows NRPT is owned
   during tunnel lifetime: original content is saved, rendered config writes
   search domains and a local stub nameserver plus DoQ comments, and restore or
-  crash repair returns the original.
+  crash repair returns the original. On Linux the systemd unit only exposes the
+  exact resolver file and backup path read-write (never all of `/etc`), and the
+  package grants `quantlinks` ownership of those two paths.
 - `netctl leak-test` or Diagnostics checks kill-switch, route-isolation, and
   resolver scoping, returning per-check results.
 

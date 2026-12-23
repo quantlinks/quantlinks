@@ -43,8 +43,9 @@ mode uses `scripts/ci/affected.py` to mirror pull-request CI selection:
 always-on scanners (`typos`, `ast-grep`, `semgrep`, `deny`, `secrets`) run for
 every staged change; Rust checks run for affected workspace packages and their
 reverse-dependency closure; documentation, UI, whitepaper, shell, policy, and
-Kani checks run only for their paths; shared manifest, toolchain, lint, workflow,
-or selector changes fall back to the full local gate suite. Local changed mode
+Kani checks run only for their paths; shared manifest, toolchain, lint, or
+selector changes fall back to the full local gate suite (workflow changes
+select the shell/verification and node-daemon-dependent lanes). Local changed mode
 does not run the CI-only `live-e2e`, `desktop`, `system-integration`, `fuzz`,
 `sanitizers`, or `privileged-network` lanes; the `ui` gate requires
 `crates/net-ui/web/node_modules` and Playwright browsers when UI is affected.
@@ -72,8 +73,9 @@ label or a manual dispatch requests it. Release tags run the release guard
 workflow, not the complete CI suite. `ci-required` is the required fan-out
 check: a failed lane fails it, while a deliberately skipped lane is reported as
 skipped.
-Changes to root manifests, toolchains, lint scripts, workflows, or the selector
-itself force full mode. See `scripts/ci/affected.py` and
+Changes to root manifests, toolchains, lint scripts, or the selector itself
+force full mode; workflow changes select the shell/verification and
+node-daemon-dependent lanes. See `scripts/ci/affected.py` and
 `docs/release-engineering.md#ci-host-command-and-pages-delivery`.
 
 ## Code requirements

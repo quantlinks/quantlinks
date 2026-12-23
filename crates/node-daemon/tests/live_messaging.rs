@@ -23,16 +23,17 @@ extern crate alloc;
 
 use alloc::sync::Arc;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use net_api::{
     IngestMessageFramesResponse, ListMessagesResponse, LocalCall, LocalRequest, LocalResponse,
     MessageFrame, SendMessageResponse, TransmitMessagesResponse, from_json,
 };
 use net_config::ConfigDocument;
+use net_keystore::{MemoryOsStore, UnlockPolicy};
 use node_daemon::{
-    Daemon, DaemonConfig, LocalClient, LocalEndpoint, LocalServer, MemoryJournal, MockHostNetwork,
-    NodeRole,
+    Daemon, DaemonConfig, IdentityBackend, IdentityCustody, LocalClient, LocalEndpoint,
+    LocalServer, MemoryJournal, MockHostNetwork, NodeRole,
 };
 
 static UDP_PORT_LOCK: Mutex<()> = Mutex::new(());
@@ -115,13 +116,39 @@ fn free_udp_port() -> u16 {
     socket.local_addr().unwrap().port()
 }
 
+fn identity_for_seed(seed: u8) -> (MemoryOsStore, String) {
+    use alloc::collections::BTreeMap;
+    static IDENTITIES: OnceLock<Mutex<BTreeMap<u8, (MemoryOsStore, String)>>> = OnceLock::new();
+    let identities = IDENTITIES.get_or_init(|| Mutex::new(BTreeMap::new()));
+    let mut guard = identities.lock().unwrap();
+    if let Some(existing) = guard.get(&seed) {
+        return existing.clone();
+    }
+    let store = MemoryOsStore::new();
+    let custody = IdentityCustody::bootstrap_with_backend(
+        NodeRole::Desktop,
+        UnlockPolicy::default(),
+        1_000_000,
+        None,
+        IdentityBackend::MemoryStore(store.clone()),
+    )
+    .unwrap();
+    let public_key = custody.node_public_key_bytes().unwrap();
+    let endpoint = net_mesh::EndpointId::from_public_key(&public_key)
+        .unwrap()
+        .to_string();
+    let value = (store, endpoint);
+    let _previous = guard.insert(seed, value.clone());
+    value
+}
+
 fn start_udp_daemon(
     dir: &Path,
     local_id: &str,
     link_rate_bps: Option<u64>,
     seed: u8,
     bind_port: u16,
-    peers: &[u16],
+    peers: &[(u16, u8)],
     allow_relay: bool,
 ) -> Daemon {
     let mut document = ConfigDocument::defaults();
@@ -132,9 +159,14 @@ fn start_udp_daemon(
     document.messaging.udp_bind = Some(format!("127.0.0.1:{bind_port}"));
     document.messaging.udp_peers = peers
         .iter()
-        .map(|port| format!("127.0.0.1:{port}"))
+        .map(|(port, _)| format!("127.0.0.1:{port}"))
+        .collect();
+    document.messaging.udp_peer_ids = peers
+        .iter()
+        .map(|(_, peer_seed)| identity_for_seed(*peer_seed).1)
         .collect();
     document.messaging.poll_interval_ms = 10;
+    let (identity_store, _endpoint) = identity_for_seed(seed);
     Daemon::start(
         DaemonConfig::new(
             NodeRole::Desktop,
@@ -142,6 +174,7 @@ fn start_udp_daemon(
             Box::new(MemoryJournal::new()),
         )
         .with_document(document)
+        .with_identity_backend(IdentityBackend::MemoryStore(identity_store))
         .with_state_dir(dir)
         .with_signing_seed([seed; 32]),
     )
@@ -222,7 +255,7 @@ fn automatic_udp_transport_delivers_moon_e0_desktop_reply_and_e3_peer() {
         Some(5_000),
         51,
         moon_port,
-        &[desktop_port],
+        &[(desktop_port, 52)],
         false,
     );
     let desktop = start_udp_daemon(
@@ -231,7 +264,7 @@ fn automatic_udp_transport_delivers_moon_e0_desktop_reply_and_e3_peer() {
         None,
         52,
         desktop_port,
-        &[moon_port, peer_port],
+        &[(moon_port, 51), (peer_port, 53)],
         false,
     );
     let peer = start_udp_daemon(
@@ -240,7 +273,7 @@ fn automatic_udp_transport_delivers_moon_e0_desktop_reply_and_e3_peer() {
         None,
         53,
         peer_port,
-        &[desktop_port],
+        &[(desktop_port, 52)],
         false,
     );
     let (moon_server, moon_ep) = bind_local(&moon, &moon_dir, "moon");
@@ -311,7 +344,7 @@ fn automatic_udp_relay_converts_e0_to_e3_and_e3_to_e0() {
         Some(5_000),
         61,
         moon_port,
-        &[relay_port],
+        &[(relay_port, 62)],
         false,
     );
     let relay = start_udp_daemon(
@@ -320,7 +353,7 @@ fn automatic_udp_relay_converts_e0_to_e3_and_e3_to_e0() {
         None,
         62,
         relay_port,
-        &[moon_port, desktop_port, field_port],
+        &[(moon_port, 61), (desktop_port, 63), (field_port, 64)],
         true,
     );
     let desktop = start_udp_daemon(
@@ -329,7 +362,7 @@ fn automatic_udp_relay_converts_e0_to_e3_and_e3_to_e0() {
         None,
         63,
         desktop_port,
-        &[relay_port],
+        &[(relay_port, 62)],
         false,
     );
     let field = start_udp_daemon(
@@ -338,7 +371,7 @@ fn automatic_udp_relay_converts_e0_to_e3_and_e3_to_e0() {
         Some(5_000),
         64,
         field_port,
-        &[relay_port],
+        &[(relay_port, 62)],
         false,
     );
     let (moon_server, moon_ep) = bind_local(&moon, &moon_dir, "moon");

@@ -55,7 +55,8 @@ PY
 wait_http() {
   local url="$1"
   local label="$2"
-  for _ in $(seq 1 150); do
+  local deadline=$((SECONDS + 30))
+  while (( SECONDS < deadline )); do
     if "$python_bin" - "$url" <<'PY' >/dev/null 2>&1
 import sys, urllib.request
 with urllib.request.urlopen(sys.argv[1], timeout=0.5) as response:
@@ -64,7 +65,7 @@ PY
     then
       return 0
     fi
-    sleep 0.02
+    sleep 0.1
   done
   echo "error: $label did not become ready at $url" >&2
   return 1
@@ -73,11 +74,12 @@ PY
 wait_file() {
   local path="$1"
   local label="$2"
-  for _ in $(seq 1 150); do
+  local deadline=$((SECONDS + 30))
+  while (( SECONDS < deadline )); do
     if [[ -s "$path" ]]; then
       return 0
     fi
-    sleep 0.02
+    sleep 0.1
   done
   echo "error: $label did not write $path" >&2
   return 1

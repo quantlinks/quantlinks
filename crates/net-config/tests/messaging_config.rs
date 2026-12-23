@@ -23,6 +23,7 @@ fn messaging_defaults_schema_roundtrip_and_validation() {
     defaults.validate().unwrap();
     assert_eq!(defaults.messaging.udp_bind, None);
     assert!(defaults.messaging.udp_peers.is_empty());
+    assert!(defaults.messaging.udp_peer_ids.is_empty());
     assert!(defaults.messaging.bridge_radio);
     assert_eq!(defaults.messaging.poll_interval_ms, 20);
     assert_eq!(defaults.messaging.max_frames_per_poll, 256);
@@ -32,6 +33,7 @@ fn messaging_defaults_schema_roundtrip_and_validation() {
 [messaging]
 udp_bind = "127.0.0.1:9443"
 udp_peers = ["127.0.0.1:9444", "example.test:9445"]
+udp_peer_ids = ["00000000000000000000000000000001", "00000000000000000000000000000002"]
 bridge_radio = false
 poll_interval_ms = 50
 max_frames_per_poll = 64
@@ -40,6 +42,7 @@ max_frames_per_poll = 64
     .unwrap();
     assert_eq!(parsed.messaging.udp_bind.as_deref(), Some("127.0.0.1:9443"));
     assert_eq!(parsed.messaging.udp_peers.len(), 2);
+    assert_eq!(parsed.messaging.udp_peer_ids.len(), 2);
     assert!(!parsed.messaging.bridge_radio);
     assert_eq!(parsed.messaging.poll_interval_ms, 50);
     assert_eq!(parsed.messaging.max_frames_per_poll, 64);
@@ -57,6 +60,8 @@ max_frames_per_poll = 64
     for bad in [
         "[messaging]\nudp_bind = \"bad\"\n",
         "[messaging]\nudp_peers = [\"no-port\"]\n",
+        "[messaging]\nudp_peers = [\"127.0.0.1:9444\"]\n",
+        "[messaging]\nudp_peers = [\"127.0.0.1:9444\"]\nudp_peer_ids = [\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"]\n",
         "[messaging]\npoll_interval_ms = 0\n",
         "[messaging]\nmax_frames_per_poll = 1025\n",
         "[messaging]\nunknown_key = 1\n",
@@ -75,6 +80,7 @@ fn messaging_patch_plan_and_provenance() {
     patch.messaging = Some(MessagingPatch {
         udp_bind: Some(String::from("127.0.0.1:9500")),
         udp_peers: Some(vec![String::from("127.0.0.1:9501")]),
+        udp_peer_ids: Some(vec![String::from("00000000000000000000000000000001")]),
         bridge_radio: Some(false),
         poll_interval_ms: Some(10),
         max_frames_per_poll: Some(128),

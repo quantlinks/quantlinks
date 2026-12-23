@@ -485,6 +485,9 @@ pub struct MessagingConfig {
     /// UDP peer endpoints (`host:port`) that receive outbound frames.
     #[schemars(inner(length(min = 3, max = 255)))]
     pub udp_peers: Vec<String>,
+    /// Expected mesh `EndpointId` (32 hex chars) for each `udp_peers` entry.
+    #[schemars(inner(length(min = 32, max = 32)))]
+    pub udp_peer_ids: Vec<String>,
     /// Automatically bridge live radio modem frames when `[radio]` is enabled.
     pub bridge_radio: bool,
     /// Transport worker poll interval in milliseconds (1-5,000).
@@ -500,6 +503,7 @@ impl Default for MessagingConfig {
         Self {
             udp_bind: None,
             udp_peers: Vec::new(),
+            udp_peer_ids: Vec::new(),
             bridge_radio: true,
             poll_interval_ms: 20,
             max_frames_per_poll: 256,
@@ -836,6 +840,19 @@ impl ConfigDocument {
             {
                 return Err(ConfigError::InvalidValue(
                     "messaging.udp_peers entries must be host:port addresses".into(),
+                ));
+            }
+        }
+        if self.messaging.udp_peer_ids.len() != self.messaging.udp_peers.len() {
+            return Err(ConfigError::InvalidValue(
+                "messaging.udp_peer_ids must contain one endpoint id per udp_peers entry".into(),
+            ));
+        }
+        for peer_id in &self.messaging.udp_peer_ids {
+            if peer_id.len() != 32 || !peer_id.chars().all(|ch| ch.is_ascii_hexdigit()) {
+                return Err(ConfigError::InvalidValue(
+                    "messaging.udp_peer_ids entries must be 32 hex-character mesh endpoint ids"
+                        .into(),
                 ));
             }
         }
