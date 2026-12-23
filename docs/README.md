@@ -11,6 +11,7 @@ in-app documentation, whitepaper, and localized static site.
 - `whitepaper/` — editable Typst source and build script for the whitepaper.
 - `decisions/` — Architecture Decision Records (ADRs).
 - `quickstart.md` — first-run quick start for desktop, CLI, and headless nodes.
+- `two-node-tutorial.md` — self-contained two-node walkthrough for a first message.
 - `app-guide.md` — task-oriented walkthrough of the desktop/web control plane and every app workflow.
 - `install.md` — platform installation, service setup, upgrades, and source builds.
 - `user-guide.md` — UI surfaces, CLI workflows, privacy defaults, and daily use.
@@ -43,6 +44,7 @@ in-app documentation, whitepaper, and localized static site.
 - `threat-model.md` — residual risks and non-claims (including Profile C garlic routing).
 - `../SECURITY.md` — vulnerability reporting, disclosure policy, scope, and supported versions (built into the site as the Security policy page).
 - `measurements/` — author-run hardware measurement harness notes and metadata template.
+- `assets/` — static documentation images copied into the generated docs site (for example `assets/screenshots/`).
 - `i18n/` — localized documentation site strings for the five launch locales plus `review-status.json` human-review ledger validated by docsgen.
 - `site/` — generated localized static documentation site (checked by `./scripts/lint.sh docs`) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by `.github/workflows/pages.yml`. Theme source assets live under `crates/net-release/assets/docs/`.
 

@@ -148,8 +148,11 @@ netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
 - `--web --web-port N`: explicit loopback web admin opt-in on `127.0.0.1:N`.
   Open `http://127.0.0.1:N/#token=<bearer_token>` using the user-private
   `<state-dir>/netd-session.json` token; the fragment token is consumed into
-  memory and stripped from the URL. See [app-guide.md](app-guide.md) for the
-  UI walkthrough and `scripts/dev.sh` for automatic authenticated launch.
+  memory and stripped from the URL. The
+  [quick start](quickstart.md#3-open-and-explore-the-control-plane) includes
+  POSIX and PowerShell snippets that print the authenticated URL from the
+  session file. See [app-guide.md](app-guide.md) for the UI walkthrough and
+  `scripts/dev.sh` for automatic authenticated launch.
 - `--doctor [--repair]`: inspect or repair journaled host-network state; repair
   mutates host state only after review and requires `--confirm` through
   `netctl doctor --repair`.

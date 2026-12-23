@@ -46,6 +46,7 @@
     <nav class="sidebar-nav" aria-label="文档导航">
 <section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html">首页</a></li>
 <li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
+<li><a class="nav-link" href="../zh-CN/two-node-tutorial.html">双节点演练</a></li>
 <li><a class="nav-link" href="../zh-CN/app-guide.html">使用应用</a></li>
 <li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
 <li><a class="nav-link" href="../zh-CN/features.html">功能目录</a></li>
@@ -104,7 +105,7 @@
     <div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Programs and tooling</h1>
-<p>This page lists the shipped programs, their purpose, defaults, and important restrictions. Exact flag syntax is also summarized in <a href="cli-reference.html">cli-reference.md</a>.</p>
+<p>This page lists the programs and workspace tooling, their purpose, defaults, and important restrictions. Exact flag syntax is also summarized in <a href="cli-reference.html">cli-reference.md</a>.</p>
 <h2 id="netd"><code>netd</code></h2>
 <p>Privileged daemon and the single owner of identity keys, TUN devices, sockets, routing policy, journals, and update slots.</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
@@ -169,12 +170,14 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
 <h2 id="quantlinks-verify"><code>quantlinks-verify</code></h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">quantlinks-verify conformance [--vectors DIR]
 </code></pre></div>
-<p>Validates published v1 role and v2 service-boundary vectors and prints a JSON report. Default vector directory is <code>docs/vectors</code>; mismatches exit non-zero.</p>
+<p>Validates published v1 role and v2 service-boundary vectors and prints a JSON report. Default vector directory is <code>docs/vectors</code>; mismatches exit non-zero. This is workspace verification tooling: the binary and <code>docs/vectors</code> are not installed by release packages. From a source checkout run it with <code>cargo run --locked -p net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors</code>.</p>
 <h2 id="quantlinks-desktop"><code>quantlinks-desktop</code></h2>
 <p>Tauri v2 desktop shell embedding the shared frontend. It accepts <code>--state-dir</code>, <code>--role</code> (default <code>desktop</code>), <code>--session-file</code>, repeatable <code>--diagnostics-url name=http://host:port/path</code> for optional service probes, and <code>--diagnostics-smoke</code> for a headless diagnostics check. It registers <code>p2p://</code> links, tray connection-state icons and tooltips, and system notifications; the renderer holds no keys or tokens. The shell&#39;s only data bridge is the local <code>netctl</code> API client. Start <code>netd</code> with a matching <code>--state-dir</code>/<code>--role</code> (or point at its <code>--session-file</code>) before launching the shell; the default shell endpoint is <code>--role desktop --state-dir quantlinks-state</code>. See <a href="app-guide.html">app-guide.md</a> for day-to-day UI use.</p>
 <h2 id="development-release-and-verification-scripts">Development, release, and verification scripts</h2>
 <ul>
 <li><code>scripts/dev.sh</code> — build/run current branch with isolated <code>.dev/</code> state; commands <code>build</code>, <code>run</code>, <code>desktop</code>, <code>stop</code>, <code>clean</code> (<code>--dry-run</code>, <code>--all</code>); default builds frontend + workspace and launches desktop web with an authenticated browser URL.</li>
+<li><code>scripts/check-dev-tools.sh</code> — check local development prerequisites with install hints (<code>--core</code>, <code>--lint</code>, <code>--all</code>, <code>--quiet</code>).</li>
+<li><code>scripts/demo/two-node-message.sh</code> — run the self-contained two-node message walkthrough against the built debug binaries.</li>
 <li><code>scripts/lint.sh</code> — gates <code>all</code>, <code>rust</code>, <code>ast-grep</code>, <code>semgrep</code>, <code>deny</code>, <code>typos</code>, <code>secrets</code>, <code>assets</code>, <code>whitepaper</code>, <code>docs</code>, <code>policy</code>, <code>kani</code>, <code>ui</code>, <code>shell</code>, <code>live-e2e</code>.</li>
 <li><code>scripts/install-hooks.sh</code>, <code>scripts/check-dco.sh</code> — repository hooks and DCO sign-off checks.</li>
 <li><code>scripts/release/</code> — release packaging, reproducible verification, desktop build, notarization, provenance/supply-chain generation, evidence and smoke checks, fork-rename export, and release cutting.</li>

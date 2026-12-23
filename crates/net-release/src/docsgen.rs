@@ -16,7 +16,7 @@ use crate::error::ReleaseError;
 pub const DOCS_SITE_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 63] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 64] = [
     "site_title",
     "site_tagline",
     "skip_content",
@@ -42,6 +42,7 @@ pub const REQUIRED_SITE_STRINGS: [&str; 63] = [
     "page-runbook-incident-response",
     "page-ui-guide",
     "page-quickstart",
+    "page-two-node-tutorial",
     "page-app-guide",
     "page-install",
     "page-user-guide",
@@ -133,7 +134,7 @@ pub struct DocPageSpec {
 }
 
 /// Pages emitted into every localized docs site.
-pub const DOC_PAGES: [DocPageSpec; 37] = [
+pub const DOC_PAGES: [DocPageSpec; 38] = [
     DocPageSpec {
         slug: "home",
         title_key: "page-home",
@@ -207,6 +208,11 @@ pub const DOC_PAGES: [DocPageSpec; 37] = [
     DocPageSpec {
         slug: "quickstart",
         title_key: "page-quickstart",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "two-node-tutorial",
+        title_key: "page-two-node-tutorial",
         runbook: false,
     },
     DocPageSpec {
@@ -902,6 +908,7 @@ pub fn validate_docs_assets(root: &Path) -> Result<(), ReleaseError> {
         ("release-process", "docs/release-process.md"),
         ("threat-model", "docs/threat-model.md"),
         ("quickstart", "docs/quickstart.md"),
+        ("two-node-tutorial", "docs/two-node-tutorial.md"),
         ("app-guide", "docs/app-guide.md"),
         ("install", "docs/install.md"),
         ("user-guide", "docs/user-guide.md"),
@@ -1001,6 +1008,25 @@ pub fn build_docs_site(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, Release
         site_logo_svg().as_bytes().to_vec(),
     );
     let _nojekyll = files.insert(String::from(".nojekyll"), Vec::new());
+    let docs_assets = root.join("docs/assets");
+    match walk_files(&docs_assets) {
+        Ok(entries) => {
+            for relative in entries {
+                let path = docs_assets.join(&relative);
+                let bytes = fs::read(&path).map_err(|error| {
+                    ReleaseError::Io(format!("cannot read {}: {error}", path.display()))
+                })?;
+                let _inserted = files.insert(format!("assets/{relative}"), bytes);
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(ReleaseError::Io(format!(
+                "cannot read {}: {error}",
+                docs_assets.display()
+            )));
+        }
+    }
 
     let mut locale_links = String::new();
     for locale_id in DOCS_SITE_LOCALES {
@@ -1123,6 +1149,10 @@ fn page_markdown(root: &Path) -> Result<BTreeMap<&'static str, String>, ReleaseE
     ));
     drop(pages.insert("ui-guide", String::from(net_ui::UI_GUIDE_MARKDOWN)));
     drop(pages.insert("quickstart", read_doc(root, "docs/quickstart.md")?));
+    drop(pages.insert(
+        "two-node-tutorial",
+        read_doc(root, "docs/two-node-tutorial.md")?,
+    ));
     drop(pages.insert("app-guide", read_doc(root, "docs/app-guide.md")?));
     drop(pages.insert("install", read_doc(root, "docs/install.md")?));
     drop(pages.insert("user-guide", read_doc(root, "docs/user-guide.md")?));
@@ -1182,6 +1212,7 @@ const NAV_GROUPS: [(&str, &[&str]); 5] = [
         &[
             "home",
             "quickstart",
+            "two-node-tutorial",
             "app-guide",
             "install",
             "features",
@@ -1299,7 +1330,7 @@ fn search_fields(markdown: &str) -> (Vec<String>, String) {
     let mut text = String::new();
     for line in markdown.lines() {
         let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with("```") {
+        if trimmed.is_empty() || trimmed.starts_with("```") || parse_image_line(trimmed).is_some() {
             continue;
         }
         if trimmed.starts_with('#') {
@@ -1500,7 +1531,8 @@ fn render_page(
         markdown.to_string()
     };
     let rendered = render_markdown(&markdown_body, copy_label);
-    let body = rewrite_site_links(&rendered.html, current);
+    let linked = rewrite_site_links(&rendered.html, current);
+    let body = rewrite_site_assets(&linked, root_prefix);
     let mut toc_items = String::new();
     for entry in &rendered.toc {
         let class = if entry.level >= 3 {
@@ -1764,6 +1796,71 @@ fn rewrite_site_links(html: &str, current: &DocPageSpec) -> String {
     out
 }
 
+/// Rewrites local image sources to the docs-site asset root for the page depth.
+fn rewrite_site_assets(html: &str, root_prefix: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(index) = rest.find("src=\"") {
+        let (before, after_prefix) = rest.split_at(index);
+        out.push_str(before);
+        out.push_str("src=\"");
+        let after_prefix = after_prefix.trim_start_matches("src=\"");
+        let Some(end) = after_prefix.find('"') else {
+            out.push_str(after_prefix);
+            return out;
+        };
+        let (value, tail) = after_prefix.split_at(end);
+        let is_local = !(value.is_empty()
+            || value.starts_with("http://")
+            || value.starts_with("https://")
+            || value.starts_with("data:")
+            || value.starts_with("../")
+            || value.starts_with('/')
+            || value.starts_with('#'));
+        if is_local {
+            out.push_str(root_prefix);
+        }
+        out.push_str(value);
+        out.push('"');
+        rest = tail.trim_start_matches('"');
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Parses a standalone Markdown image line with optional quoted caption.
+fn parse_image_line(line: &str) -> Option<ParsedImage<'_>> {
+    let rest = line.strip_prefix("![")?;
+    let (alt, after_alt) = rest.split_once("](")?;
+    let inside = after_alt.strip_suffix(')')?;
+    if inside.is_empty() {
+        return None;
+    }
+    let mut src = inside.trim();
+    let mut caption = None;
+    if let Some((before, quoted)) = src.split_once(" \"") {
+        src = before.trim();
+        caption = Some(quoted.strip_suffix('"')?);
+    } else if let Some((before, quoted)) = src.split_once(" '") {
+        src = before.trim();
+        caption = Some(quoted.strip_suffix('\'')?);
+    }
+    if src.is_empty() || src.contains(char::is_whitespace) {
+        return None;
+    }
+    Some(ParsedImage { alt, src, caption })
+}
+
+/// Parsed Markdown image line.
+struct ParsedImage<'a> {
+    /// Alternative text and fallback description.
+    alt: &'a str,
+    /// Image source path or URL.
+    src: &'a str,
+    /// Optional visible caption.
+    caption: Option<&'a str>,
+}
+
 /// Maps a local `.md` link to the corresponding generated site page if known.
 fn rewrite_doc_link(value: &str, current: &DocPageSpec) -> Option<String> {
     if value.starts_with("http://")
@@ -1989,6 +2086,21 @@ fn render_markdown(markdown: &str, copy_label: &str) -> RenderedMarkdown {
             out.push_str(&render_list(&lines, &mut index, kind, indent));
             continue;
         }
+        if let Some(image) = parse_image_line(trimmed) {
+            out.push_str("<figure class=\"doc-figure\"><img src=\"");
+            out.push_str(&escape_html(image.src));
+            out.push_str("\" alt=\"");
+            out.push_str(&escape_html(image.alt));
+            out.push_str("\" loading=\"lazy\" decoding=\"async\">");
+            if let Some(caption) = image.caption {
+                out.push_str("<figcaption>");
+                out.push_str(&escape_html(caption));
+                out.push_str("</figcaption>");
+            }
+            out.push_str("</figure>\n");
+            index = index.saturating_add(1);
+            continue;
+        }
         let mut paragraph = String::from(line.trim());
         index = index.saturating_add(1);
         while let Some(next) = lines.get(index) {
@@ -2034,6 +2146,7 @@ fn starts_block(lines: &[&str], index: usize) -> bool {
     };
     let trimmed = line.trim();
     if trimmed.is_empty()
+        || parse_image_line(trimmed).is_some()
         || trimmed.starts_with("```")
         || trimmed.starts_with('#')
         || trimmed.starts_with('>')
@@ -2420,6 +2533,19 @@ mod tests {
             rewrite_doc_link("../cli-reference.md#netctl", &runbook).as_deref(),
             Some("../cli-reference.html#netctl")
         );
+    }
+
+    #[test]
+    fn markdown_images_render_as_figures_and_rewrite_assets() {
+        let html = markdown_to_html(
+            "![Overview](assets/screenshots/overview.png \"Control plane overview\")\n",
+        );
+        assert!(html.contains("<figure class=\"doc-figure\">"));
+        assert!(html.contains("src=\"assets/screenshots/overview.png\""));
+        assert!(html.contains("alt=\"Overview\""));
+        assert!(html.contains("<figcaption>Control plane overview</figcaption>"));
+        let rewritten = super::rewrite_site_assets(&html, "../");
+        assert!(rewritten.contains("src=\"../assets/screenshots/overview.png\""));
     }
 
     #[test]

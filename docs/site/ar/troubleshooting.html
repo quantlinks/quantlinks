@@ -46,6 +46,7 @@
     <nav class="sidebar-nav" aria-label="تنقل الوثائق">
 <section class="nav-section"><p class="section-label">البدء</p><ul class="nav-list"><li><a class="nav-link" href="../ar/index.html">الرئيسية</a></li>
 <li><a class="nav-link" href="../ar/quickstart.html">البدء السريع</a></li>
+<li><a class="nav-link" href="../ar/two-node-tutorial.html">جولة بعقدتين</a></li>
 <li><a class="nav-link" href="../ar/app-guide.html">استخدام التطبيق</a></li>
 <li><a class="nav-link" href="../ar/install.html">التثبيت</a></li>
 <li><a class="nav-link" href="../ar/features.html">فهرس الميزات</a></li>
@@ -104,7 +105,7 @@
     <div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Troubleshooting</h1>
-<p>Start with read-only diagnostics before changing host state. See <a href="cli-reference.html">cli-reference.md</a> for exact flags and <a href="observability-guide.html">observability-guide.md</a> for telemetry/support workflow.</p>
+<p>Start with read-only diagnostics before changing host state. See <a href="cli-reference.html">cli-reference.md</a> for exact flags and <a href="observability-guide.html">observability-guide.md</a> for telemetry/support workflow. For getting started, see the <a href="quickstart.html">quick start</a> and the <a href="two-node-tutorial.html">two-node walkthrough</a>. Questions and bug reports are welcome through the repository issue chooser (<a href="https://github.com/quantlinks/quantlinks/issues/new/choose">https://github.com/quantlinks/quantlinks/issues/new/choose</a>); report security issues privately as described in <a href="security.html">SECURITY.md</a>.</p>
 <h2 id="first-line-diagnostics">First-line diagnostics</h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netd --help
 netctl help
@@ -148,7 +149,7 @@ netctl --state-dir &quot;$STATE&quot; --role headless-relay doctor --repair --co
 <h2 id="control-plane-ui-issues">Control-plane UI issues</h2>
 <ul>
 <li><strong>Desktop shell shows no data / auth errors:</strong> the shell derives its local socket and session file from <code>--state-dir</code> and <code>--role</code> (defaults <code>quantlinks-state</code> and <code>desktop</code>) unless <code>--session-file</code> is passed. Start <code>netd</code> with matching <code>--state-dir</code>/<code>--role</code>, or launch the shell with the same flags as the running daemon. Restarting <code>netd</code> issues a fresh per-launch token and rewrites the session file; the shell re-reads it on each call.</li>
-<li><strong>Web admin URL rejects the token:</strong> web mode is disabled unless <code>--web</code> is passed, binds loopback only, and expects <code>http://127.0.0.1:&lt;port&gt;/#token=&lt;bearer_token&gt;</code> where the token is the <code>bearer_token</code> value from <code>&lt;state-dir&gt;/netd-session.json</code> (<code>0600</code>). Host and Origin must match the loopback origin, cookies are rejected, and the token is stripped from the address bar once consumed. <code>./scripts/dev.sh</code> prints and opens the correct URL for the development state directory.</li>
+<li><strong>Web admin URL rejects the token:</strong> web mode is disabled unless <code>--web</code> is passed, binds loopback only, and expects <code>http://127.0.0.1:&lt;port&gt;/#token=&lt;bearer_token&gt;</code> where the token is the <code>bearer_token</code> value from <code>&lt;state-dir&gt;/netd-session.json</code> (<code>0600</code>). Host and Origin must match the loopback origin, cookies are rejected, and the token is stripped from the address bar once consumed. The <a href="quickstart.html#3-open-and-explore-the-control-plane">quick start</a> has POSIX and PowerShell snippets that print the authenticated URL from the session file; <code>./scripts/dev.sh</code> prints and opens the correct URL for the development state directory.</li>
 <li><strong>Messages show as queued but do not move:</strong> queued messages are drained by the <code>[messaging]</code> transport worker, which is disabled when <code>udp_bind</code> is unset and no radio bridge is available. Set <code>udp_bind</code>/<code>udp_peers</code> with matching <code>udp_peer_ids</code> (and matching <code>[radio]</code>/<code>bridge_radio</code> if using a modem), restart <code>netd</code>, then check the <code>frame-transport</code> subsystem and <code>daemon_messaging_*</code> metrics on Diagnostics or run <code>netctl logs</code>.</li>
 <li><strong>Settings forms come from <code>docs/config-schema.json</code>;</strong> if the UI build reports a missing schema or stale generated content, run <code>cargo run --locked -p net-release --bin quantlinks-docs -- references --root . --write</code> then rebuild the frontend (<code>cd crates/net-ui/web &amp;&amp; npm ci &amp;&amp; npm run build</code>).</li>
 <li>Connect preset apply, Network kill-switch changes, and Settings proposals require a fresh Plan, diff review, confirmation checkbox, and Apply; a missing apply button means no fresh plan is present or the draft/preset was changed after planning.</li>
@@ -158,7 +159,9 @@ netctl --state-dir &quot;$STATE&quot; --role headless-relay doctor --repair --co
 <li>Raw tokens/key material are never displayed; developer disclosure only shows encodings/CIDs/byte ranges.</li>
 </ul>
 <h2 id="conformance-or-release-verification-fails">Conformance or release verification fails</h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">quantlinks-verify conformance --vectors docs/vectors
+<p>From a source checkout (the verifier and vectors are not installed with release packages):</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">cargo run --locked -p net-verification --bin quantlinks-verify -- \
+  conformance --vectors docs/vectors
 ./scripts/verify/supply-chain-review.sh
 ./scripts/lint.sh all
 </code></pre></div>

@@ -19,6 +19,51 @@ Thanks for helping build quantlinks. Please read this before opening a PR.
 
 See [docs/decisions/0001-license.md](docs/decisions/0001-license.md).
 
+## Prepare your environment
+
+The fastest way to try the current branch is the development launcher, which
+builds the frontend and workspace binaries and starts a local node with
+isolated state under `.dev/`:
+
+```sh
+./scripts/dev.sh
+```
+
+Core prerequisites for `./scripts/dev.sh` and workspace builds:
+
+- Rust via [rustup](https://rustup.rs); the pinned toolchain is in
+  `rust-toolchain.toml` (`rustup show` installs it).
+- Node.js 24 + npm for the shared frontend and desktop bundle.
+- Python 3 and bash for the local helper scripts (macOS/Linux, or WSL/Git Bash
+  on Windows).
+- Optional but recommended for reproducible desktop builds: the Linux Tauri
+  dependencies and platform release tools listed in
+  [docs/install.md](docs/install.md#build-from-source).
+
+The repository hooks and the full local lint suite also use `gitleaks`,
+`ast-grep`, `semgrep`, `cargo-deny`, `typos`, `shellcheck`, and Typst 0.15.1
+(for the whitepaper check). Optional verification lanes use Kani 0.68.0 and
+nightly Rust for fuzz/sanitizers/Miri, and Playwright browsers for UI/tests.
+
+Check your toolchain and get install hints for anything missing:
+
+```sh
+./scripts/check-dev-tools.sh --core   # dev.sh and workspace build
+./scripts/check-dev-tools.sh --lint   # hooks and full lint gate suite
+./scripts/check-dev-tools.sh --all    # everything checked by this script
+```
+
+Example package-manager installs on macOS:
+
+```sh
+brew install gitleaks ast-grep semgrep typos-cli shellcheck
+cargo install cargo-deny --locked
+# Typst 0.15.1: install from https://github.com/typst/typst/releases
+```
+
+On Linux, use your distribution packages where available or the upstream
+release binaries; on Windows, run the bash helper scripts from WSL or Git Bash.
+
 ## Workflow: focused change sets
 
 Work on **one cohesive change set at a time** and open **one PR per change
@@ -53,7 +98,8 @@ does not run the CI-only `live-e2e`, `desktop`, `system-integration`, `fuzz`,
 
 ## Before you push
 
-Run the full local gate suite:
+Run the full local gate suite (requires the lint tools listed above; use
+`./scripts/check-dev-tools.sh --lint` to check them):
 
 ```sh
 ./scripts/lint.sh
@@ -101,6 +147,8 @@ node-daemon-dependent lanes. See `scripts/ci/affected.py` and
   rendered pages, and commit both source and PDF.
 - Record lasting architecture, licence, or governance decisions as ADRs in
   `docs/decisions/`.
+- Every workspace crate has a short `README.md` with its purpose, boundaries,
+  key modules, and test command; update it when crate responsibilities change.
 
 ## Reporting security issues
 

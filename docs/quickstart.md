@@ -1,19 +1,74 @@
 # Quick start
 
-This guide gets you from a clean machine to a running quantlinks node using
-prebuilt release artifacts or a source checkout. quantlinks is a prototype: do
-not use it for production secrets or as a security-audited service. See the
+This guide gets you from a clean machine to a running quantlinks node using a
+source checkout or prebuilt release artifacts. quantlinks is a prototype: do not
+use it for production secrets or as a security-audited service. See the
 [security policy](../SECURITY.md) and [threat model](threat-model.md).
 
 ## Choose a path
 
 | I want to... | Start here |
 | --- | --- |
-| Try the desktop/web control plane | Read [Using the app](app-guide.md), then install the release package or build and use `scripts/dev.sh` |
+| Try it immediately from a fresh clone | Follow [Try it from a source checkout](#try-it-from-a-source-checkout) below |
+| Try the desktop/web control plane from an installed package | Read [Using the app](app-guide.md), then install the release package or build and use `scripts/dev.sh` |
 | Manage a node from a terminal | Install the package and use `netctl` after `netd` starts |
-| Run a headless relay or field node | Follow the headless section below |
+| Run a headless relay or field node | Follow the [headless section](#4-try-a-headless-or-constrained-node) below |
+| Walk through two local nodes exchanging a message | Read the [two-node tutorial](two-node-tutorial.md) |
 | Build from source | See [install.md](install.md) for prerequisites and reproducible builds |
 | Understand every feature/program | See [features.md](features.md), [programs.md](programs.md), and [settings-reference.md](settings-reference.md) |
+
+## Try it from a source checkout
+
+From a fresh clone, the fastest path is the development launcher. It builds the
+shared frontend and workspace binaries, starts a desktop-role node with isolated
+state under `.dev/`, prints the authenticated loopback URL, and opens it in your
+default browser:
+
+```sh
+git clone https://github.com/quantlinks/quantlinks.git
+cd quantlinks
+./scripts/dev.sh
+```
+
+Prerequisites for `./scripts/dev.sh` are Rust via `rustup` (the pinned toolchain
+is in `rust-toolchain.toml`), Node.js 24 + npm, Python 3, and bash (macOS/Linux,
+or WSL/Git Bash on Windows). Check your environment with:
+
+```sh
+./scripts/check-dev-tools.sh --core
+```
+
+Press Ctrl-C to stop the node, or run `./scripts/dev.sh stop` from another
+terminal to clear the development state. Use `./scripts/dev.sh build` if you
+only want the compiled binaries under `target/debug/`. See
+[install.md](install.md#build-from-source) for the full build and test commands,
+and the repository `CONTRIBUTING.md` for contributor tooling.
+
+## Where the commands live
+
+The examples below use command names such as `netd`, `netctl`, and
+`quantlinks-desktop`. Their locations depend on how you obtained quantlinks:
+
+| Source | Commands and binaries |
+| --- | --- |
+| Source checkout | `./target/debug/netd`, `./target/debug/netctl`, and the other workspace binaries after `./scripts/dev.sh build` (or use `./scripts/dev.sh`, which handles these paths) |
+| Linux package (`.deb` / `.rpm` / tarball) | `/usr/bin/netd`, `/usr/bin/netctl`, `/usr/bin/quantlinks-desktop`, and role binaries on `PATH` |
+| macOS app | Inside `/Applications/Quantlinks.app/Contents/MacOS/` (for example `netd`, `netctl`, and `quantlinks-desktop`); add that directory to `PATH` or use full paths |
+| Windows installer | `%PROGRAMFILES%\quantlinks\netd.exe`, `netctl.exe`, `quantlinks-desktop.exe`, and role binaries; use full paths or add the directory to `PATH` for the current shell |
+
+For example, in a source checkout:
+
+```sh
+./target/debug/netd --help
+./target/debug/netctl help
+```
+
+On Windows PowerShell, a session-only `PATH` update for the installer looks
+like:
+
+```powershell
+$env:PATH = "$env:PATH;$env:ProgramFiles\quantlinks"
+```
 
 ## 1. Install an artifact
 
@@ -32,11 +87,14 @@ assets, and the localized documentation site.
   architecture-matched `wintun.dll`.
 
 See [install.md](install.md) for detailed per-platform steps and source builds.
+See [Where the commands live](#where-the-commands-live) above if a command is
+not found in your shell.
 
 ## 2. Start a local node
 
 Use a dedicated state directory for first-run experiments so normal user state
-is untouched:
+is untouched. Replace `netd` below with the path from
+[Where the commands live](#where-the-commands-live) if it is not on `PATH`:
 
 ```sh
 STATE="$HOME/.local/share/quantlinks-quickstart"
@@ -50,7 +108,8 @@ UI or written to logs, support bundles, or update artifacts. Web admin is
 loopback-only and disabled unless `--web` is passed explicitly; the renderer
 holds no keys or tokens.
 
-Check health from another terminal:
+Check health from another terminal (using the corresponding `netctl` path if
+needed):
 
 ```sh
 netctl --state-dir "$STATE" --role desktop status --json
@@ -67,14 +126,21 @@ netctl --state-dir "$STATE" --role desktop doctor --json
   quantlinks-desktop --state-dir "$STATE" --role desktop
   ```
 
-  The shell tray/menu-bar icon shows connection state, system notifications
-  report degraded/blocked transitions, and `p2p://` links open in the app.
+  On macOS and Windows, launch `Quantlinks.app` from Applications or the
+  quantlinks Start Menu shortcut; the `quantlinks-desktop` command is inside
+  the app bundle/install directory unless you added it to `PATH`. The shell
+  tray/menu-bar icon shows connection state, system notifications report
+  degraded/blocked transitions, and `p2p://` links open in the app.
+
 - **Loopback web admin:** when started with `--web --web-port 9443`, open
   `http://127.0.0.1:9443/#token=<bearer_token>` where the token is the
   `bearer_token` value from the user-private `<state-dir>/netd-session.json`.
   The token is consumed from the URL fragment into memory and stripped from the
   address bar; never share the URL or session file. For development,
-  `./scripts/dev.sh` prints and opens this authenticated URL automatically.
+  `./scripts/dev.sh` prints and opens this authenticated URL automatically. To
+  print the URL from the session file with a copy-paste command, see
+  [Printing the web-admin URL](#printing-the-web-admin-url) below.
+
 - **UI surfaces:** Overview, Connect, Peers & Requests, Transfers, Sites,
   Media, Plugins, Network, Policy, Resilience, Diagnostics, Settings, and Docs.
   All configuration mutations are staged as plans and require reviewing the
@@ -86,10 +152,41 @@ netctl --state-dir "$STATE" --role desktop doctor --json
   `status`, `doctor`, `config explain`, `policy explain`, `crypto status`,
   `resilience explain`, `diagnostics`, `messages`, and `events` are good first
   checks.
+- **Guided demo:** follow the [two-node tutorial](two-node-tutorial.md) or run
+  `./scripts/demo/two-node-message.sh` from a source checkout to watch two local
+  nodes exchange a message.
 - **Telemetry:** disabled by default. No account, vendor endpoint, or outbound
   telemetry is required; opt-in OTLP export is explicit (`--otlp-endpoint`),
   and private export or public publication requires an owner-scoped step-up
   telemetry consent grant.
+
+### Printing the web-admin URL
+
+The session file is private to your user; its bearer token is a per-launch
+secret. To print the authenticated URL without copying the token by hand, run
+the snippet for your shell (replace `$STATE` with your state directory and
+adjust the port if needed).
+
+POSIX shell (macOS/Linux/WSL/Git Bash):
+
+```sh
+python3 - "$STATE/netd-session.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    token = json.load(handle)["bearer_token"]
+print(f"http://127.0.0.1:9443/#token={token}")
+PY
+```
+
+PowerShell:
+
+```powershell
+$token = (Get-Content "$STATE\netd-session.json" -Raw | ConvertFrom-Json).bearer_token
+"http://127.0.0.1:9443/#token=$token"
+```
+
+The printed URL contains the per-launch bearer token. Use it only in a local
+browser on the same machine; do not paste it into issues, chat, or logs.
 
 ## 4. Try a headless or constrained node
 
@@ -136,11 +233,21 @@ netctl --state-dir "$STATE" --role desktop config apply \
 
 ## 6. Verify your install
 
+Check that the installed commands start and inspect host state:
+
 ```sh
 netd --help
 netctl help
-quantlinks-verify conformance --vectors docs/vectors
 netd --doctor
+```
+
+The conformance vectors and `quantlinks-verify` are part of the source
+checkout's verification tooling (they are not installed with release packages).
+From a source checkout, run:
+
+```sh
+cargo run --locked -p net-verification --bin quantlinks-verify -- \
+  conformance --vectors docs/vectors
 ```
 
 The conformance checker validates the published CC BY 4.0 role/service vectors
@@ -151,6 +258,7 @@ recovered automatically on restart; a live daemon still blocks duplicates.
 
 ## Next steps
 
+- [two-node-tutorial.md](two-node-tutorial.md) — run two local nodes and exchange a first message
 - [app-guide.md](app-guide.md) — step-by-step walkthrough of every app workflow and control
 - [features.md](features.md) — implemented features and exposure
 - [programs.md](programs.md) — all binaries, defaults, and scripts

@@ -1,0 +1,44 @@
+name: Question or documentation issue
+description: Ask how to use quantlinks or report unclear or missing documentation.
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include private keys, tokens, passphrases, session files, or other secrets.
+        Report security vulnerabilities through GitHub Security Advisories instead.
+  - type: textarea
+    id: question
+    attributes:
+      label: Question or documentation issue
+      description: What are you trying to do, and what part of the docs or workflow is unclear?
+    validations:
+      required: true
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Topic
+      options:
+        - Quick start / source build
+        - Installing or running a node
+        - Desktop or web control plane
+        - Networking, messaging, or peers
+        - Configuration or policy
+        - Constrained or radio operation
+        - Documentation formatting or broken link
+        - Other
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+  - type: dropdown
+    id: os
+    attributes:
+      label: Platform
+      options: [Linux, macOS, Windows, Other / cross-platform]
+  - type: textarea
+    id: context
+    attributes:
+      label: Commands, logs, or links referenced
+      description: Include redacted command output or the page/section you were reading.
+      render: text

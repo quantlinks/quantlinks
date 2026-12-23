@@ -46,6 +46,7 @@
     <nav class="sidebar-nav" aria-label="تنقل الوثائق">
 <section class="nav-section"><p class="section-label">البدء</p><ul class="nav-list"><li><a class="nav-link" href="../ar/index.html">الرئيسية</a></li>
 <li><a class="nav-link" href="../ar/quickstart.html" aria-current="page">البدء السريع</a></li>
+<li><a class="nav-link" href="../ar/two-node-tutorial.html">جولة بعقدتين</a></li>
 <li><a class="nav-link" href="../ar/app-guide.html">استخدام التطبيق</a></li>
 <li><a class="nav-link" href="../ar/install.html">التثبيت</a></li>
 <li><a class="nav-link" href="../ar/features.html">فهرس الميزات</a></li>
@@ -104,15 +105,42 @@
     <div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Quick start</h1>
-<p>This guide gets you from a clean machine to a running quantlinks node using prebuilt release artifacts or a source checkout. quantlinks is a prototype: do not use it for production secrets or as a security-audited service. See the <a href="security.html">security policy</a> and <a href="threat-model.html">threat model</a>.</p>
+<p>This guide gets you from a clean machine to a running quantlinks node using a source checkout or prebuilt release artifacts. quantlinks is a prototype: do not use it for production secrets or as a security-audited service. See the <a href="security.html">security policy</a> and <a href="threat-model.html">threat model</a>.</p>
 <h2 id="choose-a-path">Choose a path</h2>
 <div class="table-wrap"><table><thead><tr><th>I want to...</th><th>Start here</th></tr></thead><tbody>
-<tr><td>Try the desktop/web control plane</td><td>Read <a href="app-guide.html">Using the app</a>, then install the release package or build and use <code>scripts/dev.sh</code></td></tr>
+<tr><td>Try it immediately from a fresh clone</td><td>Follow <a href="#try-it-from-a-source-checkout">Try it from a source checkout</a> below</td></tr>
+<tr><td>Try the desktop/web control plane from an installed package</td><td>Read <a href="app-guide.html">Using the app</a>, then install the release package or build and use <code>scripts/dev.sh</code></td></tr>
 <tr><td>Manage a node from a terminal</td><td>Install the package and use <code>netctl</code> after <code>netd</code> starts</td></tr>
-<tr><td>Run a headless relay or field node</td><td>Follow the headless section below</td></tr>
+<tr><td>Run a headless relay or field node</td><td>Follow the <a href="#4-try-a-headless-or-constrained-node">headless section</a> below</td></tr>
+<tr><td>Walk through two local nodes exchanging a message</td><td>Read the <a href="two-node-tutorial.html">two-node tutorial</a></td></tr>
 <tr><td>Build from source</td><td>See <a href="install.html">install.md</a> for prerequisites and reproducible builds</td></tr>
 <tr><td>Understand every feature/program</td><td>See <a href="features.html">features.md</a>, <a href="programs.html">programs.md</a>, and <a href="settings-reference.html">settings-reference.md</a></td></tr>
 </tbody></table></div>
+<h2 id="try-it-from-a-source-checkout">Try it from a source checkout</h2>
+<p>From a fresh clone, the fastest path is the development launcher. It builds the shared frontend and workspace binaries, starts a desktop-role node with isolated state under <code>.dev/</code>, prints the authenticated loopback URL, and opens it in your default browser:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">git clone https://github.com/quantlinks/quantlinks.git
+cd quantlinks
+./scripts/dev.sh
+</code></pre></div>
+<p>Prerequisites for <code>./scripts/dev.sh</code> are Rust via <code>rustup</code> (the pinned toolchain is in <code>rust-toolchain.toml</code>), Node.js 24 + npm, Python 3, and bash (macOS/Linux, or WSL/Git Bash on Windows). Check your environment with:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">./scripts/check-dev-tools.sh --core
+</code></pre></div>
+<p>Press Ctrl-C to stop the node, or run <code>./scripts/dev.sh stop</code> from another terminal to clear the development state. Use <code>./scripts/dev.sh build</code> if you only want the compiled binaries under <code>target/debug/</code>. See <a href="install.html#build-from-source">install.md</a> for the full build and test commands, and the repository <code>CONTRIBUTING.md</code> for contributor tooling.</p>
+<h2 id="where-the-commands-live">Where the commands live</h2>
+<p>The examples below use command names such as <code>netd</code>, <code>netctl</code>, and <code>quantlinks-desktop</code>. Their locations depend on how you obtained quantlinks:</p>
+<div class="table-wrap"><table><thead><tr><th>Source</th><th>Commands and binaries</th></tr></thead><tbody>
+<tr><td>Source checkout</td><td><code>./target/debug/netd</code>, <code>./target/debug/netctl</code>, and the other workspace binaries after <code>./scripts/dev.sh build</code> (or use <code>./scripts/dev.sh</code>, which handles these paths)</td></tr>
+<tr><td>Linux package (<code>.deb</code> / <code>.rpm</code> / tarball)</td><td><code>/usr/bin/netd</code>, <code>/usr/bin/netctl</code>, <code>/usr/bin/quantlinks-desktop</code>, and role binaries on <code>PATH</code></td></tr>
+<tr><td>macOS app</td><td>Inside <code>/Applications/Quantlinks.app/Contents/MacOS/</code> (for example <code>netd</code>, <code>netctl</code>, and <code>quantlinks-desktop</code>); add that directory to <code>PATH</code> or use full paths</td></tr>
+<tr><td>Windows installer</td><td><code>%PROGRAMFILES%\quantlinks\netd.exe</code>, <code>netctl.exe</code>, <code>quantlinks-desktop.exe</code>, and role binaries; use full paths or add the directory to <code>PATH</code> for the current shell</td></tr>
+</tbody></table></div>
+<p>For example, in a source checkout:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">./target/debug/netd --help
+./target/debug/netctl help
+</code></pre></div>
+<p>On Windows PowerShell, a session-only <code>PATH</code> update for the installer looks like:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">powershell</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-powershell">$env:PATH = &quot;$env:PATH;$env:ProgramFiles\quantlinks&quot;
+</code></pre></div>
 <h2 id="1-install-an-artifact">1. Install an artifact</h2>
 <p>Download the artifact for your platform from the release page. Packages include <code>netd</code>, <code>netctl</code>, <code>net-release</code>, role entrypoints, the desktop shell, service assets, and the localized documentation site.</p>
 <ul>
@@ -120,25 +148,41 @@
 <li><strong>macOS:</strong> open the <code>.dmg</code> and install or run <code>Quantlinks.app</code> from the mounted image. Local smoke builds are ad-hoc signed; notarized builds require operator signing credentials. macOS 13+ is required.</li>
 <li><strong>Windows:</strong> run the NSIS installer (<code>quantlinks-windows-x86_64-pc-windows-msvc-installer.exe</code>). It installs the desktop app, SCM service, <code>p2p://</code> handler, <code>netctl</code>, role binaries, and the architecture-matched <code>wintun.dll</code>.</li>
 </ul>
-<p>See <a href="install.html">install.md</a> for detailed per-platform steps and source builds.</p>
+<p>See <a href="install.html">install.md</a> for detailed per-platform steps and source builds. See <a href="#where-the-commands-live">Where the commands live</a> above if a command is not found in your shell.</p>
 <h2 id="2-start-a-local-node">2. Start a local node</h2>
-<p>Use a dedicated state directory for first-run experiments so normal user state is untouched:</p>
+<p>Use a dedicated state directory for first-run experiments so normal user state is untouched. Replace <code>netd</code> below with the path from <a href="#where-the-commands-live">Where the commands live</a> if it is not on <code>PATH</code>:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">STATE=&quot;$HOME/.local/share/quantlinks-quickstart&quot;
 netd --role desktop --state-dir &quot;$STATE&quot; --web --web-port 9443
 </code></pre></div>
 <p><code>netd</code> writes a user-private session credential file under the state directory (<code>netd-session.json</code>). Treat that file as a secret: the CLI and web UI use it to authenticate to the local management API. Raw tokens are never displayed in the UI or written to logs, support bundles, or update artifacts. Web admin is loopback-only and disabled unless <code>--web</code> is passed explicitly; the renderer holds no keys or tokens.</p>
-<p>Check health from another terminal:</p>
+<p>Check health from another terminal (using the corresponding <code>netctl</code> path if needed):</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop status --json
 netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
 </code></pre></div>
 <h2 id="3-open-and-explore-the-control-plane">3. Open and explore the control plane</h2>
 <ul>
-<li><strong>Desktop app:</strong> start <code>netd</code> with the state directory and role the shell will use (or pass matching flags to the shell), then launch the desktop app: <code></code><code>sh netd --role desktop --state-dir &quot;$STATE&quot; quantlinks-desktop --state-dir &quot;$STATE&quot; --role desktop </code><code></code> The shell tray/menu-bar icon shows connection state, system notifications report degraded/blocked transitions, and <code>p2p://</code> links open in the app.</li>
-<li><strong>Loopback web admin:</strong> when started with <code>--web --web-port 9443</code>, open <code>http://127.0.0.1:9443/#token=&lt;bearer_token&gt;</code> where the token is the <code>bearer_token</code> value from the user-private <code>&lt;state-dir&gt;/netd-session.json</code>. The token is consumed from the URL fragment into memory and stripped from the address bar; never share the URL or session file. For development, <code>./scripts/dev.sh</code> prints and opens this authenticated URL automatically.</li>
+<li><strong>Desktop app:</strong> start <code>netd</code> with the state directory and role the shell will use (or pass matching flags to the shell), then launch the desktop app: <code></code><code>sh netd --role desktop --state-dir &quot;$STATE&quot; quantlinks-desktop --state-dir &quot;$STATE&quot; --role desktop </code><code></code> On macOS and Windows, launch <code>Quantlinks.app</code> from Applications or the quantlinks Start Menu shortcut; the <code>quantlinks-desktop</code> command is inside the app bundle/install directory unless you added it to <code>PATH</code>. The shell tray/menu-bar icon shows connection state, system notifications report degraded/blocked transitions, and <code>p2p://</code> links open in the app.</li>
+<li><strong>Loopback web admin:</strong> when started with <code>--web --web-port 9443</code>, open <code>http://127.0.0.1:9443/#token=&lt;bearer_token&gt;</code> where the token is the <code>bearer_token</code> value from the user-private <code>&lt;state-dir&gt;/netd-session.json</code>. The token is consumed from the URL fragment into memory and stripped from the address bar; never share the URL or session file. For development, <code>./scripts/dev.sh</code> prints and opens this authenticated URL automatically. To print the URL from the session file with a copy-paste command, see <a href="#printing-the-web-admin-url">Printing the web-admin URL</a> below.</li>
 <li><strong>UI surfaces:</strong> Overview, Connect, Peers &amp; Requests, Transfers, Sites, Media, Plugins, Network, Policy, Resilience, Diagnostics, Settings, and Docs. All configuration mutations are staged as plans and require reviewing the typed diff plus explicit confirmation before apply. The step-by-step workflow, exact control labels, and safety confirmations are in the <a href="app-guide.html">Using the app guide</a>; the pinned in-app reference is the <a href="ui-guide.html">control-plane guide</a>.</li>
 <li><strong>CLI:</strong> <code>netctl --state-dir &quot;$STATE&quot; --role desktop help</code> lists commands; <code>status</code>, <code>doctor</code>, <code>config explain</code>, <code>policy explain</code>, <code>crypto status</code>, <code>resilience explain</code>, <code>diagnostics</code>, <code>messages</code>, and <code>events</code> are good first checks.</li>
+<li><strong>Guided demo:</strong> follow the <a href="two-node-tutorial.html">two-node tutorial</a> or run <code>./scripts/demo/two-node-message.sh</code> from a source checkout to watch two local nodes exchange a message.</li>
 <li><strong>Telemetry:</strong> disabled by default. No account, vendor endpoint, or outbound telemetry is required; opt-in OTLP export is explicit (<code>--otlp-endpoint</code>), and private export or public publication requires an owner-scoped step-up telemetry consent grant.</li>
 </ul>
+<h3 id="printing-the-web-admin-url">Printing the web-admin URL</h3>
+<p>The session file is private to your user; its bearer token is a per-launch secret. To print the authenticated URL without copying the token by hand, run the snippet for your shell (replace <code>$STATE</code> with your state directory and adjust the port if needed).</p>
+<p>POSIX shell (macOS/Linux/WSL/Git Bash):</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">python3 - &quot;$STATE/netd-session.json&quot; &lt;&lt;&#39;PY&#39;
+import json, sys
+with open(sys.argv[1], encoding=&quot;utf-8&quot;) as handle:
+    token = json.load(handle)[&quot;bearer_token&quot;]
+print(f&quot;http://127.0.0.1:9443/#token={token}&quot;)
+PY
+</code></pre></div>
+<p>PowerShell:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">powershell</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-powershell">$token = (Get-Content &quot;$STATE\netd-session.json&quot; -Raw | ConvertFrom-Json).bearer_token
+&quot;http://127.0.0.1:9443/#token=$token&quot;
+</code></pre></div>
+<p>The printed URL contains the per-launch bearer token. Use it only in a local browser on the same machine; do not paste it into issues, chat, or logs.</p>
 <h2 id="4-try-a-headless-or-constrained-node">4. Try a headless or constrained node</h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"># Headless relay on a workstation
 netd --headless --role headless-relay --state-dir &quot;$HOME/.local/share/quantlinks-relay&quot;
@@ -167,14 +211,19 @@ netctl --state-dir &quot;$STATE&quot; --role desktop config apply \
 </code></pre></div>
 <p><code>--desired &#39;TOML&#39;</code> is also accepted. See <a href="configuration-guide.html">configuration-guide.md</a> and <a href="settings-reference.html">settings-reference.md</a>.</p>
 <h2 id="6-verify-your-install">6. Verify your install</h2>
+<p>Check that the installed commands start and inspect host state:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netd --help
 netctl help
-quantlinks-verify conformance --vectors docs/vectors
 netd --doctor
+</code></pre></div>
+<p>The conformance vectors and <code>quantlinks-verify</code> are part of the source checkout&#39;s verification tooling (they are not installed with release packages). From a source checkout, run:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">cargo run --locked -p net-verification --bin quantlinks-verify -- \
+  conformance --vectors docs/vectors
 </code></pre></div>
 <p>The conformance checker validates the published CC BY 4.0 role/service vectors without needing a network account. <code>netd --doctor</code> inspects durable host-network journal state without mutating the host; add <code>--repair</code> only after reviewing the report. Stale lock/socket files from crashes or termination are recovered automatically on restart; a live daemon still blocks duplicates.</p>
 <h2 id="next-steps">Next steps</h2>
 <ul>
+<li><a href="two-node-tutorial.html">two-node-tutorial.md</a> — run two local nodes and exchange a first message</li>
 <li><a href="app-guide.html">app-guide.md</a> — step-by-step walkthrough of every app workflow and control</li>
 <li><a href="features.html">features.md</a> — implemented features and exposure</li>
 <li><a href="programs.html">programs.md</a> — all binaries, defaults, and scripts</li>
@@ -187,9 +236,12 @@ netd --doctor
 
       </article>
       <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#choose-a-path">Choose a path</a></li>
+<li><a class="toc-link" href="#try-it-from-a-source-checkout">Try it from a source checkout</a></li>
+<li><a class="toc-link" href="#where-the-commands-live">Where the commands live</a></li>
 <li><a class="toc-link" href="#1-install-an-artifact">1. Install an artifact</a></li>
 <li><a class="toc-link" href="#2-start-a-local-node">2. Start a local node</a></li>
 <li><a class="toc-link" href="#3-open-and-explore-the-control-plane">3. Open and explore the control plane</a></li>
+<li><a class="toc-link toc-link-sub" href="#printing-the-web-admin-url">Printing the web-admin URL</a></li>
 <li><a class="toc-link" href="#4-try-a-headless-or-constrained-node">4. Try a headless or constrained node</a></li>
 <li><a class="toc-link" href="#5-configure-safely">5. Configure safely</a></li>
 <li><a class="toc-link" href="#6-verify-your-install">6. Verify your install</a></li>
