@@ -894,3 +894,54 @@ message GetWorkspaceResponse {
   repeated WorkspaceProfile profiles = 2;
   ConnectivityStatus connectivity = 3;
 }
+
+
+message MutateContactRequest {
+  bytes session_chain = 1;
+  string action = 2;
+  string peer = 3;
+  string petname = 4;
+  string claimed_name = 5;
+  string idempotency_key = 6;
+}
+
+message MutateContactResponse {
+  bool changed = 1;
+  repeated WorkspaceContact contacts = 2;
+}
+
+message SaveProfileRequest {
+  bytes session_chain = 1;
+  string name = 2;
+  string description = 3;
+  string toml = 4;
+  string idempotency_key = 5;
+}
+
+message SaveProfileResponse {
+  bool replaced = 1;
+  repeated WorkspaceProfile profiles = 2;
+}
+
+message DeleteProfileRequest {
+  bytes session_chain = 1;
+  string name = 2;
+  string idempotency_key = 3;
+}
+
+message DeleteProfileResponse {
+  bool removed = 1;
+  repeated WorkspaceProfile profiles = 2;
+}
+
+message SetConnectivityPausedRequest {
+  bytes session_chain = 1;
+  bool paused = 2;
+  string reason = 3;
+  string idempotency_key = 4;
+}
+
+message SetConnectivityPausedResponse {
+  bool paused = 1;
+  bool changed = 2;
+}

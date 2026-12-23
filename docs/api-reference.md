@@ -196,6 +196,14 @@ Fields: `role`: `string`, `signer`: `string`.
 
 Fields: `id`: `string`, `requester`: `string`, `gender`: `string`, `effect`: `DelegationEffect`, `provenance`: `repeated DelegationProvenance`, `scopes`: `repeated string`, `disclosure`: `DelegationDisclosure`.
 
+### `DeleteProfileRequest`
+
+Fields: `session_chain`: `bytes`, `name`: `string`, `idempotency_key`: `string`.
+
+### `DeleteProfileResponse`
+
+Fields: `removed`: `bool`, `profiles`: `repeated WorkspaceProfile`.
+
 ### `DiagnosticsMetric`
 
 Fields: `name`: `string`, `labels`: `repeated DiagnosticsMetricLabel`, `kind`: `string`, `value`: `string`.
@@ -380,6 +388,14 @@ Fields: `message_id`: `string`, `source`: `string`, `destination`: `string`, `en
 
 Fields: `id`: `string`, `direction`: `string`, `source`: `string`, `destination`: `string`, `body`: `string`, `envelope`: `string`, `status`: `string`, `fragments`: `uint32`, `created_ms`: `uint64`, `expires_ms`: `uint64`.
 
+### `MutateContactRequest`
+
+Fields: `session_chain`: `bytes`, `action`: `string`, `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `idempotency_key`: `string`.
+
+### `MutateContactResponse`
+
+Fields: `changed`: `bool`, `contacts`: `repeated WorkspaceContact`.
+
 ### `NodeStatus`
 
 Fields: `role`: `string`, `envelope`: `string`, `preset`: `string`, `generation`: `uint64`, `active_peers`: `uint32`, `queue_depth`: `uint32`, `airtime_utilization_permille`: `uint32`, `duty_cycle_compliant`: `bool`, `suite_id`: `uint32`, `suite_state`: `string`, `contact_window_active`: `bool`, `policy_provenance`: `repeated PolicyProvenanceEvent`.
@@ -444,6 +460,14 @@ Fields: `session_chain`: `bytes`, `reader_hex`: `string`.
 
 Fields: `session_chain`: `bytes`.
 
+### `SaveProfileRequest`
+
+Fields: `session_chain`: `bytes`, `name`: `string`, `description`: `string`, `toml`: `string`, `idempotency_key`: `string`.
+
+### `SaveProfileResponse`
+
+Fields: `replaced`: `bool`, `profiles`: `repeated WorkspaceProfile`.
+
 ### `SendMessageRequest`
 
 Fields: `session_chain`: `bytes`, `destination`: `string`, `body`: `string`, `expires_in_secs`: `uint64`.
@@ -451,6 +475,14 @@ Fields: `session_chain`: `bytes`, `destination`: `string`, `body`: `string`, `ex
 ### `SendMessageResponse`
 
 Fields: `message_id`: `string`, `envelope`: `string`, `status`: `string`, `fragments`: `uint32`, `queued_bytes`: `uint64`, `expires_at_ms`: `uint64`, `local_id`: `string`.
+
+### `SetConnectivityPausedRequest`
+
+Fields: `session_chain`: `bytes`, `paused`: `bool`, `reason`: `string`, `idempotency_key`: `string`.
+
+### `SetConnectivityPausedResponse`
+
+Fields: `paused`: `bool`, `changed`: `bool`.
 
 ### `ShareSupportBundleRequest`
 

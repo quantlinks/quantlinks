@@ -2290,3 +2290,129 @@ pub struct GetWorkspaceResponse {
     #[prost(message, optional, tag = "3")]
     pub connectivity: Option<ConnectivityStatus>,
 }
+
+/// MutateContact request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MutateContactRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// String field.
+    #[prost(string, tag = "2")]
+    pub action: String,
+    /// String field.
+    #[prost(string, tag = "3")]
+    pub peer: String,
+    /// String field.
+    #[prost(string, tag = "4")]
+    pub petname: String,
+    /// String field.
+    #[prost(string, tag = "5")]
+    pub claimed_name: String,
+    /// String field.
+    #[prost(string, tag = "6")]
+    pub idempotency_key: String,
+}
+
+/// MutateContact response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MutateContactResponse {
+    /// Boolean field.
+    #[prost(bool, tag = "1")]
+    pub changed: bool,
+    /// Repeated field.
+    #[prost(message, repeated, tag = "2")]
+    pub contacts: Vec<WorkspaceContact>,
+}
+
+/// SaveProfile request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SaveProfileRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// String field.
+    #[prost(string, tag = "2")]
+    pub name: String,
+    /// String field.
+    #[prost(string, tag = "3")]
+    pub description: String,
+    /// String field.
+    #[prost(string, tag = "4")]
+    pub toml: String,
+    /// String field.
+    #[prost(string, tag = "5")]
+    pub idempotency_key: String,
+}
+
+/// SaveProfile response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SaveProfileResponse {
+    /// Boolean field.
+    #[prost(bool, tag = "1")]
+    pub replaced: bool,
+    /// Repeated field.
+    #[prost(message, repeated, tag = "2")]
+    pub profiles: Vec<WorkspaceProfile>,
+}
+
+/// DeleteProfile request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeleteProfileRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// String field.
+    #[prost(string, tag = "2")]
+    pub name: String,
+    /// String field.
+    #[prost(string, tag = "3")]
+    pub idempotency_key: String,
+}
+
+/// DeleteProfile response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeleteProfileResponse {
+    /// Boolean field.
+    #[prost(bool, tag = "1")]
+    pub removed: bool,
+    /// Repeated field.
+    #[prost(message, repeated, tag = "2")]
+    pub profiles: Vec<WorkspaceProfile>,
+}
+
+/// SetConnectivityPaused request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SetConnectivityPausedRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Boolean field.
+    #[prost(bool, tag = "2")]
+    pub paused: bool,
+    /// String field.
+    #[prost(string, tag = "3")]
+    pub reason: String,
+    /// String field.
+    #[prost(string, tag = "4")]
+    pub idempotency_key: String,
+}
+
+/// SetConnectivityPaused response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SetConnectivityPausedResponse {
+    /// Boolean field.
+    #[prost(bool, tag = "1")]
+    pub paused: bool,
+    /// Boolean field.
+    #[prost(bool, tag = "2")]
+    pub changed: bool,
+}

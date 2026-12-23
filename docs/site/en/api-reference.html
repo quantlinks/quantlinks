@@ -265,6 +265,10 @@
 <p>Fields: <code>role</code>: <code>string</code>, <code>signer</code>: <code>string</code>.</p>
 <h3 id="delegationrecord"><code>DelegationRecord</code></h3>
 <p>Fields: <code>id</code>: <code>string</code>, <code>requester</code>: <code>string</code>, <code>gender</code>: <code>string</code>, <code>effect</code>: <code>DelegationEffect</code>, <code>provenance</code>: <code>repeated DelegationProvenance</code>, <code>scopes</code>: <code>repeated string</code>, <code>disclosure</code>: <code>DelegationDisclosure</code>.</p>
+<h3 id="deleteprofilerequest"><code>DeleteProfileRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>name</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
+<h3 id="deleteprofileresponse"><code>DeleteProfileResponse</code></h3>
+<p>Fields: <code>removed</code>: <code>bool</code>, <code>profiles</code>: <code>repeated WorkspaceProfile</code>.</p>
 <h3 id="diagnosticsmetric"><code>DiagnosticsMetric</code></h3>
 <p>Fields: <code>name</code>: <code>string</code>, <code>labels</code>: <code>repeated DiagnosticsMetricLabel</code>, <code>kind</code>: <code>string</code>, <code>value</code>: <code>string</code>.</p>
 <h3 id="diagnosticsmetriclabel"><code>DiagnosticsMetricLabel</code></h3>
@@ -357,6 +361,10 @@
 <p>Fields: <code>message_id</code>: <code>string</code>, <code>source</code>: <code>string</code>, <code>destination</code>: <code>string</code>, <code>envelope</code>: <code>string</code>, <code>bytes</code>: <code>bytes</code>.</p>
 <h3 id="messagerecord"><code>MessageRecord</code></h3>
 <p>Fields: <code>id</code>: <code>string</code>, <code>direction</code>: <code>string</code>, <code>source</code>: <code>string</code>, <code>destination</code>: <code>string</code>, <code>body</code>: <code>string</code>, <code>envelope</code>: <code>string</code>, <code>status</code>: <code>string</code>, <code>fragments</code>: <code>uint32</code>, <code>created_ms</code>: <code>uint64</code>, <code>expires_ms</code>: <code>uint64</code>.</p>
+<h3 id="mutatecontactrequest"><code>MutateContactRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>action</code>: <code>string</code>, <code>peer</code>: <code>string</code>, <code>petname</code>: <code>string</code>, <code>claimed_name</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
+<h3 id="mutatecontactresponse"><code>MutateContactResponse</code></h3>
+<p>Fields: <code>changed</code>: <code>bool</code>, <code>contacts</code>: <code>repeated WorkspaceContact</code>.</p>
 <h3 id="nodestatus"><code>NodeStatus</code></h3>
 <p>Fields: <code>role</code>: <code>string</code>, <code>envelope</code>: <code>string</code>, <code>preset</code>: <code>string</code>, <code>generation</code>: <code>uint64</code>, <code>active_peers</code>: <code>uint32</code>, <code>queue_depth</code>: <code>uint32</code>, <code>airtime_utilization_permille</code>: <code>uint32</code>, <code>duty_cycle_compliant</code>: <code>bool</code>, <code>suite_id</code>: <code>uint32</code>, <code>suite_state</code>: <code>string</code>, <code>contact_window_active</code>: <code>bool</code>, <code>policy_provenance</code>: <code>repeated PolicyProvenanceEvent</code>.</p>
 <h3 id="operationhandle"><code>OperationHandle</code></h3>
@@ -389,10 +397,18 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reader_hex</code>: <code>string</code>.</p>
 <h3 id="revoketelemetryconsentrequest"><code>RevokeTelemetryConsentRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
+<h3 id="saveprofilerequest"><code>SaveProfileRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>name</code>: <code>string</code>, <code>description</code>: <code>string</code>, <code>toml</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
+<h3 id="saveprofileresponse"><code>SaveProfileResponse</code></h3>
+<p>Fields: <code>replaced</code>: <code>bool</code>, <code>profiles</code>: <code>repeated WorkspaceProfile</code>.</p>
 <h3 id="sendmessagerequest"><code>SendMessageRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>destination</code>: <code>string</code>, <code>body</code>: <code>string</code>, <code>expires_in_secs</code>: <code>uint64</code>.</p>
 <h3 id="sendmessageresponse"><code>SendMessageResponse</code></h3>
 <p>Fields: <code>message_id</code>: <code>string</code>, <code>envelope</code>: <code>string</code>, <code>status</code>: <code>string</code>, <code>fragments</code>: <code>uint32</code>, <code>queued_bytes</code>: <code>uint64</code>, <code>expires_at_ms</code>: <code>uint64</code>, <code>local_id</code>: <code>string</code>.</p>
+<h3 id="setconnectivitypausedrequest"><code>SetConnectivityPausedRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>paused</code>: <code>bool</code>, <code>reason</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
+<h3 id="setconnectivitypausedresponse"><code>SetConnectivityPausedResponse</code></h3>
+<p>Fields: <code>paused</code>: <code>bool</code>, <code>changed</code>: <code>bool</code>.</p>
 <h3 id="sharesupportbundlerequest"><code>ShareSupportBundleRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>invite_message_hex</code>: <code>string</code>, <code>recipient_kem_public_key_hex</code>: <code>string</code>, <code>plaintext</code>: <code>bytes</code>, <code>package_expires_at_ms</code>: <code>uint64</code>, <code>grant_expires_at_ms</code>: <code>uint64</code>, <code>now_ms</code>: <code>uint64</code>.</p>
 <h3 id="startresourcetransferrequest"><code>StartResourceTransferRequest</code></h3>
@@ -484,6 +500,8 @@
 <li><a class="toc-link toc-link-sub" href="#delegationeffect">DelegationEffect</a></li>
 <li><a class="toc-link toc-link-sub" href="#delegationprovenance">DelegationProvenance</a></li>
 <li><a class="toc-link toc-link-sub" href="#delegationrecord">DelegationRecord</a></li>
+<li><a class="toc-link toc-link-sub" href="#deleteprofilerequest">DeleteProfileRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#deleteprofileresponse">DeleteProfileResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#diagnosticsmetric">DiagnosticsMetric</a></li>
 <li><a class="toc-link toc-link-sub" href="#diagnosticsmetriclabel">DiagnosticsMetricLabel</a></li>
 <li><a class="toc-link toc-link-sub" href="#diagnosticsservice">DiagnosticsService</a></li>
@@ -530,6 +548,8 @@
 <li><a class="toc-link toc-link-sub" href="#meshpathinfo">MeshPathInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#messageframe">MessageFrame</a></li>
 <li><a class="toc-link toc-link-sub" href="#messagerecord">MessageRecord</a></li>
+<li><a class="toc-link toc-link-sub" href="#mutatecontactrequest">MutateContactRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#mutatecontactresponse">MutateContactResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#nodestatus">NodeStatus</a></li>
 <li><a class="toc-link toc-link-sub" href="#operationhandle">OperationHandle</a></li>
 <li><a class="toc-link toc-link-sub" href="#pathchurnevent">PathChurnEvent</a></li>
@@ -546,8 +566,12 @@
 <li><a class="toc-link toc-link-sub" href="#revokedelegationresponse">RevokeDelegationResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#revokesupportreaderrequest">RevokeSupportReaderRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#revoketelemetryconsentrequest">RevokeTelemetryConsentRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#saveprofilerequest">SaveProfileRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#saveprofileresponse">SaveProfileResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#sendmessagerequest">SendMessageRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#sendmessageresponse">SendMessageResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#setconnectivitypausedrequest">SetConnectivityPausedRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#setconnectivitypausedresponse">SetConnectivityPausedResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#sharesupportbundlerequest">ShareSupportBundleRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#startresourcetransferrequest">StartResourceTransferRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#startresourcetransferresponse">StartResourceTransferResponse</a></li>

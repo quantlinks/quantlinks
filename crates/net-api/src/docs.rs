@@ -452,6 +452,14 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "ConnectivityStatus",
     "GetWorkspaceRequest",
     "GetWorkspaceResponse",
+    "MutateContactRequest",
+    "MutateContactResponse",
+    "SaveProfileRequest",
+    "SaveProfileResponse",
+    "DeleteProfileRequest",
+    "DeleteProfileResponse",
+    "SetConnectivityPausedRequest",
+    "SetConnectivityPausedResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.
