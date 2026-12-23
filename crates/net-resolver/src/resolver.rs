@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use net_auth::DidKey;
 use net_envelope::Envelope;
 
+use crate::blocklist::Blocklist;
 use crate::doq::{DoqQueryBackend, DoqUpstream};
 use crate::error::ResolverError;
 use crate::zone::{DnsRecord, PeerZone, RecordType, canonical_name};
@@ -399,6 +400,8 @@ pub struct SplitDnsResolver {
     cache: ResolverCache,
     /// Stats.
     stats: ResolverStats,
+    /// Local blocklist with allowlist precedence.
+    blocklist: Blocklist,
 }
 
 impl SplitDnsResolver {
@@ -424,6 +427,7 @@ impl SplitDnsResolver {
             peer_zone_index,
             cache: ResolverCache::new(),
             stats: ResolverStats::default(),
+            blocklist: Blocklist::new(),
         })
     }
 
@@ -447,6 +451,17 @@ impl SplitDnsResolver {
     #[must_use]
     pub const fn stats(&self) -> ResolverStats {
         self.stats
+    }
+
+    /// Replaces the local blocklist used for clearnet resolution.
+    pub fn set_blocklist(&mut self, blocklist: Blocklist) {
+        self.blocklist = blocklist;
+    }
+
+    /// Returns the configured blocklist.
+    #[must_use]
+    pub const fn blocklist(&self) -> &Blocklist {
+        &self.blocklist
     }
 
     /// Returns the local cache.
@@ -649,6 +664,10 @@ impl SplitDnsResolver {
                 record,
                 route: ResolveRoute::LocalZone { peer },
             });
+        }
+        if self.blocklist.is_blocked(&canonical) {
+            self.stats.refused = self.stats.refused.saturating_add(1);
+            return Err(ResolverError::Blocked);
         }
         if let Some(record) = self.cache.peek(&canonical, record_type, now_secs)? {
             self.stats.cache_hits = self.stats.cache_hits.saturating_add(1);

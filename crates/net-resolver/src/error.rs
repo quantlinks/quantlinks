@@ -16,6 +16,8 @@ pub enum ResolverError {
     NoUpstream,
     /// Record not found.
     NotFound,
+    /// Name or a parent label suffix is blocked by the configured blocklist.
+    Blocked,
     /// Backend query failed.
     Backend(&'static str),
     /// Host resolv.conf ownership/restore error.
@@ -30,6 +32,7 @@ impl fmt::Display for ResolverError {
             Self::E0AirForbidden => f.write_str("resolver traffic is forbidden on E0 air"),
             Self::NoUpstream => f.write_str("no explicit DoQ upstream configured"),
             Self::NotFound => f.write_str("resolver record not found"),
+            Self::Blocked => f.write_str("resolver record blocked by local blocklist"),
             Self::Backend(reason) => write!(f, "resolver backend error: {reason}"),
             Self::ResolvConf(reason) => write!(f, "resolv.conf management error: {reason}"),
         }
