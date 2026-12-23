@@ -281,6 +281,18 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 String::from("pause-1"),
             ]);
         }
+        "plugins install" => {
+            parts.extend([
+                String::from("--manifest"),
+                String::from("/tmp/plugin/manifest.json"),
+                String::from("--wasm"),
+                String::from("/tmp/plugin/plugin.wasm"),
+                String::from("--token-chain"),
+                String::from("00"),
+                String::from("--idempotency-key"),
+                String::from("plugin-1"),
+            ]);
+        }
         "dns update" => {
             parts.extend([
                 String::from("--blocklist"),
@@ -681,6 +693,21 @@ impl DaemonClient for MockClient {
             share_links: Vec::new(),
             sync_folders: Vec::new(),
             sync_conflicts: Vec::new(),
+            installed_plugins: Vec::new(),
+        })
+    }
+
+    fn install_plugin(
+        &self,
+        _manifest_path: &str,
+        _wasm_path: &str,
+        _token_chain_hex: &[String],
+        _idempotency_key: &str,
+    ) -> Result<net_api::InstallPluginResponse, CliError> {
+        self.record("InstallPlugin");
+        Ok(net_api::InstallPluginResponse {
+            plugin_id: String::from("file-bot"),
+            started: true,
         })
     }
 
@@ -945,6 +972,16 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
         (Command::Sites, "ListWorkloads", "sites"),
         (Command::Media, "ListWorkloads", "media"),
         (Command::Plugins, "ListWorkloads", "plugins"),
+        (
+            Command::PluginInstall {
+                manifest_path: String::from("/tmp/plugin/manifest.json"),
+                wasm_path: String::from("/tmp/plugin/plugin.wasm"),
+                token_chain_hex: vec![String::from("00")],
+                idempotency_key: String::from("plugin-1"),
+            },
+            "InstallPlugin",
+            "plugin installed:",
+        ),
         (Command::DnsStatus, "GetDnsPolicy", "dns: stub_enabled=true"),
         (
             Command::DnsUpdate {

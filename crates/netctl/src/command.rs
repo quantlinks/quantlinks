@@ -226,6 +226,11 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Clear persisted connectivity pause intent",
     },
     CommandSpec {
+        command: "plugins install",
+        api_methods: &["InstallPlugin"],
+        summary: "Install and start a signed plugin from manifest, wasm, and token chain files (requires --confirm)",
+    },
+    CommandSpec {
         command: "dns status",
         api_methods: &["GetDnsPolicy"],
         summary: "Show DNS stub status and blocklist sizes",
@@ -646,6 +651,17 @@ pub enum Command {
     Media,
     /// List plugin workloads.
     Plugins,
+    /// Install and start a signed plugin.
+    PluginInstall {
+        /// Host path to signed manifest JSON.
+        manifest_path: String,
+        /// Host path to wasm component.
+        wasm_path: String,
+        /// Encoded delegation chain items in hex.
+        token_chain_hex: Vec<String>,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Show network status/explain.
     Network,
     /// List workloads.
@@ -806,6 +822,7 @@ impl Command {
             Self::Sites => "sites",
             Self::Media => "media",
             Self::Plugins => "plugins",
+            Self::PluginInstall { .. } => "plugins install",
             Self::Network => "network",
             Self::Workloads => "workloads",
             Self::WorkloadAction { .. } => "workload-action",
@@ -842,6 +859,7 @@ impl Command {
                 | Self::EmergencyStop { .. }
                 | Self::Doctor { repair: true }
                 | Self::RevokeDelegation { .. }
+                | Self::PluginInstall { .. }
         )
     }
 }
@@ -1006,10 +1024,7 @@ fn parse_command(
             drain_only_globals(cursor, globals)?;
             Ok(Command::Media)
         }
-        "plugins" => {
-            drain_only_globals(cursor, globals)?;
-            Ok(Command::Plugins)
-        }
+        "plugins" => parse_plugins(cursor, globals),
         "network" => {
             drain_only_globals(cursor, globals)?;
             Ok(Command::Network)
@@ -2033,6 +2048,67 @@ fn parse_fastpath_rendezvous(
         other => Err(CliError::usage(format!(
             "unknown fastpath-rendezvous subcommand {other}; expected begin or apply"
         ))),
+    }
+}
+
+fn parse_plugins(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {
+    if cursor.peek() == Some("install") {
+        let _install = cursor.take();
+        let mut manifest_path: Option<String> = None;
+        let mut wasm_path: Option<String> = None;
+        let mut token_chain_hex: Vec<String> = Vec::new();
+        let mut idempotency_key: Option<String> = None;
+        while let Some(token) = cursor.peek().map(String::from) {
+            if cursor.try_global(globals)? {
+                if globals.help {
+                    return Ok(Command::Help);
+                }
+                continue;
+            }
+            match token.as_str() {
+                "--manifest" => {
+                    let _consumed = cursor.take();
+                    manifest_path = Some(cursor.value("--manifest")?);
+                }
+                "--wasm" => {
+                    let _consumed = cursor.take();
+                    wasm_path = Some(cursor.value("--wasm")?);
+                }
+                "--token-chain" => {
+                    let _consumed = cursor.take();
+                    token_chain_hex.push(cursor.value("--token-chain")?);
+                }
+                "--idempotency-key" => {
+                    let _consumed = cursor.take();
+                    let value = cursor.value("--idempotency-key")?;
+                    if value.is_empty() {
+                        return Err(CliError::usage("--idempotency-key must be non-empty"));
+                    }
+                    idempotency_key = Some(value);
+                }
+                other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+            }
+        }
+        let manifest_path = manifest_path
+            .ok_or_else(|| CliError::usage("plugins install requires --manifest FILE"))?;
+        let wasm_path =
+            wasm_path.ok_or_else(|| CliError::usage("plugins install requires --wasm FILE"))?;
+        if token_chain_hex.is_empty() {
+            return Err(CliError::usage(
+                "plugins install requires at least one --token-chain HEX",
+            ));
+        }
+        let idempotency_key =
+            idempotency_key.unwrap_or_else(|| format!("netctl-plugin-install-{wasm_path}"));
+        Ok(Command::PluginInstall {
+            manifest_path,
+            wasm_path,
+            token_chain_hex,
+            idempotency_key,
+        })
+    } else {
+        drain_only_globals(cursor, globals)?;
+        Ok(Command::Plugins)
     }
 }
 

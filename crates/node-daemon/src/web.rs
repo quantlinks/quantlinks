@@ -20,9 +20,9 @@ use net_api::{
     CreateSupportInviteRequest, DeleteProfileRequest, DoctorRequest, EmergencyStopRequest,
     ExplainConfigRequest, GetDiagnosticsRequest, GetDnsPolicyRequest, GetNodeStatusRequest,
     GetOperationRequest, GetWorkspaceRequest, GrantTelemetryConsentRequest,
-    IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest, ListMessagesRequest,
-    ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, MessageFrame,
-    MutateContactRequest, MutateWorkspaceExtrasRequest, NodeApi, PlanConfigRequest,
+    IngestMessageFramesRequest, InstallPluginRequest, LeakTestRequest, ListDelegationsRequest,
+    ListMessagesRequest, ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest,
+    MessageFrame, MutateContactRequest, MutateWorkspaceExtrasRequest, NodeApi, PlanConfigRequest,
     PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
     RevokeDelegationRequest, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
     SaveProfileRequest, SendMessageRequest, SetConnectivityPausedRequest, SubscribeRequest,
@@ -681,6 +681,24 @@ impl WebApiBackend for NodeWebBackend {
         clippy::too_many_arguments,
         reason = "bridge method mirrors request fields for workspace extras"
     )]
+    fn install_plugin(
+        &self,
+        manifest_path: &str,
+        wasm_path: &str,
+        token_chain_hex: &[String],
+        idempotency_key: &str,
+    ) -> Result<net_api::InstallPluginResponse, String> {
+        self.api
+            .install_plugin(InstallPluginRequest {
+                session_chain: self.admin_chain(),
+                manifest_path: String::from(manifest_path),
+                wasm_path: String::from(wasm_path),
+                token_chain_hex: token_chain_hex.to_vec(),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
     fn get_dns_policy(&self) -> Result<net_api::GetDnsPolicyResponse, String> {
         self.api
             .get_dns_policy(GetDnsPolicyRequest {

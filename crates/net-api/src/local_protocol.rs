@@ -343,6 +343,20 @@ pub enum LocalCall {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Install and start a signed plugin from host-local files.
+    InstallPlugin {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Host path to signed manifest.
+        manifest_path: String,
+        /// Host path to wasm component.
+        wasm_path: String,
+        /// Encoded delegation chain items in hex.
+        token_chain_hex: Vec<String>,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Fetch node status.
     GetNodeStatus {
         /// Encoded E1 admin session chain.

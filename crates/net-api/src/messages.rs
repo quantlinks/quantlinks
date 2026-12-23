@@ -2298,6 +2298,9 @@ pub struct GetWorkspaceResponse {
     /// Recorded sync conflicts.
     #[prost(message, repeated, tag = "6")]
     pub sync_conflicts: Vec<WorkspaceSyncConflict>,
+    /// Installed plugin status rows.
+    #[prost(message, repeated, tag = "7")]
+    pub installed_plugins: Vec<WorkspaceInstalledPlugin>,
 }
 
 /// MutateContact request message.
@@ -2652,4 +2655,49 @@ pub struct UpdateDnsBlocklistResponse {
     /// Live status and counts.
     #[prost(message, optional, tag = "4")]
     pub status: Option<DnsPolicyStatus>,
+}
+
+/// Installed plugin lifecycle status row.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceInstalledPlugin {
+    /// Plugin identifier.
+    #[prost(string, tag = "1")]
+    pub plugin_id: String,
+    /// Lifecycle status (`loaded`, `running`, `stopped`, `failed`).
+    #[prost(string, tag = "2")]
+    pub status: String,
+}
+
+/// InstallPlugin request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InstallPluginRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Host path to the signed plugin manifest JSON.
+    #[prost(string, tag = "2")]
+    pub manifest_path: String,
+    /// Host path to the wasm component.
+    #[prost(string, tag = "3")]
+    pub wasm_path: String,
+    /// Encoded delegation chain items in hex.
+    #[prost(string, repeated, tag = "4")]
+    pub token_chain_hex: Vec<String>,
+    /// Idempotency key.
+    #[prost(string, tag = "5")]
+    pub idempotency_key: String,
+}
+
+/// InstallPlugin response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InstallPluginResponse {
+    /// Installed plugin identifier.
+    #[prost(string, tag = "1")]
+    pub plugin_id: String,
+    /// Whether the plugin was started.
+    #[prost(bool, tag = "2")]
+    pub started: bool,
 }

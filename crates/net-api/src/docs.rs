@@ -51,6 +51,11 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "UpdateDnsBlocklistRequest",
         "UpdateDnsBlocklistResponse",
     ),
+    (
+        "InstallPlugin",
+        "InstallPluginRequest",
+        "InstallPluginResponse",
+    ),
     ("Subscribe", "SubscribeRequest", "stream ApiEvent"),
     ("PlanConfig", "PlanConfigRequest", "ConfigPlanResponse"),
     ("ApplyConfig", "ApplyConfigRequest", "ApplyConfigResponse"),
@@ -234,6 +239,11 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "UpdateDnsBlocklist",
         SCOPE_CONFIG,
         "Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement.",
+    ),
+    (
+        "InstallPlugin",
+        SCOPE_CONFIG,
+        "Install a signed plugin manifest and wasm component from host-local files, persist them, verify the bound pq-UCAN token chain, and start the sandboxed plugin.",
     ),
     (
         "Subscribe",
@@ -546,6 +556,9 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "GetDnsPolicyResponse",
     "UpdateDnsBlocklistRequest",
     "UpdateDnsBlocklistResponse",
+    "WorkspaceInstalledPlugin",
+    "InstallPluginRequest",
+    "InstallPluginResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.

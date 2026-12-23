@@ -22,10 +22,11 @@ use crate::messages::{
     ExplainConfigResponse, GetDiagnosticsRequest, GetDnsPolicyRequest, GetDnsPolicyResponse,
     GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, GetWorkspaceRequest,
     GetWorkspaceResponse, GrantTelemetryConsentRequest, IngestMessageFramesRequest,
-    IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
-    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
-    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
-    LogTailResponse, MutateContactRequest, MutateContactResponse, MutateWorkspaceExtrasRequest,
+    IngestMessageFramesResponse, InstallPluginRequest, InstallPluginResponse, LeakTestRequest,
+    LeakTestResponse, ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest,
+    ListMessagesResponse, ListSupportBundlesRequest, ListSupportBundlesResponse,
+    ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest, LogTailResponse,
+    MutateContactRequest, MutateContactResponse, MutateWorkspaceExtrasRequest,
     MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, PlanConfigRequest,
     PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
     RevokeDelegationRequest, RevokeDelegationResponse, RevokeSupportReaderRequest,
@@ -200,6 +201,17 @@ where
                     >::default());
                     grpc.unary(
                         UnaryAdapter::new(move |req| api.set_connectivity_paused(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/InstallPlugin" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        InstallPluginResponse,
+                        InstallPluginRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.install_plugin(req)),
                         request,
                     )
                     .await

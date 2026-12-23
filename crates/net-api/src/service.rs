@@ -28,21 +28,22 @@ use crate::messages::{
     GetDiagnosticsRequest, GetDnsPolicyRequest, GetDnsPolicyResponse, GetNodeStatusRequest,
     GetOperationRequest, GetOperationResponse, GetWorkspaceRequest, GetWorkspaceResponse,
     GrantTelemetryConsentRequest, IngestMessageFramesRequest, IngestMessageFramesResponse,
-    LeakTestRequest, LeakTestResponse, ListDelegationsRequest, ListDelegationsResponse,
-    ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
-    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
-    LogTailResponse, MutateContactRequest, MutateContactResponse, MutateWorkspaceExtrasRequest,
-    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, PlanConfigRequest,
-    PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
-    RevokeDelegationRequest, RevokeDelegationResponse, RevokeSupportReaderRequest,
-    RevokeTelemetryConsentRequest, SaveProfileRequest, SaveProfileResponse, SendMessageRequest,
-    SendMessageResponse, SetConnectivityPausedRequest, SetConnectivityPausedResponse,
-    ShareSupportBundleRequest, StartResourceTransferRequest, StartResourceTransferResponse,
-    SubmitSupportSubmissionRequest, SubscribeRequest, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
-    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse,
-    UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse, UpdatePlanResponse,
-    WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
+    InstallPluginRequest, InstallPluginResponse, LeakTestRequest, LeakTestResponse,
+    ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
+    ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
+    ListWorkloadsResponse, LogTailRequest, LogTailResponse, MutateContactRequest,
+    MutateContactResponse, MutateWorkspaceExtrasRequest, MutateWorkspaceExtrasResponse, NodeStatus,
+    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
+    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
+    SaveProfileResponse, SendMessageRequest, SendMessageResponse, SetConnectivityPausedRequest,
+    SetConnectivityPausedResponse, ShareSupportBundleRequest, StartResourceTransferRequest,
+    StartResourceTransferResponse, SubmitSupportSubmissionRequest, SubscribeRequest,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest,
+    TransmitMessagesResponse, UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse,
+    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
+    WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -184,6 +185,21 @@ pub trait ApiStateSource: Send + Sync {
     ) -> Result<UpdateDnsBlocklistResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "DNS policy is not supported by this state source",
+        )))
+    }
+    /// Installs and starts a signed plugin from host-local files.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, authorization, or state errors.
+    fn install_plugin(
+        &self,
+        _manifest_path: &str,
+        _wasm_path: &str,
+        _token_chain_hex: &[String],
+    ) -> Result<InstallPluginResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "plugin installation is not supported by this state source",
         )))
     }
     /// Mutates local share-link and sync-folder metadata.
@@ -816,6 +832,35 @@ impl<S: ApiStateSource> NodeApi<S> {
         }
         self.state
             .set_connectivity_paused(request.paused, &request.reason, 0)
+    }
+
+    /// Installs and starts a signed plugin from host-local files.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, authorization, or state errors.
+    pub fn install_plugin(
+        &self,
+        request: InstallPluginRequest,
+    ) -> Result<InstallPluginResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        if request.manifest_path.trim().is_empty() || request.wasm_path.trim().is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "manifest_path and wasm_path are required",
+            )));
+        }
+        self.state.install_plugin(
+            &request.manifest_path,
+            &request.wasm_path,
+            &request.token_chain_hex,
+        )
     }
 
     /// Returns persisted DNS policy and live stub status.

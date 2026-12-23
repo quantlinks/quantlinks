@@ -1951,6 +1951,107 @@ function renderPlugins(ctx: ViewContext): HTMLElement {
   section.append(
     card(i18n.t("plugins-permissions-card"), permissionsChildren, "card plugins-permissions-card"),
   );
+
+  const installedRows: Array<Array<string | Node>> = state.installedPlugins.map((plugin) => [
+    plugin.plugin_id,
+    plugin.status,
+  ]);
+  const manifestInput = el("input", {
+    id: "plugin-manifest-path",
+    type: "text",
+    ariaLabel: i18n.t("plugins-install-path-manifest"),
+  });
+  const wasmInput = el("input", {
+    id: "plugin-wasm-path",
+    type: "text",
+    ariaLabel: i18n.t("plugins-install-path-wasm"),
+  });
+  const chainInput = el("textarea", {
+    id: "plugin-token-chain",
+    ariaLabel: i18n.t("plugins-install-token-chain"),
+  });
+  chainInput.rows = 4;
+  const confirmInput = el("input", {
+    id: "plugin-install-confirm",
+    type: "checkbox",
+    ariaLabel: i18n.t("plugins-install-confirm"),
+  });
+  const installButton = el(
+    "button",
+    {
+      type: "button",
+      id: "plugin-install-button",
+      class: "danger-button",
+      ariaLabel: i18n.t("plugins-install-button"),
+      disabled: true,
+    },
+    [i18n.t("plugins-install-button")],
+  );
+  confirmInput.addEventListener("change", () => {
+    installButton.disabled = !confirmInput.checked;
+  });
+  installButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const manifestPath = manifestInput.value.trim();
+      const wasmPath = wasmInput.value.trim();
+      const tokenChainHex = chainInput.value
+        .split(String.fromCharCode(10))
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+      if (!manifestPath || !wasmPath || tokenChainHex.length === 0 || !confirmInput.checked) {
+        throw new Error(i18n.t("plugins-install-required"));
+      }
+      const response = await ctx.client.installPlugin(
+        manifestPath,
+        wasmPath,
+        tokenChainHex,
+        workspaceIdempotencyKey("plugin-install"),
+      );
+      const workspace = await ctx.client.getWorkspace();
+      state.installedPlugins = workspace.installed_plugins;
+      ctx.setNotice(i18n.t("plugins-installed-notice", { id: response.plugin_id }));
+    });
+  });
+  section.append(
+    card(
+      i18n.t("plugins-installed-title"),
+      [
+        installedRows.length === 0
+          ? el("p", { class: "empty" }, [i18n.t("plugins-installed-empty")])
+          : table(
+              i18n.t("plugins-installed-title"),
+              [i18n.t("plugins-installed-id"), i18n.t("plugins-installed-status")],
+              installedRows,
+            ),
+        el("div", { class: "form-row" }, [
+          el("label", { class: "field-label", for: "plugin-manifest-path" }, [
+            i18n.t("plugins-install-path-manifest"),
+          ]),
+          manifestInput,
+        ]),
+        el("div", { class: "form-row" }, [
+          el("label", { class: "field-label", for: "plugin-wasm-path" }, [
+            i18n.t("plugins-install-path-wasm"),
+          ]),
+          wasmInput,
+        ]),
+        el("div", { class: "form-row" }, [
+          el("label", { class: "field-label", for: "plugin-token-chain" }, [
+            i18n.t("plugins-install-token-chain"),
+          ]),
+          chainInput,
+        ]),
+        el("div", { class: "form-row" }, [
+          confirmInput,
+          el("label", { class: "field-label", for: "plugin-install-confirm" }, [
+            i18n.t("plugins-install-confirm"),
+          ]),
+        ]),
+        el("div", { class: "action-row" }, [installButton]),
+      ],
+      "card plugins-install-card",
+    ),
+  );
   return section;
 }
 

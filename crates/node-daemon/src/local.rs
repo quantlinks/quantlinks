@@ -16,10 +16,10 @@ use net_api::{
     CreateSupportInviteRequest, DeleteProfileRequest, DoctorRequest, EmergencyStopRequest,
     EnqueueDelegationRequest, EventStream, ExplainConfigRequest, GetDiagnosticsRequest,
     GetDnsPolicyRequest, GetNodeStatusRequest, GetOperationRequest, GetWorkspaceRequest,
-    GrantTelemetryConsentRequest, IngestMessageFramesRequest, LeakTestRequest,
-    ListDelegationsRequest, ListMessagesRequest, ListSupportBundlesRequest, ListWorkloadsRequest,
-    LogTailRequest, MutateContactRequest, MutateWorkspaceExtrasRequest, NodeApi, OperationHandle,
-    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    GrantTelemetryConsentRequest, IngestMessageFramesRequest, InstallPluginRequest,
+    LeakTestRequest, ListDelegationsRequest, ListMessagesRequest, ListSupportBundlesRequest,
+    ListWorkloadsRequest, LogTailRequest, MutateContactRequest, MutateWorkspaceExtrasRequest,
+    NodeApi, OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
     ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
     RevokeTelemetryConsentRequest, SaveProfileRequest, SendMessageRequest,
     SetConnectivityPausedRequest, ShareSupportBundleRequest, StartResourceTransferRequest,
@@ -486,6 +486,22 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
                 session_chain,
                 paused,
                 reason,
+                idempotency_key,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::InstallPlugin {
+            session_chain,
+            manifest_path,
+            wasm_path,
+            token_chain_hex,
+            idempotency_key,
+        } => api
+            .install_plugin(InstallPluginRequest {
+                session_chain,
+                manifest_path,
+                wasm_path,
+                token_chain_hex,
                 idempotency_key,
             })
             .map_err(|error| error.to_string())

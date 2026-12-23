@@ -656,3 +656,15 @@ dns-allowlist-label = Allowlist (overrides blocklist)
 dns-update = Save DNS rules
 dns-updated = DNS rules saved.
 dns-stub-none = none
+
+plugins-installed-title = Installed plugins
+plugins-installed-empty = No plugins installed yet.
+plugins-installed-id = Plugin ID
+plugins-installed-status = Status
+plugins-install-path-manifest = Signed manifest path
+plugins-install-path-wasm = Wasm component path
+plugins-install-token-chain = Delegation chain (hex, one per line)
+plugins-install-confirm = I reviewed the signed manifest and scoped delegation chain
+plugins-install-button = Install and start plugin
+plugins-installed-notice = Plugin { $id } installed and started.
+plugins-install-required = Fill in the manifest path, component path, and token chain, and confirm review before installing.

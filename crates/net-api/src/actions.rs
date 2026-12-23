@@ -123,6 +123,16 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         summary: "Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement.",
     },
     ActionDescriptor {
+        rpc: "InstallPlugin",
+        scope: SCOPE_CONFIG,
+        mutating: true,
+        requires_confirmation: true,
+        idempotency_key: true,
+        audit: true,
+        ui_surface: "plugins",
+        summary: "Install a signed plugin manifest and wasm component from host-local files, persist them, verify the bound pq-UCAN token chain, and start the sandboxed plugin.",
+    },
+    ActionDescriptor {
         rpc: "Subscribe",
         scope: SCOPE_READ,
         mutating: false,

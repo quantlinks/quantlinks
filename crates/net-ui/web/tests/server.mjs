@@ -362,6 +362,7 @@ function workspaceFor(req) {
       share_links: [],
       sync_folders: [],
       sync_conflicts: [],
+      installed_plugins: [],
       dns_blocklist_text: "",
       dns_allowlist_text: "",
       dns_status: {
@@ -389,6 +390,7 @@ function cloneWorkspace(workspace) {
     share_links: structuredClone(workspace.share_links),
     sync_folders: structuredClone(workspace.sync_folders),
     sync_conflicts: structuredClone(workspace.sync_conflicts),
+    installed_plugins: structuredClone(workspace.installed_plugins),
   };
 }
 
@@ -512,6 +514,25 @@ function handleApi(req, res) {
           reason: paused ? reason : "",
         };
         result = { paused, changed };
+        break;
+      }
+      case "install_plugin": {
+        const workspace = workspaceFor(req);
+        const manifestPath = String(params.manifest_path ?? "").trim();
+        const wasmPath = String(params.wasm_path ?? "").trim();
+        const chain = Array.isArray(params.token_chain_hex) ? params.token_chain_hex : [];
+        if (!manifestPath || !wasmPath || chain.length === 0) {
+          throw new Error("manifest_path, wasm_path, and token_chain_hex are required");
+        }
+        for (const item of chain) {
+          if (typeof item !== "string" || item.length === 0 || !/^[0-9a-fA-F]+$/.test(item)) {
+            throw new Error("invalid token chain hex");
+          }
+        }
+        if (!workspace.installed_plugins.some((plugin) => plugin.plugin_id === "file-bot")) {
+          workspace.installed_plugins.push({ plugin_id: "file-bot", status: "running" });
+        }
+        result = { plugin_id: "file-bot", started: true };
         break;
       }
       case "get_dns_policy": {

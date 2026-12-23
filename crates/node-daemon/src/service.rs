@@ -31,6 +31,7 @@ use net_api::{
     SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse,
     UpdatePlanResponse, WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleResponse,
 };
+use net_auth::{RevocationState, TimeConfidence};
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
     ConfigPlan, ConfigPlanner, ConfigResolver, DnsConfig, MessagingConfig, StoreForwardConfig,
@@ -271,6 +272,15 @@ impl DaemonState {
         opened_services.configure_radio(&document.radio)?;
         let (local_id, auto_e0, relay_enabled) = messaging_settings(&document, role);
         opened_services.configure_messaging(local_id, auto_e0, relay_enabled)?;
+        if document.plugins.enabled {
+            let envelope = document.node.preset.to_intent_preset().default_envelope();
+            let clock_secs = clock_ms.checked_div(1_000).unwrap_or(0);
+            let time = TimeConfidence::new(clock_secs, 250)
+                .map_err(|error| DaemonError::Operation(error.to_string()))?;
+            let revocations = RevocationState::new();
+            let _loaded =
+                opened_services.load_installed_plugins(role, envelope, &time, &revocations)?;
+        }
         let services = Arc::new(Mutex::new(opened_services));
         let messaging_config = document.messaging.clone();
         let radio_enabled = document.radio.enabled;
@@ -2887,6 +2897,57 @@ fn bring_down(
 }
 
 impl ApiStateSource for DaemonState {
+    fn install_plugin(
+        &self,
+        manifest_path: &str,
+        wasm_path: &str,
+        token_chain_hex: &[String],
+    ) -> Result<net_api::InstallPluginResponse, ApiError> {
+        let (role, envelope, enabled, clock_ms) = {
+            let inner = self.lock().map_err(ApiError::from)?;
+            (
+                inner.role,
+                inner
+                    .config
+                    .node
+                    .preset
+                    .to_intent_preset()
+                    .default_envelope(),
+                inner.config.plugins.enabled,
+                inner.clock_ms,
+            )
+        };
+        if !enabled {
+            return Err(ApiError::from(DaemonError::Operation(String::from(
+                "plugins.enabled must be true before installing plugins",
+            ))));
+        }
+        let clock_secs = clock_ms.checked_div(1_000).unwrap_or(0);
+        let time = TimeConfidence::new(clock_secs, 250).map_err(ApiError::from)?;
+        let revocations = RevocationState::new();
+        let plugin_id = self
+            .with_services(|services| {
+                services.install_plugin_files(
+                    std::path::Path::new(manifest_path),
+                    std::path::Path::new(wasm_path),
+                    token_chain_hex,
+                    role,
+                    envelope,
+                    &time,
+                    &revocations,
+                )
+            })
+            .map_err(ApiError::from)?;
+        Ok(net_api::InstallPluginResponse {
+            plugin_id,
+            started: true,
+        })
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "workspace snapshot maps persisted contacts, profiles, extras, pause state, and installed plugins"
+    )]
     fn get_workspace(&self) -> Result<net_api::GetWorkspaceResponse, ApiError> {
         let contacts = self
             .contacts_snapshot()
@@ -2972,6 +3033,24 @@ impl ApiStateSource for DaemonState {
                 .collect();
             (share_links, sync_folders, sync_conflicts)
         };
+        let installed_plugins = if self.lock().map_err(ApiError::from)?.config.plugins.enabled {
+            self.with_services(|services| services.installed_plugin_health())
+                .map_err(ApiError::from)?
+                .into_iter()
+                .map(|health| net_api::WorkspaceInstalledPlugin {
+                    plugin_id: health.plugin_id,
+                    status: match health.status {
+                        net_plugins::PluginStatus::Loaded => String::from("loaded"),
+                        net_plugins::PluginStatus::Running => String::from("running"),
+                        net_plugins::PluginStatus::Stopped => String::from("stopped"),
+                        net_plugins::PluginStatus::Failed => String::from("failed"),
+                        _ => String::from("unknown"),
+                    },
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         Ok(net_api::GetWorkspaceResponse {
             contacts,
             profiles,
@@ -2979,6 +3058,7 @@ impl ApiStateSource for DaemonState {
             share_links,
             sync_folders,
             sync_conflicts,
+            installed_plugins,
         })
     }
 

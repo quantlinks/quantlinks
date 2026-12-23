@@ -19,6 +19,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `MutateWorkspaceExtras` | `session:config` | `MutateWorkspaceExtrasRequest` | `MutateWorkspaceExtrasResponse` | Create or delete local file/site share-link descriptors and sync-folder metadata, rotate invites, or resolve recorded sync conflicts. |
 | `GetDnsPolicy` | `session:read` | `GetDnsPolicyRequest` | `GetDnsPolicyResponse` | Read persisted DNS blocklist/allowlist policy plus live stub and forwarder counters. |
 | `UpdateDnsBlocklist` | `session:config` | `UpdateDnsBlocklistRequest` | `UpdateDnsBlocklistResponse` | Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement. |
+| `InstallPlugin` | `session:config` | `InstallPluginRequest` | `InstallPluginResponse` | Install a signed plugin manifest and wasm component from host-local files, persist them, verify the bound pq-UCAN token chain, and start the sandboxed plugin. |
 | `Subscribe` | `session:read` | `SubscribeRequest` | `stream ApiEvent` | Server-stream `ApiEvent` records after a sequence number (one push stream per client). |
 | `PlanConfig` | `session:config` | `PlanConfigRequest` | `ConfigPlanResponse` | Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state. |
 | `ApplyConfig` | `session:config` | `ApplyConfigRequest` | `ApplyConfigResponse` | Apply a reviewed config plan using the expected generation and an idempotency key. |
@@ -68,6 +69,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `MutateWorkspaceExtras` | `workspace` | true | false | true | true | `session:config` |
 | `GetDnsPolicy` | `network` | false | false | false | false | `session:read` |
 | `UpdateDnsBlocklist` | `network` | true | false | true | true | `session:config` |
+| `InstallPlugin` | `plugins` | true | true | true | true | `session:config` |
 | `Subscribe` | `overview` | false | false | false | false | `session:read` |
 | `PlanConfig` | `settings` | false | false | false | true | `session:config` |
 | `ApplyConfig` | `settings` | true | true | true | true | `session:config` |
@@ -326,7 +328,7 @@ Fields: `session_chain`: `bytes`.
 
 ### `GetWorkspaceResponse`
 
-Fields: `contacts`: `repeated WorkspaceContact`, `profiles`: `repeated WorkspaceProfile`, `connectivity`: `ConnectivityStatus`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`.
+Fields: `contacts`: `repeated WorkspaceContact`, `profiles`: `repeated WorkspaceProfile`, `connectivity`: `ConnectivityStatus`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`, `installed_plugins`: `repeated WorkspaceInstalledPlugin`.
 
 ### `GrantTelemetryConsentRequest`
 
@@ -339,6 +341,14 @@ Fields: `session_chain`: `bytes`, `frames`: `repeated MessageFrame`, `now_ms`: `
 ### `IngestMessageFramesResponse`
 
 Fields: `accepted`: `uint32`, `received`: `uint32`, `relayed`: `uint32`, `rejected`: `uint32`, `errors`: `repeated string`.
+
+### `InstallPluginRequest`
+
+Fields: `session_chain`: `bytes`, `manifest_path`: `string`, `wasm_path`: `string`, `token_chain_hex`: `repeated string`, `idempotency_key`: `string`.
+
+### `InstallPluginResponse`
+
+Fields: `plugin_id`: `string`, `started`: `bool`.
 
 ### `LeakCheckResult`
 
@@ -639,6 +649,10 @@ Fields: `workload_id`: `string`, `kind`: `string`, `from_state`: `string`, `to_s
 ### `WorkspaceContact`
 
 Fields: `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `note`: `string`, `verified`: `bool`, `blocked`: `bool`, `created_at_ms`: `uint64`.
+
+### `WorkspaceInstalledPlugin`
+
+Fields: `plugin_id`: `string`, `status`: `string`.
 
 ### `WorkspaceProfile`
 

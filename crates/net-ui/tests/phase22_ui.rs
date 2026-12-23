@@ -29,14 +29,14 @@ use net_api::{
     DeleteProfileResponse, DiagnosticsMetric, DiagnosticsMetricLabel, DiagnosticsService,
     DiagnosticsSnapshot, DiagnosticsSubsystem, DiagnosticsUpdateSummary, DnsPolicyStatus,
     DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, GetDnsPolicyResponse,
-    GetWorkspaceResponse, LeakTestResponse, ListDelegationsResponse, ListSupportBundlesResponse,
-    ListWorkloadsResponse, LogLine, LogTailResponse, MutateContactResponse,
-    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, PolicyProvenanceEvent,
-    RevokeDelegationResponse, SaveProfileResponse, SetConnectivityPausedResponse,
-    SupportAgentBundleInfo, SupportBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, SupportRedactionSummary, TelemetryConsentInfo, UpdateDiffEntry,
-    UpdateDnsBlocklistResponse, UpdateInstalledRelease, UpdatePlanResponse, WorkspaceContact,
-    WorkspaceProfile, WriteSupportBundleResponse,
+    GetWorkspaceResponse, InstallPluginResponse, LeakTestResponse, ListDelegationsResponse,
+    ListSupportBundlesResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
+    MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle,
+    PolicyProvenanceEvent, RevokeDelegationResponse, SaveProfileResponse,
+    SetConnectivityPausedResponse, SupportAgentBundleInfo, SupportBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportRedactionSummary,
+    TelemetryConsentInfo, UpdateDiffEntry, UpdateDnsBlocklistResponse, UpdateInstalledRelease,
+    UpdatePlanResponse, WorkspaceContact, WorkspaceProfile, WriteSupportBundleResponse,
 };
 use net_ui::{
     ALL_CATALOG_LOCALES, HttpRequest, HttpResponse, LOCALE_DESCRIPTORS, LineBreakMode,
@@ -680,6 +680,7 @@ impl WebApiBackend for MockBackend {
             share_links: Vec::new(),
             sync_folders: Vec::new(),
             sync_conflicts: Vec::new(),
+            installed_plugins: Vec::new(),
         })
     }
 
@@ -750,6 +751,19 @@ impl WebApiBackend for MockBackend {
         clippy::too_many_arguments,
         reason = "mock backend mirrors request fields for workspace extras"
     )]
+    fn install_plugin(
+        &self,
+        _manifest_path: &str,
+        _wasm_path: &str,
+        _token_chain_hex: &[String],
+        _idempotency_key: &str,
+    ) -> Result<InstallPluginResponse, String> {
+        Ok(InstallPluginResponse {
+            plugin_id: String::from("file-bot"),
+            started: true,
+        })
+    }
+
     fn get_dns_policy(&self) -> Result<GetDnsPolicyResponse, String> {
         Ok(GetDnsPolicyResponse {
             blocklist_text: String::from("ads.example\n"),
@@ -1318,6 +1332,20 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
         true
     );
     assert!(dispatch_backend_call(&backend, "get_dns_policy", &json!({})).is_ok());
+    assert_eq!(
+        dispatch_backend_call(
+            &backend,
+            "install_plugin",
+            &json!({
+                "manifest_path": "/tmp/plugin/manifest.json",
+                "wasm_path": "/tmp/plugin/plugin.wasm",
+                "token_chain_hex": ["00"],
+                "idempotency_key": "w-7"
+            })
+        )
+        .unwrap()["plugin_id"],
+        "file-bot"
+    );
     assert_eq!(
         dispatch_backend_call(
             &backend,
