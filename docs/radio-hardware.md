@@ -117,10 +117,14 @@ coding_rate = 5
 tx_power_dbm = 14
 ```
 
-Start `netd` with the signed spectrum policy bundle, for example:
+Create/sign a spectrum policy bundle with the offline helper (see
+[policy.md](policy.md) and the [mesh network guide](mesh-network-guide.md)), then
+start `netd` with the signed JSON bundle:
 
 ```sh
-netd --policy-bundle /path/to/policy.bin
+quantlinks-policy-sign sign --reference high-duty-cycle \
+  --key issuer.key --out spectrum-policy.json
+netd --role field-relay --state-dir "$STATE" --policy-bundle spectrum-policy.json
 ```
 
 For KISS firmware, set `kind = "kiss"` and ensure `frequency_hz`,
@@ -152,6 +156,9 @@ cargo build -p node-daemon --features node-daemon/hardware
 
 Without the feature the daemon still starts and reports the radio as failed
 with an explicit hardware-unavailable error.
+
+For a complete multi-node setup with a relay node, discovery checks, and a
+relayed message test, see the [mesh network guide](mesh-network-guide.md).
 
 ## End-to-end smoke test
 

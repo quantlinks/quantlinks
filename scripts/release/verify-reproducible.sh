@@ -78,7 +78,7 @@ compare_file() {
 
 for binary in netd netctl net-release quantlinks-transport quantlinks-relay \
   quantlinks-gateway quantlinks-bootstrap quantlinks-propagation quantlinks-identity \
-  quantlinks-update-server quantlinks-telemetry-collector quantlinks-telemetry-ingest; do
+  quantlinks-update-server quantlinks-telemetry-collector quantlinks-telemetry-ingest quantlinks-policy-sign; do
   if [[ -f "$root/$repo_a/release/$binary" || -f "$root/$repo_b/release/$binary" ]]; then
     compare_file "release/$binary" "$repo_a" "$repo_b"
   fi

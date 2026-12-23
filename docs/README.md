@@ -6,6 +6,8 @@ in-app documentation, whitepaper, and localized static site.
 ## Layout
 
 - `home.md` — product landing page content for the localized documentation site.
+- `use-cases.md` and `use-cases/` — goal-oriented walkthroughs for encrypted chat, file transfer, decentralized web, VPNs, sandboxed services, voice/video, and constrained/DTN links.
+- `mesh-network-guide.md` — multi-node RNode/KISS mesh setup, signed spectrum policy, verification, and troubleshooting.
 - `quantlinks-whitepaper.pdf` — typeset, human-readable architecture whitepaper
   (the primary specification). Built from `whitepaper/quantlinks-whitepaper.typ`.
 - `whitepaper/` — editable Typst source and build script for the whitepaper.
@@ -31,7 +33,7 @@ in-app documentation, whitepaper, and localized static site.
 - `observability-guide.md` — telemetry, qlog/metrics, support bundles, doctor, and emergency stop.
 - `limits.md` — consolidated numeric limits, cutoffs, and non-goals.
 - `troubleshooting.md` — diagnostics, host-state repair, packaging, and Pages checks.
-- `policy.md` — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.
+- `policy.md` — envelope cutoffs, wire budgets, intent presets, PolicyBundle schema, and offline signing with `quantlinks-policy-sign`.
 - `roles.md` — node roles and self-hostable network roles.
 - `api-reference.md` — generated proto3 management API reference.
 - `config-reference.md` / `config-schema.json` — generated from the `net-config` JSON Schema.
@@ -44,7 +46,7 @@ in-app documentation, whitepaper, and localized static site.
 - `threat-model.md` — residual risks and non-claims (including Profile C garlic routing).
 - `../SECURITY.md` — vulnerability reporting, disclosure policy, scope, and supported versions (built into the site as the Security policy page).
 - `measurements/` — author-run hardware measurement harness notes and metadata template.
-- `assets/` — static documentation images copied into the generated docs site (for example `assets/screenshots/`).
+- `assets/` — static documentation images copied into the generated docs site (for example `assets/screenshots/`). Regenerate control-plane screenshots from `crates/net-ui/web` with `npm run screenshots:docs`.
 - `i18n/` — localized documentation site strings for the five launch locales plus `review-status.json` human-review ledger validated by docsgen.
 - `site/` — generated localized static documentation site (checked by `./scripts/lint.sh docs`) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by `.github/workflows/pages.yml`. Theme source assets live under `crates/net-release/assets/docs/`.
 

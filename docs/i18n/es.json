@@ -69,6 +69,16 @@
     "hero_cli_reference": "Comandos, opciones y puntos de entrada de herramientas de un vistazo.",
     "footer_version": "Documentación de quantlinks versión {version}",
     "footer_human_translation": "Traducción revisada.",
-    "footer_machine_translation": "Traducción de interfaz generada automáticamente; el texto de los artículos permanece en inglés pendiente de revisión humana."
+    "footer_machine_translation": "Traducción de interfaz generada automáticamente; el texto de los artículos permanece en inglés pendiente de revisión humana.",
+    "nav_use_cases": "Casos de uso",
+    "page-use-cases": "Casos de uso",
+    "page-use-case-encrypted-chat": "Chat cifrado",
+    "page-use-case-file-transfer": "Transferencia directa de archivos",
+    "page-use-case-decentralized-web": "Alojamiento y navegación web descentralizados",
+    "page-use-case-private-group-vpn": "VPN privadas y de grupo",
+    "page-use-case-sandboxed-services": "Servicios de usuario en espacio aislado",
+    "page-use-case-voice-and-video": "Voz y vídeo",
+    "page-use-case-constrained-and-dtn": "Enlaces restringidos y tolerantes al retardo",
+    "page-mesh-network-guide": "Configuración de red mallada con módems RNode y KISS"
   }
 }

@@ -16,7 +16,7 @@ use crate::error::ReleaseError;
 pub const DOCS_SITE_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 64] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 74] = [
     "site_title",
     "site_tagline",
     "skip_content",
@@ -25,6 +25,7 @@ pub const REQUIRED_SITE_STRINGS: [&str; 64] = [
     "nav_runbooks",
     "nav_documentation",
     "nav_get_started",
+    "nav_use_cases",
     "nav_guides",
     "nav_reference",
     "page-home",
@@ -60,6 +61,15 @@ pub const REQUIRED_SITE_STRINGS: [&str; 64] = [
     "page-plugins-guide",
     "page-constrained-guide",
     "page-radio-hardware",
+    "page-use-cases",
+    "page-use-case-encrypted-chat",
+    "page-use-case-file-transfer",
+    "page-use-case-decentralized-web",
+    "page-use-case-private-group-vpn",
+    "page-use-case-sandboxed-services",
+    "page-use-case-voice-and-video",
+    "page-use-case-constrained-and-dtn",
+    "page-mesh-network-guide",
     "page-identity-guide",
     "page-observability-guide",
     "page-limits",
@@ -142,7 +152,7 @@ pub struct DocPageSpec {
 }
 
 /// Pages emitted into every localized docs site.
-pub const DOC_PAGES: [DocPageSpec; 40] = [
+pub const DOC_PAGES: [DocPageSpec; 49] = [
     DocPageSpec {
         slug: "home",
         title_key: "page-home",
@@ -217,6 +227,51 @@ pub const DOC_PAGES: [DocPageSpec; 40] = [
         slug: "runbooks/support-sharing",
         title_key: "page-runbook-support-sharing",
         runbook: true,
+    },
+    DocPageSpec {
+        slug: "use-cases",
+        title_key: "page-use-cases",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "use-cases/encrypted-chat",
+        title_key: "page-use-case-encrypted-chat",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "use-cases/file-transfer",
+        title_key: "page-use-case-file-transfer",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "use-cases/decentralized-web",
+        title_key: "page-use-case-decentralized-web",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "use-cases/private-group-vpn",
+        title_key: "page-use-case-private-group-vpn",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "use-cases/sandboxed-services",
+        title_key: "page-use-case-sandboxed-services",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "use-cases/voice-and-video",
+        title_key: "page-use-case-voice-and-video",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "use-cases/constrained-and-dtn",
+        title_key: "page-use-case-constrained-and-dtn",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "mesh-network-guide",
+        title_key: "page-mesh-network-guide",
+        runbook: false,
     },
     DocPageSpec {
         slug: "ui-guide",
@@ -943,6 +998,33 @@ pub fn validate_docs_assets(root: &Path) -> Result<(), ReleaseError> {
         ("plugins-guide", "docs/plugins-guide.md"),
         ("constrained-guide", "docs/constrained-guide.md"),
         ("radio-hardware", "docs/radio-hardware.md"),
+        ("mesh-network-guide", "docs/mesh-network-guide.md"),
+        ("use-cases", "docs/use-cases.md"),
+        (
+            "use-case-encrypted-chat",
+            "docs/use-cases/encrypted-chat.md",
+        ),
+        ("use-case-file-transfer", "docs/use-cases/file-transfer.md"),
+        (
+            "use-case-decentralized-web",
+            "docs/use-cases/decentralized-web.md",
+        ),
+        (
+            "use-case-private-group-vpn",
+            "docs/use-cases/private-group-vpn.md",
+        ),
+        (
+            "use-case-sandboxed-services",
+            "docs/use-cases/sandboxed-services.md",
+        ),
+        (
+            "use-case-voice-and-video",
+            "docs/use-cases/voice-and-video.md",
+        ),
+        (
+            "use-case-constrained-and-dtn",
+            "docs/use-cases/constrained-and-dtn.md",
+        ),
         ("identity-guide", "docs/identity-guide.md"),
         ("observability-guide", "docs/observability-guide.md"),
         ("limits", "docs/limits.md"),
@@ -1213,6 +1295,39 @@ fn page_markdown(root: &Path) -> Result<BTreeMap<&'static str, String>, ReleaseE
         read_doc(root, "docs/constrained-guide.md")?,
     ));
     drop(pages.insert("radio-hardware", read_doc(root, "docs/radio-hardware.md")?));
+    drop(pages.insert(
+        "mesh-network-guide",
+        read_doc(root, "docs/mesh-network-guide.md")?,
+    ));
+    drop(pages.insert("use-cases", read_doc(root, "docs/use-cases.md")?));
+    drop(pages.insert(
+        "use-cases/encrypted-chat",
+        read_doc(root, "docs/use-cases/encrypted-chat.md")?,
+    ));
+    drop(pages.insert(
+        "use-cases/file-transfer",
+        read_doc(root, "docs/use-cases/file-transfer.md")?,
+    ));
+    drop(pages.insert(
+        "use-cases/decentralized-web",
+        read_doc(root, "docs/use-cases/decentralized-web.md")?,
+    ));
+    drop(pages.insert(
+        "use-cases/private-group-vpn",
+        read_doc(root, "docs/use-cases/private-group-vpn.md")?,
+    ));
+    drop(pages.insert(
+        "use-cases/sandboxed-services",
+        read_doc(root, "docs/use-cases/sandboxed-services.md")?,
+    ));
+    drop(pages.insert(
+        "use-cases/voice-and-video",
+        read_doc(root, "docs/use-cases/voice-and-video.md")?,
+    ));
+    drop(pages.insert(
+        "use-cases/constrained-and-dtn",
+        read_doc(root, "docs/use-cases/constrained-and-dtn.md")?,
+    ));
     drop(pages.insert("identity-guide", read_doc(root, "docs/identity-guide.md")?));
     drop(pages.insert(
         "observability-guide",
@@ -1232,7 +1347,7 @@ fn read_doc(root: &Path, relative: &str) -> Result<String, ReleaseError> {
 }
 
 /// Navigation groups shown in the localized docs sidebar.
-const NAV_GROUPS: [(&str, &[&str]); 5] = [
+const NAV_GROUPS: [(&str, &[&str]); 6] = [
     (
         "nav_get_started",
         &[
@@ -1244,6 +1359,20 @@ const NAV_GROUPS: [(&str, &[&str]); 5] = [
             "features",
             "user-guide",
             "operator-guide",
+        ],
+    ),
+    (
+        "nav_use_cases",
+        &[
+            "use-cases",
+            "use-cases/encrypted-chat",
+            "use-cases/file-transfer",
+            "use-cases/decentralized-web",
+            "use-cases/private-group-vpn",
+            "use-cases/sandboxed-services",
+            "use-cases/voice-and-video",
+            "use-cases/constrained-and-dtn",
+            "mesh-network-guide",
         ],
     ),
     (
@@ -1838,17 +1967,22 @@ fn rewrite_site_assets(html: &str, root_prefix: &str) -> String {
             return out;
         };
         let (value, tail) = after_prefix.split_at(end);
+        let stripped = value
+            .trim_start_matches("./")
+            .trim_start_matches("../")
+            .trim_start_matches("../");
         let is_local = !(value.is_empty()
             || value.starts_with("http://")
             || value.starts_with("https://")
             || value.starts_with("data:")
-            || value.starts_with("../")
             || value.starts_with('/')
             || value.starts_with('#'));
         if is_local {
             out.push_str(root_prefix);
+            out.push_str(stripped);
+        } else {
+            out.push_str(value);
         }
-        out.push_str(value);
         out.push('"');
         rest = tail.trim_start_matches('"');
     }
@@ -1907,8 +2041,24 @@ fn rewrite_doc_link(value: &str, current: &DocPageSpec) -> Option<String> {
     let without_suffix = path.trim_end_matches(".md");
     let normalized = without_suffix.trim_start_matches("./");
     let basename = normalized.rsplit('/').next().unwrap_or(normalized);
+    let mut relative_parts: alloc::vec::Vec<&str> = current
+        .slug
+        .rsplit_once('/')
+        .map_or_else(alloc::vec::Vec::new, |(parent, _)| {
+            parent.split('/').collect()
+        });
+    for part in normalized.split('/') {
+        if part == ".." {
+            let _popped = relative_parts.pop();
+        } else if part != "." && !part.is_empty() {
+            relative_parts.push(part);
+        }
+    }
+    let relative_slug = relative_parts.join("/");
     let target = if basename.eq_ignore_ascii_case("security") {
         DOC_PAGES.iter().find(|page| page.slug == "security")
+    } else if let Some(page) = DOC_PAGES.iter().find(|page| page.slug == relative_slug) {
+        Some(page)
     } else if let Some(runbook) = DOC_PAGES
         .iter()
         .find(|page| page.slug == format!("runbooks/{basename}"))
@@ -1916,8 +2066,8 @@ fn rewrite_doc_link(value: &str, current: &DocPageSpec) -> Option<String> {
         Some(runbook)
     } else if let Some(page) = DOC_PAGES.iter().find(|page| page.slug == basename) {
         Some(page)
-    } else if normalized.starts_with("docs/")
-        && let Some(page) = DOC_PAGES.iter().find(|page| page.slug == basename)
+    } else if let Some(stripped) = normalized.strip_prefix("docs/")
+        && let Some(page) = DOC_PAGES.iter().find(|page| page.slug == stripped)
     {
         Some(page)
     } else {

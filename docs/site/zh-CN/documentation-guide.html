@@ -53,6 +53,16 @@
 <li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
 <li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
 </ul></section>
+<section class="nav-section"><p class="section-label">使用场景</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/use-cases.html">使用场景</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/encrypted-chat.html">加密聊天</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/file-transfer.html">直接文件传输</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/decentralized-web.html">去中心化网站托管与浏览</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/private-group-vpn.html">私人与群组 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/sandboxed-services.html">沙箱化用户贡献服务</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/voice-and-video.html">语音与视频</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/constrained-and-dtn.html">受限与容迟链路</a></li>
+<li><a class="nav-link" href="../zh-CN/mesh-network-guide.html">使用 RNode 和 KISS 调制解调器搭建网状网络</a></li>
+</ul></section>
 <section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
 <li><a class="nav-link" href="../zh-CN/programs.html">程序与工具</a></li>
 <li><a class="nav-link" href="../zh-CN/identity-guide.html">身份、密钥保管与能力</a></li>
@@ -111,6 +121,8 @@
 <h2 id="layout">Layout</h2>
 <ul>
 <li><code>home.md</code> — product landing page content for the localized documentation site.</li>
+<li><code>use-cases.md</code> and <code>use-cases/</code> — goal-oriented walkthroughs for encrypted chat, file transfer, decentralized web, VPNs, sandboxed services, voice/video, and constrained/DTN links.</li>
+<li><code>mesh-network-guide.md</code> — multi-node RNode/KISS mesh setup, signed spectrum policy, verification, and troubleshooting.</li>
 <li><code>quantlinks-whitepaper.pdf</code> — typeset, human-readable architecture whitepaper (the primary specification). Built from <code>whitepaper/quantlinks-whitepaper.typ</code>.</li>
 <li><code>whitepaper/</code> — editable Typst source and build script for the whitepaper.</li>
 <li><code>decisions/</code> — Architecture Decision Records (ADRs).</li>
@@ -135,7 +147,7 @@
 <li><code>observability-guide.md</code> — telemetry, qlog/metrics, support bundles, doctor, and emergency stop.</li>
 <li><code>limits.md</code> — consolidated numeric limits, cutoffs, and non-goals.</li>
 <li><code>troubleshooting.md</code> — diagnostics, host-state repair, packaging, and Pages checks.</li>
-<li><code>policy.md</code> — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.</li>
+<li><code>policy.md</code> — envelope cutoffs, wire budgets, intent presets, PolicyBundle schema, and offline signing with <code>quantlinks-policy-sign</code>.</li>
 <li><code>roles.md</code> — node roles and self-hostable network roles.</li>
 <li><code>api-reference.md</code> — generated proto3 management API reference.</li>
 <li><code>config-reference.md</code> / <code>config-schema.json</code> — generated from the <code>net-config</code> JSON Schema.</li>
@@ -148,7 +160,7 @@
 <li><code>threat-model.md</code> — residual risks and non-claims (including Profile C garlic routing).</li>
 <li><code>../SECURITY.md</code> — vulnerability reporting, disclosure policy, scope, and supported versions (built into the site as the Security policy page).</li>
 <li><code>measurements/</code> — author-run hardware measurement harness notes and metadata template.</li>
-<li><code>assets/</code> — static documentation images copied into the generated docs site (for example <code>assets/screenshots/</code>).</li>
+<li><code>assets/</code> — static documentation images copied into the generated docs site (for example <code>assets/screenshots/</code>). Regenerate control-plane screenshots from <code>crates/net-ui/web</code> with <code>npm run screenshots:docs</code>.</li>
 <li><code>i18n/</code> — localized documentation site strings for the five launch locales plus <code>review-status.json</code> human-review ledger validated by docsgen.</li>
 <li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at <a href="https://quantlinks.github.io/quantlinks/">https://quantlinks.github.io/quantlinks/</a> by <code>.github/workflows/pages.yml</code>. Theme source assets live under <code>crates/net-release/assets/docs/</code>.</li>
 </ul>

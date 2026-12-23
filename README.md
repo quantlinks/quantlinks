@@ -52,6 +52,9 @@ happened and how to try the same flow in the control plane.
 
 ![quantlinks desktop and web control plane overview](docs/assets/screenshots/overview.png)
 
+- [Use-case guides](docs/use-cases.md)
+- [Mesh network setup with RNode and KISS modems](docs/mesh-network-guide.md)
+
 ## Documentation
 
 **New here?**

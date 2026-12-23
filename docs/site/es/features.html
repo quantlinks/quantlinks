@@ -53,6 +53,16 @@
 <li><a class="nav-link" href="../es/user-guide.html">Guía de usuario</a></li>
 <li><a class="nav-link" href="../es/operator-guide.html">Guía del operador</a></li>
 </ul></section>
+<section class="nav-section"><p class="section-label">Casos de uso</p><ul class="nav-list"><li><a class="nav-link" href="../es/use-cases.html">Casos de uso</a></li>
+<li><a class="nav-link" href="../es/use-cases/encrypted-chat.html">Chat cifrado</a></li>
+<li><a class="nav-link" href="../es/use-cases/file-transfer.html">Transferencia directa de archivos</a></li>
+<li><a class="nav-link" href="../es/use-cases/decentralized-web.html">Alojamiento y navegación web descentralizados</a></li>
+<li><a class="nav-link" href="../es/use-cases/private-group-vpn.html">VPN privadas y de grupo</a></li>
+<li><a class="nav-link" href="../es/use-cases/sandboxed-services.html">Servicios de usuario en espacio aislado</a></li>
+<li><a class="nav-link" href="../es/use-cases/voice-and-video.html">Voz y vídeo</a></li>
+<li><a class="nav-link" href="../es/use-cases/constrained-and-dtn.html">Enlaces restringidos y tolerantes al retardo</a></li>
+<li><a class="nav-link" href="../es/mesh-network-guide.html">Configuración de red mallada con módems RNode y KISS</a></li>
+</ul></section>
 <section class="nav-section"><p class="section-label">Guías</p><ul class="nav-list"><li><a class="nav-link" href="../es/ui-guide.html">Guía integrada del plano de control</a></li>
 <li><a class="nav-link" href="../es/programs.html">Programas y herramientas</a></li>
 <li><a class="nav-link" href="../es/identity-guide.html">Identidad, custodia y capacidades</a></li>
@@ -133,6 +143,8 @@
 <tr><td>Observability and support</td><td>qlog, metrics, OTLP export, redaction pipeline, review-before-write support bundles, diagnostics dashboard, probes, telemetry consent grant/revoke, embedded/standalone telemetry ingest status and config/CLI, bounded export queue with purge-on-revoke, rotating unlinkable enrollment and node-side public submission client, private support-inbox invites/readers/bundles, <code>ShareSupportBundle</code>/<code>SubmitSupportSubmission</code> and CLI share/submit flows, agent-read envelope, collector and support-sharing runbooks</td><td><code>net-obs</code>, UI Diagnostics, <code>quantlinks-telemetry-collector</code>, <code>quantlinks-telemetry-ingest</code>, <code>netctl telemetry/support-inbox</code>, <code>[telemetry]</code> config</td><td>Telemetry disabled</td><td>Redaction is best-effort; bundles require review, reviewer id, digest, confirmation; bundle content is untrusted and never authorizes tool calls; ingest stays loopback/private behind TLS proxy or authenticated tunnel</td><td><a href="observability-guide.html">Observability guide</a>, <a href="runbooks/telemetry-collector.html">Telemetry collector runbook</a>, <a href="runbooks/support-sharing.html">Support sharing runbook</a></td></tr>
 <tr><td>Verification and conformance</td><td>Published CC BY 4.0 vectors, <code>quantlinks-verify</code>, property/Kani/fuzz/sanitizer/soak lanes</td><td><code>quantlinks-verify</code>, <code>scripts/lint.sh</code>, <code>scripts/verify/*</code></td><td>Local/scheduled gates</td><td>Some hardware measurements are author-run metadata, not universal thresholds</td><td><a href="verification.html">Verification</a></td></tr>
 </tbody></table></div>
+<h2 id="use-case-walkthroughs">Use-case walkthroughs</h2>
+<p>Goal-oriented guides for each headline use case live in <a href="use-cases.html">use-cases.md</a>, with multi-node radio setup in <a href="mesh-network-guide.html">mesh-network-guide.md</a>.</p>
 <h2 id="intents-and-presets">Intents and presets</h2>
 <p>Six presets select envelope, routing, media mode, and rejection rules: Fast transfer, Private browse, Anonymous, LAN mesh, Field, and Deep space. Each preset exposes a protection statement and an exposure statement in the UI and <code>netctl</code> plan output. Presets are policy-constrained and cannot be loosened by a child layer. See <a href="policy.html">policy.md</a> for cutoffs and <a href="configuration-guide.html">configuration-guide.md</a> for plan/apply behavior.</p>
 <h2 id="what-the-shared-control-plane-exposes">What the shared control plane exposes</h2>
@@ -147,6 +159,7 @@
 
       </article>
       <aside class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#status-and-exposure">Status and exposure</a></li>
+<li><a class="toc-link" href="#use-case-walkthroughs">Use-case walkthroughs</a></li>
 <li><a class="toc-link" href="#intents-and-presets">Intents and presets</a></li>
 <li><a class="toc-link" href="#what-the-shared-control-plane-exposes">What the shared control plane exposes</a></li>
 <li><a class="toc-link" href="#current-boundaries">Current boundaries</a></li>

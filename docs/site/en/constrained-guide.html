@@ -53,6 +53,16 @@
 <li><a class="nav-link" href="../en/user-guide.html">User guide</a></li>
 <li><a class="nav-link" href="../en/operator-guide.html">Operator guide</a></li>
 </ul></section>
+<section class="nav-section"><p class="section-label">Use cases</p><ul class="nav-list"><li><a class="nav-link" href="../en/use-cases.html">Use cases</a></li>
+<li><a class="nav-link" href="../en/use-cases/encrypted-chat.html">Encrypted chat</a></li>
+<li><a class="nav-link" href="../en/use-cases/file-transfer.html">Direct file transfer</a></li>
+<li><a class="nav-link" href="../en/use-cases/decentralized-web.html">Decentralized web hosting and browsing</a></li>
+<li><a class="nav-link" href="../en/use-cases/private-group-vpn.html">Private and group VPNs</a></li>
+<li><a class="nav-link" href="../en/use-cases/sandboxed-services.html">Sandboxed user-contributed services</a></li>
+<li><a class="nav-link" href="../en/use-cases/voice-and-video.html">Voice and video</a></li>
+<li><a class="nav-link" href="../en/use-cases/constrained-and-dtn.html">Constrained and delay-tolerant links</a></li>
+<li><a class="nav-link" href="../en/mesh-network-guide.html">Mesh network setup with RNode and KISS modems</a></li>
+</ul></section>
 <section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../en/ui-guide.html">In-app control-plane guide</a></li>
 <li><a class="nav-link" href="../en/programs.html">Programs and tooling</a></li>
 <li><a class="nav-link" href="../en/identity-guide.html">Identity, custody, and capabilities</a></li>
@@ -117,7 +127,7 @@
 <li>E0 fountain-profile symbols (non-RFC-6330) use 4-byte ids and 128–256 byte payloads with deterministic GF(256) Cauchy MDS decoding and final SHA-384 object-hash verification. The legacy API name <code>E0RaptorQObject</code> is retained; it does not claim RFC 6330 compatibility.</li>
 </ul>
 <h2 id="radio-interfaces-and-hardware">Radio interfaces and hardware</h2>
-<p>For end-to-end external modem setup (flashing RNode or KISS firmware on Heltec LoRa32 V3/V4, RAK4631, or other SX1262 boards, host permissions, the <code>[radio]</code> config section, and verification), see the <a href="radio-hardware.html">LoRa radio hardware guide</a>. In short: run quantlinks on the host, attach the board over USB serial as an RNode or KISS modem, and configure <code>[radio]</code> with a signed spectrum policy bundle. Radio configuration changes require a <code>netd</code> restart; check attachment with <code>netctl radio status</code>.</p>
+<p>For end-to-end external modem setup (flashing RNode or KISS firmware on Heltec LoRa32 V3/V4, RAK4631, or other SX1262 boards, host permissions, the <code>[radio]</code> config section, and verification), see the <a href="radio-hardware.html">LoRa radio hardware guide</a> and the <a href="mesh-network-guide.html">mesh network guide</a> for multi-node setup. In short: run quantlinks on the host, attach the board over USB serial as an RNode or KISS modem, and configure <code>[radio]</code> with a signed spectrum policy bundle. Radio configuration changes require a <code>netd</code> restart; check attachment with <code>netctl radio status</code>.</p>
 <p><code>net-air-iface</code> supports RNode, KISS, AX.25, serial, BLE, and Pipe transports with deterministic mock/loopback drivers:</p>
 <ul>
 <li>KISS FEND/FESC/TFEND/TFESC escaping; HDLC flag/escape framing with CRC-16/CCITT; RNode command framing; AX.25 addressing/UI/PID/FCS; 2-byte little-endian BLE frames; 4-byte big-endian length-prefixed Pipe frames.</li>

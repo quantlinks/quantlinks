@@ -53,6 +53,16 @@
 <li><a class="nav-link" href="../es/user-guide.html">Guía de usuario</a></li>
 <li><a class="nav-link" href="../es/operator-guide.html">Guía del operador</a></li>
 </ul></section>
+<section class="nav-section"><p class="section-label">Casos de uso</p><ul class="nav-list"><li><a class="nav-link" href="../es/use-cases.html">Casos de uso</a></li>
+<li><a class="nav-link" href="../es/use-cases/encrypted-chat.html">Chat cifrado</a></li>
+<li><a class="nav-link" href="../es/use-cases/file-transfer.html">Transferencia directa de archivos</a></li>
+<li><a class="nav-link" href="../es/use-cases/decentralized-web.html">Alojamiento y navegación web descentralizados</a></li>
+<li><a class="nav-link" href="../es/use-cases/private-group-vpn.html">VPN privadas y de grupo</a></li>
+<li><a class="nav-link" href="../es/use-cases/sandboxed-services.html">Servicios de usuario en espacio aislado</a></li>
+<li><a class="nav-link" href="../es/use-cases/voice-and-video.html">Voz y vídeo</a></li>
+<li><a class="nav-link" href="../es/use-cases/constrained-and-dtn.html">Enlaces restringidos y tolerantes al retardo</a></li>
+<li><a class="nav-link" href="../es/mesh-network-guide.html">Configuración de red mallada con módems RNode y KISS</a></li>
+</ul></section>
 <section class="nav-section"><p class="section-label">Guías</p><ul class="nav-list"><li><a class="nav-link" href="../es/ui-guide.html">Guía integrada del plano de control</a></li>
 <li><a class="nav-link" href="../es/programs.html">Programas y herramientas</a></li>
 <li><a class="nav-link" href="../es/identity-guide.html">Identidad, custodia y capacidades</a></li>
@@ -231,6 +241,13 @@ netctl --state-dir &quot;$STATE&quot; --role desktop resource-transfer \
 netctl --state-dir &quot;$STATE&quot; --role desktop fastpath-rendezvous begin \
   --candidate 127.0.0.1:4444 --relay 127.0.0.1:4444 --json
 </code></pre></div>
+<h2 id="quantlinks-policy-sign"><code>quantlinks-policy-sign</code></h2>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-text">quantlinks-policy-sign keygen --out PATH [--force]
+quantlinks-policy-sign sign --input POLICY.json --key KEYFILE [--out SIGNED.json] [--force]
+quantlinks-policy-sign sign --reference NAME --key KEYFILE [--out SIGNED.json] [--force]
+quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
+</code></pre></div>
+<p>Offline spectrum/deployment policy signer. Run on an issuer machine, never through <code>netd</code>; key files are 32-byte hex seeds with mode <code>0600</code> on Unix. See <a href="policy.html">policy.md</a>.</p>
 <h2 id="netd"><code>netd</code></h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-text">netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
      [--socket NAME] [--session-file PATH] [--once]
@@ -318,6 +335,7 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
       <aside class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#netctl">netctl</a></li>
 <li><a class="toc-link toc-link-sub" href="#commands">Commands</a></li>
 <li><a class="toc-link toc-link-sub" href="#examples">Examples</a></li>
+<li><a class="toc-link" href="#quantlinks-policy-sign">quantlinks-policy-sign</a></li>
 <li><a class="toc-link" href="#netd">netd</a></li>
 <li><a class="toc-link" href="#dedicated-role-entrypoints">Dedicated role entrypoints</a></li>
 <li><a class="toc-link" href="#net-release">net-release</a></li>

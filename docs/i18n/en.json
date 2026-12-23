@@ -69,6 +69,16 @@
     "hero_cli_reference": "Commands, flags, and tooling entrypoints at a glance.",
     "footer_version": "quantlinks documentation version {version}",
     "footer_human_translation": "Source language (English).",
-    "footer_machine_translation": "Machine-generated UI translation; article text remains in English pending human review."
+    "footer_machine_translation": "Machine-generated UI translation; article text remains in English pending human review.",
+    "nav_use_cases": "Use cases",
+    "page-use-cases": "Use cases",
+    "page-use-case-encrypted-chat": "Encrypted chat",
+    "page-use-case-file-transfer": "Direct file transfer",
+    "page-use-case-decentralized-web": "Decentralized web hosting and browsing",
+    "page-use-case-private-group-vpn": "Private and group VPNs",
+    "page-use-case-sandboxed-services": "Sandboxed user-contributed services",
+    "page-use-case-voice-and-video": "Voice and video",
+    "page-use-case-constrained-and-dtn": "Constrained and delay-tolerant links",
+    "page-mesh-network-guide": "Mesh network setup with RNode and KISS modems"
   }
 }

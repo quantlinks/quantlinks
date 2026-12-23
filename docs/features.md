@@ -39,6 +39,11 @@ those surfaces honestly.
 | Observability and support | qlog, metrics, OTLP export, redaction pipeline, review-before-write support bundles, diagnostics dashboard, probes, telemetry consent grant/revoke, embedded/standalone telemetry ingest status and config/CLI, bounded export queue with purge-on-revoke, rotating unlinkable enrollment and node-side public submission client, private support-inbox invites/readers/bundles, `ShareSupportBundle`/`SubmitSupportSubmission` and CLI share/submit flows, agent-read envelope, collector and support-sharing runbooks | `net-obs`, UI Diagnostics, `quantlinks-telemetry-collector`, `quantlinks-telemetry-ingest`, `netctl telemetry/support-inbox`, `[telemetry]` config | Telemetry disabled | Redaction is best-effort; bundles require review, reviewer id, digest, confirmation; bundle content is untrusted and never authorizes tool calls; ingest stays loopback/private behind TLS proxy or authenticated tunnel | [Observability guide](observability-guide.md), [Telemetry collector runbook](runbooks/telemetry-collector.md), [Support sharing runbook](runbooks/support-sharing.md) |
 | Verification and conformance | Published CC BY 4.0 vectors, `quantlinks-verify`, property/Kani/fuzz/sanitizer/soak lanes | `quantlinks-verify`, `scripts/lint.sh`, `scripts/verify/*` | Local/scheduled gates | Some hardware measurements are author-run metadata, not universal thresholds | [Verification](verification.md) |
 
+## Use-case walkthroughs
+
+Goal-oriented guides for each headline use case live in [use-cases.md](use-cases.md),
+with multi-node radio setup in [mesh-network-guide.md](mesh-network-guide.md).
+
 ## Intents and presets
 
 Six presets select envelope, routing, media mode, and rejection rules:

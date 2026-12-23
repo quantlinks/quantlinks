@@ -13,6 +13,15 @@ routing profile, wire cost, and authority.
 
 ![quantlinks desktop and web control plane overview](assets/screenshots/overview.png "quantlinks control plane overview")
 
+## Use cases
+
+- **[Use-case guides](use-cases.md):** goal-oriented walkthroughs for encrypted
+  chat, direct file transfer, decentralized web hosting and browsing, private
+  and group VPNs, sandboxed services, voice/video, and constrained/DTN links.
+- **[Mesh network setup with RNode and KISS modems](mesh-network-guide.md):**
+  sign a spectrum policy, configure two or three nodes on a shared LoRa channel,
+  verify discovery, and relay messages.
+
 ## Start here
 
 - **[Quick start](quickstart.md):** install, run a local node from a source
@@ -47,6 +56,8 @@ routing profile, wire cost, and authority.
   resource limits, and IPC.
 - **[LoRa radio hardware](radio-hardware.md):** flash RNode or compatible KISS
   firmware on Heltec/RAK boards and connect them over USB serial.
+- **[Mesh network setup](mesh-network-guide.md):** build a multi-node RNode/KISS
+  mesh, sign a spectrum policy, and verify paths and relaying.
 - **[Constrained operation](constrained-guide.md):** E0 radio drivers, airtime,
   custody, DTN contact plans, and resilience.
 - **[Identity and capabilities](identity-guide.md):** keys, custody, recovery,

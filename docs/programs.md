@@ -90,6 +90,24 @@ All accept `--state-dir DIR` (default `quantlinks-role-state`), `--socket NAME`,
 `--smoke` runs a bounded zero-account readiness check and exits. Role service
 assets are listed in [roles.md](roles.md).
 
+## `quantlinks-policy-sign`
+
+Offline deployment policy signing/verification helper (`net-policy`):
+
+```text
+quantlinks-policy-sign keygen --out PATH [--force]
+quantlinks-policy-sign sign --input POLICY.json --key KEYFILE [--out SIGNED.json] [--force]
+quantlinks-policy-sign sign --reference NAME --key KEYFILE [--out SIGNED.json] [--force]
+quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
+```
+
+Reference bundles are `restricted-egress`, `high-duty-cycle`, and `deep-space`.
+The tool is offline only: no daemon connection, sockets, telemetry, or state-dir
+access. Key files are 32-byte hex seed files (mode `0600` on Unix); seed
+material is never printed. This is software key custody, not HSM-backed
+signing; production issuers may use `SignedPolicyBundle::sign` with an offline
+or HSM signer.
+
 ## `net-release`
 
 Release tooling for reproducible manifests and verification. It accepts only

@@ -53,6 +53,16 @@
 <li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
 <li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
 </ul></section>
+<section class="nav-section"><p class="section-label">使用场景</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/use-cases.html">使用场景</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/encrypted-chat.html">加密聊天</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/file-transfer.html">直接文件传输</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/decentralized-web.html">去中心化网站托管与浏览</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/private-group-vpn.html">私人与群组 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/sandboxed-services.html">沙箱化用户贡献服务</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/voice-and-video.html">语音与视频</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/constrained-and-dtn.html">受限与容迟链路</a></li>
+<li><a class="nav-link" href="../zh-CN/mesh-network-guide.html">使用 RNode 和 KISS 调制解调器搭建网状网络</a></li>
+</ul></section>
 <section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
 <li><a class="nav-link" href="../zh-CN/programs.html">程序与工具</a></li>
 <li><a class="nav-link" href="../zh-CN/identity-guide.html">身份、密钥保管与能力</a></li>
@@ -122,6 +132,11 @@
 <p>quantlinks is a cross-platform, post-quantum peer-to-peer network and service stack in Rust. It unifies encrypted chat, direct file transfer, decentralized web hosting, private and group VPNs, sandboxed services, and real-time or asynchronous voice and video over one post-quantum identity, capability, and transport substrate.</p>
 <p>The same system is designed to run from broadband and fiber links down to constrained 5 bps radio, optical, and store-and-forward links. Every path, workload, capability, and policy decision is explicit about its envelope, routing profile, wire cost, and authority.</p>
 <figure class="doc-figure"><img src="../assets/screenshots/overview.png" alt="quantlinks desktop and web control plane overview" loading="lazy" decoding="async"><figcaption>quantlinks control plane overview</figcaption></figure>
+<h2 id="use-cases">Use cases</h2>
+<ul>
+<li><strong><a href="use-cases.html">Use-case guides</a>:</strong> goal-oriented walkthroughs for encrypted chat, direct file transfer, decentralized web hosting and browsing, private and group VPNs, sandboxed services, voice/video, and constrained/DTN links.</li>
+<li><strong><a href="mesh-network-guide.html">Mesh network setup with RNode and KISS modems</a>:</strong> sign a spectrum policy, configure two or three nodes on a shared LoRa channel, verify discovery, and relay messages.</li>
+</ul>
 <h2 id="start-here">Start here</h2>
 <ul>
 <li><strong><a href="quickstart.html">Quick start</a>:</strong> install, run a local node from a source checkout, and verify setup on Linux, macOS, or Windows.</li>
@@ -141,6 +156,7 @@
 <li><strong><a href="content-guide.html">Content, sync, and media</a>:</strong> verified blobs, <code>p2p://</code> sites, CRDT rooms, and voice/video media.</li>
 <li><strong><a href="plugins-guide.html">Plugins</a>:</strong> signed manifests, tokens, sandboxing, resource limits, and IPC.</li>
 <li><strong><a href="radio-hardware.html">LoRa radio hardware</a>:</strong> flash RNode or compatible KISS firmware on Heltec/RAK boards and connect them over USB serial.</li>
+<li><strong><a href="mesh-network-guide.html">Mesh network setup</a>:</strong> build a multi-node RNode/KISS mesh, sign a spectrum policy, and verify paths and relaying.</li>
 <li><strong><a href="constrained-guide.html">Constrained operation</a>:</strong> E0 radio drivers, airtime, custody, DTN contact plans, and resilience.</li>
 <li><strong><a href="identity-guide.html">Identity and capabilities</a>:</strong> keys, custody, recovery, pq-UCAN delegation, and admin sessions.</li>
 <li><strong><a href="observability-guide.html">Observability and diagnostics</a>:</strong> qlog, metrics, OTLP telemetry, support bundles, doctor, and emergency stop.</li>
@@ -169,7 +185,8 @@
 <blockquote><p><strong>Prototype notice:</strong> quantlinks is early-alpha software. It has not undergone an independent external security review and must not be treated as production-hardened or security-audited.</p></blockquote>
 
       </article>
-      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#start-here">Start here</a></li>
+      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#use-cases">Use cases</a></li>
+<li><a class="toc-link" href="#start-here">Start here</a></li>
 <li><a class="toc-link" href="#explore-the-stack">Explore the stack</a></li>
 <li><a class="toc-link" href="#quick-paths">Quick paths</a></li>
 <li><a class="toc-link" href="#security-and-limitations">Security and limitations</a></li>

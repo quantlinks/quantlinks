@@ -37,7 +37,7 @@ mkdir -p "$dist/bin" "$dist/share/applications" "$dist/share/mime/packages" \
 bin_dir="target/${target}/release"
 for binary in netd netctl net-release quantlinks-transport quantlinks-relay quantlinks-gateway \
   quantlinks-bootstrap quantlinks-propagation quantlinks-identity quantlinks-update-server \
-  quantlinks-telemetry-collector quantlinks-telemetry-ingest; do
+  quantlinks-telemetry-collector quantlinks-telemetry-ingest quantlinks-policy-sign; do
   if [[ ! -x "$bin_dir/$binary" ]]; then
     echo "error: missing built binary $bin_dir/$binary" >&2
     exit 1

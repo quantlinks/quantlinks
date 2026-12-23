@@ -187,6 +187,7 @@ jobs:
             /usr/bin/netctl help >/dev/null
             /usr/bin/quantlinks-relay --smoke >/dev/null
             /usr/bin/quantlinks-update-server --help >/dev/null
+            /usr/bin/quantlinks-policy-sign --help >/dev/null
             /usr/bin/quantlinks-telemetry-collector --help >/dev/null
             test -x /usr/bin/quantlinks-desktop
             test -f /usr/share/applications/quantlinks.desktop
@@ -365,7 +366,7 @@ jobs:
           $installed = Join-Path $env:ProgramFiles "quantlinks"
           $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "installer failed with exit code $($install.ExitCode)" }
-          foreach ($name in @("netd.exe", "netctl.exe", "quantlinks-desktop.exe", "wintun.dll", "quantlinks-relay.exe", "quantlinks-update-server.exe", "quantlinks-telemetry-collector.exe")) {
+          foreach ($name in @("netd.exe", "netctl.exe", "quantlinks-desktop.exe", "wintun.dll", "quantlinks-relay.exe", "quantlinks-update-server.exe", "quantlinks-policy-sign.exe", "quantlinks-telemetry-collector.exe")) {
             if (-not (Test-Path (Join-Path $installed $name))) { throw "installer missing $name" }
           }
           $svc = Get-Service -Name "quantlinks-netd" -ErrorAction Stop

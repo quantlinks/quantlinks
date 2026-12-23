@@ -146,7 +146,23 @@ restriction-checks fail closed.
 
 ## Supplying and signing bundles
 
+Use the offline `quantlinks-policy-sign` helper on an issuer machine to create
+and sign deployment bundles, then supply the signed JSON to `netd`:
+
 ```sh
+# Create a software issuer seed file (mode 0600) - keep it offline
+quantlinks-policy-sign keygen --out issuer.key
+
+# Sign a built-in reference bundle or a custom PolicyBundle JSON file
+quantlinks-policy-sign sign --reference high-duty-cycle \
+  --key issuer.key --out spectrum-policy.json
+quantlinks-policy-sign sign --input custom-policy.json \
+  --key issuer.key --out spectrum-policy.json --force
+
+# Verify locally and pin the expected issuer DID
+quantlinks-policy-sign verify --input spectrum-policy.json --issuer did:key:z...
+quantlinks-policy-sign verify --input spectrum-policy.json --json
+
 # Field node with a signed spectrum bundle (repeat flag for multiple layers)
 netd --role field-relay --state-dir "$STATE" --policy-bundle spectrum-policy.json
 
@@ -154,8 +170,12 @@ netd --role field-relay --state-dir "$STATE" --policy-bundle spectrum-policy.jso
 netctl --state-dir "$STATE" --role field-relay policy explain --json
 ```
 
-Sign bundles offline/HSM with the `SignedPolicyBundle::sign` library API; the
-daemon verifies signatures and merges only restrictively. Private keys never
-enter config, logs, or the daemon state directory. For system configuration
-policy (allowed roles/presets/feature disables/bounds), use signed
-`ConfigPolicy` layers; see [configuration-guide.md](configuration-guide.md).
+`quantlinks-policy-sign` is strictly offline: it never contacts `netd`, opens
+sockets, or reads daemon state. `keygen` writes a 32-byte hex software seed
+file, not an HSM-backed key; production issuers should keep it offline or use
+`SignedPolicyBundle::sign` with their HSM/offline signer. Private keys never
+enter config, logs, or the daemon state directory. The signing helper rejects
+group/other-readable key files, enforces the 1 MiB bundle size cap, validates
+the bundle, and self-verifies before writing. For system configuration policy
+(allowed roles/presets/feature disables/bounds), use signed `ConfigPolicy`
+layers; see [configuration-guide.md](configuration-guide.md).

@@ -823,6 +823,7 @@ role_asset_files = {
     "quantlinks-propagation": "crates/node-daemon/src/bin/quantlinks-propagation.rs",
     "quantlinks-identity": "crates/node-daemon/src/bin/quantlinks-identity.rs",
     "quantlinks-update-server": "crates/net-release/src/bin/quantlinks-update-server.rs",
+    "quantlinks-policy-sign": "crates/net-policy/src/bin/quantlinks-policy-sign.rs",
     "quantlinks-telemetry-collector": "crates/net-obs/src/bin/quantlinks-telemetry-collector.rs",
 }
 for label, source in role_asset_files.items():
