@@ -22,25 +22,25 @@ use crate::messages::{
     ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyFastPathRendezvousRequest,
     ApplyUpdateRequest, ApplyUpdateResponse, AuthorizeSupportReaderRequest,
     BeginFastPathRendezvousRequest, ConfigPlanResponse, CreateSupportInviteRequest,
-    DeleteProfileResponse, DiagnosticsSnapshot, DoctorRequest, DoctorResponse,
-    EmergencyStopRequest, EmergencyStopResponse, EnqueueDelegationRequest,
+    DeleteProfileRequest, DeleteProfileResponse, DiagnosticsSnapshot, DoctorRequest,
+    DoctorResponse, EmergencyStopRequest, EmergencyStopResponse, EnqueueDelegationRequest,
     EnqueueDelegationResponse, ExplainConfigRequest, ExplainConfigResponse, FastPathRendezvousInfo,
     GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest, GetOperationResponse,
     GetWorkspaceRequest, GetWorkspaceResponse, GrantTelemetryConsentRequest,
     IngestMessageFramesRequest, IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse,
     ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
     ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
-    ListWorkloadsResponse, LogTailRequest, LogTailResponse, MutateContactResponse, NodeStatus,
-    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
-    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileResponse,
-    SendMessageRequest, SendMessageResponse, SetConnectivityPausedResponse,
-    ShareSupportBundleRequest, StartResourceTransferRequest, StartResourceTransferResponse,
-    SubmitSupportSubmissionRequest, SubscribeRequest, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
-    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse,
-    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    ListWorkloadsResponse, LogTailRequest, LogTailResponse, MutateContactRequest,
+    MutateContactResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
+    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
+    RevokeDelegationResponse, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
+    SaveProfileRequest, SaveProfileResponse, SendMessageRequest, SendMessageResponse,
+    SetConnectivityPausedRequest, SetConnectivityPausedResponse, ShareSupportBundleRequest,
+    StartResourceTransferRequest, StartResourceTransferResponse, SubmitSupportSubmissionRequest,
+    SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo,
+    TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -678,6 +678,93 @@ impl<S: ApiStateSource> NodeApi<S> {
             .authority
             .authorize(&request.session_chain, SCOPE_READ)?;
         self.state.get_workspace()
+    }
+
+    /// Mutates a local contact preference record.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn mutate_contact(
+        &self,
+        request: MutateContactRequest,
+    ) -> Result<MutateContactResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state.mutate_contact(
+            &request.action,
+            &request.peer,
+            &request.petname,
+            &request.claimed_name,
+        )
+    }
+
+    /// Saves or replaces a local connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn save_profile(
+        &self,
+        request: SaveProfileRequest,
+    ) -> Result<SaveProfileResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state
+            .save_profile(&request.name, &request.description, &request.toml)
+    }
+
+    /// Deletes a local connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn delete_profile(
+        &self,
+        request: DeleteProfileRequest,
+    ) -> Result<DeleteProfileResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state.delete_profile(&request.name)
+    }
+
+    /// Sets persisted connectivity pause intent.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn set_connectivity_paused(
+        &self,
+        request: SetConnectivityPausedRequest,
+    ) -> Result<SetConnectivityPausedResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state
+            .set_connectivity_paused(request.paused, &request.reason, 0)
     }
 
     /// Returns the node status.

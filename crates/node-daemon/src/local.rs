@@ -13,16 +13,17 @@ use std::thread;
 use net_api::{
     ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyFastPathRendezvousRequest,
     ApplyUpdateRequest, AuthorizeSupportReaderRequest, BeginFastPathRendezvousRequest,
-    CreateSupportInviteRequest, DoctorRequest, EmergencyStopRequest, EnqueueDelegationRequest,
-    EventStream, ExplainConfigRequest, GetDiagnosticsRequest, GetNodeStatusRequest,
-    GetOperationRequest, GetWorkspaceRequest, GrantTelemetryConsentRequest,
+    CreateSupportInviteRequest, DeleteProfileRequest, DoctorRequest, EmergencyStopRequest,
+    EnqueueDelegationRequest, EventStream, ExplainConfigRequest, GetDiagnosticsRequest,
+    GetNodeStatusRequest, GetOperationRequest, GetWorkspaceRequest, GrantTelemetryConsentRequest,
     IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest, ListMessagesRequest,
-    ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, NodeApi, OperationHandle,
-    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, MutateContactRequest, NodeApi,
+    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
     ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
-    RevokeTelemetryConsentRequest, SendMessageRequest, ShareSupportBundleRequest,
-    StartResourceTransferRequest, SubmitSupportSubmissionRequest, SubscribeRequest,
-    TransmitMessagesRequest, WorkloadActionRequest, WriteSupportBundleRequest, to_json,
+    RevokeTelemetryConsentRequest, SaveProfileRequest, SendMessageRequest,
+    SetConnectivityPausedRequest, ShareSupportBundleRequest, StartResourceTransferRequest,
+    SubmitSupportSubmissionRequest, SubscribeRequest, TransmitMessagesRequest,
+    WorkloadActionRequest, WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
 
@@ -425,6 +426,66 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
                 session_chain,
                 reader_hex,
                 bundle_id_hex,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::MutateContact {
+            session_chain,
+            action,
+            peer,
+            petname,
+            claimed_name,
+            idempotency_key,
+        } => api
+            .mutate_contact(MutateContactRequest {
+                session_chain,
+                action,
+                peer,
+                petname,
+                claimed_name,
+                idempotency_key,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::SaveProfile {
+            session_chain,
+            name,
+            description,
+            toml,
+            idempotency_key,
+        } => api
+            .save_profile(SaveProfileRequest {
+                session_chain,
+                name,
+                description,
+                toml,
+                idempotency_key,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::DeleteProfile {
+            session_chain,
+            name,
+            idempotency_key,
+        } => api
+            .delete_profile(DeleteProfileRequest {
+                session_chain,
+                name,
+                idempotency_key,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::SetConnectivityPaused {
+            session_chain,
+            paused,
+            reason,
+            idempotency_key,
+        } => api
+            .set_connectivity_paused(SetConnectivityPausedRequest {
+                session_chain,
+                paused,
+                reason,
+                idempotency_key,
             })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),

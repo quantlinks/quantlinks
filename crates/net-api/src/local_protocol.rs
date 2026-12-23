@@ -247,6 +247,58 @@ pub enum LocalCall {
         #[serde(with = "bytes_codec")]
         session_chain: Vec<u8>,
     },
+    /// Mutate a local contact preference.
+    MutateContact {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Action (`upsert`, `verify`, `unverify`, `block`, `unblock`, `remove`).
+        action: String,
+        /// Peer identifier.
+        peer: String,
+        /// Friendly name.
+        petname: String,
+        /// Claimed name from a contact link.
+        claimed_name: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Save or replace a local connection profile.
+    SaveProfile {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Profile name.
+        name: String,
+        /// Profile description.
+        description: String,
+        /// TOML patch.
+        toml: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Delete a local connection profile.
+    DeleteProfile {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Profile name.
+        name: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Set persisted connectivity pause intent.
+    SetConnectivityPaused {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Whether networking should be paused.
+        paused: bool,
+        /// Operator-facing pause reason.
+        reason: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Fetch node status.
     GetNodeStatus {
         /// Encoded E1 admin session chain.
