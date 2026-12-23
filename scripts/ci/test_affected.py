@@ -146,6 +146,12 @@ class ClassifyTests(unittest.TestCase):
         self.assertTrue(result["lanes"]["docs"])
         self.assertFalse(result["lanes"]["rust"])
 
+    def test_whitepaper_embedded_images_select_whitepaper_lane(self) -> None:
+        result = affected.classify(["images/logo.jpg"], DIRS, REVERSE)
+        self.assertTrue(result["lanes"]["whitepaper"])
+        self.assertFalse(result["lanes"]["docs"])
+        self.assertFalse(result["lanes"]["rust"])
+
 
 if __name__ == "__main__":
     unittest.main()

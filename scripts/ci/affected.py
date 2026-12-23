@@ -105,6 +105,7 @@ UI_PREFIXES = ("crates/net-ui/web/", "crates/net-ui/src/")
 UI_FILES = {"crates/net-ui/Cargo.toml", "crates/net-ui/build.rs"}
 DESKTOP_PREFIXES = ("crates/net-ui/src-tauri/", "crates/net-ui/web/", "packaging/desktop/")
 SHELL_PREFIXES = ("packaging/", "scripts/", "docs/whitepaper/", ".githooks/")
+WHITEPAPER_PREFIXES = ("docs/whitepaper/", "images/")
 
 
 def _normalize(path: str) -> str:
@@ -244,7 +245,10 @@ def classify(
     if workflow_change:
         lanes["shell"] = True
         lanes["verification"] = True
-    lanes["whitepaper"] = any_path("docs/whitepaper/") or any(path == "docs/quantlinks-whitepaper.pdf" for path in changed)
+    lanes["whitepaper"] = (
+        any_path(*WHITEPAPER_PREFIXES)
+        or any(path == "docs/quantlinks-whitepaper.pdf" for path in changed)
+    )
     lanes["shell"] = any_path(*SHELL_PREFIXES) or workflow_change
     return {
         "full": False,
