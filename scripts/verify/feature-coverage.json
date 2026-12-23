@@ -998,7 +998,8 @@
     "InstallPlugin": {
       "tiers": [
         "rust-integration",
-        "rust-unit"
+        "rust-unit",
+        "system-integration"
       ],
       "evidence": [
         {
@@ -1012,6 +1013,10 @@
         {
           "path": "crates/net-ui/web/tests/friendly.spec.ts",
           "contains": "plugin install flow requires confirmation and lists installed plugins"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-plugin-install"
         }
       ],
       "negative": [
@@ -1023,8 +1028,7 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "plugin install covered by daemon integration, CLI mock, and UI mock-bridge tests; live host-path install smoke tracked for system integration"
+      ]
     },
     "ReadShareLink": {
       "tiers": [
@@ -2421,12 +2425,17 @@
     },
     "plugins install": {
       "tiers": [
-        "rust-unit"
+        "rust-unit",
+        "system-integration"
       ],
       "evidence": [
         {
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-plugin-install"
         }
       ],
       "negative": [
@@ -2434,8 +2443,7 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "plugins install covered by parser/mock and daemon integration tests; live browser-to-daemon upload remains host-path based"
+      ]
     },
     "workspace read-link": {
       "tiers": [

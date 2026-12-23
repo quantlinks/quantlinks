@@ -146,7 +146,8 @@ ingest_bin="$debug_dir/quantlinks-telemetry-ingest${exe_suffix}"
 fixture_bin="$debug_dir/examples/update_fixture${exe_suffix}"
 policy_fixture_bin="$debug_dir/examples/policy_fixture${exe_suffix}"
 support_fixture_bin="$debug_dir/examples/support_fixture${exe_suffix}"
-for binary in "$netd" "$netctl_bin" "$update_server_bin" "$collector_bin" "$ingest_bin" "$fixture_bin" "$policy_fixture_bin" "$support_fixture_bin"; do
+plugin_fixture_bin="$debug_dir/examples/plugin_fixture${exe_suffix}"
+for binary in "$netd" "$netctl_bin" "$update_server_bin" "$collector_bin" "$ingest_bin" "$fixture_bin" "$policy_fixture_bin" "$support_fixture_bin" "$plugin_fixture_bin"; do
   if [[ ! -x "$binary" ]]; then
     echo "error: missing binary $binary" >&2
     exit 1
@@ -213,6 +214,9 @@ ingest_window_ms = 900000
 ingest_threshold = 2
 ingest_admin_token_file = "${admin_token_config_file}"
 public_submit_url = "http://127.0.0.1:${ingest_port}"
+
+[plugins]
+enabled = true
 EOF
 start_netd() {
   "$netd" --role desktop --state-dir "$state" --session-file "$session" \
@@ -393,6 +397,21 @@ ctl dns status --json > "$artifacts/dns-status.json"
 json_assert "$artifacts/dns-status.json" \
   'v["blocklist_text"].splitlines() == ["ads.example", "good.example"] and v["status"]["blocked_entries"] == 2' \
   "dns policy persisted"
+
+echo "system-integration: live signed plugin install and workspace status"
+plugin_dir="$artifacts/plugin-fixture"
+"$plugin_fixture_bin" "$plugin_dir"
+plugin_token="$(cat "$plugin_dir/token.hex")"
+ctl --confirm plugins install --manifest "$plugin_dir/manifest.json" \
+  --wasm "$plugin_dir/plugin.wasm" --token-chain "$plugin_token" \
+  --idempotency-key sysint-plugin-install --json > "$artifacts/plugin-install.json"
+json_assert "$artifacts/plugin-install.json" \
+  'v["plugin_id"] == "sysint-plugin" and v["started"]' \
+  "plugin install and start"
+ctl workspace --json > "$artifacts/workspace-plugin.json"
+json_assert "$artifacts/workspace-plugin.json" \
+  'any(p["plugin_id"] == "sysint-plugin" and p["status"] == "running" for p in v["installed_plugins"])' \
+  "installed plugin listed in workspace"
 
 ctl config apply --expected-generation 1 --desired $'[network]\nmax_peers = 33\n' \
   --idempotency-key sysint-missing-confirm --json \
