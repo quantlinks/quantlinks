@@ -49,6 +49,7 @@ pub mod time_source;
 pub mod update;
 pub mod web;
 pub mod workloads;
+pub mod workspace;
 
 pub use audit::{
     CONTROL_AUDIT_FILE_NAME, ControlAuditEntry, ControlAuditLog, MAX_CONTROL_AUDIT_ENTRIES,
@@ -117,4 +118,9 @@ pub use workloads::{
     WORKLOAD_RELAY_CORE, WORKLOAD_SITE_GATEWAY, WORKLOAD_SYNC_ROOM, WORKLOAD_TUN_VPN,
     WorkloadServiceSnapshot, WorkloadServices, ensure_workload_allowed, plugin_role,
     workload_ids_for_role, workload_surface,
+};
+pub use workspace::{
+    CONTACTS_FILE_NAME, ContactRecord, ContactStore, MAX_PROFILE_TOML_BYTES,
+    MAX_WORKSPACE_CONTACTS, MAX_WORKSPACE_PROFILES, PROFILES_FILE_NAME, ProfileRecord,
+    ProfileStore, safety_number, validate_profile_toml,
 };

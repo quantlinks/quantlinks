@@ -1,0 +1,650 @@
+//! Durable local contacts and saved connection-profile stores for the control
+//! plane. These records are user preferences only: they grant no capabilities
+//! and are never key material.
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::integer_division_remainder_used,
+    clippy::missing_docs_in_private_items,
+    clippy::missing_errors_doc,
+    clippy::redundant_clone,
+    clippy::struct_excessive_bools,
+    reason = "workspace records mirror user-facing JSON fields and bounded local persistence"
+)]
+
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use core::fmt::Write as _;
+use std::fs;
+use std::path::Path;
+
+use net_crypto::hash::sha512;
+use serde::{Deserialize, Serialize};
+
+use crate::error::DaemonError;
+
+/// File name for durable local contacts under the daemon state directory.
+pub const CONTACTS_FILE_NAME: &str = "contacts.json";
+/// File name for saved connection profiles under the daemon state directory.
+pub const PROFILES_FILE_NAME: &str = "connection-profiles.json";
+/// Maximum stored contacts.
+pub const MAX_WORKSPACE_CONTACTS: usize = 4096;
+/// Maximum stored connection profiles.
+pub const MAX_WORKSPACE_PROFILES: usize = 32;
+/// Maximum profile TOML bytes.
+pub const MAX_PROFILE_TOML_BYTES: usize = 16_384;
+const WORKSPACE_VERSION: u32 = 1;
+
+/// One locally stored contact preference record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContactRecord {
+    /// Peer identifier (destination DID or local endpoint identifier).
+    pub peer: String,
+    /// User-assigned friendly name.
+    pub petname: String,
+    /// Unverified name claimed by a pasted contact link.
+    pub claimed_name: String,
+    /// Optional local note.
+    pub note: String,
+    /// Local verification reminder state (no cryptographic effect).
+    pub verified: bool,
+    /// Local send/hide block state (no network-level effect).
+    pub blocked: bool,
+    /// Creation timestamp in milliseconds.
+    pub created_at_ms: u64,
+}
+
+/// Persisted contacts document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct ContactsDocument {
+    version: u32,
+    contacts: Vec<ContactRecord>,
+}
+
+/// One saved named TOML patch for the Network draft.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfileRecord {
+    /// Profile name.
+    pub name: String,
+    /// Optional description.
+    pub description: String,
+    /// Validated TOML patch fragment.
+    pub toml: String,
+    /// Last update timestamp in milliseconds.
+    pub updated_at_ms: u64,
+}
+
+/// Persisted profiles document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct ProfilesDocument {
+    version: u32,
+    profiles: Vec<ProfileRecord>,
+}
+
+fn has_control(value: &str) -> bool {
+    value.chars().any(|ch| ch < ' ' || ch == '\u{7f}')
+}
+
+/// Validates a peer identifier.
+pub fn validate_peer(peer: &str) -> Result<String, DaemonError> {
+    let trimmed = peer.trim();
+    if trimmed.is_empty() || trimmed.len() > 4096 {
+        return Err(DaemonError::Operation(String::from(
+            "contact peer identifier length is invalid",
+        )));
+    }
+    if has_control(trimmed) || trimmed.chars().any(char::is_whitespace) {
+        return Err(DaemonError::Operation(String::from(
+            "contact peer identifier contains whitespace or control characters",
+        )));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Validates a local contact/profile display name.
+pub fn validate_display_name(name: &str, required: bool) -> Result<String, DaemonError> {
+    let collapsed = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if required && collapsed.is_empty() {
+        return Err(DaemonError::Operation(String::from(
+            "contact display name is required",
+        )));
+    }
+    if collapsed.len() > 64 || has_control(&collapsed) {
+        return Err(DaemonError::Operation(String::from(
+            "contact display name is invalid",
+        )));
+    }
+    Ok(collapsed)
+}
+
+/// Validates a profile name.
+pub fn validate_profile_name(name: &str) -> Result<String, DaemonError> {
+    let collapsed = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() || collapsed.len() > 48 || has_control(&collapsed) {
+        return Err(DaemonError::Operation(String::from(
+            "profile name is invalid",
+        )));
+    }
+    Ok(collapsed)
+}
+
+/// Validates a profile TOML patch: bounded, non-empty, no secrets or role changes.
+pub fn validate_profile_toml(raw: &str) -> Result<String, DaemonError> {
+    let toml = raw.trim();
+    if toml.is_empty() || toml.len() > MAX_PROFILE_TOML_BYTES {
+        return Err(DaemonError::Operation(String::from(
+            "profile TOML is empty or exceeds the byte limit",
+        )));
+    }
+    if has_control(&toml.replace(['\n', '\r', '\t'], "")) {
+        return Err(DaemonError::Operation(String::from(
+            "profile TOML contains control characters",
+        )));
+    }
+    let mut section = String::new();
+    for line in toml.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
+            section = rest.trim().to_ascii_lowercase();
+            if section == "secrets" || section.starts_with("secrets.") {
+                return Err(DaemonError::Operation(String::from(
+                    "profiles cannot contain secrets",
+                )));
+            }
+            continue;
+        }
+        let Some((raw_key, _value)) = trimmed.split_once('=') else {
+            return Err(DaemonError::Operation(String::from(
+                "profile TOML contains an unsupported line",
+            )));
+        };
+        let key = raw_key.trim().to_ascii_lowercase();
+        if key.is_empty() || key.contains(char::is_whitespace) {
+            return Err(DaemonError::Operation(String::from(
+                "profile TOML key is invalid",
+            )));
+        }
+        let full = if section.is_empty() {
+            key
+        } else {
+            format!("{section}.{key}")
+        };
+        if full == "secrets"
+            || full.starts_with("secrets.")
+            || full == "node.role"
+            || full == "role"
+        {
+            return Err(DaemonError::Operation(String::from(
+                "profiles cannot change node role or contain secrets",
+            )));
+        }
+        if line.len() > 1024 {
+            return Err(DaemonError::Operation(String::from(
+                "profile TOML line is too long",
+            )));
+        }
+    }
+    Ok(toml.to_string())
+}
+
+/// Derives the local human-comparison safety number for two peer identifiers.
+///
+/// This is a local comparison aid only; it does not alter cryptographic trust.
+pub fn safety_number(peer_a: &str, peer_b: &str) -> Result<String, DaemonError> {
+    let mut peers = [validate_peer(peer_a)?, validate_peer(peer_b)?];
+    peers.sort();
+    let material = format!(
+        "quantlinks.contact.safety-number.v1\n{}:{}\n{}:{}\n",
+        peers[0].len(),
+        peers[0],
+        peers[1].len(),
+        peers[1]
+    );
+    let digest = sha512(material.as_bytes())
+        .map_err(|_| DaemonError::Operation(String::from("safety number hash failed")))?;
+    let mut out = String::new();
+    for index in 0..12_usize {
+        let offset = index * 4;
+        let value = (u32::from(digest[offset]) << 24)
+            | (u32::from(digest[offset + 1]) << 16)
+            | (u32::from(digest[offset + 2]) << 8)
+            | u32::from(digest[offset + 3]);
+        if index > 0 {
+            out.push(' ');
+        }
+        let _written = write!(out, "{:05}", value % 100_000);
+    }
+    Ok(out)
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), DaemonError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|_| DaemonError::Io(String::from("cannot create workspace directory")))?;
+    }
+    let temp = path.with_extension("tmp");
+    fs::write(&temp, bytes)
+        .map_err(|_| DaemonError::Io(String::from("cannot write workspace state")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        drop(fs::set_permissions(
+            &temp,
+            fs::Permissions::from_mode(0o600),
+        ));
+    }
+    fs::rename(&temp, path)
+        .map_err(|_| DaemonError::Io(String::from("cannot persist workspace state")))?;
+    Ok(())
+}
+
+fn read_document<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, DaemonError> {
+    match fs::read(path) {
+        Ok(bytes) => {
+            if bytes.len() > 2 * 1024 * 1024 {
+                return Err(DaemonError::Operation(String::from(
+                    "workspace state file exceeds limit",
+                )));
+            }
+            serde_json::from_slice(&bytes).map(Some).map_err(|_| {
+                DaemonError::Operation(String::from("workspace state file is corrupt"))
+            })
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(DaemonError::Io(String::from(
+            "cannot read workspace state file",
+        ))),
+    }
+}
+
+/// Durable local contacts store.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ContactStore {
+    contacts: Vec<ContactRecord>,
+}
+
+impl ContactStore {
+    /// Opens/loads contacts from a state directory; missing files start empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns corrupt-state or I/O errors.
+    pub fn open(state_dir: &Path) -> Result<Self, DaemonError> {
+        let path = state_dir.join(CONTACTS_FILE_NAME);
+        let Some(document): Option<ContactsDocument> = read_document(&path)? else {
+            return Ok(Self::default());
+        };
+        if document.version != WORKSPACE_VERSION {
+            return Err(DaemonError::Operation(String::from(
+                "unsupported contacts state version",
+            )));
+        }
+        if document.contacts.len() > MAX_WORKSPACE_CONTACTS {
+            return Err(DaemonError::Operation(String::from(
+                "contacts state exceeds limit",
+            )));
+        }
+        let mut store = Self::default();
+        for record in document.contacts {
+            let peer = validate_peer(&record.peer)?;
+            if store.contacts.iter().any(|entry| entry.peer == peer) {
+                continue;
+            }
+            let petname = validate_display_name(&record.petname, false)?;
+            let claimed_name = validate_display_name(&record.claimed_name, false)?;
+            if record.note.len() > 256 || has_control(&record.note) {
+                return Err(DaemonError::Operation(String::from(
+                    "contact note is invalid",
+                )));
+            }
+            store.contacts.push(ContactRecord {
+                peer,
+                petname,
+                claimed_name,
+                note: record.note,
+                verified: record.verified,
+                blocked: record.blocked,
+                created_at_ms: record.created_at_ms,
+            });
+        }
+        Ok(store)
+    }
+
+    /// Returns contacts.
+    #[must_use]
+    pub fn contacts(&self) -> &[ContactRecord] {
+        &self.contacts
+    }
+
+    /// Finds one contact by peer identifier.
+    #[must_use]
+    pub fn find(&self, peer: &str) -> Option<&ContactRecord> {
+        self.contacts.iter().find(|entry| entry.peer == peer)
+    }
+
+    /// Adds a contact or updates an existing entry with the same peer.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or count-limit errors.
+    pub fn upsert(
+        &mut self,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        now_ms: u64,
+    ) -> Result<bool, DaemonError> {
+        let validated_peer = validate_peer(peer)?;
+        let mut name = validate_display_name(petname, false)?;
+        let claimed = validate_display_name(claimed_name, false)?;
+        if name.is_empty() {
+            name = if claimed.is_empty() {
+                validated_peer.chars().take(16).collect()
+            } else {
+                claimed.clone()
+            };
+        }
+        if let Some(entry) = self
+            .contacts
+            .iter_mut()
+            .find(|entry| entry.peer == validated_peer)
+        {
+            if !name.is_empty() {
+                entry.petname = name;
+            }
+            if !claimed.is_empty() {
+                entry.claimed_name = claimed;
+            }
+            return Ok(false);
+        }
+        if self.contacts.len() >= MAX_WORKSPACE_CONTACTS {
+            return Err(DaemonError::Operation(String::from(
+                "contact limit reached",
+            )));
+        }
+        self.contacts.push(ContactRecord {
+            peer: validated_peer,
+            petname: name,
+            claimed_name: claimed,
+            note: String::new(),
+            verified: false,
+            blocked: false,
+            created_at_ms: now_ms,
+        });
+        Ok(true)
+    }
+
+    /// Marks a contact verified/unverified.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the peer is unknown.
+    pub fn set_verified(&mut self, peer: &str, verified: bool) -> Result<(), DaemonError> {
+        let validated_peer = validate_peer(peer)?;
+        let entry = self
+            .contacts
+            .iter_mut()
+            .find(|entry| entry.peer == validated_peer)
+            .ok_or_else(|| DaemonError::Operation(String::from("contact not found")))?;
+        entry.verified = verified;
+        Ok(())
+    }
+
+    /// Blocks/unblocks a contact locally.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the peer is unknown.
+    pub fn set_blocked(&mut self, peer: &str, blocked: bool) -> Result<(), DaemonError> {
+        let validated_peer = validate_peer(peer)?;
+        let entry = self
+            .contacts
+            .iter_mut()
+            .find(|entry| entry.peer == validated_peer)
+            .ok_or_else(|| DaemonError::Operation(String::from("contact not found")))?;
+        entry.blocked = blocked;
+        if blocked {
+            entry.verified = false;
+        }
+        Ok(())
+    }
+
+    /// Removes a contact by peer identifier.
+    pub fn remove(&mut self, peer: &str) -> bool {
+        let before = self.contacts.len();
+        self.contacts.retain(|entry| entry.peer != peer);
+        self.contacts.len() != before
+    }
+
+    /// Persists contacts atomically to the state directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns I/O or serialization errors.
+    pub fn save(&self, state_dir: &Path) -> Result<(), DaemonError> {
+        let document = ContactsDocument {
+            version: WORKSPACE_VERSION,
+            contacts: self.contacts.clone(),
+        };
+        let bytes = serde_json::to_vec(&document)
+            .map_err(|_| DaemonError::Operation(String::from("cannot encode contacts")))?;
+        write_atomic(&state_dir.join(CONTACTS_FILE_NAME), &bytes)
+    }
+}
+
+/// Durable saved connection-profile store.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ProfileStore {
+    profiles: Vec<ProfileRecord>,
+}
+
+impl ProfileStore {
+    /// Opens/loads saved profiles from a state directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns corrupt-state or I/O errors.
+    pub fn open(state_dir: &Path) -> Result<Self, DaemonError> {
+        let path = state_dir.join(PROFILES_FILE_NAME);
+        let Some(document): Option<ProfilesDocument> = read_document(&path)? else {
+            return Ok(Self::default());
+        };
+        if document.version != WORKSPACE_VERSION {
+            return Err(DaemonError::Operation(String::from(
+                "unsupported profiles state version",
+            )));
+        }
+        if document.profiles.len() > MAX_WORKSPACE_PROFILES {
+            return Err(DaemonError::Operation(String::from(
+                "profiles state exceeds limit",
+            )));
+        }
+        let mut store = Self::default();
+        for record in document.profiles {
+            let name = validate_profile_name(&record.name)?;
+            if store.profiles.iter().any(|entry| entry.name == name) {
+                continue;
+            }
+            let description = validate_display_name(&record.description, false)?;
+            let toml = validate_profile_toml(&record.toml)?;
+            store.profiles.push(ProfileRecord {
+                name,
+                description,
+                toml,
+                updated_at_ms: record.updated_at_ms,
+            });
+        }
+        Ok(store)
+    }
+
+    /// Returns profiles.
+    #[must_use]
+    pub fn profiles(&self) -> &[ProfileRecord] {
+        &self.profiles
+    }
+
+    /// Saves or replaces a profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or count-limit errors.
+    pub fn save_profile(
+        &mut self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        now_ms: u64,
+    ) -> Result<bool, DaemonError> {
+        let validated_name = validate_profile_name(name)?;
+        let validated_description = validate_display_name(description, false)?;
+        let validated_toml = validate_profile_toml(toml)?;
+        if let Some(entry) = self
+            .profiles
+            .iter_mut()
+            .find(|entry| entry.name == validated_name)
+        {
+            entry.description = validated_description;
+            entry.toml = validated_toml;
+            entry.updated_at_ms = now_ms;
+            return Ok(true);
+        }
+        if self.profiles.len() >= MAX_WORKSPACE_PROFILES {
+            return Err(DaemonError::Operation(String::from(
+                "profile limit reached",
+            )));
+        }
+        self.profiles.push(ProfileRecord {
+            name: validated_name,
+            description: validated_description,
+            toml: validated_toml,
+            updated_at_ms: now_ms,
+        });
+        Ok(false)
+    }
+
+    /// Deletes a profile by name.
+    pub fn delete(&mut self, name: &str) -> bool {
+        let before = self.profiles.len();
+        self.profiles.retain(|entry| entry.name != name);
+        self.profiles.len() != before
+    }
+
+    /// Persists profiles atomically to the state directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns I/O or serialization errors.
+    pub fn save(&self, state_dir: &Path) -> Result<(), DaemonError> {
+        let document = ProfilesDocument {
+            version: WORKSPACE_VERSION,
+            profiles: self.profiles.clone(),
+        };
+        let bytes = serde_json::to_vec(&document)
+            .map_err(|_| DaemonError::Operation(String::from("cannot encode profiles")))?;
+        write_atomic(&state_dir.join(PROFILES_FILE_NAME), &bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        ContactStore, MAX_WORKSPACE_CONTACTS, MAX_WORKSPACE_PROFILES, ProfileStore, safety_number,
+        validate_profile_toml,
+    };
+    use std::path::PathBuf;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "quantlinks-workspace-{name}-{}",
+            std::process::id()
+        ));
+        drop(std::fs::remove_dir_all(&dir));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    #[test]
+    fn safety_number_is_order_independent_and_deterministic() {
+        let a = safety_number("peer-a", "peer-b").expect("number");
+        let b = safety_number("peer-b", "peer-a").expect("number");
+        assert_eq!(a, b);
+        assert_eq!(a.len(), 71);
+        assert_eq!(a.split(' ').count(), 12);
+        assert_ne!(a, safety_number("peer-a", "peer-c").expect("number"));
+        assert!(safety_number("bad peer", "peer-b").is_err());
+    }
+
+    #[test]
+    fn contacts_persist_validate_and_moderate() {
+        let dir = temp_dir("contacts");
+        let mut store = ContactStore::open(&dir).expect("open");
+        assert!(
+            store
+                .upsert("peer-mira", "Mira", "Mira Chen", 10)
+                .expect("add")
+        );
+        assert!(
+            !store
+                .upsert("peer-mira", "Mira Laptop", "", 11)
+                .expect("update")
+        );
+        assert_eq!(store.contacts().len(), 1);
+        store.set_verified("peer-mira", true).expect("verify");
+        store.save(&dir).expect("save");
+        let mut reopened = ContactStore::open(&dir).expect("reopen");
+        let contact = reopened.find("peer-mira").expect("contact");
+        assert_eq!(contact.petname, "Mira Laptop");
+        assert!(contact.verified);
+        reopened.set_blocked("peer-mira", true).expect("block");
+        assert!(!reopened.find("peer-mira").expect("contact").verified);
+        assert!(reopened.find("peer-mira").expect("contact").blocked);
+        assert!(reopened.remove("peer-mira"));
+        assert!(!reopened.remove("peer-mira"));
+        assert!(reopened.upsert("bad peer", "x", "", 0).is_err());
+        drop(std::fs::remove_dir_all(dir));
+    }
+
+    #[test]
+    fn contacts_enforce_limit_and_corruption() {
+        let dir = temp_dir("contact-limit");
+        let mut store = ContactStore::default();
+        for index in 0..MAX_WORKSPACE_CONTACTS {
+            store
+                .upsert(&format!("peer-{index}"), "p", "", 0)
+                .expect("add");
+        }
+        assert!(store.upsert("peer-extra", "p", "", 0).is_err());
+        std::fs::write(dir.join(super::CONTACTS_FILE_NAME), b"{bad").expect("write");
+        assert!(ContactStore::open(&dir).is_err());
+        drop(std::fs::remove_dir_all(dir));
+    }
+
+    #[test]
+    fn profiles_validate_and_persist() {
+        let dir = temp_dir("profiles");
+        let mut store = ProfileStore::open(&dir).expect("open");
+        assert!(
+            !store
+                .save_profile("Travel", "VPN", "[vpn]\nenabled = true\n", 1)
+                .expect("save")
+        );
+        assert!(
+            store
+                .save_profile("Travel", "updated", "[vpn]\nenabled = false\n", 2)
+                .expect("replace")
+        );
+        assert_eq!(store.profiles().len(), 1);
+        assert!(validate_profile_toml("[secrets]\nkey = \"x\"\n").is_err());
+        assert!(validate_profile_toml("[node]\nrole = \"ci\"\n").is_err());
+        assert!(validate_profile_toml("not toml").is_err());
+        store.save(&dir).expect("persist");
+        let reopened = ProfileStore::open(&dir).expect("reopen");
+        assert_eq!(reopened.profiles()[0].description, "updated");
+        _ = MAX_WORKSPACE_PROFILES;
+        drop(std::fs::remove_dir_all(dir));
+    }
+}
