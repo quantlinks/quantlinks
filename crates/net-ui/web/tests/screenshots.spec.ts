@@ -25,6 +25,9 @@ test.describe("pseudo-locale, RTL, and CJK screenshots", () => {
       await expect(page).toHaveScreenshot(`${screenshot.name}.png`, {
         fullPage: true,
         animations: "disabled",
+        // Pseudo-localized Latin text uses the host fallback font, which
+        // differs slightly between local macOS and Linux CI Chromium.
+        maxDiffPixelRatio: screenshot.locale === "pseudo" ? 0.05 : 0.02,
       });
     });
   }
