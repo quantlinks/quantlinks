@@ -182,6 +182,8 @@ test("workspace extras manage share links and sync folder invites", async ({ pag
   await expect(page.locator(".share-link-card")).toHaveCount(1);
   await expect(page.locator(".share-link-card")).toContainText("Quarterly report");
   await expect(page.locator(".share-link-value")).toHaveText(/^p2p:\/\/share\/share-\d+/);
+  await page.locator("#share-preview-0").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("returned 5 bytes");
 
   await page.locator("#sync-name").fill("Notes");
   await page.locator("#sync-path").fill("/home/user/Notes");
@@ -225,4 +227,21 @@ test("dns card saves blocklists and shows stub status", async ({ page }) => {
   await page.locator("#dns-blocklist").fill("not a domain!!\n");
   await page.locator("#dns-update-button").click();
   await expect.poll(() => regionText(page, "#error-region")).toContain("invalid DNS blocklist");
+});
+
+test("plugin install flow requires confirmation and lists installed plugins", async ({ page }) => {
+  await openApp(page, { route: "plugins" });
+  const card = page.locator(".plugins-install-card");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("No plugins installed yet");
+  await expect(page.locator("#plugin-install-button")).toBeDisabled();
+
+  await page.locator("#plugin-manifest-path").fill("/tmp/plugin/manifest.json");
+  await page.locator("#plugin-wasm-path").fill("/tmp/plugin/plugin.wasm");
+  await page.locator("#plugin-token-chain").fill("00");
+  await page.locator("#plugin-install-confirm").check();
+  await page.locator("#plugin-install-button").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Plugin file-bot installed");
+  await expect(card).toContainText("file-bot");
+  await expect(card).toContainText("running");
 });

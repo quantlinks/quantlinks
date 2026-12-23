@@ -2298,6 +2298,9 @@ pub struct GetWorkspaceResponse {
     /// Recorded sync conflicts.
     #[prost(message, repeated, tag = "6")]
     pub sync_conflicts: Vec<WorkspaceSyncConflict>,
+    /// Installed plugin status rows.
+    #[prost(message, repeated, tag = "7")]
+    pub installed_plugins: Vec<WorkspaceInstalledPlugin>,
 }
 
 /// MutateContact request message.
@@ -2652,4 +2655,142 @@ pub struct UpdateDnsBlocklistResponse {
     /// Live status and counts.
     #[prost(message, optional, tag = "4")]
     pub status: Option<DnsPolicyStatus>,
+}
+
+/// Installed plugin lifecycle status row.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceInstalledPlugin {
+    /// Plugin identifier.
+    #[prost(string, tag = "1")]
+    pub plugin_id: String,
+    /// Lifecycle status (`loaded`, `running`, `stopped`, `failed`).
+    #[prost(string, tag = "2")]
+    pub status: String,
+}
+
+/// InstallPlugin request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InstallPluginRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Host path to the signed plugin manifest JSON.
+    #[prost(string, tag = "2")]
+    pub manifest_path: String,
+    /// Host path to the wasm component.
+    #[prost(string, tag = "3")]
+    pub wasm_path: String,
+    /// Encoded delegation chain items in hex.
+    #[prost(string, repeated, tag = "4")]
+    pub token_chain_hex: Vec<String>,
+    /// Idempotency key.
+    #[prost(string, tag = "5")]
+    pub idempotency_key: String,
+}
+
+/// InstallPlugin response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InstallPluginResponse {
+    /// Installed plugin identifier.
+    #[prost(string, tag = "1")]
+    pub plugin_id: String,
+    /// Whether the plugin was started.
+    #[prost(bool, tag = "2")]
+    pub started: bool,
+}
+
+/// ReadShareLink request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReadShareLinkRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Share link identifier.
+    #[prost(string, tag = "2")]
+    pub id: String,
+    /// Maximum bytes to return (clamped by daemon limit).
+    #[prost(uint64, tag = "3")]
+    pub max_bytes: u64,
+}
+
+/// ReadShareLink response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReadShareLinkResponse {
+    /// Share link identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Target kind (`file` or `site`).
+    #[prost(string, tag = "2")]
+    pub kind: String,
+    /// Target path or site alias.
+    #[prost(string, tag = "3")]
+    pub target: String,
+    /// Friendly label.
+    #[prost(string, tag = "4")]
+    pub label: String,
+    /// Size of returned content.
+    #[prost(uint64, tag = "5")]
+    pub size_bytes: u64,
+    /// SHA-512 digest hex of returned content.
+    #[prost(string, tag = "6")]
+    pub digest_hex: String,
+    /// Content bytes.
+    #[prost(bytes = "vec", tag = "7")]
+    pub content: Vec<u8>,
+}
+
+/// SyncFolderExchange request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyncFolderExchangeRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Sync folder identifier.
+    #[prost(string, tag = "2")]
+    pub folder_id: String,
+    /// Action (`create_document`, `append_text`, `delta`, `apply_delta`).
+    #[prost(string, tag = "3")]
+    pub action: String,
+    /// CRDT document identifier.
+    #[prost(string, tag = "4")]
+    pub document_id: String,
+    /// Optional character index for local text insertion.
+    #[prost(uint32, tag = "5")]
+    pub index: u32,
+    /// Text payload for local insertion.
+    #[prost(string, tag = "6")]
+    pub text: String,
+    /// Peer state vector hex for delta generation.
+    #[prost(string, tag = "7")]
+    pub state_vector_hex: String,
+    /// Encoded delta message hex for remote apply.
+    #[prost(string, tag = "8")]
+    pub delta_hex: String,
+    /// Idempotency key.
+    #[prost(string, tag = "9")]
+    pub idempotency_key: String,
+}
+
+/// SyncFolderExchange response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyncFolderExchangeResponse {
+    /// Whether state changed.
+    #[prost(bool, tag = "1")]
+    pub changed: bool,
+    /// CRDT document identifier.
+    #[prost(string, tag = "2")]
+    pub document_id: String,
+    /// Converged document text after the operation.
+    #[prost(string, tag = "3")]
+    pub text: String,
+    /// Generated delta message hex, when requested.
+    #[prost(string, tag = "4")]
+    pub delta_hex: String,
 }

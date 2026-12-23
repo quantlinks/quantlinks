@@ -424,6 +424,51 @@ pub fn execute<C: DaemonClient>(
                 ),
             )
         }
+        Command::WorkspaceSyncExchange {
+            folder_id,
+            action,
+            document_id,
+            index,
+            text,
+            state_vector_hex,
+            delta_hex,
+            idempotency_key,
+        } => {
+            let response = client.sync_folder_exchange(
+                folder_id,
+                action,
+                document_id,
+                *index,
+                text,
+                state_vector_hex,
+                delta_hex,
+                idempotency_key,
+            )?;
+            output(
+                &response,
+                format!(
+                    "sync exchange: action={action} document={} changed={} text_bytes={} delta_bytes={}",
+                    response.document_id,
+                    response.changed,
+                    response.text.len(),
+                    response.delta_hex.len()
+                ),
+            )
+        }
+        Command::WorkspaceReadLink { id, max_bytes } => {
+            let response = client.read_share_link(id, *max_bytes)?;
+            output(
+                &response,
+                format!(
+                    "share link {}: kind={} target={} size={} digest={}",
+                    response.id,
+                    response.kind,
+                    response.target,
+                    response.size_bytes,
+                    response.digest_hex
+                ),
+            )
+        }
         Command::WorkspaceExtras {
             action,
             id,
@@ -546,6 +591,26 @@ pub fn execute<C: DaemonClient>(
         Command::Sites => workload_view(client, "site", "sites"),
         Command::Media => workload_view(client, "media", "media"),
         Command::Plugins => workload_view(client, "plugin", "plugins"),
+        Command::PluginInstall {
+            manifest_path,
+            wasm_path,
+            token_chain_hex,
+            idempotency_key,
+        } => {
+            let response = client.install_plugin(
+                manifest_path,
+                wasm_path,
+                token_chain_hex,
+                idempotency_key,
+            )?;
+            output(
+                &response,
+                format!(
+                    "plugin installed: {} started={}",
+                    response.plugin_id, response.started
+                ),
+            )
+        }
         Command::Network => {
             let status = client.get_node_status()?;
             let explain = client.explain_config()?;

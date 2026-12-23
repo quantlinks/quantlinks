@@ -15,14 +15,14 @@ use alloc::sync::Arc;
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DeleteProfileResponse,
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
-    GetDnsPolicyResponse, GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse,
-    ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
+    GetDnsPolicyResponse, GetWorkspaceResponse, IngestMessageFramesResponse, InstallPluginResponse,
+    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
     ListWorkloadsResponse, LogTailResponse, MessageFrame, MutateContactResponse,
-    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
-    SaveProfileResponse, SendMessageResponse, SetConnectivityPausedResponse,
-    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    TelemetryConsentInfo, TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
-    WriteSupportBundleResponse,
+    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, ReadShareLinkResponse,
+    RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
+    SetConnectivityPausedResponse, SupportAgentBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, TelemetryConsentInfo, TransmitMessagesResponse,
+    UpdateDnsBlocklistResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
 
@@ -485,6 +485,24 @@ pub trait WebApiBackend: Send + Sync {
         reason: &str,
         idempotency_key: &str,
     ) -> Result<SetConnectivityPausedResponse, String>;
+    /// Reads bounded content for a share link.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn read_share_link(&self, id: &str, max_bytes: u64) -> Result<ReadShareLinkResponse, String>;
+    /// Installs and starts a signed plugin from host-local files.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn install_plugin(
+        &self,
+        manifest_path: &str,
+        wasm_path: &str,
+        token_chain_hex: &[String],
+        idempotency_key: &str,
+    ) -> Result<InstallPluginResponse, String>;
     /// Reads persisted DNS blocklist policy and stub status.
     ///
     /// # Errors
@@ -831,6 +849,18 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             let reason = optional_str(params, "reason")?;
             let key = required_str(params, "idempotency_key")?;
             to_value(&backend.set_connectivity_paused(paused, &reason, &key)?)?
+        }
+        "read_share_link" => {
+            let id = required_str(params, "id")?;
+            let max_bytes = params.get("max_bytes").and_then(Value::as_u64).unwrap_or(0);
+            to_value(&backend.read_share_link(&id, max_bytes)?)?
+        }
+        "install_plugin" => {
+            let manifest_path = required_str(params, "manifest_path")?;
+            let wasm_path = required_str(params, "wasm_path")?;
+            let token_chain = required_str_list(params, "token_chain_hex")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.install_plugin(&manifest_path, &wasm_path, &token_chain, &key)?)?
         }
         "get_dns_policy" => to_value(&backend.get_dns_policy()?)?,
         "update_dns_blocklist" => {

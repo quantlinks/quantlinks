@@ -510,6 +510,26 @@ export interface WorkspaceSyncConflictRecord {
   created_at_ms: number;
 }
 
+export interface WorkspaceInstalledPluginRecord {
+  plugin_id: string;
+  status: string;
+}
+
+export interface ReadShareLinkResponse {
+  id: string;
+  kind: string;
+  target: string;
+  label: string;
+  size_bytes: number;
+  digest_hex: string;
+  content: number[];
+}
+
+export interface InstallPluginResponse {
+  plugin_id: string;
+  started: boolean;
+}
+
 export interface GetWorkspaceResponse {
   contacts: WorkspaceContactRecord[];
   profiles: WorkspaceProfileRecord[];
@@ -517,6 +537,7 @@ export interface GetWorkspaceResponse {
   share_links: WorkspaceShareLinkRecord[];
   sync_folders: WorkspaceSyncFolderRecord[];
   sync_conflicts: WorkspaceSyncConflictRecord[];
+  installed_plugins: WorkspaceInstalledPluginRecord[];
 }
 
 export interface MutateWorkspaceExtrasRequest {
@@ -585,6 +606,13 @@ export interface UpdateDnsBlocklistResponse {
 }
 
 export interface NetApiClient {
+  readShareLink(id: string, maxBytes?: number): Promise<ReadShareLinkResponse>;
+  installPlugin(
+    manifestPath: string,
+    wasmPath: string,
+    tokenChainHex: string[],
+    idempotencyKey: string,
+  ): Promise<InstallPluginResponse>;
   getDnsPolicy(): Promise<GetDnsPolicyResponse>;
   updateDnsBlocklist(
     blocklistText: string,
@@ -756,6 +784,15 @@ export function createClient(): NetApiClient {
 
 function clientFromCall(call: ApiCall): NetApiClient {
   return {
+    readShareLink: (id, maxBytes = 0) =>
+      call("read_share_link", { id, max_bytes: maxBytes }),
+    installPlugin: (manifestPath, wasmPath, tokenChainHex, idempotencyKey) =>
+      call("install_plugin", {
+        manifest_path: manifestPath,
+        wasm_path: wasmPath,
+        token_chain_hex: tokenChainHex,
+        idempotency_key: idempotencyKey,
+      }),
     getDnsPolicy: () => call("get_dns_policy"),
     updateDnsBlocklist: (blocklistText, allowlistText, idempotencyKey) =>
       call("update_dns_blocklist", {

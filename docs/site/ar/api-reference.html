@@ -131,6 +131,9 @@
 <tr><td><code>MutateWorkspaceExtras</code></td><td><code>session:config</code></td><td><code>MutateWorkspaceExtrasRequest</code></td><td><code>MutateWorkspaceExtrasResponse</code></td><td>Create or delete local file/site share-link descriptors and sync-folder metadata, rotate invites, or resolve recorded sync conflicts.</td></tr>
 <tr><td><code>GetDnsPolicy</code></td><td><code>session:read</code></td><td><code>GetDnsPolicyRequest</code></td><td><code>GetDnsPolicyResponse</code></td><td>Read persisted DNS blocklist/allowlist policy plus live stub and forwarder counters.</td></tr>
 <tr><td><code>UpdateDnsBlocklist</code></td><td><code>session:config</code></td><td><code>UpdateDnsBlocklistRequest</code></td><td><code>UpdateDnsBlocklistResponse</code></td><td>Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement.</td></tr>
+<tr><td><code>InstallPlugin</code></td><td><code>session:config</code></td><td><code>InstallPluginRequest</code></td><td><code>InstallPluginResponse</code></td><td>Install a signed plugin manifest and wasm component from host-local files, persist them, verify the bound pq-UCAN token chain, and start the sandboxed plugin.</td></tr>
+<tr><td><code>ReadShareLink</code></td><td><code>session:read</code></td><td><code>ReadShareLinkRequest</code></td><td><code>ReadShareLinkResponse</code></td><td>Read bounded file or site content for a persisted share-link descriptor with size limit and content digest.</td></tr>
+<tr><td><code>SyncFolderExchange</code></td><td><code>session:config</code></td><td><code>SyncFolderExchangeRequest</code></td><td><code>SyncFolderExchangeResponse</code></td><td>Create CRDT sync documents for persisted sync folders, append local text, generate delta payloads, and apply remote deltas.</td></tr>
 <tr><td><code>Subscribe</code></td><td><code>session:read</code></td><td><code>SubscribeRequest</code></td><td><code>stream ApiEvent</code></td><td>Server-stream <code>ApiEvent</code> records after a sequence number (one push stream per client).</td></tr>
 <tr><td><code>PlanConfig</code></td><td><code>session:config</code></td><td><code>PlanConfigRequest</code></td><td><code>ConfigPlanResponse</code></td><td>Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state.</td></tr>
 <tr><td><code>ApplyConfig</code></td><td><code>session:config</code></td><td><code>ApplyConfigRequest</code></td><td><code>ApplyConfigResponse</code></td><td>Apply a reviewed config plan using the expected generation and an idempotency key.</td></tr>
@@ -178,6 +181,9 @@
 <tr><td><code>MutateWorkspaceExtras</code></td><td><code>workspace</code></td><td>true</td><td>false</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>GetDnsPolicy</code></td><td><code>network</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
 <tr><td><code>UpdateDnsBlocklist</code></td><td><code>network</code></td><td>true</td><td>false</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>InstallPlugin</code></td><td><code>plugins</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>ReadShareLink</code></td><td><code>workspace</code></td><td>false</td><td>false</td><td>false</td><td>true</td><td><code>session:read</code></td></tr>
+<tr><td><code>SyncFolderExchange</code></td><td><code>workspace</code></td><td>true</td><td>false</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>Subscribe</code></td><td><code>overview</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
 <tr><td><code>PlanConfig</code></td><td><code>settings</code></td><td>false</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>ApplyConfig</code></td><td><code>settings</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
@@ -338,13 +344,17 @@
 <h3 id="getworkspacerequest"><code>GetWorkspaceRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="getworkspaceresponse"><code>GetWorkspaceResponse</code></h3>
-<p>Fields: <code>contacts</code>: <code>repeated WorkspaceContact</code>, <code>profiles</code>: <code>repeated WorkspaceProfile</code>, <code>connectivity</code>: <code>ConnectivityStatus</code>, <code>share_links</code>: <code>repeated WorkspaceShareLink</code>, <code>sync_folders</code>: <code>repeated WorkspaceSyncFolder</code>, <code>sync_conflicts</code>: <code>repeated WorkspaceSyncConflict</code>.</p>
+<p>Fields: <code>contacts</code>: <code>repeated WorkspaceContact</code>, <code>profiles</code>: <code>repeated WorkspaceProfile</code>, <code>connectivity</code>: <code>ConnectivityStatus</code>, <code>share_links</code>: <code>repeated WorkspaceShareLink</code>, <code>sync_folders</code>: <code>repeated WorkspaceSyncFolder</code>, <code>sync_conflicts</code>: <code>repeated WorkspaceSyncConflict</code>, <code>installed_plugins</code>: <code>repeated WorkspaceInstalledPlugin</code>.</p>
 <h3 id="granttelemetryconsentrequest"><code>GrantTelemetryConsentRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>private_export</code>: <code>bool</code>, <code>public_publish</code>: <code>bool</code>, <code>public_fields</code>: <code>repeated string</code>, <code>expires_at_ms</code>: <code>uint64</code>, <code>owner_step_up</code>: <code>bool</code>, <code>authorization_expires_at_ms</code>: <code>uint64</code>.</p>
 <h3 id="ingestmessageframesrequest"><code>IngestMessageFramesRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>frames</code>: <code>repeated MessageFrame</code>, <code>now_ms</code>: <code>uint64</code>.</p>
 <h3 id="ingestmessageframesresponse"><code>IngestMessageFramesResponse</code></h3>
 <p>Fields: <code>accepted</code>: <code>uint32</code>, <code>received</code>: <code>uint32</code>, <code>relayed</code>: <code>uint32</code>, <code>rejected</code>: <code>uint32</code>, <code>errors</code>: <code>repeated string</code>.</p>
+<h3 id="installpluginrequest"><code>InstallPluginRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>manifest_path</code>: <code>string</code>, <code>wasm_path</code>: <code>string</code>, <code>token_chain_hex</code>: <code>repeated string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
+<h3 id="installpluginresponse"><code>InstallPluginResponse</code></h3>
+<p>Fields: <code>plugin_id</code>: <code>string</code>, <code>started</code>: <code>bool</code>.</p>
 <h3 id="leakcheckresult"><code>LeakCheckResult</code></h3>
 <p>Fields: <code>name</code>: <code>string</code>, <code>passed</code>: <code>bool</code>, <code>detail</code>: <code>string</code>.</p>
 <h3 id="leaktestrequest"><code>LeakTestRequest</code></h3>
@@ -411,6 +421,10 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="queuedepthevent"><code>QueueDepthEvent</code></h3>
 <p>Fields: <code>queue</code>: <code>string</code>, <code>depth</code>: <code>uint32</code>, <code>capacity</code>: <code>uint32</code>.</p>
+<h3 id="readsharelinkrequest"><code>ReadShareLinkRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>id</code>: <code>string</code>, <code>max_bytes</code>: <code>uint64</code>.</p>
+<h3 id="readsharelinkresponse"><code>ReadShareLinkResponse</code></h3>
+<p>Fields: <code>id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>target</code>: <code>string</code>, <code>label</code>: <code>string</code>, <code>size_bytes</code>: <code>uint64</code>, <code>digest_hex</code>: <code>string</code>, <code>content</code>: <code>bytes</code>.</p>
 <h3 id="readsupportbundleasagentrequest"><code>ReadSupportBundleAsAgentRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reader_hex</code>: <code>string</code>, <code>bundle_id_hex</code>: <code>string</code>.</p>
 <h3 id="resourcetransferinfo"><code>ResourceTransferInfo</code></h3>
@@ -465,6 +479,10 @@
 <p>Fields: <code>bundle_id</code>: <code>string</code>, <code>grant_id</code>: <code>string</code>, <code>inbox_id</code>: <code>string</code>, <code>recipient_id</code>: <code>string</code>, <code>verification_code</code>: <code>uint32</code>, <code>package_size</code>: <code>uint64</code>, <code>package_digest_hex</code>: <code>string</code>, <code>transport_message_hex</code>: <code>string</code>, <code>created_at_ms</code>: <code>uint64</code>.</p>
 <h3 id="supportsubmissioninfo"><code>SupportSubmissionInfo</code></h3>
 <p>Fields: <code>bundle_id</code>: <code>string</code>, <code>invite_id</code>: <code>string</code>, <code>sender</code>: <code>string</code>, <code>recipient</code>: <code>string</code>, <code>package_size</code>: <code>uint64</code>, <code>package_digest_hex</code>: <code>string</code>, <code>accepted</code>: <code>bool</code>, <code>status</code>: <code>string</code>.</p>
+<h3 id="syncfolderexchangerequest"><code>SyncFolderExchangeRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>folder_id</code>: <code>string</code>, <code>action</code>: <code>string</code>, <code>document_id</code>: <code>string</code>, <code>index</code>: <code>uint32</code>, <code>text</code>: <code>string</code>, <code>state_vector_hex</code>: <code>string</code>, <code>delta_hex</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
+<h3 id="syncfolderexchangeresponse"><code>SyncFolderExchangeResponse</code></h3>
+<p>Fields: <code>changed</code>: <code>bool</code>, <code>document_id</code>: <code>string</code>, <code>text</code>: <code>string</code>, <code>delta_hex</code>: <code>string</code>.</p>
 <h3 id="telemetryconsentinfo"><code>TelemetryConsentInfo</code></h3>
 <p>Fields: <code>active</code>: <code>bool</code>, <code>private_export</code>: <code>bool</code>, <code>public_publish</code>: <code>bool</code>, <code>public_fields</code>: <code>repeated string</code>, <code>expires_at_ms</code>: <code>uint64</code>, <code>digest_hex</code>: <code>string</code>.</p>
 <h3 id="telemetryingestinfo"><code>TelemetryIngestInfo</code></h3>
@@ -495,6 +513,8 @@
 <p>Fields: <code>workload_id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>from_state</code>: <code>string</code>, <code>to_state</code>: <code>string</code>, <code>cause</code>: <code>string</code>.</p>
 <h3 id="workspacecontact"><code>WorkspaceContact</code></h3>
 <p>Fields: <code>peer</code>: <code>string</code>, <code>petname</code>: <code>string</code>, <code>claimed_name</code>: <code>string</code>, <code>note</code>: <code>string</code>, <code>verified</code>: <code>bool</code>, <code>blocked</code>: <code>bool</code>, <code>created_at_ms</code>: <code>uint64</code>.</p>
+<h3 id="workspaceinstalledplugin"><code>WorkspaceInstalledPlugin</code></h3>
+<p>Fields: <code>plugin_id</code>: <code>string</code>, <code>status</code>: <code>string</code>.</p>
 <h3 id="workspaceprofile"><code>WorkspaceProfile</code></h3>
 <p>Fields: <code>name</code>: <code>string</code>, <code>description</code>: <code>string</code>, <code>toml</code>: <code>string</code>, <code>updated_at_ms</code>: <code>uint64</code>.</p>
 <h3 id="workspacesharelink"><code>WorkspaceShareLink</code></h3>
@@ -568,6 +588,8 @@
 <li><a class="toc-link toc-link-sub" href="#granttelemetryconsentrequest">GrantTelemetryConsentRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#ingestmessageframesrequest">IngestMessageFramesRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#ingestmessageframesresponse">IngestMessageFramesResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#installpluginrequest">InstallPluginRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#installpluginresponse">InstallPluginResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#leakcheckresult">LeakCheckResult</a></li>
 <li><a class="toc-link toc-link-sub" href="#leaktestrequest">LeakTestRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#leaktestresponse">LeakTestResponse</a></li>
@@ -601,6 +623,8 @@
 <li><a class="toc-link toc-link-sub" href="#policyprovenanceevent">PolicyProvenanceEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#preparesupportbundlerequest">PrepareSupportBundleRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#queuedepthevent">QueueDepthEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#readsharelinkrequest">ReadShareLinkRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#readsharelinkresponse">ReadShareLinkResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#readsupportbundleasagentrequest">ReadSupportBundleAsAgentRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#resourcetransferinfo">ResourceTransferInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#revokedelegationrequest">RevokeDelegationRequest</a></li>
@@ -628,6 +652,8 @@
 <li><a class="toc-link toc-link-sub" href="#supportredactionsummary">SupportRedactionSummary</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportshareinfo">SupportShareInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#supportsubmissioninfo">SupportSubmissionInfo</a></li>
+<li><a class="toc-link toc-link-sub" href="#syncfolderexchangerequest">SyncFolderExchangeRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#syncfolderexchangeresponse">SyncFolderExchangeResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#telemetryconsentinfo">TelemetryConsentInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#telemetryingestinfo">TelemetryIngestInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#timetocompleteevent">TimeToCompleteEvent</a></li>
@@ -643,6 +669,7 @@
 <li><a class="toc-link toc-link-sub" href="#workloadstatus">WorkloadStatus</a></li>
 <li><a class="toc-link toc-link-sub" href="#workloadtransitionevent">WorkloadTransitionEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#workspacecontact">WorkspaceContact</a></li>
+<li><a class="toc-link toc-link-sub" href="#workspaceinstalledplugin">WorkspaceInstalledPlugin</a></li>
 <li><a class="toc-link toc-link-sub" href="#workspaceprofile">WorkspaceProfile</a></li>
 <li><a class="toc-link toc-link-sub" href="#workspacesharelink">WorkspaceShareLink</a></li>
 <li><a class="toc-link toc-link-sub" href="#workspacesyncconflict">WorkspaceSyncConflict</a></li>

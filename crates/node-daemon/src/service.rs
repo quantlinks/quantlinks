@@ -31,6 +31,7 @@ use net_api::{
     SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse,
     UpdatePlanResponse, WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleResponse,
 };
+use net_auth::{RevocationState, TimeConfidence};
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
     ConfigPlan, ConfigPlanner, ConfigResolver, DnsConfig, MessagingConfig, StoreForwardConfig,
@@ -76,6 +77,8 @@ use crate::workspace::{
 pub const MAX_RETAINED_LOG_LINES: usize = 4_096;
 /// Maximum retained push events in daemon memory.
 const MAX_RETAINED_EVENTS: usize = 1_024;
+/// Maximum bytes returned for one share-link read.
+const MAX_SHARE_READ_BYTES: u64 = 1_048_576;
 /// Host metrics cache lifetime for diagnostics requests.
 const HOST_METRICS_TTL: Duration = Duration::from_secs(1);
 
@@ -271,6 +274,15 @@ impl DaemonState {
         opened_services.configure_radio(&document.radio)?;
         let (local_id, auto_e0, relay_enabled) = messaging_settings(&document, role);
         opened_services.configure_messaging(local_id, auto_e0, relay_enabled)?;
+        if document.plugins.enabled {
+            let envelope = document.node.preset.to_intent_preset().default_envelope();
+            let clock_secs = clock_ms.checked_div(1_000).unwrap_or(0);
+            let time = TimeConfidence::new(clock_secs, 250)
+                .map_err(|error| DaemonError::Operation(error.to_string()))?;
+            let revocations = RevocationState::new();
+            let _loaded =
+                opened_services.load_installed_plugins(role, envelope, &time, &revocations)?;
+        }
         let services = Arc::new(Mutex::new(opened_services));
         let messaging_config = document.messaging.clone();
         let radio_enabled = document.radio.enabled;
@@ -2887,6 +2899,239 @@ fn bring_down(
 }
 
 impl ApiStateSource for DaemonState {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "state-source sync exchange mirrors request fields for one CRDT operation"
+    )]
+    fn sync_folder_exchange(
+        &self,
+        folder_id: &str,
+        action: &str,
+        document_id: &str,
+        index: u32,
+        text: &str,
+        state_vector_hex: &str,
+        delta_hex: &str,
+    ) -> Result<net_api::SyncFolderExchangeResponse, ApiError> {
+        {
+            let extras = self.extras.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "workspace extras lock poisoned",
+                )))
+            })?;
+            if !extras
+                .sync_folders()
+                .iter()
+                .any(|entry| entry.id == folder_id)
+            {
+                return Err(ApiError::from(DaemonError::Operation(String::from(
+                    "sync folder not found",
+                ))));
+            }
+        }
+        let doc_id = document_id.trim();
+        if doc_id.is_empty() || doc_id.len() > 256 {
+            return Err(ApiError::InvalidRequest(String::from(
+                "document_id is required and must be <= 256 bytes",
+            )));
+        }
+        let signing_key = self
+            .mesh_link_identity
+            .lock()
+            .map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "mesh link identity lock poisoned",
+                )))
+            })?
+            .clone();
+        let (changed, delta_hex_out, text_out) = self
+            .with_services(|services| match action {
+                "create_document" => {
+                    services.sync_add_document(document_id, net_sync::DocumentType::Structured)?;
+                    let current_text = services.sync_document_text(doc_id)?;
+                    Ok((true, String::new(), current_text))
+                }
+                "append_text" => {
+                    let key = signing_key.as_ref().ok_or_else(|| {
+                        DaemonError::Operation(String::from(
+                            "node signing identity is unavailable for local sync operations",
+                        ))
+                    })?;
+                    let op = net_sync::SyncDocumentOp::InsertText {
+                        index,
+                        text: text.to_string(),
+                    };
+                    let _event = services.sync_apply_local(doc_id, op, key)?;
+                    let current_text = services.sync_document_text(doc_id)?;
+                    Ok((true, String::new(), current_text))
+                }
+                "state_vector" => {
+                    let state_vector = services.sync_state_vector(doc_id)?;
+                    let current_text = services.sync_document_text(doc_id)?;
+                    Ok((false, hex_bytes(&state_vector), current_text))
+                }
+                "delta" => {
+                    let state_vector = if state_vector_hex.trim().is_empty() {
+                        Vec::new()
+                    } else {
+                        decode_hex_bytes(state_vector_hex.trim()).map_err(|()| {
+                            DaemonError::Operation(String::from("invalid sync state vector hex"))
+                        })?
+                    };
+                    let delta = services.sync_delta_message(doc_id, &state_vector)?;
+                    let current_text = services.sync_document_text(doc_id)?;
+                    Ok((false, hex_bytes(&delta), current_text))
+                }
+                "apply_delta" => {
+                    let delta = decode_hex_bytes(delta_hex.trim()).map_err(|()| {
+                        DaemonError::Operation(String::from("invalid sync delta hex"))
+                    })?;
+                    services.sync_apply_delta(&delta)?;
+                    let current_text = services.sync_document_text(doc_id)?;
+                    Ok((true, String::new(), current_text))
+                }
+                _ => Err(DaemonError::InvalidConfig(String::from(
+                    "unsupported sync folder exchange action",
+                ))),
+            })
+            .map_err(ApiError::from)?;
+        Ok(net_api::SyncFolderExchangeResponse {
+            changed,
+            document_id: doc_id.to_string(),
+            text: text_out,
+            delta_hex: delta_hex_out,
+        })
+    }
+
+    fn read_share_link(
+        &self,
+        id: &str,
+        max_bytes: u64,
+    ) -> Result<net_api::ReadShareLinkResponse, ApiError> {
+        let link = {
+            let extras = self.extras.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "workspace extras lock poisoned",
+                )))
+            })?;
+            extras
+                .share_links()
+                .iter()
+                .find(|entry| entry.id == id)
+                .cloned()
+                .ok_or_else(|| {
+                    ApiError::from(DaemonError::Operation(String::from("share link not found")))
+                })?
+        };
+        let clock_ms = self.lock().map_err(ApiError::from)?.clock_ms;
+        if link.expires_at_ms != 0 && link.expires_at_ms <= clock_ms {
+            return Err(ApiError::from(DaemonError::Operation(String::from(
+                "share link has expired",
+            ))));
+        }
+        let limit_u64 = if max_bytes == 0 {
+            MAX_SHARE_READ_BYTES
+        } else {
+            max_bytes.min(MAX_SHARE_READ_BYTES)
+        };
+        let limit = usize::try_from(limit_u64).unwrap_or(usize::MAX);
+        let content = match link.kind.as_str() {
+            "file" => {
+                let metadata = std::fs::metadata(&link.target).map_err(|_| {
+                    ApiError::from(DaemonError::Operation(String::from(
+                        "shared file target is unavailable",
+                    )))
+                })?;
+                if !metadata.is_file() {
+                    return Err(ApiError::from(DaemonError::Operation(String::from(
+                        "shared file target is not a regular file",
+                    ))));
+                }
+                if metadata.len() > limit_u64 {
+                    return Err(ApiError::from(DaemonError::Operation(String::from(
+                        "shared file exceeds read limit",
+                    ))));
+                }
+                std::fs::read(&link.target).map_err(|_| {
+                    ApiError::from(DaemonError::Operation(String::from(
+                        "shared file could not be read",
+                    )))
+                })?
+            }
+            "site" => self
+                .with_services(|services| services.read_site_root_asset(&link.target, limit))
+                .map_err(ApiError::from)?,
+            _ => {
+                return Err(ApiError::from(DaemonError::Operation(String::from(
+                    "unsupported share link kind",
+                ))));
+            }
+        };
+        let digest = net_crypto::hash::sha512(&content).map_err(|_| {
+            ApiError::from(DaemonError::Operation(String::from("share digest failed")))
+        })?;
+        Ok(net_api::ReadShareLinkResponse {
+            id: link.id,
+            kind: link.kind,
+            target: link.target,
+            label: link.label,
+            size_bytes: u64::try_from(content.len()).unwrap_or(u64::MAX),
+            digest_hex: hex_bytes(&digest),
+            content,
+        })
+    }
+
+    fn install_plugin(
+        &self,
+        manifest_path: &str,
+        wasm_path: &str,
+        token_chain_hex: &[String],
+    ) -> Result<net_api::InstallPluginResponse, ApiError> {
+        let (role, envelope, enabled, clock_ms) = {
+            let inner = self.lock().map_err(ApiError::from)?;
+            (
+                inner.role,
+                inner
+                    .config
+                    .node
+                    .preset
+                    .to_intent_preset()
+                    .default_envelope(),
+                inner.config.plugins.enabled,
+                inner.clock_ms,
+            )
+        };
+        if !enabled {
+            return Err(ApiError::from(DaemonError::Operation(String::from(
+                "plugins.enabled must be true before installing plugins",
+            ))));
+        }
+        let clock_secs = clock_ms.checked_div(1_000).unwrap_or(0);
+        let time = TimeConfidence::new(clock_secs, 250).map_err(ApiError::from)?;
+        let revocations = RevocationState::new();
+        let plugin_id = self
+            .with_services(|services| {
+                services.install_plugin_files(
+                    std::path::Path::new(manifest_path),
+                    std::path::Path::new(wasm_path),
+                    token_chain_hex,
+                    role,
+                    envelope,
+                    &time,
+                    &revocations,
+                )
+            })
+            .map_err(ApiError::from)?;
+        Ok(net_api::InstallPluginResponse {
+            plugin_id,
+            started: true,
+        })
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "workspace snapshot maps persisted contacts, profiles, extras, pause state, and installed plugins"
+    )]
     fn get_workspace(&self) -> Result<net_api::GetWorkspaceResponse, ApiError> {
         let contacts = self
             .contacts_snapshot()
@@ -2972,6 +3217,24 @@ impl ApiStateSource for DaemonState {
                 .collect();
             (share_links, sync_folders, sync_conflicts)
         };
+        let installed_plugins = if self.lock().map_err(ApiError::from)?.config.plugins.enabled {
+            self.with_services(|services| services.installed_plugin_health())
+                .map_err(ApiError::from)?
+                .into_iter()
+                .map(|health| net_api::WorkspaceInstalledPlugin {
+                    plugin_id: health.plugin_id,
+                    status: match health.status {
+                        net_plugins::PluginStatus::Loaded => String::from("loaded"),
+                        net_plugins::PluginStatus::Running => String::from("running"),
+                        net_plugins::PluginStatus::Stopped => String::from("stopped"),
+                        net_plugins::PluginStatus::Failed => String::from("failed"),
+                        _ => String::from("unknown"),
+                    },
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         Ok(net_api::GetWorkspaceResponse {
             contacts,
             profiles,
@@ -2979,6 +3242,7 @@ impl ApiStateSource for DaemonState {
             share_links,
             sync_folders,
             sync_conflicts,
+            installed_plugins,
         })
     }
 

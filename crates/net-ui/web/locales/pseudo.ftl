@@ -661,3 +661,18 @@ dns-allowlist-label = ⟦Ållöwlïşţ (övërrïdëş blöçklïşţ)⟧
 dns-update = ⟦Såvë DÑŞ rülëş⟧
 dns-updated = ⟦DÑŞ rülëş såvëd.⟧
 dns-stub-none = ⟦ñöñë⟧
+
+plugins-installed-title = ⟦Ïñşţållëd plügïñş⟧
+plugins-installed-empty = ⟦Ñö plügïñş ïñşţållëd ýëţ.⟧
+plugins-installed-id = ⟦Plügïñ ÏÐ⟧
+plugins-installed-status = ⟦Sţåţüş⟧
+plugins-install-path-manifest = ⟦Sïgñëd måñïfëşţ påţh⟧
+plugins-install-path-wasm = ⟦Wåşm çömpöñëñţ påţh⟧
+plugins-install-token-chain = ⟦Ðëlëgåţïöñ çhåïñ (hëx, öñë për lïñë)⟧
+plugins-install-confirm = ⟦Ï rëvïëwëd ţhë sïgñëd måñïfëşţ åñd şçöpëd dëlëgåţïöñ çhåïñ⟧
+plugins-install-button = ⟦Ïñşţåll åñd şţårţ plügïñ⟧
+plugins-installed-notice = ⟦Plügïñ { $id } ïñşţållëd åñd şţårţëd.⟧
+plugins-install-required = ⟦Fïll ïñ ţhë måñïfëşţ påţh, çömpöñëñţ påţh, åñd ţökëñ çhåïñ, åñd çöñfïrm rëvïëw bëförë ïñşţållïñg.⟧
+
+share-preview = ⟦Prëvïëw çöñţëñţ⟧
+share-preview-notice = ⟦Shårë lïñk { $id } rëţürñëd { $size } býţëş (dïgëşţ { $digest }).⟧

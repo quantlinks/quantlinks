@@ -14,6 +14,9 @@ service NodeApi {
   rpc MutateWorkspaceExtras(MutateWorkspaceExtrasRequest) returns (MutateWorkspaceExtrasResponse);
   rpc GetDnsPolicy(GetDnsPolicyRequest) returns (GetDnsPolicyResponse);
   rpc UpdateDnsBlocklist(UpdateDnsBlocklistRequest) returns (UpdateDnsBlocklistResponse);
+  rpc InstallPlugin(InstallPluginRequest) returns (InstallPluginResponse);
+  rpc ReadShareLink(ReadShareLinkRequest) returns (ReadShareLinkResponse);
+  rpc SyncFolderExchange(SyncFolderExchangeRequest) returns (SyncFolderExchangeResponse);
   rpc Subscribe(SubscribeRequest) returns (stream ApiEvent);
   rpc PlanConfig(PlanConfigRequest) returns (ConfigPlanResponse);
   rpc ApplyConfig(ApplyConfigRequest) returns (ApplyConfigResponse);
@@ -904,6 +907,7 @@ message GetWorkspaceResponse {
   repeated WorkspaceShareLink share_links = 4;
   repeated WorkspaceSyncFolder sync_folders = 5;
   repeated WorkspaceSyncConflict sync_conflicts = 6;
+  repeated WorkspaceInstalledPlugin installed_plugins = 7;
 }
 
 
@@ -1041,4 +1045,57 @@ message UpdateDnsBlocklistResponse {
   string blocklist_text = 2;
   string allowlist_text = 3;
   DnsPolicyStatus status = 4;
+}
+
+message WorkspaceInstalledPlugin {
+  string plugin_id = 1;
+  string status = 2;
+}
+
+message InstallPluginRequest {
+  bytes session_chain = 1;
+  string manifest_path = 2;
+  string wasm_path = 3;
+  repeated string token_chain_hex = 4;
+  string idempotency_key = 5;
+}
+
+message InstallPluginResponse {
+  string plugin_id = 1;
+  bool started = 2;
+}
+
+message ReadShareLinkRequest {
+  bytes session_chain = 1;
+  string id = 2;
+  uint64 max_bytes = 3;
+}
+
+message ReadShareLinkResponse {
+  string id = 1;
+  string kind = 2;
+  string target = 3;
+  string label = 4;
+  uint64 size_bytes = 5;
+  string digest_hex = 6;
+  bytes content = 7;
+}
+
+message SyncFolderExchangeRequest {
+  bytes session_chain = 1;
+  string folder_id = 2;
+  string action = 3;
+  string document_id = 4;
+  uint32 index = 5;
+  string text = 6;
+  string state_vector_hex = 7;
+  string delta_hex = 8;
+  string idempotency_key = 9;
+}
+
+message SyncFolderExchangeResponse {
+  bool changed = 1;
+  string document_id = 2;
+  string text = 3;
+  string delta_hex = 4;
 }

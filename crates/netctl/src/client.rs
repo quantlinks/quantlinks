@@ -8,14 +8,16 @@ use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DeleteProfileResponse,
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
     FastPathRendezvousInfo, GetDnsPolicyResponse, GetWorkspaceResponse,
-    IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse, ListMessagesResponse,
-    ListSupportBundlesResponse, ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse,
-    LogTailResponse, MessageFrame, MutateContactResponse, MutateWorkspaceExtrasResponse,
-    NodeStatus, OperationHandle, RevokeDelegationResponse, SaveProfileResponse,
-    SendMessageResponse, SetConnectivityPausedResponse, StartResourceTransferResponse,
-    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse,
-    UpdateDnsBlocklistResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    IngestMessageFramesResponse, InstallPluginResponse, LeakTestResponse, ListDelegationsResponse,
+    ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LocalCall,
+    LocalRequest, LocalResponse, LogTailResponse, MessageFrame, MutateContactResponse,
+    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, ReadShareLinkResponse,
+    RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
+    SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
+    SupportSubmissionInfo, SyncFolderExchangeResponse, TelemetryConsentInfo,
+    TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -252,6 +254,44 @@ pub trait DaemonClient {
     ///
     /// Returns transport or API errors.
     fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, CliError>;
+    /// Exchanges CRDT sync data for a sync folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "CLI client mirrors request fields for sync exchange"
+    )]
+    fn sync_folder_exchange(
+        &self,
+        folder_id: &str,
+        action: &str,
+        document_id: &str,
+        index: u32,
+        text: &str,
+        state_vector_hex: &str,
+        delta_hex: &str,
+        idempotency_key: &str,
+    ) -> Result<SyncFolderExchangeResponse, CliError>;
+    /// Reads bounded content for a persisted share link.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn read_share_link(&self, id: &str, max_bytes: u64) -> Result<ReadShareLinkResponse, CliError>;
+    /// Installs and starts a signed plugin from host-local files.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn install_plugin(
+        &self,
+        manifest_path: &str,
+        wasm_path: &str,
+        token_chain_hex: &[String],
+        idempotency_key: &str,
+    ) -> Result<InstallPluginResponse, CliError>;
     /// Returns persisted DNS blocklist policy and live stub status.
     ///
     /// # Errors
@@ -857,6 +897,58 @@ impl DaemonClient for LocalApiClient {
         self.call(LocalCall::Subscribe {
             session_chain: self.read_chain(),
             after_sequence,
+        })
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "CLI client mirrors request fields for sync exchange"
+    )]
+    fn sync_folder_exchange(
+        &self,
+        folder_id: &str,
+        action: &str,
+        document_id: &str,
+        index: u32,
+        text: &str,
+        state_vector_hex: &str,
+        delta_hex: &str,
+        idempotency_key: &str,
+    ) -> Result<SyncFolderExchangeResponse, CliError> {
+        self.call(LocalCall::SyncFolderExchange {
+            session_chain: self.admin_chain(),
+            folder_id: String::from(folder_id),
+            action: String::from(action),
+            document_id: String::from(document_id),
+            index,
+            text: String::from(text),
+            state_vector_hex: String::from(state_vector_hex),
+            delta_hex: String::from(delta_hex),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn read_share_link(&self, id: &str, max_bytes: u64) -> Result<ReadShareLinkResponse, CliError> {
+        self.call(LocalCall::ReadShareLink {
+            session_chain: self.read_chain(),
+            id: String::from(id),
+            max_bytes,
+        })
+    }
+
+    fn install_plugin(
+        &self,
+        manifest_path: &str,
+        wasm_path: &str,
+        token_chain_hex: &[String],
+        idempotency_key: &str,
+    ) -> Result<InstallPluginResponse, CliError> {
+        self.call(LocalCall::InstallPlugin {
+            session_chain: self.admin_chain(),
+            manifest_path: String::from(manifest_path),
+            wasm_path: String::from(wasm_path),
+            token_chain_hex: token_chain_hex.to_vec(),
+            idempotency_key: String::from(idempotency_key),
         })
     }
 

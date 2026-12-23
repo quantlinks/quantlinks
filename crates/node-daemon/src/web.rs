@@ -20,14 +20,14 @@ use net_api::{
     CreateSupportInviteRequest, DeleteProfileRequest, DoctorRequest, EmergencyStopRequest,
     ExplainConfigRequest, GetDiagnosticsRequest, GetDnsPolicyRequest, GetNodeStatusRequest,
     GetOperationRequest, GetWorkspaceRequest, GrantTelemetryConsentRequest,
-    IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest, ListMessagesRequest,
-    ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, MessageFrame,
-    MutateContactRequest, MutateWorkspaceExtrasRequest, NodeApi, PlanConfigRequest,
-    PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
-    RevokeDelegationRequest, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
-    SaveProfileRequest, SendMessageRequest, SetConnectivityPausedRequest, SubscribeRequest,
-    TransmitMessagesRequest, UpdateDnsBlocklistRequest, WorkloadActionRequest,
-    WriteSupportBundleRequest,
+    IngestMessageFramesRequest, InstallPluginRequest, LeakTestRequest, ListDelegationsRequest,
+    ListMessagesRequest, ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest,
+    MessageFrame, MutateContactRequest, MutateWorkspaceExtrasRequest, NodeApi, PlanConfigRequest,
+    PlanUpdateRequest, PrepareSupportBundleRequest, ReadShareLinkRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
+    RevokeTelemetryConsentRequest, SaveProfileRequest, SendMessageRequest,
+    SetConnectivityPausedRequest, SubscribeRequest, TransmitMessagesRequest,
+    UpdateDnsBlocklistRequest, WorkloadActionRequest, WriteSupportBundleRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
@@ -681,6 +681,38 @@ impl WebApiBackend for NodeWebBackend {
         clippy::too_many_arguments,
         reason = "bridge method mirrors request fields for workspace extras"
     )]
+    fn read_share_link(
+        &self,
+        id: &str,
+        max_bytes: u64,
+    ) -> Result<net_api::ReadShareLinkResponse, String> {
+        self.api
+            .read_share_link(ReadShareLinkRequest {
+                session_chain: self.read_chain(),
+                id: String::from(id),
+                max_bytes,
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn install_plugin(
+        &self,
+        manifest_path: &str,
+        wasm_path: &str,
+        token_chain_hex: &[String],
+        idempotency_key: &str,
+    ) -> Result<net_api::InstallPluginResponse, String> {
+        self.api
+            .install_plugin(InstallPluginRequest {
+                session_chain: self.admin_chain(),
+                manifest_path: String::from(manifest_path),
+                wasm_path: String::from(wasm_path),
+                token_chain_hex: token_chain_hex.to_vec(),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
     fn get_dns_policy(&self) -> Result<net_api::GetDnsPolicyResponse, String> {
         self.api
             .get_dns_policy(GetDnsPolicyRequest {

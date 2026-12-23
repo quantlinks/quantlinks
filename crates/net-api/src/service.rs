@@ -28,19 +28,21 @@ use crate::messages::{
     GetDiagnosticsRequest, GetDnsPolicyRequest, GetDnsPolicyResponse, GetNodeStatusRequest,
     GetOperationRequest, GetOperationResponse, GetWorkspaceRequest, GetWorkspaceResponse,
     GrantTelemetryConsentRequest, IngestMessageFramesRequest, IngestMessageFramesResponse,
-    LeakTestRequest, LeakTestResponse, ListDelegationsRequest, ListDelegationsResponse,
-    ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
-    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
-    LogTailResponse, MutateContactRequest, MutateContactResponse, MutateWorkspaceExtrasRequest,
-    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, PlanConfigRequest,
-    PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
+    InstallPluginRequest, InstallPluginResponse, LeakTestRequest, LeakTestResponse,
+    ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
+    ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
+    ListWorkloadsResponse, LogTailRequest, LogTailResponse, MutateContactRequest,
+    MutateContactResponse, MutateWorkspaceExtrasRequest, MutateWorkspaceExtrasResponse, NodeStatus,
+    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadShareLinkRequest, ReadShareLinkResponse, ReadSupportBundleAsAgentRequest,
     RevokeDelegationRequest, RevokeDelegationResponse, RevokeSupportReaderRequest,
     RevokeTelemetryConsentRequest, SaveProfileRequest, SaveProfileResponse, SendMessageRequest,
     SendMessageResponse, SetConnectivityPausedRequest, SetConnectivityPausedResponse,
     ShareSupportBundleRequest, StartResourceTransferRequest, StartResourceTransferResponse,
     SubmitSupportSubmissionRequest, SubscribeRequest, SupportAgentBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
-    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse,
+    SupportSubmissionInfo, SyncFolderExchangeRequest, SyncFolderExchangeResponse,
+    TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse,
     UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse, UpdatePlanResponse,
     WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
@@ -184,6 +186,58 @@ pub trait ApiStateSource: Send + Sync {
     ) -> Result<UpdateDnsBlocklistResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "DNS policy is not supported by this state source",
+        )))
+    }
+    /// Applies or exchanges CRDT sync data for a sync folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, role, CRDT, or state errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "state-source sync exchange mirrors request fields for one CRDT operation"
+    )]
+    fn sync_folder_exchange(
+        &self,
+        _folder_id: &str,
+        _action: &str,
+        _document_id: &str,
+        _index: u32,
+        _text: &str,
+        _state_vector_hex: &str,
+        _delta_hex: &str,
+    ) -> Result<SyncFolderExchangeResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "sync folder exchange is not supported by this state source",
+        )))
+    }
+    /// Reads bounded content for a share-link descriptor.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, lookup, size, role, or state errors.
+    fn read_share_link(
+        &self,
+        _id: &str,
+        _max_bytes: u64,
+    ) -> Result<ReadShareLinkResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "share link reads are not supported by this state source",
+        )))
+    }
+    /// Installs and starts a signed plugin from host-local files.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, authorization, or state errors.
+    fn install_plugin(
+        &self,
+        _manifest_path: &str,
+        _wasm_path: &str,
+        _token_chain_hex: &[String],
+    ) -> Result<InstallPluginResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "plugin installation is not supported by this state source",
         )))
     }
     /// Mutates local share-link and sync-folder metadata.
@@ -816,6 +870,87 @@ impl<S: ApiStateSource> NodeApi<S> {
         }
         self.state
             .set_connectivity_paused(request.paused, &request.reason, 0)
+    }
+
+    /// Applies or exchanges CRDT sync data for a sync folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, role, CRDT, or state errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "sync exchange mirrors request fields for one CRDT operation"
+    )]
+    pub fn sync_folder_exchange(
+        &self,
+        request: SyncFolderExchangeRequest,
+    ) -> Result<SyncFolderExchangeResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state.sync_folder_exchange(
+            &request.folder_id,
+            &request.action,
+            &request.document_id,
+            request.index,
+            &request.text,
+            &request.state_vector_hex,
+            &request.delta_hex,
+        )
+    }
+
+    /// Reads bounded content for a share-link descriptor.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, lookup, size, role, or state errors.
+    pub fn read_share_link(
+        &self,
+        request: ReadShareLinkRequest,
+    ) -> Result<ReadShareLinkResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        if request.id.trim().is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "share link id is required",
+            )));
+        }
+        self.state.read_share_link(&request.id, request.max_bytes)
+    }
+
+    /// Installs and starts a signed plugin from host-local files.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, authorization, or state errors.
+    pub fn install_plugin(
+        &self,
+        request: InstallPluginRequest,
+    ) -> Result<InstallPluginResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        if request.manifest_path.trim().is_empty() || request.wasm_path.trim().is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "manifest_path and wasm_path are required",
+            )));
+        }
+        self.state.install_plugin(
+            &request.manifest_path,
+            &request.wasm_path,
+            &request.token_chain_hex,
+        )
     }
 
     /// Returns persisted DNS policy and live stub status.

@@ -226,6 +226,11 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Clear persisted connectivity pause intent",
     },
     CommandSpec {
+        command: "plugins install",
+        api_methods: &["InstallPlugin"],
+        summary: "Install and start a signed plugin from manifest, wasm, and token chain files (requires --confirm)",
+    },
+    CommandSpec {
         command: "dns status",
         api_methods: &["GetDnsPolicy"],
         summary: "Show DNS stub status and blocklist sizes",
@@ -234,6 +239,16 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         command: "dns update",
         api_methods: &["UpdateDnsBlocklist"],
         summary: "Validate and persist DNS blocklist/allowlist rules",
+    },
+    CommandSpec {
+        command: "workspace sync-exchange",
+        api_methods: &["SyncFolderExchange"],
+        summary: "Create CRDT documents, append text, and exchange sync deltas for a sync folder",
+    },
+    CommandSpec {
+        command: "workspace read-link",
+        api_methods: &["ReadShareLink"],
+        summary: "Read bounded content for a persisted share link",
     },
     CommandSpec {
         command: "workspace extras",
@@ -613,6 +628,32 @@ pub enum Command {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Exchange CRDT sync data for a sync folder.
+    WorkspaceSyncExchange {
+        /// Folder identifier.
+        folder_id: String,
+        /// Action.
+        action: String,
+        /// Document identifier.
+        document_id: String,
+        /// Character index.
+        index: u32,
+        /// Text payload.
+        text: String,
+        /// Peer state vector hex.
+        state_vector_hex: String,
+        /// Delta message hex.
+        delta_hex: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Read bounded content for a persisted share link.
+    WorkspaceReadLink {
+        /// Share link identifier.
+        id: String,
+        /// Maximum bytes to read (0 uses daemon default).
+        max_bytes: u64,
+    },
     /// Manage local share links and sync folders.
     WorkspaceExtras {
         /// Extras action (`share_create`, `share_delete`, `sync_add`, `sync_rotate_invite`, `sync_delete`, `sync_conflict_resolve`).
@@ -646,6 +687,17 @@ pub enum Command {
     Media,
     /// List plugin workloads.
     Plugins,
+    /// Install and start a signed plugin.
+    PluginInstall {
+        /// Host path to signed manifest JSON.
+        manifest_path: String,
+        /// Host path to wasm component.
+        wasm_path: String,
+        /// Encoded delegation chain items in hex.
+        token_chain_hex: Vec<String>,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Show network status/explain.
     Network,
     /// List workloads.
@@ -800,12 +852,15 @@ impl Command {
             Self::WorkspaceProfileDelete { .. } => "workspace profile delete",
             Self::WorkspacePause { .. } => "workspace pause",
             Self::WorkspaceResume { .. } => "workspace resume",
+            Self::WorkspaceSyncExchange { .. } => "workspace sync-exchange",
+            Self::WorkspaceReadLink { .. } => "workspace read-link",
             Self::WorkspaceExtras { .. } => "workspace extras",
             Self::Requests => "requests",
             Self::Transfers => "transfers",
             Self::Sites => "sites",
             Self::Media => "media",
             Self::Plugins => "plugins",
+            Self::PluginInstall { .. } => "plugins install",
             Self::Network => "network",
             Self::Workloads => "workloads",
             Self::WorkloadAction { .. } => "workload-action",
@@ -842,6 +897,7 @@ impl Command {
                 | Self::EmergencyStop { .. }
                 | Self::Doctor { repair: true }
                 | Self::RevokeDelegation { .. }
+                | Self::PluginInstall { .. }
         )
     }
 }
@@ -1006,10 +1062,7 @@ fn parse_command(
             drain_only_globals(cursor, globals)?;
             Ok(Command::Media)
         }
-        "plugins" => {
-            drain_only_globals(cursor, globals)?;
-            Ok(Command::Plugins)
-        }
+        "plugins" => parse_plugins(cursor, globals),
         "network" => {
             drain_only_globals(cursor, globals)?;
             Ok(Command::Network)
@@ -2036,6 +2089,67 @@ fn parse_fastpath_rendezvous(
     }
 }
 
+fn parse_plugins(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {
+    if cursor.peek() == Some("install") {
+        let _install = cursor.take();
+        let mut manifest_path: Option<String> = None;
+        let mut wasm_path: Option<String> = None;
+        let mut token_chain_hex: Vec<String> = Vec::new();
+        let mut idempotency_key: Option<String> = None;
+        while let Some(token) = cursor.peek().map(String::from) {
+            if cursor.try_global(globals)? {
+                if globals.help {
+                    return Ok(Command::Help);
+                }
+                continue;
+            }
+            match token.as_str() {
+                "--manifest" => {
+                    let _consumed = cursor.take();
+                    manifest_path = Some(cursor.value("--manifest")?);
+                }
+                "--wasm" => {
+                    let _consumed = cursor.take();
+                    wasm_path = Some(cursor.value("--wasm")?);
+                }
+                "--token-chain" => {
+                    let _consumed = cursor.take();
+                    token_chain_hex.push(cursor.value("--token-chain")?);
+                }
+                "--idempotency-key" => {
+                    let _consumed = cursor.take();
+                    let value = cursor.value("--idempotency-key")?;
+                    if value.is_empty() {
+                        return Err(CliError::usage("--idempotency-key must be non-empty"));
+                    }
+                    idempotency_key = Some(value);
+                }
+                other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+            }
+        }
+        let manifest_path = manifest_path
+            .ok_or_else(|| CliError::usage("plugins install requires --manifest FILE"))?;
+        let wasm_path =
+            wasm_path.ok_or_else(|| CliError::usage("plugins install requires --wasm FILE"))?;
+        if token_chain_hex.is_empty() {
+            return Err(CliError::usage(
+                "plugins install requires at least one --token-chain HEX",
+            ));
+        }
+        let idempotency_key =
+            idempotency_key.unwrap_or_else(|| format!("netctl-plugin-install-{wasm_path}"));
+        Ok(Command::PluginInstall {
+            manifest_path,
+            wasm_path,
+            token_chain_hex,
+            idempotency_key,
+        })
+    } else {
+        drain_only_globals(cursor, globals)?;
+        Ok(Command::Plugins)
+    }
+}
+
 fn parse_dns(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {
     let Some(subcommand) = cursor.take() else {
         return Err(CliError::usage("dns requires status or update"));
@@ -2106,6 +2220,8 @@ fn parse_workspace(
         && subcommand != "pause"
         && subcommand != "resume"
         && subcommand != "extras"
+        && subcommand != "read-link"
+        && subcommand != "sync-exchange"
     {
         drain_only_globals(cursor, globals)?;
         return Ok(Command::Workspace);
@@ -2117,6 +2233,8 @@ fn parse_workspace(
         "pause" => parse_workspace_pause(cursor, globals, true),
         "resume" => parse_workspace_pause(cursor, globals, false),
         "extras" => parse_workspace_extras(cursor, globals),
+        "read-link" => parse_workspace_read_link(cursor, globals),
+        "sync-exchange" => parse_workspace_sync_exchange(cursor, globals),
         _ => Ok(Command::Workspace),
     }
 }
@@ -2347,6 +2465,118 @@ fn parse_workspace_pause(
             idempotency_key.unwrap_or_else(|| String::from("netctl-workspace-resume"));
         Ok(Command::WorkspaceResume { idempotency_key })
     }
+}
+
+fn parse_workspace_sync_exchange(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut folder_id: Option<String> = None;
+    let mut action: Option<String> = None;
+    let mut document_id = String::new();
+    let mut index = 0_u32;
+    let mut text = String::new();
+    let mut state_vector_hex = String::new();
+    let mut delta_hex = String::new();
+    let mut idempotency_key: Option<String> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--folder" => {
+                let _consumed = cursor.take();
+                folder_id = Some(cursor.value("--folder")?);
+            }
+            "--action" => {
+                let _consumed = cursor.take();
+                action = Some(cursor.value("--action")?);
+            }
+            "--document" => {
+                let _consumed = cursor.take();
+                document_id = cursor.value("--document")?;
+            }
+            "--index" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--index")?;
+                index = value
+                    .parse::<u32>()
+                    .map_err(|error| CliError::usage(format!("invalid --index: {error}")))?;
+            }
+            "--text" => {
+                let _consumed = cursor.take();
+                text = cursor.value("--text")?;
+            }
+            "--state-vector" => {
+                let _consumed = cursor.take();
+                state_vector_hex = cursor.value("--state-vector")?;
+            }
+            "--delta" => {
+                let _consumed = cursor.take();
+                delta_hex = cursor.value("--delta")?;
+            }
+            "--idempotency-key" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--idempotency-key")?;
+                if value.is_empty() {
+                    return Err(CliError::usage("--idempotency-key must be non-empty"));
+                }
+                idempotency_key = Some(value);
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    let folder_id =
+        folder_id.ok_or_else(|| CliError::usage("workspace sync-exchange requires --folder ID"))?;
+    let action = action
+        .ok_or_else(|| CliError::usage("workspace sync-exchange requires --action ACTION"))?;
+    let idempotency_key =
+        idempotency_key.unwrap_or_else(|| format!("netctl-sync-exchange-{folder_id}-{action}"));
+    Ok(Command::WorkspaceSyncExchange {
+        folder_id,
+        action,
+        document_id,
+        index,
+        text,
+        state_vector_hex,
+        delta_hex,
+        idempotency_key,
+    })
+}
+
+fn parse_workspace_read_link(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut id: Option<String> = None;
+    let mut max_bytes = 0_u64;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--id" => {
+                let _consumed = cursor.take();
+                id = Some(cursor.value("--id")?);
+            }
+            "--max-bytes" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--max-bytes")?;
+                max_bytes = value
+                    .parse::<u64>()
+                    .map_err(|error| CliError::usage(format!("invalid --max-bytes: {error}")))?;
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    let id = id.ok_or_else(|| CliError::usage("workspace read-link requires --id ID"))?;
+    Ok(Command::WorkspaceReadLink { id, max_bytes })
 }
 
 fn parse_workspace_extras(

@@ -29,6 +29,7 @@ use net_api::{
     IngestMessageFramesResponse, ListMessagesResponse, MessageFrame, SendMessageResponse,
     TransmitMessagesResponse,
 };
+use net_auth::{Delegation, RevocationState, TimeConfidence};
 use net_blobs::{BlobStore, QuotaConfig, StoredBlob};
 use net_config::{RadioConfig, StoreForwardConfig};
 use net_constrained::{
@@ -42,7 +43,9 @@ use net_dtn::{
 use net_envelope::Envelope;
 use net_media::{CodecEngine, PortableCodec, VoiceQualityEstimate, VoiceQualitySample};
 use net_parcel::{DurableCustodyStore, ParcelStoreConfig};
-use net_plugins::{NoopHooks, PluginHealth, PluginSupervisor, PluginWorld};
+use net_plugins::{
+    BoundPluginToken, NoopHooks, PluginHealth, PluginSupervisor, PluginWorld, SignedPluginManifest,
+};
 use net_sync::{
     CompactionResult, DocumentSnapshot, DocumentType, E0LogBatch, PersistentSyncRoom, SignedEvent,
     SyncDocumentOp,
@@ -1507,6 +1510,28 @@ impl WorkloadServices {
         Ok(sites.resolve_alias(name)?)
     }
 
+    /// Reads the root asset for a locally aliased site share target.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, lookup, verification, gateway, size, or storage errors.
+    pub fn read_site_root_asset(
+        &mut self,
+        alias: &str,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, DaemonError> {
+        let resolved = self.resolve_site_alias(alias)?;
+        let url = net_web::P2pUrl::new(resolved.requested_site, "/")
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let response = self.serve_site_request(&GatewayRequest::get(url))?;
+        if response.body.len() > max_bytes {
+            return Err(DaemonError::Operation(String::from(
+                "shared site asset exceeds read limit",
+            )));
+        }
+        Ok(response.body)
+    }
+
     /// Serves a verified gateway request from the disk site cache and blob store.
     ///
     /// # Errors
@@ -1725,6 +1750,20 @@ impl WorkloadServices {
             .as_mut()
             .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
         Ok(sync.e0_batch(key)?)
+    }
+
+    /// Returns a sync document state vector for delta generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, document, backend, or persistence errors.
+    pub fn sync_state_vector(&mut self, document_id: &str) -> Result<Vec<u8>, DaemonError> {
+        self.require_surface(Surface::SiteBackend)?;
+        let sync = self
+            .sync
+            .as_mut()
+            .ok_or_else(|| DaemonError::Operation(String::from("sync room is not configured")))?;
+        Ok(sync.document_state_vector(document_id)?)
     }
 
     /// Returns current converged text for a sync document.
@@ -1987,6 +2026,251 @@ impl WorkloadServices {
         dtn.import_sneakernet(bundle_id, exporter_key, key_bytes, now_ms)
     }
 
+    /// Decodes one hex-encoded token chain item with bounded validation.
+    fn decode_hex(value: &str) -> Result<Vec<u8>, DaemonError> {
+        let raw = value.trim();
+        if !raw.len().is_multiple_of(2) || raw.is_empty() {
+            return Err(DaemonError::Operation(String::from(
+                "plugin token chain hex must be non-empty even-length hex",
+            )));
+        }
+        let mut out = Vec::with_capacity(raw.len() / 2);
+        let bytes = raw.as_bytes();
+        for chunk in bytes.as_chunks::<2>().0 {
+            let pair = core::str::from_utf8(chunk)
+                .map_err(|_| DaemonError::Operation(String::from("invalid plugin token hex")))?;
+            let byte = u8::from_str_radix(pair, 16)
+                .map_err(|_| DaemonError::Operation(String::from("invalid plugin token hex")))?;
+            out.push(byte);
+        }
+        Ok(out)
+    }
+
+    /// Decodes encoded delegation items into a validated chain.
+    fn decode_token_chain(hex_chain: &[String]) -> Result<Vec<Delegation>, DaemonError> {
+        let mut chain = Vec::with_capacity(hex_chain.len());
+        for item in hex_chain {
+            let bytes = Self::decode_hex(item)?;
+            let delegation = Delegation::decode(&bytes).map_err(|error| {
+                DaemonError::Operation(format!("invalid plugin delegation: {error}"))
+            })?;
+            chain.push(delegation);
+        }
+        Ok(chain)
+    }
+
+    /// Reads a persisted binary plugin token chain file.
+    fn read_token_chain_file(path: &Path) -> Result<Vec<Delegation>, DaemonError> {
+        let bytes = fs::read(path)
+            .map_err(|_| DaemonError::Io(String::from("cannot read plugin token file")))?;
+        if bytes.len() < 4 {
+            return Err(DaemonError::Operation(String::from(
+                "plugin token file is truncated",
+            )));
+        }
+        let count = usize::try_from(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+            .unwrap_or(usize::MAX);
+        let mut offset = 4_usize;
+        let mut chain = Vec::with_capacity(count);
+        for _ in 0..count {
+            let end = offset.checked_add(4).ok_or_else(|| {
+                DaemonError::Operation(String::from("plugin token offset overflow"))
+            })?;
+            let raw_len = bytes.get(offset..end).ok_or_else(|| {
+                DaemonError::Operation(String::from("plugin token file truncated"))
+            })?;
+            let len = usize::try_from(u32::from_be_bytes([
+                raw_len[0], raw_len[1], raw_len[2], raw_len[3],
+            ]))
+            .unwrap_or(usize::MAX);
+            offset = end;
+            let payload_end = offset.checked_add(len).ok_or_else(|| {
+                DaemonError::Operation(String::from("plugin token length overflow"))
+            })?;
+            let encoded = bytes.get(offset..payload_end).ok_or_else(|| {
+                DaemonError::Operation(String::from("plugin token file truncated"))
+            })?;
+            offset = payload_end;
+            chain.push(Delegation::decode(encoded).map_err(|error| {
+                DaemonError::Operation(format!("invalid plugin delegation: {error}"))
+            })?);
+        }
+        if offset != bytes.len() {
+            return Err(DaemonError::Operation(String::from(
+                "plugin token file has trailing bytes",
+            )));
+        }
+        Ok(chain)
+    }
+
+    /// Writes a binary plugin token chain file atomically.
+    fn write_token_chain_file(path: &Path, chain: &[Delegation]) -> Result<(), DaemonError> {
+        let count = u32::try_from(chain.len())
+            .map_err(|_| DaemonError::Operation(String::from("plugin token chain too long")))?;
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&count.to_be_bytes());
+        for delegation in chain {
+            let encoded = delegation.encode().map_err(|error| {
+                DaemonError::Operation(format!("cannot encode plugin delegation: {error}"))
+            })?;
+            let len = u32::try_from(encoded.len())
+                .map_err(|_| DaemonError::Operation(String::from("plugin delegation too large")))?;
+            bytes.extend_from_slice(&len.to_be_bytes());
+            bytes.extend_from_slice(&encoded);
+        }
+        write_private_file(path, &bytes, 0o600)
+    }
+
+    /// Installs signed plugin files under the state directory and starts the
+    /// plugin after manifest, token-chain, role, and envelope verification.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, file, signature, token, lifecycle, or I/O errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "plugin installation binds manifest, component, token chain, role, envelope, and authorization context"
+    )]
+    pub fn install_plugin_files(
+        &mut self,
+        manifest_path: &Path,
+        wasm_path: &Path,
+        token_chain_hex: &[String],
+        role: NodeRole,
+        envelope: Envelope,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
+    ) -> Result<String, DaemonError> {
+        self.require_surface(Surface::Plugins)?;
+        let manifest = SignedPluginManifest::load_file(manifest_path)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let delegations = Self::decode_token_chain(token_chain_hex)?;
+        let token = BoundPluginToken::bind(&manifest, delegations)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let _verified = token
+            .authorize_start(&manifest, time, revocations)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let plugin_id = manifest.manifest.plugin_id;
+        let state_root = self.state_dir.clone();
+        let (stored_manifest, stored_wasm) = if let Some(root) = &state_root {
+            if plugin_id.is_empty()
+                || plugin_id.len() > 128
+                || plugin_id
+                    .chars()
+                    .any(|ch| !(ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.')))
+            {
+                return Err(DaemonError::Operation(String::from(
+                    "plugin id cannot be used as a state directory name",
+                )));
+            }
+            let base = root.join("plugins").join(&plugin_id);
+            fs::create_dir_all(&base).map_err(|_| {
+                DaemonError::Io(String::from("cannot create plugin state directory"))
+            })?;
+            let manifest_bytes = fs::read(manifest_path)
+                .map_err(|_| DaemonError::Io(String::from("cannot read plugin manifest")))?;
+            let wasm_bytes = fs::read(wasm_path)
+                .map_err(|_| DaemonError::Io(String::from("cannot read plugin component")))?;
+            let dest_manifest = base.join("manifest.json");
+            let dest_wasm = base.join("Component.wasm");
+            write_private_file(&dest_manifest, &manifest_bytes, 0o600)?;
+            write_private_file(&dest_wasm, &wasm_bytes, 0o600)?;
+            Self::write_token_chain_file(&base.join("token.bin"), token.chain())?;
+            (dest_manifest, dest_wasm)
+        } else {
+            (manifest_path.to_path_buf(), wasm_path.to_path_buf())
+        };
+        let loaded =
+            match self.load_plugin_files(&stored_manifest, &stored_wasm, token, role, envelope) {
+                Ok(id) => id,
+                Err(error) => {
+                    if let Some(root) = &state_root {
+                        let _removed = fs::remove_dir_all(root.join("plugins").join(&plugin_id));
+                    }
+                    return Err(error);
+                }
+            };
+        if let Err(error) = self.start_plugin(&loaded, role, envelope, time, revocations) {
+            if let Some(root) = &state_root {
+                let _removed = fs::remove_dir_all(root.join("plugins").join(&plugin_id));
+            }
+            return Err(DaemonError::Operation(error.to_string()));
+        }
+        Ok(loaded)
+    }
+
+    /// Reloads and starts every persisted installed plugin under the state dir.
+    ///
+    /// # Errors
+    ///
+    /// Returns role or state-directory errors; invalid individual installs are skipped.
+    pub fn load_installed_plugins(
+        &mut self,
+        role: NodeRole,
+        envelope: Envelope,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
+    ) -> Result<usize, DaemonError> {
+        self.require_surface(Surface::Plugins)?;
+        let Some(root) = self.state_dir.clone() else {
+            return Ok(0);
+        };
+        let plugins_root = root.join("plugins");
+        let Ok(entries) = fs::read_dir(&plugins_root) else {
+            return Ok(0);
+        };
+        let mut dirs: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .collect();
+        dirs.sort();
+        let mut loaded = 0_usize;
+        for dir in dirs {
+            let manifest_path = dir.join("manifest.json");
+            let wasm_path = dir.join("Component.wasm");
+            let token_path = dir.join("token.bin");
+            let Ok(manifest) = SignedPluginManifest::load_file(&manifest_path) else {
+                continue;
+            };
+            let Ok(delegations) = Self::read_token_chain_file(&token_path) else {
+                continue;
+            };
+            let Ok(token) = BoundPluginToken::bind(&manifest, delegations) else {
+                continue;
+            };
+            let Ok(plugin_id) =
+                self.load_plugin_files(&manifest_path, &wasm_path, token, role, envelope)
+            else {
+                continue;
+            };
+            if self
+                .start_plugin(&plugin_id, role, envelope, time, revocations)
+                .is_ok()
+            {
+                loaded = loaded.saturating_add(1);
+            }
+        }
+        Ok(loaded)
+    }
+
+    /// Returns health/status rows for all loaded plugins.
+    ///
+    /// # Errors
+    ///
+    /// Returns role errors when the plugin surface is unavailable.
+    pub fn installed_plugin_health(&self) -> Result<Vec<PluginHealth>, DaemonError> {
+        self.require_surface(Surface::Plugins)?;
+        let Some(plugins) = self.plugins.as_ref() else {
+            return Ok(Vec::new());
+        };
+        Ok(plugins
+            .plugin_ids()
+            .into_iter()
+            .filter_map(|id| plugins.health(&id))
+            .collect())
+    }
+
     /// Loads a signed plugin manifest and wasm component from files.
     ///
     /// # Errors
@@ -1996,7 +2280,7 @@ impl WorkloadServices {
         &mut self,
         manifest_path: &Path,
         wasm_path: &Path,
-        token: net_plugins::BoundPluginToken,
+        token: BoundPluginToken,
         role: NodeRole,
         envelope: Envelope,
     ) -> Result<String, DaemonError> {
@@ -2017,8 +2301,8 @@ impl WorkloadServices {
         plugin_id: &str,
         role: NodeRole,
         envelope: Envelope,
-        time: &net_auth::TimeConfidence,
-        revocations: &net_auth::RevocationState,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
     ) -> Result<(), DaemonError> {
         self.require_surface(Surface::Plugins)?;
         let plugins = self.plugins.as_mut().ok_or_else(|| {
@@ -2036,8 +2320,8 @@ impl WorkloadServices {
         &mut self,
         plugin_id: &str,
         request: &str,
-        time: &net_auth::TimeConfidence,
-        revocations: &net_auth::RevocationState,
+        time: &TimeConfidence,
+        revocations: &RevocationState,
     ) -> Result<Result<String, String>, DaemonError> {
         self.require_surface(Surface::Plugins)?;
         let plugins = self.plugins.as_mut().ok_or_else(|| {

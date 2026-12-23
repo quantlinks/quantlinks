@@ -12,6 +12,7 @@ import type {
   LogLine,
   NetApiClient,
   NodeStatus,
+  WorkspaceInstalledPluginRecord,
   WorkspaceShareLinkRecord,
   WorkspaceSyncConflictRecord,
   WorkspaceSyncFolderRecord,
@@ -118,6 +119,7 @@ export interface AppState {
   shareLinks: WorkspaceShareLinkRecord[];
   syncFolders: WorkspaceSyncFolderRecord[];
   syncConflicts: WorkspaceSyncConflictRecord[];
+  installedPlugins: WorkspaceInstalledPluginRecord[];
   dnsBlocklistText: string;
   dnsAllowlistText: string;
   dnsStatus: DnsPolicyStatus | null;
@@ -192,6 +194,7 @@ export function createState(): AppState {
     shareLinks: [],
     syncFolders: [],
     syncConflicts: [],
+    installedPlugins: [],
     dnsBlocklistText: "",
     dnsAllowlistText: "",
     dnsStatus: null,
@@ -266,6 +269,7 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     state.shareLinks = workspace.value.share_links;
     state.syncFolders = workspace.value.sync_folders;
     state.syncConflicts = workspace.value.sync_conflicts;
+    state.installedPlugins = workspace.value.installed_plugins;
     state.connectivityPaused = workspace.value.connectivity?.paused === true;
     state.connectivityReason = workspace.value.connectivity?.reason ?? "";
   } else {

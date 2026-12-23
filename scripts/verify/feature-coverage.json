@@ -805,7 +805,8 @@
     "MutateContact": {
       "tiers": [
         "rust-unit",
-        "rust-integration"
+        "rust-integration",
+        "system-integration"
       ],
       "evidence": [
         {
@@ -815,6 +816,10 @@
         {
           "path": "crates/net-api/tests/phase18_api.rs",
           "contains": "proto_schema_docs_and_json_transcoding"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-contact-1"
         }
       ],
       "negative": [
@@ -822,13 +827,13 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "daemon workspace mutation handlers covered by unit tests; live daemon/UI end-to-end flow tracked for follow-up"
+      ]
     },
     "SaveProfile": {
       "tiers": [
         "rust-unit",
-        "rust-integration"
+        "rust-integration",
+        "system-integration"
       ],
       "evidence": [
         {
@@ -838,6 +843,10 @@
         {
           "path": "crates/net-api/tests/phase18_api.rs",
           "contains": "proto_schema_docs_and_json_transcoding"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-profile-1"
         }
       ],
       "negative": [
@@ -845,13 +854,13 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "daemon workspace mutation handlers covered by unit tests; live daemon/UI end-to-end flow tracked for follow-up"
+      ]
     },
     "DeleteProfile": {
       "tiers": [
         "rust-unit",
-        "rust-integration"
+        "rust-integration",
+        "system-integration"
       ],
       "evidence": [
         {
@@ -861,6 +870,10 @@
         {
           "path": "crates/net-api/tests/phase18_api.rs",
           "contains": "proto_schema_docs_and_json_transcoding"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-profile-delete"
         }
       ],
       "negative": [
@@ -868,13 +881,13 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "daemon workspace mutation handlers covered by unit tests; live daemon/UI end-to-end flow tracked for follow-up"
+      ]
     },
     "SetConnectivityPaused": {
       "tiers": [
         "rust-unit",
-        "rust-integration"
+        "rust-integration",
+        "system-integration"
       ],
       "evidence": [
         {
@@ -884,6 +897,10 @@
         {
           "path": "crates/net-api/tests/phase18_api.rs",
           "contains": "proto_schema_docs_and_json_transcoding"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-pause-1"
         }
       ],
       "negative": [
@@ -891,13 +908,13 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "daemon workspace mutation handlers covered by unit tests; live daemon/UI end-to-end flow tracked for follow-up"
+      ]
     },
     "MutateWorkspaceExtras": {
       "tiers": [
         "rust-unit",
-        "rust-integration"
+        "rust-integration",
+        "system-integration"
       ],
       "evidence": [
         {
@@ -911,6 +928,10 @@
         {
           "path": "crates/net-ui/web/tests/friendly.spec.ts",
           "contains": "workspace extras manage share links and sync folder invites"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-share-1"
         }
       ],
       "negative": [
@@ -918,13 +939,13 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "workspace extras metadata covered by daemon, CLI, bridge, and UI tests; transport-level file/site serving tracked separately"
+      ]
     },
     "GetDnsPolicy": {
       "tiers": [
         "rust-unit",
-        "rust-integration"
+        "rust-integration",
+        "system-integration"
       ],
       "evidence": [
         {
@@ -934,6 +955,10 @@
         {
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-dns-1"
         }
       ],
       "negative": [
@@ -941,13 +966,13 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "DNS stub/blocklist behavior covered by daemon UDP tests, CLI mocks, and UI mock bridge; privileged host resolver takeover tracked separately"
+      ]
     },
     "UpdateDnsBlocklist": {
       "tiers": [
         "rust-unit",
-        "rust-integration"
+        "rust-integration",
+        "system-integration"
       ],
       "evidence": [
         {
@@ -957,6 +982,10 @@
         {
           "path": "crates/net-ui/web/tests/friendly.spec.ts",
           "contains": "dns card saves blocklists and shows stub status"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-dns-1"
         }
       ],
       "negative": [
@@ -964,8 +993,96 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
+      ]
+    },
+    "InstallPlugin": {
+      "tiers": [
+        "rust-integration",
+        "rust-unit"
       ],
-      "gap": "DNS stub/blocklist behavior covered by daemon UDP tests, CLI mocks, and UI mock bridge; privileged host resolver takeover tracked separately"
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/plugin_install.rs",
+          "contains": "plugin_install_persists_starts_and_reloads_on_restart"
+        },
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "crates/net-ui/web/tests/friendly.spec.ts",
+          "contains": "plugin install flow requires confirmation and lists installed plugins"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/plugin_install.rs",
+          "contains": "plugin-denied"
+        },
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "plugin install covered by daemon integration, CLI mock, and UI mock-bridge tests; live host-path install smoke tracked for system integration"
+    },
+    "ReadShareLink": {
+      "tiers": [
+        "rust-integration",
+        "rust-unit",
+        "system-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/workspace_extras.rs",
+          "contains": "share_link_read_serves_bounded_file_content"
+        },
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "crates/net-ui/web/tests/friendly.spec.ts",
+          "contains": "workspace extras manage share links and sync folder invites"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-share-1"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/workspace_extras.rs",
+          "contains": "too_large.is_err()"
+        }
+      ]
+    },
+    "SyncFolderExchange": {
+      "tiers": [
+        "rust-integration",
+        "rust-unit",
+        "system-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/workspace_extras.rs",
+          "contains": "sync_folder_exchange_updates_crdt_document_and_produces_delta"
+        },
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-sync-append"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
     }
   },
   "ui_routes": {
@@ -2128,12 +2245,17 @@
     },
     "workspace contact": {
       "tiers": [
-        "rust-unit"
+        "rust-unit",
+        "system-integration"
       ],
       "evidence": [
         {
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-contact-1"
         }
       ],
       "negative": [
@@ -2141,17 +2263,21 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "workspace contact covered by parser/mock tests; live daemon assertion pending"
+      ]
     },
     "workspace profile save": {
       "tiers": [
-        "rust-unit"
+        "rust-unit",
+        "system-integration"
       ],
       "evidence": [
         {
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-profile-1"
         }
       ],
       "negative": [
@@ -2159,17 +2285,21 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "workspace profile save covered by parser/mock tests; live daemon assertion pending"
+      ]
     },
     "workspace profile delete": {
       "tiers": [
-        "rust-unit"
+        "rust-unit",
+        "system-integration"
       ],
       "evidence": [
         {
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-profile-delete"
         }
       ],
       "negative": [
@@ -2177,17 +2307,21 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "workspace profile delete covered by parser/mock tests; live daemon assertion pending"
+      ]
     },
     "workspace pause": {
       "tiers": [
-        "rust-unit"
+        "rust-unit",
+        "system-integration"
       ],
       "evidence": [
         {
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-pause-1"
         }
       ],
       "negative": [
@@ -2195,17 +2329,21 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "workspace pause covered by parser/mock tests; live daemon assertion pending"
+      ]
     },
     "workspace resume": {
       "tiers": [
-        "rust-unit"
+        "rust-unit",
+        "system-integration"
       ],
       "evidence": [
         {
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-resume-1"
         }
       ],
       "negative": [
@@ -2213,17 +2351,21 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "workspace resume covered by parser/mock tests; live daemon assertion pending"
+      ]
     },
     "workspace extras": {
       "tiers": [
-        "rust-unit"
+        "rust-unit",
+        "system-integration"
       ],
       "evidence": [
         {
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-share-1"
         }
       ],
       "negative": [
@@ -2231,17 +2373,21 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "workspace extras covered by parser/mock tests; live daemon assertion pending"
+      ]
     },
     "dns status": {
       "tiers": [
-        "rust-unit"
+        "rust-unit",
+        "system-integration"
       ],
       "evidence": [
         {
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-dns-1"
         }
       ],
       "negative": [
@@ -2249,10 +2395,31 @@
           "path": "crates/netctl/tests/phase21_netctl.rs",
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
-      ],
-      "gap": "dns status covered by parser/mock tests; live daemon assertion pending"
+      ]
     },
     "dns update": {
+      "tiers": [
+        "rust-unit",
+        "system-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-dns-1"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "plugins install": {
       "tiers": [
         "rust-unit"
       ],
@@ -2268,7 +2435,51 @@
           "contains": "parser_covers_views_flags_completion_and_usage_errors"
         }
       ],
-      "gap": "dns update covered by parser/mock tests; live daemon assertion pending"
+      "gap": "plugins install covered by parser/mock and daemon integration tests; live browser-to-daemon upload remains host-path based"
+    },
+    "workspace read-link": {
+      "tiers": [
+        "rust-unit",
+        "system-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-share-1"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "workspace sync-exchange": {
+      "tiers": [
+        "rust-unit",
+        "system-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "sysint-sync-append"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
     }
   },
   "config_sections": {

@@ -343,6 +343,52 @@ pub enum LocalCall {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Exchange CRDT sync data for a sync folder.
+    SyncFolderExchange {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Folder identifier.
+        folder_id: String,
+        /// Action.
+        action: String,
+        /// Document identifier.
+        document_id: String,
+        /// Character index.
+        index: u32,
+        /// Text payload.
+        text: String,
+        /// Peer state vector hex.
+        state_vector_hex: String,
+        /// Delta message hex.
+        delta_hex: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Read bounded share-link content.
+    ReadShareLink {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Share link identifier.
+        id: String,
+        /// Maximum bytes to return.
+        max_bytes: u64,
+    },
+    /// Install and start a signed plugin from host-local files.
+    InstallPlugin {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Host path to signed manifest.
+        manifest_path: String,
+        /// Host path to wasm component.
+        wasm_path: String,
+        /// Encoded delegation chain items in hex.
+        token_chain_hex: Vec<String>,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Fetch node status.
     GetNodeStatus {
         /// Encoded E1 admin session chain.

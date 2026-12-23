@@ -51,6 +51,21 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "UpdateDnsBlocklistRequest",
         "UpdateDnsBlocklistResponse",
     ),
+    (
+        "InstallPlugin",
+        "InstallPluginRequest",
+        "InstallPluginResponse",
+    ),
+    (
+        "ReadShareLink",
+        "ReadShareLinkRequest",
+        "ReadShareLinkResponse",
+    ),
+    (
+        "SyncFolderExchange",
+        "SyncFolderExchangeRequest",
+        "SyncFolderExchangeResponse",
+    ),
     ("Subscribe", "SubscribeRequest", "stream ApiEvent"),
     ("PlanConfig", "PlanConfigRequest", "ConfigPlanResponse"),
     ("ApplyConfig", "ApplyConfigRequest", "ApplyConfigResponse"),
@@ -234,6 +249,21 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "UpdateDnsBlocklist",
         SCOPE_CONFIG,
         "Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement.",
+    ),
+    (
+        "InstallPlugin",
+        SCOPE_CONFIG,
+        "Install a signed plugin manifest and wasm component from host-local files, persist them, verify the bound pq-UCAN token chain, and start the sandboxed plugin.",
+    ),
+    (
+        "ReadShareLink",
+        SCOPE_READ,
+        "Read bounded file or site content for a persisted share-link descriptor with size limit and content digest.",
+    ),
+    (
+        "SyncFolderExchange",
+        SCOPE_CONFIG,
+        "Create CRDT sync documents for persisted sync folders, append local text, generate delta payloads, and apply remote deltas.",
     ),
     (
         "Subscribe",
@@ -546,6 +576,13 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "GetDnsPolicyResponse",
     "UpdateDnsBlocklistRequest",
     "UpdateDnsBlocklistResponse",
+    "WorkspaceInstalledPlugin",
+    "InstallPluginRequest",
+    "InstallPluginResponse",
+    "ReadShareLinkRequest",
+    "ReadShareLinkResponse",
+    "SyncFolderExchangeRequest",
+    "SyncFolderExchangeResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.

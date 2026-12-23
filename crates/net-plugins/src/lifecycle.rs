@@ -435,6 +435,12 @@ impl PluginSupervisor {
         }
     }
 
+    /// Returns loaded plugin identifiers in deterministic order.
+    #[must_use]
+    pub fn plugin_ids(&self) -> Vec<String> {
+        self.plugins.keys().cloned().collect()
+    }
+
     /// Returns health and accounting for a plugin.
     #[must_use]
     pub fn health(&self, plugin_id: &str) -> Option<PluginHealth> {

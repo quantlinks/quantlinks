@@ -19,6 +19,9 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `MutateWorkspaceExtras` | `session:config` | `MutateWorkspaceExtrasRequest` | `MutateWorkspaceExtrasResponse` | Create or delete local file/site share-link descriptors and sync-folder metadata, rotate invites, or resolve recorded sync conflicts. |
 | `GetDnsPolicy` | `session:read` | `GetDnsPolicyRequest` | `GetDnsPolicyResponse` | Read persisted DNS blocklist/allowlist policy plus live stub and forwarder counters. |
 | `UpdateDnsBlocklist` | `session:config` | `UpdateDnsBlocklistRequest` | `UpdateDnsBlocklistResponse` | Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement. |
+| `InstallPlugin` | `session:config` | `InstallPluginRequest` | `InstallPluginResponse` | Install a signed plugin manifest and wasm component from host-local files, persist them, verify the bound pq-UCAN token chain, and start the sandboxed plugin. |
+| `ReadShareLink` | `session:read` | `ReadShareLinkRequest` | `ReadShareLinkResponse` | Read bounded file or site content for a persisted share-link descriptor with size limit and content digest. |
+| `SyncFolderExchange` | `session:config` | `SyncFolderExchangeRequest` | `SyncFolderExchangeResponse` | Create CRDT sync documents for persisted sync folders, append local text, generate delta payloads, and apply remote deltas. |
 | `Subscribe` | `session:read` | `SubscribeRequest` | `stream ApiEvent` | Server-stream `ApiEvent` records after a sequence number (one push stream per client). |
 | `PlanConfig` | `session:config` | `PlanConfigRequest` | `ConfigPlanResponse` | Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state. |
 | `ApplyConfig` | `session:config` | `ApplyConfigRequest` | `ApplyConfigResponse` | Apply a reviewed config plan using the expected generation and an idempotency key. |
@@ -68,6 +71,9 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `MutateWorkspaceExtras` | `workspace` | true | false | true | true | `session:config` |
 | `GetDnsPolicy` | `network` | false | false | false | false | `session:read` |
 | `UpdateDnsBlocklist` | `network` | true | false | true | true | `session:config` |
+| `InstallPlugin` | `plugins` | true | true | true | true | `session:config` |
+| `ReadShareLink` | `workspace` | false | false | false | true | `session:read` |
+| `SyncFolderExchange` | `workspace` | true | false | true | true | `session:config` |
 | `Subscribe` | `overview` | false | false | false | false | `session:read` |
 | `PlanConfig` | `settings` | false | false | false | true | `session:config` |
 | `ApplyConfig` | `settings` | true | true | true | true | `session:config` |
@@ -326,7 +332,7 @@ Fields: `session_chain`: `bytes`.
 
 ### `GetWorkspaceResponse`
 
-Fields: `contacts`: `repeated WorkspaceContact`, `profiles`: `repeated WorkspaceProfile`, `connectivity`: `ConnectivityStatus`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`.
+Fields: `contacts`: `repeated WorkspaceContact`, `profiles`: `repeated WorkspaceProfile`, `connectivity`: `ConnectivityStatus`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`, `installed_plugins`: `repeated WorkspaceInstalledPlugin`.
 
 ### `GrantTelemetryConsentRequest`
 
@@ -339,6 +345,14 @@ Fields: `session_chain`: `bytes`, `frames`: `repeated MessageFrame`, `now_ms`: `
 ### `IngestMessageFramesResponse`
 
 Fields: `accepted`: `uint32`, `received`: `uint32`, `relayed`: `uint32`, `rejected`: `uint32`, `errors`: `repeated string`.
+
+### `InstallPluginRequest`
+
+Fields: `session_chain`: `bytes`, `manifest_path`: `string`, `wasm_path`: `string`, `token_chain_hex`: `repeated string`, `idempotency_key`: `string`.
+
+### `InstallPluginResponse`
+
+Fields: `plugin_id`: `string`, `started`: `bool`.
 
 ### `LeakCheckResult`
 
@@ -472,6 +486,14 @@ Fields: `session_chain`: `bytes`.
 
 Fields: `queue`: `string`, `depth`: `uint32`, `capacity`: `uint32`.
 
+### `ReadShareLinkRequest`
+
+Fields: `session_chain`: `bytes`, `id`: `string`, `max_bytes`: `uint64`.
+
+### `ReadShareLinkResponse`
+
+Fields: `id`: `string`, `kind`: `string`, `target`: `string`, `label`: `string`, `size_bytes`: `uint64`, `digest_hex`: `string`, `content`: `bytes`.
+
 ### `ReadSupportBundleAsAgentRequest`
 
 Fields: `session_chain`: `bytes`, `reader_hex`: `string`, `bundle_id_hex`: `string`.
@@ -580,6 +602,14 @@ Fields: `bundle_id`: `string`, `grant_id`: `string`, `inbox_id`: `string`, `reci
 
 Fields: `bundle_id`: `string`, `invite_id`: `string`, `sender`: `string`, `recipient`: `string`, `package_size`: `uint64`, `package_digest_hex`: `string`, `accepted`: `bool`, `status`: `string`.
 
+### `SyncFolderExchangeRequest`
+
+Fields: `session_chain`: `bytes`, `folder_id`: `string`, `action`: `string`, `document_id`: `string`, `index`: `uint32`, `text`: `string`, `state_vector_hex`: `string`, `delta_hex`: `string`, `idempotency_key`: `string`.
+
+### `SyncFolderExchangeResponse`
+
+Fields: `changed`: `bool`, `document_id`: `string`, `text`: `string`, `delta_hex`: `string`.
+
 ### `TelemetryConsentInfo`
 
 Fields: `active`: `bool`, `private_export`: `bool`, `public_publish`: `bool`, `public_fields`: `repeated string`, `expires_at_ms`: `uint64`, `digest_hex`: `string`.
@@ -639,6 +669,10 @@ Fields: `workload_id`: `string`, `kind`: `string`, `from_state`: `string`, `to_s
 ### `WorkspaceContact`
 
 Fields: `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `note`: `string`, `verified`: `bool`, `blocked`: `bool`, `created_at_ms`: `uint64`.
+
+### `WorkspaceInstalledPlugin`
+
+Fields: `plugin_id`: `string`, `status`: `string`.
 
 ### `WorkspaceProfile`
 
