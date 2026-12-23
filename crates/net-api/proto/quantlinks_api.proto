@@ -884,3 +884,13 @@ message ConnectivityStatus {
   uint64 since_ms = 2;
   string reason = 3;
 }
+
+message GetWorkspaceRequest {
+  bytes session_chain = 1;
+}
+
+message GetWorkspaceResponse {
+  repeated WorkspaceContact contacts = 1;
+  repeated WorkspaceProfile profiles = 2;
+  ConnectivityStatus connectivity = 3;
+}

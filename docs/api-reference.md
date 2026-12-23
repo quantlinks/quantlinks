@@ -284,6 +284,14 @@ Fields: `session_chain`: `bytes`, `operation_id`: `string`.
 
 Fields: `operation`: `OperationHandle`.
 
+### `GetWorkspaceRequest`
+
+Fields: `session_chain`: `bytes`.
+
+### `GetWorkspaceResponse`
+
+Fields: `contacts`: `repeated WorkspaceContact`, `profiles`: `repeated WorkspaceProfile`, `connectivity`: `ConnectivityStatus`.
+
 ### `GrantTelemetryConsentRequest`
 
 Fields: `session_chain`: `bytes`, `private_export`: `bool`, `public_publish`: `bool`, `public_fields`: `repeated string`, `expires_at_ms`: `uint64`, `owner_step_up`: `bool`, `authorization_expires_at_ms`: `uint64`.

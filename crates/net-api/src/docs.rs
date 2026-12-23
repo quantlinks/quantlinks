@@ -450,6 +450,8 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "WorkspaceContact",
     "WorkspaceProfile",
     "ConnectivityStatus",
+    "GetWorkspaceRequest",
+    "GetWorkspaceResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.

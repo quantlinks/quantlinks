@@ -2266,3 +2266,27 @@ pub struct ConnectivityStatus {
     #[prost(string, tag = "3")]
     pub reason: String,
 }
+
+/// Request for the local workspace snapshot.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetWorkspaceRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// Local workspace snapshot containing contacts, profiles, and pause intent.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetWorkspaceResponse {
+    /// Local contact preference records.
+    #[prost(message, repeated, tag = "1")]
+    pub contacts: Vec<WorkspaceContact>,
+    /// Saved connection profiles.
+    #[prost(message, repeated, tag = "2")]
+    pub profiles: Vec<WorkspaceProfile>,
+    /// Persisted connectivity intent.
+    #[prost(message, optional, tag = "3")]
+    pub connectivity: Option<ConnectivityStatus>,
+}
