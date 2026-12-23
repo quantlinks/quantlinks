@@ -17,20 +17,22 @@ use crate::error::ApiError;
 use crate::messages::{
     ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyUpdateRequest, ApplyUpdateResponse,
     AuthorizeSupportReaderRequest, ConfigPlanResponse, CreateSupportInviteRequest,
-    DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
-    EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, GetWorkspaceRequest,
-    GetWorkspaceResponse, GrantTelemetryConsentRequest, IngestMessageFramesRequest,
-    IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
-    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
-    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
-    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
+    DeleteProfileRequest, DeleteProfileResponse, DiagnosticsSnapshot, DoctorRequest,
+    DoctorResponse, EmergencyStopRequest, EmergencyStopResponse, ExplainConfigRequest,
+    ExplainConfigResponse, GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest,
+    GetOperationResponse, GetWorkspaceRequest, GetWorkspaceResponse, GrantTelemetryConsentRequest,
+    IngestMessageFramesRequest, IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse,
+    ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
+    ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
+    ListWorkloadsResponse, LogTailRequest, LogTailResponse, MutateContactRequest,
+    MutateContactResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
     PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
     RevokeDelegationResponse, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
-    SendMessageRequest, SendMessageResponse, SubscribeRequest, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
-    TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest,
-    WriteSupportBundleRequest, WriteSupportBundleResponse,
+    SaveProfileRequest, SaveProfileResponse, SendMessageRequest, SendMessageResponse,
+    SetConnectivityPausedRequest, SetConnectivityPausedResponse, SubscribeRequest,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse,
+    WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
 
@@ -160,6 +162,45 @@ where
         let api = Arc::clone(&self.api);
         Box::pin(async move {
             let response = match path.as_str() {
+                "/quantlinks.api.v1.NodeApi/MutateContact" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        MutateContactResponse,
+                        MutateContactRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.mutate_contact(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/SaveProfile" => {
+                    let mut grpc =
+                        Grpc::new(ProstCodec::<SaveProfileResponse, SaveProfileRequest>::default());
+                    grpc.unary(UnaryAdapter::new(move |req| api.save_profile(req)), request)
+                        .await
+                }
+                "/quantlinks.api.v1.NodeApi/DeleteProfile" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        DeleteProfileResponse,
+                        DeleteProfileRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.delete_profile(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/SetConnectivityPaused" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        SetConnectivityPausedResponse,
+                        SetConnectivityPausedRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.set_connectivity_paused(req)),
+                        request,
+                    )
+                    .await
+                }
                 "/quantlinks.api.v1.NodeApi/GetWorkspace" => {
                     let mut grpc = Grpc::new(
                         ProstCodec::<GetWorkspaceResponse, GetWorkspaceRequest>::default(),

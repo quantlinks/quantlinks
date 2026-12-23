@@ -5,15 +5,16 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
-    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, FastPathRendezvousInfo,
-    GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse,
-    ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LocalCall,
-    LocalRequest, LocalResponse, LogTailResponse, MessageFrame, NodeStatus, OperationHandle,
-    RevokeDelegationResponse, SendMessageResponse, StartResourceTransferResponse,
-    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse,
-    UpdatePlanResponse, WriteSupportBundleResponse,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DeleteProfileResponse,
+    DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
+    FastPathRendezvousInfo, GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse,
+    ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
+    ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse, LogTailResponse, MessageFrame,
+    MutateContactResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
+    SaveProfileResponse, SendMessageResponse, SetConnectivityPausedResponse,
+    StartResourceTransferResponse, SupportAgentBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo,
+    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -256,6 +257,52 @@ pub trait DaemonClient {
     ///
     /// Returns transport or API errors.
     fn get_workspace(&self) -> Result<GetWorkspaceResponse, CliError>;
+    /// Mutates a local contact preference record.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn mutate_contact(
+        &self,
+        action: &str,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateContactResponse, CliError>;
+    /// Saves or replaces a local connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn save_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        idempotency_key: &str,
+    ) -> Result<SaveProfileResponse, CliError>;
+    /// Deletes a local connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn delete_profile(
+        &self,
+        name: &str,
+        idempotency_key: &str,
+    ) -> Result<DeleteProfileResponse, CliError>;
+    /// Persists connectivity pause intent.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn set_connectivity_paused(
+        &self,
+        paused: bool,
+        reason: &str,
+        idempotency_key: &str,
+    ) -> Result<SetConnectivityPausedResponse, CliError>;
     /// Lists pending capability delegations.
     ///
     /// # Errors
@@ -776,6 +823,65 @@ impl DaemonClient for LocalApiClient {
     fn get_workspace(&self) -> Result<GetWorkspaceResponse, CliError> {
         self.call(LocalCall::GetWorkspace {
             session_chain: self.read_chain(),
+        })
+    }
+    fn mutate_contact(
+        &self,
+        action: &str,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateContactResponse, CliError> {
+        self.call(LocalCall::MutateContact {
+            session_chain: self.admin_chain(),
+            action: String::from(action),
+            peer: String::from(peer),
+            petname: String::from(petname),
+            claimed_name: String::from(claimed_name),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn save_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        idempotency_key: &str,
+    ) -> Result<SaveProfileResponse, CliError> {
+        self.call(LocalCall::SaveProfile {
+            session_chain: self.admin_chain(),
+            name: String::from(name),
+            description: String::from(description),
+            toml: String::from(toml),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn delete_profile(
+        &self,
+        name: &str,
+        idempotency_key: &str,
+    ) -> Result<DeleteProfileResponse, CliError> {
+        self.call(LocalCall::DeleteProfile {
+            session_chain: self.admin_chain(),
+            name: String::from(name),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn set_connectivity_paused(
+        &self,
+        paused: bool,
+        reason: &str,
+        idempotency_key: &str,
+    ) -> Result<SetConnectivityPausedResponse, CliError> {
+        self.call(LocalCall::SetConnectivityPaused {
+            session_chain: self.admin_chain(),
+            paused,
+            reason: String::from(reason),
+            idempotency_key: String::from(idempotency_key),
         })
     }
 

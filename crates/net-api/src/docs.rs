@@ -20,6 +20,22 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "GetWorkspaceRequest",
         "GetWorkspaceResponse",
     ),
+    (
+        "MutateContact",
+        "MutateContactRequest",
+        "MutateContactResponse",
+    ),
+    ("SaveProfile", "SaveProfileRequest", "SaveProfileResponse"),
+    (
+        "DeleteProfile",
+        "DeleteProfileRequest",
+        "DeleteProfileResponse",
+    ),
+    (
+        "SetConnectivityPaused",
+        "SetConnectivityPausedRequest",
+        "SetConnectivityPausedResponse",
+    ),
     ("Subscribe", "SubscribeRequest", "stream ApiEvent"),
     ("PlanConfig", "PlanConfigRequest", "ConfigPlanResponse"),
     ("ApplyConfig", "ApplyConfigRequest", "ApplyConfigResponse"),
@@ -168,6 +184,26 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "GetWorkspace",
         SCOPE_READ,
         "Read persisted local contacts, saved profiles, and pause intent.",
+    ),
+    (
+        "MutateContact",
+        SCOPE_CONFIG,
+        "Upsert, verify, block, or remove a local contact preference record.",
+    ),
+    (
+        "SaveProfile",
+        SCOPE_CONFIG,
+        "Save or replace a validated local connection profile.",
+    ),
+    (
+        "DeleteProfile",
+        SCOPE_CONFIG,
+        "Delete a saved local connection profile.",
+    ),
+    (
+        "SetConnectivityPaused",
+        SCOPE_CONFIG,
+        "Persist connectivity pause intent and reason for fail-safe startup behavior.",
     ),
     (
         "Subscribe",

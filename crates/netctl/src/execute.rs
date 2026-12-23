@@ -317,6 +317,77 @@ pub fn execute<C: DaemonClient>(
                 ),
             )
         }
+        Command::WorkspaceContact {
+            action,
+            peer,
+            petname,
+            claimed_name,
+            idempotency_key,
+        } => {
+            let response =
+                client.mutate_contact(action, peer, petname, claimed_name, idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "workspace contact: action={action} peer={peer} changed={} contacts={}",
+                    response.changed,
+                    response.contacts.len()
+                ),
+            )
+        }
+        Command::WorkspaceProfileSave {
+            name,
+            description,
+            toml,
+            idempotency_key,
+        } => {
+            let response = client.save_profile(name, description, toml, idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "workspace profile: saved {name} replaced={} profiles={}",
+                    response.replaced,
+                    response.profiles.len()
+                ),
+            )
+        }
+        Command::WorkspaceProfileDelete {
+            name,
+            idempotency_key,
+        } => {
+            let response = client.delete_profile(name, idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "workspace profile: deleted {name} removed={} profiles={}",
+                    response.removed,
+                    response.profiles.len()
+                ),
+            )
+        }
+        Command::WorkspacePause {
+            reason,
+            idempotency_key,
+        } => {
+            let response = client.set_connectivity_paused(true, reason, idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "workspace: paused={} changed={}",
+                    response.paused, response.changed
+                ),
+            )
+        }
+        Command::WorkspaceResume { idempotency_key } => {
+            let response = client.set_connectivity_paused(false, "", idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "workspace: paused={} changed={}",
+                    response.paused, response.changed
+                ),
+            )
+        }
         Command::Requests => {
             let response = client.list_delegations()?;
             output(

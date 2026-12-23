@@ -12,6 +12,10 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | --- | --- | --- | --- | --- |
 | `GetNodeStatus` | `session:read` | `GetNodeStatusRequest` | `NodeStatus` | Read node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, and policy provenance. |
 | `GetWorkspace` | `session:read` | `GetWorkspaceRequest` | `GetWorkspaceResponse` | Read persisted local contacts, saved profiles, and pause intent. |
+| `MutateContact` | `session:config` | `MutateContactRequest` | `MutateContactResponse` | Upsert, verify, block, or remove a local contact preference record. |
+| `SaveProfile` | `session:config` | `SaveProfileRequest` | `SaveProfileResponse` | Save or replace a validated local connection profile. |
+| `DeleteProfile` | `session:config` | `DeleteProfileRequest` | `DeleteProfileResponse` | Delete a saved local connection profile. |
+| `SetConnectivityPaused` | `session:config` | `SetConnectivityPausedRequest` | `SetConnectivityPausedResponse` | Persist connectivity pause intent and reason for fail-safe startup behavior. |
 | `Subscribe` | `session:read` | `SubscribeRequest` | `stream ApiEvent` | Server-stream `ApiEvent` records after a sequence number (one push stream per client). |
 | `PlanConfig` | `session:config` | `PlanConfigRequest` | `ConfigPlanResponse` | Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state. |
 | `ApplyConfig` | `session:config` | `ApplyConfigRequest` | `ApplyConfigResponse` | Apply a reviewed config plan using the expected generation and an idempotency key. |
@@ -54,6 +58,10 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | --- | --- | --- | --- | --- | --- | --- |
 | `GetNodeStatus` | `overview` | false | false | false | false | `session:read` |
 | `GetWorkspace` | `overview` | false | false | false | false | `session:read` |
+| `MutateContact` | `workspace` | true | false | true | true | `session:config` |
+| `SaveProfile` | `workspace` | true | false | true | true | `session:config` |
+| `DeleteProfile` | `workspace` | true | false | true | true | `session:config` |
+| `SetConnectivityPaused` | `workspace` | true | false | true | true | `session:config` |
 | `Subscribe` | `overview` | false | false | false | false | `session:read` |
 | `PlanConfig` | `settings` | false | false | false | true | `session:config` |
 | `ApplyConfig` | `settings` | true | true | true | true | `session:config` |

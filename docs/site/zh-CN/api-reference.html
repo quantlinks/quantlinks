@@ -124,6 +124,10 @@
 <div class="table-wrap"><table><thead><tr><th>RPC</th><th>Scope</th><th>Request</th><th>Response</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>GetNodeStatus</code></td><td><code>session:read</code></td><td><code>GetNodeStatusRequest</code></td><td><code>NodeStatus</code></td><td>Read node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, and policy provenance.</td></tr>
 <tr><td><code>GetWorkspace</code></td><td><code>session:read</code></td><td><code>GetWorkspaceRequest</code></td><td><code>GetWorkspaceResponse</code></td><td>Read persisted local contacts, saved profiles, and pause intent.</td></tr>
+<tr><td><code>MutateContact</code></td><td><code>session:config</code></td><td><code>MutateContactRequest</code></td><td><code>MutateContactResponse</code></td><td>Upsert, verify, block, or remove a local contact preference record.</td></tr>
+<tr><td><code>SaveProfile</code></td><td><code>session:config</code></td><td><code>SaveProfileRequest</code></td><td><code>SaveProfileResponse</code></td><td>Save or replace a validated local connection profile.</td></tr>
+<tr><td><code>DeleteProfile</code></td><td><code>session:config</code></td><td><code>DeleteProfileRequest</code></td><td><code>DeleteProfileResponse</code></td><td>Delete a saved local connection profile.</td></tr>
+<tr><td><code>SetConnectivityPaused</code></td><td><code>session:config</code></td><td><code>SetConnectivityPausedRequest</code></td><td><code>SetConnectivityPausedResponse</code></td><td>Persist connectivity pause intent and reason for fail-safe startup behavior.</td></tr>
 <tr><td><code>Subscribe</code></td><td><code>session:read</code></td><td><code>SubscribeRequest</code></td><td><code>stream ApiEvent</code></td><td>Server-stream <code>ApiEvent</code> records after a sequence number (one push stream per client).</td></tr>
 <tr><td><code>PlanConfig</code></td><td><code>session:config</code></td><td><code>PlanConfigRequest</code></td><td><code>ConfigPlanResponse</code></td><td>Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state.</td></tr>
 <tr><td><code>ApplyConfig</code></td><td><code>session:config</code></td><td><code>ApplyConfigRequest</code></td><td><code>ApplyConfigResponse</code></td><td>Apply a reviewed config plan using the expected generation and an idempotency key.</td></tr>
@@ -164,6 +168,10 @@
 <div class="table-wrap"><table><thead><tr><th>Action</th><th>Surface</th><th>Mutating</th><th>Confirm</th><th>Idempotency</th><th>Audit</th><th>Scope</th></tr></thead><tbody>
 <tr><td><code>GetNodeStatus</code></td><td><code>overview</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
 <tr><td><code>GetWorkspace</code></td><td><code>overview</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>MutateContact</code></td><td><code>workspace</code></td><td>true</td><td>false</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>SaveProfile</code></td><td><code>workspace</code></td><td>true</td><td>false</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>DeleteProfile</code></td><td><code>workspace</code></td><td>true</td><td>false</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>SetConnectivityPaused</code></td><td><code>workspace</code></td><td>true</td><td>false</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>Subscribe</code></td><td><code>overview</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
 <tr><td><code>PlanConfig</code></td><td><code>settings</code></td><td>false</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>ApplyConfig</code></td><td><code>settings</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>

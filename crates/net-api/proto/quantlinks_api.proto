@@ -7,6 +7,10 @@ package quantlinks.api.v1;
 service NodeApi {
   rpc GetNodeStatus(GetNodeStatusRequest) returns (NodeStatus);
   rpc GetWorkspace(GetWorkspaceRequest) returns (GetWorkspaceResponse);
+  rpc MutateContact(MutateContactRequest) returns (MutateContactResponse);
+  rpc SaveProfile(SaveProfileRequest) returns (SaveProfileResponse);
+  rpc DeleteProfile(DeleteProfileRequest) returns (DeleteProfileResponse);
+  rpc SetConnectivityPaused(SetConnectivityPausedRequest) returns (SetConnectivityPausedResponse);
   rpc Subscribe(SubscribeRequest) returns (stream ApiEvent);
   rpc PlanConfig(PlanConfigRequest) returns (ConfigPlanResponse);
   rpc ApplyConfig(ApplyConfigRequest) returns (ApplyConfigResponse);

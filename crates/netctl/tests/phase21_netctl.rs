@@ -243,6 +243,47 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
             std::fs::write(&path, r#"{"id":"req-1","requester":"did:key:zR","gender":"","provenance":[],"scopes":[]}"#).unwrap();
             parts.extend([String::from("--record-file"), path.display().to_string()]);
         }
+        "workspace contact" => {
+            parts.extend([
+                String::from("upsert"),
+                String::from("peer-1"),
+                String::from("--petname"),
+                String::from("Alice"),
+                String::from("--claimed-name"),
+                String::from("alice"),
+                String::from("--idempotency-key"),
+                String::from("contact-1"),
+            ]);
+        }
+        "workspace profile save" => {
+            parts.extend([
+                String::from("home"),
+                String::from("--description"),
+                String::from("Home profile"),
+                String::from("--toml"),
+                String::from("[network]\nmax_peers = 2\n"),
+                String::from("--idempotency-key"),
+                String::from("profile-1"),
+            ]);
+        }
+        "workspace profile delete" => {
+            parts.extend([
+                String::from("home"),
+                String::from("--idempotency-key"),
+                String::from("profile-del-1"),
+            ]);
+        }
+        "workspace pause" => {
+            parts.extend([
+                String::from("--reason"),
+                String::from("maintenance"),
+                String::from("--idempotency-key"),
+                String::from("pause-1"),
+            ]);
+        }
+        "workspace resume" => {
+            parts.extend([String::from("--idempotency-key"), String::from("resume-1")]);
+        }
         "resource-transfer" => {
             parts.extend([
                 String::from("--to"),
@@ -616,6 +657,73 @@ impl DaemonClient for MockClient {
         })
     }
 
+    fn mutate_contact(
+        &self,
+        action: &str,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        _idempotency_key: &str,
+    ) -> Result<net_api::MutateContactResponse, CliError> {
+        self.record("MutateContact");
+        Ok(net_api::MutateContactResponse {
+            changed: true,
+            contacts: vec![net_api::WorkspaceContact {
+                peer: String::from(peer),
+                petname: String::from(petname),
+                claimed_name: String::from(claimed_name),
+                note: String::new(),
+                verified: action == "verify",
+                blocked: action == "block",
+                created_at_ms: 1,
+            }],
+        })
+    }
+
+    fn save_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        _idempotency_key: &str,
+    ) -> Result<net_api::SaveProfileResponse, CliError> {
+        self.record("SaveProfile");
+        Ok(net_api::SaveProfileResponse {
+            replaced: false,
+            profiles: vec![net_api::WorkspaceProfile {
+                name: String::from(name),
+                description: String::from(description),
+                toml: String::from(toml),
+                updated_at_ms: 1,
+            }],
+        })
+    }
+
+    fn delete_profile(
+        &self,
+        _name: &str,
+        _idempotency_key: &str,
+    ) -> Result<net_api::DeleteProfileResponse, CliError> {
+        self.record("DeleteProfile");
+        Ok(net_api::DeleteProfileResponse {
+            removed: true,
+            profiles: Vec::new(),
+        })
+    }
+
+    fn set_connectivity_paused(
+        &self,
+        paused: bool,
+        _reason: &str,
+        _idempotency_key: &str,
+    ) -> Result<net_api::SetConnectivityPausedResponse, CliError> {
+        self.record("SetConnectivityPaused");
+        Ok(net_api::SetConnectivityPausedResponse {
+            paused,
+            changed: true,
+        })
+    }
+
     fn list_delegations(&self) -> Result<net_api::ListDelegationsResponse, CliError> {
         self.record("ListDelegations");
         Ok(net_api::ListDelegationsResponse {
@@ -756,6 +864,50 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
         (Command::Media, "ListWorkloads", "media"),
         (Command::Plugins, "ListWorkloads", "plugins"),
         (Command::Workspace, "GetWorkspace", "workspace:"),
+        (
+            Command::WorkspaceContact {
+                action: String::from("upsert"),
+                peer: String::from("peer-1"),
+                petname: String::from("Alice"),
+                claimed_name: String::from("alice"),
+                idempotency_key: String::from("contact-1"),
+            },
+            "MutateContact",
+            "workspace contact:",
+        ),
+        (
+            Command::WorkspaceProfileSave {
+                name: String::from("home"),
+                description: String::from("Home profile"),
+                toml: String::from("[network]\nmax_peers = 2\n"),
+                idempotency_key: String::from("profile-1"),
+            },
+            "SaveProfile",
+            "workspace profile: saved home",
+        ),
+        (
+            Command::WorkspaceProfileDelete {
+                name: String::from("home"),
+                idempotency_key: String::from("profile-del-1"),
+            },
+            "DeleteProfile",
+            "workspace profile: deleted home",
+        ),
+        (
+            Command::WorkspacePause {
+                reason: String::from("maintenance"),
+                idempotency_key: String::from("pause-1"),
+            },
+            "SetConnectivityPaused",
+            "paused=true",
+        ),
+        (
+            Command::WorkspaceResume {
+                idempotency_key: String::from("resume-1"),
+            },
+            "SetConnectivityPaused",
+            "paused=false",
+        ),
         (Command::Requests, "ListDelegations", "pending delegations"),
         (
             Command::Operation {

@@ -201,6 +201,31 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Show stored contacts, saved profiles, and pause intent",
     },
     CommandSpec {
+        command: "workspace contact",
+        api_methods: &["MutateContact"],
+        summary: "Upsert, verify, block, or remove a stored contact preference",
+    },
+    CommandSpec {
+        command: "workspace profile save",
+        api_methods: &["SaveProfile"],
+        summary: "Save or replace a validated connection profile",
+    },
+    CommandSpec {
+        command: "workspace profile delete",
+        api_methods: &["DeleteProfile"],
+        summary: "Delete a saved connection profile",
+    },
+    CommandSpec {
+        command: "workspace pause",
+        api_methods: &["SetConnectivityPaused"],
+        summary: "Persist a connectivity pause reason",
+    },
+    CommandSpec {
+        command: "workspace resume",
+        api_methods: &["SetConnectivityPaused"],
+        summary: "Clear persisted connectivity pause intent",
+    },
+    CommandSpec {
         command: "requests",
         api_methods: &["ListDelegations"],
         summary: "List pending capability delegations",
@@ -519,6 +544,49 @@ pub enum Command {
     Peers,
     /// Show persisted local workspace state.
     Workspace,
+    /// Mutate a stored contact preference.
+    WorkspaceContact {
+        /// Action (`upsert`, `verify`, `unverify`, `block`, `unblock`, `remove`).
+        action: String,
+        /// Peer identifier.
+        peer: String,
+        /// Friendly name.
+        petname: String,
+        /// Claimed name from a contact link.
+        claimed_name: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Save or replace a stored connection profile.
+    WorkspaceProfileSave {
+        /// Profile name.
+        name: String,
+        /// Profile description.
+        description: String,
+        /// TOML patch.
+        toml: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Delete a stored connection profile.
+    WorkspaceProfileDelete {
+        /// Profile name.
+        name: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Persist a connectivity pause reason.
+    WorkspacePause {
+        /// Operator-facing pause reason.
+        reason: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Clear persisted connectivity pause intent.
+    WorkspaceResume {
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// List pending request workloads.
     Requests,
     /// List transfer workloads.
@@ -676,6 +744,11 @@ impl Command {
             Self::Doctor { .. } => "doctor",
             Self::Peers => "peers",
             Self::Workspace => "workspace",
+            Self::WorkspaceContact { .. } => "workspace contact",
+            Self::WorkspaceProfileSave { .. } => "workspace profile save",
+            Self::WorkspaceProfileDelete { .. } => "workspace profile delete",
+            Self::WorkspacePause { .. } => "workspace pause",
+            Self::WorkspaceResume { .. } => "workspace resume",
             Self::Requests => "requests",
             Self::Transfers => "transfers",
             Self::Sites => "sites",
@@ -863,10 +936,7 @@ fn parse_command(
             drain_only_globals(cursor, globals)?;
             Ok(Command::Peers)
         }
-        "workspace" => {
-            drain_only_globals(cursor, globals)?;
-            Ok(Command::Workspace)
-        }
+        "workspace" => parse_workspace(cursor, globals),
         "requests" => {
             drain_only_globals(cursor, globals)?;
             Ok(Command::Requests)
@@ -1910,6 +1980,259 @@ fn parse_fastpath_rendezvous(
         other => Err(CliError::usage(format!(
             "unknown fastpath-rendezvous subcommand {other}; expected begin or apply"
         ))),
+    }
+}
+
+fn parse_workspace(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let Some(subcommand) = cursor.peek().map(String::from) else {
+        return Ok(Command::Workspace);
+    };
+    if subcommand != "contact"
+        && subcommand != "profile"
+        && subcommand != "pause"
+        && subcommand != "resume"
+    {
+        drain_only_globals(cursor, globals)?;
+        return Ok(Command::Workspace);
+    }
+    let _sub = cursor.take();
+    match subcommand.as_str() {
+        "contact" => parse_workspace_contact(cursor, globals),
+        "profile" => parse_workspace_profile(cursor, globals),
+        "pause" => parse_workspace_pause(cursor, globals, true),
+        "resume" => parse_workspace_pause(cursor, globals, false),
+        _ => Ok(Command::Workspace),
+    }
+}
+
+fn parse_workspace_contact(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut action: Option<String> = None;
+    let mut peer: Option<String> = None;
+    let mut petname = String::new();
+    let mut claimed_name = String::new();
+    let mut idempotency_key: Option<String> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--petname" => {
+                let _consumed = cursor.take();
+                petname = cursor.value("--petname")?;
+            }
+            "--claimed-name" => {
+                let _consumed = cursor.take();
+                claimed_name = cursor.value("--claimed-name")?;
+            }
+            "--idempotency-key" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--idempotency-key")?;
+                if value.is_empty() {
+                    return Err(CliError::usage("--idempotency-key must be non-empty"));
+                }
+                idempotency_key = Some(value);
+            }
+            other if other.starts_with('-') => {
+                return Err(CliError::usage(format!("unexpected argument {other}")));
+            }
+            _ => {
+                let value = cursor.take().unwrap_or_default();
+                if action.is_none() {
+                    action = Some(value);
+                } else if peer.is_none() {
+                    peer = Some(value);
+                } else {
+                    return Err(CliError::usage(
+                        "workspace contact accepts ACTION PEER at most",
+                    ));
+                }
+            }
+        }
+    }
+    let action =
+        action.ok_or_else(|| CliError::usage("workspace contact requires ACTION and PEER"))?;
+    let peer = peer.ok_or_else(|| CliError::usage("workspace contact requires ACTION and PEER"))?;
+    let idempotency_key =
+        idempotency_key.unwrap_or_else(|| format!("netctl-workspace-{action}-{peer}"));
+    Ok(Command::WorkspaceContact {
+        action,
+        peer,
+        petname,
+        claimed_name,
+        idempotency_key,
+    })
+}
+
+fn parse_workspace_profile(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let Some(action) = cursor.take() else {
+        return Err(CliError::usage("workspace profile requires save or delete"));
+    };
+    match action.as_str() {
+        "save" => {}
+        "delete" => {
+            let mut name: Option<String> = None;
+            let mut idempotency_key: Option<String> = None;
+            while let Some(token) = cursor.peek().map(String::from) {
+                if cursor.try_global(globals)? {
+                    if globals.help {
+                        return Ok(Command::Help);
+                    }
+                    continue;
+                }
+                match token.as_str() {
+                    "--idempotency-key" => {
+                        let _consumed = cursor.take();
+                        let value = cursor.value("--idempotency-key")?;
+                        if value.is_empty() {
+                            return Err(CliError::usage("--idempotency-key must be non-empty"));
+                        }
+                        idempotency_key = Some(value);
+                    }
+                    other if other.starts_with('-') => {
+                        return Err(CliError::usage(format!("unexpected argument {other}")));
+                    }
+                    _ => {
+                        let value = cursor.take().unwrap_or_default();
+                        if name.is_some() {
+                            return Err(CliError::usage(
+                                "workspace profile delete accepts one NAME",
+                            ));
+                        }
+                        name = Some(value);
+                    }
+                }
+            }
+            let name =
+                name.ok_or_else(|| CliError::usage("workspace profile delete requires NAME"))?;
+            let idempotency_key = idempotency_key
+                .unwrap_or_else(|| format!("netctl-workspace-profile-delete-{name}"));
+            return Ok(Command::WorkspaceProfileDelete {
+                name,
+                idempotency_key,
+            });
+        }
+        other => {
+            return Err(CliError::usage(format!(
+                "unexpected workspace profile action {other}; expected save|delete"
+            )));
+        }
+    }
+    let mut name: Option<String> = None;
+    let mut description = String::new();
+    let mut toml: Option<String> = None;
+    let mut idempotency_key: Option<String> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--description" => {
+                let _consumed = cursor.take();
+                description = cursor.value("--description")?;
+            }
+            "--toml" => {
+                let _consumed = cursor.take();
+                toml = Some(cursor.value("--toml")?);
+            }
+            "--idempotency-key" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--idempotency-key")?;
+                if value.is_empty() {
+                    return Err(CliError::usage("--idempotency-key must be non-empty"));
+                }
+                idempotency_key = Some(value);
+            }
+            other if other.starts_with('-') => {
+                return Err(CliError::usage(format!("unexpected argument {other}")));
+            }
+            _ => {
+                let value = cursor.take().unwrap_or_default();
+                if name.is_some() {
+                    return Err(CliError::usage("workspace profile save accepts one NAME"));
+                }
+                name = Some(value);
+            }
+        }
+    }
+    let name = name.ok_or_else(|| CliError::usage("workspace profile save requires NAME"))?;
+    let toml =
+        toml.ok_or_else(|| CliError::usage("workspace profile save requires --toml TEXT"))?;
+    let idempotency_key =
+        idempotency_key.unwrap_or_else(|| format!("netctl-workspace-profile-save-{name}"));
+    Ok(Command::WorkspaceProfileSave {
+        name,
+        description,
+        toml,
+        idempotency_key,
+    })
+}
+
+fn parse_workspace_pause(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+    paused: bool,
+) -> Result<Command, CliError> {
+    let mut reason: Option<String> = None;
+    let mut idempotency_key: Option<String> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--reason" => {
+                let _consumed = cursor.take();
+                reason = Some(cursor.value("--reason")?);
+            }
+            "--idempotency-key" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--idempotency-key")?;
+                if value.is_empty() {
+                    return Err(CliError::usage("--idempotency-key must be non-empty"));
+                }
+                idempotency_key = Some(value);
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    if paused {
+        let reason =
+            reason.ok_or_else(|| CliError::usage("workspace pause requires --reason TEXT"))?;
+        if reason.trim().is_empty() {
+            return Err(CliError::usage("--reason must be non-empty"));
+        }
+        let idempotency_key =
+            idempotency_key.unwrap_or_else(|| String::from("netctl-workspace-pause"));
+        Ok(Command::WorkspacePause {
+            reason,
+            idempotency_key,
+        })
+    } else {
+        if reason.is_some() {
+            return Err(CliError::usage(
+                "--reason is only valid with workspace pause",
+            ));
+        }
+        let idempotency_key =
+            idempotency_key.unwrap_or_else(|| String::from("netctl-workspace-resume"));
+        Ok(Command::WorkspaceResume { idempotency_key })
     }
 }
 

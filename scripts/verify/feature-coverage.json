@@ -801,6 +801,98 @@
           "contains": "revoke missing delegation"
         }
       ]
+    },
+    "MutateContact": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "crates/net-api/tests/phase18_api.rs",
+          "contains": "proto_schema_docs_and_json_transcoding"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "daemon workspace mutation handlers covered by unit tests; live daemon/UI end-to-end flow tracked for follow-up"
+    },
+    "SaveProfile": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "crates/net-api/tests/phase18_api.rs",
+          "contains": "proto_schema_docs_and_json_transcoding"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "daemon workspace mutation handlers covered by unit tests; live daemon/UI end-to-end flow tracked for follow-up"
+    },
+    "DeleteProfile": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "crates/net-api/tests/phase18_api.rs",
+          "contains": "proto_schema_docs_and_json_transcoding"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "daemon workspace mutation handlers covered by unit tests; live daemon/UI end-to-end flow tracked for follow-up"
+    },
+    "SetConnectivityPaused": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "crates/net-api/tests/phase18_api.rs",
+          "contains": "proto_schema_docs_and_json_transcoding"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "daemon workspace mutation handlers covered by unit tests; live daemon/UI end-to-end flow tracked for follow-up"
     }
   },
   "ui_routes": {
@@ -1960,6 +2052,96 @@
         }
       ],
       "gap": "workspace CLI is covered by parser/mock tests; live daemon assertion pending UI wiring"
+    },
+    "workspace contact": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace contact covered by parser/mock tests; live daemon assertion pending"
+    },
+    "workspace profile save": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace profile save covered by parser/mock tests; live daemon assertion pending"
+    },
+    "workspace profile delete": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace profile delete covered by parser/mock tests; live daemon assertion pending"
+    },
+    "workspace pause": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace pause covered by parser/mock tests; live daemon assertion pending"
+    },
+    "workspace resume": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace resume covered by parser/mock tests; live daemon assertion pending"
     }
   },
   "config_sections": {
