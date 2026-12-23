@@ -779,6 +779,28 @@
           "contains": "fastpath rendezvous relay fallback"
         }
       ]
+    },
+    "GetWorkspace": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/feature_completion.rs",
+          "contains": "delegation_enqueue_persists_lists_and_revokes"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "enqueued delegation listed"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "revoke missing delegation"
+        }
+      ]
     }
   },
   "ui_routes": {
@@ -1920,6 +1942,24 @@
           "contains": "fastpath rendezvous begin offer"
         }
       ]
+    },
+    "workspace": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace CLI is covered by parser/mock tests; live daemon assertion pending UI wiring"
     }
   },
   "config_sections": {

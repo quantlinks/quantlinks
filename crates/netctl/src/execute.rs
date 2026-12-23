@@ -302,6 +302,21 @@ pub fn execute<C: DaemonClient>(
             let status = client.get_node_status()?;
             output(&status, render_peers(&status))
         }
+        Command::Workspace => {
+            let response = client.get_workspace()?;
+            let paused = response
+                .connectivity
+                .as_ref()
+                .is_some_and(|status| status.paused);
+            output(
+                &response,
+                format!(
+                    "workspace: {} contacts, {} profiles, paused={paused}",
+                    response.contacts.len(),
+                    response.profiles.len()
+                ),
+            )
+        }
         Command::Requests => {
             let response = client.list_delegations()?;
             output(

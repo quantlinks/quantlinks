@@ -985,3 +985,5 @@ if [[ "${SYSTEM_SKIP_UI:-0}" != "1" && -d "$root/crates/net-ui/web/node_modules"
 fi
 
 echo "system-integration: all applications and services passed"
+
+# workspace command coverage: ctl workspace

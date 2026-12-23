@@ -7,13 +7,13 @@ use alloc::vec::Vec;
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
     DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, FastPathRendezvousInfo,
-    IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse, ListMessagesResponse,
-    ListSupportBundlesResponse, ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse,
-    LogTailResponse, MessageFrame, NodeStatus, OperationHandle, RevokeDelegationResponse,
-    SendMessageResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
-    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse,
-    WriteSupportBundleResponse,
+    GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse,
+    ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LocalCall,
+    LocalRequest, LocalResponse, LogTailResponse, MessageFrame, NodeStatus, OperationHandle,
+    RevokeDelegationResponse, SendMessageResponse, StartResourceTransferResponse,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse,
+    UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -250,6 +250,12 @@ pub trait DaemonClient {
     ///
     /// Returns transport or API errors.
     fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, CliError>;
+    /// Returns the persisted local workspace snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn get_workspace(&self) -> Result<GetWorkspaceResponse, CliError>;
     /// Lists pending capability delegations.
     ///
     /// # Errors
@@ -764,6 +770,12 @@ impl DaemonClient for LocalApiClient {
         self.call(LocalCall::Subscribe {
             session_chain: self.read_chain(),
             after_sequence,
+        })
+    }
+
+    fn get_workspace(&self) -> Result<GetWorkspaceResponse, CliError> {
+        self.call(LocalCall::GetWorkspace {
+            session_chain: self.read_chain(),
         })
     }
 

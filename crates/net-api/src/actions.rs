@@ -43,6 +43,16 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         summary: "Read node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, and policy provenance.",
     },
     ActionDescriptor {
+        rpc: "GetWorkspace",
+        scope: SCOPE_READ,
+        mutating: false,
+        requires_confirmation: false,
+        idempotency_key: false,
+        audit: false,
+        ui_surface: "overview",
+        summary: "Read persisted local contacts, saved profiles, and pause intent.",
+    },
+    ActionDescriptor {
         rpc: "Subscribe",
         scope: SCOPE_READ,
         mutating: false,

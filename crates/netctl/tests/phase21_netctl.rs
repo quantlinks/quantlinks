@@ -607,6 +607,15 @@ impl DaemonClient for MockClient {
         Ok(vec![sample_event()])
     }
 
+    fn get_workspace(&self) -> Result<net_api::GetWorkspaceResponse, CliError> {
+        self.record("GetWorkspace");
+        Ok(net_api::GetWorkspaceResponse {
+            contacts: Vec::new(),
+            profiles: Vec::new(),
+            connectivity: None,
+        })
+    }
+
     fn list_delegations(&self) -> Result<net_api::ListDelegationsResponse, CliError> {
         self.record("ListDelegations");
         Ok(net_api::ListDelegationsResponse {
@@ -746,6 +755,7 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
         (Command::Sites, "ListWorkloads", "sites"),
         (Command::Media, "ListWorkloads", "media"),
         (Command::Plugins, "ListWorkloads", "plugins"),
+        (Command::Workspace, "GetWorkspace", "workspace:"),
         (Command::Requests, "ListDelegations", "pending delegations"),
         (
             Command::Operation {

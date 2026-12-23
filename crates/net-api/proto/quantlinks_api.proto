@@ -6,6 +6,7 @@ package quantlinks.api.v1;
 // JSON transcoding. Push events use a single server-streaming Subscribe RPC.
 service NodeApi {
   rpc GetNodeStatus(GetNodeStatusRequest) returns (NodeStatus);
+  rpc GetWorkspace(GetWorkspaceRequest) returns (GetWorkspaceResponse);
   rpc Subscribe(SubscribeRequest) returns (stream ApiEvent);
   rpc PlanConfig(PlanConfigRequest) returns (ConfigPlanResponse);
   rpc ApplyConfig(ApplyConfigRequest) returns (ApplyConfigResponse);

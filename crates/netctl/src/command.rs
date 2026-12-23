@@ -196,6 +196,11 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Show peer summary",
     },
     CommandSpec {
+        command: "workspace",
+        api_methods: &["GetWorkspace"],
+        summary: "Show stored contacts, saved profiles, and pause intent",
+    },
+    CommandSpec {
         command: "requests",
         api_methods: &["ListDelegations"],
         summary: "List pending capability delegations",
@@ -512,6 +517,8 @@ pub enum Command {
     },
     /// Show peer summary.
     Peers,
+    /// Show persisted local workspace state.
+    Workspace,
     /// List pending request workloads.
     Requests,
     /// List transfer workloads.
@@ -668,6 +675,7 @@ impl Command {
             Self::RadioStatus => "radio status",
             Self::Doctor { .. } => "doctor",
             Self::Peers => "peers",
+            Self::Workspace => "workspace",
             Self::Requests => "requests",
             Self::Transfers => "transfers",
             Self::Sites => "sites",
@@ -854,6 +862,10 @@ fn parse_command(
         "peers" => {
             drain_only_globals(cursor, globals)?;
             Ok(Command::Peers)
+        }
+        "workspace" => {
+            drain_only_globals(cursor, globals)?;
+            Ok(Command::Workspace)
         }
         "requests" => {
             drain_only_globals(cursor, globals)?;

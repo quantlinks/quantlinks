@@ -15,6 +15,11 @@ use crate::service::{
 /// Required RPC names in the proto schema.
 pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
     ("GetNodeStatus", "GetNodeStatusRequest", "NodeStatus"),
+    (
+        "GetWorkspace",
+        "GetWorkspaceRequest",
+        "GetWorkspaceResponse",
+    ),
     ("Subscribe", "SubscribeRequest", "stream ApiEvent"),
     ("PlanConfig", "PlanConfigRequest", "ConfigPlanResponse"),
     ("ApplyConfig", "ApplyConfigRequest", "ApplyConfigResponse"),
@@ -158,6 +163,11 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "GetNodeStatus",
         SCOPE_READ,
         "Read node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, and policy provenance.",
+    ),
+    (
+        "GetWorkspace",
+        SCOPE_READ,
+        "Read persisted local contacts, saved profiles, and pause intent.",
     ),
     (
         "Subscribe",
