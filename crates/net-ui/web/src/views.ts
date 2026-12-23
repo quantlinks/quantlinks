@@ -1665,7 +1665,8 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
       entry.key.startsWith("network.") ||
       entry.key.startsWith("routing.") ||
       entry.key.startsWith("resolver.") ||
-      entry.key.startsWith("vpn."),
+      entry.key.startsWith("vpn.") ||
+      entry.key.startsWith("contribution."),
   );
   const configCard = card(i18n.t("network-config-card"), [
     networkEntries.length === 0

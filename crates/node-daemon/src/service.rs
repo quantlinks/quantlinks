@@ -33,7 +33,7 @@ use net_api::{
 };
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
-    ConfigPlan, ConfigPlanner, ConfigResolver, MessagingConfig,
+    ConfigPlan, ConfigPlanner, ConfigResolver, MessagingConfig, StoreForwardConfig,
 };
 use net_obs::{Redactor, SupportArtifact, SupportBundleDraft, collect_host_metrics};
 use net_supervisor::{
@@ -44,6 +44,7 @@ use net_telemetry::{OWNER_TELEMETRY_SCOPE, OwnerAuthorization, TelemetryScope};
 
 use crate::audit::{ControlAuditEntry, ControlAuditLog};
 use crate::connectivity::{ConnectivityMode, ConnectivityStore};
+use crate::contribution::ContributionLimits;
 use crate::error::DaemonError;
 use crate::fastpath::FastPathRuntime;
 use crate::frame_transport::{FrameTransportRuntime, FrameTransportStatus};
@@ -122,6 +123,8 @@ pub struct DaemonState {
     profiles: Arc<Mutex<ProfileStore>>,
     /// Persisted offline/pause connectivity intent.
     connectivity: Arc<Mutex<ConnectivityStore>>,
+    /// Live bandwidth and storage contribution policy.
+    contribution: Arc<Mutex<ContributionLimits>>,
 }
 
 /// Cached host metric samples with collection timestamp.
@@ -245,11 +248,12 @@ impl DaemonState {
         let profile = role.profile();
         profile.check_document(&document)?;
         let evaluation = policy.enforce(role, &document)?;
+        let effective_store_forward = effective_store_forward(&document);
         let mut opened_services = WorkloadServices::open_with_store_forward(
             profile,
             state_dir,
             evaluation.regulatory.clone(),
-            &document.store_forward,
+            &effective_store_forward,
         )?;
         opened_services.configure_radio(&document.radio)?;
         let (local_id, auto_e0, relay_enabled) = messaging_settings(&document, role);
@@ -262,6 +266,9 @@ impl DaemonState {
         let mesh_links = Arc::new(Mutex::new(MeshLinkRuntime::new()));
         let mesh_link_identity = Arc::new(Mutex::new(None));
         let resources = Arc::new(Mutex::new(ResourceRuntime::open(state_dir)?));
+        let contribution = Arc::new(Mutex::new(ContributionLimits::from_config(
+            &document.contribution,
+        )));
         let connectivity_store =
             state_dir.map_or_else(ConnectivityStore::default, ConnectivityStore::open);
         let paused_at_boot = connectivity_store.is_paused();
@@ -277,6 +284,7 @@ impl DaemonState {
                 Arc::clone(&mesh_links),
                 Arc::clone(&mesh_link_identity),
                 Arc::clone(&resources),
+                Arc::clone(&contribution),
             )?
             .map(Arc::new)
         };
@@ -365,6 +373,7 @@ impl DaemonState {
             contacts,
             profiles,
             connectivity,
+            contribution,
         };
         {
             let mut guard = state.lock()?;
@@ -688,6 +697,7 @@ impl DaemonState {
             Arc::clone(&self.mesh_links),
             Arc::clone(&self.mesh_link_identity),
             Arc::clone(&self.resources),
+            Arc::clone(&self.contribution),
         )?;
         *guard = started.map(Arc::new);
         Ok(())
@@ -3106,8 +3116,9 @@ impl ApiStateSource for DaemonState {
             &request_detail,
             request_timestamp_ms,
         )?;
-        let previous_store_forward = inner.config.store_forward.clone();
-        let store_forward_changed = prepared.document.store_forward != inner.config.store_forward;
+        let previous_store_forward = effective_store_forward(&inner.config);
+        let next_store_forward = effective_store_forward(&prepared.document);
+        let store_forward_changed = next_store_forward != previous_store_forward;
         let previous_messaging = messaging_settings(&inner.config, inner.role);
         let next_messaging = messaging_settings(&prepared.document, inner.role);
         let messaging_changed = previous_messaging != next_messaging;
@@ -3121,7 +3132,7 @@ impl ApiStateSource for DaemonState {
             })?;
             if store_forward_changed {
                 guard
-                    .configure_store_forward(&prepared.document.store_forward)
+                    .configure_store_forward(&next_store_forward)
                     .map_err(ApiError::from)?;
             }
             if messaging_changed {
@@ -3176,9 +3187,13 @@ impl ApiStateSource for DaemonState {
             }
             return Err(ApiError::from(error));
         }
+        let next_contribution = ContributionLimits::from_config(&prepared.document.contribution);
         inner.config = prepared.document;
         inner.generation = applied.generation;
         inner.policy_provenance = prepared.policy.provenance;
+        if let Ok(mut limits) = self.contribution.lock() {
+            *limits = next_contribution;
+        }
         inner.next_operation = inner.next_operation.saturating_add(1);
         let operation_id = format!("apply-{}", inner.next_operation);
         let operation = OperationHandle {
@@ -4084,6 +4099,15 @@ impl ApiStateSource for DaemonState {
     }
 }
 
+/// Derives the effective store-and-forward quota after applying any configured
+/// storage contribution cap.
+fn effective_store_forward(document: &ConfigDocument) -> StoreForwardConfig {
+    let limits = ContributionLimits::from_config(&document.contribution);
+    let mut store_forward = document.store_forward.clone();
+    store_forward.max_bytes = limits.effective_storage_bytes(store_forward.max_bytes);
+    store_forward
+}
+
 /// Computes local messaging identity and constrained-access preference.
 fn messaging_settings(document: &ConfigDocument, role: NodeRole) -> (String, bool, bool) {
     let local_id = document
@@ -4405,6 +4429,7 @@ const fn change_class_name(class: ChangeClass) -> &'static str {
         ChangeClass::Radio => "radio",
         ChangeClass::StoreForward => "store_forward",
         ChangeClass::Messaging => "messaging",
+        ChangeClass::Contribution => "contribution",
         ChangeClass::Secrets => "secrets",
         _ => "other",
     }

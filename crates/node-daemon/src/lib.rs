@@ -20,6 +20,7 @@ extern crate alloc;
 
 pub mod audit;
 pub mod connectivity;
+pub mod contribution;
 pub mod daemon;
 pub mod error;
 pub mod fastpath;
@@ -58,6 +59,7 @@ pub use audit::{
 pub use connectivity::{
     CONNECTIVITY_FILE_NAME, ConnectivityMode, ConnectivityStore, MAX_PAUSE_REASON_BYTES,
 };
+pub use contribution::ContributionLimits;
 pub use daemon::{Daemon, DaemonConfig, LaunchCredentials};
 pub use error::DaemonError;
 pub use host::{HostNetwork, HostNetworkSnapshot, MockHostNetwork, NetworkIntent};

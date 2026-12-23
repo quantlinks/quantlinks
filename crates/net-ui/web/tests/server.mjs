@@ -143,6 +143,21 @@ const explain = {
       value: "us915",
       layers: ["compiled defaults", "user profile"],
     },
+    {
+      key: "contribution.upload_limit_kbps",
+      value: "0",
+      layers: ["compiled defaults"],
+    },
+    {
+      key: "contribution.download_limit_kbps",
+      value: "0",
+      layers: ["compiled defaults"],
+    },
+    {
+      key: "contribution.storage_limit_mib",
+      value: "0",
+      layers: ["compiled defaults"],
+    },
   ],
 };
 

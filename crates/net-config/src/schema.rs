@@ -505,6 +505,21 @@ impl Default for ResilienceConfig {
     }
 }
 
+/// Bandwidth shaping and storage contribution preferences.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ContributionConfig {
+    /// Outbound traffic limit in kilobits per second (`0` means unlimited).
+    #[schemars(range(min = 0, max = 10_000_000))]
+    pub upload_limit_kbps: u32,
+    /// Inbound traffic limit in kilobits per second (`0` means unlimited).
+    #[schemars(range(min = 0, max = 10_000_000))]
+    pub download_limit_kbps: u32,
+    /// Storage offered to store-and-forward and peer storage in MiB (`0` disables contribution).
+    #[schemars(range(min = 0, max = 1_048_576))]
+    pub storage_limit_mib: u64,
+}
+
 /// Telemetry ingest and node-side public submission settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -863,6 +878,8 @@ pub struct ConfigDocument {
     pub store_forward: StoreForwardConfig,
     /// Automatic live frame transport settings.
     pub messaging: MessagingConfig,
+    /// Bandwidth shaping and storage contribution preferences.
+    pub contribution: ContributionConfig,
     /// Telemetry ingest and node-side submission settings.
     pub telemetry: TelemetryConfig,
     /// Secret handle references.
@@ -884,6 +901,7 @@ impl Default for ConfigDocument {
             radio: RadioConfig::default(),
             store_forward: StoreForwardConfig::default(),
             messaging: MessagingConfig::default(),
+            contribution: ContributionConfig::default(),
             telemetry: TelemetryConfig::default(),
             secrets: SecretsConfig::default(),
         }
@@ -1222,6 +1240,14 @@ impl ConfigDocument {
         {
             return Err(ConfigError::InvalidValue(
                 "messaging poll_interval_ms/max_frames_per_poll out of range".into(),
+            ));
+        }
+        if self.contribution.upload_limit_kbps > 10_000_000
+            || self.contribution.download_limit_kbps > 10_000_000
+            || self.contribution.storage_limit_mib > 1_048_576
+        {
+            return Err(ConfigError::InvalidValue(
+                "contribution limits exceed supported bounds".into(),
             ));
         }
         if let Some(location) = &self.store_forward.location

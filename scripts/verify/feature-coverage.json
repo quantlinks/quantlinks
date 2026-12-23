@@ -2370,6 +2370,36 @@
           "contains": "config schema missing section"
         }
       ]
+    },
+    "contribution": {
+      "tiers": [
+        "rust-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"contribution\""
+        },
+        {
+          "path": "crates/net-config/tests/contribution_config.rs",
+          "contains": "contribution_patch_plan_and_provenance"
+        },
+        {
+          "path": "crates/node-daemon/src/contribution.rs",
+          "contains": "throttling_math_and_storage_caps_are_bounded"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        },
+        {
+          "path": "crates/net-config/tests/contribution_config.rs",
+          "contains": "contribution_defaults_schema_roundtrip_and_validation"
+        }
+      ]
     }
   },
   "roles": {

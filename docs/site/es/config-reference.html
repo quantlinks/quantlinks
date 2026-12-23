@@ -123,6 +123,7 @@
 <p>Complete declarative configuration document.</p>
 <h2 id="top-level-fields">Top-level fields</h2>
 <div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>contribution</code></td><td><code>ContributionConfig</code></td><td>Bandwidth shaping and storage contribution preferences.</td><td></td><td><code>{&quot;download_limit_kbps&quot;:0,&quot;storage_limit_mib&quot;:0,&quot;upload_limit_kbps&quot;:0}</code></td></tr>
 <tr><td><code>crypto</code></td><td><code>CryptoConfig</code></td><td>Crypto settings.</td><td></td><td><code>{&quot;require_post_quantum&quot;:true,&quot;rotation_months&quot;:12,&quot;suite_floor&quot;:1}</code></td></tr>
 <tr><td><code>media</code></td><td><code>MediaConfig</code></td><td>Media settings.</td><td></td><td><code>{&quot;max_video_bitrate_bps&quot;:500000,&quot;max_video_fps&quot;:2,&quot;ptt_enabled&quot;:false,&quot;video_enabled&quot;:false}</code></td></tr>
 <tr><td><code>messaging</code></td><td><code>MessagingConfig</code></td><td>Automatic live frame transport settings.</td><td></td><td><code>{&quot;bridge_radio&quot;:true,&quot;max_frames_per_poll&quot;:256,&quot;poll_interval_ms&quot;:20,&quot;udp_bind&quot;:null,&quot;udp_peer_ids&quot;:[],&quot;udp_peers&quot;:[]}</code></td></tr>
@@ -139,6 +140,13 @@
 <tr><td><code>vpn</code></td><td><code>VpnConfig</code></td><td>VPN settings.</td><td></td><td><code>{&quot;dns_mode&quot;:&quot;disabled&quot;,&quot;enabled&quot;:false,&quot;kill_switch&quot;:false,&quot;routes&quot;:[],&quot;split_tunnel&quot;:false}</code></td></tr>
 </tbody></table></div>
 <h2 id="defined-types">Defined types</h2>
+<h3 id="contributionconfig"><code>ContributionConfig</code></h3>
+<p>Bandwidth shaping and storage contribution preferences.</p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<tr><td><code>download_limit_kbps</code></td><td><code>integer</code></td><td>Inbound traffic limit in kilobits per second (<code>0</code> means unlimited).</td><td>range 0-10000000</td><td><code>0</code></td></tr>
+<tr><td><code>storage_limit_mib</code></td><td><code>integer</code></td><td>Storage offered to store-and-forward and peer storage in MiB (<code>0</code> disables contribution).</td><td>range 0-1048576</td><td><code>0</code></td></tr>
+<tr><td><code>upload_limit_kbps</code></td><td><code>integer</code></td><td>Outbound traffic limit in kilobits per second (<code>0</code> means unlimited).</td><td>range 0-10000000</td><td><code>0</code></td></tr>
+</tbody></table></div>
 <h3 id="cryptoconfig"><code>CryptoConfig</code></h3>
 <p>Cryptography policy settings.</p>
 <div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
@@ -351,6 +359,7 @@
       </article>
       <aside class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#top-level-fields">Top-level fields</a></li>
 <li><a class="toc-link" href="#defined-types">Defined types</a></li>
+<li><a class="toc-link toc-link-sub" href="#contributionconfig">ContributionConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#cryptoconfig">CryptoConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#dnsmode">DnsMode</a></li>
 <li><a class="toc-link toc-link-sub" href="#mediaconfig">MediaConfig</a></li>

@@ -172,6 +172,18 @@ pub struct MessagingPatch {
     pub max_frames_per_poll: Option<u32>,
 }
 
+/// Bandwidth shaping and storage contribution patch.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ContributionPatch {
+    /// Outbound traffic limit in kilobits per second (`0` unlimited).
+    pub upload_limit_kbps: Option<u32>,
+    /// Inbound traffic limit in kilobits per second (`0` unlimited).
+    pub download_limit_kbps: Option<u32>,
+    /// Storage offered to store-and-forward and peer storage in MiB.
+    pub storage_limit_mib: Option<u64>,
+}
+
 /// Telemetry ingest and public submission patch.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -246,6 +258,8 @@ pub struct ConfigPatch {
     pub store_forward: Option<StoreForwardPatch>,
     /// Messaging transport patch.
     pub messaging: Option<MessagingPatch>,
+    /// Contribution bandwidth/storage patch.
+    pub contribution: Option<ContributionPatch>,
     /// Telemetry ingest/submission patch.
     pub telemetry: Option<TelemetryPatch>,
     /// Secrets patch.
@@ -531,6 +545,20 @@ impl ConfigPatch {
             if let Some(max_frames) = messaging.max_frames_per_poll {
                 document.messaging.max_frames_per_poll = max_frames;
                 touched.push(String::from("messaging.max_frames_per_poll"));
+            }
+        }
+        if let Some(contribution) = &self.contribution {
+            if let Some(limit) = contribution.upload_limit_kbps {
+                document.contribution.upload_limit_kbps = limit;
+                touched.push(String::from("contribution.upload_limit_kbps"));
+            }
+            if let Some(limit) = contribution.download_limit_kbps {
+                document.contribution.download_limit_kbps = limit;
+                touched.push(String::from("contribution.download_limit_kbps"));
+            }
+            if let Some(limit) = contribution.storage_limit_mib {
+                document.contribution.storage_limit_mib = limit;
+                touched.push(String::from("contribution.storage_limit_mib"));
             }
         }
         if let Some(telemetry) = &self.telemetry {

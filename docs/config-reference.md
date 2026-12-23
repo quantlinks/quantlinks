@@ -12,6 +12,7 @@ Complete declarative configuration document.
 
 | Field | Type | Description | Constraints | Default |
 | --- | --- | --- | --- | --- |
+| `contribution` | `ContributionConfig` | Bandwidth shaping and storage contribution preferences. |  | `{"download_limit_kbps":0,"storage_limit_mib":0,"upload_limit_kbps":0}` |
 | `crypto` | `CryptoConfig` | Crypto settings. |  | `{"require_post_quantum":true,"rotation_months":12,"suite_floor":1}` |
 | `media` | `MediaConfig` | Media settings. |  | `{"max_video_bitrate_bps":500000,"max_video_fps":2,"ptt_enabled":false,"video_enabled":false}` |
 | `messaging` | `MessagingConfig` | Automatic live frame transport settings. |  | `{"bridge_radio":true,"max_frames_per_poll":256,"poll_interval_ms":20,"udp_bind":null,"udp_peer_ids":[],"udp_peers":[]}` |
@@ -28,6 +29,16 @@ Complete declarative configuration document.
 | `vpn` | `VpnConfig` | VPN settings. |  | `{"dns_mode":"disabled","enabled":false,"kill_switch":false,"routes":[],"split_tunnel":false}` |
 
 ## Defined types
+
+### `ContributionConfig`
+
+Bandwidth shaping and storage contribution preferences.
+
+| Field | Type | Description | Constraints | Default |
+| --- | --- | --- | --- | --- |
+| `download_limit_kbps` | `integer` | Inbound traffic limit in kilobits per second (`0` means unlimited). | range 0-10000000 | `0` |
+| `storage_limit_mib` | `integer` | Storage offered to store-and-forward and peer storage in MiB (`0` disables contribution). | range 0-1048576 | `0` |
+| `upload_limit_kbps` | `integer` | Outbound traffic limit in kilobits per second (`0` means unlimited). | range 0-10000000 | `0` |
 
 ### `CryptoConfig`
 

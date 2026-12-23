@@ -1,5 +1,36 @@
 {
   "$defs": {
+    "ContributionConfig": {
+      "additionalProperties": false,
+      "description": "Bandwidth shaping and storage contribution preferences.",
+      "properties": {
+        "download_limit_kbps": {
+          "default": 0,
+          "description": "Inbound traffic limit in kilobits per second (`0` means unlimited).",
+          "format": "uint32",
+          "maximum": 10000000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "storage_limit_mib": {
+          "default": 0,
+          "description": "Storage offered to store-and-forward and peer storage in MiB (`0` disables contribution).",
+          "format": "uint64",
+          "maximum": 1048576,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "upload_limit_kbps": {
+          "default": 0,
+          "description": "Outbound traffic limit in kilobits per second (`0` means unlimited).",
+          "format": "uint32",
+          "maximum": 10000000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "CryptoConfig": {
       "additionalProperties": false,
       "description": "Cryptography policy settings.",
@@ -878,6 +909,15 @@
   "additionalProperties": false,
   "description": "Complete declarative configuration document.",
   "properties": {
+    "contribution": {
+      "$ref": "#/$defs/ContributionConfig",
+      "default": {
+        "download_limit_kbps": 0,
+        "storage_limit_mib": 0,
+        "upload_limit_kbps": 0
+      },
+      "description": "Bandwidth shaping and storage contribution preferences."
+    },
     "crypto": {
       "$ref": "#/$defs/CryptoConfig",
       "default": {

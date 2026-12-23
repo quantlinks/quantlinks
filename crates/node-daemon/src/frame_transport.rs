@@ -30,6 +30,7 @@ use net_config::MessagingConfig;
 use net_mesh::{EndpointId, InterfaceId, LINK_PROTOCOL_VERSION, PacketKind};
 use net_resource::ResourceFrame;
 
+use crate::contribution::ContributionLimits;
 use crate::error::DaemonError;
 use crate::mesh::{MESH_RADIO_MAGIC, MeshRuntime};
 use crate::mesh_link::{LinkEvent, MeshLinkRuntime};
@@ -195,6 +196,7 @@ impl FrameTransportRuntime {
         mesh_links: Arc<Mutex<MeshLinkRuntime>>,
         mesh_link_identity: Arc<Mutex<Option<Arc<net_crypto::SignatureKeyPair>>>>,
         resources: Arc<Mutex<ResourceRuntime>>,
+        contribution: Arc<Mutex<ContributionLimits>>,
     ) -> Result<Option<Self>, DaemonError> {
         let bridge_radio = config.bridge_radio && radio_enabled;
         if config.udp_bind.is_none() && !bridge_radio && !radio_enabled {
@@ -280,6 +282,7 @@ impl FrameTransportRuntime {
                     mesh_links,
                     mesh_link_identity,
                     resources,
+                    contribution,
                     radio_enabled,
                     worker_stop,
                     worker_status,
@@ -351,6 +354,7 @@ fn transport_worker(
     mesh_links: Arc<Mutex<MeshLinkRuntime>>,
     mesh_link_identity: Arc<Mutex<Option<Arc<net_crypto::SignatureKeyPair>>>>,
     resources: Arc<Mutex<ResourceRuntime>>,
+    contribution: Arc<Mutex<ContributionLimits>>,
     radio_enabled: bool,
     stop: Arc<AtomicBool>,
     status: Arc<Mutex<FrameTransportStatus>>,
@@ -359,6 +363,8 @@ fn transport_worker(
     let mut last_announce = Instant::now();
     let announce_interval = Duration::from_secs(30);
     while !stop.load(Ordering::Relaxed) {
+        let mut tx_bytes = 0_u64;
+        let mut rx_bytes = 0_u64;
         let now_ms = clock.load(Ordering::Relaxed);
         if radio_enabled && last_announce.elapsed() >= announce_interval {
             let mut mesh_guard = mesh.lock().unwrap_or_else(|poison| poison.into_inner());
@@ -451,7 +457,11 @@ fn transport_worker(
                         .seal(peer.endpoint, &encoded);
                     match sealed {
                         Ok(sealed) => match socket.send_to(&sealed, peer.addr) {
-                            Ok(_written) => tx_delta = tx_delta.saturating_add(1),
+                            Ok(written) => {
+                                tx_delta = tx_delta.saturating_add(1);
+                                tx_bytes = tx_bytes
+                                    .saturating_add(u64::try_from(written).unwrap_or(u64::MAX));
+                            }
                             Err(_error) => tx_error_delta = tx_error_delta.saturating_add(1),
                         },
                         Err(_error) => tx_error_delta = tx_error_delta.saturating_add(1),
@@ -541,6 +551,8 @@ fn transport_worker(
             while inbound_frames.len() < MAX_INBOUND_BATCH {
                 match socket.recv_from(&mut buffer) {
                     Ok((length, from)) => {
+                        rx_bytes =
+                            rx_bytes.saturating_add(u64::try_from(length).unwrap_or(u64::MAX));
                         let Some(peer) = peers.iter().find(|peer| peer.addr == from) else {
                             rejected_delta = rejected_delta.saturating_add(1);
                             continue;
@@ -796,7 +808,16 @@ fn transport_worker(
             guard.mesh_rx_frames = guard.mesh_rx_frames.saturating_add(mesh_received_delta);
             guard.mesh_tx_frames = guard.mesh_tx_frames.saturating_add(mesh_sent_delta);
         }
-        wakeup.wait_timeout(poll_interval);
+        let limits = *contribution
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let extra = limits.throttle_delay(tx_bytes, rx_bytes, poll_interval);
+        let wait = if extra > poll_interval {
+            poll_interval.saturating_add(extra)
+        } else {
+            poll_interval
+        };
+        wakeup.wait_timeout(wait);
     }
 }
 

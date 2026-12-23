@@ -53,6 +53,7 @@ const SETTING_ORDER = [
   "resilience",
   "radio",
   "messaging",
+  "contribution",
   "store_forward",
   "secrets",
 ];

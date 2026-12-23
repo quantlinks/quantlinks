@@ -49,6 +49,8 @@ pub enum ChangeClass {
     StoreForward,
     /// Live messaging transport key.
     Messaging,
+    /// Bandwidth shaping or storage contribution key.
+    Contribution,
     /// Secret handle reference key.
     Secrets,
 }
@@ -95,6 +97,8 @@ pub struct BlastRadius {
     pub store_forward_changed: bool,
     /// Live messaging transport settings changed.
     pub messaging_changed: bool,
+    /// Bandwidth shaping or storage contribution settings changed.
+    pub contribution_changed: bool,
     /// Whether daemon restart is required.
     pub restart_required: bool,
 }
@@ -261,6 +265,8 @@ fn classify_key(key: &str) -> ChangeClass {
         ChangeClass::StoreForward
     } else if key.starts_with("messaging.") {
         ChangeClass::Messaging
+    } else if key.starts_with("contribution.") {
+        ChangeClass::Contribution
     } else if key.starts_with("telemetry.") {
         ChangeClass::General
     } else if key.starts_with("secrets.") {
@@ -283,6 +289,7 @@ fn blast_radius(changes: &[ConfigChange]) -> BlastRadius {
     let radio_changed = has(ChangeClass::Radio);
     let store_forward_changed = has(ChangeClass::StoreForward);
     let messaging_changed = has(ChangeClass::Messaging);
+    let contribution_changed = has(ChangeClass::Contribution);
     BlastRadius {
         network_changed,
         crypto_changed,
@@ -294,6 +301,7 @@ fn blast_radius(changes: &[ConfigChange]) -> BlastRadius {
         radio_changed,
         store_forward_changed,
         messaging_changed,
+        contribution_changed,
         restart_required: crypto_changed
             || plugins_changed
             || resilience_changed
