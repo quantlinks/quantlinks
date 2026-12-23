@@ -77,6 +77,8 @@ use crate::workspace::{
 pub const MAX_RETAINED_LOG_LINES: usize = 4_096;
 /// Maximum retained push events in daemon memory.
 const MAX_RETAINED_EVENTS: usize = 1_024;
+/// Maximum bytes returned for one share-link read.
+const MAX_SHARE_READ_BYTES: u64 = 1_048_576;
 /// Host metrics cache lifetime for diagnostics requests.
 const HOST_METRICS_TTL: Duration = Duration::from_secs(1);
 
@@ -2897,6 +2899,84 @@ fn bring_down(
 }
 
 impl ApiStateSource for DaemonState {
+    fn read_share_link(
+        &self,
+        id: &str,
+        max_bytes: u64,
+    ) -> Result<net_api::ReadShareLinkResponse, ApiError> {
+        let link = {
+            let extras = self.extras.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "workspace extras lock poisoned",
+                )))
+            })?;
+            extras
+                .share_links()
+                .iter()
+                .find(|entry| entry.id == id)
+                .cloned()
+                .ok_or_else(|| {
+                    ApiError::from(DaemonError::Operation(String::from("share link not found")))
+                })?
+        };
+        let clock_ms = self.lock().map_err(ApiError::from)?.clock_ms;
+        if link.expires_at_ms != 0 && link.expires_at_ms <= clock_ms {
+            return Err(ApiError::from(DaemonError::Operation(String::from(
+                "share link has expired",
+            ))));
+        }
+        let limit_u64 = if max_bytes == 0 {
+            MAX_SHARE_READ_BYTES
+        } else {
+            max_bytes.min(MAX_SHARE_READ_BYTES)
+        };
+        let limit = usize::try_from(limit_u64).unwrap_or(usize::MAX);
+        let content = match link.kind.as_str() {
+            "file" => {
+                let metadata = std::fs::metadata(&link.target).map_err(|_| {
+                    ApiError::from(DaemonError::Operation(String::from(
+                        "shared file target is unavailable",
+                    )))
+                })?;
+                if !metadata.is_file() {
+                    return Err(ApiError::from(DaemonError::Operation(String::from(
+                        "shared file target is not a regular file",
+                    ))));
+                }
+                if metadata.len() > limit_u64 {
+                    return Err(ApiError::from(DaemonError::Operation(String::from(
+                        "shared file exceeds read limit",
+                    ))));
+                }
+                std::fs::read(&link.target).map_err(|_| {
+                    ApiError::from(DaemonError::Operation(String::from(
+                        "shared file could not be read",
+                    )))
+                })?
+            }
+            "site" => self
+                .with_services(|services| services.read_site_root_asset(&link.target, limit))
+                .map_err(ApiError::from)?,
+            _ => {
+                return Err(ApiError::from(DaemonError::Operation(String::from(
+                    "unsupported share link kind",
+                ))));
+            }
+        };
+        let digest = net_crypto::hash::sha512(&content).map_err(|_| {
+            ApiError::from(DaemonError::Operation(String::from("share digest failed")))
+        })?;
+        Ok(net_api::ReadShareLinkResponse {
+            id: link.id,
+            kind: link.kind,
+            target: link.target,
+            label: link.label,
+            size_bytes: u64::try_from(content.len()).unwrap_or(u64::MAX),
+            digest_hex: hex_bytes(&digest),
+            content,
+        })
+    }
+
     fn install_plugin(
         &self,
         manifest_path: &str,

@@ -1510,6 +1510,28 @@ impl WorkloadServices {
         Ok(sites.resolve_alias(name)?)
     }
 
+    /// Reads the root asset for a locally aliased site share target.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, lookup, verification, gateway, size, or storage errors.
+    pub fn read_site_root_asset(
+        &mut self,
+        alias: &str,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, DaemonError> {
+        let resolved = self.resolve_site_alias(alias)?;
+        let url = net_web::P2pUrl::new(resolved.requested_site, "/")
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let response = self.serve_site_request(&GatewayRequest::get(url))?;
+        if response.body.len() > max_bytes {
+            return Err(DaemonError::Operation(String::from(
+                "shared site asset exceeds read limit",
+            )));
+        }
+        Ok(response.body)
+    }
+
     /// Serves a verified gateway request from the disk site cache and blob store.
     ///
     /// # Errors

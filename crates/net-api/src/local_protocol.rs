@@ -343,6 +343,16 @@ pub enum LocalCall {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Read bounded share-link content.
+    ReadShareLink {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Share link identifier.
+        id: String,
+        /// Maximum bytes to return.
+        max_bytes: u64,
+    },
     /// Install and start a signed plugin from host-local files.
     InstallPlugin {
         /// Encoded E1 admin session chain.

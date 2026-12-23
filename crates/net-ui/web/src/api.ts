@@ -515,6 +515,16 @@ export interface WorkspaceInstalledPluginRecord {
   status: string;
 }
 
+export interface ReadShareLinkResponse {
+  id: string;
+  kind: string;
+  target: string;
+  label: string;
+  size_bytes: number;
+  digest_hex: string;
+  content: number[];
+}
+
 export interface InstallPluginResponse {
   plugin_id: string;
   started: boolean;
@@ -596,6 +606,7 @@ export interface UpdateDnsBlocklistResponse {
 }
 
 export interface NetApiClient {
+  readShareLink(id: string, maxBytes?: number): Promise<ReadShareLinkResponse>;
   installPlugin(
     manifestPath: string,
     wasmPath: string,
@@ -773,6 +784,8 @@ export function createClient(): NetApiClient {
 
 function clientFromCall(call: ApiCall): NetApiClient {
   return {
+    readShareLink: (id, maxBytes = 0) =>
+      call("read_share_link", { id, max_bytes: maxBytes }),
     installPlugin: (manifestPath, wasmPath, tokenChainHex, idempotencyKey) =>
       call("install_plugin", {
         manifest_path: manifestPath,

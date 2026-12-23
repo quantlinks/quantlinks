@@ -56,6 +56,11 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "InstallPluginRequest",
         "InstallPluginResponse",
     ),
+    (
+        "ReadShareLink",
+        "ReadShareLinkRequest",
+        "ReadShareLinkResponse",
+    ),
     ("Subscribe", "SubscribeRequest", "stream ApiEvent"),
     ("PlanConfig", "PlanConfigRequest", "ConfigPlanResponse"),
     ("ApplyConfig", "ApplyConfigRequest", "ApplyConfigResponse"),
@@ -244,6 +249,11 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "InstallPlugin",
         SCOPE_CONFIG,
         "Install a signed plugin manifest and wasm component from host-local files, persist them, verify the bound pq-UCAN token chain, and start the sandboxed plugin.",
+    ),
+    (
+        "ReadShareLink",
+        SCOPE_READ,
+        "Read bounded file or site content for a persisted share-link descriptor with size limit and content digest.",
     ),
     (
         "Subscribe",
@@ -559,6 +569,8 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "WorkspaceInstalledPlugin",
     "InstallPluginRequest",
     "InstallPluginResponse",
+    "ReadShareLinkRequest",
+    "ReadShareLinkResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.

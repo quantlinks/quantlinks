@@ -1546,6 +1546,23 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
           ctx.setNotice(i18n.t("share-copied"));
         });
       });
+      const preview = el(
+        "button",
+        { type: "button", id: `share-preview-${index}`, ariaLabel: i18n.t("share-preview") },
+        [i18n.t("share-preview")],
+      );
+      preview.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          const response = await client.readShareLink(link.id);
+          ctx.setNotice(
+            i18n.t("share-preview-notice", {
+              id: response.id,
+              size: i18n.richNumber(response.size_bytes),
+              digest: response.digest_hex.slice(0, 12),
+            }),
+          );
+        });
+      });
       const remove = el(
         "button",
         {
@@ -1575,7 +1592,7 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
           ]),
           el("p", { class: "explainer" }, [link.target]),
           el("code", { class: "share-link-value" }, [value]),
-          el("div", { class: "action-row" }, [copy, remove]),
+          el("div", { class: "action-row" }, [copy, preview, remove]),
         ]),
       );
     });

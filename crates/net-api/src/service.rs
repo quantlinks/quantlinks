@@ -34,16 +34,16 @@ use crate::messages::{
     ListWorkloadsResponse, LogTailRequest, LogTailResponse, MutateContactRequest,
     MutateContactResponse, MutateWorkspaceExtrasRequest, MutateWorkspaceExtrasResponse, NodeStatus,
     OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
-    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
-    SaveProfileResponse, SendMessageRequest, SendMessageResponse, SetConnectivityPausedRequest,
-    SetConnectivityPausedResponse, ShareSupportBundleRequest, StartResourceTransferRequest,
-    StartResourceTransferResponse, SubmitSupportSubmissionRequest, SubscribeRequest,
-    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest,
-    TransmitMessagesResponse, UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse,
-    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    ReadShareLinkRequest, ReadShareLinkResponse, ReadSupportBundleAsAgentRequest,
+    RevokeDelegationRequest, RevokeDelegationResponse, RevokeSupportReaderRequest,
+    RevokeTelemetryConsentRequest, SaveProfileRequest, SaveProfileResponse, SendMessageRequest,
+    SendMessageResponse, SetConnectivityPausedRequest, SetConnectivityPausedResponse,
+    ShareSupportBundleRequest, StartResourceTransferRequest, StartResourceTransferResponse,
+    SubmitSupportSubmissionRequest, SubscribeRequest, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
+    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse,
+    UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse, UpdatePlanResponse,
+    WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -185,6 +185,20 @@ pub trait ApiStateSource: Send + Sync {
     ) -> Result<UpdateDnsBlocklistResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "DNS policy is not supported by this state source",
+        )))
+    }
+    /// Reads bounded content for a share-link descriptor.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, lookup, size, role, or state errors.
+    fn read_share_link(
+        &self,
+        _id: &str,
+        _max_bytes: u64,
+    ) -> Result<ReadShareLinkResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "share link reads are not supported by this state source",
         )))
     }
     /// Installs and starts a signed plugin from host-local files.
@@ -832,6 +846,26 @@ impl<S: ApiStateSource> NodeApi<S> {
         }
         self.state
             .set_connectivity_paused(request.paused, &request.reason, 0)
+    }
+
+    /// Reads bounded content for a share-link descriptor.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, lookup, size, role, or state errors.
+    pub fn read_share_link(
+        &self,
+        request: ReadShareLinkRequest,
+    ) -> Result<ReadShareLinkResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        if request.id.trim().is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "share link id is required",
+            )));
+        }
+        self.state.read_share_link(&request.id, request.max_bytes)
     }
 
     /// Installs and starts a signed plugin from host-local files.

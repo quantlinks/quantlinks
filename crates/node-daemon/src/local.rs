@@ -20,11 +20,12 @@ use net_api::{
     LeakTestRequest, ListDelegationsRequest, ListMessagesRequest, ListSupportBundlesRequest,
     ListWorkloadsRequest, LogTailRequest, MutateContactRequest, MutateWorkspaceExtrasRequest,
     NodeApi, OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
-    RevokeTelemetryConsentRequest, SaveProfileRequest, SendMessageRequest,
-    SetConnectivityPausedRequest, ShareSupportBundleRequest, StartResourceTransferRequest,
-    SubmitSupportSubmissionRequest, SubscribeRequest, TransmitMessagesRequest,
-    UpdateDnsBlocklistRequest, WorkloadActionRequest, WriteSupportBundleRequest, to_json,
+    ReadShareLinkRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
+    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
+    SendMessageRequest, SetConnectivityPausedRequest, ShareSupportBundleRequest,
+    StartResourceTransferRequest, SubmitSupportSubmissionRequest, SubscribeRequest,
+    TransmitMessagesRequest, UpdateDnsBlocklistRequest, WorkloadActionRequest,
+    WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
 
@@ -487,6 +488,18 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
                 paused,
                 reason,
                 idempotency_key,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::ReadShareLink {
+            session_chain,
+            id,
+            max_bytes,
+        } => api
+            .read_share_link(ReadShareLinkRequest {
+                session_chain,
+                id,
+                max_bytes,
             })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),

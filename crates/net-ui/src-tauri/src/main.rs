@@ -17,7 +17,7 @@ use std::time::{Duration, SystemTime};
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DeleteProfileResponse,
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
-    GetDnsPolicyResponse, GetWorkspaceResponse, InstallPluginResponse, IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse,
+    GetDnsPolicyResponse, GetWorkspaceResponse, InstallPluginResponse, ReadShareLinkResponse, IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse,
     ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogTailResponse,
     MessageFrame, MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus,
     OperationHandle, RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
@@ -372,6 +372,10 @@ impl WebApiBackend for ShellBackend {
         clippy::too_many_arguments,
         reason = "bridge method mirrors request fields for workspace extras"
     )]
+    fn read_share_link(&self, id: &str, max_bytes: u64) -> Result<ReadShareLinkResponse, String> {
+        self.call(|client| client.read_share_link(id, max_bytes))
+    }
+
     fn install_plugin(
         &self,
         manifest_path: &str,

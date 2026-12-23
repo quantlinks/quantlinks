@@ -516,6 +516,22 @@ function handleApi(req, res) {
         result = { paused, changed };
         break;
       }
+      case "read_share_link": {
+        const workspace = workspaceFor(req);
+        const id = String(params.id ?? "");
+        const link = workspace.share_links.find((entry) => entry.id === id);
+        if (!link) throw new Error("share link not found");
+        result = {
+          id: link.id,
+          kind: link.kind,
+          target: link.target,
+          label: link.label,
+          size_bytes: 5,
+          digest_hex: "abc123",
+          content: [104, 101, 108, 108, 111],
+        };
+        break;
+      }
       case "install_plugin": {
         const workspace = workspaceFor(req);
         const manifestPath = String(params.manifest_path ?? "").trim();

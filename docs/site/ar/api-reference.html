@@ -132,6 +132,7 @@
 <tr><td><code>GetDnsPolicy</code></td><td><code>session:read</code></td><td><code>GetDnsPolicyRequest</code></td><td><code>GetDnsPolicyResponse</code></td><td>Read persisted DNS blocklist/allowlist policy plus live stub and forwarder counters.</td></tr>
 <tr><td><code>UpdateDnsBlocklist</code></td><td><code>session:config</code></td><td><code>UpdateDnsBlocklistRequest</code></td><td><code>UpdateDnsBlocklistResponse</code></td><td>Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement.</td></tr>
 <tr><td><code>InstallPlugin</code></td><td><code>session:config</code></td><td><code>InstallPluginRequest</code></td><td><code>InstallPluginResponse</code></td><td>Install a signed plugin manifest and wasm component from host-local files, persist them, verify the bound pq-UCAN token chain, and start the sandboxed plugin.</td></tr>
+<tr><td><code>ReadShareLink</code></td><td><code>session:read</code></td><td><code>ReadShareLinkRequest</code></td><td><code>ReadShareLinkResponse</code></td><td>Read bounded file or site content for a persisted share-link descriptor with size limit and content digest.</td></tr>
 <tr><td><code>Subscribe</code></td><td><code>session:read</code></td><td><code>SubscribeRequest</code></td><td><code>stream ApiEvent</code></td><td>Server-stream <code>ApiEvent</code> records after a sequence number (one push stream per client).</td></tr>
 <tr><td><code>PlanConfig</code></td><td><code>session:config</code></td><td><code>PlanConfigRequest</code></td><td><code>ConfigPlanResponse</code></td><td>Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state.</td></tr>
 <tr><td><code>ApplyConfig</code></td><td><code>session:config</code></td><td><code>ApplyConfigRequest</code></td><td><code>ApplyConfigResponse</code></td><td>Apply a reviewed config plan using the expected generation and an idempotency key.</td></tr>
@@ -180,6 +181,7 @@
 <tr><td><code>GetDnsPolicy</code></td><td><code>network</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
 <tr><td><code>UpdateDnsBlocklist</code></td><td><code>network</code></td><td>true</td><td>false</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>InstallPlugin</code></td><td><code>plugins</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
+<tr><td><code>ReadShareLink</code></td><td><code>workspace</code></td><td>false</td><td>false</td><td>false</td><td>true</td><td><code>session:read</code></td></tr>
 <tr><td><code>Subscribe</code></td><td><code>overview</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
 <tr><td><code>PlanConfig</code></td><td><code>settings</code></td><td>false</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>ApplyConfig</code></td><td><code>settings</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
@@ -417,6 +419,10 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="queuedepthevent"><code>QueueDepthEvent</code></h3>
 <p>Fields: <code>queue</code>: <code>string</code>, <code>depth</code>: <code>uint32</code>, <code>capacity</code>: <code>uint32</code>.</p>
+<h3 id="readsharelinkrequest"><code>ReadShareLinkRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>id</code>: <code>string</code>, <code>max_bytes</code>: <code>uint64</code>.</p>
+<h3 id="readsharelinkresponse"><code>ReadShareLinkResponse</code></h3>
+<p>Fields: <code>id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>target</code>: <code>string</code>, <code>label</code>: <code>string</code>, <code>size_bytes</code>: <code>uint64</code>, <code>digest_hex</code>: <code>string</code>, <code>content</code>: <code>bytes</code>.</p>
 <h3 id="readsupportbundleasagentrequest"><code>ReadSupportBundleAsAgentRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>reader_hex</code>: <code>string</code>, <code>bundle_id_hex</code>: <code>string</code>.</p>
 <h3 id="resourcetransferinfo"><code>ResourceTransferInfo</code></h3>
@@ -611,6 +617,8 @@
 <li><a class="toc-link toc-link-sub" href="#policyprovenanceevent">PolicyProvenanceEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#preparesupportbundlerequest">PrepareSupportBundleRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#queuedepthevent">QueueDepthEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#readsharelinkrequest">ReadShareLinkRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#readsharelinkresponse">ReadShareLinkResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#readsupportbundleasagentrequest">ReadSupportBundleAsAgentRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#resourcetransferinfo">ResourceTransferInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#revokedelegationrequest">RevokeDelegationRequest</a></li>

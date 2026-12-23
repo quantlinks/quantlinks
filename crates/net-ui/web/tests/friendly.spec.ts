@@ -182,6 +182,8 @@ test("workspace extras manage share links and sync folder invites", async ({ pag
   await expect(page.locator(".share-link-card")).toHaveCount(1);
   await expect(page.locator(".share-link-card")).toContainText("Quarterly report");
   await expect(page.locator(".share-link-value")).toHaveText(/^p2p:\/\/share\/share-\d+/);
+  await page.locator("#share-preview-0").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("returned 5 bytes");
 
   await page.locator("#sync-name").fill("Notes");
   await page.locator("#sync-path").fill("/home/user/Notes");

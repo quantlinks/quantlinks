@@ -32,7 +32,7 @@ use net_api::{
     GetWorkspaceResponse, InstallPluginResponse, LeakTestResponse, ListDelegationsResponse,
     ListSupportBundlesResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
     MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle,
-    PolicyProvenanceEvent, RevokeDelegationResponse, SaveProfileResponse,
+    PolicyProvenanceEvent, ReadShareLinkResponse, RevokeDelegationResponse, SaveProfileResponse,
     SetConnectivityPausedResponse, SupportAgentBundleInfo, SupportBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, SupportRedactionSummary,
     TelemetryConsentInfo, UpdateDiffEntry, UpdateDnsBlocklistResponse, UpdateInstalledRelease,
@@ -751,6 +751,18 @@ impl WebApiBackend for MockBackend {
         clippy::too_many_arguments,
         reason = "mock backend mirrors request fields for workspace extras"
     )]
+    fn read_share_link(&self, id: &str, _max_bytes: u64) -> Result<ReadShareLinkResponse, String> {
+        Ok(ReadShareLinkResponse {
+            id: String::from(id),
+            kind: String::from("file"),
+            target: String::from("/tmp/shared.txt"),
+            label: String::from("Shared"),
+            size_bytes: 5,
+            digest_hex: String::from("abcd"),
+            content: b"hello".to_vec(),
+        })
+    }
+
     fn install_plugin(
         &self,
         _manifest_path: &str,
@@ -1332,6 +1344,15 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
         true
     );
     assert!(dispatch_backend_call(&backend, "get_dns_policy", &json!({})).is_ok());
+    assert_eq!(
+        dispatch_backend_call(
+            &backend,
+            "read_share_link",
+            &json!({"id": "share-1", "max_bytes": 64})
+        )
+        .unwrap()["size_bytes"],
+        5
+    );
     assert_eq!(
         dispatch_backend_call(
             &backend,

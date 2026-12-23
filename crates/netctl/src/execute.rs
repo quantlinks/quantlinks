@@ -424,6 +424,20 @@ pub fn execute<C: DaemonClient>(
                 ),
             )
         }
+        Command::WorkspaceReadLink { id, max_bytes } => {
+            let response = client.read_share_link(id, *max_bytes)?;
+            output(
+                &response,
+                format!(
+                    "share link {}: kind={} target={} size={} digest={}",
+                    response.id,
+                    response.kind,
+                    response.target,
+                    response.size_bytes,
+                    response.digest_hex
+                ),
+            )
+        }
         Command::WorkspaceExtras {
             action,
             id,

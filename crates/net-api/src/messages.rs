@@ -2701,3 +2701,45 @@ pub struct InstallPluginResponse {
     #[prost(bool, tag = "2")]
     pub started: bool,
 }
+
+/// ReadShareLink request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReadShareLinkRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Share link identifier.
+    #[prost(string, tag = "2")]
+    pub id: String,
+    /// Maximum bytes to return (clamped by daemon limit).
+    #[prost(uint64, tag = "3")]
+    pub max_bytes: u64,
+}
+
+/// ReadShareLink response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReadShareLinkResponse {
+    /// Share link identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Target kind (`file` or `site`).
+    #[prost(string, tag = "2")]
+    pub kind: String,
+    /// Target path or site alias.
+    #[prost(string, tag = "3")]
+    pub target: String,
+    /// Friendly label.
+    #[prost(string, tag = "4")]
+    pub label: String,
+    /// Size of returned content.
+    #[prost(uint64, tag = "5")]
+    pub size_bytes: u64,
+    /// SHA-512 digest hex of returned content.
+    #[prost(string, tag = "6")]
+    pub digest_hex: String,
+    /// Content bytes.
+    #[prost(bytes = "vec", tag = "7")]
+    pub content: Vec<u8>,
+}

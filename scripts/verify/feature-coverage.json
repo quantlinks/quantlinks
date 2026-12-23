@@ -997,6 +997,33 @@
         }
       ],
       "gap": "plugin install covered by daemon integration, CLI mock, and UI mock-bridge tests; live host-path install smoke tracked for system integration"
+    },
+    "ReadShareLink": {
+      "tiers": [
+        "rust-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/workspace_extras.rs",
+          "contains": "share_link_read_serves_bounded_file_content"
+        },
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "crates/net-ui/web/tests/friendly.spec.ts",
+          "contains": "workspace extras manage share links and sync folder invites"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/node-daemon/tests/workspace_extras.rs",
+          "contains": "too_large.is_err()"
+        }
+      ],
+      "gap": "share-link read bounded file serving covered by daemon/CLI/UI tests; cross-peer network transfer remains mediated by existing resource/messaging transport"
     }
   },
   "ui_routes": {
@@ -2318,6 +2345,24 @@
         }
       ],
       "gap": "plugins install covered by parser/mock and daemon integration tests; live browser-to-daemon upload remains host-path based"
+    },
+    "workspace read-link": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace read-link covered by parser/mock tests; live daemon assertion pending"
     }
   },
   "config_sections": {

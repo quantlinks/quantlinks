@@ -20,6 +20,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `GetDnsPolicy` | `session:read` | `GetDnsPolicyRequest` | `GetDnsPolicyResponse` | Read persisted DNS blocklist/allowlist policy plus live stub and forwarder counters. |
 | `UpdateDnsBlocklist` | `session:config` | `UpdateDnsBlocklistRequest` | `UpdateDnsBlocklistResponse` | Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement. |
 | `InstallPlugin` | `session:config` | `InstallPluginRequest` | `InstallPluginResponse` | Install a signed plugin manifest and wasm component from host-local files, persist them, verify the bound pq-UCAN token chain, and start the sandboxed plugin. |
+| `ReadShareLink` | `session:read` | `ReadShareLinkRequest` | `ReadShareLinkResponse` | Read bounded file or site content for a persisted share-link descriptor with size limit and content digest. |
 | `Subscribe` | `session:read` | `SubscribeRequest` | `stream ApiEvent` | Server-stream `ApiEvent` records after a sequence number (one push stream per client). |
 | `PlanConfig` | `session:config` | `PlanConfigRequest` | `ConfigPlanResponse` | Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state. |
 | `ApplyConfig` | `session:config` | `ApplyConfigRequest` | `ApplyConfigResponse` | Apply a reviewed config plan using the expected generation and an idempotency key. |
@@ -70,6 +71,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `GetDnsPolicy` | `network` | false | false | false | false | `session:read` |
 | `UpdateDnsBlocklist` | `network` | true | false | true | true | `session:config` |
 | `InstallPlugin` | `plugins` | true | true | true | true | `session:config` |
+| `ReadShareLink` | `workspace` | false | false | false | true | `session:read` |
 | `Subscribe` | `overview` | false | false | false | false | `session:read` |
 | `PlanConfig` | `settings` | false | false | false | true | `session:config` |
 | `ApplyConfig` | `settings` | true | true | true | true | `session:config` |
@@ -481,6 +483,14 @@ Fields: `session_chain`: `bytes`.
 ### `QueueDepthEvent`
 
 Fields: `queue`: `string`, `depth`: `uint32`, `capacity`: `uint32`.
+
+### `ReadShareLinkRequest`
+
+Fields: `session_chain`: `bytes`, `id`: `string`, `max_bytes`: `uint64`.
+
+### `ReadShareLinkResponse`
+
+Fields: `id`: `string`, `kind`: `string`, `target`: `string`, `label`: `string`, `size_bytes`: `uint64`, `digest_hex`: `string`, `content`: `bytes`.
 
 ### `ReadSupportBundleAsAgentRequest`
 

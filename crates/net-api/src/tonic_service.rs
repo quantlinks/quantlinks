@@ -28,15 +28,15 @@ use crate::messages::{
     ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest, LogTailResponse,
     MutateContactRequest, MutateContactResponse, MutateWorkspaceExtrasRequest,
     MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, PlanConfigRequest,
-    PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
-    RevokeDelegationRequest, RevokeDelegationResponse, RevokeSupportReaderRequest,
-    RevokeTelemetryConsentRequest, SaveProfileRequest, SaveProfileResponse, SendMessageRequest,
-    SendMessageResponse, SetConnectivityPausedRequest, SetConnectivityPausedResponse,
-    SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, TelemetryConsentInfo, TransmitMessagesRequest,
-    TransmitMessagesResponse, UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse,
-    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    PlanUpdateRequest, PrepareSupportBundleRequest, ReadShareLinkRequest, ReadShareLinkResponse,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
+    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
+    SaveProfileResponse, SendMessageRequest, SendMessageResponse, SetConnectivityPausedRequest,
+    SetConnectivityPausedResponse, SubscribeRequest, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
+    TransmitMessagesRequest, TransmitMessagesResponse, UpdateDnsBlocklistRequest,
+    UpdateDnsBlocklistResponse, UpdatePlanResponse, WorkloadActionRequest,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
 
@@ -201,6 +201,17 @@ where
                     >::default());
                     grpc.unary(
                         UnaryAdapter::new(move |req| api.set_connectivity_paused(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/ReadShareLink" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        ReadShareLinkResponse,
+                        ReadShareLinkRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.read_share_link(req)),
                         request,
                     )
                     .await

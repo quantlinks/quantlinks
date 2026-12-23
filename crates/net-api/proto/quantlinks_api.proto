@@ -15,6 +15,7 @@ service NodeApi {
   rpc GetDnsPolicy(GetDnsPolicyRequest) returns (GetDnsPolicyResponse);
   rpc UpdateDnsBlocklist(UpdateDnsBlocklistRequest) returns (UpdateDnsBlocklistResponse);
   rpc InstallPlugin(InstallPluginRequest) returns (InstallPluginResponse);
+  rpc ReadShareLink(ReadShareLinkRequest) returns (ReadShareLinkResponse);
   rpc Subscribe(SubscribeRequest) returns (stream ApiEvent);
   rpc PlanConfig(PlanConfigRequest) returns (ConfigPlanResponse);
   rpc ApplyConfig(ApplyConfigRequest) returns (ApplyConfigResponse);
@@ -1061,4 +1062,20 @@ message InstallPluginRequest {
 message InstallPluginResponse {
   string plugin_id = 1;
   bool started = 2;
+}
+
+message ReadShareLinkRequest {
+  bytes session_chain = 1;
+  string id = 2;
+  uint64 max_bytes = 3;
+}
+
+message ReadShareLinkResponse {
+  string id = 1;
+  string kind = 2;
+  string target = 3;
+  string label = 4;
+  uint64 size_bytes = 5;
+  string digest_hex = 6;
+  bytes content = 7;
 }

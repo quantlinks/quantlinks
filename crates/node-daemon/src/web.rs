@@ -23,11 +23,11 @@ use net_api::{
     IngestMessageFramesRequest, InstallPluginRequest, LeakTestRequest, ListDelegationsRequest,
     ListMessagesRequest, ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest,
     MessageFrame, MutateContactRequest, MutateWorkspaceExtrasRequest, NodeApi, PlanConfigRequest,
-    PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
-    RevokeDelegationRequest, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
-    SaveProfileRequest, SendMessageRequest, SetConnectivityPausedRequest, SubscribeRequest,
-    TransmitMessagesRequest, UpdateDnsBlocklistRequest, WorkloadActionRequest,
-    WriteSupportBundleRequest,
+    PlanUpdateRequest, PrepareSupportBundleRequest, ReadShareLinkRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
+    RevokeTelemetryConsentRequest, SaveProfileRequest, SendMessageRequest,
+    SetConnectivityPausedRequest, SubscribeRequest, TransmitMessagesRequest,
+    UpdateDnsBlocklistRequest, WorkloadActionRequest, WriteSupportBundleRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
@@ -681,6 +681,20 @@ impl WebApiBackend for NodeWebBackend {
         clippy::too_many_arguments,
         reason = "bridge method mirrors request fields for workspace extras"
     )]
+    fn read_share_link(
+        &self,
+        id: &str,
+        max_bytes: u64,
+    ) -> Result<net_api::ReadShareLinkResponse, String> {
+        self.api
+            .read_share_link(ReadShareLinkRequest {
+                session_chain: self.read_chain(),
+                id: String::from(id),
+                max_bytes,
+            })
+            .map_err(|error| error.to_string())
+    }
+
     fn install_plugin(
         &self,
         manifest_path: &str,

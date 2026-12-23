@@ -281,6 +281,9 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 String::from("pause-1"),
             ]);
         }
+        "workspace read-link" => {
+            parts.extend([String::from("--id"), String::from("share-1")]);
+        }
         "plugins install" => {
             parts.extend([
                 String::from("--manifest"),
@@ -697,6 +700,23 @@ impl DaemonClient for MockClient {
         })
     }
 
+    fn read_share_link(
+        &self,
+        id: &str,
+        _max_bytes: u64,
+    ) -> Result<net_api::ReadShareLinkResponse, CliError> {
+        self.record("ReadShareLink");
+        Ok(net_api::ReadShareLinkResponse {
+            id: String::from(id),
+            kind: String::from("file"),
+            target: String::from("/tmp/shared.txt"),
+            label: String::from("Shared"),
+            size_bytes: 5,
+            digest_hex: String::from("abcd"),
+            content: b"hello".to_vec(),
+        })
+    }
+
     fn install_plugin(
         &self,
         _manifest_path: &str,
@@ -972,6 +992,14 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
         (Command::Sites, "ListWorkloads", "sites"),
         (Command::Media, "ListWorkloads", "media"),
         (Command::Plugins, "ListWorkloads", "plugins"),
+        (
+            Command::WorkspaceReadLink {
+                id: String::from("share-1"),
+                max_bytes: 0,
+            },
+            "ReadShareLink",
+            "share link share-1:",
+        ),
         (
             Command::PluginInstall {
                 manifest_path: String::from("/tmp/plugin/manifest.json"),

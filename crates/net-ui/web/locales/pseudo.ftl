@@ -673,3 +673,6 @@ plugins-install-confirm = ⟦Ï rëvïëwëd ţhë sïgñëd måñïfëşţ åñ
 plugins-install-button = ⟦Ïñşţåll åñd şţårţ plügïñ⟧
 plugins-installed-notice = ⟦Plügïñ { $id } ïñşţållëd åñd şţårţëd.⟧
 plugins-install-required = ⟦Fïll ïñ ţhë måñïfëşţ påţh, çömpöñëñţ påţh, åñd ţökëñ çhåïñ, åñd çöñfïrm rëvïëw bëförë ïñşţållïñg.⟧
+
+share-preview = ⟦Prëvïëw çöñţëñţ⟧
+share-preview-notice = ⟦Shårë lïñk { $id } rëţürñëd { $size } býţëş (dïgëşţ { $digest }).⟧

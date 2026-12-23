@@ -11,12 +11,12 @@ use net_api::{
     IngestMessageFramesResponse, InstallPluginResponse, LeakTestResponse, ListDelegationsResponse,
     ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LocalCall,
     LocalRequest, LocalResponse, LogTailResponse, MessageFrame, MutateContactResponse,
-    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
-    SaveProfileResponse, SendMessageResponse, SetConnectivityPausedResponse,
-    StartResourceTransferResponse, SupportAgentBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo,
-    TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
-    WriteSupportBundleResponse,
+    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, ReadShareLinkResponse,
+    RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
+    SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
+    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse,
+    UpdateDnsBlocklistResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -253,6 +253,12 @@ pub trait DaemonClient {
     ///
     /// Returns transport or API errors.
     fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, CliError>;
+    /// Reads bounded content for a persisted share link.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn read_share_link(&self, id: &str, max_bytes: u64) -> Result<ReadShareLinkResponse, CliError>;
     /// Installs and starts a signed plugin from host-local files.
     ///
     /// # Errors
@@ -870,6 +876,14 @@ impl DaemonClient for LocalApiClient {
         self.call(LocalCall::Subscribe {
             session_chain: self.read_chain(),
             after_sequence,
+        })
+    }
+
+    fn read_share_link(&self, id: &str, max_bytes: u64) -> Result<ReadShareLinkResponse, CliError> {
+        self.call(LocalCall::ReadShareLink {
+            session_chain: self.read_chain(),
+            id: String::from(id),
+            max_bytes,
         })
     }
 

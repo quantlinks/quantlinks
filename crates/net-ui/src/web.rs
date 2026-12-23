@@ -18,11 +18,11 @@ use net_api::{
     GetDnsPolicyResponse, GetWorkspaceResponse, IngestMessageFramesResponse, InstallPluginResponse,
     LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
     ListWorkloadsResponse, LogTailResponse, MessageFrame, MutateContactResponse,
-    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
-    SaveProfileResponse, SendMessageResponse, SetConnectivityPausedResponse,
-    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    TelemetryConsentInfo, TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
-    WriteSupportBundleResponse,
+    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, ReadShareLinkResponse,
+    RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
+    SetConnectivityPausedResponse, SupportAgentBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, TelemetryConsentInfo, TransmitMessagesResponse,
+    UpdateDnsBlocklistResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
 
@@ -485,6 +485,12 @@ pub trait WebApiBackend: Send + Sync {
         reason: &str,
         idempotency_key: &str,
     ) -> Result<SetConnectivityPausedResponse, String>;
+    /// Reads bounded content for a share link.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn read_share_link(&self, id: &str, max_bytes: u64) -> Result<ReadShareLinkResponse, String>;
     /// Installs and starts a signed plugin from host-local files.
     ///
     /// # Errors
@@ -843,6 +849,11 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             let reason = optional_str(params, "reason")?;
             let key = required_str(params, "idempotency_key")?;
             to_value(&backend.set_connectivity_paused(paused, &reason, &key)?)?
+        }
+        "read_share_link" => {
+            let id = required_str(params, "id")?;
+            let max_bytes = params.get("max_bytes").and_then(Value::as_u64).unwrap_or(0);
+            to_value(&backend.read_share_link(&id, max_bytes)?)?
         }
         "install_plugin" => {
             let manifest_path = required_str(params, "manifest_path")?;

@@ -673,3 +673,6 @@ plugins-install-confirm = I reviewed the signed manifest and scoped delegation c
 plugins-install-button = Install and start plugin
 plugins-installed-notice = Plugin { $id } installed and started.
 plugins-install-required = Fill in the manifest path, component path, and token chain, and confirm review before installing.
+
+share-preview = Preview content
+share-preview-notice = Share link { $id } returned { $size } bytes (digest { $digest }).

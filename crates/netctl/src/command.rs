@@ -241,6 +241,11 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Validate and persist DNS blocklist/allowlist rules",
     },
     CommandSpec {
+        command: "workspace read-link",
+        api_methods: &["ReadShareLink"],
+        summary: "Read bounded content for a persisted share link",
+    },
+    CommandSpec {
         command: "workspace extras",
         api_methods: &["MutateWorkspaceExtras"],
         summary: "Manage local share links, sync folders, invites, and conflicts",
@@ -618,6 +623,13 @@ pub enum Command {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Read bounded content for a persisted share link.
+    WorkspaceReadLink {
+        /// Share link identifier.
+        id: String,
+        /// Maximum bytes to read (0 uses daemon default).
+        max_bytes: u64,
+    },
     /// Manage local share links and sync folders.
     WorkspaceExtras {
         /// Extras action (`share_create`, `share_delete`, `sync_add`, `sync_rotate_invite`, `sync_delete`, `sync_conflict_resolve`).
@@ -816,6 +828,7 @@ impl Command {
             Self::WorkspaceProfileDelete { .. } => "workspace profile delete",
             Self::WorkspacePause { .. } => "workspace pause",
             Self::WorkspaceResume { .. } => "workspace resume",
+            Self::WorkspaceReadLink { .. } => "workspace read-link",
             Self::WorkspaceExtras { .. } => "workspace extras",
             Self::Requests => "requests",
             Self::Transfers => "transfers",
@@ -2182,6 +2195,7 @@ fn parse_workspace(
         && subcommand != "pause"
         && subcommand != "resume"
         && subcommand != "extras"
+        && subcommand != "read-link"
     {
         drain_only_globals(cursor, globals)?;
         return Ok(Command::Workspace);
@@ -2193,6 +2207,7 @@ fn parse_workspace(
         "pause" => parse_workspace_pause(cursor, globals, true),
         "resume" => parse_workspace_pause(cursor, globals, false),
         "extras" => parse_workspace_extras(cursor, globals),
+        "read-link" => parse_workspace_read_link(cursor, globals),
         _ => Ok(Command::Workspace),
     }
 }
@@ -2423,6 +2438,38 @@ fn parse_workspace_pause(
             idempotency_key.unwrap_or_else(|| String::from("netctl-workspace-resume"));
         Ok(Command::WorkspaceResume { idempotency_key })
     }
+}
+
+fn parse_workspace_read_link(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut id: Option<String> = None;
+    let mut max_bytes = 0_u64;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--id" => {
+                let _consumed = cursor.take();
+                id = Some(cursor.value("--id")?);
+            }
+            "--max-bytes" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--max-bytes")?;
+                max_bytes = value
+                    .parse::<u64>()
+                    .map_err(|error| CliError::usage(format!("invalid --max-bytes: {error}")))?;
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    let id = id.ok_or_else(|| CliError::usage("workspace read-link requires --id ID"))?;
+    Ok(Command::WorkspaceReadLink { id, max_bytes })
 }
 
 fn parse_workspace_extras(

@@ -133,6 +133,16 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         summary: "Install a signed plugin manifest and wasm component from host-local files, persist them, verify the bound pq-UCAN token chain, and start the sandboxed plugin.",
     },
     ActionDescriptor {
+        rpc: "ReadShareLink",
+        scope: SCOPE_READ,
+        mutating: false,
+        requires_confirmation: false,
+        idempotency_key: false,
+        audit: true,
+        ui_surface: "workspace",
+        summary: "Read bounded file or site content for a persisted share-link descriptor with size limit and content digest.",
+    },
+    ActionDescriptor {
         rpc: "Subscribe",
         scope: SCOPE_READ,
         mutating: false,
