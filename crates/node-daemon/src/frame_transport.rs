@@ -386,8 +386,16 @@ fn transport_worker(
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
             .clone();
-        if let Some(identity) = local_identity {
+        if let Some(identity) = &local_identity {
+            let local_endpoint = EndpointId::from_public_key(identity.public_key().as_bytes()).ok();
             for peer in &peers {
+                // Only the lexicographically lower endpoint initiates so two
+                // simultaneously starting peers cannot establish two
+                // conflicting sessions in opposite directions.
+                let is_initiator = local_endpoint.is_some_and(|local| local < peer.endpoint);
+                if !is_initiator {
+                    continue;
+                }
                 let needs_handshake = {
                     let links = mesh_links
                         .lock()
@@ -399,7 +407,7 @@ fn transport_worker(
                         let mut links = mesh_links
                             .lock()
                             .unwrap_or_else(|poison| poison.into_inner());
-                        links.initiate(&identity, peer.endpoint).ok()
+                        links.initiate(identity, peer.endpoint).ok()
                     };
                     if let (Some(socket), Some(chunks)) = (&socket, chunks) {
                         for chunk in chunks {
