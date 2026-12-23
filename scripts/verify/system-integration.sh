@@ -327,6 +327,73 @@ json_assert "$artifacts/revoke-enqueued-delegation.json" \
   'v["delegation_id"] == "sysint-delegation" and v["revoked"]' \
   "revoke enqueued delegation"
 
+echo "system-integration: workspace contacts/profiles/pause/extras/share-read/sync and DNS policy"
+ctl workspace contact upsert sysint-peer --petname "Sysint Peer" --claimed-name "claimed" \
+  --idempotency-key sysint-contact-1 --json > "$artifacts/workspace-contact.json"
+json_assert "$artifacts/workspace-contact.json" \
+  'v["changed"] and any(c["peer"] == "sysint-peer" and c["petname"] == "Sysint Peer" for c in v["contacts"])' \
+  "workspace contact upsert"
+ctl workspace profile save sysint-profile --description "Sysint profile" \
+  --toml $'[network]\nmax_peers = 2\n' --idempotency-key sysint-profile-1 --json \
+  > "$artifacts/workspace-profile.json"
+json_assert "$artifacts/workspace-profile.json" \
+  'any(p["name"] == "sysint-profile" for p in v["profiles"])' \
+  "workspace profile save"
+ctl workspace contact remove sysint-peer --idempotency-key sysint-contact-remove --json \
+  > "$artifacts/workspace-contact-remove.json"
+json_assert "$artifacts/workspace-contact-remove.json" \
+  'all(c["peer"] != "sysint-peer" for c in v["contacts"])' \
+  "workspace contact remove"
+ctl workspace profile delete sysint-profile --idempotency-key sysint-profile-delete --json \
+  > "$artifacts/workspace-profile-delete.json"
+json_assert "$artifacts/workspace-profile-delete.json" \
+  'all(p["name"] != "sysint-profile" for p in v["profiles"])' \
+  "workspace profile delete"
+ctl workspace pause --reason sysint-maintenance --idempotency-key sysint-pause-1 --json \
+  > "$artifacts/workspace-pause.json"
+json_assert "$artifacts/workspace-pause.json" 'v["paused"]' "workspace pause"
+ctl workspace --json > "$artifacts/workspace-paused.json"
+json_assert "$artifacts/workspace-paused.json" \
+  'v["connectivity"]["paused"] and v["connectivity"]["reason"] == "sysint-maintenance"' \
+  "workspace pause persisted"
+ctl workspace resume --idempotency-key sysint-resume-1 --json > "$artifacts/workspace-resume.json"
+json_assert "$artifacts/workspace-resume.json" 'not v["paused"]' "workspace resume"
+printf 'sysint shared content' > "$artifacts/shared.txt"
+ctl workspace extras --action share_create --kind file --target "$artifacts/shared.txt" \
+  --label "Sysint share" --idempotency-key sysint-share-1 --json > "$artifacts/share-create.json"
+json_assert "$artifacts/share-create.json" \
+  'v["changed"] and len(v["share_links"]) >= 1' "workspace share create"
+share_id="$(json_value "$artifacts/share-create.json" share_links.0.id)"
+ctl workspace read-link --id "$share_id" --json > "$artifacts/share-read.json"
+json_assert "$artifacts/share-read.json" \
+  "v[\"id\"] == \"$share_id\" and v[\"size_bytes\"] == 21 and len(v[\"content\"]) == 21" \
+  "workspace share read served bounded content"
+mkdir -p "$artifacts/sync-folder"
+ctl workspace extras --action sync_add --name "Sysint Notes" --target "$artifacts/sync-folder" \
+  --conflict-policy prompt --idempotency-key sysint-sync-add --json > "$artifacts/sync-add.json"
+json_assert "$artifacts/sync-add.json" \
+  'v["changed"] and any(f["name"] == "Sysint Notes" for f in v["sync_folders"])' \
+  "workspace sync folder add"
+sync_folder="$(json_value "$artifacts/sync-add.json" sync_folders.0.id)"
+ctl workspace sync-exchange --folder "$sync_folder" --action create_document \
+  --document notes-main --idempotency-key sysint-sync-doc --json > "$artifacts/sync-doc.json"
+json_assert "$artifacts/sync-doc.json" \
+  'v["changed"] and v["document_id"] == "notes-main"' "workspace sync document create"
+ctl workspace sync-exchange --folder "$sync_folder" --action append_text \
+  --document notes-main --index 0 --text "hello sysint sync" --idempotency-key sysint-sync-append --json \
+  > "$artifacts/sync-append.json"
+json_assert "$artifacts/sync-append.json" \
+  'v["changed"] and v["text"] == "hello sysint sync"' "workspace sync append text"
+ctl dns update --blocklist $'ads.example\ngood.example\n' --allowlist $'good.example\n' \
+  --idempotency-key sysint-dns-1 --json > "$artifacts/dns-update.json"
+json_assert "$artifacts/dns-update.json" \
+  'v["updated"] and v["status"]["blocked_entries"] == 2 and v["status"]["allowed_entries"] == 1' \
+  "dns policy update"
+ctl dns status --json > "$artifacts/dns-status.json"
+json_assert "$artifacts/dns-status.json" \
+  'v["blocklist_text"].splitlines() == ["ads.example", "good.example"] and v["status"]["blocked_entries"] == 2' \
+  "dns policy persisted"
+
 ctl config apply --expected-generation 1 --desired $'[network]\nmax_peers = 33\n' \
   --idempotency-key sysint-missing-confirm --json \
   > "$artifacts/negative-config-confirm.json" 2> "$artifacts/negative-config-confirm.err" && {
