@@ -563,6 +563,12 @@ function renderPrivacySummaryCard(ctx: ViewContext): HTMLElement {
         row(i18n.t("privacy-dht"), dhtValue, "network", "privacy-open-network"),
         row(i18n.t("privacy-resolver"), resolverValue, "network", "privacy-open-network"),
         row(i18n.t("privacy-support"), supportValue, "diagnostics", "privacy-open-diagnostics"),
+        row(
+          i18n.t("privacy-offline-pause"),
+          state.connectivityPaused ? i18n.t("privacy-on") : i18n.t("privacy-off"),
+          "connect",
+          "privacy-open-connect",
+        ),
       ]),
     ],
     "card privacy-summary-card",
@@ -1235,6 +1241,76 @@ function renderMessages(ctx: ViewContext): HTMLElement {
   return cardEl;
 }
 
+function renderConnectivityPauseCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state, client } = ctx;
+  const paused = state.connectivityPaused;
+  const status = paused
+    ? i18n.t("pause-status-paused", { reason: state.connectivityReason })
+    : i18n.t("pause-status-online");
+  const reasonInput = el("input", {
+    id: "pause-reason",
+    type: "text",
+    ariaLabel: i18n.t("pause-reason-label"),
+  });
+  reasonInput.setAttribute("placeholder", i18n.t("pause-reason-placeholder"));
+  reasonInput.value = paused ? state.connectivityReason : "";
+  const button = el(
+    "button",
+    {
+      type: "button",
+      id: paused ? "pause-resume-button" : "pause-button",
+      ariaLabel: paused ? i18n.t("pause-resume-action") : i18n.t("pause-action"),
+    },
+    [paused ? i18n.t("pause-resume-action") : i18n.t("pause-action")],
+  );
+  button.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (paused) {
+        const response = await client.setConnectivityPaused(
+          false,
+          "",
+          workspaceIdempotencyKey("pause-resume"),
+        );
+        state.connectivityPaused = response.paused;
+        if (!response.paused) state.connectivityReason = "";
+        ctx.setNotice(i18n.t("pause-notice-resumed"));
+        return;
+      }
+      const reason = reasonInput.value.trim();
+      if (reason.length === 0) {
+        throw new Error(i18n.t("pause-reason-required"));
+      }
+      if (reason.length > 160) {
+        throw new Error(i18n.t("pause-reason-required"));
+      }
+      const response = await client.setConnectivityPaused(
+        true,
+        reason,
+        workspaceIdempotencyKey("pause"),
+      );
+      state.connectivityPaused = response.paused;
+      state.connectivityReason = response.paused ? reason : "";
+      ctx.setNotice(i18n.t("pause-notice-paused"));
+    });
+  });
+  const children: Array<Node | string | null | undefined> = [
+    el("p", { class: "intro" }, [i18n.t("pause-intro")]),
+    el("p", { class: "explainer", id: "pause-status" }, [status]),
+  ];
+  if (!paused) {
+    children.push(
+      el("div", { class: "form-row" }, [
+        el("label", { class: "field-label", for: "pause-reason" }, [
+          i18n.t("pause-reason-label"),
+        ]),
+        reasonInput,
+      ]),
+    );
+  }
+  children.push(el("div", { class: "action-row" }, [button]));
+  return card(i18n.t("pause-title"), children, "card pause-card");
+}
+
 function renderConnect(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
   const section = el("section", { class: "surface" });
@@ -1312,6 +1388,7 @@ function renderConnect(ctx: ViewContext): HTMLElement {
     );
   }
   section.append(card(i18n.t("connect-presets-card"), [list]));
+  section.append(renderConnectivityPauseCard(ctx));
   section.append(renderMessages(ctx));
   if (state.plan && state.planSource === "connect") {
     const planBody = renderPlanDetails(ctx, state.plan, "connect-plan-result");

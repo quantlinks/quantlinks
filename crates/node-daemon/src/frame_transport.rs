@@ -314,6 +314,10 @@ impl FrameTransportRuntime {
     /// Stops the transport worker and joins it. Idempotent.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
+        self.status
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .enabled = false;
         self.wakeup.notify();
         let worker = self
             .worker

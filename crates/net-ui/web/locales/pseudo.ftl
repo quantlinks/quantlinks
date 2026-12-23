@@ -582,3 +582,16 @@ profile-save = ⟦Şåvë çürrëñţ dråfţ åş pröfïlë⟧
 profile-saved = ⟦Pröfïlë ⟧{ $name }⟦ şåvëd.⟧
 profile-updated = ⟦Pröfïlë ⟧{ $name }⟦ üpdåţëd.⟧
 profile-limit = ⟦Pröfïlë lïmïţ rëåçhëd (32).⟧
+
+privacy-offline-pause = ⟦Öfflïñë påüşë⟧
+pause-title = ⟦Öfflïñë påüşë⟧
+pause-intro = ⟦Påüşïñg şţöps lïvë fråmë ţråñşpörţ åñd çlëårş åçţïvë fåşţ-påţh åñd mëşh-lïñk şëşşïöñş whïlë löçål ådmïñïşţråţïöñ şţåýş åvåïlåblë. Ţhë påüşë rëåşöñ ïş përşïşţëd şö å çråşh ör rëşţårţ çåññöţ şïlëñţlý rëşümë ţråffïç.⟧
+pause-status-paused = ⟦Påüşëd: { $reason }⟧
+pause-status-online = ⟦Öñlïñë⟧
+pause-reason-label = ⟦Påüşë rëåşöñ⟧
+pause-reason-placeholder = ⟦ë.g. mäïñţëñåñçë⟧
+pause-reason-required = ⟦Ëñţër å şhört rëåşöñ bëförë påüşïñg.⟧
+pause-action = ⟦Påüşë ñëţwörkïñg⟧
+pause-resume-action = ⟦Rëşümë ñëţwörkïñg⟧
+pause-notice-paused = ⟦Ñëţwörkïñg påüşëd. Löçål ådmïñïşţråţïöñ rëmåïñş åvåïlåblë.⟧
+pause-notice-resumed = ⟦Ñëţwörkïñg rëşümëd.⟧

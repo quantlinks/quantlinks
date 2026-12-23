@@ -188,6 +188,17 @@ impl MeshLinkRuntime {
         });
     }
 
+    /// Clears all live sessions, pending handshakes, partial assemblies, and
+    /// buffered received payloads. Returns the number of sessions removed.
+    pub fn clear_sessions(&mut self) -> usize {
+        let cleared = self.sessions.len();
+        self.sessions.clear();
+        self.pending.clear();
+        self.assemblers.borrow_mut().clear();
+        self.received_data.clear();
+        cleared
+    }
+
     /// Drains bounded decrypted application payloads received from peers.
     pub fn drain_received_data(&mut self) -> Vec<(EndpointId, Vec<u8>)> {
         self.received_data.drain(..).collect()

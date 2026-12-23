@@ -33,7 +33,7 @@ use net_api::{
 };
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
-    ConfigPlan, ConfigPlanner, ConfigResolver,
+    ConfigPlan, ConfigPlanner, ConfigResolver, MessagingConfig,
 };
 use net_obs::{Redactor, SupportArtifact, SupportBundleDraft, collect_host_metrics};
 use net_supervisor::{
@@ -93,7 +93,11 @@ pub struct DaemonState {
     /// Shared clock milliseconds for background transport polling.
     clock: Arc<AtomicU64>,
     /// Live automatic UDP/radio frame transport worker.
-    transport: Option<Arc<FrameTransportRuntime>>,
+    transport: Arc<Mutex<Option<Arc<FrameTransportRuntime>>>>,
+    /// Messaging transport configuration retained for resume after pause.
+    transport_config: MessagingConfig,
+    /// Whether the configured radio modem was enabled at startup.
+    transport_radio_enabled: bool,
     /// Shared mesh interface binding and router.
     mesh: Arc<Mutex<MeshRuntime>>,
     /// Shared authenticated mesh link sessions and handshake state.
@@ -258,17 +262,24 @@ impl DaemonState {
         let mesh_links = Arc::new(Mutex::new(MeshLinkRuntime::new()));
         let mesh_link_identity = Arc::new(Mutex::new(None));
         let resources = Arc::new(Mutex::new(ResourceRuntime::open(state_dir)?));
-        let transport = FrameTransportRuntime::start(
-            &messaging_config,
-            radio_enabled,
-            Arc::clone(&services),
-            Arc::clone(&clock),
-            Arc::clone(&mesh),
-            Arc::clone(&mesh_links),
-            Arc::clone(&mesh_link_identity),
-            Arc::clone(&resources),
-        )?
-        .map(Arc::new);
+        let connectivity_store =
+            state_dir.map_or_else(ConnectivityStore::default, ConnectivityStore::open);
+        let paused_at_boot = connectivity_store.is_paused();
+        let transport = if paused_at_boot {
+            None
+        } else {
+            FrameTransportRuntime::start(
+                &messaging_config,
+                radio_enabled,
+                Arc::clone(&services),
+                Arc::clone(&clock),
+                Arc::clone(&mesh),
+                Arc::clone(&mesh_links),
+                Arc::clone(&mesh_link_identity),
+                Arc::clone(&resources),
+            )?
+            .map(Arc::new)
+        };
         let report = reconcile_network_state(host.as_mut(), journal.as_ref())?;
         let audit = ControlAuditLog::open(state_dir)?;
 
@@ -306,9 +317,7 @@ impl DaemonState {
             Some(dir) => ProfileStore::open(dir)?,
             None => ProfileStore::default(),
         }));
-        let connectivity = Arc::new(Mutex::new(
-            state_dir.map_or_else(ConnectivityStore::default, ConnectivityStore::open),
-        ));
+        let connectivity = Arc::new(Mutex::new(connectivity_store));
         let inner = DaemonInner {
             role,
             profile,
@@ -341,7 +350,9 @@ impl DaemonState {
             state_dir: state_dir.map(std::path::PathBuf::from),
             support_bundle_draft: Arc::new(Mutex::new(None)),
             clock,
-            transport,
+            transport: Arc::new(Mutex::new(transport)),
+            transport_config: messaging_config,
+            transport_radio_enabled: radio_enabled,
             mesh,
             mesh_links,
             mesh_link_identity,
@@ -363,6 +374,13 @@ impl DaemonState {
                 "daemon started role={role_key} restored_from_journal={restored_from_journal}"
             );
             push_log(&mut guard, "info", &message);
+            if paused_at_boot {
+                push_log(
+                    &mut guard,
+                    "warn",
+                    "connectivity paused on startup; transport and sessions disabled",
+                );
+            }
             notify(
                 &mut guard,
                 &ObservabilityEvent::Started {
@@ -420,11 +438,23 @@ impl DaemonState {
         let dir = self.state_dir.as_ref().ok_or_else(|| {
             DaemonError::Operation(String::from("state directory is not configured"))
         })?;
-        let mut guard = self
-            .connectivity
-            .lock()
-            .map_err(|_| DaemonError::Operation(String::from("connectivity lock poisoned")))?;
-        guard.pause(dir, reason, now_ms)
+        {
+            let mut guard = self
+                .connectivity
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("connectivity lock poisoned")))?;
+            guard.pause(dir, reason, now_ms)?;
+        }
+        self.stop_transport_worker()?;
+        let (fast_paths, links) = self.clear_live_sessions()?;
+        let message = format!(
+            "connectivity paused reason_bytes={} cleared_fast_paths={fast_paths} cleared_mesh_links={links}",
+            reason.len()
+        );
+        if let Ok(mut inner) = self.lock() {
+            push_log(&mut inner, "warn", &message);
+        }
+        Ok(())
     }
 
     /// Persists online connectivity intent; requires a configured state directory.
@@ -436,11 +466,21 @@ impl DaemonState {
         let dir = self.state_dir.as_ref().ok_or_else(|| {
             DaemonError::Operation(String::from("state directory is not configured"))
         })?;
+        self.start_transport_worker()?;
         let mut guard = self
             .connectivity
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("connectivity lock poisoned")))?;
-        guard.resume(dir)
+        if let Err(error) = guard.resume(dir) {
+            drop(guard);
+            self.stop_transport_worker()?;
+            return Err(error);
+        }
+        drop(guard);
+        if let Ok(mut inner) = self.lock() {
+            push_log(&mut inner, "info", "connectivity resumed");
+        }
+        Ok(())
     }
 
     /// Returns a snapshot of durable local contact preference records.
@@ -599,7 +639,77 @@ impl DaemonState {
     /// Returns the live automatic frame transport status, when enabled.
     #[must_use]
     pub fn frame_transport_status(&self) -> Option<FrameTransportStatus> {
-        self.transport.as_ref().map(|runtime| runtime.status())
+        let Ok(guard) = self.transport.lock() else {
+            return None;
+        };
+        guard.as_ref().map(|runtime| runtime.status())
+    }
+
+    /// Stops the active frame transport worker without discarding its status.
+    fn stop_transport_worker(&self) -> Result<(), DaemonError> {
+        let guard = self
+            .transport
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("transport lock poisoned")))?;
+        if let Some(runtime) = guard.as_ref() {
+            runtime.stop();
+        }
+        Ok(())
+    }
+
+    /// Wakes the active frame transport worker after outbound work.
+    fn wake_transport_worker(&self) {
+        if let Ok(guard) = self.transport.lock()
+            && let Some(runtime) = guard.as_ref()
+        {
+            runtime.wake();
+        }
+    }
+
+    /// Starts or restarts the configured frame transport worker.
+    fn start_transport_worker(&self) -> Result<(), DaemonError> {
+        let mut guard = self
+            .transport
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("transport lock poisoned")))?;
+        if guard
+            .as_ref()
+            .is_some_and(|runtime| runtime.status().enabled)
+        {
+            return Ok(());
+        }
+        let _previous = guard.take();
+        let started = FrameTransportRuntime::start(
+            &self.transport_config,
+            self.transport_radio_enabled,
+            Arc::clone(&self.services),
+            Arc::clone(&self.clock),
+            Arc::clone(&self.mesh),
+            Arc::clone(&self.mesh_links),
+            Arc::clone(&self.mesh_link_identity),
+            Arc::clone(&self.resources),
+        )?;
+        *guard = started.map(Arc::new);
+        Ok(())
+    }
+
+    /// Clears active fast-path and mesh-link session state on pause.
+    fn clear_live_sessions(&self) -> Result<(usize, usize), DaemonError> {
+        let fast_paths = {
+            let mut runtime = self
+                .fastpath
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?;
+            runtime.clear_all()
+        };
+        let links = {
+            let mut runtime = self
+                .mesh_links
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("mesh-link lock poisoned")))?;
+            runtime.clear_sessions()
+        };
+        Ok((fast_paths, links))
     }
 
     /// Returns host metric samples, refreshing at most once per cache TTL.
@@ -3234,9 +3344,7 @@ impl ApiStateSource for DaemonState {
 
     fn emergency_stop(&self, reason: &str) -> Result<EmergencyStopResponse, ApiError> {
         let stopped_fast_paths = self.stop_all_fast_path_sessions().map_err(ApiError::from)?;
-        if let Some(transport) = &self.transport {
-            transport.stop();
-        }
+        self.stop_transport_worker().map_err(ApiError::from)?;
         let mut guard = self.lock().map_err(ApiError::from)?;
         if let Ok(mut services) = self.services.lock() {
             services.emergency_stop();
@@ -3917,9 +4025,7 @@ impl ApiStateSource for DaemonState {
                 services.send_message(destination, body, expires_in_secs, now_ms)
             })
             .map_err(ApiError::from)?;
-        if let Some(transport) = &self.transport {
-            transport.wake();
-        }
+        self.wake_transport_worker();
         let mut inner = self.lock().map_err(ApiError::from)?;
         let message = format!(
             "message queued id={} destination={} envelope={} status={} fragments={}",
@@ -3967,9 +4073,7 @@ impl ApiStateSource for DaemonState {
         let response = self
             .with_services(|services| services.ingest_message_frames(frames, now))
             .map_err(ApiError::from)?;
-        if let Some(transport) = &self.transport {
-            transport.wake();
-        }
+        self.wake_transport_worker();
         let mut inner = self.lock().map_err(ApiError::from)?;
         let message = format!(
             "message frames accepted={} received={} relayed={} rejected={}",

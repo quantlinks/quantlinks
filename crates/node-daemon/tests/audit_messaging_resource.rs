@@ -36,8 +36,8 @@ use net_mesh::EndpointId;
 use node_daemon::frame_transport::encode_frame_wire;
 use node_daemon::resource::{RESOURCE_STATE_FILE_NAME, ResourceRuntime};
 use node_daemon::{
-    Daemon, DaemonConfig, LocalClient, LocalEndpoint, LocalServer, MemoryJournal, MockHostNetwork,
-    NodeRole,
+    ConnectivityMode, Daemon, DaemonConfig, LocalClient, LocalEndpoint, LocalServer, MemoryJournal,
+    MockHostNetwork, NodeRole,
 };
 
 static UDP_PORT_LOCK: Mutex<()> = Mutex::new(());
@@ -300,5 +300,72 @@ fn resource_persistence_throttles_partial_chunk_rewrites() {
 
     let reopened = ResourceRuntime::open(Some(&dir)).unwrap();
     assert!(reopened.statuses().is_empty());
+    let _removed = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn pause_stops_transport_and_boot_stays_paused_until_resumed() {
+    let _guard = UDP_PORT_LOCK.lock().unwrap();
+    let dir = temp_dir("pause-resume");
+    let port = free_udp_port();
+    let bind = format!("127.0.0.1:{port}");
+    let daemon = start_udp_daemon(&dir, "desktop", &bind, &[], false, 73);
+    assert!(
+        daemon
+            .state()
+            .frame_transport_status()
+            .is_some_and(|status| status.enabled)
+    );
+
+    daemon
+        .state()
+        .pause_connectivity("maintenance", 42)
+        .expect("pause");
+    assert!(matches!(
+        daemon.state().connectivity_mode().expect("mode"),
+        ConnectivityMode::Paused { since_ms: 42, .. }
+    ));
+    assert!(
+        daemon
+            .state()
+            .frame_transport_status()
+            .is_some_and(|status| !status.enabled)
+    );
+
+    daemon.state().resume_connectivity().expect("resume");
+    assert_eq!(
+        daemon.state().connectivity_mode().expect("mode"),
+        ConnectivityMode::Online
+    );
+    assert!(
+        daemon
+            .state()
+            .frame_transport_status()
+            .is_some_and(|status| status.enabled)
+    );
+
+    daemon
+        .state()
+        .pause_connectivity("offline", 77)
+        .expect("pause before restart");
+    drop(daemon);
+
+    let restarted = start_udp_daemon(&dir, "desktop", &bind, &[], false, 73);
+    assert!(restarted.state().frame_transport_status().is_none());
+    assert!(matches!(
+        restarted.state().connectivity_mode().expect("mode"),
+        ConnectivityMode::Paused { since_ms: 77, .. }
+    ));
+    restarted
+        .state()
+        .resume_connectivity()
+        .expect("resume after restart");
+    assert!(
+        restarted
+            .state()
+            .frame_transport_status()
+            .is_some_and(|status| status.enabled)
+    );
+    drop(restarted);
     let _removed = std::fs::remove_dir_all(&dir);
 }

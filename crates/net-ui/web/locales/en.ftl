@@ -581,3 +581,16 @@ profile-save = Save current draft as profile
 profile-saved = Profile { $name } saved.
 profile-updated = Profile { $name } updated.
 profile-limit = Profile limit reached (32).
+
+privacy-offline-pause = Offline pause
+pause-title = Offline pause
+pause-intro = Pausing stops live frame transport and clears active fast-path and mesh-link sessions while local administration stays available. The pause reason is persisted so a crash or restart cannot silently resume traffic.
+pause-status-paused = Paused: { $reason }
+pause-status-online = Online
+pause-reason-label = Pause reason
+pause-reason-placeholder = e.g. maintenance
+pause-reason-required = Enter a short reason before pausing.
+pause-action = Pause networking
+pause-resume-action = Resume networking
+pause-notice-paused = Networking paused. Local administration remains available.
+pause-notice-resumed = Networking resumed.

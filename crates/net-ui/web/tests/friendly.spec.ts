@@ -134,3 +134,26 @@ test.describe("friendly control-plane workspace", () => {
     await expect(page.locator(".profile-card")).toHaveCount(0);
   });
 });
+
+test("offline pause persists its reason across restarts and resume clears it", async ({ page }) => {
+  await openApp(page, { route: "connect" });
+  await expect(page.locator("#pause-status")).toHaveText("Online");
+
+  await page.locator("#pause-reason").fill("maintenance");
+  await page.locator("#pause-button").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Networking paused");
+  await expect.poll(() => regionText(page, "#pause-status")).toContain("Paused: maintenance");
+  await expect(page.locator("#pause-resume-button")).toBeVisible();
+
+  await page.evaluate((token) => {
+    window.location.hash = `#token=${token}&route=connect`;
+  }, E2E_TOKEN);
+  await page.reload();
+  await expect(page.locator("#main-content .surface")).toBeVisible();
+  await expect.poll(() => regionText(page, "#pause-status")).toContain("Paused: maintenance");
+
+  await page.locator("#pause-resume-button").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Networking resumed");
+  await expect(page.locator("#pause-status")).toHaveText("Online");
+  await expect(page.locator("#pause-button")).toBeVisible();
+});
