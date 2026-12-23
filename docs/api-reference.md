@@ -16,6 +16,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `SaveProfile` | `session:config` | `SaveProfileRequest` | `SaveProfileResponse` | Save or replace a validated local connection profile. |
 | `DeleteProfile` | `session:config` | `DeleteProfileRequest` | `DeleteProfileResponse` | Delete a saved local connection profile. |
 | `SetConnectivityPaused` | `session:config` | `SetConnectivityPausedRequest` | `SetConnectivityPausedResponse` | Persist connectivity pause intent and reason for fail-safe startup behavior. |
+| `MutateWorkspaceExtras` | `session:config` | `MutateWorkspaceExtrasRequest` | `MutateWorkspaceExtrasResponse` | Create or delete local file/site share-link descriptors and sync-folder metadata, rotate invites, or resolve recorded sync conflicts. |
 | `Subscribe` | `session:read` | `SubscribeRequest` | `stream ApiEvent` | Server-stream `ApiEvent` records after a sequence number (one push stream per client). |
 | `PlanConfig` | `session:config` | `PlanConfigRequest` | `ConfigPlanResponse` | Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state. |
 | `ApplyConfig` | `session:config` | `ApplyConfigRequest` | `ApplyConfigResponse` | Apply a reviewed config plan using the expected generation and an idempotency key. |
@@ -62,6 +63,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `SaveProfile` | `workspace` | true | false | true | true | `session:config` |
 | `DeleteProfile` | `workspace` | true | false | true | true | `session:config` |
 | `SetConnectivityPaused` | `workspace` | true | false | true | true | `session:config` |
+| `MutateWorkspaceExtras` | `workspace` | true | false | true | true | `session:config` |
 | `Subscribe` | `overview` | false | false | false | false | `session:read` |
 | `PlanConfig` | `settings` | false | false | false | true | `session:config` |
 | `ApplyConfig` | `settings` | true | true | true | true | `session:config` |
@@ -308,7 +310,7 @@ Fields: `session_chain`: `bytes`.
 
 ### `GetWorkspaceResponse`
 
-Fields: `contacts`: `repeated WorkspaceContact`, `profiles`: `repeated WorkspaceProfile`, `connectivity`: `ConnectivityStatus`.
+Fields: `contacts`: `repeated WorkspaceContact`, `profiles`: `repeated WorkspaceProfile`, `connectivity`: `ConnectivityStatus`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`.
 
 ### `GrantTelemetryConsentRequest`
 
@@ -405,6 +407,14 @@ Fields: `session_chain`: `bytes`, `action`: `string`, `peer`: `string`, `petname
 ### `MutateContactResponse`
 
 Fields: `changed`: `bool`, `contacts`: `repeated WorkspaceContact`.
+
+### `MutateWorkspaceExtrasRequest`
+
+Fields: `session_chain`: `bytes`, `action`: `string`, `id`: `string`, `kind`: `string`, `target`: `string`, `label`: `string`, `name`: `string`, `conflict_policy`: `string`, `expires_at_ms`: `uint64`, `resolution`: `string`, `idempotency_key`: `string`.
+
+### `MutateWorkspaceExtrasResponse`
+
+Fields: `changed`: `bool`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`.
 
 ### `NodeStatus`
 
@@ -609,6 +619,18 @@ Fields: `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `note`:
 ### `WorkspaceProfile`
 
 Fields: `name`: `string`, `description`: `string`, `toml`: `string`, `updated_at_ms`: `uint64`.
+
+### `WorkspaceShareLink`
+
+Fields: `id`: `string`, `kind`: `string`, `target`: `string`, `label`: `string`, `created_at_ms`: `uint64`, `expires_at_ms`: `uint64`.
+
+### `WorkspaceSyncConflict`
+
+Fields: `id`: `string`, `folder_id`: `string`, `path`: `string`, `detail`: `string`, `resolution`: `string`, `resolved`: `bool`, `created_at_ms`: `uint64`.
+
+### `WorkspaceSyncFolder`
+
+Fields: `id`: `string`, `name`: `string`, `local_path`: `string`, `invite_code`: `string`, `conflict_policy`: `string`, `created_at_ms`: `uint64`, `last_synced_ms`: `uint64`.
 
 ### `WriteSupportBundleRequest`
 

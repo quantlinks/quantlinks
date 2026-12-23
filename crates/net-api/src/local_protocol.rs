@@ -299,6 +299,32 @@ pub enum LocalCall {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Mutate local workspace share-link and sync metadata.
+    MutateWorkspaceExtras {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Action name.
+        action: String,
+        /// Identifier.
+        id: String,
+        /// Share kind.
+        kind: String,
+        /// Share target or sync path.
+        target: String,
+        /// Share label.
+        label: String,
+        /// Sync folder name.
+        name: String,
+        /// Sync conflict policy.
+        conflict_policy: String,
+        /// Share expiry timestamp.
+        expires_at_ms: u64,
+        /// Conflict resolution label.
+        resolution: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Fetch node status.
     GetNodeStatus {
         /// Encoded E1 admin session chain.

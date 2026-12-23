@@ -17,10 +17,11 @@ use net_api::{
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
     GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse,
     ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogTailResponse,
-    MessageFrame, MutateContactResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
-    SaveProfileResponse, SendMessageResponse, SetConnectivityPausedResponse,
-    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    MessageFrame, MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus,
+    OperationHandle, RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
+    SetConnectivityPausedResponse, SupportAgentBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
 
@@ -483,6 +484,28 @@ pub trait WebApiBackend: Send + Sync {
         reason: &str,
         idempotency_key: &str,
     ) -> Result<SetConnectivityPausedResponse, String>;
+    /// Mutates local share-link and sync-folder metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "bridge method mirrors request fields for workspace extras"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        action: &str,
+        id: &str,
+        kind: &str,
+        target: &str,
+        label: &str,
+        name: &str,
+        conflict_policy: &str,
+        expires_at_ms: u64,
+        resolution: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateWorkspaceExtrasResponse, String>;
     /// Lists workloads.
     ///
     /// # Errors
@@ -790,6 +813,33 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             let reason = optional_str(params, "reason")?;
             let key = required_str(params, "idempotency_key")?;
             to_value(&backend.set_connectivity_paused(paused, &reason, &key)?)?
+        }
+        "mutate_workspace_extras" => {
+            let action = required_str(params, "action")?;
+            let id = optional_str(params, "id")?;
+            let kind = optional_str(params, "kind")?;
+            let target = optional_str(params, "target")?;
+            let label = optional_str(params, "label")?;
+            let name = optional_str(params, "name")?;
+            let conflict_policy = optional_str(params, "conflict_policy")?;
+            let expires_at_ms = params
+                .get("expires_at_ms")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let resolution = optional_str(params, "resolution")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.mutate_workspace_extras(
+                &action,
+                &id,
+                &kind,
+                &target,
+                &label,
+                &name,
+                &conflict_policy,
+                expires_at_ms,
+                &resolution,
+                &key,
+            )?)?
         }
         "diagnostics" => to_value(&backend.diagnostics()?)?,
         "support_bundle_prepare" => to_value(&backend.prepare_support_bundle()?)?,

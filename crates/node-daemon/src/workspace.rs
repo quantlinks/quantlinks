@@ -6,8 +6,10 @@
     clippy::indexing_slicing,
     clippy::integer_division_remainder_used,
     clippy::missing_docs_in_private_items,
+    clippy::assigning_clones,
     clippy::missing_errors_doc,
     clippy::redundant_clone,
+    clippy::shadow_reuse,
     clippy::struct_excessive_bools,
     reason = "workspace records mirror user-facing JSON fields and bounded local persistence"
 )]
@@ -646,5 +648,364 @@ mod tests {
         assert_eq!(reopened.profiles()[0].description, "updated");
         _ = MAX_WORKSPACE_PROFILES;
         drop(std::fs::remove_dir_all(dir));
+    }
+}
+
+/// File name for durable workspace sharing and sync metadata.
+pub const EXTRAS_FILE_NAME: &str = "workspace-extras.json";
+/// Maximum stored share-link descriptors.
+pub const MAX_SHARE_LINKS: usize = 256;
+/// Maximum stored sync-folder records.
+pub const MAX_SYNC_FOLDERS: usize = 64;
+/// Maximum recorded sync conflicts.
+pub const MAX_SYNC_CONFLICTS: usize = 256;
+
+/// One locally stored share-link descriptor for a file or site target.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShareLinkRecord {
+    /// Stable link identifier.
+    pub id: String,
+    /// Target kind (`file` or `site`).
+    pub kind: String,
+    /// Local file path or site alias.
+    pub target: String,
+    /// Human-readable label.
+    pub label: String,
+    /// Creation timestamp in milliseconds.
+    pub created_at_ms: u64,
+    /// Expiry timestamp in milliseconds (`0` means no expiry).
+    pub expires_at_ms: u64,
+}
+
+/// One locally stored sync-folder record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncFolderRecord {
+    /// Stable folder identifier.
+    pub id: String,
+    /// Friendly folder name.
+    pub name: String,
+    /// Local folder path.
+    pub local_path: String,
+    /// Portable invite code shown in invite links.
+    pub invite_code: String,
+    /// Conflict policy (`prompt`, `prefer-local`, or `prefer-remote`).
+    pub conflict_policy: String,
+    /// Creation timestamp in milliseconds.
+    pub created_at_ms: u64,
+    /// Last successful sync timestamp in milliseconds (`0` means never).
+    pub last_synced_ms: u64,
+}
+
+/// One recorded sync-folder conflict.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncConflictRecord {
+    /// Stable conflict identifier.
+    pub id: String,
+    /// Folder this conflict belongs to.
+    pub folder_id: String,
+    /// Relative path or document key in conflict.
+    pub path: String,
+    /// Human-readable conflict detail.
+    pub detail: String,
+    /// Resolution choice, empty while unresolved.
+    pub resolution: String,
+    /// Whether the conflict was resolved locally.
+    pub resolved: bool,
+    /// Creation timestamp in milliseconds.
+    pub created_at_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct ExtrasDocument {
+    version: u32,
+    next_id: u64,
+    share_links: Vec<ShareLinkRecord>,
+    sync_folders: Vec<SyncFolderRecord>,
+    sync_conflicts: Vec<SyncConflictRecord>,
+}
+
+/// Durable share-link and sync-folder metadata store.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WorkspaceExtrasStore {
+    next_id: u64,
+    share_links: Vec<ShareLinkRecord>,
+    sync_folders: Vec<SyncFolderRecord>,
+    sync_conflicts: Vec<SyncConflictRecord>,
+}
+
+fn hex_bytes(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _written = write!(&mut out, "{byte:02x}");
+    }
+    out
+}
+
+fn validate_target(value: &str, field: &str, max_len: usize) -> Result<String, DaemonError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.len() > max_len || has_control(trimmed) {
+        return Err(DaemonError::Operation(format!("{field} is invalid")));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn valid_conflict_policy(policy: &str) -> bool {
+    matches!(policy, "prompt" | "prefer-local" | "prefer-remote")
+}
+
+fn invite_code(seed: &str, counter: u64) -> Result<String, DaemonError> {
+    let material = format!("quantlinks.sync.invite.v1\n{seed}\n{counter}");
+    let digest = sha512(material.as_bytes())
+        .map_err(|_| DaemonError::Operation(String::from("sync invite hash failed")))?;
+    Ok(hex_bytes(digest.get(..12).unwrap_or(&[])))
+}
+
+impl WorkspaceExtrasStore {
+    /// Opens/loads workspace extras from a state directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns corrupt-state or I/O errors.
+    pub fn open(state_dir: &Path) -> Result<Self, DaemonError> {
+        let path = state_dir.join(EXTRAS_FILE_NAME);
+        let Some(document): Option<ExtrasDocument> = read_document(&path)? else {
+            return Ok(Self::default());
+        };
+        if document.version != WORKSPACE_VERSION {
+            return Err(DaemonError::Operation(String::from(
+                "unsupported workspace extras state version",
+            )));
+        }
+        if document.share_links.len() > MAX_SHARE_LINKS
+            || document.sync_folders.len() > MAX_SYNC_FOLDERS
+            || document.sync_conflicts.len() > MAX_SYNC_CONFLICTS
+        {
+            return Err(DaemonError::Operation(String::from(
+                "workspace extras state exceeds limits",
+            )));
+        }
+        Ok(Self {
+            next_id: document.next_id,
+            share_links: document.share_links,
+            sync_folders: document.sync_folders,
+            sync_conflicts: document.sync_conflicts,
+        })
+    }
+
+    /// Returns share-link descriptors.
+    #[must_use]
+    pub fn share_links(&self) -> &[ShareLinkRecord] {
+        &self.share_links
+    }
+
+    /// Returns sync-folder records.
+    #[must_use]
+    pub fn sync_folders(&self) -> &[SyncFolderRecord] {
+        &self.sync_folders
+    }
+
+    /// Returns sync-conflict records.
+    #[must_use]
+    pub fn sync_conflicts(&self) -> &[SyncConflictRecord] {
+        &self.sync_conflicts
+    }
+
+    const fn next_identifier(&mut self) -> u64 {
+        self.next_id = self.next_id.saturating_add(1);
+        self.next_id
+    }
+
+    /// Creates a share-link descriptor for a local file or site target.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or count-limit errors.
+    pub fn create_share_link(
+        &mut self,
+        kind: &str,
+        target: &str,
+        label: &str,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<String, DaemonError> {
+        let kind = kind.trim();
+        if kind != "file" && kind != "site" {
+            return Err(DaemonError::Operation(String::from(
+                "share link kind must be file or site",
+            )));
+        }
+        let target = validate_target(target, "share link target", 4096)?;
+        let label = validate_display_name(label, false)?;
+        if expires_at_ms != 0 && expires_at_ms <= now_ms {
+            return Err(DaemonError::Operation(String::from(
+                "share link expiry must be in the future",
+            )));
+        }
+        if self.share_links.len() >= MAX_SHARE_LINKS {
+            return Err(DaemonError::Operation(String::from(
+                "share link limit reached",
+            )));
+        }
+        let id = format!("share-{}", self.next_identifier());
+        self.share_links.push(ShareLinkRecord {
+            id: id.clone(),
+            kind: kind.to_string(),
+            target,
+            label: label.clone(),
+            created_at_ms: now_ms,
+            expires_at_ms,
+        });
+        Ok(id)
+    }
+
+    /// Deletes a share-link descriptor by id.
+    pub fn delete_share_link(&mut self, id: &str) -> bool {
+        let before = self.share_links.len();
+        self.share_links.retain(|entry| entry.id != id);
+        self.share_links.len() != before
+    }
+
+    /// Adds a sync-folder record and returns `(folder_id, invite_code)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or count-limit errors.
+    pub fn add_sync_folder(
+        &mut self,
+        name: &str,
+        local_path: &str,
+        conflict_policy: &str,
+        now_ms: u64,
+    ) -> Result<(String, String), DaemonError> {
+        let name = validate_display_name(name, true)?;
+        let local_path = validate_target(local_path, "sync folder path", 4096)?;
+        let policy = if conflict_policy.trim().is_empty() {
+            "prompt"
+        } else {
+            conflict_policy.trim()
+        };
+        if !valid_conflict_policy(policy) {
+            return Err(DaemonError::Operation(String::from(
+                "sync conflict policy must be prompt, prefer-local, or prefer-remote",
+            )));
+        }
+        if self.sync_folders.len() >= MAX_SYNC_FOLDERS {
+            return Err(DaemonError::Operation(String::from(
+                "sync folder limit reached",
+            )));
+        }
+        let counter = self.next_identifier();
+        let id = format!("sync-{counter}");
+        let code = invite_code(&format!("{id}:{name}:{local_path}"), counter)?;
+        self.sync_folders.push(SyncFolderRecord {
+            id: id.clone(),
+            name,
+            local_path,
+            invite_code: code.clone(),
+            conflict_policy: policy.to_string(),
+            created_at_ms: now_ms,
+            last_synced_ms: 0,
+        });
+        Ok((id, code))
+    }
+
+    /// Rotates a sync folder's invite code and returns the new code.
+    ///
+    /// # Errors
+    ///
+    /// Returns lookup errors.
+    pub fn rotate_sync_invite(&mut self, id: &str) -> Result<String, DaemonError> {
+        let counter = self.next_identifier();
+        let folder = self
+            .sync_folders
+            .iter_mut()
+            .find(|entry| entry.id == id)
+            .ok_or_else(|| DaemonError::Operation(String::from("sync folder not found")))?;
+        let code = invite_code(&format!("{}:{}", folder.id, folder.name), counter)?;
+        folder.invite_code = code.clone();
+        Ok(code)
+    }
+
+    /// Deletes a sync folder and its conflicts.
+    pub fn delete_sync_folder(&mut self, id: &str) -> bool {
+        let before = self.sync_folders.len();
+        self.sync_folders.retain(|entry| entry.id != id);
+        let removed = self.sync_folders.len() != before;
+        if removed {
+            self.sync_conflicts.retain(|entry| entry.folder_id != id);
+        }
+        removed
+    }
+
+    /// Records one sync conflict for a known folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, lookup, or count-limit errors.
+    pub fn record_conflict(
+        &mut self,
+        folder_id: &str,
+        path: &str,
+        detail: &str,
+        now_ms: u64,
+    ) -> Result<String, DaemonError> {
+        if !self.sync_folders.iter().any(|entry| entry.id == folder_id) {
+            return Err(DaemonError::Operation(String::from(
+                "sync folder not found",
+            )));
+        }
+        let path = validate_target(path, "conflict path", 1024)?;
+        let detail = validate_target(detail, "conflict detail", 1024)?;
+        if self.sync_conflicts.len() >= MAX_SYNC_CONFLICTS {
+            return Err(DaemonError::Operation(String::from(
+                "sync conflict limit reached",
+            )));
+        }
+        let id = format!("conflict-{}", self.next_identifier());
+        self.sync_conflicts.push(SyncConflictRecord {
+            id: id.clone(),
+            folder_id: folder_id.to_string(),
+            path,
+            detail,
+            resolution: String::new(),
+            resolved: false,
+            created_at_ms: now_ms,
+        });
+        Ok(id)
+    }
+
+    /// Marks a sync conflict resolved with a bounded resolution label.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or lookup errors.
+    pub fn resolve_conflict(&mut self, id: &str, resolution: &str) -> Result<(), DaemonError> {
+        let resolution = validate_target(resolution, "conflict resolution", 64)?;
+        let conflict = self
+            .sync_conflicts
+            .iter_mut()
+            .find(|entry| entry.id == id)
+            .ok_or_else(|| DaemonError::Operation(String::from("sync conflict not found")))?;
+        conflict.resolved = true;
+        conflict.resolution = resolution;
+        Ok(())
+    }
+
+    /// Persists workspace extras atomically to the state directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns serialization or I/O errors.
+    pub fn save(&self, state_dir: &Path) -> Result<(), DaemonError> {
+        let document = ExtrasDocument {
+            version: WORKSPACE_VERSION,
+            next_id: self.next_id,
+            share_links: self.share_links.clone(),
+            sync_folders: self.sync_folders.clone(),
+            sync_conflicts: self.sync_conflicts.clone(),
+        };
+        let bytes = serde_json::to_vec(&document)
+            .map_err(|_| DaemonError::Operation(String::from("cannot encode workspace extras")))?;
+        write_atomic(&state_dir.join(EXTRAS_FILE_NAME), &bytes)
     }
 }

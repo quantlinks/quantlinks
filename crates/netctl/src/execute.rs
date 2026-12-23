@@ -388,6 +388,41 @@ pub fn execute<C: DaemonClient>(
                 ),
             )
         }
+        Command::WorkspaceExtras {
+            action,
+            id,
+            kind,
+            target,
+            label,
+            name,
+            conflict_policy,
+            expires_at_ms,
+            resolution,
+            idempotency_key,
+        } => {
+            let response = client.mutate_workspace_extras(
+                action,
+                id,
+                kind,
+                target,
+                label,
+                name,
+                conflict_policy,
+                *expires_at_ms,
+                resolution,
+                idempotency_key,
+            )?;
+            output(
+                &response,
+                format!(
+                    "workspace extras: action={action} changed={} shares={} folders={} conflicts={}",
+                    response.changed,
+                    response.share_links.len(),
+                    response.sync_folders.len(),
+                    response.sync_conflicts.len()
+                ),
+            )
+        }
         Command::Requests => {
             let response = client.list_delegations()?;
             output(

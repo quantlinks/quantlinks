@@ -93,6 +93,16 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         summary: "Persist connectivity pause intent and reason for fail-safe startup behavior.",
     },
     ActionDescriptor {
+        rpc: "MutateWorkspaceExtras",
+        scope: SCOPE_CONFIG,
+        mutating: true,
+        requires_confirmation: false,
+        idempotency_key: true,
+        audit: true,
+        ui_surface: "workspace",
+        summary: "Create or delete local file/site share-link descriptors and sync-folder metadata, rotate invites, or resolve recorded sync conflicts.",
+    },
+    ActionDescriptor {
         rpc: "Subscribe",
         scope: SCOPE_READ,
         mutating: false,

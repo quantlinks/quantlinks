@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
@@ -354,9 +355,13 @@ function workspaceFor(req) {
   let workspace = workspaces.get(key);
   if (!workspace) {
     workspace = {
+      next_id: 0,
       contacts: [],
       profiles: [],
       connectivity: { paused: false, since_ms: 0, reason: "" },
+      share_links: [],
+      sync_folders: [],
+      sync_conflicts: [],
     };
     workspaces.set(key, workspace);
   }
@@ -368,6 +373,9 @@ function cloneWorkspace(workspace) {
     contacts: structuredClone(workspace.contacts),
     profiles: structuredClone(workspace.profiles),
     connectivity: structuredClone(workspace.connectivity),
+    share_links: structuredClone(workspace.share_links),
+    sync_folders: structuredClone(workspace.sync_folders),
+    sync_conflicts: structuredClone(workspace.sync_conflicts),
   };
 }
 
@@ -491,6 +499,93 @@ function handleApi(req, res) {
           reason: paused ? reason : "",
         };
         result = { paused, changed };
+        break;
+      }
+      case "mutate_workspace_extras": {
+        const workspace = workspaceFor(req);
+        const action = String(params.action ?? "");
+        const id = String(params.id ?? "");
+        let changed = true;
+        if (action === "share_create") {
+          const kind = String(params.kind ?? "");
+          const target = String(params.target ?? "").trim();
+          if (kind !== "file" && kind !== "site") {
+            throw new Error("share link kind must be file or site");
+          }
+          if (!target) throw new Error("share link target is required");
+          workspace.next_id += 1;
+          workspace.share_links.push({
+            id: `share-${workspace.next_id}`,
+            kind,
+            target,
+            label: String(params.label ?? "").trim(),
+            created_at_ms: Date.now(),
+            expires_at_ms: Number(params.expires_at_ms ?? 0),
+          });
+        } else if (action === "share_delete") {
+          const before = workspace.share_links.length;
+          workspace.share_links = workspace.share_links.filter((entry) => entry.id !== id);
+          changed = workspace.share_links.length !== before;
+        } else if (action === "sync_add") {
+          const name = String(params.name ?? "").trim();
+          const localPath = String(params.target ?? "").trim();
+          if (!name) throw new Error("sync folder name is required");
+          if (!localPath) throw new Error("sync folder path is required");
+          const policy = String(params.conflict_policy ?? "").trim() || "prompt";
+          if (!["prompt", "prefer-local", "prefer-remote"].includes(policy)) {
+            throw new Error("unsupported sync conflict policy");
+          }
+          workspace.next_id += 1;
+          workspace.sync_folders.push({
+            id: `sync-${workspace.next_id}`,
+            name,
+            local_path: localPath,
+            invite_code: randomBytes(12).toString("hex"),
+            conflict_policy: policy,
+            created_at_ms: Date.now(),
+            last_synced_ms: 0,
+          });
+        } else if (action === "sync_rotate_invite") {
+          const folder = workspace.sync_folders.find((entry) => entry.id === id);
+          if (!folder) throw new Error("sync folder not found");
+          folder.invite_code = randomBytes(12).toString("hex");
+        } else if (action === "sync_delete") {
+          const before = workspace.sync_folders.length;
+          workspace.sync_folders = workspace.sync_folders.filter((entry) => entry.id !== id);
+          workspace.sync_conflicts = workspace.sync_conflicts.filter(
+            (entry) => entry.folder_id !== id,
+          );
+          changed = workspace.sync_folders.length !== before;
+        } else if (action === "sync_conflict_record") {
+          const folderId = id;
+          const folder = workspace.sync_folders.find((entry) => entry.id === folderId);
+          if (!folder) throw new Error("sync folder not found");
+          workspace.next_id += 1;
+          workspace.sync_conflicts.push({
+            id: `conflict-${workspace.next_id}`,
+            folder_id: folderId,
+            path: String(params.target ?? "").trim(),
+            detail: String(params.label ?? "").trim(),
+            resolution: "",
+            resolved: false,
+            created_at_ms: Date.now(),
+          });
+        } else if (action === "sync_conflict_resolve") {
+          const conflict = workspace.sync_conflicts.find((entry) => entry.id === id);
+          if (!conflict) throw new Error("sync conflict not found");
+          const resolution = String(params.resolution ?? "").trim();
+          if (!resolution) throw new Error("conflict resolution is required");
+          conflict.resolved = true;
+          conflict.resolution = resolution;
+        } else {
+          throw new Error("unsupported workspace extras action");
+        }
+        result = {
+          changed,
+          share_links: structuredClone(workspace.share_links),
+          sync_folders: structuredClone(workspace.sync_folders),
+          sync_conflicts: structuredClone(workspace.sync_conflicts),
+        };
         break;
       }
       case "status":

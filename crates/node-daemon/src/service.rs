@@ -67,7 +67,9 @@ use crate::update::{
 use crate::workloads::{
     WorkloadServiceSnapshot, WorkloadServices, ensure_workload_allowed, workload_ids_for_role,
 };
-use crate::workspace::{ContactRecord, ContactStore, ProfileRecord, ProfileStore};
+use crate::workspace::{
+    ContactRecord, ContactStore, ProfileRecord, ProfileStore, WorkspaceExtrasStore,
+};
 
 /// Maximum retained log lines in daemon memory.
 pub const MAX_RETAINED_LOG_LINES: usize = 4_096;
@@ -125,6 +127,8 @@ pub struct DaemonState {
     connectivity: Arc<Mutex<ConnectivityStore>>,
     /// Live bandwidth and storage contribution policy.
     contribution: Arc<Mutex<ContributionLimits>>,
+    /// Durable share-link and sync-folder metadata.
+    extras: Arc<Mutex<WorkspaceExtrasStore>>,
 }
 
 /// Cached host metric samples with collection timestamp.
@@ -326,6 +330,10 @@ impl DaemonState {
             None => ProfileStore::default(),
         }));
         let connectivity = Arc::new(Mutex::new(connectivity_store));
+        let extras = Arc::new(Mutex::new(match state_dir {
+            Some(dir) => WorkspaceExtrasStore::open(dir)?,
+            None => WorkspaceExtrasStore::default(),
+        }));
         let inner = DaemonInner {
             role,
             profile,
@@ -373,6 +381,7 @@ impl DaemonState {
             contacts,
             profiles,
             connectivity,
+            extras,
             contribution,
         };
         {
@@ -2840,10 +2849,59 @@ impl ApiStateSource for DaemonState {
                 reason,
             },
         };
+        let (share_links, sync_folders, sync_conflicts) = {
+            let guard = self.extras.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "workspace extras lock poisoned",
+                )))
+            })?;
+            let share_links = guard
+                .share_links()
+                .iter()
+                .map(|entry| net_api::WorkspaceShareLink {
+                    id: entry.id.clone(),
+                    kind: entry.kind.clone(),
+                    target: entry.target.clone(),
+                    label: entry.label.clone(),
+                    created_at_ms: entry.created_at_ms,
+                    expires_at_ms: entry.expires_at_ms,
+                })
+                .collect();
+            let sync_folders = guard
+                .sync_folders()
+                .iter()
+                .map(|entry| net_api::WorkspaceSyncFolder {
+                    id: entry.id.clone(),
+                    name: entry.name.clone(),
+                    local_path: entry.local_path.clone(),
+                    invite_code: entry.invite_code.clone(),
+                    conflict_policy: entry.conflict_policy.clone(),
+                    created_at_ms: entry.created_at_ms,
+                    last_synced_ms: entry.last_synced_ms,
+                })
+                .collect();
+            let sync_conflicts = guard
+                .sync_conflicts()
+                .iter()
+                .map(|entry| net_api::WorkspaceSyncConflict {
+                    id: entry.id.clone(),
+                    folder_id: entry.folder_id.clone(),
+                    path: entry.path.clone(),
+                    detail: entry.detail.clone(),
+                    resolution: entry.resolution.clone(),
+                    resolved: entry.resolved,
+                    created_at_ms: entry.created_at_ms,
+                })
+                .collect();
+            (share_links, sync_folders, sync_conflicts)
+        };
         Ok(net_api::GetWorkspaceResponse {
             contacts,
             profiles,
             connectivity: Some(connectivity),
+            share_links,
+            sync_folders,
+            sync_conflicts,
         })
     }
 
@@ -2941,6 +2999,113 @@ impl ApiStateSource for DaemonState {
             })
             .collect();
         Ok(net_api::DeleteProfileResponse { removed, profiles })
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "state-source mutation mirrors request fields for one workspace extras action"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        action: &str,
+        id: &str,
+        kind: &str,
+        target: &str,
+        label: &str,
+        name: &str,
+        conflict_policy: &str,
+        expires_at_ms: u64,
+        resolution: &str,
+    ) -> Result<net_api::MutateWorkspaceExtrasResponse, ApiError> {
+        let mut guard = self.extras.lock().map_err(|_| {
+            ApiError::from(DaemonError::Operation(String::from(
+                "workspace extras lock poisoned",
+            )))
+        })?;
+        let changed = match action {
+            "share_create" => {
+                let _id = guard
+                    .create_share_link(kind, target, label, expires_at_ms, 0)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "share_delete" => guard.delete_share_link(id),
+            "sync_add" => {
+                let _created = guard
+                    .add_sync_folder(name, target, conflict_policy, 0)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "sync_rotate_invite" => {
+                let _code = guard.rotate_sync_invite(id).map_err(ApiError::from)?;
+                true
+            }
+            "sync_delete" => guard.delete_sync_folder(id),
+            "sync_conflict_record" => {
+                let _conflict = guard
+                    .record_conflict(id, target, label, 0)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "sync_conflict_resolve" => {
+                guard
+                    .resolve_conflict(id, resolution)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            _ => {
+                return Err(ApiError::InvalidRequest(String::from(
+                    "unsupported workspace extras action",
+                )));
+            }
+        };
+        if let Some(dir) = &self.state_dir {
+            guard.save(dir).map_err(ApiError::from)?;
+        }
+        let share_links = guard
+            .share_links()
+            .iter()
+            .map(|entry| net_api::WorkspaceShareLink {
+                id: entry.id.clone(),
+                kind: entry.kind.clone(),
+                target: entry.target.clone(),
+                label: entry.label.clone(),
+                created_at_ms: entry.created_at_ms,
+                expires_at_ms: entry.expires_at_ms,
+            })
+            .collect();
+        let sync_folders = guard
+            .sync_folders()
+            .iter()
+            .map(|entry| net_api::WorkspaceSyncFolder {
+                id: entry.id.clone(),
+                name: entry.name.clone(),
+                local_path: entry.local_path.clone(),
+                invite_code: entry.invite_code.clone(),
+                conflict_policy: entry.conflict_policy.clone(),
+                created_at_ms: entry.created_at_ms,
+                last_synced_ms: entry.last_synced_ms,
+            })
+            .collect();
+        let sync_conflicts = guard
+            .sync_conflicts()
+            .iter()
+            .map(|entry| net_api::WorkspaceSyncConflict {
+                id: entry.id.clone(),
+                folder_id: entry.folder_id.clone(),
+                path: entry.path.clone(),
+                detail: entry.detail.clone(),
+                resolution: entry.resolution.clone(),
+                resolved: entry.resolved,
+                created_at_ms: entry.created_at_ms,
+            })
+            .collect();
+        Ok(net_api::MutateWorkspaceExtrasResponse {
+            changed,
+            share_links,
+            sync_folders,
+            sync_conflicts,
+        })
     }
 
     fn set_connectivity_paused(

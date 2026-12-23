@@ -126,7 +126,9 @@ pub use workloads::{
     workload_ids_for_role, workload_surface,
 };
 pub use workspace::{
-    CONTACTS_FILE_NAME, ContactRecord, ContactStore, MAX_PROFILE_TOML_BYTES,
-    MAX_WORKSPACE_CONTACTS, MAX_WORKSPACE_PROFILES, PROFILES_FILE_NAME, ProfileRecord,
-    ProfileStore, safety_number, validate_profile_toml,
+    CONTACTS_FILE_NAME, ContactRecord, ContactStore, EXTRAS_FILE_NAME, MAX_PROFILE_TOML_BYTES,
+    MAX_SHARE_LINKS, MAX_SYNC_CONFLICTS, MAX_SYNC_FOLDERS, MAX_WORKSPACE_CONTACTS,
+    MAX_WORKSPACE_PROFILES, PROFILES_FILE_NAME, ProfileRecord, ProfileStore, ShareLinkRecord,
+    SyncConflictRecord, SyncFolderRecord, WorkspaceExtrasStore, safety_number,
+    validate_profile_toml,
 };

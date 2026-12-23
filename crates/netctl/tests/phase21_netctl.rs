@@ -281,6 +281,20 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 String::from("pause-1"),
             ]);
         }
+        "workspace extras" => {
+            parts.extend([
+                String::from("--action"),
+                String::from("share_create"),
+                String::from("--kind"),
+                String::from("file"),
+                String::from("--target"),
+                String::from("/tmp/report.pdf"),
+                String::from("--label"),
+                String::from("Report"),
+                String::from("--idempotency-key"),
+                String::from("extras-1"),
+            ]);
+        }
         "workspace resume" => {
             parts.extend([String::from("--idempotency-key"), String::from("resume-1")]);
         }
@@ -654,6 +668,35 @@ impl DaemonClient for MockClient {
             contacts: Vec::new(),
             profiles: Vec::new(),
             connectivity: None,
+            share_links: Vec::new(),
+            sync_folders: Vec::new(),
+            sync_conflicts: Vec::new(),
+        })
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mock client mirrors request fields for workspace extras"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        _action: &str,
+        _id: &str,
+        _kind: &str,
+        _target: &str,
+        _label: &str,
+        _name: &str,
+        _conflict_policy: &str,
+        _expires_at_ms: u64,
+        _resolution: &str,
+        _idempotency_key: &str,
+    ) -> Result<net_api::MutateWorkspaceExtrasResponse, CliError> {
+        self.record("MutateWorkspaceExtras");
+        Ok(net_api::MutateWorkspaceExtrasResponse {
+            changed: true,
+            share_links: Vec::new(),
+            sync_folders: Vec::new(),
+            sync_conflicts: Vec::new(),
         })
     }
 
@@ -907,6 +950,22 @@ fn destructive_commands_require_confirmation_and_mock_execution_works() {
             },
             "SetConnectivityPaused",
             "paused=false",
+        ),
+        (
+            Command::WorkspaceExtras {
+                action: String::from("share_create"),
+                id: String::new(),
+                kind: String::from("file"),
+                target: String::from("/tmp/report.pdf"),
+                label: String::from("Report"),
+                name: String::new(),
+                conflict_policy: String::new(),
+                expires_at_ms: 0,
+                resolution: String::new(),
+                idempotency_key: String::from("extras-1"),
+            },
+            "MutateWorkspaceExtras",
+            "workspace extras:",
         ),
         (Command::Requests, "ListDelegations", "pending delegations"),
         (

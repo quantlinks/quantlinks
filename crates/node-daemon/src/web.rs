@@ -21,11 +21,12 @@ use net_api::{
     ExplainConfigRequest, GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest,
     GetWorkspaceRequest, GrantTelemetryConsentRequest, IngestMessageFramesRequest, LeakTestRequest,
     ListDelegationsRequest, ListMessagesRequest, ListSupportBundlesRequest, ListWorkloadsRequest,
-    LogTailRequest, MessageFrame, MutateContactRequest, NodeApi, PlanConfigRequest,
-    PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
-    RevokeDelegationRequest, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
-    SaveProfileRequest, SendMessageRequest, SetConnectivityPausedRequest, SubscribeRequest,
-    TransmitMessagesRequest, WorkloadActionRequest, WriteSupportBundleRequest,
+    LogTailRequest, MessageFrame, MutateContactRequest, MutateWorkspaceExtrasRequest, NodeApi,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
+    RevokeTelemetryConsentRequest, SaveProfileRequest, SendMessageRequest,
+    SetConnectivityPausedRequest, SubscribeRequest, TransmitMessagesRequest, WorkloadActionRequest,
+    WriteSupportBundleRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
@@ -670,6 +671,40 @@ impl WebApiBackend for NodeWebBackend {
                 session_chain: self.admin_chain(),
                 paused,
                 reason: String::from(reason),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "bridge method mirrors request fields for workspace extras"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        action: &str,
+        id: &str,
+        kind: &str,
+        target: &str,
+        label: &str,
+        name: &str,
+        conflict_policy: &str,
+        expires_at_ms: u64,
+        resolution: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::MutateWorkspaceExtrasResponse, String> {
+        self.api
+            .mutate_workspace_extras(MutateWorkspaceExtrasRequest {
+                session_chain: self.admin_chain(),
+                action: String::from(action),
+                id: String::from(id),
+                kind: String::from(kind),
+                target: String::from(target),
+                label: String::from(label),
+                name: String::from(name),
+                conflict_policy: String::from(conflict_policy),
+                expires_at_ms,
+                resolution: String::from(resolution),
                 idempotency_key: String::from(idempotency_key),
             })
             .map_err(|error| error.to_string())

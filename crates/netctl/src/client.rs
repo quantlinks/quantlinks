@@ -10,11 +10,12 @@ use net_api::{
     FastPathRendezvousInfo, GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse,
     ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
     ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse, LogTailResponse, MessageFrame,
-    MutateContactResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
-    SaveProfileResponse, SendMessageResponse, SetConnectivityPausedResponse,
-    StartResourceTransferResponse, SupportAgentBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo,
-    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle,
+    RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
+    SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
+    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -303,6 +304,28 @@ pub trait DaemonClient {
         reason: &str,
         idempotency_key: &str,
     ) -> Result<SetConnectivityPausedResponse, CliError>;
+    /// Mutates local share-link and sync-folder metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "CLI client mirrors request fields for workspace extras"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        action: &str,
+        id: &str,
+        kind: &str,
+        target: &str,
+        label: &str,
+        name: &str,
+        conflict_policy: &str,
+        expires_at_ms: u64,
+        resolution: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateWorkspaceExtrasResponse, CliError>;
     /// Lists pending capability delegations.
     ///
     /// # Errors
@@ -881,6 +904,38 @@ impl DaemonClient for LocalApiClient {
             session_chain: self.admin_chain(),
             paused,
             reason: String::from(reason),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "CLI client mirrors request fields for workspace extras"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        action: &str,
+        id: &str,
+        kind: &str,
+        target: &str,
+        label: &str,
+        name: &str,
+        conflict_policy: &str,
+        expires_at_ms: u64,
+        resolution: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateWorkspaceExtrasResponse, CliError> {
+        self.call(LocalCall::MutateWorkspaceExtras {
+            session_chain: self.admin_chain(),
+            action: String::from(action),
+            id: String::from(id),
+            kind: String::from(kind),
+            target: String::from(target),
+            label: String::from(label),
+            name: String::from(name),
+            conflict_policy: String::from(conflict_policy),
+            expires_at_ms,
+            resolution: String::from(resolution),
             idempotency_key: String::from(idempotency_key),
         })
     }

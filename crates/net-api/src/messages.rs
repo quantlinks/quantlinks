@@ -2289,6 +2289,15 @@ pub struct GetWorkspaceResponse {
     /// Persisted connectivity intent.
     #[prost(message, optional, tag = "3")]
     pub connectivity: Option<ConnectivityStatus>,
+    /// Local share-link descriptors.
+    #[prost(message, repeated, tag = "4")]
+    pub share_links: Vec<WorkspaceShareLink>,
+    /// Local sync-folder metadata.
+    #[prost(message, repeated, tag = "5")]
+    pub sync_folders: Vec<WorkspaceSyncFolder>,
+    /// Recorded sync conflicts.
+    #[prost(message, repeated, tag = "6")]
+    pub sync_conflicts: Vec<WorkspaceSyncConflict>,
 }
 
 /// MutateContact request message.
@@ -2415,4 +2424,139 @@ pub struct SetConnectivityPausedResponse {
     /// Boolean field.
     #[prost(bool, tag = "2")]
     pub changed: bool,
+}
+
+/// Locally stored share-link descriptor for a file or site target.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceShareLink {
+    /// Stable share identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Target kind (`file` or `site`).
+    #[prost(string, tag = "2")]
+    pub kind: String,
+    /// Local file path or site alias.
+    #[prost(string, tag = "3")]
+    pub target: String,
+    /// Friendly label.
+    #[prost(string, tag = "4")]
+    pub label: String,
+    /// Creation timestamp in milliseconds.
+    #[prost(uint64, tag = "5")]
+    pub created_at_ms: u64,
+    /// Expiry timestamp in milliseconds (`0` means no expiry).
+    #[prost(uint64, tag = "6")]
+    pub expires_at_ms: u64,
+}
+
+/// Locally stored sync-folder metadata.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceSyncFolder {
+    /// Stable folder identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Friendly folder name.
+    #[prost(string, tag = "2")]
+    pub name: String,
+    /// Local folder path.
+    #[prost(string, tag = "3")]
+    pub local_path: String,
+    /// Portable invite code.
+    #[prost(string, tag = "4")]
+    pub invite_code: String,
+    /// Conflict policy.
+    #[prost(string, tag = "5")]
+    pub conflict_policy: String,
+    /// Creation timestamp in milliseconds.
+    #[prost(uint64, tag = "6")]
+    pub created_at_ms: u64,
+    /// Last successful sync timestamp in milliseconds.
+    #[prost(uint64, tag = "7")]
+    pub last_synced_ms: u64,
+}
+
+/// Recorded sync-folder conflict.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceSyncConflict {
+    /// Stable conflict identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Folder identifier.
+    #[prost(string, tag = "2")]
+    pub folder_id: String,
+    /// Relative path or document key.
+    #[prost(string, tag = "3")]
+    pub path: String,
+    /// Human-readable conflict detail.
+    #[prost(string, tag = "4")]
+    pub detail: String,
+    /// Resolution choice.
+    #[prost(string, tag = "5")]
+    pub resolution: String,
+    /// Whether resolved locally.
+    #[prost(bool, tag = "6")]
+    pub resolved: bool,
+    /// Creation timestamp in milliseconds.
+    #[prost(uint64, tag = "7")]
+    pub created_at_ms: u64,
+}
+
+/// MutateWorkspaceExtras request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MutateWorkspaceExtrasRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Action (`share_create`, `share_delete`, `sync_add`, `sync_rotate_invite`, `sync_delete`, `sync_conflict_resolve`).
+    #[prost(string, tag = "2")]
+    pub action: String,
+    /// Link/folder/conflict identifier.
+    #[prost(string, tag = "3")]
+    pub id: String,
+    /// Share kind (`file` or `site`).
+    #[prost(string, tag = "4")]
+    pub kind: String,
+    /// Share target or sync folder path.
+    #[prost(string, tag = "5")]
+    pub target: String,
+    /// Share label.
+    #[prost(string, tag = "6")]
+    pub label: String,
+    /// Sync folder name.
+    #[prost(string, tag = "7")]
+    pub name: String,
+    /// Sync conflict policy.
+    #[prost(string, tag = "8")]
+    pub conflict_policy: String,
+    /// Share expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "9")]
+    pub expires_at_ms: u64,
+    /// Conflict resolution label.
+    #[prost(string, tag = "10")]
+    pub resolution: String,
+    /// Idempotency key.
+    #[prost(string, tag = "11")]
+    pub idempotency_key: String,
+}
+
+/// MutateWorkspaceExtras response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MutateWorkspaceExtrasResponse {
+    /// Whether state changed.
+    #[prost(bool, tag = "1")]
+    pub changed: bool,
+    /// Updated share links.
+    #[prost(message, repeated, tag = "2")]
+    pub share_links: Vec<WorkspaceShareLink>,
+    /// Updated sync folders.
+    #[prost(message, repeated, tag = "3")]
+    pub sync_folders: Vec<WorkspaceSyncFolder>,
+    /// Updated sync conflicts.
+    #[prost(message, repeated, tag = "4")]
+    pub sync_conflicts: Vec<WorkspaceSyncConflict>,
 }

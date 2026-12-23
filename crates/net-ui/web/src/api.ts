@@ -481,10 +481,62 @@ export interface ConnectivityStatus {
   reason: string;
 }
 
+export interface WorkspaceShareLinkRecord {
+  id: string;
+  kind: string;
+  target: string;
+  label: string;
+  created_at_ms: number;
+  expires_at_ms: number;
+}
+
+export interface WorkspaceSyncFolderRecord {
+  id: string;
+  name: string;
+  local_path: string;
+  invite_code: string;
+  conflict_policy: string;
+  created_at_ms: number;
+  last_synced_ms: number;
+}
+
+export interface WorkspaceSyncConflictRecord {
+  id: string;
+  folder_id: string;
+  path: string;
+  detail: string;
+  resolution: string;
+  resolved: boolean;
+  created_at_ms: number;
+}
+
 export interface GetWorkspaceResponse {
   contacts: WorkspaceContactRecord[];
   profiles: WorkspaceProfileRecord[];
   connectivity: ConnectivityStatus | null;
+  share_links: WorkspaceShareLinkRecord[];
+  sync_folders: WorkspaceSyncFolderRecord[];
+  sync_conflicts: WorkspaceSyncConflictRecord[];
+}
+
+export interface MutateWorkspaceExtrasRequest {
+  action: string;
+  id?: string;
+  kind?: string;
+  target?: string;
+  label?: string;
+  name?: string;
+  conflict_policy?: string;
+  expires_at_ms?: number;
+  resolution?: string;
+  idempotency_key: string;
+}
+
+export interface MutateWorkspaceExtrasResponse {
+  changed: boolean;
+  share_links: WorkspaceShareLinkRecord[];
+  sync_folders: WorkspaceSyncFolderRecord[];
+  sync_conflicts: WorkspaceSyncConflictRecord[];
 }
 
 export interface MutateContactResponse {
@@ -528,6 +580,9 @@ export interface NetApiClient {
     reason: string,
     idempotencyKey: string,
   ): Promise<SetConnectivityPausedResponse>;
+  mutateWorkspaceExtras(
+    request: MutateWorkspaceExtrasRequest,
+  ): Promise<MutateWorkspaceExtrasResponse>;
   getNodeStatus(): Promise<NodeStatus>;
   explainConfig(): Promise<ExplainConfigResponse>;
   planConfig(expectedGeneration: number, desiredToml: string): Promise<ConfigPlanResponse>;
@@ -697,6 +752,7 @@ function clientFromCall(call: ApiCall): NetApiClient {
         reason,
         idempotency_key: idempotencyKey,
       }),
+    mutateWorkspaceExtras: (request) => call("mutate_workspace_extras", { ...request }),
     getNodeStatus: () => call("status"),
     explainConfig: () => call("explain_config"),
     planConfig: (expectedGeneration, desiredToml) =>

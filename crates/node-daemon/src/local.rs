@@ -17,13 +17,13 @@ use net_api::{
     EnqueueDelegationRequest, EventStream, ExplainConfigRequest, GetDiagnosticsRequest,
     GetNodeStatusRequest, GetOperationRequest, GetWorkspaceRequest, GrantTelemetryConsentRequest,
     IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest, ListMessagesRequest,
-    ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, MutateContactRequest, NodeApi,
-    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
-    RevokeTelemetryConsentRequest, SaveProfileRequest, SendMessageRequest,
-    SetConnectivityPausedRequest, ShareSupportBundleRequest, StartResourceTransferRequest,
-    SubmitSupportSubmissionRequest, SubscribeRequest, TransmitMessagesRequest,
-    WorkloadActionRequest, WriteSupportBundleRequest, to_json,
+    ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, MutateContactRequest,
+    MutateWorkspaceExtrasRequest, NodeApi, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
+    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
+    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
+    SendMessageRequest, SetConnectivityPausedRequest, ShareSupportBundleRequest,
+    StartResourceTransferRequest, SubmitSupportSubmissionRequest, SubscribeRequest,
+    TransmitMessagesRequest, WorkloadActionRequest, WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
 
@@ -485,6 +485,34 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
                 session_chain,
                 paused,
                 reason,
+                idempotency_key,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::MutateWorkspaceExtras {
+            session_chain,
+            action,
+            id,
+            kind,
+            target,
+            label,
+            name,
+            conflict_policy,
+            expires_at_ms,
+            resolution,
+            idempotency_key,
+        } => api
+            .mutate_workspace_extras(MutateWorkspaceExtrasRequest {
+                session_chain,
+                action,
+                id,
+                kind,
+                target,
+                label,
+                name,
+                conflict_policy,
+                expires_at_ms,
+                resolution,
                 idempotency_key,
             })
             .map_err(|error| error.to_string())

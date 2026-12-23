@@ -11,6 +11,9 @@ import type {
   LogLine,
   NetApiClient,
   NodeStatus,
+  WorkspaceShareLinkRecord,
+  WorkspaceSyncConflictRecord,
+  WorkspaceSyncFolderRecord,
   OperationHandle,
   ShellDiagnostics,
   SupportBundlePreviewResponse,
@@ -111,6 +114,9 @@ export interface AppState {
   supportBundleReviewed: boolean;
   contacts: Contact[];
   profiles: SavedProfile[];
+  shareLinks: WorkspaceShareLinkRecord[];
+  syncFolders: WorkspaceSyncFolderRecord[];
+  syncConflicts: WorkspaceSyncConflictRecord[];
   connectivityPaused: boolean;
   connectivityReason: string;
   connectionCheck: ConnectionCheckResult | null;
@@ -179,6 +185,9 @@ export function createState(): AppState {
     supportBundlePath: "",
     contacts: [],
     profiles: [],
+    shareLinks: [],
+    syncFolders: [],
+    syncConflicts: [],
     connectivityPaused: false,
     connectivityReason: "",
     connectionCheck: null,
@@ -241,6 +250,9 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (workspace.status === "fulfilled") {
     state.contacts = contactsFromRecords(workspace.value.contacts);
     state.profiles = profilesFromRecords(workspace.value.profiles);
+    state.shareLinks = workspace.value.share_links;
+    state.syncFolders = workspace.value.sync_folders;
+    state.syncConflicts = workspace.value.sync_conflicts;
     state.connectivityPaused = workspace.value.connectivity?.paused === true;
     state.connectivityReason = workspace.value.connectivity?.reason ?? "";
   } else {

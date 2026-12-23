@@ -25,14 +25,15 @@ use crate::messages::{
     ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
     ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
     ListWorkloadsResponse, LogTailRequest, LogTailResponse, MutateContactRequest,
-    MutateContactResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
-    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
-    RevokeDelegationResponse, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
-    SaveProfileRequest, SaveProfileResponse, SendMessageRequest, SendMessageResponse,
-    SetConnectivityPausedRequest, SetConnectivityPausedResponse, SubscribeRequest,
-    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse,
-    WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
+    MutateContactResponse, MutateWorkspaceExtrasRequest, MutateWorkspaceExtrasResponse, NodeStatus,
+    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
+    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
+    SaveProfileResponse, SendMessageRequest, SendMessageResponse, SetConnectivityPausedRequest,
+    SetConnectivityPausedResponse, SubscribeRequest, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
+    TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
 
@@ -197,6 +198,17 @@ where
                     >::default());
                     grpc.unary(
                         UnaryAdapter::new(move |req| api.set_connectivity_paused(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/MutateWorkspaceExtras" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        MutateWorkspaceExtrasResponse,
+                        MutateWorkspaceExtrasRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.mutate_workspace_extras(req)),
                         request,
                     )
                     .await

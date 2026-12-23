@@ -30,12 +30,12 @@ use net_api::{
     DiagnosticsSnapshot, DiagnosticsSubsystem, DiagnosticsUpdateSummary, DoctorResponse,
     EmergencyStopResponse, ExplainConfigResponse, GetWorkspaceResponse, LeakTestResponse,
     ListDelegationsResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogLine,
-    LogTailResponse, MutateContactResponse, NodeStatus, OperationHandle, PolicyProvenanceEvent,
-    RevokeDelegationResponse, SaveProfileResponse, SetConnectivityPausedResponse,
-    SupportAgentBundleInfo, SupportBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, SupportRedactionSummary, TelemetryConsentInfo, UpdateDiffEntry,
-    UpdateInstalledRelease, UpdatePlanResponse, WorkspaceContact, WorkspaceProfile,
-    WriteSupportBundleResponse,
+    LogTailResponse, MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus,
+    OperationHandle, PolicyProvenanceEvent, RevokeDelegationResponse, SaveProfileResponse,
+    SetConnectivityPausedResponse, SupportAgentBundleInfo, SupportBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportRedactionSummary,
+    TelemetryConsentInfo, UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse,
+    WorkspaceContact, WorkspaceProfile, WriteSupportBundleResponse,
 };
 use net_ui::{
     ALL_CATALOG_LOCALES, HttpRequest, HttpResponse, LOCALE_DESCRIPTORS, LineBreakMode,
@@ -676,6 +676,9 @@ impl WebApiBackend for MockBackend {
                 since_ms: 0,
                 reason: String::new(),
             }),
+            share_links: Vec::new(),
+            sync_folders: Vec::new(),
+            sync_conflicts: Vec::new(),
         })
     }
 
@@ -739,6 +742,31 @@ impl WebApiBackend for MockBackend {
         Ok(SetConnectivityPausedResponse {
             paused,
             changed: true,
+        })
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mock backend mirrors request fields for workspace extras"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        _action: &str,
+        _id: &str,
+        _kind: &str,
+        _target: &str,
+        _label: &str,
+        _name: &str,
+        _conflict_policy: &str,
+        _expires_at_ms: u64,
+        _resolution: &str,
+        _idempotency_key: &str,
+    ) -> Result<MutateWorkspaceExtrasResponse, String> {
+        Ok(MutateWorkspaceExtrasResponse {
+            changed: true,
+            share_links: Vec::new(),
+            sync_folders: Vec::new(),
+            sync_conflicts: Vec::new(),
         })
     }
 
@@ -1239,6 +1267,21 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
             &json!({"paused": true, "reason": "maintenance", "idempotency_key": "w-4"})
         )
         .unwrap()["paused"],
+        true
+    );
+    assert_eq!(
+        dispatch_backend_call(
+            &backend,
+            "mutate_workspace_extras",
+            &json!({
+                "action": "share_create",
+                "kind": "file",
+                "target": "/tmp/report.pdf",
+                "label": "Report",
+                "idempotency_key": "w-5"
+            })
+        )
+        .unwrap()["changed"],
         true
     );
     assert!(

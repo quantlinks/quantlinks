@@ -169,3 +169,41 @@ test("plugins page explains install permissions and resource caps", async ({ pag
   await expect(card).toContainText("16777216");
   await expect(card).toContainText("blob storage");
 });
+
+test("workspace extras manage share links and sync folder invites", async ({ page }) => {
+  await openApp(page, { route: "peers-requests" });
+  const extras = page.locator(".workspace-extras-card");
+  await expect(extras).toBeVisible();
+
+  await page.locator("#share-target").fill("/tmp/report.pdf");
+  await page.locator("#share-label").fill("Quarterly report");
+  await page.locator("#share-create-button").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Share link created");
+  await expect(page.locator(".share-link-card")).toHaveCount(1);
+  await expect(page.locator(".share-link-card")).toContainText("Quarterly report");
+  await expect(page.locator(".share-link-value")).toHaveText(/^p2p:\/\/share\/share-\d+/);
+
+  await page.locator("#sync-name").fill("Notes");
+  await page.locator("#sync-path").fill("/home/user/Notes");
+  await page.locator("#sync-policy").selectOption("prefer-local");
+  await page.locator("#sync-add-button").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Sync folder added");
+  await expect(page.locator(".sync-folder-card")).toHaveCount(1);
+  await expect(page.locator(".sync-folder-card")).toContainText("prefer-local");
+  const inviteBefore = await page.locator(".sync-invite-value").innerText();
+  await expect(page.locator(".sync-invite-value")).toHaveText(
+    /^p2p:\/\/sync\?folder=sync-\d+&invite=[0-9a-f]{24}$/,
+  );
+  await page.locator("#sync-rotate-0").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Sync invite rotated");
+  await expect.poll(async () => page.locator(".sync-invite-value").innerText()).not.toBe(
+    inviteBefore,
+  );
+  await expect(page.locator(".workspace-conflicts-section")).toContainText("No sync conflicts recorded");
+
+  await page.locator("#sync-delete-0").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Sync folder deleted");
+  await expect(page.locator(".sync-folder-card")).toHaveCount(0);
+  await page.locator("#share-delete-0").click();
+  await expect(page.locator(".share-link-card")).toHaveCount(0);
+});

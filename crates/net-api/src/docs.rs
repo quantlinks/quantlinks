@@ -36,6 +36,11 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "SetConnectivityPausedRequest",
         "SetConnectivityPausedResponse",
     ),
+    (
+        "MutateWorkspaceExtras",
+        "MutateWorkspaceExtrasRequest",
+        "MutateWorkspaceExtrasResponse",
+    ),
     ("Subscribe", "SubscribeRequest", "stream ApiEvent"),
     ("PlanConfig", "PlanConfigRequest", "ConfigPlanResponse"),
     ("ApplyConfig", "ApplyConfigRequest", "ApplyConfigResponse"),
@@ -204,6 +209,11 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "SetConnectivityPaused",
         SCOPE_CONFIG,
         "Persist connectivity pause intent and reason for fail-safe startup behavior.",
+    ),
+    (
+        "MutateWorkspaceExtras",
+        SCOPE_CONFIG,
+        "Create or delete local file/site share-link descriptors and sync-folder metadata, rotate invites, or resolve recorded sync conflicts.",
     ),
     (
         "Subscribe",
@@ -506,6 +516,11 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "DeleteProfileResponse",
     "SetConnectivityPausedRequest",
     "SetConnectivityPausedResponse",
+    "WorkspaceShareLink",
+    "WorkspaceSyncFolder",
+    "WorkspaceSyncConflict",
+    "MutateWorkspaceExtrasRequest",
+    "MutateWorkspaceExtrasResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.

@@ -31,16 +31,17 @@ use crate::messages::{
     ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
     ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
     ListWorkloadsResponse, LogTailRequest, LogTailResponse, MutateContactRequest,
-    MutateContactResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
-    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
-    RevokeDelegationResponse, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
-    SaveProfileRequest, SaveProfileResponse, SendMessageRequest, SendMessageResponse,
-    SetConnectivityPausedRequest, SetConnectivityPausedResponse, ShareSupportBundleRequest,
-    StartResourceTransferRequest, StartResourceTransferResponse, SubmitSupportSubmissionRequest,
-    SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo,
-    TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest,
-    WriteSupportBundleRequest, WriteSupportBundleResponse,
+    MutateContactResponse, MutateWorkspaceExtrasRequest, MutateWorkspaceExtrasResponse, NodeStatus,
+    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
+    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
+    SaveProfileResponse, SendMessageRequest, SendMessageResponse, SetConnectivityPausedRequest,
+    SetConnectivityPausedResponse, ShareSupportBundleRequest, StartResourceTransferRequest,
+    StartResourceTransferResponse, SubmitSupportSubmissionRequest, SubscribeRequest,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest,
+    TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
+    WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -158,6 +159,31 @@ pub trait ApiStateSource: Send + Sync {
     ) -> Result<SetConnectivityPausedResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "workspace is not supported by this state source",
+        )))
+    }
+    /// Mutates local share-link and sync-folder metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "state-source mutation mirrors request fields for one workspace extras action"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        _action: &str,
+        _id: &str,
+        _kind: &str,
+        _target: &str,
+        _label: &str,
+        _name: &str,
+        _conflict_policy: &str,
+        _expires_at_ms: u64,
+        _resolution: &str,
+    ) -> Result<MutateWorkspaceExtrasResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workspace extras are not supported by this state source",
         )))
     }
     /// Returns a push event stream after a sequence number.
@@ -765,6 +791,36 @@ impl<S: ApiStateSource> NodeApi<S> {
         }
         self.state
             .set_connectivity_paused(request.paused, &request.reason, 0)
+    }
+
+    /// Mutates local share-link and sync-folder metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn mutate_workspace_extras(
+        &self,
+        request: MutateWorkspaceExtrasRequest,
+    ) -> Result<MutateWorkspaceExtrasResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state.mutate_workspace_extras(
+            &request.action,
+            &request.id,
+            &request.kind,
+            &request.target,
+            &request.label,
+            &request.name,
+            &request.conflict_policy,
+            request.expires_at_ms,
+            &request.resolution,
+        )
     }
 
     /// Returns the node status.

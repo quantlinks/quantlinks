@@ -19,8 +19,9 @@ use net_api::{
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
     GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse,
     ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogTailResponse,
-    MessageFrame, MutateContactResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
-    SaveProfileResponse, SendMessageResponse, SetConnectivityPausedResponse,
+    MessageFrame, MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus,
+    OperationHandle, RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
+    SetConnectivityPausedResponse,
     SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
     TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
@@ -364,6 +365,39 @@ impl WebApiBackend for ShellBackend {
         idempotency_key: &str,
     ) -> Result<SetConnectivityPausedResponse, String> {
         self.call(|client| client.set_connectivity_paused(paused, reason, idempotency_key))
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "bridge method mirrors request fields for workspace extras"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        action: &str,
+        id: &str,
+        kind: &str,
+        target: &str,
+        label: &str,
+        name: &str,
+        conflict_policy: &str,
+        expires_at_ms: u64,
+        resolution: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateWorkspaceExtrasResponse, String> {
+        self.call(|client| {
+            client.mutate_workspace_extras(
+                action,
+                id,
+                kind,
+                target,
+                label,
+                name,
+                conflict_policy,
+                expires_at_ms,
+                resolution,
+                idempotency_key,
+            )
+        })
     }
 
     fn list_workloads(&self) -> Result<ListWorkloadsResponse, String> {

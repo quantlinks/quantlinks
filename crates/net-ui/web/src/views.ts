@@ -1483,6 +1483,289 @@ function renderDelegation(i18n: I18n, request: DelegationRequest, ctx: ViewConte
   return cardEl;
 }
 
+function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state, client } = ctx;
+  const children: Array<Node | string | null | undefined> = [
+    el("p", { class: "intro" }, [i18n.t("workspace-extras-intro")]),
+  ];
+
+  const shareKind = el("select", {
+    id: "share-kind",
+    ariaLabel: i18n.t("share-kind-label"),
+  });
+  shareKind.append(
+    el("option", { value: "file" }, [i18n.t("share-kind-file")]),
+    el("option", { value: "site" }, [i18n.t("share-kind-site")]),
+  );
+  const shareTarget = el("input", {
+    id: "share-target",
+    type: "text",
+    ariaLabel: i18n.t("share-target-label"),
+  });
+  const shareLabel = el("input", {
+    id: "share-label",
+    type: "text",
+    ariaLabel: i18n.t("share-label-label"),
+  });
+  const shareCreate = el(
+    "button",
+    { type: "button", id: "share-create-button", ariaLabel: i18n.t("share-create") },
+    [i18n.t("share-create")],
+  );
+  shareCreate.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const response = await client.mutateWorkspaceExtras({
+        action: "share_create",
+        kind: shareKind.value,
+        target: shareTarget.value.trim(),
+        label: shareLabel.value.trim(),
+        idempotency_key: workspaceIdempotencyKey("share-create"),
+      });
+      state.shareLinks = response.share_links;
+      ctx.setNotice(i18n.t("share-created"));
+    });
+  });
+  const shareChildren: Array<Node | string | null | undefined> = [
+    el("h3", {}, [i18n.t("share-links-title")]),
+    el("p", { class: "explainer" }, [i18n.t("share-link-explainer")]),
+  ];
+  if (state.shareLinks.length === 0) {
+    shareChildren.push(el("p", { class: "empty" }, [i18n.t("share-empty")]));
+  } else {
+    const list = el("div", { class: "share-link-list", id: "share-link-list" });
+    state.shareLinks.forEach((link, index) => {
+      const value = `p2p://share/${link.id}`;
+      const copy = el(
+        "button",
+        { type: "button", id: `share-copy-${index}`, ariaLabel: i18n.t("share-copy") },
+        [i18n.t("share-copy")],
+      );
+      copy.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          await navigator.clipboard.writeText(value);
+          ctx.setNotice(i18n.t("share-copied"));
+        });
+      });
+      const remove = el(
+        "button",
+        {
+          type: "button",
+          class: "danger-button",
+          id: `share-delete-${index}`,
+          ariaLabel: `${i18n.t("share-deleted")} ${link.id}`,
+        },
+        [i18n.t("share-deleted")],
+      );
+      remove.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          const response = await client.mutateWorkspaceExtras({
+            action: "share_delete",
+            id: link.id,
+            idempotency_key: workspaceIdempotencyKey("share-delete"),
+          });
+          state.shareLinks = response.share_links;
+          ctx.setNotice(i18n.t("share-deleted"));
+        });
+      });
+      list.append(
+        el("article", { class: "share-link-card", data: { shareId: link.id } }, [
+          el("p", {}, [
+            el("strong", {}, [link.label || link.target]),
+            ` · ${link.kind}`,
+          ]),
+          el("p", { class: "explainer" }, [link.target]),
+          el("code", { class: "share-link-value" }, [value]),
+          el("div", { class: "action-row" }, [copy, remove]),
+        ]),
+      );
+    });
+    shareChildren.push(list);
+  }
+  shareChildren.push(
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: "share-kind" }, [i18n.t("share-kind-label")]),
+      shareKind,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: "share-target" }, [i18n.t("share-target-label")]),
+      shareTarget,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: "share-label" }, [i18n.t("share-label-label")]),
+      shareLabel,
+    ]),
+    el("div", { class: "action-row" }, [shareCreate]),
+  );
+  children.push(el("section", { class: "workspace-share-section" }, shareChildren));
+
+  const syncName = el("input", {
+    id: "sync-name",
+    type: "text",
+    ariaLabel: i18n.t("sync-name-label"),
+  });
+  const syncPath = el("input", {
+    id: "sync-path",
+    type: "text",
+    ariaLabel: i18n.t("sync-path-label"),
+  });
+  const syncPolicy = el("select", {
+    id: "sync-policy",
+    ariaLabel: i18n.t("sync-policy-label"),
+  });
+  syncPolicy.append(
+    el("option", { value: "prompt" }, [i18n.t("sync-policy-prompt")]),
+    el("option", { value: "prefer-local" }, [i18n.t("sync-policy-prefer-local")]),
+    el("option", { value: "prefer-remote" }, [i18n.t("sync-policy-prefer-remote")]),
+  );
+  const syncAdd = el(
+    "button",
+    { type: "button", id: "sync-add-button", ariaLabel: i18n.t("sync-add") },
+    [i18n.t("sync-add")],
+  );
+  syncAdd.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const response = await client.mutateWorkspaceExtras({
+        action: "sync_add",
+        name: syncName.value.trim(),
+        target: syncPath.value.trim(),
+        conflict_policy: syncPolicy.value,
+        idempotency_key: workspaceIdempotencyKey("sync-add"),
+      });
+      state.syncFolders = response.sync_folders;
+      state.syncConflicts = response.sync_conflicts;
+      ctx.setNotice(i18n.t("sync-created"));
+    });
+  });
+  const syncChildren: Array<Node | string | null | undefined> = [
+    el("h3", {}, [i18n.t("sync-folders-title")]),
+  ];
+  if (state.syncFolders.length === 0) {
+    syncChildren.push(el("p", { class: "empty" }, [i18n.t("sync-empty")]));
+  } else {
+    const list = el("div", { class: "sync-folder-list", id: "sync-folder-list" });
+    state.syncFolders.forEach((folder, index) => {
+      const invite = `p2p://sync?folder=${folder.id}&invite=${folder.invite_code}`;
+      const copy = el(
+        "button",
+        { type: "button", id: `sync-copy-invite-${index}`, ariaLabel: i18n.t("sync-invite-copy") },
+        [i18n.t("sync-invite-copy")],
+      );
+      copy.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          await navigator.clipboard.writeText(invite);
+          ctx.setNotice(i18n.t("sync-invite-copied"));
+        });
+      });
+      const rotate = el(
+        "button",
+        { type: "button", id: `sync-rotate-${index}`, ariaLabel: i18n.t("sync-rotate") },
+        [i18n.t("sync-rotate")],
+      );
+      rotate.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          const response = await client.mutateWorkspaceExtras({
+            action: "sync_rotate_invite",
+            id: folder.id,
+            idempotency_key: workspaceIdempotencyKey("sync-rotate"),
+          });
+          state.syncFolders = response.sync_folders;
+          ctx.setNotice(i18n.t("sync-invite-rotated"));
+        });
+      });
+      const remove = el(
+        "button",
+        {
+          type: "button",
+          class: "danger-button",
+          id: `sync-delete-${index}`,
+          ariaLabel: `${i18n.t("sync-deleted")} ${folder.name}`,
+        },
+        [i18n.t("sync-deleted")],
+      );
+      remove.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          const response = await client.mutateWorkspaceExtras({
+            action: "sync_delete",
+            id: folder.id,
+            idempotency_key: workspaceIdempotencyKey("sync-delete"),
+          });
+          state.syncFolders = response.sync_folders;
+          state.syncConflicts = response.sync_conflicts;
+          ctx.setNotice(i18n.t("sync-deleted"));
+        });
+      });
+      list.append(
+        el("article", { class: "sync-folder-card", data: { syncFolderId: folder.id } }, [
+          el("p", {}, [el("strong", {}, [folder.name]), ` · ${folder.conflict_policy}`]),
+          el("p", { class: "explainer" }, [folder.local_path]),
+          el("code", { class: "sync-invite-value" }, [invite]),
+          el("div", { class: "action-row" }, [copy, rotate, remove]),
+        ]),
+      );
+    });
+    syncChildren.push(list);
+  }
+  syncChildren.push(
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: "sync-name" }, [i18n.t("sync-name-label")]),
+      syncName,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: "sync-path" }, [i18n.t("sync-path-label")]),
+      syncPath,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: "sync-policy" }, [i18n.t("sync-policy-label")]),
+      syncPolicy,
+    ]),
+    el("div", { class: "action-row" }, [syncAdd]),
+  );
+  children.push(el("section", { class: "workspace-sync-section" }, syncChildren));
+
+  const conflictChildren: Array<Node | string | null | undefined> = [
+    el("h3", {}, [i18n.t("sync-conflicts-title")]),
+  ];
+  if (state.syncConflicts.length === 0) {
+    conflictChildren.push(el("p", { class: "empty" }, [i18n.t("sync-conflicts-empty")]));
+  } else {
+    const list = el("div", { class: "sync-conflict-list", id: "sync-conflict-list" });
+    state.syncConflicts.forEach((conflict, index) => {
+      const item = el("article", { class: "sync-conflict-card" }, [
+        el("p", {}, [
+          el("strong", {}, [conflict.path]),
+          ` · ${conflict.resolved ? i18n.t("sync-resolved") : i18n.t("sync-unresolved")}`,
+        ]),
+        el("p", { class: "explainer" }, [conflict.detail]),
+      ]);
+      if (!conflict.resolved) {
+        const resolve = el(
+          "button",
+          { type: "button", id: `sync-resolve-${index}`, ariaLabel: i18n.t("sync-resolve") },
+          [i18n.t("sync-resolve")],
+        );
+        resolve.addEventListener("click", () => {
+          void runAction(ctx, async () => {
+            const response = await client.mutateWorkspaceExtras({
+              action: "sync_conflict_resolve",
+              id: conflict.id,
+              resolution: "resolved locally",
+              idempotency_key: workspaceIdempotencyKey("sync-resolve"),
+            });
+            state.syncConflicts = response.sync_conflicts;
+            ctx.setNotice(i18n.t("sync-conflict-resolved"));
+          });
+        });
+        item.append(el("div", { class: "action-row" }, [resolve]));
+      }
+      list.append(item);
+    });
+    conflictChildren.push(list);
+  }
+  children.push(el("section", { class: "workspace-conflicts-section" }, conflictChildren));
+
+  return card(i18n.t("workspace-extras-card"), children, "card workspace-extras-card");
+}
+
 function renderPeersRequests(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
   const section = el("section", { class: "surface" });
@@ -1490,6 +1773,7 @@ function renderPeersRequests(ctx: ViewContext): HTMLElement {
   section.append(heading(i18n, "surface-heading", "peers-title", "delegation"));
   section.append(el("p", { class: "intro" }, [i18n.t("peers-intro")]));
   section.append(renderPeopleCard(ctx));
+  section.append(renderWorkspaceExtrasCard(ctx));
 
   if (state.status) {
     section.append(

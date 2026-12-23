@@ -226,6 +226,11 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Clear persisted connectivity pause intent",
     },
     CommandSpec {
+        command: "workspace extras",
+        api_methods: &["MutateWorkspaceExtras"],
+        summary: "Manage local share links, sync folders, invites, and conflicts",
+    },
+    CommandSpec {
         command: "requests",
         api_methods: &["ListDelegations"],
         summary: "List pending capability delegations",
@@ -587,6 +592,29 @@ pub enum Command {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Manage local share links and sync folders.
+    WorkspaceExtras {
+        /// Extras action (`share_create`, `share_delete`, `sync_add`, `sync_rotate_invite`, `sync_delete`, `sync_conflict_resolve`).
+        action: String,
+        /// Identifier.
+        id: String,
+        /// Share kind (`file` or `site`).
+        kind: String,
+        /// Share target or sync folder path.
+        target: String,
+        /// Share label.
+        label: String,
+        /// Sync folder name.
+        name: String,
+        /// Sync conflict policy.
+        conflict_policy: String,
+        /// Share expiry timestamp in milliseconds.
+        expires_at_ms: u64,
+        /// Conflict resolution label.
+        resolution: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// List pending request workloads.
     Requests,
     /// List transfer workloads.
@@ -749,6 +777,7 @@ impl Command {
             Self::WorkspaceProfileDelete { .. } => "workspace profile delete",
             Self::WorkspacePause { .. } => "workspace pause",
             Self::WorkspaceResume { .. } => "workspace resume",
+            Self::WorkspaceExtras { .. } => "workspace extras",
             Self::Requests => "requests",
             Self::Transfers => "transfers",
             Self::Sites => "sites",
@@ -1994,6 +2023,7 @@ fn parse_workspace(
         && subcommand != "profile"
         && subcommand != "pause"
         && subcommand != "resume"
+        && subcommand != "extras"
     {
         drain_only_globals(cursor, globals)?;
         return Ok(Command::Workspace);
@@ -2004,6 +2034,7 @@ fn parse_workspace(
         "profile" => parse_workspace_profile(cursor, globals),
         "pause" => parse_workspace_pause(cursor, globals, true),
         "resume" => parse_workspace_pause(cursor, globals, false),
+        "extras" => parse_workspace_extras(cursor, globals),
         _ => Ok(Command::Workspace),
     }
 }
@@ -2234,6 +2265,96 @@ fn parse_workspace_pause(
             idempotency_key.unwrap_or_else(|| String::from("netctl-workspace-resume"));
         Ok(Command::WorkspaceResume { idempotency_key })
     }
+}
+
+fn parse_workspace_extras(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut action: Option<String> = None;
+    let mut id = String::new();
+    let mut kind = String::new();
+    let mut target = String::new();
+    let mut label = String::new();
+    let mut name = String::new();
+    let mut conflict_policy = String::new();
+    let mut expires_at_ms = 0_u64;
+    let mut resolution = String::new();
+    let mut idempotency_key: Option<String> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--action" => {
+                let _consumed = cursor.take();
+                action = Some(cursor.value("--action")?);
+            }
+            "--id" => {
+                let _consumed = cursor.take();
+                id = cursor.value("--id")?;
+            }
+            "--kind" => {
+                let _consumed = cursor.take();
+                kind = cursor.value("--kind")?;
+            }
+            "--target" => {
+                let _consumed = cursor.take();
+                target = cursor.value("--target")?;
+            }
+            "--label" => {
+                let _consumed = cursor.take();
+                label = cursor.value("--label")?;
+            }
+            "--name" => {
+                let _consumed = cursor.take();
+                name = cursor.value("--name")?;
+            }
+            "--conflict-policy" => {
+                let _consumed = cursor.take();
+                conflict_policy = cursor.value("--conflict-policy")?;
+            }
+            "--expires-at-ms" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--expires-at-ms")?;
+                expires_at_ms = value.parse::<u64>().map_err(|error| {
+                    CliError::usage(format!("invalid --expires-at-ms: {error}"))
+                })?;
+            }
+            "--resolution" => {
+                let _consumed = cursor.take();
+                resolution = cursor.value("--resolution")?;
+            }
+            "--idempotency-key" => {
+                let _consumed = cursor.take();
+                let value = cursor.value("--idempotency-key")?;
+                if value.is_empty() {
+                    return Err(CliError::usage("--idempotency-key must be non-empty"));
+                }
+                idempotency_key = Some(value);
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    let action =
+        action.ok_or_else(|| CliError::usage("workspace extras requires --action ACTION"))?;
+    let idempotency_key =
+        idempotency_key.unwrap_or_else(|| format!("netctl-workspace-extras-{action}-{id}"));
+    Ok(Command::WorkspaceExtras {
+        action,
+        id,
+        kind,
+        target,
+        label,
+        name,
+        conflict_policy,
+        expires_at_ms,
+        resolution,
+        idempotency_key,
+    })
 }
 
 fn parse_doctor(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {

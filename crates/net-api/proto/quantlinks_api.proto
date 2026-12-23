@@ -11,6 +11,7 @@ service NodeApi {
   rpc SaveProfile(SaveProfileRequest) returns (SaveProfileResponse);
   rpc DeleteProfile(DeleteProfileRequest) returns (DeleteProfileResponse);
   rpc SetConnectivityPaused(SetConnectivityPausedRequest) returns (SetConnectivityPausedResponse);
+  rpc MutateWorkspaceExtras(MutateWorkspaceExtrasRequest) returns (MutateWorkspaceExtrasResponse);
   rpc Subscribe(SubscribeRequest) returns (stream ApiEvent);
   rpc PlanConfig(PlanConfigRequest) returns (ConfigPlanResponse);
   rpc ApplyConfig(ApplyConfigRequest) returns (ApplyConfigResponse);
@@ -898,6 +899,9 @@ message GetWorkspaceResponse {
   repeated WorkspaceContact contacts = 1;
   repeated WorkspaceProfile profiles = 2;
   ConnectivityStatus connectivity = 3;
+  repeated WorkspaceShareLink share_links = 4;
+  repeated WorkspaceSyncFolder sync_folders = 5;
+  repeated WorkspaceSyncConflict sync_conflicts = 6;
 }
 
 
@@ -949,4 +953,54 @@ message SetConnectivityPausedRequest {
 message SetConnectivityPausedResponse {
   bool paused = 1;
   bool changed = 2;
+}
+
+message WorkspaceShareLink {
+  string id = 1;
+  string kind = 2;
+  string target = 3;
+  string label = 4;
+  uint64 created_at_ms = 5;
+  uint64 expires_at_ms = 6;
+}
+
+message WorkspaceSyncFolder {
+  string id = 1;
+  string name = 2;
+  string local_path = 3;
+  string invite_code = 4;
+  string conflict_policy = 5;
+  uint64 created_at_ms = 6;
+  uint64 last_synced_ms = 7;
+}
+
+message WorkspaceSyncConflict {
+  string id = 1;
+  string folder_id = 2;
+  string path = 3;
+  string detail = 4;
+  string resolution = 5;
+  bool resolved = 6;
+  uint64 created_at_ms = 7;
+}
+
+message MutateWorkspaceExtrasRequest {
+  bytes session_chain = 1;
+  string action = 2;
+  string id = 3;
+  string kind = 4;
+  string target = 5;
+  string label = 6;
+  string name = 7;
+  string conflict_policy = 8;
+  uint64 expires_at_ms = 9;
+  string resolution = 10;
+  string idempotency_key = 11;
+}
+
+message MutateWorkspaceExtrasResponse {
+  bool changed = 1;
+  repeated WorkspaceShareLink share_links = 2;
+  repeated WorkspaceSyncFolder sync_folders = 3;
+  repeated WorkspaceSyncConflict sync_conflicts = 4;
 }
