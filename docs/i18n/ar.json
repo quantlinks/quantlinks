@@ -23,6 +23,8 @@
     "page-runbook-identity-rotation": "تدوير الهوية",
     "page-runbook-orphaned-route-recovery": "استعادة المسارات اليتيمة",
     "page-runbook-incident-response": "الاستجابة للحوادث",
+    "page-runbook-telemetry-collector": "تشغيل جامع القياس",
+    "page-runbook-support-sharing": "مشاركة الدعم الخاص",
     "page-ui-guide": "دليل لوحة التحكم المدمج",
     "page-quickstart": "البدء السريع",
     "page-two-node-tutorial": "جولة بعقدتين",

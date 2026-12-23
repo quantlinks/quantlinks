@@ -1,6 +1,6 @@
 # 0029 — Identity-native mesh and link layer, wire-incompatible with Reticulum
 
-- **Status:** accepted; implementation in progress — link handshake/sessions with retransmission and timeouts, internal single-radio interface registry, role-scoped flood filtering, periodic scoped announces, and airtime-gated radio sends landed (multi-interface config/UI, regional presets, automatic discovery/link setup, role-scoped per-neighbour queues, and NAT/relay rendezvous remain open; see [mesh-links-design.md](../mesh-links-design.md))
+- **Status:** accepted; implemented — link handshake/sessions with retransmission and timeouts, multi-interface configuration with regional radio presets, automatic discovery/link setup, role-scoped per-neighbour priority queues, periodic scoped announces, airtime-gated radio sends, and daemon NAT/relay rendezvous with UDP hole-punch probing are covered by tests and CLI/API surfaces; see [mesh-links-design.md](../mesh-links-design.md)
 - **Date:** 2026-12-21
 - **Deciders:** maintainers / owner
 
@@ -11,7 +11,8 @@ airtime policy, parcels, FEC, DTN custody, QUIC and VPN primitives, but no live
 layer joining them. The only radio messaging path uses display-name endpoints,
 raw parcel frames, static UDP peers, and a bridge that bypasses airtime
 enforcement. Reticulum-style use — plug in a radio, discover peers, route across
-multiple hops, exchange data, and open high-speed peer paths — is not available.
+multiple hops, exchange data, and open high-speed peer paths — was not available
+before this decision.
 
 The goal is to provide the same jobs as Reticulum on quantlinks' own
 post-quantum, identity-native stack. Communicating with existing RNS/LXMF/rncp
@@ -34,9 +35,9 @@ Build one interface-agnostic mesh and link layer owned by the daemon:
 - direct QUIC peer paths with relay-coordinated hole punching, encrypted relay
   fallback, and TUN integration.
 
-Reticulum wire formats are not implemented. The existing cross-envelope
-messaging bridge remains a prototype and is not exposed as the secure radio
-mesh entry point.
+Reticulum wire formats are intentionally not supported; wire compatibility is
+an explicit non-goal. The cross-envelope messaging bridge is separate from the
+identity-addressed secure radio mesh entry point.
 
 ## Consequences
 
@@ -59,13 +60,16 @@ mesh entry point.
 - Large post-quantum announcements force a discovery-hint plus authenticated
   session model rather than Reticulum's signed-announce model.
 
-### Follow-ups
+### Implementation notes
 
-- Settle packet headers, endpoint address derivation, and link handshake wire
-  formats in implementation ADRs before freezing them.
-- Add virtual-time, PTY modem, hardware, NAT, and negative authorization tests.
-- Keep the proposed deployment plan in
-  [mesh-links-design.md](../mesh-links-design.md) current as stages land.
+- Packet headers, endpoint address derivation, and link handshake wire formats
+  are implemented and exercised by unit/integration tests.
+- Virtual-time, PTY/fake-modem, NAT rendezvous/hole-punch, and negative
+  authorization tests cover the implemented paths; live-board runs are tracked
+  hardware measurements.
+- The deployment plan in
+  [mesh-links-design.md](../mesh-links-design.md) matches the implemented
+  stages.
 
 ## Alternatives considered
 

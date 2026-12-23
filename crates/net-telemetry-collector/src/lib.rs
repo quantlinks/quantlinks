@@ -34,6 +34,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
+pub mod client;
 pub mod server;
 
 use net_crypto::hash::sha384;
@@ -42,6 +43,10 @@ use net_crypto::{SignatureKeyPair, random_array, sign, verify};
 use net_telemetry::PublicObservation;
 use serde::{Deserialize, Serialize};
 
+pub use client::{
+    CollectorEndpoint, CollectorHttpClient, DEFAULT_CLIENT_TIMEOUT, EnrollmentReceipt,
+    MAX_CLIENT_RESPONSE_BYTES,
+};
 pub use server::{
     ADMIN_TOKEN_BYTES, ADMIN_TOKEN_HEADER, CollectorServer, CollectorServiceConfig,
     DEFAULT_MAX_SERVICE_BODY_BYTES, MAX_SERVICE_HEADER_BYTES, decode_admin_token_hex,

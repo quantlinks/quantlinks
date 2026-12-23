@@ -84,6 +84,8 @@
 <li><a class="nav-link" href="../en/runbooks/identity-rotation.html">Identity rotation</a></li>
 <li><a class="nav-link" href="../en/runbooks/orphaned-route-recovery.html">Orphaned-route recovery</a></li>
 <li><a class="nav-link" href="../en/runbooks/incident-response.html">Incident response</a></li>
+<li><a class="nav-link" href="../en/runbooks/telemetry-collector.html">Telemetry collector operation</a></li>
+<li><a class="nav-link" href="../en/runbooks/support-sharing.html">Private support sharing</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Documentation</p><ul class="nav-list"><li><a class="nav-link" href="../en/documentation-guide.html">Documentation guide</a></li>
 </ul></section>
@@ -134,7 +136,7 @@
 <li>Signed events form an ML-DSA-87 chain over <code>prev_hash</code> and sequence; strict encoding rejects tampering. Snapshots/compaction produce signed checkpoints. E0 log batches wrap signed events with an E0 envelope and optional checkpoint.</li>
 <li>Delivery receipts record monotonic acknowledgements without requiring a presence state.</li>
 </ul>
-<p>Current alpha boundary: <code>net-sync</code> provides the room/log/projection and workload plumbing exposed through API events and the <code>sync-room</code> workload. The shared control plane reports workload status and event counters; it does not yet include a full end-user chat composer or room browser. Use the library/API and workload state for integration work, and check the <a href="features.html">feature catalog</a> for status. Attachment/object sizes follow the limits in <a href="limits.html">limits.md</a>.</p>
+<p>Current alpha boundary: <code>net-sync</code> provides the room/log/projection and workload plumbing exposed through API events and the <code>sync-room</code> workload. The shared control plane reports workload status and event counters; end-user chat composition and room browsing use the library/API and workload state rather than a dedicated screen. Check the <a href="features.html">feature catalog</a> for status. Attachment/object sizes follow the limits in <a href="limits.html">limits.md</a>.</p>
 <h2 id="voice-and-video-media">Voice and video media</h2>
 <ul>
 <li><strong>Push-to-talk (PTT):</strong> half-duplex audio controller with channel-busy and explicit-over signalling; Opus descriptor/provider is available. Default config disables PTT; enabling requires <code>[media] ptt_enabled = true</code>.</li>

@@ -90,7 +90,8 @@ For a self-contained two-node example, see the
   redacted support-bundle prepare/review/write, doctor inspect/repair, signed
   update plan/apply (local manifest/path or allowlisted URLs), telemetry
   consent grant/revoke (owner step-up plus expiry), telemetry ingest status,
-  support-inbox invite/reader/list/agent-read controls, fast-path tunnel,
+  support-inbox invite/reader/share/submit/list/agent-read controls,
+  delegation enqueue/revoke, fast-path rendezvous and tunnel,
   mesh-path, resource-transfer, and radio-modem cards, aggregate service/OS
   metrics, and optional service probes. See
   [observability-guide.md](observability-guide.md),

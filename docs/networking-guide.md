@@ -6,14 +6,14 @@ VPN tunnels and fail-closed network safety.
 
 > **Implementation status:** the identity-native mesh link handshake/sessions
 > with hello retransmission and pending timeouts, learned mesh path table,
-> periodic scoped announces, internal single-radio interface registry,
-> airtime-gated radio transmission, radio/frame-transport shutdown coordination,
-> cooperative fast-path QUIC TUN bridge, and daemon diagnostics/API hooks
-> described below are implemented and covered by local tests and UI diagnostics
-> cards. Multi-interface config/UI, regional presets, automatic RNode
-> discovery/link setup, role-scoped per-neighbour queues, and daemon NAT
-> rendezvous/relay fallback remain follow-ups. The target architecture is
-> specified in [mesh-links-design.md](mesh-links-design.md).
+> multi-interface configuration with regional radio presets, automatic
+> discovery/link setup, role-scoped per-neighbour priority queues, periodic
+> scoped announces, airtime-gated radio transmission, radio/frame-transport
+> shutdown coordination, constrained resumable resource transfers and public
+> transfer API/CLI, cooperative fast-path QUIC TUN bridge, and daemon NAT
+> rendezvous/UDP hole-punching/relay fallback described below are implemented
+> and covered by tests, CLI/API, and UI diagnostics cards. The architecture is
+> described in [mesh-links-design.md](mesh-links-design.md).
 
 ## Authenticated mesh link sessions
 
@@ -44,10 +44,15 @@ for identity-derived mesh endpoints:
   buffers bounded decrypted payloads for `DaemonState::drain_mesh_link_data`.
 - Outbound handshake hello chunks are retransmitted on a bounded interval and
   pending handshakes time out after bounded attempts; periodic scoped announces
-  feed the learned path table, and emergency stop stops the frame-transport and
-  radio workers. Multi-interface config/UI, regional presets, automatic link
-  setup, and role-scoped per-neighbour queues remain follow-ups; protocol and
-  daemon session state are covered by unit tests.
+  feed the learned path table, discovered radio peers automatically start link
+  setup, and emergency stop stops the frame-transport and radio workers.
+- Multiple interfaces are configured through `[radio]` plus
+  `[[network.interfaces]]` entries (`rnode`, `kiss`, `udp`, `quic`, `lan`,
+  `relay`; role `local`, `relay`, or `uplink`). Regional modem presets are
+  selected with `radio.region_preset` (`us915`, `eu868`, `au915`, `as923`,
+  `in865`, `kr920`) and explicit fields override preset defaults. Outbound
+  queues are bounded per `(interface, next-hop)` neighbour and drain control,
+  message, and bulk traffic in priority order so resources yield to messages.
 
 ### Fast-path QUIC datagram bridge
 
@@ -85,6 +90,24 @@ Daemon lifecycle integration (`node-daemon`):
   totals).
 - Emergency stop requests cooperative shutdown of every mapped fast-path
   bridge loop before restoring host network state.
+
+### Fast-path rendezvous and hole punching
+
+`net-fastpath::rendezvous` and `node-daemon::fastpath` compose the direct-versus-relay
+workflow:
+
+- `BeginFastPathRendezvous` creates a bounded session exchange with local UDP
+  candidates and an optional relay and returns the encoded signed offer message.
+- `ApplyFastPathRendezvous` applies a peer answer, optionally probes peer
+  candidates over UDP (`punch_udp_candidate`, exchanging session-bound probe
+  packets), confirms the first responsive direct candidate, and selects
+  `direct` when confirmed or `relay` when only an encrypted relay is available.
+- `netctl fastpath-rendezvous begin|apply` and the Diagnostics Fast-path tunnels
+  card expose the workflow; `register_fast_path_session` and
+  `run_fast_path_tun_bridge` attach the authenticated QUIC/TUN session.
+- `StartResourceTransfer` and `netctl resource-transfer --to HEX --data TEXT`
+  start outbound constrained resource offers using the same resumable resource
+  runtime shown in Diagnostics.
 
 ## Envelopes and hard cutoffs
 

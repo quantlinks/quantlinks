@@ -43,6 +43,7 @@ pub mod service;
 pub mod support;
 pub mod support_agent;
 pub mod telemetry;
+pub mod telemetry_export;
 pub mod telemetry_ingest;
 pub mod time_source;
 pub mod update;
@@ -95,7 +96,11 @@ pub use support_agent::{
     MAX_AGENT_APPROVAL_AGE_MS, MAX_AGENT_APPROVER_BYTES, SUPPORT_AGENT_UNTRUSTED_NOTICE,
     SupportAgentApproval, SupportAgentBundle, SupportAgentReplyAuthorization,
 };
-pub use telemetry::{TelemetryConsentStatus, TelemetryRuntime};
+pub use telemetry::{PublicTelemetryCredential, TelemetryConsentStatus, TelemetryRuntime};
+pub use telemetry_export::{
+    enroll_unlinkable, load_admin_token_file, observation_from_projection,
+    submit_public_observation,
+};
 pub use telemetry_ingest::{TelemetryIngestRuntime, TelemetryIngestStatus};
 pub use time_source::{
     BASE_UNCERTAINTY_MS, MAX_PEER_MEDIAN_DISAGREEMENT_MS, TimeConfidenceEstimator, TimeConfig,

@@ -8,7 +8,7 @@
 
 use net_config::ConfigDocument;
 
-const CONFIG_SECTIONS: [&str; 12] = [
+const CONFIG_SECTIONS: [&str; 13] = [
     "node",
     "network",
     "crypto",
@@ -20,6 +20,7 @@ const CONFIG_SECTIONS: [&str; 12] = [
     "radio",
     "store_forward",
     "messaging",
+    "telemetry",
     "secrets",
 ];
 

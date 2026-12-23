@@ -80,6 +80,19 @@ impl SupportId {
     pub const fn as_bytes(&self) -> &[u8; ID_BYTES] {
         &self.0
     }
+
+    /// Derives a support identifier from an ML-DSA-87 identity public key.
+    #[must_use]
+    pub fn from_identity_public_key(public_key: &[u8]) -> Self {
+        let mut input = Vec::from(b"quantlinks.support.identity.v1".as_slice());
+        input.extend_from_slice(public_key);
+        let digest = net_crypto::hash::sha384(&input).unwrap_or([0_u8; 48]);
+        let mut id = [0_u8; ID_BYTES];
+        if let (Some(source), Some(target)) = (digest.get(..ID_BYTES), id.get_mut(..)) {
+            target.copy_from_slice(source);
+        }
+        Self(id)
+    }
 }
 
 impl Serialize for SupportId {
@@ -333,6 +346,12 @@ impl SupportInbox {
         };
         let _previous = self.invites.insert(id, invite.clone());
         Ok(invite)
+    }
+
+    /// Returns one stored invite by id.
+    #[must_use]
+    pub fn invite(&self, id: SupportId) -> Option<&SupportInvite> {
+        self.invites.get(&id)
     }
 
     /// Revokes an invite so no new submission can use it.

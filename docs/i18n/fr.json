@@ -23,6 +23,8 @@
     "page-runbook-identity-rotation": "Rotation d’identité",
     "page-runbook-orphaned-route-recovery": "Récupération des routes orphelines",
     "page-runbook-incident-response": "Réponse aux incidents",
+    "page-runbook-telemetry-collector": "Exploitation du collecteur de télémétrie",
+    "page-runbook-support-sharing": "Partage privé du support",
     "page-ui-guide": "Guide intégré du plan de contrôle",
     "page-quickstart": "Démarrage rapide",
     "page-two-node-tutorial": "Parcours à deux nœuds",

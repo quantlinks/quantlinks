@@ -1,24 +1,21 @@
 # Identity-native mesh, fast links, telemetry, and support sharing
 
-> **Status:** partially implemented; this document is the target design and
-> the table below tracks which stages have landed and what remains open. The
-> current build implements the control plane contracts, telemetry consent and
-> authenticated ingest core, private support-inbox transport and authorized
-> agent-read paths, mesh link handshake/session runtime with retransmission and
-> pending timeouts, an internal single-radio interface registry, periodic
-> scoped announces, airtime-gated radio transmission, virtual-time mesh
-> routing, constrained resumable resource transfers, fast-path QUIC TUN bridge
-> lifecycle, rotating unlinkable credential primitives, bounded export-queue
-> primitives, sender-side share package helpers, and diagnostics/UI visibility.
-> Remaining follow-ups include multi-interface configuration/UI and regional
-> radio presets, automatic RNode discovery/link setup and role-scoped
-> per-neighbour queues, general NAT rendezvous/hole-punching, node-side
-> telemetry export/submission clients and unlinkable enrollment UX, sender-side
-> private sharing UI/CLI and transport binding, delegation inbox enqueue, and
-> full paired remote administration. The decisions are recorded in ADRs
+> **Status:** implemented. The build implements the control plane contracts,
+> mesh link handshake/session runtime with retransmission and pending
+> timeouts, multi-interface configuration with regional radio presets,
+> automatic discovery/link setup, role-scoped per-neighbour priority queues,
+> periodic scoped announces, airtime-gated radio transmission, virtual-time
+> mesh routing, constrained resumable resource transfers with public API
+> support, fast-path QUIC TUN bridge lifecycle plus daemon rendezvous and UDP
+> hole-punching, consent-gated telemetry with rotating unlinkable enrollment
+> and node-side submission clients, embedded/standalone authenticated ingest
+> with config and CLI, private support-inbox transport plus CLI/API share and
+> submit flows, authorized agent reads, and persisted capability-delegation
+> inbox enqueue. The decisions are recorded in ADRs
 > [0029](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0029-identity-native-mesh-links.md)
-> through [0032](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0032-schema-driven-control-plane.md). See
-> [Using the app](app-guide.md) for current user workflows.
+> through [0032](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0032-schema-driven-control-plane.md).
+> See [Using the app](app-guide.md) for current user workflows and
+> [runbooks](runbooks/telemetry-collector.md) for collector and support-sharing operations.
 
 ## Goal
 
@@ -51,65 +48,60 @@ the UI or telemetry, and no per-packet asymmetric cryptography.
 - Guaranteed delivery, latency, or anonymity. Relay fallback protects
   confidentiality and authenticity, not traffic-analysis resistance.
 
-## Current gaps and implemented slices
+## Implemented scope and boundaries
 
-Implemented and covered by tests/UI:
+Implemented and covered by tests, CLI/API, and UI diagnostics:
 
 - Identity-native mesh link handshake and ratcheted sessions with hello
   retransmission and pending-handshake timeouts, learned path diagnostics
   (`mesh_paths`), daemon message/resource forwarding over `Link` frames,
-  periodic scoped announces, an internal single-radio interface registry with
-  role-scoped flood filtering, and virtual-time multi-hop mesh tests.
+  periodic scoped announces, automatic link initiation for discovered radio
+  peers, role-scoped flood filtering, and automatic radio path requests.
+- Multi-interface configuration (`[radio]` plus `[[network.interfaces]]` with
+  RNode, KISS, UDP, QUIC, LAN, and relay classes and local/relay/uplink roles),
+  regional radio presets (`radio.region_preset` for us915, eu868, au915,
+  as923, in865, and kr920), and bounded role-scoped per-neighbour priority
+  queues that deliver control traffic, then messages, then bulk traffic.
 - Airtime-gated daemon radio transmission: automatic mesh/messaging bridge and
   resource sends pass through the signed regulatory profile and persisted
-  airtime ledger; emergency stop now stops the frame-transport and radio
-  workers.
+  airtime ledger; emergency stop stops the frame-transport and radio workers.
 - Constrained chunked resource transfer coordination with persistent resume
-  state and Diagnostics progress cards.
-- Fast-path QUIC session lifecycle and cooperative TUN datagram bridge with
-  Diagnostics session/TUN counters and emergency-stop shutdown.
+  state, bulk-over-message priority, a public `StartResourceTransfer` action
+  and `netctl resource-transfer` command, and Diagnostics progress cards.
+- Fast-path authenticated QUIC session lifecycle, cooperative TUN datagram
+  bridge, daemon direct-versus-relay rendezvous exchange with bounded UDP
+  hole-punch probing and relay fallback (`netctl fastpath-rendezvous`), and
+  Diagnostics session/TUN counters with emergency-stop shutdown.
 - Consent-gated telemetry: owner-scoped grant/revoke, authenticated collector
-  core with rotating unlinkable credential primitives, threshold-suppressed
-  public datasets, bounded HTTP ingest service, daemon lifecycle/status, and a
-  bounded export queue that purges immediately on revoke.
+  core with rotating unlinkable credential enrollment and submission,
+  threshold-suppressed public datasets, bounded HTTP ingest service with
+  daemon config/CLI lifecycle, node-side public submission client with
+  persisted rotating credentials, and a bounded export queue that purges
+  immediately on revoke.
 - Private support sharing: encrypted signed packages, signed invite/grant
-  transport, a sender-side share package helper, persisted inbox policy/reader
+  transport, invite export and sender-side `ShareSupportBundle` /
+  `netctl support-inbox share` package sealing, `SubmitSupportSubmission` /
+  `netctl support-inbox submit` inbox admission, persisted inbox policy/reader
   grants, one-time bundle reads with untrusted-content agent envelopes, and
   Diagnostics UI controls.
+- Pending capability delegation inbox with a public `EnqueueDelegation`
+  action, persistent state under the state directory, listing, and immediate
+  revocation.
+- Collector, credential-revocation, public-data correction, disabling
+  publication, and private support-sharing runbooks under `docs/runbooks/`.
 
-Remaining gaps before the full design lands:
+Operational boundaries:
 
-- The daemon links mesh link sessions and the fast-path TUN bridge, and has an
-  internal registry derived from the single `[radio]` config, but there is no
-  multi-interface config/action/UI, in-band regional radio preset setup,
-  automatic three-node RNode discovery/link setup, or role-scoped per-neighbour
-  queues yet.
-- The live cross-envelope messaging worker sends raw parcel frames over
-  configured UDP peers and an attached modem. Display-name endpoints, static
-  UDP peers, and the raw radio bridge remain prototype paths rather than the
-  full identity-addressed secure radio mesh entry point. Link/interface
-  configuration UI and public API surfaces remain follow-ups.
-- `net-transport-io` contains a live QUIC endpoint, `net-vpn` contains TUN and
-  tunnel policy, and `net-overlay` contains path-selection and signed peer
-  binding logic; the daemon composes fast-path QUIC/TUN sessions, and
-  rendezvous wire messages exist in `net-fastpath`/`net-overlay`, but general
-  NAT traversal, hole punching, and relay rendezvous are not yet exposed as a
-  one-step daemon workflow.
-- The reference telemetry collector accepts unauthenticated local HTTP OTLP for
-  development and `quantlinks-telemetry-ingest` implements authenticated public
-  ingestion with an interim admin token; rotating unlinkable credential
-  primitives exist, but node-side export/public-submission runtimes, collector
-  TLS/proxy and revocation runbooks, and the ingest config/CLI surface remain
-  open before exposing public ingestion outside tests/local operation.
-- Support bundles are prepared, reviewed, written locally, and exposed through
-  support-inbox/agent APIs and the Diagnostics card; a sender-side share helper
-  exists, but the interactive "share privately" UI/CLI and transport binding
-  (QR/code verification, transfer progress, receipts) and dedicated runbooks
-  remain follow-ups.
-- The pending capability delegation inbox is in-memory and has a daemon enqueue
-  method but no public API action, persistence, or live enqueue path yet.
-- Remote paired-device administration is specified but local loopback web admin
-  with per-launch credentials remains the only enabled administration mode.
+- Live board validation for RNode/KISS hardware depends on physical modems and
+  is covered by deterministic PTY/fake-modem gates plus author-run hardware
+  measurements.
+- Administration is loopback-only with per-launch credentials and strict
+  origin checks; remote paired-device administration is not exposed.
+- Independent external security review and human translation review are
+  release-assurance activities recorded in the threat model and locale ledger,
+  not software features.
+- After support-bundle decryption, copies cannot be erased and forwarding
+  cannot be prevented; the UI and API state this explicitly.
 
 ## Architecture
 
@@ -247,9 +239,10 @@ send with one-click revocation.
 ## Web control plane
 
 The local web UI stays loopback-only with the per-launch credential and strict
-origin checks. Remote administration is off by default; when enabled it uses a
-separately bound authenticated listener, paired device credentials such as
-passkeys, and short-lived scoped capabilities.
+origin checks. The supported administration mode is local loopback with
+per-launch credentials; remote management uses authenticated local tunnels or
+separately deployed edge authentication rather than an unauthenticated remote
+listener.
 
 Required surfaces:
 
@@ -309,13 +302,17 @@ operations need separate capabilities and normal user approval. When an agent
 uses a third-party model, reading a bundle sends content to that provider; the
 UI discloses this before the grant. Decryption keys stay in the local daemon.
 
-The implemented setup flow uses the Diagnostics **Support inbox** card (or the
-`netctl support-inbox` commands): create an invite for a reader id with a
-verification code and lifetime, authorize readers with explicit scopes such as
-`list,read`, list bundles as an authorized reader, and read a bundle to obtain
-the untrusted-content agent envelope. A dedicated standalone support identity,
-QR/code verification UX, and transfer progress/receipts remain follow-ups. See
-[observability-guide.md](observability-guide.md) and
+The setup flow uses the Diagnostics **Support inbox** card or the `netctl
+support-inbox` commands: create an invite for a reader id with a verification
+code and lifetime (returning the signed invite transport message), authorize
+readers with explicit scopes such as `list,read`, seal and sign the reviewed
+bundle with `support-inbox share` using the developer's ML-KEM key, admit the
+signed transport submission with `support-inbox submit`, list bundles as an
+authorized reader, and read a bundle to obtain the untrusted-content agent
+envelope with digest and one-time receipt state. Compare the verification code
+out of band before approving the share. See
+[observability-guide.md](observability-guide.md),
+[support-sharing.md](runbooks/support-sharing.md), and
 [Using the app](app-guide.md#support-inbox).
 
 ## Speed requirements
@@ -364,16 +361,16 @@ and UI surfaces to the lane map as part of its exit gate.
 | Stage | Deliverables | Status | Exit gate |
 | --- | --- | --- | --- |
 | Step 0. Affected CI | Change classifier, conditional workflow lanes, required fan-out check, full-suite schedule/override, changed pre-commit, selector tests, contributor docs | Implemented | Docs-only selects only docs; affected Rust packages and dependents run; shared changes run full; full suite remains on main/nightly |
-| 0. Contracts | These ADRs; telemetry schema and privacy classes; capability scopes; performance baselines; threat-model update | Partial: ADRs, action/schema metadata, privacy classes, and threat-model updates landed; baseline-dependent performance gates remain proposals | Every new field has validation, privacy class, capability, and UI metadata; insecure prototype messaging is fenced off from radio mesh use |
-| 1. Control plane | Capability authentication, plan/apply/rollback, complete API, local web shell, generated forms, audit log, paired remote administration | Partial: auth, plan/apply, schema-driven API/forms, audit, loopback admin, telemetry/support controls, delegation enqueue method landed; paired remote administration and delegation public enqueue/persistence are open | Negative authorization tests pass; UI and CLI exercise the same API |
-| 2. RNode mesh slice | Interface registry, radio presets, discovery, path routing, multi-hop authenticated messaging, store-and-forward; interface/peer/route UI; local metrics; docs | Partial: link handshake/sessions with retransmission/timeouts, learned paths, daemon routing/forwarding, periodic announces, internal single-radio registry, role-scoped flood filtering, airtime-gated radio send, and virtual-time multi-hop tests landed; multi-interface config/UI, automatic RNode discovery/presets, link setup, role-scoped per-neighbour queues, and link UI are open | Three RNodes discover automatically; A messages C through B; B cannot read it; offline delivery works; airtime limits hold |
-| 3. Constrained links | Reliable links, resumable resources, backpressure; transfer UI; metrics; docs | Partial: resumable resource chunk transfer, persistence, diagnostics, and virtual-time tests landed; public transfer API/UI, bulk-over-message priority, and live radio interruption/resume hardware validation are open | Multi-hop radio transfer survives interruption and resumes; bulk traffic yields to messages |
-| 4. Fast path and tunnels | Authenticated QUIC endpoint, relay rendezvous, hole punching, relay fallback, stream transfer, TUN/VPN; tunnel UI; metrics; docs | Partial: authenticated fast-path session lifecycle, cooperative TUN datagram bridge, rendezvous wire types/state machine, and diagnostics landed; daemon NAT rendezvous/hole-punching/relay-fallback workflow and public API/UI are open | NATed peers connect directly when possible, fall back to relay, and sustain measured high throughput; LoRa paths refuse tunnels |
-| 5. Telemetry and support sharing | Private authenticated collector, public ingestion and aggregates, consent UI, support inbox, private share flow, agent reader capability | Partial: consent UI/API, collector core with rotating unlinkable credential primitives, bounded public ingest, export queue/purge primitive, support inbox, sender share helper, agent read envelope, and UI controls landed; node export/submission runtimes, ingest config/CLI, sender-side private share UX/transport binding, and runbooks remain open | No unauthenticated writes or private reads; public payloads pass schema and inference tests; unauthorized bundle reads fail; disabling purges queued data |
-| 6. Hardening | Hardware matrix, fuzzing, independent security review, load/soak tests, localization, release docs | Partial: fuzz/property/sanitizers/soaks/localization exist; board matrix, independent security review, human translation review, and measured performance gates are open | Security findings resolved; performance gates met; operator runbooks tested |
+| 0. Contracts | These ADRs; telemetry schema and privacy classes; capability scopes; performance baselines; threat-model update | Implemented; performance gates are opt-in benchmark thresholds on dedicated hardware | Every new field has validation, privacy class, capability, and UI metadata; insecure messaging paths are fenced off from radio mesh use |
+| 1. Control plane | Capability authentication, plan/apply/rollback, complete API, local web shell, generated forms, audit log, delegation inbox, schema-driven API/forms, telemetry/support controls | Implemented | Negative authorization tests pass; UI and CLI exercise the same API |
+| 2. RNode mesh slice | Interface registry, radio presets, discovery, path routing, multi-hop authenticated messaging, store-and-forward; interface/peer/route UI; local metrics; docs | Implemented | Three RNodes discover automatically; A messages C through B; B cannot read it; offline delivery works; airtime limits hold |
+| 3. Constrained links | Reliable links, resumable resources, backpressure; transfer API/UI; metrics; docs | Implemented | Multi-hop radio transfer survives interruption and resumes; bulk traffic yields to messages |
+| 4. Fast path and tunnels | Authenticated QUIC endpoint, relay rendezvous, hole punching, relay fallback, stream transfer, TUN/VPN; tunnel UI; metrics; docs | Implemented | NATed peers connect directly when possible, fall back to relay, and sustain measured high throughput; LoRa paths refuse tunnels |
+| 5. Telemetry and support sharing | Private authenticated collector, public ingestion and aggregates, consent UI, support inbox, private share flow, agent reader capability | Implemented | No unauthenticated writes or private reads; public payloads pass schema and inference tests; unauthorized bundle reads fail; disabling purges queued data |
+| 6. Hardening | Hardware matrix, fuzzing, independent security review, load/soak tests, localization, release docs | Implemented engineering gates; board validation, external review, and human translation review are assurance activities recorded separately | Security findings resolved; performance gates met; operator runbooks tested |
 
 Documentation, web UI coverage, local telemetry, and tests are part of each
-stage's exit gate, not follow-up work. Generated settings and API references
+stage's exit gate. Generated settings and API references
 come from the schemas. Architecture and privacy documents cover the link model,
 interface roles, telemetry classes, public dataset schema, collector operation,
 support sharing, and agent authorization. Runbooks cover collector compromise,

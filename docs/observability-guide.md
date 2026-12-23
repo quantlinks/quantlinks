@@ -7,16 +7,15 @@ and failure recovery. Telemetry is disabled by default and never required for
 core use.
 
 > **Status:** the consent-gated telemetry controls, authenticated collector
-> core, bounded HTTP ingest service, rotating unlinkable credential primitives,
-> bounded export queue with purge-on-revoke, support-inbox controls, agent-read
-> envelope, sender-side share helper, and support-bundle list/read APIs
-> described below are implemented and covered by tests. Node-side private
-> export/public-submission runtimes, daemon ingest config/CLI exposure, and
-> collector TLS/revocation/public-data runbooks remain follow-ups and must land
-> before exposing public ingestion outside local/private operation. The
-> reference OTLP collector is for local development and must not be exposed as a
-> network service. See [Using the app](app-guide.md#diagnostics-and-maintenance)
-> for the exact UI workflow and confirmations.
+> core, bounded HTTP ingest service, rotating unlinkable enrollment/submission,
+> node-side public-submission client, bounded export queue with purge-on-revoke,
+> support-inbox controls, sender-side share and submission flows, agent-read
+> envelope, support-bundle list/read APIs, and collector/support-sharing
+> runbooks described below are implemented and covered by tests. The reference
+> OTLP collector is loopback-only and separate from the authenticated ingest
+> service; deploy ingest on loopback/private networks behind TLS. See
+> [Using the app](app-guide.md#diagnostics-and-maintenance) for the exact UI
+> workflow and confirmations.
 
 ## Telemetry and OTLP export
 
@@ -71,8 +70,11 @@ and encrypted bundle submissions between peers:
 - `prepare_share_submission` performs the sender-side flow: verify the signed
   invite, seal the reviewed bundle package to the recipient, bind the
   one-bundle grant to the package digest/size, sign the submission, and encode
-  the wire message. Interactive UI/CLI wiring and network transport binding
-  remain follow-ups.
+  the wire message. `ShareSupportBundle`/`netctl support-inbox share` expose
+  it, returning the transport message, verification code, package size, and
+  digest; `SubmitSupportSubmission`/`netctl support-inbox submit` admit the
+  signed wire message into a local inbox. See
+  [runbooks/support-sharing.md](runbooks/support-sharing.md).
 - `SupportTransportMessage` encodes invite and submission messages with a
   strict magic/version/length codec, rejecting trailing, truncated, unknown,
   and oversized messages.
@@ -148,8 +150,11 @@ the development OTLP listener above remains loopback-only and separate.
   `CredentialId::generate`, `TelemetryCollector::enroll_unlinkable`, and
   `TelemetrySubmission::sign_with_credential` let a node rotate ephemeral keys
   under random credential ids without binding submissions to its identity key.
-  Node-side enrollment/submission runtimes and operator runbooks remain
-  follow-ups before exposing public ingestion outside tests.
+  `CollectorHttpClient` exposes bounded HTTP enrollment (`enroll_unlinkable`),
+  revocation, signed submission, and public-dataset reads; the daemon stores a
+  rotating credential in `<state-dir>/telemetry-credential.json` and exposes
+  `telemetry_enroll_unlinkable` / `telemetry_submit_public`. Operator steps are
+  in [runbooks/telemetry-collector.md](runbooks/telemetry-collector.md).
 
 ### Authenticated public telemetry ingest service
 
@@ -171,23 +176,26 @@ quantlinks-telemetry-ingest --listen 127.0.0.1:4319 \
   `x-quantlinks-admin-token` header matching a 32-byte hex token loaded with
   `--admin-token-file`. Without a configured token those routes return 403.
 - Request headers/body sizes are bounded, connections are short-lived, and the
-  default bind is loopback. The admin token is an interim owner capability for
-  local/private operation; expose ingest only behind an authenticated tunnel
-  until the unlinkable rotating-credential enrollment flow lands.
+  default bind is loopback. `POST /v1/admin/enroll-unlinkable` enrolls a
+  rotating credential with an admin token. Expose ingest only on
+  loopback/private networks behind TLS or an authenticated tunnel; see
+  [runbooks/telemetry-collector.md](runbooks/telemetry-collector.md).
 
 ### Daemon telemetry ingest lifecycle
 
 - `TelemetryExportQueue` bounds queued signed export batches by count and byte
   budget, drops the oldest batch under backpressure, and is purged immediately
   when telemetry consent is revoked; `TelemetryRuntime` exposes queue/drain
-  methods for the future daemon export sender.
+  methods and `DaemonState::telemetry_submit_public` projects consent-scoped
+  observations and submits them through the unlinkable client.
 - `node-daemon::telemetry_ingest::TelemetryIngestRuntime` owns a background
-  worker around `CollectorServer` with a joinable stop flag. The lifecycle is
-  currently exposed as a Rust API (and covered by daemon runtime tests) rather
-  than a `netd` flag, configuration key, or management RPC; operator deployments
-that need public ingestion outside tests should run the standalone
-`quantlinks-telemetry-ingest` binary (or embed `DaemonState` and call the
-methods below):
+  worker around `CollectorServer` with a joinable stop flag. Enable it in
+  `[telemetry]` configuration (`ingest_enabled`, `ingest_listen`,
+  `ingest_window_ms`, `ingest_threshold`, `ingest_admin_token_file`,
+  `public_submit_url`) or run the standalone `quantlinks-telemetry-ingest`
+  binary; `netctl telemetry ingest-status` and Diagnostics show its status.
+  `netd` starts the configured worker at bootstrap and requires a restart for
+  telemetry config changes. Runtime controls:
 
 - `DaemonState::start_telemetry_ingest(listen, window_ms, threshold, config)`
   binds the authenticated ingest service (rejecting invalid collector bounds or
@@ -215,7 +223,12 @@ the web UI, backed by `CreateSupportInvite`, `AuthorizeSupportReader`, and
   `respond`, or `delete` scopes and bounded lifetime;
 - revoke a reader immediately;
 - each response returns the updated inbox summary, and every action uses
-  server-held admin chains so the renderer never sees token material.
+  server-held admin chains so the renderer never sees token material;
+- invite creation returns `invite_message_hex` (the signed invite transport
+  message) for out-of-band delivery; the sender-side `support-inbox share` and
+  inbox admission `support-inbox submit` commands complete private sharing and
+  return the package digest, verification code, and receipt state described in
+  [runbooks/support-sharing.md](runbooks/support-sharing.md).
 
 ### Telemetry consent grant and revoke controls
 

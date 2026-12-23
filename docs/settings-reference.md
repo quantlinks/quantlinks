@@ -45,6 +45,7 @@ defaults through system policy, user configuration, and session override.
 | `network.enable_dht` | boolean | `false` | Enable Kademlia DHT discovery; DHT is an E2+ capability. |
 | `network.dht_bootstrap` | array of strings | `[]` | Bootstrap endpoints, each 1–255 bytes with no control characters. |
 | `network.allowed_routing_profiles` | array of enum | `["direct-multipath"]` | Non-empty, unique subset of `direct-multipath`, `compact-spanning-mesh`, `garlic-mixnet`, `constrained-parcel`. |
+| `network.interfaces` | array of objects | `[]` | Up to 16 additional mesh interfaces (`name`, `kind` = `rnode`/`kiss`/`udp`/`quic`/`lan`/`relay`, `role` = `local`/`relay`/`uplink`, `enabled`, `mtu` 1–4096, optional serial `device`/`baud`). |
 
 ## Cryptography (`[crypto]`)
 
@@ -105,14 +106,15 @@ defaults through system policy, user configuration, and session override.
 | --- | --- | --- | --- |
 | `radio.enabled` | boolean | `false` | Enable the external USB-serial LoRa modem (RNode or KISS). Requires a signed spectrum policy bundle and a `ParcelE0` role; changing radio settings requires a `netd` restart. |
 | `radio.kind` | enum | `rnode` | `rnode` (detect/configure handshake) or `kiss` (firmware-configured TNC; mirror modem parameters in `[radio]`). |
+| `radio.region_preset` | enum or null | `null` | Regional modem preset `us915`, `eu868`, `au915`, `as923`, `in865`, or `kr920`; supplies defaults for unset frequency/bandwidth/SF/CR/TX-power fields. |
 | `radio.device` | string or null | `null` | Serial device path or COM port, 1–255 printable bytes; required when enabled. |
 | `radio.baud` | integer | `115200` | Serial baud rate, non-zero. |
 | `radio.mtu` | integer | `255` | E0 payload MTU `1–255`. |
-| `radio.frequency_hz` | integer or null | `null` | Carrier frequency in Hz, non-zero; required when enabled. |
-| `radio.bandwidth_khz` | integer or null | `null` | Channel bandwidth in kHz, non-zero and within policy `max_channel_width_khz`; required when enabled. |
-| `radio.spreading_factor` | integer or null | `null` | LoRa spreading factor `7–12`; required when enabled. |
-| `radio.coding_rate` | integer or null | `null` | LoRa coding rate denominator `5–8` (4/5–4/8); required when enabled. |
-| `radio.tx_power_dbm` | integer or null | `null` | Transmit power `-20–30` dBm, within policy `max_tx_power_dbm`; required when enabled. |
+| `radio.frequency_hz` | integer or null | `null` | Carrier frequency in Hz, non-zero; required when enabled unless `region_preset` supplies it. |
+| `radio.bandwidth_khz` | integer or null | `null` | Channel bandwidth in kHz, non-zero and within policy `max_channel_width_khz`; required when enabled unless `region_preset` supplies it. |
+| `radio.spreading_factor` | integer or null | `null` | LoRa spreading factor `7–12`; required when enabled unless `region_preset` supplies it. |
+| `radio.coding_rate` | integer or null | `null` | LoRa coding rate denominator `5–8` (4/5–4/8); required when enabled unless `region_preset` supplies it. |
+| `radio.tx_power_dbm` | integer or null | `null` | Transmit power `-20–30` dBm, within policy `max_tx_power_dbm`; required when enabled unless `region_preset` supplies it. |
 
 See the [LoRa radio hardware guide](radio-hardware.md) for board flashing and
 verification.
@@ -137,6 +139,17 @@ When `[radio]` is enabled and `bridge_radio = true`, E0 frames are also sent
 through the RNode/KISS modem and received wire frames are ingested
 automatically. Messaging transport settings require a `netd` restart; check
 the `frame-transport` diagnostics subsystem and `daemon_messaging_*` metrics.
+
+## Telemetry (`[telemetry]`)
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `telemetry.ingest_enabled` | boolean | `false` | Start the daemon-owned authenticated telemetry ingest worker; requires `ingest_admin_token_file` and a restart. |
+| `telemetry.ingest_listen` | string | `127.0.0.1:4319` | Ingest bind `host:port`/`ip:port`; keep loopback/private behind TLS or an authenticated tunnel. |
+| `telemetry.ingest_window_ms` | integer | `3600000` | Public aggregation window in milliseconds (1 ms–24 h). |
+| `telemetry.ingest_threshold` | integer | `2` | Minimum distinct-node cell threshold (2–10,000). |
+| `telemetry.ingest_admin_token_file` | string or null | `null` | File containing the 64-hex-character ingest admin token; required when ingest is enabled. |
+| `telemetry.public_submit_url` | string or null | `null` | Node-side public telemetry collector endpoint (`http://host:port`) used by the unlinkable submission client. |
 
 ## Store-and-forward (`[store_forward]`)
 

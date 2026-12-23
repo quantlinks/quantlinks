@@ -106,6 +106,11 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Revoke telemetry consent immediately",
     },
     CommandSpec {
+        command: "telemetry ingest-status",
+        api_methods: &["GetDiagnostics"],
+        summary: "Show embedded authenticated telemetry ingest status",
+    },
+    CommandSpec {
         command: "support-bundle prepare",
         api_methods: &["PrepareSupportBundle"],
         summary: "Prepare a redacted support-bundle preview for review",
@@ -141,6 +146,16 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Revoke a support-inbox reader",
     },
     CommandSpec {
+        command: "support-inbox share",
+        api_methods: &["ShareSupportBundle"],
+        summary: "Seal and sign a reviewed bundle for private support sharing",
+    },
+    CommandSpec {
+        command: "support-inbox submit",
+        api_methods: &["SubmitSupportSubmission"],
+        summary: "Verify and admit a signed support submission into the local inbox",
+    },
+    CommandSpec {
         command: "policy explain",
         api_methods: &["GetNodeStatus"],
         summary: "Show policy provenance chain",
@@ -161,6 +176,16 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Show external RNode/KISS radio modem status",
     },
     CommandSpec {
+        command: "resource-transfer",
+        api_methods: &["StartResourceTransfer"],
+        summary: "Start an outbound constrained resource transfer to a mesh endpoint",
+    },
+    CommandSpec {
+        command: "fastpath-rendezvous",
+        api_methods: &["BeginFastPathRendezvous", "ApplyFastPathRendezvous"],
+        summary: "Begin or apply a fast-path direct-versus-relay rendezvous exchange",
+    },
+    CommandSpec {
         command: "doctor",
         api_methods: &["Doctor"],
         summary: "Inspect or repair daemon network state (--repair requires --confirm)",
@@ -179,6 +204,11 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         command: "revoke-delegation",
         api_methods: &["RevokeDelegation"],
         summary: "Revoke one pending capability delegation (requires --confirm)",
+    },
+    CommandSpec {
+        command: "enqueue-delegation",
+        api_methods: &["EnqueueDelegation"],
+        summary: "Enqueue one pending capability delegation effect preview",
     },
     CommandSpec {
         command: "leak-test",
@@ -397,6 +427,8 @@ pub enum Command {
     },
     /// Revoke telemetry consent immediately.
     TelemetryRevoke,
+    /// Show embedded telemetry ingest status.
+    TelemetryIngestStatus,
     /// Prepare a redacted support-bundle preview.
     SupportBundlePrepare,
     /// Create a support-inbox invite.
@@ -433,6 +465,28 @@ pub enum Command {
         reader_hex: String,
         /// Bundle id.
         bundle_id_hex: String,
+    },
+    /// Share a reviewed support bundle with a signed inbox invite.
+    SupportInboxShare {
+        /// Signed invite transport message in hex.
+        invite_message_hex: String,
+        /// Recipient ML-KEM public key in hex.
+        recipient_kem_public_key_hex: String,
+        /// Optional reviewed plaintext bytes.
+        plaintext: Vec<u8>,
+        /// Optional package expiry timestamp in ms.
+        package_expires_at_ms: u64,
+        /// Optional grant expiry timestamp in ms.
+        grant_expires_at_ms: u64,
+        /// Optional injected current timestamp in ms.
+        now_ms: u64,
+    },
+    /// Submit a signed support transport message to the local inbox.
+    SupportInboxSubmit {
+        /// Signed support transport message in hex.
+        message_hex: String,
+        /// Optional injected current timestamp in ms.
+        now_ms: u64,
     },
     /// Write an approved support bundle.
     SupportBundleWrite {
@@ -521,6 +575,40 @@ pub enum Command {
         /// Idempotency key.
         idempotency_key: String,
     },
+    /// Enqueue one pending capability delegation.
+    EnqueueDelegation {
+        /// Pending delegation record.
+        record: net_api::DelegationRecord,
+    },
+    /// Start an outbound constrained resource transfer.
+    ResourceTransfer {
+        /// Destination mesh endpoint hex.
+        destination_hex: String,
+        /// Content bytes.
+        content: Vec<u8>,
+    },
+    /// Begin a fast-path rendezvous exchange.
+    FastPathRendezvousBegin {
+        /// Session identifier in hex (empty generates one).
+        session_id_hex: String,
+        /// Local direct candidate addresses.
+        local_candidates: Vec<String>,
+        /// Optional relay address.
+        relay: String,
+    },
+    /// Apply a peer fast-path rendezvous message.
+    FastPathRendezvousApply {
+        /// Session identifier in hex.
+        session_id_hex: String,
+        /// Peer rendezvous message in hex.
+        peer_message_hex: String,
+        /// Optional candidate to confirm directly.
+        confirm_candidate: String,
+        /// Optional local bind address for probing.
+        local_bind: String,
+        /// Probe timeout in ms.
+        probe_timeout_ms: u64,
+    },
     /// Run the leak test.
     LeakTest,
     /// List messages and store-and-forward status.
@@ -564,10 +652,13 @@ impl Command {
             Self::Diagnostics => "diagnostics",
             Self::TelemetryGrant { .. } => "telemetry grant",
             Self::TelemetryRevoke => "telemetry revoke",
+            Self::TelemetryIngestStatus => "telemetry ingest-status",
             Self::SupportBundlePrepare => "support-bundle prepare",
             Self::SupportBundleWrite { .. } => "support-bundle write",
             Self::SupportInboxListBundles { .. } => "support-inbox list-bundles",
             Self::SupportInboxReadBundle { .. } => "support-inbox read-bundle",
+            Self::SupportInboxShare { .. } => "support-inbox share",
+            Self::SupportInboxSubmit { .. } => "support-inbox submit",
             Self::SupportInboxInvite { .. } => "support-inbox invite",
             Self::SupportInboxAuthorizeReader { .. } => "support-inbox authorize-reader",
             Self::SupportInboxRevokeReader { .. } => "support-inbox revoke-reader",
@@ -592,6 +683,11 @@ impl Command {
             Self::Completion { .. } => "completion",
             Self::Help => "help",
             Self::RevokeDelegation { .. } => "revoke-delegation",
+            Self::EnqueueDelegation { .. } => "enqueue-delegation",
+            Self::ResourceTransfer { .. } => "resource-transfer",
+            Self::FastPathRendezvousBegin { .. } | Self::FastPathRendezvousApply { .. } => {
+                "fastpath-rendezvous"
+            }
             Self::LeakTest => "leak-test",
             Self::Messages => "messages",
             Self::SendMessage { .. } => "send-message",
@@ -803,6 +899,9 @@ fn parse_command(
             Ok(Command::Help)
         }
         "revoke-delegation" => parse_revoke_delegation(cursor, globals),
+        "enqueue-delegation" => parse_enqueue_delegation(cursor, globals),
+        "resource-transfer" => parse_resource_transfer(cursor, globals),
+        "fastpath-rendezvous" => parse_fastpath_rendezvous(cursor, globals),
         "leak-test" => {
             drain_only_globals(cursor, globals)?;
             Ok(Command::LeakTest)
@@ -1327,6 +1426,13 @@ fn parse_support_inbox(
     let mut scopes: Option<String> = None;
     let mut verification_code: Option<u32> = None;
     let mut ttl_seconds: Option<u64> = None;
+    let mut invite_message_hex: Option<String> = None;
+    let mut recipient_kem_public_key_hex: Option<String> = None;
+    let mut plaintext: Option<Vec<u8>> = None;
+    let mut message_hex: Option<String> = None;
+    let mut package_expires_at_ms: u64 = 0;
+    let mut grant_expires_at_ms: u64 = 0;
+    let mut now_ms: u64 = 0;
     while let Some(token) = cursor.peek().map(String::from) {
         if cursor.try_global(globals)? {
             if globals.help {
@@ -1367,6 +1473,72 @@ fn parse_support_inbox(
                     Some(value.parse::<u64>().map_err(|_| {
                         CliError::usage("--ttl-seconds must be an unsigned integer")
                     })?);
+            }
+            "--invite-file" => {
+                let _consumed = cursor.take();
+                let path = PathBuf::from(cursor.value("--invite-file")?);
+                invite_message_hex = Some(
+                    read_bounded_text(&path, 2 * 1024 * 1024, "invite file")?
+                        .trim()
+                        .to_string(),
+                );
+            }
+            "--recipient-kem" => {
+                let _consumed = cursor.take();
+                recipient_kem_public_key_hex = Some(cursor.value("--recipient-kem")?);
+            }
+            "--bundle-file" => {
+                let _consumed = cursor.take();
+                let path = PathBuf::from(cursor.value("--bundle-file")?);
+                let metadata = std::fs::metadata(&path).map_err(|error| {
+                    CliError::usage(format!(
+                        "cannot read bundle file {}: {error}",
+                        path.display()
+                    ))
+                })?;
+                if metadata.len() > 16 * 1024 * 1024 {
+                    return Err(CliError::usage("bundle file exceeds 16 MiB limit"));
+                }
+                plaintext = Some(std::fs::read(&path).map_err(|error| {
+                    CliError::usage(format!(
+                        "cannot read bundle file {}: {error}",
+                        path.display()
+                    ))
+                })?);
+            }
+            "--message-file" => {
+                let _consumed = cursor.take();
+                let path = PathBuf::from(cursor.value("--message-file")?);
+                message_hex = Some(
+                    read_bounded_text(&path, 2 * 1024 * 1024, "message file")?
+                        .trim()
+                        .to_string(),
+                );
+            }
+            "--package-expires-at-ms" => {
+                let _consumed = cursor.take();
+                package_expires_at_ms = cursor
+                    .value("--package-expires-at-ms")?
+                    .parse::<u64>()
+                    .map_err(|_| {
+                        CliError::usage("--package-expires-at-ms must be an unsigned integer")
+                    })?;
+            }
+            "--grant-expires-at-ms" => {
+                let _consumed = cursor.take();
+                grant_expires_at_ms = cursor
+                    .value("--grant-expires-at-ms")?
+                    .parse::<u64>()
+                    .map_err(|_| {
+                        CliError::usage("--grant-expires-at-ms must be an unsigned integer")
+                    })?;
+            }
+            "--now-ms" => {
+                let _consumed = cursor.take();
+                now_ms = cursor
+                    .value("--now-ms")?
+                    .parse::<u64>()
+                    .map_err(|_| CliError::usage("--now-ms must be an unsigned integer"))?;
             }
             other => return Err(CliError::usage(format!("unexpected argument {other}"))),
         }
@@ -1420,8 +1592,26 @@ fn parse_support_inbox(
                 CliError::usage("support-inbox revoke-reader requires --reader HEX")
             })?,
         }),
+        "share" => Ok(Command::SupportInboxShare {
+            invite_message_hex: invite_message_hex.ok_or_else(|| {
+                CliError::usage("support-inbox share requires --invite-file PATH")
+            })?,
+            recipient_kem_public_key_hex: recipient_kem_public_key_hex.ok_or_else(|| {
+                CliError::usage("support-inbox share requires --recipient-kem HEX")
+            })?,
+            plaintext: plaintext.unwrap_or_default(),
+            package_expires_at_ms,
+            grant_expires_at_ms,
+            now_ms,
+        }),
+        "submit" => Ok(Command::SupportInboxSubmit {
+            message_hex: message_hex.ok_or_else(|| {
+                CliError::usage("support-inbox submit requires --message-file PATH")
+            })?,
+            now_ms,
+        }),
         other => Err(CliError::usage(format!(
-            "unknown support-inbox subcommand {other}; expected invite|authorize-reader|revoke-reader"
+            "unknown support-inbox subcommand {other}; expected invite|authorize-reader|revoke-reader|list-bundles|read-bundle|share|submit"
         ))),
     }
 }
@@ -1504,8 +1694,9 @@ fn parse_telemetry(
             })?,
         }),
         "revoke" => Ok(Command::TelemetryRevoke),
+        "ingest-status" => Ok(Command::TelemetryIngestStatus),
         other => Err(CliError::usage(format!(
-            "unknown telemetry subcommand {other}; expected grant or revoke"
+            "unknown telemetry subcommand {other}; expected grant, revoke, or ingest-status"
         ))),
     }
 }
@@ -1547,6 +1738,167 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     hash
+}
+
+fn parse_enqueue_delegation(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut record_file: Option<PathBuf> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--record-file" => {
+                let _consumed = cursor.take();
+                record_file = Some(PathBuf::from(cursor.value("--record-file")?));
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    let path = record_file
+        .ok_or_else(|| CliError::usage("enqueue-delegation requires --record-file JSON"))?;
+    let text = read_bounded_text(&path, 256 * 1024, "delegation record")?;
+    let record: net_api::DelegationRecord = serde_json::from_str(&text)
+        .map_err(|error| CliError::usage(format!("invalid delegation record JSON: {error}")))?;
+    Ok(Command::EnqueueDelegation { record })
+}
+
+fn parse_resource_transfer(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut destination_hex: Option<String> = None;
+    let mut content: Option<Vec<u8>> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--to" => {
+                let _consumed = cursor.take();
+                destination_hex = Some(cursor.value("--to")?);
+            }
+            "--data" => {
+                let _consumed = cursor.take();
+                content = Some(cursor.value("--data")?.into_bytes());
+            }
+            "--data-file" => {
+                let _consumed = cursor.take();
+                let path = PathBuf::from(cursor.value("--data-file")?);
+                let metadata = std::fs::metadata(&path).map_err(|error| {
+                    CliError::usage(format!("cannot read data file {}: {error}", path.display()))
+                })?;
+                if metadata.len() > 64 * 1024 * 1024 {
+                    return Err(CliError::usage("data file exceeds 64 MiB limit"));
+                }
+                content = Some(std::fs::read(&path).map_err(|error| {
+                    CliError::usage(format!("cannot read data file {}: {error}", path.display()))
+                })?);
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    Ok(Command::ResourceTransfer {
+        destination_hex: destination_hex
+            .ok_or_else(|| CliError::usage("resource-transfer requires --to HEX"))?,
+        content: content.unwrap_or_default(),
+    })
+}
+
+fn parse_fastpath_rendezvous(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    while cursor.try_global(globals)? {
+        if globals.help {
+            return Ok(Command::Help);
+        }
+    }
+    let Some(sub) = cursor.take() else {
+        return Err(CliError::usage(
+            "fastpath-rendezvous requires begin or apply",
+        ));
+    };
+    let mut session_id_hex = String::new();
+    let mut local_candidates: Vec<String> = Vec::new();
+    let mut relay = String::new();
+    let mut peer_message_hex = String::new();
+    let mut confirm_candidate = String::new();
+    let mut local_bind = String::new();
+    let mut probe_timeout_ms = 0_u64;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--session" => {
+                let _consumed = cursor.take();
+                session_id_hex = cursor.value("--session")?;
+            }
+            "--candidate" => {
+                let _consumed = cursor.take();
+                local_candidates.push(cursor.value("--candidate")?);
+            }
+            "--relay" => {
+                let _consumed = cursor.take();
+                relay = cursor.value("--relay")?;
+            }
+            "--message-file" => {
+                let _consumed = cursor.take();
+                let path = PathBuf::from(cursor.value("--message-file")?);
+                peer_message_hex = read_bounded_text(&path, 1024 * 1024, "rendezvous message")?
+                    .trim()
+                    .to_string();
+            }
+            "--confirm-candidate" => {
+                let _consumed = cursor.take();
+                confirm_candidate = cursor.value("--confirm-candidate")?;
+            }
+            "--local-bind" => {
+                let _consumed = cursor.take();
+                local_bind = cursor.value("--local-bind")?;
+            }
+            "--probe-timeout-ms" => {
+                let _consumed = cursor.take();
+                probe_timeout_ms =
+                    cursor
+                        .value("--probe-timeout-ms")?
+                        .parse::<u64>()
+                        .map_err(|_| {
+                            CliError::usage("--probe-timeout-ms must be an unsigned integer")
+                        })?;
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    match sub.as_str() {
+        "begin" => Ok(Command::FastPathRendezvousBegin {
+            session_id_hex,
+            local_candidates,
+            relay,
+        }),
+        "apply" => Ok(Command::FastPathRendezvousApply {
+            session_id_hex,
+            peer_message_hex,
+            confirm_candidate,
+            local_bind,
+            probe_timeout_ms,
+        }),
+        other => Err(CliError::usage(format!(
+            "unknown fastpath-rendezvous subcommand {other}; expected begin or apply"
+        ))),
+    }
 }
 
 fn parse_doctor(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Result<Command, CliError> {

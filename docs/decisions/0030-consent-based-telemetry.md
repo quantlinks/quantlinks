@@ -1,6 +1,6 @@
 # 0030 — Consent-based telemetry, authenticated collectors, and public datasets
 
-- **Status:** accepted; consent UI/API, collector core, bounded ingest service, rotating unlinkable credential primitives, and bounded export-queue purge landed (node export/submission clients, ingest config/CLI, and collector runbooks remain follow-ups)
+- **Status:** accepted; implemented — consent UI/API, collector core, bounded ingest with daemon config/CLI lifecycle, rotating unlinkable enrollment/submission, node-side public-submission client, bounded export-queue purge, and collector operation/revocation/correction/disabling runbooks are covered by tests and docs
 - **Date:** 2026-12-21
 - **Deciders:** maintainers / owner
 
@@ -57,14 +57,17 @@ path; support bundles remain a separate reviewed flow.
 - The UI must explain irreversible publication and third-party collection
   clearly.
 
-### Follow-ups
+### Implementation notes
 
-- Specify the typed telemetry schema, credential format, collector endpoints,
-  and aggregate suppression thresholds.
-- Publish collector operation and revocation runbooks before enabling public
-  ingestion outside tests.
-- Replace any network use of the development OTLP collector with the
-  authenticated protocol or a loopback-only deployment.
+- The typed telemetry schema, credential format, collector endpoints, and
+  aggregate suppression thresholds are implemented in `net-telemetry` and
+  `net-telemetry-collector`.
+- Collector operation, credential revocation, public-data correction, and
+  disabling publication are documented in
+  [telemetry-collector.md](../runbooks/telemetry-collector.md).
+- The development OTLP collector remains loopback-only and separate from the
+  authenticated ingest service; deploy the authenticated service behind a
+  loopback/private listener and TLS reverse proxy.
 
 ## Alternatives considered
 

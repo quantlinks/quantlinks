@@ -23,6 +23,8 @@
     "page-runbook-identity-rotation": "Identity rotation",
     "page-runbook-orphaned-route-recovery": "Orphaned-route recovery",
     "page-runbook-incident-response": "Incident response",
+    "page-runbook-telemetry-collector": "Telemetry collector operation",
+    "page-runbook-support-sharing": "Private support sharing",
     "page-ui-guide": "In-app control-plane guide",
     "page-quickstart": "Quick start",
     "page-two-node-tutorial": "Two-node walkthrough",

@@ -77,10 +77,9 @@ headless-relay or field-relay).
 
 Current alpha boundary: `net-sync` provides the room/log/projection and workload
 plumbing exposed through API events and the `sync-room` workload. The shared
-control plane reports workload status and event counters; it does not yet
-include a full end-user chat composer or room browser. Use the library/API and
-workload state for integration work, and check the
-[feature catalog](features.md) for status. Attachment/object sizes follow the
+control plane reports workload status and event counters; end-user chat
+composition and room browsing use the library/API and workload state rather
+than a dedicated screen. Check the [feature catalog](features.md) for status. Attachment/object sizes follow the
 limits in [limits.md](limits.md).
 
 ## Voice and video media

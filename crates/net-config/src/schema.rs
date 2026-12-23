@@ -212,6 +212,106 @@ impl Default for NodeConfig {
     }
 }
 
+/// Supported mesh interface driver classes.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MeshInterfaceKindConfig {
+    /// External `RNode` serial modem.
+    Rnode,
+    /// KISS TNC serial modem.
+    Kiss,
+    /// Direct UDP peer transport.
+    Udp,
+    /// Direct QUIC peer transport.
+    Quic,
+    /// LAN discovery transport.
+    Lan,
+    /// Relay client transport.
+    Relay,
+}
+
+impl MeshInterfaceKindConfig {
+    /// Returns the stable key.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Rnode => "rnode",
+            Self::Kiss => "kiss",
+            Self::Udp => "udp",
+            Self::Quic => "quic",
+            Self::Lan => "lan",
+            Self::Relay => "relay",
+        }
+    }
+}
+
+/// Routing role for one mesh interface.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MeshInterfaceRoleConfig {
+    /// Local segment only; never relay floods to another local segment.
+    Local,
+    /// Relay traffic for other mesh endpoints.
+    Relay,
+    /// Boundary/uplink toward another network segment.
+    Uplink,
+}
+
+impl MeshInterfaceRoleConfig {
+    /// Returns the stable key.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Relay => "relay",
+            Self::Uplink => "uplink",
+        }
+    }
+}
+
+/// One additional declared mesh interface.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct MeshInterfaceConfig {
+    /// Operator-visible interface name (1-64 printable bytes, unique).
+    #[schemars(length(min = 1, max = 64))]
+    pub name: String,
+    /// Interface driver class.
+    pub kind: MeshInterfaceKindConfig,
+    /// Scoped routing role.
+    pub role: MeshInterfaceRoleConfig,
+    /// Whether the interface is enabled.
+    pub enabled: bool,
+    /// Interface payload MTU in bytes (1-4096).
+    #[schemars(range(min = 1, max = 4096))]
+    pub mtu: u16,
+    /// Optional serial device path for RNode/KISS interfaces.
+    #[schemars(length(min = 1, max = 255))]
+    pub device: Option<String>,
+    /// Optional serial baud rate for RNode/KISS interfaces.
+    #[schemars(range(min = 1))]
+    pub baud: u32,
+}
+
+impl Default for MeshInterfaceConfig {
+    fn default() -> Self {
+        Self {
+            name: String::from("mesh0"),
+            kind: MeshInterfaceKindConfig::Udp,
+            role: MeshInterfaceRoleConfig::Local,
+            enabled: true,
+            mtu: 255,
+            device: None,
+            baud: 115_200,
+        }
+    }
+}
+
+/// Maximum declared additional mesh interfaces.
+pub const MAX_CONFIG_MESH_INTERFACES: usize = 16;
+
 /// Network and discovery settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -229,6 +329,9 @@ pub struct NetworkConfig {
     /// Allowed routing profiles (non-empty, unique).
     #[schemars(extend("minItems" = 1, "uniqueItems" = true))]
     pub allowed_routing_profiles: Vec<RoutingProfileName>,
+    /// Additional mesh interfaces configured alongside the legacy `[radio]` modem.
+    #[schemars(length(max = 16))]
+    pub interfaces: Vec<MeshInterfaceConfig>,
 }
 
 impl Default for NetworkConfig {
@@ -239,6 +342,7 @@ impl Default for NetworkConfig {
             enable_dht: false,
             dht_bootstrap: Vec::new(),
             allowed_routing_profiles: vec![RoutingProfileName::DirectMultipath],
+            interfaces: Vec::new(),
         }
     }
 }
@@ -401,6 +505,43 @@ impl Default for ResilienceConfig {
     }
 }
 
+/// Telemetry ingest and node-side public submission settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct TelemetryConfig {
+    /// Start the daemon-owned authenticated public telemetry ingest service.
+    pub ingest_enabled: bool,
+    /// Ingest bind address (`host:port` or `ip:port`); defaults to loopback.
+    #[schemars(length(min = 3, max = 255))]
+    pub ingest_listen: String,
+    /// Public aggregation window in milliseconds (1 ms to 24 hours).
+    #[schemars(range(min = 1, max = 86_400_000))]
+    pub ingest_window_ms: u64,
+    /// Minimum distinct-node cell threshold (2-10,000).
+    #[schemars(range(min = 2, max = 10_000))]
+    pub ingest_threshold: u32,
+    /// Optional file containing the 64-hex-character ingest admin token.
+    #[schemars(length(min = 1, max = 4096))]
+    pub ingest_admin_token_file: Option<String>,
+    /// Optional `http://host:port` collector endpoint used by the node-side
+    /// public telemetry submission client.
+    #[schemars(length(min = 8, max = 2048))]
+    pub public_submit_url: Option<String>,
+}
+
+impl Default for TelemetryConfig {
+    fn default() -> Self {
+        Self {
+            ingest_enabled: false,
+            ingest_listen: String::from("127.0.0.1:4319"),
+            ingest_window_ms: 3_600_000,
+            ingest_threshold: 2,
+            ingest_admin_token_file: None,
+            public_submit_url: None,
+        }
+    }
+}
+
 /// Radio modem protocol kind.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -424,6 +565,111 @@ impl RadioKind {
     }
 }
 
+/// Regional LoRa radio presets that supply modem parameters when explicit
+/// frequency/bandwidth/SF/CR/TX-power values are not set.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum RadioRegionPreset {
+    /// United States 902-928 `MHz` ISM band.
+    #[serde(rename = "us915")]
+    Us915,
+    /// Europe 863-870 `MHz` SRD band.
+    #[serde(rename = "eu868")]
+    Eu868,
+    /// Australia/New Zealand 915-928 `MHz` band.
+    #[serde(rename = "au915")]
+    Au915,
+    /// Asia-Pacific 923 `MHz` band.
+    #[serde(rename = "as923")]
+    As923,
+    /// India 865-867 `MHz` band.
+    #[serde(rename = "in865")]
+    In865,
+    /// Korea 920-923 `MHz` band.
+    #[serde(rename = "kr920")]
+    Kr920,
+}
+
+impl RadioRegionPreset {
+    /// Returns the stable configuration key.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Us915 => "us915",
+            Self::Eu868 => "eu868",
+            Self::Au915 => "au915",
+            Self::As923 => "as923",
+            Self::In865 => "in865",
+            Self::Kr920 => "kr920",
+        }
+    }
+
+    /// Returns the preset default frequency, bandwidth, spreading factor,
+    /// coding rate, and TX power.
+    #[must_use]
+    pub const fn parameters(self) -> RadioParameters {
+        match self {
+            Self::Us915 => RadioParameters {
+                frequency_hz: 915_000_000,
+                bandwidth_khz: 125,
+                spreading_factor: 9,
+                coding_rate: 5,
+                tx_power_dbm: 14,
+            },
+            Self::Eu868 => RadioParameters {
+                frequency_hz: 868_100_000,
+                bandwidth_khz: 125,
+                spreading_factor: 9,
+                coding_rate: 5,
+                tx_power_dbm: 14,
+            },
+            Self::Au915 => RadioParameters {
+                frequency_hz: 915_200_000,
+                bandwidth_khz: 125,
+                spreading_factor: 9,
+                coding_rate: 5,
+                tx_power_dbm: 14,
+            },
+            Self::As923 => RadioParameters {
+                frequency_hz: 923_200_000,
+                bandwidth_khz: 125,
+                spreading_factor: 9,
+                coding_rate: 5,
+                tx_power_dbm: 14,
+            },
+            Self::In865 => RadioParameters {
+                frequency_hz: 865_000_000,
+                bandwidth_khz: 125,
+                spreading_factor: 9,
+                coding_rate: 5,
+                tx_power_dbm: 14,
+            },
+            Self::Kr920 => RadioParameters {
+                frequency_hz: 920_900_000,
+                bandwidth_khz: 125,
+                spreading_factor: 9,
+                coding_rate: 5,
+                tx_power_dbm: 14,
+            },
+        }
+    }
+}
+
+/// Resolved radio modem parameters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RadioParameters {
+    /// Carrier frequency in Hz.
+    pub frequency_hz: u32,
+    /// Channel bandwidth in kHz.
+    pub bandwidth_khz: u16,
+    /// LoRa spreading factor.
+    pub spreading_factor: u8,
+    /// LoRa coding rate denominator.
+    pub coding_rate: u8,
+    /// Transmit power in dBm.
+    pub tx_power_dbm: i8,
+}
+
 /// External LoRa modem (USB serial `RNode` or KISS TNC) settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -432,6 +678,8 @@ pub struct RadioConfig {
     pub enabled: bool,
     /// Modem serial protocol.
     pub kind: RadioKind,
+    /// Optional regional preset used for radio parameters not set explicitly.
+    pub region_preset: Option<RadioRegionPreset>,
     /// Serial device path or COM port (required when enabled).
     #[schemars(length(min = 1, max = 255))]
     pub device: Option<String>,
@@ -463,6 +711,7 @@ impl Default for RadioConfig {
         Self {
             enabled: false,
             kind: RadioKind::Rnode,
+            region_preset: None,
             device: None,
             baud: 115_200,
             mtu: 255,
@@ -472,6 +721,32 @@ impl Default for RadioConfig {
             coding_rate: None,
             tx_power_dbm: None,
         }
+    }
+}
+
+impl RadioConfig {
+    /// Resolves explicit modem parameters with fallback to the configured
+    /// regional preset. Explicit values always override preset defaults.
+    #[must_use]
+    pub fn effective_parameters(&self) -> Option<RadioParameters> {
+        let preset = self.region_preset.map(RadioRegionPreset::parameters);
+        Some(RadioParameters {
+            frequency_hz: self
+                .frequency_hz
+                .or_else(|| preset.map(|params| params.frequency_hz))?,
+            bandwidth_khz: self
+                .bandwidth_khz
+                .or_else(|| preset.map(|params| params.bandwidth_khz))?,
+            spreading_factor: self
+                .spreading_factor
+                .or_else(|| preset.map(|params| params.spreading_factor))?,
+            coding_rate: self
+                .coding_rate
+                .or_else(|| preset.map(|params| params.coding_rate))?,
+            tx_power_dbm: self
+                .tx_power_dbm
+                .or_else(|| preset.map(|params| params.tx_power_dbm))?,
+        })
     }
 }
 
@@ -588,6 +863,8 @@ pub struct ConfigDocument {
     pub store_forward: StoreForwardConfig,
     /// Automatic live frame transport settings.
     pub messaging: MessagingConfig,
+    /// Telemetry ingest and node-side submission settings.
+    pub telemetry: TelemetryConfig,
     /// Secret handle references.
     pub secrets: SecretsConfig,
 }
@@ -607,6 +884,7 @@ impl Default for ConfigDocument {
             radio: RadioConfig::default(),
             store_forward: StoreForwardConfig::default(),
             messaging: MessagingConfig::default(),
+            telemetry: TelemetryConfig::default(),
             secrets: SecretsConfig::default(),
         }
     }
@@ -711,6 +989,56 @@ impl ConfigDocument {
                 ));
             }
         }
+        if self.network.interfaces.len() > MAX_CONFIG_MESH_INTERFACES {
+            return Err(ConfigError::InvalidValue(
+                "network.interfaces exceeds 16 interfaces".into(),
+            ));
+        }
+        let mut interface_names = BTreeSet::new();
+        for interface in &self.network.interfaces {
+            if interface.name.is_empty()
+                || interface.name.len() > 64
+                || interface.name.chars().any(char::is_control)
+            {
+                return Err(ConfigError::InvalidValue(
+                    "network.interfaces name must be 1-64 printable bytes".into(),
+                ));
+            }
+            if !interface_names.insert(interface.name.clone()) {
+                return Err(ConfigError::InvalidValue(
+                    "network.interfaces contains duplicate interface names".into(),
+                ));
+            }
+            if interface.mtu == 0 || interface.mtu > 4_096 {
+                return Err(ConfigError::InvalidValue(
+                    "network.interfaces mtu must be 1-4096".into(),
+                ));
+            }
+            if matches!(
+                interface.kind,
+                MeshInterfaceKindConfig::Rnode | MeshInterfaceKindConfig::Kiss
+            ) {
+                if interface.baud == 0 {
+                    return Err(ConfigError::InvalidValue(
+                        "network.interfaces baud must be non-zero".into(),
+                    ));
+                }
+                if let Some(device) = &interface.device
+                    && (device.is_empty()
+                        || device.len() > 255
+                        || device.chars().any(char::is_control))
+                {
+                    return Err(ConfigError::InvalidValue(
+                        "network.interfaces device must be 1-255 printable bytes".into(),
+                    ));
+                }
+                if interface.enabled && interface.device.is_none() {
+                    return Err(ConfigError::InvalidValue(
+                        "enabled rnode/kiss network.interfaces entry requires device".into(),
+                    ));
+                }
+            }
+        }
         if self.crypto.suite_floor == 0 {
             return Err(ConfigError::InvalidValue(
                 "crypto.suite_floor must be non-zero".into(),
@@ -811,15 +1139,48 @@ impl ConfigDocument {
             ));
         }
         if self.radio.enabled
-            && (self.radio.device.is_none()
-                || self.radio.frequency_hz.is_none()
-                || self.radio.bandwidth_khz.is_none()
-                || self.radio.spreading_factor.is_none()
-                || self.radio.coding_rate.is_none()
-                || self.radio.tx_power_dbm.is_none())
+            && (self.radio.device.is_none() || self.radio.effective_parameters().is_none())
         {
             return Err(ConfigError::InvalidValue(
-                "enabled radio requires device, frequency, bandwidth, SF, CR, and TX power".into(),
+                "enabled radio requires device and either explicit frequency/bandwidth/SF/CR/TX power or a region_preset".into(),
+            ));
+        }
+        if self.telemetry.ingest_listen.len() < 3
+            || self.telemetry.ingest_listen.len() > 255
+            || self.telemetry.ingest_listen.chars().any(char::is_control)
+            || !self.telemetry.ingest_listen.contains(':')
+        {
+            return Err(ConfigError::InvalidValue(
+                "telemetry.ingest_listen must be a host:port or ip:port address".into(),
+            ));
+        }
+        if !(1..=86_400_000).contains(&self.telemetry.ingest_window_ms)
+            || !(2..=10_000).contains(&self.telemetry.ingest_threshold)
+        {
+            return Err(ConfigError::InvalidValue(
+                "telemetry ingest window/threshold out of range".into(),
+            ));
+        }
+        if let Some(path) = &self.telemetry.ingest_admin_token_file
+            && (path.is_empty() || path.len() > 4_096 || path.chars().any(char::is_control))
+        {
+            return Err(ConfigError::InvalidValue(
+                "telemetry.ingest_admin_token_file must be 1-4096 printable bytes".into(),
+            ));
+        }
+        if self.telemetry.ingest_enabled && self.telemetry.ingest_admin_token_file.is_none() {
+            return Err(ConfigError::InvalidValue(
+                "telemetry.ingest_enabled requires telemetry.ingest_admin_token_file".into(),
+            ));
+        }
+        if let Some(url) = &self.telemetry.public_submit_url
+            && (url.len() < 8
+                || url.len() > 2_048
+                || url.chars().any(char::is_control)
+                || !url.starts_with("http://"))
+        {
+            return Err(ConfigError::InvalidValue(
+                "telemetry.public_submit_url must be an http:// endpoint".into(),
             ));
         }
         if let Some(bind) = &self.messaging.udp_bind

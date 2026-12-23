@@ -606,16 +606,17 @@ impl DtnRuntime {
                 "spectrum policy disables all transmit duty cycle",
             )));
         }
-        if let Some(power) = config.tx_power_dbm
-            && i16::from(power) > profile.max_tx_power_dbm()
-        {
+        let parameters = config.effective_parameters().ok_or_else(|| {
+            DaemonError::InvalidConfig(String::from(
+                "radio parameters require explicit values or region_preset",
+            ))
+        })?;
+        if i16::from(parameters.tx_power_dbm) > profile.max_tx_power_dbm() {
             return Err(DaemonError::RegulatoryRefused(String::from(
                 "radio.tx_power_dbm exceeds spectrum policy max_tx_power_dbm",
             )));
         }
-        if let Some(bandwidth) = config.bandwidth_khz
-            && u32::from(bandwidth) > profile.max_channel_width_khz()
-        {
+        if u32::from(parameters.bandwidth_khz) > profile.max_channel_width_khz() {
             return Err(DaemonError::RegulatoryRefused(String::from(
                 "radio.bandwidth_khz exceeds spectrum policy max_channel_width_khz",
             )));
@@ -2359,6 +2360,7 @@ mod radio_tests {
         RadioConfig {
             enabled: true,
             kind: net_config::RadioKind::Rnode,
+            region_preset: None,
             device: Some(String::from("/nonexistent/quantlinks-radio")),
             baud: 115_200,
             mtu: 255,

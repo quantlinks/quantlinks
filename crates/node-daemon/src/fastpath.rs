@@ -9,7 +9,8 @@
     clippy::indexing_slicing,
     clippy::shadow_unrelated,
     clippy::assert_is_empty,
-    reason = "fast-path runtime tracks bounded session counters and copies datagrams between QUIC and TUN"
+    clippy::disallowed_methods,
+    reason = "fast-path runtime tracks bounded session counters, copies datagrams between QUIC and TUN, and uses a bounded wall-clock UDP probe deadline"
 )]
 
 use alloc::collections::BTreeMap;
@@ -21,6 +22,7 @@ use core::fmt;
 use core::net::SocketAddr;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
+use std::net::UdpSocket;
 use std::sync::Mutex;
 
 use net_fastpath::{
@@ -143,6 +145,7 @@ impl FastPathTunPump {
 /// Daemon fast-path runtime holding session path status and optional TUN pumps.
 pub struct FastPathRuntime {
     sessions: BTreeMap<String, SessionState>,
+    exchanges: BTreeMap<[u8; 16], RendezvousExchange>,
 }
 
 impl fmt::Debug for FastPathRuntime {
@@ -166,6 +169,7 @@ impl FastPathRuntime {
     pub const fn new() -> Self {
         Self {
             sessions: BTreeMap::new(),
+            exchanges: BTreeMap::new(),
         }
     }
 
@@ -209,6 +213,81 @@ impl FastPathRuntime {
             },
         );
         Ok(session_id)
+    }
+
+    /// Starts a bounded direct-versus-relay rendezvous exchange for `session`.
+    pub fn begin_rendezvous(
+        &mut self,
+        session: [u8; 16],
+        local_candidates: Vec<SocketAddr>,
+        relay: Option<SocketAddr>,
+    ) -> Result<net_fastpath::RendezvousMessage, DaemonError> {
+        if self.exchanges.len() >= MAX_FASTPATH_SESSIONS {
+            return Err(DaemonError::Operation(String::from(
+                "fast-path rendezvous limit reached",
+            )));
+        }
+        let exchange = RendezvousExchange::new(session, local_candidates, relay)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let offer = exchange
+            .offer()
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let _previous = self.exchanges.insert(session, exchange);
+        Ok(offer)
+    }
+
+    /// Applies one encoded rendezvous message to a pending exchange.
+    pub fn handle_rendezvous(
+        &mut self,
+        session: [u8; 16],
+        message_bytes: &[u8],
+    ) -> Result<FastPathPath, DaemonError> {
+        let message = net_fastpath::RendezvousMessage::decode(message_bytes)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let exchange = self.exchanges.get_mut(&session).ok_or_else(|| {
+            DaemonError::Operation(String::from("unknown fast-path rendezvous session"))
+        })?;
+        exchange
+            .handle(&message)
+            .map_err(|error| DaemonError::Operation(error.to_string()))
+    }
+
+    /// Confirms a direct candidate for a pending rendezvous exchange.
+    pub fn confirm_rendezvous_direct(
+        &mut self,
+        session: [u8; 16],
+        candidate: SocketAddr,
+    ) -> Result<bool, DaemonError> {
+        let exchange = self.exchanges.get_mut(&session).ok_or_else(|| {
+            DaemonError::Operation(String::from("unknown fast-path rendezvous session"))
+        })?;
+        Ok(exchange.confirm_direct(candidate))
+    }
+
+    /// Returns the selected path for a pending rendezvous exchange.
+    pub fn rendezvous_path(&self, session: [u8; 16]) -> Option<FastPathPath> {
+        self.exchanges
+            .get(&session)
+            .map(RendezvousExchange::selected_path)
+    }
+
+    /// Returns the peer candidates learned for a pending rendezvous exchange.
+    #[must_use]
+    pub fn rendezvous_peer_candidates(&self, session: [u8; 16]) -> Vec<SocketAddr> {
+        self.exchanges
+            .get(&session)
+            .map_or_default(|exchange| exchange.peer_candidates.clone())
+    }
+
+    /// Returns a cloned pending rendezvous exchange for status inspection.
+    #[must_use]
+    pub fn rendezvous_exchange(&self, session: [u8; 16]) -> Option<RendezvousExchange> {
+        self.exchanges.get(&session).cloned()
+    }
+
+    /// Drops a pending rendezvous exchange.
+    pub fn remove_rendezvous(&mut self, session: [u8; 16]) -> bool {
+        self.exchanges.remove(&session).is_some()
     }
 
     /// Registers an authenticated session using the selected path from a
@@ -429,6 +508,65 @@ fn record_bridge_stats(
         let _unused = guard.set_bridge_stats(session_id, total);
     }
     total
+}
+
+/// Sends direct UDP probes to candidate peers and returns the first candidate
+/// that echoes an authenticated-format probe before `timeout`.
+///
+/// The probe exchange only confirms bidirectional reachability; QUIC
+/// authentication still runs on the resulting connection before any data is
+/// accepted.
+pub fn punch_udp_candidate(
+    local_bind: SocketAddr,
+    session: [u8; 16],
+    candidates: &[SocketAddr],
+    timeout: Duration,
+) -> Result<Option<SocketAddr>, DaemonError> {
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+    let socket = UdpSocket::bind(local_bind).map_err(|error| {
+        DaemonError::Operation(format!("fast-path UDP rendezvous bind failed: {error}"))
+    })?;
+    let _timeout = socket.set_read_timeout(Some(Duration::from_millis(50)));
+    let mut probe = Vec::with_capacity(21);
+    probe.extend_from_slice(b"QFPR");
+    probe.push(1);
+    probe.extend_from_slice(&session);
+    for candidate in candidates {
+        let _sent = socket.send_to(&probe, candidate);
+    }
+    let deadline = std::time::Instant::now() + timeout;
+    let mut buffer = [0_u8; 64];
+    while std::time::Instant::now() < deadline {
+        match socket.recv_from(&mut buffer) {
+            Ok((len, from)) => {
+                let packet = buffer.get(..len).unwrap_or(&[]);
+                if packet.len() == 21
+                    && packet.get(..4) == Some(b"QFPR".as_slice())
+                    && packet.get(5..21) == Some(session.as_slice())
+                {
+                    let flag = packet.get(4).copied().unwrap_or(0);
+                    if flag == 1 {
+                        return Ok(Some(from));
+                    }
+                    if flag == 0 {
+                        let mut echo = packet.to_vec();
+                        if let Some(slot) = echo.get_mut(4) {
+                            *slot = 1;
+                        }
+                        let _sent = socket.send_to(&echo, from);
+                        return Ok(Some(from));
+                    }
+                }
+            }
+            Err(error)
+                if error.kind() == std::io::ErrorKind::WouldBlock
+                    || error.kind() == std::io::ErrorKind::TimedOut => {}
+            Err(_) => break,
+        }
+    }
+    Ok(None)
 }
 
 fn vpn_error(error: VpnError) -> DaemonError {

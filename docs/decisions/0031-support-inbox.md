@@ -1,6 +1,6 @@
 # 0031 — Private support-bundle inbox and authorized agent access
 
-- **Status:** accepted; encrypted transport, scoped inbox controls, UI, authorized agent reads, and sender-side share helper landed (interactive share-flow UX, network transport binding, and dedicated runbooks remain follow-ups)
+- **Status:** accepted; implemented — encrypted transport, scoped inbox controls, UI, authorized agent reads, invariant-preserving sender-side share CLI/API (`ShareSupportBundle`/`support-inbox share`), inbox admission (`SubmitSupportSubmission`/`support-inbox submit`), and support-sharing/runbook documentation are covered by tests and docs
 - **Date:** 2026-12-21
 - **Deciders:** maintainers / owner
 
@@ -55,13 +55,17 @@ in the local daemon.
 - Agent integration requires explicit treatment of untrusted content and
   disclosure of third-party model processing.
 
-### Follow-ups
+### Implementation notes
 
-- Implement the inbox protocol, package and manifest format, transport
-  bindings, and capability scopes with the resource layer.
-- Add UI flows for inbox setup, invite verification, reader grants, preview,
-  progress, receipts, retention, and audit.
-- Document safe agent configuration and recovery after accidental disclosure.
+- The inbox protocol, package/manifest format, signed invite/grant/submission
+  transport messages, and capability scopes are implemented in `net-support`
+  and `node-daemon`.
+- Diagnostics exposes inbox setup, invite export, reader grants, bundle
+  listing, one-time read envelopes, and revocation; CLI parity is provided by
+  `netctl support-inbox`.
+- Safe agent configuration, untrusted-content handling, and recovery after
+  accidental disclosure are documented in
+  [support-sharing.md](../runbooks/support-sharing.md).
 
 ## Alternatives considered
 

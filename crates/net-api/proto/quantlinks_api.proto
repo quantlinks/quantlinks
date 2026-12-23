@@ -35,6 +35,12 @@ service NodeApi {
   rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
   rpc TransmitMessages(TransmitMessagesRequest) returns (TransmitMessagesResponse);
   rpc IngestMessageFrames(IngestMessageFramesRequest) returns (IngestMessageFramesResponse);
+  rpc EnqueueDelegation(EnqueueDelegationRequest) returns (EnqueueDelegationResponse);
+  rpc ShareSupportBundle(ShareSupportBundleRequest) returns (SupportShareInfo);
+  rpc SubmitSupportSubmission(SubmitSupportSubmissionRequest) returns (SupportSubmissionInfo);
+  rpc StartResourceTransfer(StartResourceTransferRequest) returns (StartResourceTransferResponse);
+  rpc BeginFastPathRendezvous(BeginFastPathRendezvousRequest) returns (FastPathRendezvousInfo);
+  rpc ApplyFastPathRendezvous(ApplyFastPathRendezvousRequest) returns (FastPathRendezvousInfo);
 }
 
 enum EventClass {
@@ -495,6 +501,7 @@ message RevokeSupportReaderRequest {
 message SupportInboxActionResponse {
   string id = 1;
   SupportInboxInfo inbox = 2;
+  string invite_message_hex = 3;
 }
 
 message ListSupportBundlesRequest {
@@ -768,4 +775,89 @@ message IngestMessageFramesResponse {
   uint32 relayed = 3;
   uint32 rejected = 4;
   repeated string errors = 5;
+}
+
+message EnqueueDelegationRequest {
+  bytes session_chain = 1;
+  DelegationRecord delegation = 2;
+}
+
+message EnqueueDelegationResponse {
+  bool enqueued = 1;
+  string id = 2;
+}
+
+message ShareSupportBundleRequest {
+  bytes session_chain = 1;
+  string invite_message_hex = 2;
+  string recipient_kem_public_key_hex = 3;
+  bytes plaintext = 4;
+  uint64 package_expires_at_ms = 5;
+  uint64 grant_expires_at_ms = 6;
+  uint64 now_ms = 7;
+}
+
+message SupportShareInfo {
+  string bundle_id = 1;
+  string grant_id = 2;
+  string inbox_id = 3;
+  string recipient_id = 4;
+  uint32 verification_code = 5;
+  uint64 package_size = 6;
+  string package_digest_hex = 7;
+  string transport_message_hex = 8;
+  uint64 created_at_ms = 9;
+}
+
+message SubmitSupportSubmissionRequest {
+  bytes session_chain = 1;
+  string message_hex = 2;
+  uint64 now_ms = 3;
+}
+
+message SupportSubmissionInfo {
+  string bundle_id = 1;
+  string invite_id = 2;
+  string sender = 3;
+  string recipient = 4;
+  uint64 package_size = 5;
+  string package_digest_hex = 6;
+  bool accepted = 7;
+  string status = 8;
+}
+
+message StartResourceTransferRequest {
+  bytes session_chain = 1;
+  string destination_hex = 2;
+  bytes content = 3;
+}
+
+message StartResourceTransferResponse {
+  string resource_id = 1;
+  string destination = 2;
+  uint64 bytes = 3;
+}
+
+message BeginFastPathRendezvousRequest {
+  bytes session_chain = 1;
+  string session_id_hex = 2;
+  repeated string local_candidates = 3;
+  string relay = 4;
+}
+
+message FastPathRendezvousInfo {
+  string session_id_hex = 1;
+  string offer_message_hex = 2;
+  string selected_path = 3;
+  bool direct_confirmed = 4;
+  bool relay_available = 5;
+}
+
+message ApplyFastPathRendezvousRequest {
+  bytes session_chain = 1;
+  string session_id_hex = 2;
+  string peer_message_hex = 3;
+  string confirm_candidate = 4;
+  string local_bind = 5;
+  uint64 probe_timeout_ms = 6;
 }

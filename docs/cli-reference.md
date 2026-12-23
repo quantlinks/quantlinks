@@ -44,15 +44,21 @@ credentials, `4` API error, `5` authorization.
 | `radio status` | — | — | External RNode/KISS radio modem status, counters, and diagnostics detail |
 | `telemetry grant` | `--private-export`, `--public-publish`, `--fields f1,f2`, `--expires-at-ms N`, `--step-up`, `--authorization-expires-at-ms N` | `--confirm` | Grant opt-in telemetry consent with owner step-up and expiry |
 | `telemetry revoke` | — | — | Revoke telemetry consent immediately |
+| `telemetry ingest-status` | — | — | Show embedded authenticated telemetry ingest status |
 | `support-inbox list-bundles` | `--reader HEX` | — | List support-inbox bundles visible to an authorized reader |
 | `support-inbox read-bundle` | `--reader HEX`, `--bundle HEX` | — | Read one bundle as an authorized agent (returns untrusted-content envelope) |
 | `support-inbox invite` | `--recipient HEX`, `--code N`, `--ttl-seconds N` | — | Create a one-use expiring support-inbox invite |
 | `support-inbox authorize-reader` | `--reader HEX`, `--scopes list,read[,respond,delete]`, `--ttl-seconds N` | — | Authorize or replace a scoped support-inbox reader |
 | `support-inbox revoke-reader` | `--reader HEX` | — | Revoke a support-inbox reader immediately |
+| `support-inbox share` | `--invite-file PATH`, `--recipient-kem HEX`, optional `--bundle-file PATH`, `--package-expires-at-ms N`, `--grant-expires-at-ms N`, `--now-ms N` | — | Seal and sign a reviewed bundle for private sharing |
+| `support-inbox submit` | `--message-file PATH`, optional `--now-ms N` | — | Verify and admit a signed support submission into the local inbox |
 | `doctor` | optional `--repair` | `--repair` requires `--confirm` | Inspect or repair journaled network state |
 | `peers` | — | — | Peer summary from node status |
 | `requests` | — | — | List pending capability delegations |
 | `revoke-delegation` | `DELEGATION_ID`, optional `--idempotency-key KEY` | `--confirm` | Revoke one pending delegation immediately for future use |
+| `enqueue-delegation` | `--record-file JSON` | — | Enqueue one pending delegation effect preview |
+| `resource-transfer` | `--to HEX`, `--data TEXT` or `--data-file PATH` | — | Start an outbound constrained resource transfer |
+| `fastpath-rendezvous` | `begin --session HEX --candidate ADDR... --relay ADDR` or `apply --session HEX --message-file PATH --confirm-candidate ADDR --local-bind ADDR --probe-timeout-ms N` | — | Begin or apply a direct-versus-relay fast-path rendezvous exchange |
 | `leak-test` | — | — | Run resolver/route/kill-switch leak checks |
 | `transfers`, `sites`, `media`, `plugins` | — | — | List workloads filtered by kind |
 | `network` | — | — | Network/routing/VPN config with provenance and peer summary |
@@ -127,6 +133,16 @@ netctl --state-dir "$STATE" --role desktop support-inbox read-bundle \
   --reader <READER_HEX> --bundle <BUNDLE_HEX> --json
 netctl --state-dir "$STATE" --role desktop support-inbox revoke-reader \
   --reader <READER_HEX>
+netctl --state-dir "$STATE" --role desktop support-inbox share \
+  --invite-file invite.hex --recipient-kem <KEM_PUBLIC_KEY_HEX> --json
+netctl --state-dir "$STATE" --role desktop support-inbox submit \
+  --message-file message.hex --json
+netctl --state-dir "$STATE" --role desktop enqueue-delegation \
+  --record-file delegation.json --json
+netctl --state-dir "$STATE" --role desktop resource-transfer \
+  --to <ENDPOINT_HEX> --data "resource bytes" --json
+netctl --state-dir "$STATE" --role desktop fastpath-rendezvous begin \
+  --candidate 127.0.0.1:4444 --relay 127.0.0.1:4444 --json
 ```
 
 ## `netd`

@@ -11,14 +11,16 @@ use std::sync::{Mutex, mpsc};
 use std::thread;
 
 use net_api::{
-    ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyUpdateRequest,
-    AuthorizeSupportReaderRequest, CreateSupportInviteRequest, DoctorRequest, EmergencyStopRequest,
+    ApiEvent, ApiStateSource, ApplyConfigRequest, ApplyFastPathRendezvousRequest,
+    ApplyUpdateRequest, AuthorizeSupportReaderRequest, BeginFastPathRendezvousRequest,
+    CreateSupportInviteRequest, DoctorRequest, EmergencyStopRequest, EnqueueDelegationRequest,
     EventStream, ExplainConfigRequest, GetDiagnosticsRequest, GetNodeStatusRequest,
     GetOperationRequest, GrantTelemetryConsentRequest, IngestMessageFramesRequest, LeakTestRequest,
     ListDelegationsRequest, ListMessagesRequest, ListSupportBundlesRequest, ListWorkloadsRequest,
     LogTailRequest, NodeApi, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
     PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
     RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SendMessageRequest,
+    ShareSupportBundleRequest, StartResourceTransferRequest, SubmitSupportSubmissionRequest,
     SubscribeRequest, TransmitMessagesRequest, WorkloadActionRequest, WriteSupportBundleRequest,
     to_json,
 };
@@ -485,6 +487,92 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
                 session_chain,
                 frames,
                 now_ms,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::EnqueueDelegation {
+            session_chain,
+            delegation,
+        } => api
+            .enqueue_delegation(EnqueueDelegationRequest {
+                session_chain,
+                delegation: Some(delegation),
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::ShareSupportBundle {
+            session_chain,
+            invite_message_hex,
+            recipient_kem_public_key_hex,
+            plaintext,
+            package_expires_at_ms,
+            grant_expires_at_ms,
+            now_ms,
+        } => api
+            .share_support_bundle(ShareSupportBundleRequest {
+                session_chain,
+                invite_message_hex,
+                recipient_kem_public_key_hex,
+                plaintext,
+                package_expires_at_ms,
+                grant_expires_at_ms,
+                now_ms,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::SubmitSupportSubmission {
+            session_chain,
+            message_hex,
+            now_ms,
+        } => api
+            .submit_support_submission(SubmitSupportSubmissionRequest {
+                session_chain,
+                message_hex,
+                now_ms,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::StartResourceTransfer {
+            session_chain,
+            destination_hex,
+            content,
+        } => api
+            .start_resource_transfer(StartResourceTransferRequest {
+                session_chain,
+                destination_hex,
+                content,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::BeginFastPathRendezvous {
+            session_chain,
+            session_id_hex,
+            local_candidates,
+            relay,
+        } => api
+            .begin_fast_path_rendezvous(BeginFastPathRendezvousRequest {
+                session_chain,
+                session_id_hex,
+                local_candidates,
+                relay,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::ApplyFastPathRendezvous {
+            session_chain,
+            session_id_hex,
+            peer_message_hex,
+            confirm_candidate,
+            local_bind,
+            probe_timeout_ms,
+        } => api
+            .apply_fast_path_rendezvous(ApplyFastPathRendezvousRequest {
+                session_chain,
+                session_id_hex,
+                peer_message_hex,
+                confirm_candidate,
+                local_bind,
+                probe_timeout_ms,
             })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),

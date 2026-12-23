@@ -15,8 +15,9 @@ use std::path::{Path, PathBuf};
 
 use net_crypto::hash::sha384;
 use net_support::{
-    ReaderCapability, StoredSupportBundle, SupportBundleGrant, SupportError, SupportId,
-    SupportInbox, SupportInboxSummary, SupportScope, SupportSubmission,
+    ReaderCapability, SignedSupportInvite, StoredSupportBundle, SupportBundleGrant, SupportError,
+    SupportId, SupportInbox, SupportInboxSummary, SupportScope, SupportSubmission,
+    SupportTransportError,
 };
 use serde::{Deserialize, Serialize};
 
@@ -103,6 +104,21 @@ impl SupportRuntime {
     #[must_use]
     pub const fn inbox_id(&self) -> SupportId {
         self.inbox.id
+    }
+
+    /// Exports a signed invite wire message for one stored invite.
+    pub fn signed_invite(
+        &self,
+        id: SupportId,
+        owner_identity: &net_crypto::SignatureKeyPair,
+    ) -> Result<SignedSupportInvite, DaemonError> {
+        let invite = self
+            .inbox
+            .invite(id)
+            .cloned()
+            .ok_or_else(|| DaemonError::Operation(String::from("unknown support invite id")))?;
+        SignedSupportInvite::create(invite, owner_identity)
+            .map_err(|error: SupportTransportError| DaemonError::Operation(error.to_string()))
     }
 
     /// Returns summary counts for diagnostics/API/UI.

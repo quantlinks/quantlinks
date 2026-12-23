@@ -84,6 +84,8 @@
 <li><a class="nav-link" href="../es/runbooks/identity-rotation.html">Rotación de identidad</a></li>
 <li><a class="nav-link" href="../es/runbooks/orphaned-route-recovery.html">Recuperación de rutas huérfanas</a></li>
 <li><a class="nav-link" href="../es/runbooks/incident-response.html">Respuesta a incidentes</a></li>
+<li><a class="nav-link" href="../es/runbooks/telemetry-collector.html">Operación del recopilador de telemetría</a></li>
+<li><a class="nav-link" href="../es/runbooks/support-sharing.html">Compartición privada de soporte</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Documentación</p><ul class="nav-list"><li><a class="nav-link" href="../es/documentation-guide.html">Guía de documentación</a></li>
 </ul></section>
@@ -133,6 +135,7 @@
 <tr><td><code>network.enable_dht</code></td><td>boolean</td><td><code>false</code></td><td>Enable Kademlia DHT discovery; DHT is an E2+ capability.</td></tr>
 <tr><td><code>network.dht_bootstrap</code></td><td>array of strings</td><td><code>[]</code></td><td>Bootstrap endpoints, each 1–255 bytes with no control characters.</td></tr>
 <tr><td><code>network.allowed_routing_profiles</code></td><td>array of enum</td><td><code>[&quot;direct-multipath&quot;]</code></td><td>Non-empty, unique subset of <code>direct-multipath</code>, <code>compact-spanning-mesh</code>, <code>garlic-mixnet</code>, <code>constrained-parcel</code>.</td></tr>
+<tr><td><code>network.interfaces</code></td><td>array of objects</td><td><code>[]</code></td><td>Up to 16 additional mesh interfaces (<code>name</code>, <code>kind</code> = <code>rnode</code>/<code>kiss</code>/<code>udp</code>/<code>quic</code>/<code>lan</code>/<code>relay</code>, <code>role</code> = <code>local</code>/<code>relay</code>/<code>uplink</code>, <code>enabled</code>, <code>mtu</code> 1–4096, optional serial <code>device</code>/<code>baud</code>).</td></tr>
 </tbody></table></div>
 <h2 id="cryptography-crypto">Cryptography (<code>[crypto]</code>)</h2>
 <div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
@@ -179,14 +182,15 @@
 <div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>radio.enabled</code></td><td>boolean</td><td><code>false</code></td><td>Enable the external USB-serial LoRa modem (RNode or KISS). Requires a signed spectrum policy bundle and a <code>ParcelE0</code> role; changing radio settings requires a <code>netd</code> restart.</td></tr>
 <tr><td><code>radio.kind</code></td><td>enum</td><td><code>rnode</code></td><td><code>rnode</code> (detect/configure handshake) or <code>kiss</code> (firmware-configured TNC; mirror modem parameters in <code>[radio]</code>).</td></tr>
+<tr><td><code>radio.region_preset</code></td><td>enum or null</td><td><code>null</code></td><td>Regional modem preset <code>us915</code>, <code>eu868</code>, <code>au915</code>, <code>as923</code>, <code>in865</code>, or <code>kr920</code>; supplies defaults for unset frequency/bandwidth/SF/CR/TX-power fields.</td></tr>
 <tr><td><code>radio.device</code></td><td>string or null</td><td><code>null</code></td><td>Serial device path or COM port, 1–255 printable bytes; required when enabled.</td></tr>
 <tr><td><code>radio.baud</code></td><td>integer</td><td><code>115200</code></td><td>Serial baud rate, non-zero.</td></tr>
 <tr><td><code>radio.mtu</code></td><td>integer</td><td><code>255</code></td><td>E0 payload MTU <code>1–255</code>.</td></tr>
-<tr><td><code>radio.frequency_hz</code></td><td>integer or null</td><td><code>null</code></td><td>Carrier frequency in Hz, non-zero; required when enabled.</td></tr>
-<tr><td><code>radio.bandwidth_khz</code></td><td>integer or null</td><td><code>null</code></td><td>Channel bandwidth in kHz, non-zero and within policy <code>max_channel_width_khz</code>; required when enabled.</td></tr>
-<tr><td><code>radio.spreading_factor</code></td><td>integer or null</td><td><code>null</code></td><td>LoRa spreading factor <code>7–12</code>; required when enabled.</td></tr>
-<tr><td><code>radio.coding_rate</code></td><td>integer or null</td><td><code>null</code></td><td>LoRa coding rate denominator <code>5–8</code> (4/5–4/8); required when enabled.</td></tr>
-<tr><td><code>radio.tx_power_dbm</code></td><td>integer or null</td><td><code>null</code></td><td>Transmit power <code>-20–30</code> dBm, within policy <code>max_tx_power_dbm</code>; required when enabled.</td></tr>
+<tr><td><code>radio.frequency_hz</code></td><td>integer or null</td><td><code>null</code></td><td>Carrier frequency in Hz, non-zero; required when enabled unless <code>region_preset</code> supplies it.</td></tr>
+<tr><td><code>radio.bandwidth_khz</code></td><td>integer or null</td><td><code>null</code></td><td>Channel bandwidth in kHz, non-zero and within policy <code>max_channel_width_khz</code>; required when enabled unless <code>region_preset</code> supplies it.</td></tr>
+<tr><td><code>radio.spreading_factor</code></td><td>integer or null</td><td><code>null</code></td><td>LoRa spreading factor <code>7–12</code>; required when enabled unless <code>region_preset</code> supplies it.</td></tr>
+<tr><td><code>radio.coding_rate</code></td><td>integer or null</td><td><code>null</code></td><td>LoRa coding rate denominator <code>5–8</code> (4/5–4/8); required when enabled unless <code>region_preset</code> supplies it.</td></tr>
+<tr><td><code>radio.tx_power_dbm</code></td><td>integer or null</td><td><code>null</code></td><td>Transmit power <code>-20–30</code> dBm, within policy <code>max_tx_power_dbm</code>; required when enabled unless <code>region_preset</code> supplies it.</td></tr>
 </tbody></table></div>
 <p>See the <a href="radio-hardware.html">LoRa radio hardware guide</a> for board flashing and verification.</p>
 <h2 id="messaging-transport-messaging">Messaging transport (<code>[messaging]</code>)</h2>
@@ -199,6 +203,15 @@
 <tr><td><code>messaging.max_frames_per_poll</code></td><td>integer</td><td><code>256</code></td><td>Maximum outbound frames drained per worker poll pass, 1–1,024.</td></tr>
 </tbody></table></div>
 <p>With <code>udp_bind</code> set, the daemon starts a background transport worker that drains <code>TransmitMessages</code> frames automatically, establishes endpoint-pinned mesh link sessions to each configured <code>udp_peers</code>/<code>udp_peer_ids</code> pair, sends sealed frames, and calls <code>IngestMessageFrames</code> for reassembly, local delivery, and relay forwarding. Unauthenticated datagrams are rejected and counted. When <code>[radio]</code> is enabled and <code>bridge_radio = true</code>, E0 frames are also sent through the RNode/KISS modem and received wire frames are ingested automatically. Messaging transport settings require a <code>netd</code> restart; check the <code>frame-transport</code> diagnostics subsystem and <code>daemon_messaging_*</code> metrics.</p>
+<h2 id="telemetry-telemetry">Telemetry (<code>[telemetry]</code>)</h2>
+<div class="table-wrap"><table><thead><tr><th>Setting</th><th>Type</th><th>Default</th><th>Description</th></tr></thead><tbody>
+<tr><td><code>telemetry.ingest_enabled</code></td><td>boolean</td><td><code>false</code></td><td>Start the daemon-owned authenticated telemetry ingest worker; requires <code>ingest_admin_token_file</code> and a restart.</td></tr>
+<tr><td><code>telemetry.ingest_listen</code></td><td>string</td><td><code>127.0.0.1:4319</code></td><td>Ingest bind <code>host:port</code>/<code>ip:port</code>; keep loopback/private behind TLS or an authenticated tunnel.</td></tr>
+<tr><td><code>telemetry.ingest_window_ms</code></td><td>integer</td><td><code>3600000</code></td><td>Public aggregation window in milliseconds (1 ms–24 h).</td></tr>
+<tr><td><code>telemetry.ingest_threshold</code></td><td>integer</td><td><code>2</code></td><td>Minimum distinct-node cell threshold (2–10,000).</td></tr>
+<tr><td><code>telemetry.ingest_admin_token_file</code></td><td>string or null</td><td><code>null</code></td><td>File containing the 64-hex-character ingest admin token; required when ingest is enabled.</td></tr>
+<tr><td><code>telemetry.public_submit_url</code></td><td>string or null</td><td><code>null</code></td><td>Node-side public telemetry collector endpoint (<code>http://host:port</code>) used by the unlinkable submission client.</td></tr>
+</tbody></table></div>
 <h2 id="store-and-forward-store-forward">Store-and-forward (<code>[store_forward]</code>)</h2>
 <div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>store_forward.location</code></td><td>string or null</td><td><code>null</code></td><td>Storage directory for durable custody, contact-plan, ledger, and sneakernet state. <code>null</code> uses <code>&lt;state-dir&gt;/workloads/dtn</code>; relative paths resolve under <code>&lt;state-dir&gt;</code>; absolute paths are used as-is. 1–4096 printable bytes with no control characters.</td></tr>
@@ -250,6 +263,7 @@
 <li><a class="toc-link" href="#resilience-and-contact-plans-resilience">Resilience and contact plans ([resilience])</a></li>
 <li><a class="toc-link" href="#radio-modem-radio">Radio modem ([radio])</a></li>
 <li><a class="toc-link" href="#messaging-transport-messaging">Messaging transport ([messaging])</a></li>
+<li><a class="toc-link" href="#telemetry-telemetry">Telemetry ([telemetry])</a></li>
 <li><a class="toc-link" href="#store-and-forward-store-forward">Store-and-forward ([store_forward])</a></li>
 <li><a class="toc-link" href="#secrets-secrets">Secrets ([secrets])</a></li>
 <li><a class="toc-link" href="#validation-and-cross-field-rules">Validation and cross-field rules</a></li>

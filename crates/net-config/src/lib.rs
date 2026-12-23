@@ -30,7 +30,8 @@ pub use loader::{
 };
 pub use patch::{
     ConfigPatch, CryptoPatch, MediaPatch, MessagingPatch, NetworkPatch, NodePatch, PluginsPatch,
-    ResiliencePatch, RoutingPatch, SecretsPatch, StoreForwardPatch, VpnPatch,
+    RadioPatch, ResiliencePatch, RoutingPatch, SecretsPatch, StoreForwardPatch, TelemetryPatch,
+    VpnPatch,
 };
 pub use plan::{
     AirtimeImpact, AppliedConfig, BlastRadius, ChangeClass, ChangeKind, ConfigChange, ConfigPlan,
@@ -43,8 +44,10 @@ pub use provenance::{
 };
 pub use resolver::{ConfigPolicyLayer, ConfigResolver, EffectiveConfig, flatten_document};
 pub use schema::{
-    CONFIG_SCHEMA_VERSION, ConfigDocument, CryptoConfig, DnsMode, MAX_CONFIG_BYTES, MediaConfig,
-    MessagingConfig, NetworkConfig, NodeConfig, NodeRoleName, PluginsConfig, PresetName,
-    RadioConfig, RadioKind, ResilienceConfig, RoutingConfig, RoutingProfileName, SecretRef,
-    SecretsConfig, StoreForwardConfig, VpnConfig, migrate_toml_str,
+    CONFIG_SCHEMA_VERSION, ConfigDocument, CryptoConfig, DnsMode, MAX_CONFIG_BYTES,
+    MAX_CONFIG_MESH_INTERFACES, MediaConfig, MeshInterfaceConfig, MeshInterfaceKindConfig,
+    MeshInterfaceRoleConfig, MessagingConfig, NetworkConfig, NodeConfig, NodeRoleName,
+    PluginsConfig, PresetName, RadioConfig, RadioKind, RadioParameters, RadioRegionPreset,
+    ResilienceConfig, RoutingConfig, RoutingProfileName, SecretRef, SecretsConfig,
+    StoreForwardConfig, TelemetryConfig, VpnConfig, migrate_toml_str,
 };

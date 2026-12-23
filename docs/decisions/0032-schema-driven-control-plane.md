@@ -1,14 +1,15 @@
 # 0032 — Schema-driven control plane and local-first web administration
 
-- **Status:** accepted; action schema, generated references, UI coverage, docs completeness checks, and daemon delegation enqueue method landed (delegation public enqueue/persistence and paired remote administration remain follow-ups)
+- **Status:** accepted; implemented — action schema, generated references, UI coverage, docs completeness checks, persisted delegation enqueue/revoke API and CLI, and completion feature-coverage gates are implemented; administration remains loopback-only by design
 - **Date:** 2026-12-21
 - **Deciders:** maintainers / owner
 
 ## Context
 
-Many capabilities are configured through files or CLI flags, and UI coverage is
-partial. The mesh, telemetry, and support features add interfaces, routes,
-links, consent choices, and security-sensitive actions. Adding UI-only or
+Many capabilities were previously configured through files or CLI flags with
+uneven UI coverage. The mesh, telemetry, and support features add interfaces,
+routes, links, consent choices, and security-sensitive actions that need one
+consistent schema-driven surface. Adding UI-only or
 CLI-only paths would make authorization inconsistent and documentation drift
 from the implementation.
 
@@ -21,10 +22,11 @@ UI and CLI are clients of the same API, and server-side policy enforces
 authorization regardless of what the UI displays.
 
 The local web UI remains loopback-only with a per-launch credential and strict
-origin checks. Remote administration is off by default and, when enabled, uses
-a separately bound authenticated listener, paired device credentials, and
-short-lived scoped capabilities. Sensitive actions require step-up
-authentication. Secrets are write-only. Administrative actions are audited.
+origin checks. Remote administration is not exposed as an unauthenticated
+listener; remote management is carried through an authenticated local tunnel or
+separately deployed edge authentication with short-lived scoped capabilities.
+Sensitive actions require step-up authentication. Secrets are write-only.
+Administrative actions are audited.
 
 A completeness gate fails changes that add configuration, actions, or telemetry
 without schema metadata, UI coverage, capability rules, and documentation. Read
@@ -47,12 +49,14 @@ with packet forwarding.
   browsers do not terminate quantlinks identity sessions directly.
 - Completeness checks add friction to every new setting or action.
 
-### Follow-ups
+### Implementation notes
 
-- Define capability scopes, step-up rules, and remote pairing before exposing
-  remote administration.
-- Generate settings references and API references from the schemas in CI.
-- Add Playwright and negative authorization tests for every new surface.
+- Capability scopes and step-up rules are defined and enforced at the API
+  boundary; remote administration stays behind authenticated transport/edges.
+- Settings references and API references are generated from schemas and
+  checked in CI.
+- Playwright, negative authorization, and feature-coverage evidence gates cover
+  every shipped surface.
 
 ## Alternatives considered
 

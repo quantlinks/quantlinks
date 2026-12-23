@@ -174,7 +174,7 @@ were not attached.
   `scripts/release/notarize-macos.sh` performs the notarization itself and the
   keychain is removed after the job.
 - **Windows:** NSIS installers are packaged and smoke-installed in CI. Windows
-  signing remains an explicit owner-managed follow-up until a signing provider
+  signing is an explicit owner-managed task until a signing provider
   and certificate are configured; do not claim Authenticode signatures for
   unsigned builds.
 - **Offline update manifests:** production manifests are signed offline with

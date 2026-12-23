@@ -501,7 +501,7 @@ fn transport_worker(
                     let sent = mesh
                         .lock()
                         .unwrap_or_else(|poison| poison.into_inner())
-                        .originate_link(resource_frame.destination, sealed, now_ms);
+                        .originate_bulk_data(resource_frame.destination, sealed, now_ms);
                     if sent.is_err() {
                         let mut mesh_guard =
                             mesh.lock().unwrap_or_else(|poison| poison.into_inner());
@@ -616,6 +616,42 @@ fn transport_worker(
                         Ok(dispatch) => {
                             mesh_received_delta = mesh_received_delta.saturating_add(1);
                             for delivered in dispatch.delivered {
+                                if delivered.kind == PacketKind::Announce {
+                                    let identity = mesh_link_identity
+                                        .lock()
+                                        .unwrap_or_else(|poison| poison.into_inner())
+                                        .clone();
+                                    if let Some(identity) = identity {
+                                        let chunks = {
+                                            let mut links = mesh_links
+                                                .lock()
+                                                .unwrap_or_else(|poison| poison.into_inner());
+                                            if links.has_session(delivered.source)
+                                                || links.has_pending_handshake(delivered.source)
+                                            {
+                                                None
+                                            } else {
+                                                links.initiate(&identity, delivered.source).ok()
+                                            }
+                                        };
+                                        if let Some(chunks) = chunks {
+                                            let mut mesh_guard = mesh
+                                                .lock()
+                                                .unwrap_or_else(|poison| poison.into_inner());
+                                            for chunk in chunks {
+                                                if mesh_guard
+                                                    .originate_link(delivered.source, chunk, now_ms)
+                                                    .is_err()
+                                                {
+                                                    let _ignored = mesh_guard
+                                                        .originate_path_request(delivered.source);
+                                                    tx_error_delta =
+                                                        tx_error_delta.saturating_add(1);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 if delivered.kind == PacketKind::Link
                                     && delivered.payload.first().copied()
                                         == Some(LINK_PROTOCOL_VERSION)

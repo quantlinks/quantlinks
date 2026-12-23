@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="fr" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="Une pile réseau et de services pair-à-pair post-quantique multiplateforme">
+<title>Exploitation du collecteur de télémétrie — documentation quantlinks</title>
+<link rel="stylesheet" href="../../site.css">
+<link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+<script defer src="../../fr/search-index.js"></script>
+<script defer src="../../site.js"></script>
+</head>
+<body class="ql-docs" data-page="runbooks/telemetry-collector" data-copy="Copier" data-copied="Copié !" data-search-empty="Aucune page correspondante.">
+<a class="skip" href="#content">Aller au contenu</a>
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../../fr/index.html">
+      <img class="brand-logo" src="../../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">Rechercher dans la documentation</label>
+        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="Changer le thème" title="Changer le thème" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="Dépôt GitHub" title="Dépôt GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="Navigation de la documentation">
+<section class="nav-section"><p class="section-label">Commencer</p><ul class="nav-list"><li><a class="nav-link" href="../../fr/index.html">Accueil</a></li>
+<li><a class="nav-link" href="../../fr/quickstart.html">Démarrage rapide</a></li>
+<li><a class="nav-link" href="../../fr/two-node-tutorial.html">Parcours à deux nœuds</a></li>
+<li><a class="nav-link" href="../../fr/app-guide.html">Utilisation de l’application</a></li>
+<li><a class="nav-link" href="../../fr/install.html">Installation</a></li>
+<li><a class="nav-link" href="../../fr/features.html">Catalogue des fonctionnalités</a></li>
+<li><a class="nav-link" href="../../fr/user-guide.html">Guide utilisateur</a></li>
+<li><a class="nav-link" href="../../fr/operator-guide.html">Guide de l’opérateur</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
+<li><a class="nav-link" href="../../fr/programs.html">Programmes et outils</a></li>
+<li><a class="nav-link" href="../../fr/identity-guide.html">Identité, garde des clés et capacités</a></li>
+<li><a class="nav-link" href="../../fr/networking-guide.html">Réseau, routage et VPN</a></li>
+<li><a class="nav-link" href="../../fr/mesh-links-design.html">Conception du maillage, des liens, de la télémétrie et du support</a></li>
+<li><a class="nav-link" href="../../fr/content-guide.html">Contenu, synchronisation et médias</a></li>
+<li><a class="nav-link" href="../../fr/plugins-guide.html">Greffons</a></li>
+<li><a class="nav-link" href="../../fr/constrained-guide.html">Fonctionnement contraint et tolérant aux délais</a></li>
+<li><a class="nav-link" href="../../fr/radio-hardware.html">Guide du matériel radio LoRa</a></li>
+<li><a class="nav-link" href="../../fr/observability-guide.html">Observabilité et diagnostics</a></li>
+<li><a class="nav-link" href="../../fr/settings-reference.html">Référence des paramètres</a></li>
+<li><a class="nav-link" href="../../fr/cli-reference.html">Référence CLI</a></li>
+<li><a class="nav-link" href="../../fr/configuration-guide.html">Guide de configuration</a></li>
+<li><a class="nav-link" href="../../fr/troubleshooting.html">Dépannage</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Référence</p><ul class="nav-list"><li><a class="nav-link" href="../../fr/api-reference.html">Référence API</a></li>
+<li><a class="nav-link" href="../../fr/config-reference.html">Référence de configuration</a></li>
+<li><a class="nav-link" href="../../fr/roles.html">Rôles des nœuds</a></li>
+<li><a class="nav-link" href="../../fr/policy.html">Politique et enveloppes</a></li>
+<li><a class="nav-link" href="../../fr/limits.html">Limites et restrictions</a></li>
+<li><a class="nav-link" href="../../fr/security.html">Politique de sécurité</a></li>
+<li><a class="nav-link" href="../../fr/threat-model.html">Modèle de menace</a></li>
+<li><a class="nav-link" href="../../fr/verification.html">Vérification</a></li>
+<li><a class="nav-link" href="../../fr/update-signing.html">Signature des mises à jour</a></li>
+<li><a class="nav-link" href="../../fr/release-engineering.html">Ingénierie des versions</a></li>
+<li><a class="nav-link" href="../../fr/release-process.html">Processus de version</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Guides opérationnels</p><ul class="nav-list"><li><a class="nav-link" href="../../fr/runbooks/relay-operation.html">Exploitation du relais</a></li>
+<li><a class="nav-link" href="../../fr/runbooks/identity-rotation.html">Rotation d’identité</a></li>
+<li><a class="nav-link" href="../../fr/runbooks/orphaned-route-recovery.html">Récupération des routes orphelines</a></li>
+<li><a class="nav-link" href="../../fr/runbooks/incident-response.html">Réponse aux incidents</a></li>
+<li><a class="nav-link" href="../../fr/runbooks/telemetry-collector.html" aria-current="page">Exploitation du collecteur de télémétrie</a></li>
+<li><a class="nav-link" href="../../fr/runbooks/support-sharing.html">Partage privé du support</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">Documentation</p><ul class="nav-list"><li><a class="nav-link" href="../../fr/documentation-guide.html">Guide de la documentation</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="Langue">
+        <p class="section-label">Langue</p>
+        <ul class="language-list"><li><a class="language-link" href="../../en/runbooks/telemetry-collector.html" lang="en">English</a></li>
+<li><a class="language-link" href="../../fr/runbooks/telemetry-collector.html" lang="fr" aria-current="true">Français</a></li>
+<li><a class="language-link" href="../../zh-CN/runbooks/telemetry-collector.html" lang="zh-CN">简体中文</a></li>
+<li><a class="language-link" href="../../ar/runbooks/telemetry-collector.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../../es/runbooks/telemetry-collector.html" lang="es">Español</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article" lang="en" dir="ltr">
+<h1>Telemetry collector operation</h1>
+<p>This runbook covers deploying and operating the authenticated telemetry ingest service: TLS/reverse-proxy placement, admin credential enrollment and revocation, public-data correction, and disabling publication.</p>
+<h2 id="deployment-and-tls">Deployment and TLS</h2>
+<p><code>quantlinks-telemetry-ingest</code> serves plain HTTP/1.1 with bounded bodies and headers. Bind it to loopback or a private network and terminate TLS at a reviewed reverse proxy; never expose the raw HTTP listener to the public internet. Example loopback configuration:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">quantlinks-telemetry-ingest --listen 127.0.0.1:4319 \
+  --window-ms 3600000 --threshold 2 \
+  --admin-token-file /etc/quantlinks/ingest-admin-token.hex
+</code></pre></div>
+<p>Or let <code>netd</code> host the same ingest core from configuration:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-toml">[telemetry]
+ingest_enabled = true
+ingest_listen = &quot;127.0.0.1:4319&quot;
+ingest_window_ms = 3600000
+ingest_threshold = 2
+ingest_admin_token_file = &quot;/etc/quantlinks/ingest-admin-token.hex&quot;
+public_submit_url = &quot;http://127.0.0.1:4319&quot;
+</code></pre></div>
+<p>The config change requires a <code>netd</code> restart. Check <code>netctl telemetry ingest-status</code> or the Diagnostics <strong>Telemetry ingest</strong> card after restart.</p>
+<h2 id="enrollment-and-credential-revocation">Enrollment and credential revocation</h2>
+<p>Enroll a node with the admin token and a rotating unlinkable credential:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">curl -fsS -X POST http://127.0.0.1:4319/v1/admin/enroll-unlinkable \
+  -H &quot;x-quantlinks-admin-token: $(cat /etc/quantlinks/ingest-admin-token.hex)&quot; \
+  -H &#39;Content-Type: application/json&#39; \
+  -d &#39;{&quot;public_key_hex&quot;:&quot;&lt;ml-dsa-87-public-key-hex&gt;&quot;,&quot;expires_at_ms&quot;:1800000000000}&#39;
+</code></pre></div>
+<p>Revoke a credential immediately when a device is lost, rotated, or suspected compromised:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">curl -fsS -X POST http://127.0.0.1:4319/v1/admin/revoke \
+  -H &quot;x-quantlinks-admin-token: $(cat /etc/quantlinks/ingest-admin-token.hex)&quot; \
+  -H &#39;Content-Type: application/json&#39; \
+  -d &#39;{&quot;credential_id&quot;:&quot;&lt;32-hex-credential-id&gt;&quot;}&#39;
+</code></pre></div>
+<p>Rotate the admin token file and restart the service if the admin token leaks. The daemon-side node client stores its rotating ephemeral seed in <code>&lt;state-dir&gt;/telemetry-credential.json</code> with owner-only permissions.</p>
+<h2 id="disabling-publication">Disabling publication</h2>
+<p>Owner publication consent is revoked immediately through the Diagnostics <strong>Telemetry consent</strong> card or:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop telemetry revoke
+</code></pre></div>
+<p>Revocation stops future export/publication and purges queued batches immediately. To stop accepting all submissions, stop the ingest service (<code>netctl</code>/service manager or disable <code>telemetry.ingest_enabled</code> and restart <code>netd</code>). Published aggregates already read from the public dataset endpoint cannot be recalled.</p>
+<h2 id="correcting-published-data">Correcting published data</h2>
+<ol>
+<li>Revoke the affected credential(s) and stop ingest if submissions may be invalid.</li>
+<li>Recompute or remove the affected aggregation window from collector state; do not attempt to silently replace an already-published aggregate without recording an incident note.</li>
+<li>Publish a correction notice for the affected window and retain the old and corrected values in the operator incident record.</li>
+<li>Re-enable ingest only after the offending credential is revoked and the threshold/window configuration is reviewed.</li>
+</ol>
+<h2 id="compromise-response">Compromise response</h2>
+<p>If collector state, the admin token, or the host is suspected compromised: stop the service, rotate the admin token, revoke all enrolled credentials, preserve bounded logs/audit records, and rebuild the collector from a clean checkout. Follow <a href="../runbooks/incident-response.html">incident-response.md</a> for reporting and evidence handling.</p>
+
+      </article>
+      <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#deployment-and-tls">Deployment and TLS</a></li>
+<li><a class="toc-link" href="#enrollment-and-credential-revocation">Enrollment and credential revocation</a></li>
+<li><a class="toc-link" href="#disabling-publication">Disabling publication</a></li>
+<li><a class="toc-link" href="#correcting-published-data">Correcting published data</a></li>
+<li><a class="toc-link" href="#compromise-response">Compromise response</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../../fr/index.html"><img src="../../assets/logo.svg" alt="" width="22" height="22"><span>documentation quantlinks</span></a>
+      <p>Documentation quantlinks version 1.1.2</p>
+    </div>
+    <p class="translation-note">Traduction d’interface générée automatiquement ; le texte des articles reste en anglais en attente de relecture humaine.</p>
+  </div>
+</footer>
+</body>
+</html>

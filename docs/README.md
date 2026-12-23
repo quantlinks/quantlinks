@@ -22,7 +22,7 @@ in-app documentation, whitepaper, and localized static site.
 - `features.md` — implemented feature catalog, exposure, and restrictions.
 - `programs.md` — every binary/script, purpose, defaults, and restrictions.
 - `networking-guide.md` — envelopes, transport, routing profiles, resolver, VPN, and kill switch.
-- `mesh-links-design.md` — identity-native mesh, fast-link, consent-based telemetry, web control, and private support-sharing design with stage status and remaining gaps.
+- `mesh-links-design.md` — identity-native mesh, fast-link, consent-based telemetry, web control, and private support-sharing design and implemented scope.
 - `content-guide.md` — blobs/transfers, `p2p://` sites, CRDT sync, and media.
 - `plugins-guide.md` — plugin manifests, tokens, sandbox, limits, and IPC.
 - `constrained-guide.md` — E0 radio framing, airtime/regulatory, custody, DTN, and resilience.
@@ -40,7 +40,7 @@ in-app documentation, whitepaper, and localized static site.
 - `release-engineering.md` — reproducible builds, packaging, channels, SBOM/SLSA provenance, and offline signing workflow.
 - `verification.md` — eight-stage continuous verification pipeline, threshold policy, and commons acceptance.
 - `vectors/` — published CC BY 4.0 role conformance vectors and third-party verification instructions.
-- `runbooks/` — relay operation, identity rotation, orphaned-route recovery, and incident response.
+- `runbooks/` — relay operation, identity rotation, orphaned-route recovery, incident response, telemetry collector operation, and private support sharing.
 - `threat-model.md` — residual risks and non-claims (including Profile C garlic routing).
 - `../SECURITY.md` — vulnerability reporting, disclosure policy, scope, and supported versions (built into the site as the Security policy page).
 - `measurements/` — author-run hardware measurement harness notes and metadata template.

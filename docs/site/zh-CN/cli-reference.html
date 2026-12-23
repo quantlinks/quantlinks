@@ -84,6 +84,8 @@
 <li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
 <li><a class="nav-link" href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
 <li><a class="nav-link" href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/telemetry-collector.html">遥测收集器运行</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/support-sharing.html">私有支持共享</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">文档</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/documentation-guide.html">文档指南</a></li>
 </ul></section>
@@ -135,15 +137,21 @@
 <tr><td><code>radio status</code></td><td>—</td><td>—</td><td>External RNode/KISS radio modem status, counters, and diagnostics detail</td></tr>
 <tr><td><code>telemetry grant</code></td><td><code>--private-export</code>, <code>--public-publish</code>, <code>--fields f1,f2</code>, <code>--expires-at-ms N</code>, <code>--step-up</code>, <code>--authorization-expires-at-ms N</code></td><td><code>--confirm</code></td><td>Grant opt-in telemetry consent with owner step-up and expiry</td></tr>
 <tr><td><code>telemetry revoke</code></td><td>—</td><td>—</td><td>Revoke telemetry consent immediately</td></tr>
+<tr><td><code>telemetry ingest-status</code></td><td>—</td><td>—</td><td>Show embedded authenticated telemetry ingest status</td></tr>
 <tr><td><code>support-inbox list-bundles</code></td><td><code>--reader HEX</code></td><td>—</td><td>List support-inbox bundles visible to an authorized reader</td></tr>
 <tr><td><code>support-inbox read-bundle</code></td><td><code>--reader HEX</code>, <code>--bundle HEX</code></td><td>—</td><td>Read one bundle as an authorized agent (returns untrusted-content envelope)</td></tr>
 <tr><td><code>support-inbox invite</code></td><td><code>--recipient HEX</code>, <code>--code N</code>, <code>--ttl-seconds N</code></td><td>—</td><td>Create a one-use expiring support-inbox invite</td></tr>
 <tr><td><code>support-inbox authorize-reader</code></td><td><code>--reader HEX</code>, <code>--scopes list,read[,respond,delete]</code>, <code>--ttl-seconds N</code></td><td>—</td><td>Authorize or replace a scoped support-inbox reader</td></tr>
 <tr><td><code>support-inbox revoke-reader</code></td><td><code>--reader HEX</code></td><td>—</td><td>Revoke a support-inbox reader immediately</td></tr>
+<tr><td><code>support-inbox share</code></td><td><code>--invite-file PATH</code>, <code>--recipient-kem HEX</code>, optional <code>--bundle-file PATH</code>, <code>--package-expires-at-ms N</code>, <code>--grant-expires-at-ms N</code>, <code>--now-ms N</code></td><td>—</td><td>Seal and sign a reviewed bundle for private sharing</td></tr>
+<tr><td><code>support-inbox submit</code></td><td><code>--message-file PATH</code>, optional <code>--now-ms N</code></td><td>—</td><td>Verify and admit a signed support submission into the local inbox</td></tr>
 <tr><td><code>doctor</code></td><td>optional <code>--repair</code></td><td><code>--repair</code> requires <code>--confirm</code></td><td>Inspect or repair journaled network state</td></tr>
 <tr><td><code>peers</code></td><td>—</td><td>—</td><td>Peer summary from node status</td></tr>
 <tr><td><code>requests</code></td><td>—</td><td>—</td><td>List pending capability delegations</td></tr>
 <tr><td><code>revoke-delegation</code></td><td><code>DELEGATION_ID</code>, optional <code>--idempotency-key KEY</code></td><td><code>--confirm</code></td><td>Revoke one pending delegation immediately for future use</td></tr>
+<tr><td><code>enqueue-delegation</code></td><td><code>--record-file JSON</code></td><td>—</td><td>Enqueue one pending delegation effect preview</td></tr>
+<tr><td><code>resource-transfer</code></td><td><code>--to HEX</code>, <code>--data TEXT</code> or <code>--data-file PATH</code></td><td>—</td><td>Start an outbound constrained resource transfer</td></tr>
+<tr><td><code>fastpath-rendezvous</code></td><td><code>begin --session HEX --candidate ADDR... --relay ADDR</code> or <code>apply --session HEX --message-file PATH --confirm-candidate ADDR --local-bind ADDR --probe-timeout-ms N</code></td><td>—</td><td>Begin or apply a direct-versus-relay fast-path rendezvous exchange</td></tr>
 <tr><td><code>leak-test</code></td><td>—</td><td>—</td><td>Run resolver/route/kill-switch leak checks</td></tr>
 <tr><td><code>transfers</code>, <code>sites</code>, <code>media</code>, <code>plugins</code></td><td>—</td><td>—</td><td>List workloads filtered by kind</td></tr>
 <tr><td><code>network</code></td><td>—</td><td>—</td><td>Network/routing/VPN config with provenance and peer summary</td></tr>
@@ -212,6 +220,16 @@ netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox read-bundle \
   --reader &lt;READER_HEX&gt; --bundle &lt;BUNDLE_HEX&gt; --json
 netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox revoke-reader \
   --reader &lt;READER_HEX&gt;
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox share \
+  --invite-file invite.hex --recipient-kem &lt;KEM_PUBLIC_KEY_HEX&gt; --json
+netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox submit \
+  --message-file message.hex --json
+netctl --state-dir &quot;$STATE&quot; --role desktop enqueue-delegation \
+  --record-file delegation.json --json
+netctl --state-dir &quot;$STATE&quot; --role desktop resource-transfer \
+  --to &lt;ENDPOINT_HEX&gt; --data &quot;resource bytes&quot; --json
+netctl --state-dir &quot;$STATE&quot; --role desktop fastpath-rendezvous begin \
+  --candidate 127.0.0.1:4444 --relay 127.0.0.1:4444 --json
 </code></pre></div>
 <h2 id="netd"><code>netd</code></h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-text">netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]

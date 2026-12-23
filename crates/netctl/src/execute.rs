@@ -132,6 +132,30 @@ pub fn execute<C: DaemonClient>(
             let response = client.revoke_telemetry_consent()?;
             output(&response, render_telemetry_consent(&response))
         }
+        Command::TelemetryIngestStatus => {
+            let snapshot = client.diagnostics()?;
+            let ingest = snapshot.telemetry_ingest;
+            let human = ingest.as_ref().map_or_else(
+                || String::from("telemetry ingest: disabled"),
+                |info| {
+                    format!(
+                        "telemetry ingest: running={} listen={} window_ms={} threshold={} requests={} accepted={} rejected={}",
+                        info.running,
+                        info.listen,
+                        info.window_ms,
+                        info.threshold,
+                        info.requests,
+                        info.accepted,
+                        info.rejected
+                    )
+                },
+            );
+            Ok(CommandOutput::from_value(
+                serde_json::to_value(&ingest)
+                    .map_err(|error| CliError::new(CliErrorKind::Internal, error.to_string()))?,
+                human,
+            ))
+        }
         Command::SupportBundlePrepare => {
             let preview = client.prepare_support_bundle()?;
             output(&preview, render_support_preview(&preview))
@@ -167,6 +191,50 @@ pub fn execute<C: DaemonClient>(
         Command::SupportInboxRevokeReader { reader_hex } => {
             let response = client.revoke_support_reader(reader_hex)?;
             output(&response, render_support_inbox_action(&response))
+        }
+        Command::SupportInboxShare {
+            invite_message_hex,
+            recipient_kem_public_key_hex,
+            plaintext,
+            package_expires_at_ms,
+            grant_expires_at_ms,
+            now_ms,
+        } => {
+            let response = client.share_support_bundle(
+                invite_message_hex,
+                recipient_kem_public_key_hex,
+                plaintext,
+                *package_expires_at_ms,
+                *grant_expires_at_ms,
+                *now_ms,
+            )?;
+            let human = format!(
+                "support share bundle={} grant={} inbox={} recipient={} verification_code={} package_bytes={} digest={} message={}",
+                response.bundle_id,
+                response.grant_id,
+                response.inbox_id,
+                response.recipient_id,
+                response.verification_code,
+                response.package_size,
+                response.package_digest_hex,
+                response.transport_message_hex
+            );
+            output(&response, human)
+        }
+        Command::SupportInboxSubmit {
+            message_hex,
+            now_ms,
+        } => {
+            let response = client.submit_support_submission(message_hex, *now_ms)?;
+            let human = format!(
+                "support submission bundle={} invite={} accepted={} status={} digest={}",
+                response.bundle_id,
+                response.invite_id,
+                response.accepted,
+                response.status,
+                response.package_digest_hex
+            );
+            output(&response, human)
         }
         Command::SupportBundleWrite {
             reviewer,
@@ -253,6 +321,65 @@ pub fn execute<C: DaemonClient>(
                     response.delegation_id, response.revoked
                 ),
             )
+        }
+        Command::EnqueueDelegation { record } => {
+            let response = client.enqueue_delegation(record)?;
+            output(
+                &response,
+                format!("delegation {}: enqueued={}", response.id, response.enqueued),
+            )
+        }
+        Command::ResourceTransfer {
+            destination_hex,
+            content,
+        } => {
+            let response = client.start_resource_transfer(destination_hex, content)?;
+            output(
+                &response,
+                format!(
+                    "resource transfer {} -> {} ({} bytes)",
+                    response.resource_id, response.destination, response.bytes
+                ),
+            )
+        }
+        Command::FastPathRendezvousBegin {
+            session_id_hex,
+            local_candidates,
+            relay,
+        } => {
+            let response =
+                client.begin_fast_path_rendezvous(session_id_hex, local_candidates, relay)?;
+            let human = format!(
+                "fastpath rendezvous session={} path={} relay_available={} offer={}",
+                response.session_id_hex,
+                response.selected_path,
+                response.relay_available,
+                response.offer_message_hex
+            );
+            output(&response, human)
+        }
+        Command::FastPathRendezvousApply {
+            session_id_hex,
+            peer_message_hex,
+            confirm_candidate,
+            local_bind,
+            probe_timeout_ms,
+        } => {
+            let response = client.apply_fast_path_rendezvous(
+                session_id_hex,
+                peer_message_hex,
+                confirm_candidate,
+                local_bind,
+                *probe_timeout_ms,
+            )?;
+            let human = format!(
+                "fastpath rendezvous session={} path={} direct_confirmed={} relay_available={}",
+                response.session_id_hex,
+                response.selected_path,
+                response.direct_confirmed,
+                response.relay_available
+            );
+            output(&response, human)
         }
         Command::LeakTest => {
             let response = client.leak_test()?;
