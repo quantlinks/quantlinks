@@ -19,18 +19,18 @@ use crate::messages::{
     AuthorizeSupportReaderRequest, ConfigPlanResponse, CreateSupportInviteRequest,
     DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
     EmergencyStopResponse, ExplainConfigRequest, ExplainConfigResponse, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, GrantTelemetryConsentRequest,
-    IngestMessageFramesRequest, IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse,
-    ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
-    ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
-    ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
-    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
-    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SendMessageRequest,
-    SendMessageResponse, SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, TelemetryConsentInfo, TransmitMessagesRequest,
-    TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, GetWorkspaceRequest,
+    GetWorkspaceResponse, GrantTelemetryConsentRequest, IngestMessageFramesRequest,
+    IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
+    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
+    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
+    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
+    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
+    RevokeDelegationResponse, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
+    SendMessageRequest, SendMessageResponse, SubscribeRequest, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
+    TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
 
@@ -160,6 +160,16 @@ where
         let api = Arc::clone(&self.api);
         Box::pin(async move {
             let response = match path.as_str() {
+                "/quantlinks.api.v1.NodeApi/GetWorkspace" => {
+                    let mut grpc = Grpc::new(
+                        ProstCodec::<GetWorkspaceResponse, GetWorkspaceRequest>::default(),
+                    );
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.get_workspace(req)),
+                        request,
+                    )
+                    .await
+                }
                 "/quantlinks.api.v1.NodeApi/GetNodeStatus" => {
                     let mut grpc =
                         Grpc::new(ProstCodec::<NodeStatus, GetNodeStatusRequest>::default());
