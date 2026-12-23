@@ -25,20 +25,20 @@ use crate::messages::{
     DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
     EmergencyStopResponse, EnqueueDelegationRequest, EnqueueDelegationResponse,
     ExplainConfigRequest, ExplainConfigResponse, FastPathRendezvousInfo, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, GrantTelemetryConsentRequest,
-    IngestMessageFramesRequest, IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse,
-    ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
-    ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
-    ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
-    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
-    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SendMessageRequest,
-    SendMessageResponse, ShareSupportBundleRequest, StartResourceTransferRequest,
-    StartResourceTransferResponse, SubmitSupportSubmissionRequest, SubscribeRequest,
-    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest,
-    TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, GetWorkspaceRequest,
+    GetWorkspaceResponse, GrantTelemetryConsentRequest, IngestMessageFramesRequest,
+    IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
+    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
+    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
+    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
+    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
+    RevokeDelegationResponse, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
+    SendMessageRequest, SendMessageResponse, ShareSupportBundleRequest,
+    StartResourceTransferRequest, StartResourceTransferResponse, SubmitSupportSubmissionRequest,
+    SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo,
+    TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -92,6 +92,16 @@ pub trait ApiStateSource: Send + Sync {
     ///
     /// Returns state errors.
     fn node_status(&self) -> Result<NodeStatus, ApiError>;
+    /// Returns the persisted local workspace snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn get_workspace(&self) -> Result<GetWorkspaceResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workspace is not supported by this state source",
+        )))
+    }
     /// Returns a push event stream after a sequence number.
     ///
     /// # Errors
@@ -595,6 +605,21 @@ impl<S: ApiStateSource> NodeApi<S> {
     #[must_use]
     pub fn state(&self) -> Arc<S> {
         Arc::clone(&self.state)
+    }
+
+    /// Returns the persisted local workspace snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth or state errors.
+    pub fn get_workspace(
+        &self,
+        request: GetWorkspaceRequest,
+    ) -> Result<GetWorkspaceResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        self.state.get_workspace()
     }
 
     /// Returns the node status.

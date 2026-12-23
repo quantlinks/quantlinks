@@ -2681,6 +2681,52 @@ fn bring_down(
 }
 
 impl ApiStateSource for DaemonState {
+    fn get_workspace(&self) -> Result<net_api::GetWorkspaceResponse, ApiError> {
+        let contacts = self
+            .contacts_snapshot()
+            .map_err(ApiError::from)?
+            .into_iter()
+            .map(|contact| net_api::WorkspaceContact {
+                peer: contact.peer,
+                petname: contact.petname,
+                claimed_name: contact.claimed_name,
+                note: contact.note,
+                verified: contact.verified,
+                blocked: contact.blocked,
+                created_at_ms: contact.created_at_ms,
+            })
+            .collect();
+        let profiles = self
+            .profiles_snapshot()
+            .map_err(ApiError::from)?
+            .into_iter()
+            .map(|profile| net_api::WorkspaceProfile {
+                name: profile.name,
+                description: profile.description,
+                toml: profile.toml,
+                updated_at_ms: profile.updated_at_ms,
+            })
+            .collect();
+        let mode = self.connectivity_mode().map_err(ApiError::from)?;
+        let connectivity = match mode {
+            ConnectivityMode::Online => net_api::ConnectivityStatus {
+                paused: false,
+                since_ms: 0,
+                reason: String::new(),
+            },
+            ConnectivityMode::Paused { since_ms, reason } => net_api::ConnectivityStatus {
+                paused: true,
+                since_ms,
+                reason,
+            },
+        };
+        Ok(net_api::GetWorkspaceResponse {
+            contacts,
+            profiles,
+            connectivity: Some(connectivity),
+        })
+    }
+
     fn node_status(&self) -> Result<NodeStatus, ApiError> {
         let (
             role,
