@@ -13,13 +13,14 @@ use std::net::TcpStream;
 
 use alloc::sync::Arc;
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
-    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, IngestMessageFramesResponse,
-    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
-    ListWorkloadsResponse, LogTailResponse, MessageFrame, NodeStatus, OperationHandle,
-    RevokeDelegationResponse, SendMessageResponse, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
-    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DeleteProfileResponse,
+    DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
+    GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse,
+    ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogTailResponse,
+    MessageFrame, MutateContactResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
+    SaveProfileResponse, SendMessageResponse, SetConnectivityPausedResponse,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
 
@@ -430,6 +431,63 @@ pub trait WebApiBackend: Send + Sync {
     /// # Errors
     ///
     /// Returns an API error description.
+    /// Reads persisted workspace contacts, profiles, and pause intent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn get_workspace(&self) -> Result<GetWorkspaceResponse, String>;
+    /// Mutates one local contact preference.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn mutate_contact(
+        &self,
+        action: &str,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateContactResponse, String>;
+    /// Saves or replaces one connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn save_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        idempotency_key: &str,
+    ) -> Result<SaveProfileResponse, String>;
+    /// Deletes one connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn delete_profile(
+        &self,
+        name: &str,
+        idempotency_key: &str,
+    ) -> Result<DeleteProfileResponse, String>;
+    /// Persists connectivity pause intent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn set_connectivity_paused(
+        &self,
+        paused: bool,
+        reason: &str,
+        idempotency_key: &str,
+    ) -> Result<SetConnectivityPausedResponse, String>;
+    /// Lists workloads.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
     fn list_workloads(&self) -> Result<ListWorkloadsResponse, String>;
     /// Performs a workload action.
     ///
@@ -705,6 +763,33 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
                 &artifact_url,
                 &key,
             )?)?
+        }
+        "get_workspace" => to_value(&backend.get_workspace()?)?,
+        "mutate_contact" => {
+            let action = required_str(params, "action")?;
+            let peer = required_str(params, "peer")?;
+            let petname = optional_str(params, "petname")?;
+            let claimed_name = optional_str(params, "claimed_name")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.mutate_contact(&action, &peer, &petname, &claimed_name, &key)?)?
+        }
+        "save_profile" => {
+            let name = required_str(params, "name")?;
+            let description = optional_str(params, "description")?;
+            let toml = required_str(params, "toml")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.save_profile(&name, &description, &toml, &key)?)?
+        }
+        "delete_profile" => {
+            let name = required_str(params, "name")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.delete_profile(&name, &key)?)?
+        }
+        "set_connectivity_paused" => {
+            let paused = required_bool(params, "paused")?;
+            let reason = optional_str(params, "reason")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.set_connectivity_paused(paused, &reason, &key)?)?
         }
         "diagnostics" => to_value(&backend.diagnostics()?)?,
         "support_bundle_prepare" => to_value(&backend.prepare_support_bundle()?)?,

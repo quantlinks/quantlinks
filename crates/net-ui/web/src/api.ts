@@ -458,7 +458,76 @@ export interface ApiEvent {
   [key: string]: unknown;
 }
 
+export interface WorkspaceContactRecord {
+  peer: string;
+  petname: string;
+  claimed_name: string;
+  note: string;
+  verified: boolean;
+  blocked: boolean;
+  created_at_ms: number;
+}
+
+export interface WorkspaceProfileRecord {
+  name: string;
+  description: string;
+  toml: string;
+  updated_at_ms: number;
+}
+
+export interface ConnectivityStatus {
+  paused: boolean;
+  since_ms: number;
+  reason: string;
+}
+
+export interface GetWorkspaceResponse {
+  contacts: WorkspaceContactRecord[];
+  profiles: WorkspaceProfileRecord[];
+  connectivity: ConnectivityStatus | null;
+}
+
+export interface MutateContactResponse {
+  changed: boolean;
+  contacts: WorkspaceContactRecord[];
+}
+
+export interface SaveProfileResponse {
+  replaced: boolean;
+  profiles: WorkspaceProfileRecord[];
+}
+
+export interface DeleteProfileResponse {
+  removed: boolean;
+  profiles: WorkspaceProfileRecord[];
+}
+
+export interface SetConnectivityPausedResponse {
+  paused: boolean;
+  changed: boolean;
+}
+
 export interface NetApiClient {
+  getWorkspace(): Promise<GetWorkspaceResponse>;
+  mutateContact(
+    action: string,
+    peer: string,
+    petname: string,
+    claimedName: string,
+    idempotencyKey: string,
+  ): Promise<MutateContactResponse>;
+  saveProfile(
+    name: string,
+    description: string,
+    toml: string,
+    idempotencyKey: string,
+  ): Promise<SaveProfileResponse>;
+  deleteProfile(name: string, idempotencyKey: string): Promise<DeleteProfileResponse>;
+  setConnectivityPaused(
+    paused: boolean,
+    reason: string,
+    idempotencyKey: string,
+  ): Promise<SetConnectivityPausedResponse>;
   getNodeStatus(): Promise<NodeStatus>;
   explainConfig(): Promise<ExplainConfigResponse>;
   planConfig(expectedGeneration: number, desiredToml: string): Promise<ConfigPlanResponse>;
@@ -601,6 +670,33 @@ export function createClient(): NetApiClient {
 
 function clientFromCall(call: ApiCall): NetApiClient {
   return {
+    getWorkspace: () => call("get_workspace"),
+    mutateContact: (action, peer, petname, claimedName, idempotencyKey) =>
+      call("mutate_contact", {
+        action,
+        peer,
+        petname,
+        claimed_name: claimedName,
+        idempotency_key: idempotencyKey,
+      }),
+    saveProfile: (name, description, toml, idempotencyKey) =>
+      call("save_profile", {
+        name,
+        description,
+        toml,
+        idempotency_key: idempotencyKey,
+      }),
+    deleteProfile: (name, idempotencyKey) =>
+      call("delete_profile", {
+        name,
+        idempotency_key: idempotencyKey,
+      }),
+    setConnectivityPaused: (paused, reason, idempotencyKey) =>
+      call("set_connectivity_paused", {
+        paused,
+        reason,
+        idempotency_key: idempotencyKey,
+      }),
     getNodeStatus: () => call("status"),
     explainConfig: () => call("explain_config"),
     planConfig: (expectedGeneration, desiredToml) =>

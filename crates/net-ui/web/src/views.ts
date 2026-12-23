@@ -23,15 +23,16 @@ import {
   buildContactLink,
   computeSafetyNumber,
   contactLabel,
+  contactsFromRecords,
   parseContactLink,
-  saveContacts,
-  saveProfiles,
+  profilesFromRecords,
   saveSetupDismissed,
   shortPeerIdentifier,
   validateContactName,
   validateProfileDescription,
   validateProfileName,
   validateProfileToml,
+  workspaceIdempotencyKey,
 } from "./workspace";
 import { DOCS_MARKDOWN, DOCS_VERSION } from "../.generated/content";
 
@@ -627,35 +628,29 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
     [i18n.t("contact-add-button")],
   );
   addButton.addEventListener("click", () => {
-    void runAction(ctx, () => {
+    void runAction(ctx, async () => {
       const parsed = parseContactLink(linkInput.value);
       const enteredName = validateContactName(nameInput.value, false);
       const existing = state.contacts.find((contact) => contact.peer === parsed.peer);
-      if (existing) {
-        if (enteredName.length > 0) existing.petname = enteredName;
-        else if (parsed.claimedName.length > 0) existing.claimedName = parsed.claimedName;
-        saveContacts(state.contacts);
-        ctx.setNotice(i18n.t("contact-updated"));
-        return;
-      }
-      if (state.contacts.length >= 4096) {
+      if (!existing && state.contacts.length >= 4096) {
         throw new Error(i18n.t("contact-limit"));
       }
-      const petname =
+      const petname = validateContactName(
         enteredName ||
-        parsed.claimedName ||
-        shortPeerIdentifier(parsed.peer);
-      state.contacts.push({
-        peer: parsed.peer,
-        petname: validateContactName(petname, true),
-        claimedName: parsed.claimedName,
-        note: "",
-        verified: false,
-        blocked: false,
-        createdAtMs: Date.now(),
-      });
-      saveContacts(state.contacts);
-      ctx.setNotice(i18n.t("contact-added"));
+          existing?.petname ||
+          parsed.claimedName ||
+          shortPeerIdentifier(parsed.peer),
+        true,
+      );
+      const response = await ctx.client.mutateContact(
+        "upsert",
+        parsed.peer,
+        petname,
+        parsed.claimedName,
+        workspaceIdempotencyKey("contact-upsert"),
+      );
+      state.contacts = contactsFromRecords(response.contacts);
+      ctx.setNotice(existing ? i18n.t("contact-updated") : i18n.t("contact-added"));
     });
   });
   children.push(
@@ -763,14 +758,22 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
         [contact.verified ? i18n.t("contact-unverify") : i18n.t("contact-verify")],
       );
       verifyButton.addEventListener("click", () => {
-        contact.verified = !contact.verified;
-        saveContacts(state.contacts);
-        ctx.setNotice(
-          contact.verified
-            ? i18n.t("contact-marked-verified")
-            : i18n.t("contact-marked-unverified"),
-        );
-        ctx.rerender();
+        const nextVerified = !contact.verified;
+        void runAction(ctx, async () => {
+          const response = await ctx.client.mutateContact(
+            nextVerified ? "verify" : "unverify",
+            contact.peer,
+            "",
+            "",
+            workspaceIdempotencyKey("contact-verify"),
+          );
+          state.contacts = contactsFromRecords(response.contacts);
+          ctx.setNotice(
+            nextVerified
+              ? i18n.t("contact-marked-verified")
+              : i18n.t("contact-marked-unverified"),
+          );
+        });
       });
       const blockButton = el(
         "button",
@@ -784,15 +787,22 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
         [contact.blocked ? i18n.t("contact-unblock") : i18n.t("contact-block")],
       );
       blockButton.addEventListener("click", () => {
-        contact.blocked = !contact.blocked;
-        if (contact.blocked) contact.verified = false;
-        saveContacts(state.contacts);
-        ctx.setNotice(
-          contact.blocked
-            ? i18n.t("contact-blocked-notice")
-            : i18n.t("contact-unblocked-notice"),
-        );
-        ctx.rerender();
+        const nextBlocked = !contact.blocked;
+        void runAction(ctx, async () => {
+          const response = await ctx.client.mutateContact(
+            nextBlocked ? "block" : "unblock",
+            contact.peer,
+            "",
+            "",
+            workspaceIdempotencyKey("contact-block"),
+          );
+          state.contacts = contactsFromRecords(response.contacts);
+          ctx.setNotice(
+            nextBlocked
+              ? i18n.t("contact-blocked-notice")
+              : i18n.t("contact-unblocked-notice"),
+          );
+        });
       });
       const removeButton = el(
         "button",
@@ -805,10 +815,17 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
         [i18n.t("contact-remove")],
       );
       removeButton.addEventListener("click", () => {
-        state.contacts = state.contacts.filter((entry) => entry.peer !== contact.peer);
-        saveContacts(state.contacts);
-        ctx.setNotice(i18n.t("contact-removed"));
-        ctx.rerender();
+        void runAction(ctx, async () => {
+          const response = await ctx.client.mutateContact(
+            "remove",
+            contact.peer,
+            "",
+            "",
+            workspaceIdempotencyKey("contact-remove"),
+          );
+          state.contacts = contactsFromRecords(response.contacts);
+          ctx.setNotice(i18n.t("contact-removed"));
+        });
       });
       article.append(
         el("div", { class: "action-row" }, [
@@ -879,10 +896,14 @@ function renderProfilesCard(ctx: ViewContext): HTMLElement {
         [i18n.t("profile-delete")],
       );
       remove.addEventListener("click", () => {
-        state.profiles = state.profiles.filter((entry) => entry.name !== profile.name);
-        saveProfiles(state.profiles);
-        ctx.setNotice(i18n.t("profile-deleted", { name: profile.name }));
-        ctx.rerender();
+        void runAction(ctx, async () => {
+          const response = await ctx.client.deleteProfile(
+            profile.name,
+            workspaceIdempotencyKey("profile-delete"),
+          );
+          state.profiles = profilesFromRecords(response.profiles);
+          ctx.setNotice(i18n.t("profile-deleted", { name: profile.name }));
+        });
       });
       article.append(el("div", { class: "action-row" }, [load, remove]));
       list.append(article);
@@ -907,7 +928,7 @@ function renderProfilesCard(ctx: ViewContext): HTMLElement {
     [i18n.t("profile-save")],
   );
   save.addEventListener("click", () => {
-    void runAction(ctx, () => {
+    void runAction(ctx, async () => {
       const name = validateProfileName(nameInput.value);
       const description = validateProfileDescription(descriptionInput.value);
       const toml = validateProfileToml(state.draftToml);
@@ -915,13 +936,15 @@ function renderProfilesCard(ctx: ViewContext): HTMLElement {
       if (existingIndex < 0 && state.profiles.length >= 32) {
         throw new Error(i18n.t("profile-limit"));
       }
-      const profile = { name, description, toml, updatedAtMs: Date.now() };
-      const next = state.profiles.filter((entry) => entry.name !== name);
-      next.push(profile);
-      state.profiles = next;
-      saveProfiles(state.profiles);
+      const response = await ctx.client.saveProfile(
+        name,
+        description,
+        toml,
+        workspaceIdempotencyKey("profile-save"),
+      );
+      state.profiles = profilesFromRecords(response.profiles);
       ctx.setNotice(
-        existingIndex >= 0
+        response.replaced
           ? i18n.t("profile-updated", { name })
           : i18n.t("profile-saved", { name }),
       );

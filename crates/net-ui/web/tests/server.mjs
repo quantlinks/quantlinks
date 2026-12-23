@@ -312,6 +312,30 @@ function jsonBody(response, statusCode, payload) {
   response.end(body);
 }
 
+const workspaces = new Map();
+
+function workspaceFor(req) {
+  const key = String(req.headers["x-quantlinks-test-session"] ?? "default");
+  let workspace = workspaces.get(key);
+  if (!workspace) {
+    workspace = {
+      contacts: [],
+      profiles: [],
+      connectivity: { paused: false, since_ms: 0, reason: "" },
+    };
+    workspaces.set(key, workspace);
+  }
+  return workspace;
+}
+
+function cloneWorkspace(workspace) {
+  return {
+    contacts: structuredClone(workspace.contacts),
+    profiles: structuredClone(workspace.profiles),
+    connectivity: structuredClone(workspace.connectivity),
+  };
+}
+
 function authorized(req) {
   const host = req.headers.host ?? "";
   const origin = req.headers.origin;
@@ -343,7 +367,97 @@ function handleApi(req, res) {
       return;
     }
     let result;
+    try {
     switch (method) {
+      case "get_workspace":
+        result = cloneWorkspace(workspaceFor(req));
+        break;
+      case "mutate_contact": {
+        const workspace = workspaceFor(req);
+        const action = String(params.action ?? "");
+        const peer = String(params.peer ?? "").trim();
+        if (!peer) throw new Error("contact peer identifier is required");
+        const existingIndex = workspace.contacts.findIndex((contact) => contact.peer === peer);
+        let changed = true;
+        if (action === "upsert") {
+          const petname = String(params.petname ?? "").trim();
+          const claimedName = String(params.claimed_name ?? "").trim();
+          if (existingIndex >= 0) {
+            const existing = workspace.contacts[existingIndex];
+            if (petname) existing.petname = petname;
+            if (claimedName) existing.claimed_name = claimedName;
+            changed = false;
+          } else {
+            workspace.contacts.push({
+              peer,
+              petname: petname || claimedName || peer.slice(0, 16),
+              claimed_name: claimedName,
+              note: "",
+              verified: false,
+              blocked: false,
+              created_at_ms: Date.now(),
+            });
+          }
+        } else {
+          if (existingIndex < 0) throw new Error("contact not found");
+          const contact = workspace.contacts[existingIndex];
+          if (action === "verify") {
+            contact.verified = true;
+          } else if (action === "unverify") {
+            contact.verified = false;
+          } else if (action === "block") {
+            contact.blocked = true;
+            contact.verified = false;
+          } else if (action === "unblock") {
+            contact.blocked = false;
+          } else if (action === "remove") {
+            workspace.contacts.splice(existingIndex, 1);
+          } else {
+            throw new Error("unsupported contact action");
+          }
+        }
+        result = { changed, contacts: structuredClone(workspace.contacts) };
+        break;
+      }
+      case "save_profile": {
+        const workspace = workspaceFor(req);
+        const name = String(params.name ?? "").trim();
+        if (!name) throw new Error("profile name is required");
+        const toml = String(params.toml ?? "");
+        if (!toml.trim()) throw new Error("profile TOML is empty");
+        const description = String(params.description ?? "").trim();
+        const existingIndex = workspace.profiles.findIndex((profile) => profile.name === name);
+        const replaced = existingIndex >= 0;
+        const profile = { name, description, toml, updated_at_ms: Date.now() };
+        if (replaced) workspace.profiles[existingIndex] = profile;
+        else workspace.profiles.push(profile);
+        result = { replaced, profiles: structuredClone(workspace.profiles) };
+        break;
+      }
+      case "delete_profile": {
+        const workspace = workspaceFor(req);
+        const name = String(params.name ?? "");
+        const existingIndex = workspace.profiles.findIndex((profile) => profile.name === name);
+        if (existingIndex >= 0) workspace.profiles.splice(existingIndex, 1);
+        result = {
+          removed: existingIndex >= 0,
+          profiles: structuredClone(workspace.profiles),
+        };
+        break;
+      }
+      case "set_connectivity_paused": {
+        const workspace = workspaceFor(req);
+        const paused = Boolean(params.paused);
+        const reason = String(params.reason ?? "");
+        const changed = workspace.connectivity.paused !== paused;
+        workspace.connectivity = {
+          paused,
+          since_ms: paused ? Date.now() : 0,
+          reason: paused ? reason : "",
+        };
+        result = { paused, changed };
+        break;
+      }
       case "status":
         result = status;
         break;
@@ -751,6 +865,10 @@ function handleApi(req, res) {
       default:
         jsonBody(res, 200, { ok: false, error: `unknown local API method ${method}` });
         return;
+    }
+    } catch (error) {
+      jsonBody(res, 200, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      return;
     }
     jsonBody(res, 200, { ok: true, result });
   });

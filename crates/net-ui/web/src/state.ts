@@ -25,9 +25,9 @@ import { setTomlKillSwitch } from "./settings";
 import {
   type Contact,
   type SavedProfile,
-  loadContacts,
-  loadProfiles,
+  contactsFromRecords,
   loadSetupDismissed,
+  profilesFromRecords,
 } from "./workspace";
 
 export interface DelegationRequest {
@@ -111,6 +111,8 @@ export interface AppState {
   supportBundleReviewed: boolean;
   contacts: Contact[];
   profiles: SavedProfile[];
+  connectivityPaused: boolean;
+  connectivityReason: string;
   connectionCheck: ConnectionCheckResult | null;
   onboardingDismissed: boolean;
   notice: string;
@@ -175,8 +177,10 @@ export function createState(): AppState {
     leakDetail: "",
     supportBundleReviewed: false,
     supportBundlePath: "",
-    contacts: loadContacts(),
-    profiles: loadProfiles(),
+    contacts: [],
+    profiles: [],
+    connectivityPaused: false,
+    connectivityReason: "",
     connectionCheck: null,
     onboardingDismissed: loadSetupDismissed(),
     notice: "",
@@ -197,8 +201,9 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     client.diagnostics(),
     client.diagnosticProbes(),
     client.shellDiagnostics(),
+    client.getWorkspace(),
   ]);
-  const [status, explain, workloads, events, logs, delegations, messages, diagnostics, probes, shell] = results;
+  const [status, explain, workloads, events, logs, delegations, messages, diagnostics, probes, shell, workspace] = results;
   const initialLoad = state.status === null;
   const hasStagedKillSwitch = state.settingsDraft["vpn.kill_switch"] !== undefined;
   let derivedKillSwitch: boolean | null = null;
@@ -233,6 +238,14 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (diagnostics.status === "fulfilled") state.diagnostics = diagnostics.value;
   if (probes.status === "fulfilled") state.diagnosticProbes = probes.value;
   if (shell.status === "fulfilled") state.shellDiagnostics = shell.value;
+  if (workspace.status === "fulfilled") {
+    state.contacts = contactsFromRecords(workspace.value.contacts);
+    state.profiles = profilesFromRecords(workspace.value.profiles);
+    state.connectivityPaused = workspace.value.connectivity?.paused === true;
+    state.connectivityReason = workspace.value.connectivity?.reason ?? "";
+  } else {
+    state.error = String(workspace.reason);
+  }
   if (!hasStagedKillSwitch) {
     if (derivedKillSwitch !== null) {
       state.killSwitch = derivedKillSwitch;

@@ -41,6 +41,8 @@ export async function openApp(
   const locale = options.locale ?? "en";
   const route = options.route ?? "overview";
   const errors: string[] = [];
+  const testSession = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  await page.setExtraHTTPHeaders({ "X-Quantlinks-Test-Session": testSession });
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${BASE_URL}/?locale=${encodeURIComponent(locale)}#token=${E2E_TOKEN}&route=${route}`);
   await expect(page.locator("#main-content .surface")).toBeVisible();

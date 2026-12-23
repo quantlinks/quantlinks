@@ -25,14 +25,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsMetric,
-    DiagnosticsMetricLabel, DiagnosticsService, DiagnosticsSnapshot, DiagnosticsSubsystem,
-    DiagnosticsUpdateSummary, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
-    LeakTestResponse, ListDelegationsResponse, ListSupportBundlesResponse, ListWorkloadsResponse,
-    LogLine, LogTailResponse, NodeStatus, OperationHandle, PolicyProvenanceEvent,
-    RevokeDelegationResponse, SupportAgentBundleInfo, SupportBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportRedactionSummary,
-    TelemetryConsentInfo, UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, ConnectivityStatus,
+    DeleteProfileResponse, DiagnosticsMetric, DiagnosticsMetricLabel, DiagnosticsService,
+    DiagnosticsSnapshot, DiagnosticsSubsystem, DiagnosticsUpdateSummary, DoctorResponse,
+    EmergencyStopResponse, ExplainConfigResponse, GetWorkspaceResponse, LeakTestResponse,
+    ListDelegationsResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogLine,
+    LogTailResponse, MutateContactResponse, NodeStatus, OperationHandle, PolicyProvenanceEvent,
+    RevokeDelegationResponse, SaveProfileResponse, SetConnectivityPausedResponse,
+    SupportAgentBundleInfo, SupportBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, SupportRedactionSummary, TelemetryConsentInfo, UpdateDiffEntry,
+    UpdateInstalledRelease, UpdatePlanResponse, WorkspaceContact, WorkspaceProfile,
     WriteSupportBundleResponse,
 };
 use net_ui::{
@@ -652,6 +654,94 @@ impl WebApiBackend for MockBackend {
         })
     }
 
+    fn get_workspace(&self) -> Result<GetWorkspaceResponse, String> {
+        Ok(GetWorkspaceResponse {
+            contacts: vec![WorkspaceContact {
+                peer: String::from("peer-1"),
+                petname: String::from("Alice"),
+                claimed_name: String::from("alice"),
+                note: String::new(),
+                verified: false,
+                blocked: false,
+                created_at_ms: 1,
+            }],
+            profiles: vec![WorkspaceProfile {
+                name: String::from("home"),
+                description: String::from("Home"),
+                toml: String::from("[network]\nmax_peers = 2\n"),
+                updated_at_ms: 1,
+            }],
+            connectivity: Some(ConnectivityStatus {
+                paused: false,
+                since_ms: 0,
+                reason: String::new(),
+            }),
+        })
+    }
+
+    fn mutate_contact(
+        &self,
+        _action: &str,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        _idempotency_key: &str,
+    ) -> Result<MutateContactResponse, String> {
+        Ok(MutateContactResponse {
+            changed: true,
+            contacts: vec![WorkspaceContact {
+                peer: String::from(peer),
+                petname: String::from(petname),
+                claimed_name: String::from(claimed_name),
+                note: String::new(),
+                verified: false,
+                blocked: false,
+                created_at_ms: 1,
+            }],
+        })
+    }
+
+    fn save_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        _idempotency_key: &str,
+    ) -> Result<SaveProfileResponse, String> {
+        Ok(SaveProfileResponse {
+            replaced: false,
+            profiles: vec![WorkspaceProfile {
+                name: String::from(name),
+                description: String::from(description),
+                toml: String::from(toml),
+                updated_at_ms: 1,
+            }],
+        })
+    }
+
+    fn delete_profile(
+        &self,
+        _name: &str,
+        _idempotency_key: &str,
+    ) -> Result<DeleteProfileResponse, String> {
+        Ok(DeleteProfileResponse {
+            removed: true,
+            profiles: Vec::new(),
+        })
+    }
+
+    fn set_connectivity_paused(
+        &self,
+        paused: bool,
+        _reason: &str,
+        _idempotency_key: &str,
+    ) -> Result<SetConnectivityPausedResponse, String> {
+        Ok(SetConnectivityPausedResponse {
+            paused,
+            changed: true,
+        })
+    }
+
     fn list_workloads(&self) -> Result<ListWorkloadsResponse, String> {
         Ok(ListWorkloadsResponse { workloads: vec![] })
     }
@@ -1103,6 +1193,54 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
         "headless-relay"
     );
     assert!(dispatch_backend_call(&backend, "explain_config", &json!({})).is_ok());
+    assert_eq!(
+        dispatch_backend_call(&backend, "get_workspace", &json!({})).unwrap()["contacts"][0]["peer"],
+        "peer-1"
+    );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "mutate_contact",
+            &json!({
+                "action": "verify",
+                "peer": "peer-1",
+                "petname": "Alice",
+                "claimed_name": "alice",
+                "idempotency_key": "w-1"
+            })
+        )
+        .is_ok()
+    );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "save_profile",
+            &json!({
+                "name": "home",
+                "description": "Home",
+                "toml": "[network]\nmax_peers = 2\n",
+                "idempotency_key": "w-2"
+            })
+        )
+        .is_ok()
+    );
+    assert!(
+        dispatch_backend_call(
+            &backend,
+            "delete_profile",
+            &json!({"name": "home", "idempotency_key": "w-3"})
+        )
+        .is_ok()
+    );
+    assert_eq!(
+        dispatch_backend_call(
+            &backend,
+            "set_connectivity_paused",
+            &json!({"paused": true, "reason": "maintenance", "idempotency_key": "w-4"})
+        )
+        .unwrap()["paused"],
+        true
+    );
     assert!(
         dispatch_backend_call(
             &backend,

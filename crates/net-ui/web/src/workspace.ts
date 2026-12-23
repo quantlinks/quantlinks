@@ -1,3 +1,5 @@
+import type { WorkspaceContactRecord, WorkspaceProfileRecord } from "./api";
+
 export interface Contact {
   peer: string;
   petname: string;
@@ -192,6 +194,95 @@ export function buildContactLink(peer: string, displayName: string): string | nu
     params.set("name", name);
   }
   return `p2p://contact?${params.toString()}`;
+}
+
+export function contactFromRecord(record: WorkspaceContactRecord): Contact | null {
+  let peer: string;
+  try {
+    peer = validatePeerIdentifier(record.peer);
+  } catch {
+    return null;
+  }
+  let petname = "";
+  try {
+    petname = validateContactName(record.petname, false);
+  } catch {
+    petname = "";
+  }
+  let claimedName = "";
+  try {
+    claimedName = validateContactName(record.claimed_name, false);
+  } catch {
+    claimedName = "";
+  }
+  const note =
+    typeof record.note === "string" && record.note.length <= 256
+      ? stripControlCharacters(record.note)
+      : "";
+  return {
+    peer,
+    petname: petname || claimedName || peer.slice(0, 16),
+    claimedName,
+    note,
+    verified: record.verified,
+    blocked: record.blocked,
+    createdAtMs:
+      typeof record.created_at_ms === "number" && Number.isFinite(record.created_at_ms)
+        ? record.created_at_ms
+        : Date.now(),
+  };
+}
+
+export function contactsFromRecords(records: WorkspaceContactRecord[]): Contact[] {
+  const contacts: Contact[] = [];
+  for (const record of records.slice(0, MAX_CONTACTS)) {
+    const contact = contactFromRecord(record);
+    if (!contact) continue;
+    if (contacts.some((entry) => entry.peer === contact.peer)) continue;
+    contacts.push(contact);
+  }
+  return contacts;
+}
+
+export function profileFromRecord(record: WorkspaceProfileRecord): SavedProfile | null {
+  let name: string;
+  let description: string;
+  let toml: string;
+  try {
+    name = validateProfileName(record.name);
+    description = validateProfileDescription(record.description);
+    toml = validateProfileToml(record.toml);
+  } catch {
+    return null;
+  }
+  return {
+    name,
+    description,
+    toml,
+    updatedAtMs:
+      typeof record.updated_at_ms === "number" && Number.isFinite(record.updated_at_ms)
+        ? record.updated_at_ms
+        : Date.now(),
+  };
+}
+
+export function profilesFromRecords(records: WorkspaceProfileRecord[]): SavedProfile[] {
+  const profiles: SavedProfile[] = [];
+  for (const record of records.slice(0, MAX_PROFILES)) {
+    const profile = profileFromRecord(record);
+    if (!profile) continue;
+    if (profiles.some((entry) => entry.name === profile.name)) continue;
+    profiles.push(profile);
+  }
+  return profiles;
+}
+
+export function workspaceIdempotencyKey(prefix: string): string {
+  const random =
+    typeof globalThis.crypto.randomUUID === "function"
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
+  return `ui-${prefix}-${random}`;
 }
 
 export function loadContacts(): Contact[] {

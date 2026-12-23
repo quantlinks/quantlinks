@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openApp, stripIsolation } from "./helpers";
+import { E2E_TOKEN, openApp, stripIsolation } from "./helpers";
 
 async function regionText(page: Page, selector: string): Promise<string> {
   return stripIsolation(await page.locator(selector).innerText());
@@ -71,11 +71,12 @@ test.describe("friendly control-plane workspace", () => {
     await expect(page.locator(".contact-card")).toHaveCount(1);
     await expect(page.locator(".contact-card")).toContainText("Mira Laptop");
 
-    // Local storage persistence retains contacts across reloads.
+    // Daemon-backed workspace persistence retains contacts across app restarts.
+    await page.evaluate((token) => {
+      window.location.hash = `#token=${token}&route=peers-requests`;
+    }, E2E_TOKEN);
     await page.reload();
-    await page.evaluate(() => {
-      window.location.hash = "#/peers-requests";
-    });
+    await expect(page.locator("#main-content .surface")).toBeVisible();
     await expect(page.locator(".contact-card")).toHaveCount(1);
     await expect(page.locator(".contact-card")).toContainText("Mira Laptop");
 
