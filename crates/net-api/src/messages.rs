@@ -2206,3 +2206,450 @@ pub struct ApplyFastPathRendezvousRequest {
     #[prost(uint64, tag = "6")]
     pub probe_timeout_ms: u64,
 }
+
+/// One local contact preference record exposed by workspace API calls.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceContact {
+    /// Peer identifier.
+    #[prost(string, tag = "1")]
+    pub peer: String,
+    /// Local friendly name.
+    #[prost(string, tag = "2")]
+    pub petname: String,
+    /// Unverified claimed name from a contact link.
+    #[prost(string, tag = "3")]
+    pub claimed_name: String,
+    /// Optional local note.
+    #[prost(string, tag = "4")]
+    pub note: String,
+    /// Local verification reminder.
+    #[prost(bool, tag = "5")]
+    pub verified: bool,
+    /// Local block guard state.
+    #[prost(bool, tag = "6")]
+    pub blocked: bool,
+    /// Creation timestamp in milliseconds.
+    #[prost(uint64, tag = "7")]
+    pub created_at_ms: u64,
+}
+
+/// One saved connection-profile record exposed by workspace API calls.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceProfile {
+    /// Profile name.
+    #[prost(string, tag = "1")]
+    pub name: String,
+    /// Optional description.
+    #[prost(string, tag = "2")]
+    pub description: String,
+    /// Validated TOML patch fragment.
+    #[prost(string, tag = "3")]
+    pub toml: String,
+    /// Last update timestamp in milliseconds.
+    #[prost(uint64, tag = "4")]
+    pub updated_at_ms: u64,
+}
+
+/// Connectivity intent status exposed to local clients.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConnectivityStatus {
+    /// Whether networking is intended paused.
+    #[prost(bool, tag = "1")]
+    pub paused: bool,
+    /// Pause start timestamp in milliseconds when paused.
+    #[prost(uint64, tag = "2")]
+    pub since_ms: u64,
+    /// Operator-facing pause reason when paused.
+    #[prost(string, tag = "3")]
+    pub reason: String,
+}
+
+/// Request for the local workspace snapshot.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetWorkspaceRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// Local workspace snapshot containing contacts, profiles, and pause intent.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetWorkspaceResponse {
+    /// Local contact preference records.
+    #[prost(message, repeated, tag = "1")]
+    pub contacts: Vec<WorkspaceContact>,
+    /// Saved connection profiles.
+    #[prost(message, repeated, tag = "2")]
+    pub profiles: Vec<WorkspaceProfile>,
+    /// Persisted connectivity intent.
+    #[prost(message, optional, tag = "3")]
+    pub connectivity: Option<ConnectivityStatus>,
+    /// Local share-link descriptors.
+    #[prost(message, repeated, tag = "4")]
+    pub share_links: Vec<WorkspaceShareLink>,
+    /// Local sync-folder metadata.
+    #[prost(message, repeated, tag = "5")]
+    pub sync_folders: Vec<WorkspaceSyncFolder>,
+    /// Recorded sync conflicts.
+    #[prost(message, repeated, tag = "6")]
+    pub sync_conflicts: Vec<WorkspaceSyncConflict>,
+}
+
+/// MutateContact request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MutateContactRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// String field.
+    #[prost(string, tag = "2")]
+    pub action: String,
+    /// String field.
+    #[prost(string, tag = "3")]
+    pub peer: String,
+    /// String field.
+    #[prost(string, tag = "4")]
+    pub petname: String,
+    /// String field.
+    #[prost(string, tag = "5")]
+    pub claimed_name: String,
+    /// String field.
+    #[prost(string, tag = "6")]
+    pub idempotency_key: String,
+}
+
+/// MutateContact response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MutateContactResponse {
+    /// Boolean field.
+    #[prost(bool, tag = "1")]
+    pub changed: bool,
+    /// Repeated field.
+    #[prost(message, repeated, tag = "2")]
+    pub contacts: Vec<WorkspaceContact>,
+}
+
+/// SaveProfile request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SaveProfileRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// String field.
+    #[prost(string, tag = "2")]
+    pub name: String,
+    /// String field.
+    #[prost(string, tag = "3")]
+    pub description: String,
+    /// String field.
+    #[prost(string, tag = "4")]
+    pub toml: String,
+    /// String field.
+    #[prost(string, tag = "5")]
+    pub idempotency_key: String,
+}
+
+/// SaveProfile response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SaveProfileResponse {
+    /// Boolean field.
+    #[prost(bool, tag = "1")]
+    pub replaced: bool,
+    /// Repeated field.
+    #[prost(message, repeated, tag = "2")]
+    pub profiles: Vec<WorkspaceProfile>,
+}
+
+/// DeleteProfile request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeleteProfileRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// String field.
+    #[prost(string, tag = "2")]
+    pub name: String,
+    /// String field.
+    #[prost(string, tag = "3")]
+    pub idempotency_key: String,
+}
+
+/// DeleteProfile response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeleteProfileResponse {
+    /// Boolean field.
+    #[prost(bool, tag = "1")]
+    pub removed: bool,
+    /// Repeated field.
+    #[prost(message, repeated, tag = "2")]
+    pub profiles: Vec<WorkspaceProfile>,
+}
+
+/// SetConnectivityPaused request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SetConnectivityPausedRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Boolean field.
+    #[prost(bool, tag = "2")]
+    pub paused: bool,
+    /// String field.
+    #[prost(string, tag = "3")]
+    pub reason: String,
+    /// String field.
+    #[prost(string, tag = "4")]
+    pub idempotency_key: String,
+}
+
+/// SetConnectivityPaused response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SetConnectivityPausedResponse {
+    /// Boolean field.
+    #[prost(bool, tag = "1")]
+    pub paused: bool,
+    /// Boolean field.
+    #[prost(bool, tag = "2")]
+    pub changed: bool,
+}
+
+/// Locally stored share-link descriptor for a file or site target.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceShareLink {
+    /// Stable share identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Target kind (`file` or `site`).
+    #[prost(string, tag = "2")]
+    pub kind: String,
+    /// Local file path or site alias.
+    #[prost(string, tag = "3")]
+    pub target: String,
+    /// Friendly label.
+    #[prost(string, tag = "4")]
+    pub label: String,
+    /// Creation timestamp in milliseconds.
+    #[prost(uint64, tag = "5")]
+    pub created_at_ms: u64,
+    /// Expiry timestamp in milliseconds (`0` means no expiry).
+    #[prost(uint64, tag = "6")]
+    pub expires_at_ms: u64,
+}
+
+/// Locally stored sync-folder metadata.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceSyncFolder {
+    /// Stable folder identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Friendly folder name.
+    #[prost(string, tag = "2")]
+    pub name: String,
+    /// Local folder path.
+    #[prost(string, tag = "3")]
+    pub local_path: String,
+    /// Portable invite code.
+    #[prost(string, tag = "4")]
+    pub invite_code: String,
+    /// Conflict policy.
+    #[prost(string, tag = "5")]
+    pub conflict_policy: String,
+    /// Creation timestamp in milliseconds.
+    #[prost(uint64, tag = "6")]
+    pub created_at_ms: u64,
+    /// Last successful sync timestamp in milliseconds.
+    #[prost(uint64, tag = "7")]
+    pub last_synced_ms: u64,
+}
+
+/// Recorded sync-folder conflict.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceSyncConflict {
+    /// Stable conflict identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Folder identifier.
+    #[prost(string, tag = "2")]
+    pub folder_id: String,
+    /// Relative path or document key.
+    #[prost(string, tag = "3")]
+    pub path: String,
+    /// Human-readable conflict detail.
+    #[prost(string, tag = "4")]
+    pub detail: String,
+    /// Resolution choice.
+    #[prost(string, tag = "5")]
+    pub resolution: String,
+    /// Whether resolved locally.
+    #[prost(bool, tag = "6")]
+    pub resolved: bool,
+    /// Creation timestamp in milliseconds.
+    #[prost(uint64, tag = "7")]
+    pub created_at_ms: u64,
+}
+
+/// MutateWorkspaceExtras request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MutateWorkspaceExtrasRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Action (`share_create`, `share_delete`, `sync_add`, `sync_rotate_invite`, `sync_delete`, `sync_conflict_resolve`).
+    #[prost(string, tag = "2")]
+    pub action: String,
+    /// Link/folder/conflict identifier.
+    #[prost(string, tag = "3")]
+    pub id: String,
+    /// Share kind (`file` or `site`).
+    #[prost(string, tag = "4")]
+    pub kind: String,
+    /// Share target or sync folder path.
+    #[prost(string, tag = "5")]
+    pub target: String,
+    /// Share label.
+    #[prost(string, tag = "6")]
+    pub label: String,
+    /// Sync folder name.
+    #[prost(string, tag = "7")]
+    pub name: String,
+    /// Sync conflict policy.
+    #[prost(string, tag = "8")]
+    pub conflict_policy: String,
+    /// Share expiry timestamp in milliseconds.
+    #[prost(uint64, tag = "9")]
+    pub expires_at_ms: u64,
+    /// Conflict resolution label.
+    #[prost(string, tag = "10")]
+    pub resolution: String,
+    /// Idempotency key.
+    #[prost(string, tag = "11")]
+    pub idempotency_key: String,
+}
+
+/// MutateWorkspaceExtras response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MutateWorkspaceExtrasResponse {
+    /// Whether state changed.
+    #[prost(bool, tag = "1")]
+    pub changed: bool,
+    /// Updated share links.
+    #[prost(message, repeated, tag = "2")]
+    pub share_links: Vec<WorkspaceShareLink>,
+    /// Updated sync folders.
+    #[prost(message, repeated, tag = "3")]
+    pub sync_folders: Vec<WorkspaceSyncFolder>,
+    /// Updated sync conflicts.
+    #[prost(message, repeated, tag = "4")]
+    pub sync_conflicts: Vec<WorkspaceSyncConflict>,
+}
+
+/// Local DNS stub/forwarder and blocklist status.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DnsPolicyStatus {
+    /// Whether the stub worker is active.
+    #[prost(bool, tag = "1")]
+    pub stub_enabled: bool,
+    /// Bound listen address.
+    #[prost(string, tag = "2")]
+    pub listen: String,
+    /// Configured upstream resolver.
+    #[prost(string, tag = "3")]
+    pub upstream: String,
+    /// Total queries handled.
+    #[prost(uint64, tag = "4")]
+    pub queries: u64,
+    /// Queries blocked with NXDOMAIN.
+    #[prost(uint64, tag = "5")]
+    pub blocked: u64,
+    /// Queries forwarded successfully.
+    #[prost(uint64, tag = "6")]
+    pub forwarded: u64,
+    /// Errors or refused queries.
+    #[prost(uint64, tag = "7")]
+    pub errors: u64,
+    /// Parsed blocked entries.
+    #[prost(uint32, tag = "8")]
+    pub blocked_entries: u32,
+    /// Parsed allowlist entries.
+    #[prost(uint32, tag = "9")]
+    pub allowed_entries: u32,
+}
+
+/// GetDnsPolicy request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetDnsPolicyRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+}
+
+/// GetDnsPolicy response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GetDnsPolicyResponse {
+    /// Raw blocklist text.
+    #[prost(string, tag = "1")]
+    pub blocklist_text: String,
+    /// Raw allowlist text.
+    #[prost(string, tag = "2")]
+    pub allowlist_text: String,
+    /// Live status and counts.
+    #[prost(message, optional, tag = "3")]
+    pub status: Option<DnsPolicyStatus>,
+}
+
+/// UpdateDnsBlocklist request message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateDnsBlocklistRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// New blocklist text.
+    #[prost(string, tag = "2")]
+    pub blocklist_text: String,
+    /// New allowlist text.
+    #[prost(string, tag = "3")]
+    pub allowlist_text: String,
+    /// Idempotency key.
+    #[prost(string, tag = "4")]
+    pub idempotency_key: String,
+}
+
+/// UpdateDnsBlocklist response message.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateDnsBlocklistResponse {
+    /// Whether the policy changed.
+    #[prost(bool, tag = "1")]
+    pub updated: bool,
+    /// Stored blocklist text.
+    #[prost(string, tag = "2")]
+    pub blocklist_text: String,
+    /// Stored allowlist text.
+    #[prost(string, tag = "3")]
+    pub allowlist_text: String,
+    /// Live status and counts.
+    #[prost(message, optional, tag = "4")]
+    pub status: Option<DnsPolicyStatus>,
+}

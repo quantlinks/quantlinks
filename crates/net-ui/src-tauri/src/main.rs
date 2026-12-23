@@ -15,13 +15,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
-    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, IngestMessageFramesResponse,
-    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
-    ListWorkloadsResponse, LogTailResponse, MessageFrame, NodeStatus, OperationHandle,
-    RevokeDelegationResponse, SendMessageResponse, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
-    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DeleteProfileResponse,
+    DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
+    GetDnsPolicyResponse, GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse,
+    ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogTailResponse,
+    MessageFrame, MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus,
+    OperationHandle, RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
+    SetConnectivityPausedResponse,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    TelemetryConsentInfo, TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use net_local_ipc::LocalEndpoint;
 use net_ui::{DiagnosticProbe, WebApiBackend, dispatch_backend_call};
@@ -319,6 +322,98 @@ impl WebApiBackend for ShellBackend {
             probes.push(probe_url(name, url));
         }
         Ok(probes)
+    }
+
+    fn get_workspace(&self) -> Result<GetWorkspaceResponse, String> {
+        self.call(|client| client.get_workspace())
+    }
+
+    fn mutate_contact(
+        &self,
+        action: &str,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateContactResponse, String> {
+        self.call(|client| {
+            client.mutate_contact(action, peer, petname, claimed_name, idempotency_key)
+        })
+    }
+
+    fn save_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        idempotency_key: &str,
+    ) -> Result<SaveProfileResponse, String> {
+        self.call(|client| client.save_profile(name, description, toml, idempotency_key))
+    }
+
+    fn delete_profile(
+        &self,
+        name: &str,
+        idempotency_key: &str,
+    ) -> Result<DeleteProfileResponse, String> {
+        self.call(|client| client.delete_profile(name, idempotency_key))
+    }
+
+    fn set_connectivity_paused(
+        &self,
+        paused: bool,
+        reason: &str,
+        idempotency_key: &str,
+    ) -> Result<SetConnectivityPausedResponse, String> {
+        self.call(|client| client.set_connectivity_paused(paused, reason, idempotency_key))
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "bridge method mirrors request fields for workspace extras"
+    )]
+    fn get_dns_policy(&self) -> Result<GetDnsPolicyResponse, String> {
+        self.call(|client| client.get_dns_policy())
+    }
+
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+        idempotency_key: &str,
+    ) -> Result<UpdateDnsBlocklistResponse, String> {
+        self.call(|client| {
+            client.update_dns_blocklist(blocklist_text, allowlist_text, idempotency_key)
+        })
+    }
+
+    fn mutate_workspace_extras(
+        &self,
+        action: &str,
+        id: &str,
+        kind: &str,
+        target: &str,
+        label: &str,
+        name: &str,
+        conflict_policy: &str,
+        expires_at_ms: u64,
+        resolution: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateWorkspaceExtrasResponse, String> {
+        self.call(|client| {
+            client.mutate_workspace_extras(
+                action,
+                id,
+                kind,
+                target,
+                label,
+                name,
+                conflict_policy,
+                expires_at_ms,
+                resolution,
+                idempotency_key,
+            )
+        })
     }
 
     fn list_workloads(&self) -> Result<ListWorkloadsResponse, String> {

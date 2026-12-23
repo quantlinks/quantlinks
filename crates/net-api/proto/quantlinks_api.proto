@@ -6,6 +6,14 @@ package quantlinks.api.v1;
 // JSON transcoding. Push events use a single server-streaming Subscribe RPC.
 service NodeApi {
   rpc GetNodeStatus(GetNodeStatusRequest) returns (NodeStatus);
+  rpc GetWorkspace(GetWorkspaceRequest) returns (GetWorkspaceResponse);
+  rpc MutateContact(MutateContactRequest) returns (MutateContactResponse);
+  rpc SaveProfile(SaveProfileRequest) returns (SaveProfileResponse);
+  rpc DeleteProfile(DeleteProfileRequest) returns (DeleteProfileResponse);
+  rpc SetConnectivityPaused(SetConnectivityPausedRequest) returns (SetConnectivityPausedResponse);
+  rpc MutateWorkspaceExtras(MutateWorkspaceExtrasRequest) returns (MutateWorkspaceExtrasResponse);
+  rpc GetDnsPolicy(GetDnsPolicyRequest) returns (GetDnsPolicyResponse);
+  rpc UpdateDnsBlocklist(UpdateDnsBlocklistRequest) returns (UpdateDnsBlocklistResponse);
   rpc Subscribe(SubscribeRequest) returns (stream ApiEvent);
   rpc PlanConfig(PlanConfigRequest) returns (ConfigPlanResponse);
   rpc ApplyConfig(ApplyConfigRequest) returns (ApplyConfigResponse);
@@ -860,4 +868,177 @@ message ApplyFastPathRendezvousRequest {
   string confirm_candidate = 4;
   string local_bind = 5;
   uint64 probe_timeout_ms = 6;
+}
+
+message WorkspaceContact {
+  string peer = 1;
+  string petname = 2;
+  string claimed_name = 3;
+  string note = 4;
+  bool verified = 5;
+  bool blocked = 6;
+  uint64 created_at_ms = 7;
+}
+
+message WorkspaceProfile {
+  string name = 1;
+  string description = 2;
+  string toml = 3;
+  uint64 updated_at_ms = 4;
+}
+
+message ConnectivityStatus {
+  bool paused = 1;
+  uint64 since_ms = 2;
+  string reason = 3;
+}
+
+message GetWorkspaceRequest {
+  bytes session_chain = 1;
+}
+
+message GetWorkspaceResponse {
+  repeated WorkspaceContact contacts = 1;
+  repeated WorkspaceProfile profiles = 2;
+  ConnectivityStatus connectivity = 3;
+  repeated WorkspaceShareLink share_links = 4;
+  repeated WorkspaceSyncFolder sync_folders = 5;
+  repeated WorkspaceSyncConflict sync_conflicts = 6;
+}
+
+
+message MutateContactRequest {
+  bytes session_chain = 1;
+  string action = 2;
+  string peer = 3;
+  string petname = 4;
+  string claimed_name = 5;
+  string idempotency_key = 6;
+}
+
+message MutateContactResponse {
+  bool changed = 1;
+  repeated WorkspaceContact contacts = 2;
+}
+
+message SaveProfileRequest {
+  bytes session_chain = 1;
+  string name = 2;
+  string description = 3;
+  string toml = 4;
+  string idempotency_key = 5;
+}
+
+message SaveProfileResponse {
+  bool replaced = 1;
+  repeated WorkspaceProfile profiles = 2;
+}
+
+message DeleteProfileRequest {
+  bytes session_chain = 1;
+  string name = 2;
+  string idempotency_key = 3;
+}
+
+message DeleteProfileResponse {
+  bool removed = 1;
+  repeated WorkspaceProfile profiles = 2;
+}
+
+message SetConnectivityPausedRequest {
+  bytes session_chain = 1;
+  bool paused = 2;
+  string reason = 3;
+  string idempotency_key = 4;
+}
+
+message SetConnectivityPausedResponse {
+  bool paused = 1;
+  bool changed = 2;
+}
+
+message WorkspaceShareLink {
+  string id = 1;
+  string kind = 2;
+  string target = 3;
+  string label = 4;
+  uint64 created_at_ms = 5;
+  uint64 expires_at_ms = 6;
+}
+
+message WorkspaceSyncFolder {
+  string id = 1;
+  string name = 2;
+  string local_path = 3;
+  string invite_code = 4;
+  string conflict_policy = 5;
+  uint64 created_at_ms = 6;
+  uint64 last_synced_ms = 7;
+}
+
+message WorkspaceSyncConflict {
+  string id = 1;
+  string folder_id = 2;
+  string path = 3;
+  string detail = 4;
+  string resolution = 5;
+  bool resolved = 6;
+  uint64 created_at_ms = 7;
+}
+
+message MutateWorkspaceExtrasRequest {
+  bytes session_chain = 1;
+  string action = 2;
+  string id = 3;
+  string kind = 4;
+  string target = 5;
+  string label = 6;
+  string name = 7;
+  string conflict_policy = 8;
+  uint64 expires_at_ms = 9;
+  string resolution = 10;
+  string idempotency_key = 11;
+}
+
+message MutateWorkspaceExtrasResponse {
+  bool changed = 1;
+  repeated WorkspaceShareLink share_links = 2;
+  repeated WorkspaceSyncFolder sync_folders = 3;
+  repeated WorkspaceSyncConflict sync_conflicts = 4;
+}
+
+message DnsPolicyStatus {
+  bool stub_enabled = 1;
+  string listen = 2;
+  string upstream = 3;
+  uint64 queries = 4;
+  uint64 blocked = 5;
+  uint64 forwarded = 6;
+  uint64 errors = 7;
+  uint32 blocked_entries = 8;
+  uint32 allowed_entries = 9;
+}
+
+message GetDnsPolicyRequest {
+  bytes session_chain = 1;
+}
+
+message GetDnsPolicyResponse {
+  string blocklist_text = 1;
+  string allowlist_text = 2;
+  DnsPolicyStatus status = 3;
+}
+
+message UpdateDnsBlocklistRequest {
+  bytes session_chain = 1;
+  string blocklist_text = 2;
+  string allowlist_text = 3;
+  string idempotency_key = 4;
+}
+
+message UpdateDnsBlocklistResponse {
+  bool updated = 1;
+  string blocklist_text = 2;
+  string allowlist_text = 3;
+  DnsPolicyStatus status = 4;
 }

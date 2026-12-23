@@ -285,3 +285,62 @@ fn relative_store_forward_location_resolves_under_state_dir() {
     drop(daemon);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn contribution_storage_limit_caps_effective_store_quota_and_updates_live() {
+    let dir = temp_dir("contribution-cap");
+    let mut document = ConfigDocument::defaults();
+    document.store_forward.location = Some(dir.join("sf").display().to_string());
+    document.store_forward.max_bytes = 64 * 1024 * 1024;
+    let daemon = start_desktop(&dir, document);
+    assert_eq!(
+        daemon
+            .state()
+            .service_snapshot()
+            .unwrap()
+            .store_forward_max_bytes,
+        64 * 1024 * 1024
+    );
+
+    let applied = daemon
+        .api()
+        .apply_config(ApplyConfigRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            expected_generation: 0,
+            desired_toml: String::from(
+                "[contribution]\nupload_limit_kbps = 512\ndownload_limit_kbps = 1024\nstorage_limit_mib = 1\n",
+            ),
+            idempotency_key: String::from("contrib-cap"),
+        })
+        .unwrap();
+    assert_eq!(applied.generation, 1);
+    let snapshot = daemon.state().service_snapshot().unwrap();
+    assert_eq!(snapshot.store_forward_max_bytes, 1_048_576);
+    let config = daemon.state().config().unwrap();
+    assert_eq!(config.contribution.upload_limit_kbps, 512);
+    assert_eq!(config.contribution.download_limit_kbps, 1024);
+    assert_eq!(config.contribution.storage_limit_mib, 1);
+    assert_eq!(config.store_forward.max_bytes, 64 * 1024 * 1024);
+
+    let applied = daemon
+        .api()
+        .apply_config(ApplyConfigRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            expected_generation: 1,
+            desired_toml: String::from("[contribution]\nstorage_limit_mib = 0\n"),
+            idempotency_key: String::from("contrib-cap-off"),
+        })
+        .unwrap();
+    assert_eq!(applied.generation, 2);
+    assert_eq!(
+        daemon
+            .state()
+            .service_snapshot()
+            .unwrap()
+            .store_forward_max_bytes,
+        64 * 1024 * 1024
+    );
+
+    drop(daemon);
+    std::fs::remove_dir_all(dir).unwrap();
+}

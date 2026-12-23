@@ -11,6 +11,14 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | RPC | Scope | Request | Response | Description |
 | --- | --- | --- | --- | --- |
 | `GetNodeStatus` | `session:read` | `GetNodeStatusRequest` | `NodeStatus` | Read node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, and policy provenance. |
+| `GetWorkspace` | `session:read` | `GetWorkspaceRequest` | `GetWorkspaceResponse` | Read persisted local contacts, saved profiles, and pause intent. |
+| `MutateContact` | `session:config` | `MutateContactRequest` | `MutateContactResponse` | Upsert, verify, block, or remove a local contact preference record. |
+| `SaveProfile` | `session:config` | `SaveProfileRequest` | `SaveProfileResponse` | Save or replace a validated local connection profile. |
+| `DeleteProfile` | `session:config` | `DeleteProfileRequest` | `DeleteProfileResponse` | Delete a saved local connection profile. |
+| `SetConnectivityPaused` | `session:config` | `SetConnectivityPausedRequest` | `SetConnectivityPausedResponse` | Persist connectivity pause intent and reason for fail-safe startup behavior. |
+| `MutateWorkspaceExtras` | `session:config` | `MutateWorkspaceExtrasRequest` | `MutateWorkspaceExtrasResponse` | Create or delete local file/site share-link descriptors and sync-folder metadata, rotate invites, or resolve recorded sync conflicts. |
+| `GetDnsPolicy` | `session:read` | `GetDnsPolicyRequest` | `GetDnsPolicyResponse` | Read persisted DNS blocklist/allowlist policy plus live stub and forwarder counters. |
+| `UpdateDnsBlocklist` | `session:config` | `UpdateDnsBlocklistRequest` | `UpdateDnsBlocklistResponse` | Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement. |
 | `Subscribe` | `session:read` | `SubscribeRequest` | `stream ApiEvent` | Server-stream `ApiEvent` records after a sequence number (one push stream per client). |
 | `PlanConfig` | `session:config` | `PlanConfigRequest` | `ConfigPlanResponse` | Plan a desired TOML patch against the expected generation and return typed diffs and implications without mutating state. |
 | `ApplyConfig` | `session:config` | `ApplyConfigRequest` | `ApplyConfigResponse` | Apply a reviewed config plan using the expected generation and an idempotency key. |
@@ -52,6 +60,14 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | Action | Surface | Mutating | Confirm | Idempotency | Audit | Scope |
 | --- | --- | --- | --- | --- | --- | --- |
 | `GetNodeStatus` | `overview` | false | false | false | false | `session:read` |
+| `GetWorkspace` | `overview` | false | false | false | false | `session:read` |
+| `MutateContact` | `workspace` | true | false | true | true | `session:config` |
+| `SaveProfile` | `workspace` | true | false | true | true | `session:config` |
+| `DeleteProfile` | `workspace` | true | false | true | true | `session:config` |
+| `SetConnectivityPaused` | `workspace` | true | false | true | true | `session:config` |
+| `MutateWorkspaceExtras` | `workspace` | true | false | true | true | `session:config` |
+| `GetDnsPolicy` | `network` | false | false | false | false | `session:read` |
+| `UpdateDnsBlocklist` | `network` | true | false | true | true | `session:config` |
 | `Subscribe` | `overview` | false | false | false | false | `session:read` |
 | `PlanConfig` | `settings` | false | false | false | true | `session:config` |
 | `ApplyConfig` | `settings` | true | true | true | true | `session:config` |
@@ -168,6 +184,10 @@ Fields: `key`: `string`, `value`: `string`, `layers`: `repeated string`.
 
 Fields: `expected_generation`: `uint64`, `next_generation`: `uint64`, `changes`: `repeated ConfigChange`, `torn_down_sessions`: `repeated string`, `torn_down_tunnels`: `repeated string`, `predicted_airtime_ms_per_day`: `uint64`, `envelopes_affected`: `repeated string`, `suite_policy_implications`: `repeated string`, `contact_plan_implications`: `repeated string`.
 
+### `ConnectivityStatus`
+
+Fields: `paused`: `bool`, `since_ms`: `uint64`, `reason`: `string`.
+
 ### `ContactWindowEvent`
 
 Fields: `peer_id`: `string`, `start_ms`: `uint64`, `end_ms`: `uint64`, `active`: `bool`.
@@ -192,6 +212,14 @@ Fields: `role`: `string`, `signer`: `string`.
 
 Fields: `id`: `string`, `requester`: `string`, `gender`: `string`, `effect`: `DelegationEffect`, `provenance`: `repeated DelegationProvenance`, `scopes`: `repeated string`, `disclosure`: `DelegationDisclosure`.
 
+### `DeleteProfileRequest`
+
+Fields: `session_chain`: `bytes`, `name`: `string`, `idempotency_key`: `string`.
+
+### `DeleteProfileResponse`
+
+Fields: `removed`: `bool`, `profiles`: `repeated WorkspaceProfile`.
+
 ### `DiagnosticsMetric`
 
 Fields: `name`: `string`, `labels`: `repeated DiagnosticsMetricLabel`, `kind`: `string`, `value`: `string`.
@@ -215,6 +243,10 @@ Fields: `name`: `string`, `status`: `string`, `detail`: `string`.
 ### `DiagnosticsUpdateSummary`
 
 Fields: `configured`: `bool`, `source_configured`: `bool`, `allowed_channel`: `string`, `active_slot`: `string`, `active_release_id`: `string`, `stored_counter`: `uint64`.
+
+### `DnsPolicyStatus`
+
+Fields: `stub_enabled`: `bool`, `listen`: `string`, `upstream`: `string`, `queries`: `uint64`, `blocked`: `uint64`, `forwarded`: `uint64`, `errors`: `uint64`, `blocked_entries`: `uint32`, `allowed_entries`: `uint32`.
 
 ### `DoctorRequest`
 
@@ -268,6 +300,14 @@ Fields: `session_id`: `string`, `path`: `string`, `remote`: `string`, `peer_key_
 
 Fields: `session_chain`: `bytes`.
 
+### `GetDnsPolicyRequest`
+
+Fields: `session_chain`: `bytes`.
+
+### `GetDnsPolicyResponse`
+
+Fields: `blocklist_text`: `string`, `allowlist_text`: `string`, `status`: `DnsPolicyStatus`.
+
 ### `GetNodeStatusRequest`
 
 Fields: `session_chain`: `bytes`.
@@ -279,6 +319,14 @@ Fields: `session_chain`: `bytes`, `operation_id`: `string`.
 ### `GetOperationResponse`
 
 Fields: `operation`: `OperationHandle`.
+
+### `GetWorkspaceRequest`
+
+Fields: `session_chain`: `bytes`.
+
+### `GetWorkspaceResponse`
+
+Fields: `contacts`: `repeated WorkspaceContact`, `profiles`: `repeated WorkspaceProfile`, `connectivity`: `ConnectivityStatus`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`.
 
 ### `GrantTelemetryConsentRequest`
 
@@ -368,6 +416,22 @@ Fields: `message_id`: `string`, `source`: `string`, `destination`: `string`, `en
 
 Fields: `id`: `string`, `direction`: `string`, `source`: `string`, `destination`: `string`, `body`: `string`, `envelope`: `string`, `status`: `string`, `fragments`: `uint32`, `created_ms`: `uint64`, `expires_ms`: `uint64`.
 
+### `MutateContactRequest`
+
+Fields: `session_chain`: `bytes`, `action`: `string`, `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `idempotency_key`: `string`.
+
+### `MutateContactResponse`
+
+Fields: `changed`: `bool`, `contacts`: `repeated WorkspaceContact`.
+
+### `MutateWorkspaceExtrasRequest`
+
+Fields: `session_chain`: `bytes`, `action`: `string`, `id`: `string`, `kind`: `string`, `target`: `string`, `label`: `string`, `name`: `string`, `conflict_policy`: `string`, `expires_at_ms`: `uint64`, `resolution`: `string`, `idempotency_key`: `string`.
+
+### `MutateWorkspaceExtrasResponse`
+
+Fields: `changed`: `bool`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`.
+
 ### `NodeStatus`
 
 Fields: `role`: `string`, `envelope`: `string`, `preset`: `string`, `generation`: `uint64`, `active_peers`: `uint32`, `queue_depth`: `uint32`, `airtime_utilization_permille`: `uint32`, `duty_cycle_compliant`: `bool`, `suite_id`: `uint32`, `suite_state`: `string`, `contact_window_active`: `bool`, `policy_provenance`: `repeated PolicyProvenanceEvent`.
@@ -432,6 +496,14 @@ Fields: `session_chain`: `bytes`, `reader_hex`: `string`.
 
 Fields: `session_chain`: `bytes`.
 
+### `SaveProfileRequest`
+
+Fields: `session_chain`: `bytes`, `name`: `string`, `description`: `string`, `toml`: `string`, `idempotency_key`: `string`.
+
+### `SaveProfileResponse`
+
+Fields: `replaced`: `bool`, `profiles`: `repeated WorkspaceProfile`.
+
 ### `SendMessageRequest`
 
 Fields: `session_chain`: `bytes`, `destination`: `string`, `body`: `string`, `expires_in_secs`: `uint64`.
@@ -439,6 +511,14 @@ Fields: `session_chain`: `bytes`, `destination`: `string`, `body`: `string`, `ex
 ### `SendMessageResponse`
 
 Fields: `message_id`: `string`, `envelope`: `string`, `status`: `string`, `fragments`: `uint32`, `queued_bytes`: `uint64`, `expires_at_ms`: `uint64`, `local_id`: `string`.
+
+### `SetConnectivityPausedRequest`
+
+Fields: `session_chain`: `bytes`, `paused`: `bool`, `reason`: `string`, `idempotency_key`: `string`.
+
+### `SetConnectivityPausedResponse`
+
+Fields: `paused`: `bool`, `changed`: `bool`.
 
 ### `ShareSupportBundleRequest`
 
@@ -528,6 +608,14 @@ Fields: `frames`: `repeated MessageFrame`, `remaining`: `uint32`.
 
 Fields: `field`: `string`, `previous`: `string`, `next`: `string`.
 
+### `UpdateDnsBlocklistRequest`
+
+Fields: `session_chain`: `bytes`, `blocklist_text`: `string`, `allowlist_text`: `string`, `idempotency_key`: `string`.
+
+### `UpdateDnsBlocklistResponse`
+
+Fields: `updated`: `bool`, `blocklist_text`: `string`, `allowlist_text`: `string`, `status`: `DnsPolicyStatus`.
+
 ### `UpdateInstalledRelease`
 
 Fields: `slot`: `string`, `release_id`: `string`, `counter`: `uint64`, `full_release_hash_hex`: `string`, `artifact_sha384_hex`: `string`.
@@ -547,6 +635,26 @@ Fields: `id`: `string`, `kind`: `string`, `state`: `string`, `cause`: `string`, 
 ### `WorkloadTransitionEvent`
 
 Fields: `workload_id`: `string`, `kind`: `string`, `from_state`: `string`, `to_state`: `string`, `cause`: `string`.
+
+### `WorkspaceContact`
+
+Fields: `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `note`: `string`, `verified`: `bool`, `blocked`: `bool`, `created_at_ms`: `uint64`.
+
+### `WorkspaceProfile`
+
+Fields: `name`: `string`, `description`: `string`, `toml`: `string`, `updated_at_ms`: `uint64`.
+
+### `WorkspaceShareLink`
+
+Fields: `id`: `string`, `kind`: `string`, `target`: `string`, `label`: `string`, `created_at_ms`: `uint64`, `expires_at_ms`: `uint64`.
+
+### `WorkspaceSyncConflict`
+
+Fields: `id`: `string`, `folder_id`: `string`, `path`: `string`, `detail`: `string`, `resolution`: `string`, `resolved`: `bool`, `created_at_ms`: `uint64`.
+
+### `WorkspaceSyncFolder`
+
+Fields: `id`: `string`, `name`: `string`, `local_path`: `string`, `invite_code`: `string`, `conflict_policy`: `string`, `created_at_ms`: `uint64`, `last_synced_ms`: `uint64`.
 
 ### `WriteSupportBundleRequest`
 

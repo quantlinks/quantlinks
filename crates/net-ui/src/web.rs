@@ -13,13 +13,16 @@ use std::net::TcpStream;
 
 use alloc::sync::Arc;
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
-    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, IngestMessageFramesResponse,
-    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
-    ListWorkloadsResponse, LogTailResponse, MessageFrame, NodeStatus, OperationHandle,
-    RevokeDelegationResponse, SendMessageResponse, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
-    TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DeleteProfileResponse,
+    DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
+    GetDnsPolicyResponse, GetWorkspaceResponse, IngestMessageFramesResponse, LeakTestResponse,
+    ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
+    ListWorkloadsResponse, LogTailResponse, MessageFrame, MutateContactResponse,
+    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, RevokeDelegationResponse,
+    SaveProfileResponse, SendMessageResponse, SetConnectivityPausedResponse,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    TelemetryConsentInfo, TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
 
@@ -430,6 +433,102 @@ pub trait WebApiBackend: Send + Sync {
     /// # Errors
     ///
     /// Returns an API error description.
+    /// Reads persisted workspace contacts, profiles, and pause intent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn get_workspace(&self) -> Result<GetWorkspaceResponse, String>;
+    /// Mutates one local contact preference.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn mutate_contact(
+        &self,
+        action: &str,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateContactResponse, String>;
+    /// Saves or replaces one connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn save_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        idempotency_key: &str,
+    ) -> Result<SaveProfileResponse, String>;
+    /// Deletes one connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn delete_profile(
+        &self,
+        name: &str,
+        idempotency_key: &str,
+    ) -> Result<DeleteProfileResponse, String>;
+    /// Persists connectivity pause intent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn set_connectivity_paused(
+        &self,
+        paused: bool,
+        reason: &str,
+        idempotency_key: &str,
+    ) -> Result<SetConnectivityPausedResponse, String>;
+    /// Reads persisted DNS blocklist policy and stub status.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn get_dns_policy(&self) -> Result<GetDnsPolicyResponse, String>;
+    /// Updates persisted DNS blocklist/allowlist policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+        idempotency_key: &str,
+    ) -> Result<UpdateDnsBlocklistResponse, String>;
+    /// Mutates local share-link and sync-folder metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "bridge method mirrors request fields for workspace extras"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        action: &str,
+        id: &str,
+        kind: &str,
+        target: &str,
+        label: &str,
+        name: &str,
+        conflict_policy: &str,
+        expires_at_ms: u64,
+        resolution: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateWorkspaceExtrasResponse, String>;
+    /// Lists workloads.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
     fn list_workloads(&self) -> Result<ListWorkloadsResponse, String>;
     /// Performs a workload action.
     ///
@@ -703,6 +802,67 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
                 &manifest_url,
                 &artifact_path,
                 &artifact_url,
+                &key,
+            )?)?
+        }
+        "get_workspace" => to_value(&backend.get_workspace()?)?,
+        "mutate_contact" => {
+            let action = required_str(params, "action")?;
+            let peer = required_str(params, "peer")?;
+            let petname = optional_str(params, "petname")?;
+            let claimed_name = optional_str(params, "claimed_name")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.mutate_contact(&action, &peer, &petname, &claimed_name, &key)?)?
+        }
+        "save_profile" => {
+            let name = required_str(params, "name")?;
+            let description = optional_str(params, "description")?;
+            let toml = required_str(params, "toml")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.save_profile(&name, &description, &toml, &key)?)?
+        }
+        "delete_profile" => {
+            let name = required_str(params, "name")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.delete_profile(&name, &key)?)?
+        }
+        "set_connectivity_paused" => {
+            let paused = required_bool(params, "paused")?;
+            let reason = optional_str(params, "reason")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.set_connectivity_paused(paused, &reason, &key)?)?
+        }
+        "get_dns_policy" => to_value(&backend.get_dns_policy()?)?,
+        "update_dns_blocklist" => {
+            let blocklist = optional_str(params, "blocklist_text")?;
+            let allowlist = optional_str(params, "allowlist_text")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.update_dns_blocklist(&blocklist, &allowlist, &key)?)?
+        }
+        "mutate_workspace_extras" => {
+            let action = required_str(params, "action")?;
+            let id = optional_str(params, "id")?;
+            let kind = optional_str(params, "kind")?;
+            let target = optional_str(params, "target")?;
+            let label = optional_str(params, "label")?;
+            let name = optional_str(params, "name")?;
+            let conflict_policy = optional_str(params, "conflict_policy")?;
+            let expires_at_ms = params
+                .get("expires_at_ms")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let resolution = optional_str(params, "resolution")?;
+            let key = required_str(params, "idempotency_key")?;
+            to_value(&backend.mutate_workspace_extras(
+                &action,
+                &id,
+                &kind,
+                &target,
+                &label,
+                &name,
+                &conflict_policy,
+                expires_at_ms,
+                &resolution,
                 &key,
             )?)?
         }

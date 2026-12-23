@@ -399,6 +399,18 @@ impl FastPathRuntime {
         Ok(())
     }
 
+    /// Signals cooperative shutdown for every session and clears session and
+    /// rendezvous state. Returns the number of sessions cleared.
+    pub fn clear_all(&mut self) -> usize {
+        let cleared = self.sessions.len();
+        for session in self.sessions.values() {
+            session.stop.store(true, Ordering::Relaxed);
+        }
+        self.sessions.clear();
+        self.exchanges.clear();
+        cleared
+    }
+
     /// Removes a session and signals cooperative shutdown of any bridge loop.
     pub fn remove_session(&mut self, session_id: &str) -> bool {
         if let Some(session) = self.sessions.remove(session_id) {

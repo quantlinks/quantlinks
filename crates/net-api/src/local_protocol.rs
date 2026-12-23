@@ -241,6 +241,108 @@ impl LocalRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LocalCall {
+    /// Fetch persisted workspace contacts, profiles, and connectivity intent.
+    GetWorkspace {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+    },
+    /// Mutate a local contact preference.
+    MutateContact {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Action (`upsert`, `verify`, `unverify`, `block`, `unblock`, `remove`).
+        action: String,
+        /// Peer identifier.
+        peer: String,
+        /// Friendly name.
+        petname: String,
+        /// Claimed name from a contact link.
+        claimed_name: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Save or replace a local connection profile.
+    SaveProfile {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Profile name.
+        name: String,
+        /// Profile description.
+        description: String,
+        /// TOML patch.
+        toml: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Delete a local connection profile.
+    DeleteProfile {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Profile name.
+        name: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Set persisted connectivity pause intent.
+    SetConnectivityPaused {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Whether networking should be paused.
+        paused: bool,
+        /// Operator-facing pause reason.
+        reason: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Mutate local workspace share-link and sync metadata.
+    MutateWorkspaceExtras {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Action name.
+        action: String,
+        /// Identifier.
+        id: String,
+        /// Share kind.
+        kind: String,
+        /// Share target or sync path.
+        target: String,
+        /// Share label.
+        label: String,
+        /// Sync folder name.
+        name: String,
+        /// Sync conflict policy.
+        conflict_policy: String,
+        /// Share expiry timestamp.
+        expires_at_ms: u64,
+        /// Conflict resolution label.
+        resolution: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+    /// Fetch persisted DNS policy and live stub status.
+    GetDnsPolicy {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+    },
+    /// Update DNS blocklist/allowlist policy.
+    UpdateDnsBlocklist {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Blocklist text.
+        blocklist_text: String,
+        /// Allowlist text.
+        allowlist_text: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Fetch node status.
     GetNodeStatus {
         /// Encoded E1 admin session chain.

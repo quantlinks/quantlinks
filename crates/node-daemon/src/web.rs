@@ -17,14 +17,17 @@ const MAX_WEB_CONNECTIONS: usize = 64;
 
 use net_api::{
     ApplyConfigRequest, ApplyUpdateRequest, AuthorizeSupportReaderRequest,
-    CreateSupportInviteRequest, DoctorRequest, EmergencyStopRequest, ExplainConfigRequest,
-    GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest, GrantTelemetryConsentRequest,
+    CreateSupportInviteRequest, DeleteProfileRequest, DoctorRequest, EmergencyStopRequest,
+    ExplainConfigRequest, GetDiagnosticsRequest, GetDnsPolicyRequest, GetNodeStatusRequest,
+    GetOperationRequest, GetWorkspaceRequest, GrantTelemetryConsentRequest,
     IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest, ListMessagesRequest,
-    ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, MessageFrame, NodeApi,
-    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
-    RevokeTelemetryConsentRequest, SendMessageRequest, SubscribeRequest, TransmitMessagesRequest,
-    WorkloadActionRequest, WriteSupportBundleRequest,
+    ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, MessageFrame,
+    MutateContactRequest, MutateWorkspaceExtrasRequest, NodeApi, PlanConfigRequest,
+    PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
+    RevokeDelegationRequest, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
+    SaveProfileRequest, SendMessageRequest, SetConnectivityPausedRequest, SubscribeRequest,
+    TransmitMessagesRequest, UpdateDnsBlocklistRequest, WorkloadActionRequest,
+    WriteSupportBundleRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
@@ -594,6 +597,140 @@ impl WebApiBackend for NodeWebBackend {
             .revoke_support_reader(RevokeSupportReaderRequest {
                 session_chain: self.admin_chain(),
                 reader_hex: String::from(reader_hex),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn get_workspace(&self) -> Result<net_api::GetWorkspaceResponse, String> {
+        self.api
+            .get_workspace(GetWorkspaceRequest {
+                session_chain: self.read_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn mutate_contact(
+        &self,
+        action: &str,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::MutateContactResponse, String> {
+        self.api
+            .mutate_contact(MutateContactRequest {
+                session_chain: self.admin_chain(),
+                action: String::from(action),
+                peer: String::from(peer),
+                petname: String::from(petname),
+                claimed_name: String::from(claimed_name),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn save_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::SaveProfileResponse, String> {
+        self.api
+            .save_profile(SaveProfileRequest {
+                session_chain: self.admin_chain(),
+                name: String::from(name),
+                description: String::from(description),
+                toml: String::from(toml),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn delete_profile(
+        &self,
+        name: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::DeleteProfileResponse, String> {
+        self.api
+            .delete_profile(DeleteProfileRequest {
+                session_chain: self.admin_chain(),
+                name: String::from(name),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn set_connectivity_paused(
+        &self,
+        paused: bool,
+        reason: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::SetConnectivityPausedResponse, String> {
+        self.api
+            .set_connectivity_paused(SetConnectivityPausedRequest {
+                session_chain: self.admin_chain(),
+                paused,
+                reason: String::from(reason),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "bridge method mirrors request fields for workspace extras"
+    )]
+    fn get_dns_policy(&self) -> Result<net_api::GetDnsPolicyResponse, String> {
+        self.api
+            .get_dns_policy(GetDnsPolicyRequest {
+                session_chain: self.read_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::UpdateDnsBlocklistResponse, String> {
+        self.api
+            .update_dns_blocklist(UpdateDnsBlocklistRequest {
+                session_chain: self.admin_chain(),
+                blocklist_text: String::from(blocklist_text),
+                allowlist_text: String::from(allowlist_text),
+                idempotency_key: String::from(idempotency_key),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn mutate_workspace_extras(
+        &self,
+        action: &str,
+        id: &str,
+        kind: &str,
+        target: &str,
+        label: &str,
+        name: &str,
+        conflict_policy: &str,
+        expires_at_ms: u64,
+        resolution: &str,
+        idempotency_key: &str,
+    ) -> Result<net_api::MutateWorkspaceExtrasResponse, String> {
+        self.api
+            .mutate_workspace_extras(MutateWorkspaceExtrasRequest {
+                session_chain: self.admin_chain(),
+                action: String::from(action),
+                id: String::from(id),
+                kind: String::from(kind),
+                target: String::from(target),
+                label: String::from(label),
+                name: String::from(name),
+                conflict_policy: String::from(conflict_policy),
+                expires_at_ms,
+                resolution: String::from(resolution),
+                idempotency_key: String::from(idempotency_key),
             })
             .map_err(|error| error.to_string())
     }

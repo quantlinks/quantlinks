@@ -33,7 +33,7 @@ use net_api::{
 };
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
-    ConfigPlan, ConfigPlanner, ConfigResolver,
+    ConfigPlan, ConfigPlanner, ConfigResolver, DnsConfig, MessagingConfig, StoreForwardConfig,
 };
 use net_obs::{Redactor, SupportArtifact, SupportBundleDraft, collect_host_metrics};
 use net_supervisor::{
@@ -43,6 +43,9 @@ use net_supervisor::{
 use net_telemetry::{OWNER_TELEMETRY_SCOPE, OwnerAuthorization, TelemetryScope};
 
 use crate::audit::{ControlAuditEntry, ControlAuditLog};
+use crate::connectivity::{ConnectivityMode, ConnectivityStore};
+use crate::contribution::ContributionLimits;
+use crate::dns_stub::{DnsPolicyStore, DnsStubRuntime};
 use crate::error::DaemonError;
 use crate::fastpath::FastPathRuntime;
 use crate::frame_transport::{FrameTransportRuntime, FrameTransportStatus};
@@ -64,6 +67,9 @@ use crate::update::{
 };
 use crate::workloads::{
     WorkloadServiceSnapshot, WorkloadServices, ensure_workload_allowed, workload_ids_for_role,
+};
+use crate::workspace::{
+    ContactRecord, ContactStore, ProfileRecord, ProfileStore, WorkspaceExtrasStore,
 };
 
 /// Maximum retained log lines in daemon memory.
@@ -91,7 +97,11 @@ pub struct DaemonState {
     /// Shared clock milliseconds for background transport polling.
     clock: Arc<AtomicU64>,
     /// Live automatic UDP/radio frame transport worker.
-    transport: Option<Arc<FrameTransportRuntime>>,
+    transport: Arc<Mutex<Option<Arc<FrameTransportRuntime>>>>,
+    /// Messaging transport configuration retained for resume after pause.
+    transport_config: MessagingConfig,
+    /// Whether the configured radio modem was enabled at startup.
+    transport_radio_enabled: bool,
     /// Shared mesh interface binding and router.
     mesh: Arc<Mutex<MeshRuntime>>,
     /// Shared authenticated mesh link sessions and handshake state.
@@ -110,6 +120,24 @@ pub struct DaemonState {
     telemetry_ingest: Arc<Mutex<Option<TelemetryIngestRuntime>>>,
     /// Rate-limited host metrics cache.
     host_metrics: Arc<Mutex<HostMetricsCache>>,
+    /// Durable local contacts (local preference records only).
+    contacts: Arc<Mutex<ContactStore>>,
+    /// Durable local saved connection profiles.
+    profiles: Arc<Mutex<ProfileStore>>,
+    /// Persisted offline/pause connectivity intent.
+    connectivity: Arc<Mutex<ConnectivityStore>>,
+    /// Live bandwidth and storage contribution policy.
+    contribution: Arc<Mutex<ContributionLimits>>,
+    /// Durable share-link and sync-folder metadata.
+    extras: Arc<Mutex<WorkspaceExtrasStore>>,
+    /// Local DNS stub/forwarder configuration retained for resume.
+    dns_config: DnsConfig,
+    /// Persisted DNS blocklist/allowlist policy.
+    dns_policy: Arc<Mutex<DnsPolicyStore>>,
+    /// Live compiled DNS blocklist shared with the stub worker.
+    dns_blocklist: Arc<Mutex<net_resolver::Blocklist>>,
+    /// Live local DNS stub/forwarder worker.
+    dns_stub: Arc<Mutex<Option<DnsStubRuntime>>>,
 }
 
 /// Cached host metric samples with collection timestamp.
@@ -233,11 +261,12 @@ impl DaemonState {
         let profile = role.profile();
         profile.check_document(&document)?;
         let evaluation = policy.enforce(role, &document)?;
+        let effective_store_forward = effective_store_forward(&document);
         let mut opened_services = WorkloadServices::open_with_store_forward(
             profile,
             state_dir,
             evaluation.regulatory.clone(),
-            &document.store_forward,
+            &effective_store_forward,
         )?;
         opened_services.configure_radio(&document.radio)?;
         let (local_id, auto_e0, relay_enabled) = messaging_settings(&document, role);
@@ -250,17 +279,28 @@ impl DaemonState {
         let mesh_links = Arc::new(Mutex::new(MeshLinkRuntime::new()));
         let mesh_link_identity = Arc::new(Mutex::new(None));
         let resources = Arc::new(Mutex::new(ResourceRuntime::open(state_dir)?));
-        let transport = FrameTransportRuntime::start(
-            &messaging_config,
-            radio_enabled,
-            Arc::clone(&services),
-            Arc::clone(&clock),
-            Arc::clone(&mesh),
-            Arc::clone(&mesh_links),
-            Arc::clone(&mesh_link_identity),
-            Arc::clone(&resources),
-        )?
-        .map(Arc::new);
+        let contribution = Arc::new(Mutex::new(ContributionLimits::from_config(
+            &document.contribution,
+        )));
+        let connectivity_store =
+            state_dir.map_or_else(ConnectivityStore::default, ConnectivityStore::open);
+        let paused_at_boot = connectivity_store.is_paused();
+        let transport = if paused_at_boot {
+            None
+        } else {
+            FrameTransportRuntime::start(
+                &messaging_config,
+                radio_enabled,
+                Arc::clone(&services),
+                Arc::clone(&clock),
+                Arc::clone(&mesh),
+                Arc::clone(&mesh_links),
+                Arc::clone(&mesh_link_identity),
+                Arc::clone(&resources),
+                Arc::clone(&contribution),
+            )?
+            .map(Arc::new)
+        };
         let report = reconcile_network_state(host.as_mut(), journal.as_ref())?;
         let audit = ControlAuditLog::open(state_dir)?;
 
@@ -290,6 +330,35 @@ impl DaemonState {
         let support = Arc::new(Mutex::new(SupportRuntime::open(state_dir)?));
         let telemetry_ingest = Arc::new(Mutex::new(None));
         let delegations = load_delegations(state_dir)?;
+        let contacts = Arc::new(Mutex::new(match state_dir {
+            Some(dir) => ContactStore::open(dir)?,
+            None => ContactStore::default(),
+        }));
+        let profiles = Arc::new(Mutex::new(match state_dir {
+            Some(dir) => ProfileStore::open(dir)?,
+            None => ProfileStore::default(),
+        }));
+        let connectivity = Arc::new(Mutex::new(connectivity_store));
+        let extras = Arc::new(Mutex::new(match state_dir {
+            Some(dir) => WorkspaceExtrasStore::open(dir)?,
+            None => WorkspaceExtrasStore::default(),
+        }));
+        let dns_config = document.dns.clone();
+        let dns_policy_store = match state_dir {
+            Some(dir) => DnsPolicyStore::open(dir)?,
+            None => DnsPolicyStore::default(),
+        };
+        let dns_blocklist = Arc::new(Mutex::new(dns_policy_store.blocklist().clone()));
+        let dns_policy = Arc::new(Mutex::new(dns_policy_store));
+        let dns_stub = if dns_config.stub_enabled && !paused_at_boot {
+            Some(DnsStubRuntime::start(
+                &dns_config.stub_listen,
+                dns_config.upstream.as_deref(),
+                Arc::clone(&dns_blocklist),
+            )?)
+        } else {
+            None
+        };
         let inner = DaemonInner {
             role,
             profile,
@@ -322,7 +391,9 @@ impl DaemonState {
             state_dir: state_dir.map(std::path::PathBuf::from),
             support_bundle_draft: Arc::new(Mutex::new(None)),
             clock,
-            transport,
+            transport: Arc::new(Mutex::new(transport)),
+            transport_config: messaging_config,
+            transport_radio_enabled: radio_enabled,
             mesh,
             mesh_links,
             mesh_link_identity,
@@ -332,6 +403,15 @@ impl DaemonState {
             support,
             telemetry_ingest,
             host_metrics: Arc::new(Mutex::new(HostMetricsCache::default())),
+            contacts,
+            profiles,
+            connectivity,
+            extras,
+            contribution,
+            dns_config,
+            dns_policy,
+            dns_blocklist,
+            dns_stub: Arc::new(Mutex::new(dns_stub)),
         };
         {
             let mut guard = state.lock()?;
@@ -341,6 +421,13 @@ impl DaemonState {
                 "daemon started role={role_key} restored_from_journal={restored_from_journal}"
             );
             push_log(&mut guard, "info", &message);
+            if paused_at_boot {
+                push_log(
+                    &mut guard,
+                    "warn",
+                    "connectivity paused on startup; transport and sessions disabled",
+                );
+            }
             notify(
                 &mut guard,
                 &ObservabilityEvent::Started {
@@ -376,6 +463,261 @@ impl DaemonState {
         Ok(state)
     }
 
+    /// Returns the persisted connectivity intent.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error when the connectivity state mutex is poisoned.
+    pub fn connectivity_mode(&self) -> Result<ConnectivityMode, DaemonError> {
+        let guard = self
+            .connectivity
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("connectivity lock poisoned")))?;
+        Ok(guard.mode().clone())
+    }
+
+    /// Stops the active DNS stub worker if one is running.
+    fn stop_dns_stub(&self) {
+        let guard = self
+            .dns_stub
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(runtime) = guard.as_ref() {
+            runtime.stop();
+        }
+    }
+
+    /// Starts or restarts the configured DNS stub worker.
+    fn start_dns_stub(&self) -> Result<(), DaemonError> {
+        if !self.dns_config.stub_enabled {
+            return Ok(());
+        }
+        let mut guard = self
+            .dns_stub
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("DNS stub lock poisoned")))?;
+        if guard
+            .as_ref()
+            .is_some_and(|runtime| runtime.status().enabled)
+        {
+            return Ok(());
+        }
+        let _previous = guard.take();
+        let blocklist =
+            {
+                let policy = self.dns_policy.lock().map_err(|_| {
+                    DaemonError::Operation(String::from("DNS policy lock poisoned"))
+                })?;
+                let mut shared = self.dns_blocklist.lock().map_err(|_| {
+                    DaemonError::Operation(String::from("DNS blocklist lock poisoned"))
+                })?;
+                *shared = policy.blocklist().clone();
+                Arc::clone(&self.dns_blocklist)
+            };
+        *guard = Some(DnsStubRuntime::start(
+            &self.dns_config.stub_listen,
+            self.dns_config.upstream.as_deref(),
+            blocklist,
+        )?);
+        Ok(())
+    }
+
+    /// Persists paused connectivity intent; requires a configured state directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, state-directory, lock, or persistence errors.
+    pub fn pause_connectivity(&self, reason: &str, now_ms: u64) -> Result<(), DaemonError> {
+        let dir = self.state_dir.as_ref().ok_or_else(|| {
+            DaemonError::Operation(String::from("state directory is not configured"))
+        })?;
+        {
+            let mut guard = self
+                .connectivity
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("connectivity lock poisoned")))?;
+            guard.pause(dir, reason, now_ms)?;
+        }
+        self.stop_transport_worker()?;
+        self.stop_dns_stub();
+        let (fast_paths, links) = self.clear_live_sessions()?;
+        let message = format!(
+            "connectivity paused reason_bytes={} cleared_fast_paths={fast_paths} cleared_mesh_links={links}",
+            reason.len()
+        );
+        if let Ok(mut inner) = self.lock() {
+            push_log(&mut inner, "warn", &message);
+        }
+        Ok(())
+    }
+
+    /// Persists online connectivity intent; requires a configured state directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns state-directory, lock, or persistence errors.
+    pub fn resume_connectivity(&self) -> Result<(), DaemonError> {
+        let dir = self.state_dir.as_ref().ok_or_else(|| {
+            DaemonError::Operation(String::from("state directory is not configured"))
+        })?;
+        self.start_transport_worker()?;
+        self.start_dns_stub()?;
+        let mut guard = self
+            .connectivity
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("connectivity lock poisoned")))?;
+        if let Err(error) = guard.resume(dir) {
+            drop(guard);
+            self.stop_transport_worker()?;
+            return Err(error);
+        }
+        drop(guard);
+        if let Ok(mut inner) = self.lock() {
+            push_log(&mut inner, "info", "connectivity resumed");
+        }
+        Ok(())
+    }
+
+    /// Returns a snapshot of durable local contact preference records.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error when the store mutex is poisoned.
+    pub fn contacts_snapshot(&self) -> Result<Vec<ContactRecord>, DaemonError> {
+        let guard = self
+            .contacts
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
+        Ok(guard.contacts().to_vec())
+    }
+
+    /// Returns a snapshot of durable saved connection profiles.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error when the store mutex is poisoned.
+    pub fn profiles_snapshot(&self) -> Result<Vec<ProfileRecord>, DaemonError> {
+        let guard = self
+            .profiles
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("profiles state lock poisoned")))?;
+        Ok(guard.profiles().to_vec())
+    }
+
+    /// Adds or updates a local contact preference and persists it when a state directory is set.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, lock, or persistence errors.
+    pub fn upsert_contact(
+        &self,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        now_ms: u64,
+    ) -> Result<bool, DaemonError> {
+        let mut guard = self
+            .contacts
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
+        let added = guard.upsert(peer, petname, claimed_name, now_ms)?;
+        if let Some(dir) = &self.state_dir {
+            guard.save(dir)?;
+        }
+        Ok(added)
+    }
+
+    /// Sets local verification state for a contact and persists it.
+    ///
+    /// # Errors
+    ///
+    /// Returns lookup, lock, or persistence errors.
+    pub fn set_contact_verified(&self, peer: &str, verified: bool) -> Result<(), DaemonError> {
+        let mut guard = self
+            .contacts
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
+        guard.set_verified(peer, verified)?;
+        if let Some(dir) = &self.state_dir {
+            guard.save(dir)?;
+        }
+        Ok(())
+    }
+
+    /// Sets local block state for a contact and persists it.
+    ///
+    /// # Errors
+    ///
+    /// Returns lookup, lock, or persistence errors.
+    pub fn set_contact_blocked(&self, peer: &str, blocked: bool) -> Result<(), DaemonError> {
+        let mut guard = self
+            .contacts
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
+        guard.set_blocked(peer, blocked)?;
+        if let Some(dir) = &self.state_dir {
+            guard.save(dir)?;
+        }
+        Ok(())
+    }
+
+    /// Removes a local contact and persists the result.
+    ///
+    /// # Errors
+    ///
+    /// Returns lock or persistence errors.
+    pub fn remove_contact(&self, peer: &str) -> Result<bool, DaemonError> {
+        let mut guard = self
+            .contacts
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
+        let removed = guard.remove(peer);
+        if removed && let Some(dir) = &self.state_dir {
+            guard.save(dir)?;
+        }
+        Ok(removed)
+    }
+
+    /// Saves or replaces a labeled profile patch and persists it.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, limit, lock, or persistence errors.
+    pub fn save_workspace_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        now_ms: u64,
+    ) -> Result<bool, DaemonError> {
+        let mut guard = self
+            .profiles
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("profiles state lock poisoned")))?;
+        let replaced = guard.save_profile(name, description, toml, now_ms)?;
+        if let Some(dir) = &self.state_dir {
+            guard.save(dir)?;
+        }
+        Ok(replaced)
+    }
+
+    /// Deletes a saved profile and persists the result.
+    ///
+    /// # Errors
+    ///
+    /// Returns lock or persistence errors.
+    pub fn delete_workspace_profile(&self, name: &str) -> Result<bool, DaemonError> {
+        let mut guard = self
+            .profiles
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("profiles state lock poisoned")))?;
+        let removed = guard.delete(name);
+        if removed && let Some(dir) = &self.state_dir {
+            guard.save(dir)?;
+        }
+        Ok(removed)
+    }
+
     /// Sets the injected daemon clock used by observability timestamps.
     ///
     /// # Errors
@@ -392,7 +734,78 @@ impl DaemonState {
     /// Returns the live automatic frame transport status, when enabled.
     #[must_use]
     pub fn frame_transport_status(&self) -> Option<FrameTransportStatus> {
-        self.transport.as_ref().map(|runtime| runtime.status())
+        let Ok(guard) = self.transport.lock() else {
+            return None;
+        };
+        guard.as_ref().map(|runtime| runtime.status())
+    }
+
+    /// Stops the active frame transport worker without discarding its status.
+    fn stop_transport_worker(&self) -> Result<(), DaemonError> {
+        let guard = self
+            .transport
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("transport lock poisoned")))?;
+        if let Some(runtime) = guard.as_ref() {
+            runtime.stop();
+        }
+        Ok(())
+    }
+
+    /// Wakes the active frame transport worker after outbound work.
+    fn wake_transport_worker(&self) {
+        if let Ok(guard) = self.transport.lock()
+            && let Some(runtime) = guard.as_ref()
+        {
+            runtime.wake();
+        }
+    }
+
+    /// Starts or restarts the configured frame transport worker.
+    fn start_transport_worker(&self) -> Result<(), DaemonError> {
+        let mut guard = self
+            .transport
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("transport lock poisoned")))?;
+        if guard
+            .as_ref()
+            .is_some_and(|runtime| runtime.status().enabled)
+        {
+            return Ok(());
+        }
+        let _previous = guard.take();
+        let started = FrameTransportRuntime::start(
+            &self.transport_config,
+            self.transport_radio_enabled,
+            Arc::clone(&self.services),
+            Arc::clone(&self.clock),
+            Arc::clone(&self.mesh),
+            Arc::clone(&self.mesh_links),
+            Arc::clone(&self.mesh_link_identity),
+            Arc::clone(&self.resources),
+            Arc::clone(&self.contribution),
+        )?;
+        *guard = started.map(Arc::new);
+        Ok(())
+    }
+
+    /// Clears active fast-path and mesh-link session state on pause.
+    fn clear_live_sessions(&self) -> Result<(usize, usize), DaemonError> {
+        let fast_paths = {
+            let mut runtime = self
+                .fastpath
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("fast-path lock poisoned")))?;
+            runtime.clear_all()
+        };
+        let links = {
+            let mut runtime = self
+                .mesh_links
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("mesh-link lock poisoned")))?;
+            runtime.clear_sessions()
+        };
+        Ok((fast_paths, links))
     }
 
     /// Returns host metric samples, refreshing at most once per cache TTL.
@@ -2474,6 +2887,396 @@ fn bring_down(
 }
 
 impl ApiStateSource for DaemonState {
+    fn get_workspace(&self) -> Result<net_api::GetWorkspaceResponse, ApiError> {
+        let contacts = self
+            .contacts_snapshot()
+            .map_err(ApiError::from)?
+            .into_iter()
+            .map(|contact| net_api::WorkspaceContact {
+                peer: contact.peer,
+                petname: contact.petname,
+                claimed_name: contact.claimed_name,
+                note: contact.note,
+                verified: contact.verified,
+                blocked: contact.blocked,
+                created_at_ms: contact.created_at_ms,
+            })
+            .collect();
+        let profiles = self
+            .profiles_snapshot()
+            .map_err(ApiError::from)?
+            .into_iter()
+            .map(|profile| net_api::WorkspaceProfile {
+                name: profile.name,
+                description: profile.description,
+                toml: profile.toml,
+                updated_at_ms: profile.updated_at_ms,
+            })
+            .collect();
+        let mode = self.connectivity_mode().map_err(ApiError::from)?;
+        let connectivity = match mode {
+            ConnectivityMode::Online => net_api::ConnectivityStatus {
+                paused: false,
+                since_ms: 0,
+                reason: String::new(),
+            },
+            ConnectivityMode::Paused { since_ms, reason } => net_api::ConnectivityStatus {
+                paused: true,
+                since_ms,
+                reason,
+            },
+        };
+        let (share_links, sync_folders, sync_conflicts) = {
+            let guard = self.extras.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "workspace extras lock poisoned",
+                )))
+            })?;
+            let share_links = guard
+                .share_links()
+                .iter()
+                .map(|entry| net_api::WorkspaceShareLink {
+                    id: entry.id.clone(),
+                    kind: entry.kind.clone(),
+                    target: entry.target.clone(),
+                    label: entry.label.clone(),
+                    created_at_ms: entry.created_at_ms,
+                    expires_at_ms: entry.expires_at_ms,
+                })
+                .collect();
+            let sync_folders = guard
+                .sync_folders()
+                .iter()
+                .map(|entry| net_api::WorkspaceSyncFolder {
+                    id: entry.id.clone(),
+                    name: entry.name.clone(),
+                    local_path: entry.local_path.clone(),
+                    invite_code: entry.invite_code.clone(),
+                    conflict_policy: entry.conflict_policy.clone(),
+                    created_at_ms: entry.created_at_ms,
+                    last_synced_ms: entry.last_synced_ms,
+                })
+                .collect();
+            let sync_conflicts = guard
+                .sync_conflicts()
+                .iter()
+                .map(|entry| net_api::WorkspaceSyncConflict {
+                    id: entry.id.clone(),
+                    folder_id: entry.folder_id.clone(),
+                    path: entry.path.clone(),
+                    detail: entry.detail.clone(),
+                    resolution: entry.resolution.clone(),
+                    resolved: entry.resolved,
+                    created_at_ms: entry.created_at_ms,
+                })
+                .collect();
+            (share_links, sync_folders, sync_conflicts)
+        };
+        Ok(net_api::GetWorkspaceResponse {
+            contacts,
+            profiles,
+            connectivity: Some(connectivity),
+            share_links,
+            sync_folders,
+            sync_conflicts,
+        })
+    }
+
+    fn mutate_contact(
+        &self,
+        action: &str,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+    ) -> Result<net_api::MutateContactResponse, ApiError> {
+        let changed = match action {
+            "upsert" => self
+                .upsert_contact(peer, petname, claimed_name, 0)
+                .map_err(ApiError::from)?,
+            "verify" => {
+                self.set_contact_verified(peer, true)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "unverify" => {
+                self.set_contact_verified(peer, false)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "block" => {
+                self.set_contact_blocked(peer, true)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "unblock" => {
+                self.set_contact_blocked(peer, false)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "remove" => self.remove_contact(peer).map_err(ApiError::from)?,
+            _ => {
+                return Err(ApiError::InvalidRequest(String::from(
+                    "unsupported contact action",
+                )));
+            }
+        };
+        let contacts = self
+            .contacts_snapshot()
+            .map_err(ApiError::from)?
+            .into_iter()
+            .map(|contact| net_api::WorkspaceContact {
+                peer: contact.peer,
+                petname: contact.petname,
+                claimed_name: contact.claimed_name,
+                note: contact.note,
+                verified: contact.verified,
+                blocked: contact.blocked,
+                created_at_ms: contact.created_at_ms,
+            })
+            .collect();
+        Ok(net_api::MutateContactResponse { changed, contacts })
+    }
+
+    fn save_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+    ) -> Result<net_api::SaveProfileResponse, ApiError> {
+        let replaced = self
+            .save_workspace_profile(name, description, toml, 0)
+            .map_err(ApiError::from)?;
+        let profiles = self
+            .profiles_snapshot()
+            .map_err(ApiError::from)?
+            .into_iter()
+            .map(|profile| net_api::WorkspaceProfile {
+                name: profile.name,
+                description: profile.description,
+                toml: profile.toml,
+                updated_at_ms: profile.updated_at_ms,
+            })
+            .collect();
+        Ok(net_api::SaveProfileResponse { replaced, profiles })
+    }
+
+    fn delete_profile(&self, name: &str) -> Result<net_api::DeleteProfileResponse, ApiError> {
+        let removed = self
+            .delete_workspace_profile(name)
+            .map_err(ApiError::from)?;
+        let profiles = self
+            .profiles_snapshot()
+            .map_err(ApiError::from)?
+            .into_iter()
+            .map(|profile| net_api::WorkspaceProfile {
+                name: profile.name,
+                description: profile.description,
+                toml: profile.toml,
+                updated_at_ms: profile.updated_at_ms,
+            })
+            .collect();
+        Ok(net_api::DeleteProfileResponse { removed, profiles })
+    }
+
+    fn get_dns_policy(&self) -> Result<net_api::GetDnsPolicyResponse, ApiError> {
+        let (blocklist_text, allowlist_text, blocked_entries, allowed_entries) = {
+            let policy = self.dns_policy.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "DNS policy lock poisoned",
+                )))
+            })?;
+            let (blocked, allowed) = policy.texts();
+            (
+                String::from(blocked),
+                String::from(allowed),
+                u32::try_from(policy.blocklist().blocked_len()).unwrap_or(u32::MAX),
+                u32::try_from(policy.blocklist().allowed_len()).unwrap_or(u32::MAX),
+            )
+        };
+        let runtime_status = self
+            .dns_stub
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .map(DnsStubRuntime::status);
+        let status = runtime_status.unwrap_or_else(|| crate::dns_stub::DnsStubStatus {
+            enabled: false,
+            listen: self.dns_config.stub_listen.clone(),
+            upstream: self.dns_config.upstream.clone().unwrap_or_default(),
+            ..crate::dns_stub::DnsStubStatus::default()
+        });
+        Ok(net_api::GetDnsPolicyResponse {
+            blocklist_text,
+            allowlist_text,
+            status: Some(net_api::DnsPolicyStatus {
+                stub_enabled: status.enabled,
+                listen: status.listen,
+                upstream: status.upstream,
+                queries: status.queries,
+                blocked: status.blocked,
+                forwarded: status.forwarded,
+                errors: status.errors,
+                blocked_entries,
+                allowed_entries,
+            }),
+        })
+    }
+
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+    ) -> Result<net_api::UpdateDnsBlocklistResponse, ApiError> {
+        {
+            let mut policy = self.dns_policy.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "DNS policy lock poisoned",
+                )))
+            })?;
+            policy
+                .update(self.state_dir.as_deref(), blocklist_text, allowlist_text)
+                .map_err(ApiError::from)?;
+            let mut shared = self.dns_blocklist.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "DNS blocklist lock poisoned",
+                )))
+            })?;
+            *shared = policy.blocklist().clone();
+        }
+        let policy = self.get_dns_policy()?;
+        Ok(net_api::UpdateDnsBlocklistResponse {
+            updated: true,
+            blocklist_text: policy.blocklist_text,
+            allowlist_text: policy.allowlist_text,
+            status: policy.status,
+        })
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "state-source mutation mirrors request fields for one workspace extras action"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        action: &str,
+        id: &str,
+        kind: &str,
+        target: &str,
+        label: &str,
+        name: &str,
+        conflict_policy: &str,
+        expires_at_ms: u64,
+        resolution: &str,
+    ) -> Result<net_api::MutateWorkspaceExtrasResponse, ApiError> {
+        let mut guard = self.extras.lock().map_err(|_| {
+            ApiError::from(DaemonError::Operation(String::from(
+                "workspace extras lock poisoned",
+            )))
+        })?;
+        let changed = match action {
+            "share_create" => {
+                let _id = guard
+                    .create_share_link(kind, target, label, expires_at_ms, 0)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "share_delete" => guard.delete_share_link(id),
+            "sync_add" => {
+                let _created = guard
+                    .add_sync_folder(name, target, conflict_policy, 0)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "sync_rotate_invite" => {
+                let _code = guard.rotate_sync_invite(id).map_err(ApiError::from)?;
+                true
+            }
+            "sync_delete" => guard.delete_sync_folder(id),
+            "sync_conflict_record" => {
+                let _conflict = guard
+                    .record_conflict(id, target, label, 0)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "sync_conflict_resolve" => {
+                guard
+                    .resolve_conflict(id, resolution)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            _ => {
+                return Err(ApiError::InvalidRequest(String::from(
+                    "unsupported workspace extras action",
+                )));
+            }
+        };
+        if let Some(dir) = &self.state_dir {
+            guard.save(dir).map_err(ApiError::from)?;
+        }
+        let share_links = guard
+            .share_links()
+            .iter()
+            .map(|entry| net_api::WorkspaceShareLink {
+                id: entry.id.clone(),
+                kind: entry.kind.clone(),
+                target: entry.target.clone(),
+                label: entry.label.clone(),
+                created_at_ms: entry.created_at_ms,
+                expires_at_ms: entry.expires_at_ms,
+            })
+            .collect();
+        let sync_folders = guard
+            .sync_folders()
+            .iter()
+            .map(|entry| net_api::WorkspaceSyncFolder {
+                id: entry.id.clone(),
+                name: entry.name.clone(),
+                local_path: entry.local_path.clone(),
+                invite_code: entry.invite_code.clone(),
+                conflict_policy: entry.conflict_policy.clone(),
+                created_at_ms: entry.created_at_ms,
+                last_synced_ms: entry.last_synced_ms,
+            })
+            .collect();
+        let sync_conflicts = guard
+            .sync_conflicts()
+            .iter()
+            .map(|entry| net_api::WorkspaceSyncConflict {
+                id: entry.id.clone(),
+                folder_id: entry.folder_id.clone(),
+                path: entry.path.clone(),
+                detail: entry.detail.clone(),
+                resolution: entry.resolution.clone(),
+                resolved: entry.resolved,
+                created_at_ms: entry.created_at_ms,
+            })
+            .collect();
+        Ok(net_api::MutateWorkspaceExtrasResponse {
+            changed,
+            share_links,
+            sync_folders,
+            sync_conflicts,
+        })
+    }
+
+    fn set_connectivity_paused(
+        &self,
+        paused: bool,
+        reason: &str,
+        now_ms: u64,
+    ) -> Result<net_api::SetConnectivityPausedResponse, ApiError> {
+        if paused {
+            self.pause_connectivity(reason, now_ms)
+                .map_err(ApiError::from)?;
+        } else {
+            self.resume_connectivity().map_err(ApiError::from)?;
+        }
+        Ok(net_api::SetConnectivityPausedResponse {
+            paused,
+            changed: true,
+        })
+    }
+
     fn node_status(&self) -> Result<NodeStatus, ApiError> {
         let (
             role,
@@ -2629,8 +3432,9 @@ impl ApiStateSource for DaemonState {
             &request_detail,
             request_timestamp_ms,
         )?;
-        let previous_store_forward = inner.config.store_forward.clone();
-        let store_forward_changed = prepared.document.store_forward != inner.config.store_forward;
+        let previous_store_forward = effective_store_forward(&inner.config);
+        let next_store_forward = effective_store_forward(&prepared.document);
+        let store_forward_changed = next_store_forward != previous_store_forward;
         let previous_messaging = messaging_settings(&inner.config, inner.role);
         let next_messaging = messaging_settings(&prepared.document, inner.role);
         let messaging_changed = previous_messaging != next_messaging;
@@ -2644,7 +3448,7 @@ impl ApiStateSource for DaemonState {
             })?;
             if store_forward_changed {
                 guard
-                    .configure_store_forward(&prepared.document.store_forward)
+                    .configure_store_forward(&next_store_forward)
                     .map_err(ApiError::from)?;
             }
             if messaging_changed {
@@ -2699,9 +3503,13 @@ impl ApiStateSource for DaemonState {
             }
             return Err(ApiError::from(error));
         }
+        let next_contribution = ContributionLimits::from_config(&prepared.document.contribution);
         inner.config = prepared.document;
         inner.generation = applied.generation;
         inner.policy_provenance = prepared.policy.provenance;
+        if let Ok(mut limits) = self.contribution.lock() {
+            *limits = next_contribution;
+        }
         inner.next_operation = inner.next_operation.saturating_add(1);
         let operation_id = format!("apply-{}", inner.next_operation);
         let operation = OperationHandle {
@@ -2867,9 +3675,7 @@ impl ApiStateSource for DaemonState {
 
     fn emergency_stop(&self, reason: &str) -> Result<EmergencyStopResponse, ApiError> {
         let stopped_fast_paths = self.stop_all_fast_path_sessions().map_err(ApiError::from)?;
-        if let Some(transport) = &self.transport {
-            transport.stop();
-        }
+        self.stop_transport_worker().map_err(ApiError::from)?;
         let mut guard = self.lock().map_err(ApiError::from)?;
         if let Ok(mut services) = self.services.lock() {
             services.emergency_stop();
@@ -3550,9 +4356,7 @@ impl ApiStateSource for DaemonState {
                 services.send_message(destination, body, expires_in_secs, now_ms)
             })
             .map_err(ApiError::from)?;
-        if let Some(transport) = &self.transport {
-            transport.wake();
-        }
+        self.wake_transport_worker();
         let mut inner = self.lock().map_err(ApiError::from)?;
         let message = format!(
             "message queued id={} destination={} envelope={} status={} fragments={}",
@@ -3600,9 +4404,7 @@ impl ApiStateSource for DaemonState {
         let response = self
             .with_services(|services| services.ingest_message_frames(frames, now))
             .map_err(ApiError::from)?;
-        if let Some(transport) = &self.transport {
-            transport.wake();
-        }
+        self.wake_transport_worker();
         let mut inner = self.lock().map_err(ApiError::from)?;
         let message = format!(
             "message frames accepted={} received={} relayed={} rejected={}",
@@ -3611,6 +4413,15 @@ impl ApiStateSource for DaemonState {
         push_log(&mut inner, "info", &message);
         Ok(response)
     }
+}
+
+/// Derives the effective store-and-forward quota after applying any configured
+/// storage contribution cap.
+fn effective_store_forward(document: &ConfigDocument) -> StoreForwardConfig {
+    let limits = ContributionLimits::from_config(&document.contribution);
+    let mut store_forward = document.store_forward.clone();
+    store_forward.max_bytes = limits.effective_storage_bytes(store_forward.max_bytes);
+    store_forward
 }
 
 /// Computes local messaging identity and constrained-access preference.
@@ -3934,6 +4745,8 @@ const fn change_class_name(class: ChangeClass) -> &'static str {
         ChangeClass::Radio => "radio",
         ChangeClass::StoreForward => "store_forward",
         ChangeClass::Messaging => "messaging",
+        ChangeClass::Contribution => "contribution",
+        ChangeClass::Dns => "dns",
         ChangeClass::Secrets => "secrets",
         _ => "other",
     }

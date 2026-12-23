@@ -302,6 +302,163 @@ pub fn execute<C: DaemonClient>(
             let status = client.get_node_status()?;
             output(&status, render_peers(&status))
         }
+        Command::DnsStatus => {
+            let response = client.get_dns_policy()?;
+            let status = response.status.clone().unwrap_or_default();
+            output(
+                &response,
+                format!(
+                    "dns: stub_enabled={} listen={} upstream={} queries={} blocked={} forwarded={} errors={} blocklist_entries={} allowlist_entries={}",
+                    status.stub_enabled,
+                    status.listen,
+                    status.upstream,
+                    status.queries,
+                    status.blocked,
+                    status.forwarded,
+                    status.errors,
+                    status.blocked_entries,
+                    status.allowed_entries
+                ),
+            )
+        }
+        Command::DnsUpdate {
+            blocklist_text,
+            allowlist_text,
+            idempotency_key,
+        } => {
+            let response =
+                client.update_dns_blocklist(blocklist_text, allowlist_text, idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "dns: updated={} blocklist_bytes={} allowlist_bytes={}",
+                    response.updated,
+                    response.blocklist_text.len(),
+                    response.allowlist_text.len()
+                ),
+            )
+        }
+        Command::Workspace => {
+            let response = client.get_workspace()?;
+            let paused = response
+                .connectivity
+                .as_ref()
+                .is_some_and(|status| status.paused);
+            output(
+                &response,
+                format!(
+                    "workspace: {} contacts, {} profiles, paused={paused}",
+                    response.contacts.len(),
+                    response.profiles.len()
+                ),
+            )
+        }
+        Command::WorkspaceContact {
+            action,
+            peer,
+            petname,
+            claimed_name,
+            idempotency_key,
+        } => {
+            let response =
+                client.mutate_contact(action, peer, petname, claimed_name, idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "workspace contact: action={action} peer={peer} changed={} contacts={}",
+                    response.changed,
+                    response.contacts.len()
+                ),
+            )
+        }
+        Command::WorkspaceProfileSave {
+            name,
+            description,
+            toml,
+            idempotency_key,
+        } => {
+            let response = client.save_profile(name, description, toml, idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "workspace profile: saved {name} replaced={} profiles={}",
+                    response.replaced,
+                    response.profiles.len()
+                ),
+            )
+        }
+        Command::WorkspaceProfileDelete {
+            name,
+            idempotency_key,
+        } => {
+            let response = client.delete_profile(name, idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "workspace profile: deleted {name} removed={} profiles={}",
+                    response.removed,
+                    response.profiles.len()
+                ),
+            )
+        }
+        Command::WorkspacePause {
+            reason,
+            idempotency_key,
+        } => {
+            let response = client.set_connectivity_paused(true, reason, idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "workspace: paused={} changed={}",
+                    response.paused, response.changed
+                ),
+            )
+        }
+        Command::WorkspaceResume { idempotency_key } => {
+            let response = client.set_connectivity_paused(false, "", idempotency_key)?;
+            output(
+                &response,
+                format!(
+                    "workspace: paused={} changed={}",
+                    response.paused, response.changed
+                ),
+            )
+        }
+        Command::WorkspaceExtras {
+            action,
+            id,
+            kind,
+            target,
+            label,
+            name,
+            conflict_policy,
+            expires_at_ms,
+            resolution,
+            idempotency_key,
+        } => {
+            let response = client.mutate_workspace_extras(
+                action,
+                id,
+                kind,
+                target,
+                label,
+                name,
+                conflict_policy,
+                *expires_at_ms,
+                resolution,
+                idempotency_key,
+            )?;
+            output(
+                &response,
+                format!(
+                    "workspace extras: action={action} changed={} shares={} folders={} conflicts={}",
+                    response.changed,
+                    response.share_links.len(),
+                    response.sync_folders.len(),
+                    response.sync_conflicts.len()
+                ),
+            )
+        }
         Command::Requests => {
             let response = client.list_delegations()?;
             output(

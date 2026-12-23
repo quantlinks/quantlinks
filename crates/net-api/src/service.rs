@@ -22,23 +22,27 @@ use crate::messages::{
     ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyFastPathRendezvousRequest,
     ApplyUpdateRequest, ApplyUpdateResponse, AuthorizeSupportReaderRequest,
     BeginFastPathRendezvousRequest, ConfigPlanResponse, CreateSupportInviteRequest,
-    DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
-    EmergencyStopResponse, EnqueueDelegationRequest, EnqueueDelegationResponse,
-    ExplainConfigRequest, ExplainConfigResponse, FastPathRendezvousInfo, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, GrantTelemetryConsentRequest,
-    IngestMessageFramesRequest, IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse,
-    ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
-    ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
-    ListWorkloadsResponse, LogTailRequest, LogTailResponse, NodeStatus, OperationHandle,
-    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
-    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SendMessageRequest,
-    SendMessageResponse, ShareSupportBundleRequest, StartResourceTransferRequest,
-    StartResourceTransferResponse, SubmitSupportSubmissionRequest, SubscribeRequest,
-    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest,
-    TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    DeleteProfileRequest, DeleteProfileResponse, DiagnosticsSnapshot, DoctorRequest,
+    DoctorResponse, EmergencyStopRequest, EmergencyStopResponse, EnqueueDelegationRequest,
+    EnqueueDelegationResponse, ExplainConfigRequest, ExplainConfigResponse, FastPathRendezvousInfo,
+    GetDiagnosticsRequest, GetDnsPolicyRequest, GetDnsPolicyResponse, GetNodeStatusRequest,
+    GetOperationRequest, GetOperationResponse, GetWorkspaceRequest, GetWorkspaceResponse,
+    GrantTelemetryConsentRequest, IngestMessageFramesRequest, IngestMessageFramesResponse,
+    LeakTestRequest, LeakTestResponse, ListDelegationsRequest, ListDelegationsResponse,
+    ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
+    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
+    LogTailResponse, MutateContactRequest, MutateContactResponse, MutateWorkspaceExtrasRequest,
+    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, PlanConfigRequest,
+    PlanUpdateRequest, PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest,
+    RevokeDelegationRequest, RevokeDelegationResponse, RevokeSupportReaderRequest,
+    RevokeTelemetryConsentRequest, SaveProfileRequest, SaveProfileResponse, SendMessageRequest,
+    SendMessageResponse, SetConnectivityPausedRequest, SetConnectivityPausedResponse,
+    ShareSupportBundleRequest, StartResourceTransferRequest, StartResourceTransferResponse,
+    SubmitSupportSubmissionRequest, SubscribeRequest, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
+    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse,
+    UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse, UpdatePlanResponse,
+    WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -92,6 +96,121 @@ pub trait ApiStateSource: Send + Sync {
     ///
     /// Returns state errors.
     fn node_status(&self) -> Result<NodeStatus, ApiError>;
+    /// Returns the persisted local workspace snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn get_workspace(&self) -> Result<GetWorkspaceResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workspace is not supported by this state source",
+        )))
+    }
+    /// Mutates a local contact preference record.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn mutate_contact(
+        &self,
+        _action: &str,
+        _peer: &str,
+        _petname: &str,
+        _claimed_name: &str,
+    ) -> Result<MutateContactResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workspace is not supported by this state source",
+        )))
+    }
+    /// Saves or replaces a local connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn save_profile(
+        &self,
+        _name: &str,
+        _description: &str,
+        _toml: &str,
+    ) -> Result<SaveProfileResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workspace is not supported by this state source",
+        )))
+    }
+    /// Deletes a local connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns state errors.
+    fn delete_profile(&self, _name: &str) -> Result<DeleteProfileResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workspace is not supported by this state source",
+        )))
+    }
+    /// Sets persisted connectivity pause intent.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn set_connectivity_paused(
+        &self,
+        _paused: bool,
+        _reason: &str,
+        _now_ms: u64,
+    ) -> Result<SetConnectivityPausedResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workspace is not supported by this state source",
+        )))
+    }
+    /// Returns persisted DNS blocklist/allowlist policy and stub status.
+    ///
+    /// # Errors
+    ///
+    /// Returns state errors.
+    fn get_dns_policy(&self) -> Result<GetDnsPolicyResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "DNS policy is not supported by this state source",
+        )))
+    }
+    /// Validates and persists a DNS blocklist/allowlist update.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn update_dns_blocklist(
+        &self,
+        _blocklist_text: &str,
+        _allowlist_text: &str,
+    ) -> Result<UpdateDnsBlocklistResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "DNS policy is not supported by this state source",
+        )))
+    }
+    /// Mutates local share-link and sync-folder metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "state-source mutation mirrors request fields for one workspace extras action"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        _action: &str,
+        _id: &str,
+        _kind: &str,
+        _target: &str,
+        _label: &str,
+        _name: &str,
+        _conflict_policy: &str,
+        _expires_at_ms: u64,
+        _resolution: &str,
+    ) -> Result<MutateWorkspaceExtrasResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workspace extras are not supported by this state source",
+        )))
+    }
     /// Returns a push event stream after a sequence number.
     ///
     /// # Errors
@@ -595,6 +714,174 @@ impl<S: ApiStateSource> NodeApi<S> {
     #[must_use]
     pub fn state(&self) -> Arc<S> {
         Arc::clone(&self.state)
+    }
+
+    /// Returns the persisted local workspace snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth or state errors.
+    pub fn get_workspace(
+        &self,
+        request: GetWorkspaceRequest,
+    ) -> Result<GetWorkspaceResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        self.state.get_workspace()
+    }
+
+    /// Mutates a local contact preference record.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn mutate_contact(
+        &self,
+        request: MutateContactRequest,
+    ) -> Result<MutateContactResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state.mutate_contact(
+            &request.action,
+            &request.peer,
+            &request.petname,
+            &request.claimed_name,
+        )
+    }
+
+    /// Saves or replaces a local connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn save_profile(
+        &self,
+        request: SaveProfileRequest,
+    ) -> Result<SaveProfileResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state
+            .save_profile(&request.name, &request.description, &request.toml)
+    }
+
+    /// Deletes a local connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn delete_profile(
+        &self,
+        request: DeleteProfileRequest,
+    ) -> Result<DeleteProfileResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state.delete_profile(&request.name)
+    }
+
+    /// Sets persisted connectivity pause intent.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn set_connectivity_paused(
+        &self,
+        request: SetConnectivityPausedRequest,
+    ) -> Result<SetConnectivityPausedResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state
+            .set_connectivity_paused(request.paused, &request.reason, 0)
+    }
+
+    /// Returns persisted DNS policy and live stub status.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth or state errors.
+    pub fn get_dns_policy(
+        &self,
+        request: GetDnsPolicyRequest,
+    ) -> Result<GetDnsPolicyResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        self.state.get_dns_policy()
+    }
+
+    /// Validates and persists a DNS blocklist/allowlist update.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn update_dns_blocklist(
+        &self,
+        request: UpdateDnsBlocklistRequest,
+    ) -> Result<UpdateDnsBlocklistResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state
+            .update_dns_blocklist(&request.blocklist_text, &request.allowlist_text)
+    }
+
+    /// Mutates local share-link and sync-folder metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn mutate_workspace_extras(
+        &self,
+        request: MutateWorkspaceExtrasRequest,
+    ) -> Result<MutateWorkspaceExtrasResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_CONFIG)?;
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        self.state.mutate_workspace_extras(
+            &request.action,
+            &request.id,
+            &request.kind,
+            &request.target,
+            &request.label,
+            &request.name,
+            &request.conflict_policy,
+            request.expires_at_ms,
+            &request.resolution,
+        )
     }
 
     /// Returns the node status.

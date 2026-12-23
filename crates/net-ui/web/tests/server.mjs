@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
@@ -142,6 +143,41 @@ const explain = {
       key: "radio.region_preset",
       value: "us915",
       layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "plugins.enabled",
+      value: "false",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "plugins.max_memory_bytes",
+      value: "16777216",
+      layers: ["compiled defaults"],
+    },
+    {
+      key: "plugins.max_fuel",
+      value: "10000000",
+      layers: ["compiled defaults"],
+    },
+    {
+      key: "plugins.max_disk_bytes",
+      value: "67108864",
+      layers: ["compiled defaults"],
+    },
+    {
+      key: "contribution.upload_limit_kbps",
+      value: "0",
+      layers: ["compiled defaults"],
+    },
+    {
+      key: "contribution.download_limit_kbps",
+      value: "0",
+      layers: ["compiled defaults"],
+    },
+    {
+      key: "contribution.storage_limit_mib",
+      value: "0",
+      layers: ["compiled defaults"],
     },
   ],
 };
@@ -312,6 +348,50 @@ function jsonBody(response, statusCode, payload) {
   response.end(body);
 }
 
+const workspaces = new Map();
+
+function workspaceFor(req) {
+  const key = String(req.headers["x-quantlinks-test-session"] ?? "default");
+  let workspace = workspaces.get(key);
+  if (!workspace) {
+    workspace = {
+      next_id: 0,
+      contacts: [],
+      profiles: [],
+      connectivity: { paused: false, since_ms: 0, reason: "" },
+      share_links: [],
+      sync_folders: [],
+      sync_conflicts: [],
+      dns_blocklist_text: "",
+      dns_allowlist_text: "",
+      dns_status: {
+        stub_enabled: true,
+        listen: "127.0.0.1:5353",
+        upstream: "9.9.9.9:53",
+        queries: 12,
+        blocked: 3,
+        forwarded: 9,
+        errors: 0,
+        blocked_entries: 0,
+        allowed_entries: 0,
+      },
+    };
+    workspaces.set(key, workspace);
+  }
+  return workspace;
+}
+
+function cloneWorkspace(workspace) {
+  return {
+    contacts: structuredClone(workspace.contacts),
+    profiles: structuredClone(workspace.profiles),
+    connectivity: structuredClone(workspace.connectivity),
+    share_links: structuredClone(workspace.share_links),
+    sync_folders: structuredClone(workspace.sync_folders),
+    sync_conflicts: structuredClone(workspace.sync_conflicts),
+  };
+}
+
 function authorized(req) {
   const host = req.headers.host ?? "";
   const origin = req.headers.origin;
@@ -343,7 +423,221 @@ function handleApi(req, res) {
       return;
     }
     let result;
+    try {
     switch (method) {
+      case "get_workspace":
+        result = cloneWorkspace(workspaceFor(req));
+        break;
+      case "mutate_contact": {
+        const workspace = workspaceFor(req);
+        const action = String(params.action ?? "");
+        const peer = String(params.peer ?? "").trim();
+        if (!peer) throw new Error("contact peer identifier is required");
+        const existingIndex = workspace.contacts.findIndex((contact) => contact.peer === peer);
+        let changed = true;
+        if (action === "upsert") {
+          const petname = String(params.petname ?? "").trim();
+          const claimedName = String(params.claimed_name ?? "").trim();
+          if (existingIndex >= 0) {
+            const existing = workspace.contacts[existingIndex];
+            if (petname) existing.petname = petname;
+            if (claimedName) existing.claimed_name = claimedName;
+            changed = false;
+          } else {
+            workspace.contacts.push({
+              peer,
+              petname: petname || claimedName || peer.slice(0, 16),
+              claimed_name: claimedName,
+              note: "",
+              verified: false,
+              blocked: false,
+              created_at_ms: Date.now(),
+            });
+          }
+        } else {
+          if (existingIndex < 0) throw new Error("contact not found");
+          const contact = workspace.contacts[existingIndex];
+          if (action === "verify") {
+            contact.verified = true;
+          } else if (action === "unverify") {
+            contact.verified = false;
+          } else if (action === "block") {
+            contact.blocked = true;
+            contact.verified = false;
+          } else if (action === "unblock") {
+            contact.blocked = false;
+          } else if (action === "remove") {
+            workspace.contacts.splice(existingIndex, 1);
+          } else {
+            throw new Error("unsupported contact action");
+          }
+        }
+        result = { changed, contacts: structuredClone(workspace.contacts) };
+        break;
+      }
+      case "save_profile": {
+        const workspace = workspaceFor(req);
+        const name = String(params.name ?? "").trim();
+        if (!name) throw new Error("profile name is required");
+        const toml = String(params.toml ?? "");
+        if (!toml.trim()) throw new Error("profile TOML is empty");
+        const description = String(params.description ?? "").trim();
+        const existingIndex = workspace.profiles.findIndex((profile) => profile.name === name);
+        const replaced = existingIndex >= 0;
+        const profile = { name, description, toml, updated_at_ms: Date.now() };
+        if (replaced) workspace.profiles[existingIndex] = profile;
+        else workspace.profiles.push(profile);
+        result = { replaced, profiles: structuredClone(workspace.profiles) };
+        break;
+      }
+      case "delete_profile": {
+        const workspace = workspaceFor(req);
+        const name = String(params.name ?? "");
+        const existingIndex = workspace.profiles.findIndex((profile) => profile.name === name);
+        if (existingIndex >= 0) workspace.profiles.splice(existingIndex, 1);
+        result = {
+          removed: existingIndex >= 0,
+          profiles: structuredClone(workspace.profiles),
+        };
+        break;
+      }
+      case "set_connectivity_paused": {
+        const workspace = workspaceFor(req);
+        const paused = Boolean(params.paused);
+        const reason = String(params.reason ?? "");
+        const changed = workspace.connectivity.paused !== paused;
+        workspace.connectivity = {
+          paused,
+          since_ms: paused ? Date.now() : 0,
+          reason: paused ? reason : "",
+        };
+        result = { paused, changed };
+        break;
+      }
+      case "get_dns_policy": {
+        const workspace = workspaceFor(req);
+        result = {
+          blocklist_text: workspace.dns_blocklist_text,
+          allowlist_text: workspace.dns_allowlist_text,
+          status: { ...workspace.dns_status },
+        };
+        break;
+      }
+      case "update_dns_blocklist": {
+        const workspace = workspaceFor(req);
+        const blocklistText = String(params.blocklist_text ?? "");
+        const allowlistText = String(params.allowlist_text ?? "");
+        for (const line of `${blocklistText}\n${allowlistText}`.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith("#")) continue;
+          const domain = trimmed.replace(/^0\.0\.0\.0\s+/, "").replace(/^\*\./, "");
+          if (!/^[A-Za-z0-9.-]+$/.test(domain) || domain.startsWith(".") || domain.endsWith(".")) {
+            throw new Error("invalid DNS blocklist/allowlist entry");
+          }
+        }
+        workspace.dns_blocklist_text = blocklistText;
+        workspace.dns_allowlist_text = allowlistText;
+        workspace.dns_status.blocked_entries = blocklistText
+          .split(/\r?\n/)
+          .filter((line) => line.trim() && !line.trim().startsWith("#")).length;
+        workspace.dns_status.allowed_entries = allowlistText
+          .split(/\r?\n/)
+          .filter((line) => line.trim() && !line.trim().startsWith("#")).length;
+        result = {
+          updated: true,
+          blocklist_text: blocklistText,
+          allowlist_text: allowlistText,
+          status: { ...workspace.dns_status },
+        };
+        break;
+      }
+      case "mutate_workspace_extras": {
+        const workspace = workspaceFor(req);
+        const action = String(params.action ?? "");
+        const id = String(params.id ?? "");
+        let changed = true;
+        if (action === "share_create") {
+          const kind = String(params.kind ?? "");
+          const target = String(params.target ?? "").trim();
+          if (kind !== "file" && kind !== "site") {
+            throw new Error("share link kind must be file or site");
+          }
+          if (!target) throw new Error("share link target is required");
+          workspace.next_id += 1;
+          workspace.share_links.push({
+            id: `share-${workspace.next_id}`,
+            kind,
+            target,
+            label: String(params.label ?? "").trim(),
+            created_at_ms: Date.now(),
+            expires_at_ms: Number(params.expires_at_ms ?? 0),
+          });
+        } else if (action === "share_delete") {
+          const before = workspace.share_links.length;
+          workspace.share_links = workspace.share_links.filter((entry) => entry.id !== id);
+          changed = workspace.share_links.length !== before;
+        } else if (action === "sync_add") {
+          const name = String(params.name ?? "").trim();
+          const localPath = String(params.target ?? "").trim();
+          if (!name) throw new Error("sync folder name is required");
+          if (!localPath) throw new Error("sync folder path is required");
+          const policy = String(params.conflict_policy ?? "").trim() || "prompt";
+          if (!["prompt", "prefer-local", "prefer-remote"].includes(policy)) {
+            throw new Error("unsupported sync conflict policy");
+          }
+          workspace.next_id += 1;
+          workspace.sync_folders.push({
+            id: `sync-${workspace.next_id}`,
+            name,
+            local_path: localPath,
+            invite_code: randomBytes(12).toString("hex"),
+            conflict_policy: policy,
+            created_at_ms: Date.now(),
+            last_synced_ms: 0,
+          });
+        } else if (action === "sync_rotate_invite") {
+          const folder = workspace.sync_folders.find((entry) => entry.id === id);
+          if (!folder) throw new Error("sync folder not found");
+          folder.invite_code = randomBytes(12).toString("hex");
+        } else if (action === "sync_delete") {
+          const before = workspace.sync_folders.length;
+          workspace.sync_folders = workspace.sync_folders.filter((entry) => entry.id !== id);
+          workspace.sync_conflicts = workspace.sync_conflicts.filter(
+            (entry) => entry.folder_id !== id,
+          );
+          changed = workspace.sync_folders.length !== before;
+        } else if (action === "sync_conflict_record") {
+          const folderId = id;
+          const folder = workspace.sync_folders.find((entry) => entry.id === folderId);
+          if (!folder) throw new Error("sync folder not found");
+          workspace.next_id += 1;
+          workspace.sync_conflicts.push({
+            id: `conflict-${workspace.next_id}`,
+            folder_id: folderId,
+            path: String(params.target ?? "").trim(),
+            detail: String(params.label ?? "").trim(),
+            resolution: "",
+            resolved: false,
+            created_at_ms: Date.now(),
+          });
+        } else if (action === "sync_conflict_resolve") {
+          const conflict = workspace.sync_conflicts.find((entry) => entry.id === id);
+          if (!conflict) throw new Error("sync conflict not found");
+          const resolution = String(params.resolution ?? "").trim();
+          if (!resolution) throw new Error("conflict resolution is required");
+          conflict.resolved = true;
+          conflict.resolution = resolution;
+        } else {
+          throw new Error("unsupported workspace extras action");
+        }
+        result = {
+          changed,
+          share_links: structuredClone(workspace.share_links),
+          sync_folders: structuredClone(workspace.sync_folders),
+          sync_conflicts: structuredClone(workspace.sync_conflicts),
+        };
+        break;
+      }
       case "status":
         result = status;
         break;
@@ -751,6 +1045,10 @@ function handleApi(req, res) {
       default:
         jsonBody(res, 200, { ok: false, error: `unknown local API method ${method}` });
         return;
+    }
+    } catch (error) {
+      jsonBody(res, 200, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      return;
     }
     jsonBody(res, 200, { ok: true, result });
   });

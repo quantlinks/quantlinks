@@ -5,15 +5,17 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use net_api::{
-    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DiagnosticsSnapshot,
-    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, FastPathRendezvousInfo,
+    ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DeleteProfileResponse,
+    DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
+    FastPathRendezvousInfo, GetDnsPolicyResponse, GetWorkspaceResponse,
     IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse, ListMessagesResponse,
     ListSupportBundlesResponse, ListWorkloadsResponse, LocalCall, LocalRequest, LocalResponse,
-    LogTailResponse, MessageFrame, NodeStatus, OperationHandle, RevokeDelegationResponse,
-    SendMessageResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
-    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse,
-    WriteSupportBundleResponse,
+    LogTailResponse, MessageFrame, MutateContactResponse, MutateWorkspaceExtrasResponse,
+    NodeStatus, OperationHandle, RevokeDelegationResponse, SaveProfileResponse,
+    SendMessageResponse, SetConnectivityPausedResponse, StartResourceTransferResponse,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse,
+    UpdateDnsBlocklistResponse, UpdatePlanResponse, WriteSupportBundleResponse,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -250,6 +252,97 @@ pub trait DaemonClient {
     ///
     /// Returns transport or API errors.
     fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, CliError>;
+    /// Returns persisted DNS blocklist policy and live stub status.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn get_dns_policy(&self) -> Result<GetDnsPolicyResponse, CliError>;
+    /// Validates and persists DNS blocklist/allowlist policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+        idempotency_key: &str,
+    ) -> Result<UpdateDnsBlocklistResponse, CliError>;
+    /// Returns the persisted local workspace snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn get_workspace(&self) -> Result<GetWorkspaceResponse, CliError>;
+    /// Mutates a local contact preference record.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn mutate_contact(
+        &self,
+        action: &str,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateContactResponse, CliError>;
+    /// Saves or replaces a local connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn save_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        idempotency_key: &str,
+    ) -> Result<SaveProfileResponse, CliError>;
+    /// Deletes a local connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn delete_profile(
+        &self,
+        name: &str,
+        idempotency_key: &str,
+    ) -> Result<DeleteProfileResponse, CliError>;
+    /// Persists connectivity pause intent.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn set_connectivity_paused(
+        &self,
+        paused: bool,
+        reason: &str,
+        idempotency_key: &str,
+    ) -> Result<SetConnectivityPausedResponse, CliError>;
+    /// Mutates local share-link and sync-folder metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "CLI client mirrors request fields for workspace extras"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        action: &str,
+        id: &str,
+        kind: &str,
+        target: &str,
+        label: &str,
+        name: &str,
+        conflict_policy: &str,
+        expires_at_ms: u64,
+        resolution: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateWorkspaceExtrasResponse, CliError>;
     /// Lists pending capability delegations.
     ///
     /// # Errors
@@ -764,6 +857,123 @@ impl DaemonClient for LocalApiClient {
         self.call(LocalCall::Subscribe {
             session_chain: self.read_chain(),
             after_sequence,
+        })
+    }
+
+    fn get_dns_policy(&self) -> Result<GetDnsPolicyResponse, CliError> {
+        self.call(LocalCall::GetDnsPolicy {
+            session_chain: self.read_chain(),
+        })
+    }
+
+    fn update_dns_blocklist(
+        &self,
+        blocklist_text: &str,
+        allowlist_text: &str,
+        idempotency_key: &str,
+    ) -> Result<UpdateDnsBlocklistResponse, CliError> {
+        self.call(LocalCall::UpdateDnsBlocklist {
+            session_chain: self.admin_chain(),
+            blocklist_text: String::from(blocklist_text),
+            allowlist_text: String::from(allowlist_text),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn get_workspace(&self) -> Result<GetWorkspaceResponse, CliError> {
+        self.call(LocalCall::GetWorkspace {
+            session_chain: self.read_chain(),
+        })
+    }
+    fn mutate_contact(
+        &self,
+        action: &str,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateContactResponse, CliError> {
+        self.call(LocalCall::MutateContact {
+            session_chain: self.admin_chain(),
+            action: String::from(action),
+            peer: String::from(peer),
+            petname: String::from(petname),
+            claimed_name: String::from(claimed_name),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn save_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+        idempotency_key: &str,
+    ) -> Result<SaveProfileResponse, CliError> {
+        self.call(LocalCall::SaveProfile {
+            session_chain: self.admin_chain(),
+            name: String::from(name),
+            description: String::from(description),
+            toml: String::from(toml),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn delete_profile(
+        &self,
+        name: &str,
+        idempotency_key: &str,
+    ) -> Result<DeleteProfileResponse, CliError> {
+        self.call(LocalCall::DeleteProfile {
+            session_chain: self.admin_chain(),
+            name: String::from(name),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    fn set_connectivity_paused(
+        &self,
+        paused: bool,
+        reason: &str,
+        idempotency_key: &str,
+    ) -> Result<SetConnectivityPausedResponse, CliError> {
+        self.call(LocalCall::SetConnectivityPaused {
+            session_chain: self.admin_chain(),
+            paused,
+            reason: String::from(reason),
+            idempotency_key: String::from(idempotency_key),
+        })
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "CLI client mirrors request fields for workspace extras"
+    )]
+    fn mutate_workspace_extras(
+        &self,
+        action: &str,
+        id: &str,
+        kind: &str,
+        target: &str,
+        label: &str,
+        name: &str,
+        conflict_policy: &str,
+        expires_at_ms: u64,
+        resolution: &str,
+        idempotency_key: &str,
+    ) -> Result<MutateWorkspaceExtrasResponse, CliError> {
+        self.call(LocalCall::MutateWorkspaceExtras {
+            session_chain: self.admin_chain(),
+            action: String::from(action),
+            id: String::from(id),
+            kind: String::from(kind),
+            target: String::from(target),
+            label: String::from(label),
+            name: String::from(name),
+            conflict_policy: String::from(conflict_policy),
+            expires_at_ms,
+            resolution: String::from(resolution),
+            idempotency_key: String::from(idempotency_key),
         })
     }
 

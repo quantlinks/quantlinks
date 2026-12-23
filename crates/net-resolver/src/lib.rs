@@ -15,6 +15,7 @@
 
 extern crate alloc;
 
+pub mod blocklist;
 pub mod doq;
 pub mod error;
 pub mod resolv_conf;
@@ -22,6 +23,9 @@ pub mod resolver;
 pub mod wire;
 pub mod zone;
 
+pub use blocklist::{
+    Blocklist, MAX_BLOCKLIST_BYTES, MAX_BLOCKLIST_ENTRIES, MAX_BLOCKLIST_LINE_BYTES,
+};
 pub use doq::{DoqQueryBackend, DoqUpstream, MockDoqBackend};
 pub use error::ResolverError;
 pub use resolv_conf::{

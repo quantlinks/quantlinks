@@ -458,7 +458,162 @@ export interface ApiEvent {
   [key: string]: unknown;
 }
 
+export interface WorkspaceContactRecord {
+  peer: string;
+  petname: string;
+  claimed_name: string;
+  note: string;
+  verified: boolean;
+  blocked: boolean;
+  created_at_ms: number;
+}
+
+export interface WorkspaceProfileRecord {
+  name: string;
+  description: string;
+  toml: string;
+  updated_at_ms: number;
+}
+
+export interface ConnectivityStatus {
+  paused: boolean;
+  since_ms: number;
+  reason: string;
+}
+
+export interface WorkspaceShareLinkRecord {
+  id: string;
+  kind: string;
+  target: string;
+  label: string;
+  created_at_ms: number;
+  expires_at_ms: number;
+}
+
+export interface WorkspaceSyncFolderRecord {
+  id: string;
+  name: string;
+  local_path: string;
+  invite_code: string;
+  conflict_policy: string;
+  created_at_ms: number;
+  last_synced_ms: number;
+}
+
+export interface WorkspaceSyncConflictRecord {
+  id: string;
+  folder_id: string;
+  path: string;
+  detail: string;
+  resolution: string;
+  resolved: boolean;
+  created_at_ms: number;
+}
+
+export interface GetWorkspaceResponse {
+  contacts: WorkspaceContactRecord[];
+  profiles: WorkspaceProfileRecord[];
+  connectivity: ConnectivityStatus | null;
+  share_links: WorkspaceShareLinkRecord[];
+  sync_folders: WorkspaceSyncFolderRecord[];
+  sync_conflicts: WorkspaceSyncConflictRecord[];
+}
+
+export interface MutateWorkspaceExtrasRequest {
+  action: string;
+  id?: string;
+  kind?: string;
+  target?: string;
+  label?: string;
+  name?: string;
+  conflict_policy?: string;
+  expires_at_ms?: number;
+  resolution?: string;
+  idempotency_key: string;
+}
+
+export interface MutateWorkspaceExtrasResponse {
+  changed: boolean;
+  share_links: WorkspaceShareLinkRecord[];
+  sync_folders: WorkspaceSyncFolderRecord[];
+  sync_conflicts: WorkspaceSyncConflictRecord[];
+}
+
+export interface MutateContactResponse {
+  changed: boolean;
+  contacts: WorkspaceContactRecord[];
+}
+
+export interface SaveProfileResponse {
+  replaced: boolean;
+  profiles: WorkspaceProfileRecord[];
+}
+
+export interface DeleteProfileResponse {
+  removed: boolean;
+  profiles: WorkspaceProfileRecord[];
+}
+
+export interface SetConnectivityPausedResponse {
+  paused: boolean;
+  changed: boolean;
+}
+
+export interface DnsPolicyStatus {
+  stub_enabled: boolean;
+  listen: string;
+  upstream: string;
+  queries: number;
+  blocked: number;
+  forwarded: number;
+  errors: number;
+  blocked_entries: number;
+  allowed_entries: number;
+}
+
+export interface GetDnsPolicyResponse {
+  blocklist_text: string;
+  allowlist_text: string;
+  status: DnsPolicyStatus | null;
+}
+
+export interface UpdateDnsBlocklistResponse {
+  updated: boolean;
+  blocklist_text: string;
+  allowlist_text: string;
+  status: DnsPolicyStatus | null;
+}
+
 export interface NetApiClient {
+  getDnsPolicy(): Promise<GetDnsPolicyResponse>;
+  updateDnsBlocklist(
+    blocklistText: string,
+    allowlistText: string,
+    idempotencyKey: string,
+  ): Promise<UpdateDnsBlocklistResponse>;
+  getWorkspace(): Promise<GetWorkspaceResponse>;
+  mutateContact(
+    action: string,
+    peer: string,
+    petname: string,
+    claimedName: string,
+    idempotencyKey: string,
+  ): Promise<MutateContactResponse>;
+  saveProfile(
+    name: string,
+    description: string,
+    toml: string,
+    idempotencyKey: string,
+  ): Promise<SaveProfileResponse>;
+  deleteProfile(name: string, idempotencyKey: string): Promise<DeleteProfileResponse>;
+  setConnectivityPaused(
+    paused: boolean,
+    reason: string,
+    idempotencyKey: string,
+  ): Promise<SetConnectivityPausedResponse>;
+  mutateWorkspaceExtras(
+    request: MutateWorkspaceExtrasRequest,
+  ): Promise<MutateWorkspaceExtrasResponse>;
   getNodeStatus(): Promise<NodeStatus>;
   explainConfig(): Promise<ExplainConfigResponse>;
   planConfig(expectedGeneration: number, desiredToml: string): Promise<ConfigPlanResponse>;
@@ -601,6 +756,41 @@ export function createClient(): NetApiClient {
 
 function clientFromCall(call: ApiCall): NetApiClient {
   return {
+    getDnsPolicy: () => call("get_dns_policy"),
+    updateDnsBlocklist: (blocklistText, allowlistText, idempotencyKey) =>
+      call("update_dns_blocklist", {
+        blocklist_text: blocklistText,
+        allowlist_text: allowlistText,
+        idempotency_key: idempotencyKey,
+      }),
+    getWorkspace: () => call("get_workspace"),
+    mutateContact: (action, peer, petname, claimedName, idempotencyKey) =>
+      call("mutate_contact", {
+        action,
+        peer,
+        petname,
+        claimed_name: claimedName,
+        idempotency_key: idempotencyKey,
+      }),
+    saveProfile: (name, description, toml, idempotencyKey) =>
+      call("save_profile", {
+        name,
+        description,
+        toml,
+        idempotency_key: idempotencyKey,
+      }),
+    deleteProfile: (name, idempotencyKey) =>
+      call("delete_profile", {
+        name,
+        idempotency_key: idempotencyKey,
+      }),
+    setConnectivityPaused: (paused, reason, idempotencyKey) =>
+      call("set_connectivity_paused", {
+        paused,
+        reason,
+        idempotency_key: idempotencyKey,
+      }),
+    mutateWorkspaceExtras: (request) => call("mutate_workspace_extras", { ...request }),
     getNodeStatus: () => call("status"),
     explainConfig: () => call("explain_config"),
     planConfig: (expectedGeneration, desiredToml) =>

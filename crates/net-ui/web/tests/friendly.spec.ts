@@ -1,0 +1,228 @@
+import { expect, test, type Page } from "@playwright/test";
+import { E2E_TOKEN, openApp, stripIsolation } from "./helpers";
+
+async function regionText(page: Page, selector: string): Promise<string> {
+  return stripIsolation(await page.locator(selector).innerText());
+}
+
+test.describe("friendly control-plane workspace", () => {
+  test("setup guide tracks first steps, runs connection check, and can be hidden", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    await expect(page.locator("#setup-steps")).toBeVisible();
+    await expect(page.locator("#setup-role")).toContainText("Done");
+    await expect(page.locator("#setup-check-button")).toBeVisible();
+
+    await page.locator("#connection-check-run").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Connection check complete");
+    await expect(page.locator("#connection-check-result")).toBeVisible();
+    await expect.poll(() => regionText(page, "#connection-check-result")).toMatch(/Crypto suite 1 is active/);
+    await expect.poll(() => regionText(page, "#connection-check-result")).toContain("Leak test passed all 3 checks");
+    await expect.poll(() => regionText(page, "#connection-check-result")).toContain("Telemetry is off");
+    await expect(page.locator("#setup-check")).toContainText("Done");
+
+    await expect(page.locator(".privacy-summary-card")).toContainText(/Telemetry/i);
+    await expect(page.locator(".privacy-summary-card")).toContainText(/VPN kill switch/i);
+    await expect(page.locator(".privacy-summary-card")).toContainText(/Off/i);
+
+    await page.locator("#setup-dismiss").click();
+    await expect(page.locator(".setup-card")).toHaveCount(0);
+    await expect(page.locator("#setup-show")).toBeVisible();
+    await page.locator("#setup-show").click();
+    await expect(page.locator(".setup-card")).toBeVisible();
+  });
+
+  test("contact links add local contacts with safety numbers, verification, blocking, and message labels", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    await expect(page.locator("#contact-link-value")).toHaveValue(/^p2p:\/\/contact\?peer=lunar-ops/);
+    await expect(page.locator(".people-card")).toContainText(/No contacts yet/i);
+
+    await page.locator("#contact-add-input").fill("p2p://contact?peer=peer-mira&name=Mira%20Chen");
+    await page.locator("#contact-add-petname").fill("Mira");
+    await page.locator("#contact-add-button").click();
+    await expect(page.locator("#notice-region")).toContainText(/Contact added/i);
+    const card = page.locator(".contact-card");
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText("Mira");
+    await expect(card).toContainText("Unverified");
+    await expect(page.locator("#contact-safety-0")).toHaveText(
+      /^(?:\d{5} ){11}\d{5}$/,
+      { timeout: 5000 },
+    );
+
+    await page.locator("#contact-verify-0").click();
+    await expect(card).toContainText("Verified");
+    await page.locator("#contact-block-0").click();
+    await expect(card).toContainText("Blocked");
+    await expect(page.locator("#contact-message-0")).toBeDisabled();
+
+    await page.locator("#contact-unblock-0").click();
+    await page.locator("#contact-message-0").click();
+    await expect(page.locator("#messages-destination")).toHaveValue("peer-mira");
+    await page.locator("#messages-body").fill("hello Mira");
+    await page.locator("#messages-send").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toMatch(/Message msg-002 queued/i);
+
+    // Duplicate adds update the existing contact rather than creating a second one.
+    await page.locator('.app-nav a[data-route="peers-requests"]').click();
+    await page.locator("#contact-add-input").fill("peer-mira");
+    await page.locator("#contact-add-petname").fill("Mira Laptop");
+    await page.locator("#contact-add-button").click();
+    await expect(page.locator("#notice-region")).toContainText(/Contact updated/i);
+    await expect(page.locator(".contact-card")).toHaveCount(1);
+    await expect(page.locator(".contact-card")).toContainText("Mira Laptop");
+
+    // Daemon-backed workspace persistence retains contacts across app restarts.
+    await page.evaluate((token) => {
+      window.location.hash = `#token=${token}&route=peers-requests`;
+    }, E2E_TOKEN);
+    await page.reload();
+    await expect(page.locator("#main-content .surface")).toBeVisible();
+    await expect(page.locator(".contact-card")).toHaveCount(1);
+    await expect(page.locator(".contact-card")).toContainText("Mira Laptop");
+
+    await page.locator("#contact-remove-0").click();
+    await expect(page.locator(".contact-card")).toHaveCount(0);
+    await expect(page.locator("#notice-region")).toContainText(/Contact removed/i);
+  });
+
+  test("invalid contact links and blocked recipients show clear errors", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill("https://example.invalid/not-a-link");
+    await page.locator("#contact-add-button").click();
+    await expect.poll(() => regionText(page, "#error-region")).toContain("not a p2p contact link");
+
+    await page.locator("#contact-add-input").fill("p2p://contact?peer=blocked-peer&name=Blocked");
+    await page.locator("#contact-add-button").click();
+    await page.locator("#contact-block-0").click();
+    await page.locator('.app-nav a[data-route="connect"]').click();
+    await page.locator("#messages-destination").fill("blocked-peer");
+    await page.locator("#messages-body").fill("should not send");
+    await page.locator("#messages-send").click();
+    await expect.poll(() => regionText(page, "#error-region")).toContain("blocked locally");
+  });
+
+  test("saved profiles validate TOML, load into the Network draft, and require plan confirmation", async ({ page }) => {
+    await openApp(page, { route: "network" });
+    await expect(page.locator(".profiles-card")).toContainText(/No saved profiles yet/i);
+
+    await page.locator("#network-draft-toml").fill('[vpn]\nenabled = true\nkill_switch = true\n');
+    await page.locator("#profile-name").fill("Travel private");
+    await page.locator("#profile-description").fill("VPN with kill switch");
+    await page.locator("#profile-save-button").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Profile Travel private saved");
+    await expect(page.locator(".profile-card")).toContainText("Travel private");
+    await expect(page.locator(".profile-card")).toContainText("VPN with kill switch");
+
+    await page.locator("#network-draft-toml").fill('[routing]\ndefault_profile = "direct-multipath"\n');
+    await page.locator("#profile-load-0").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Plan configuration to review");
+    await expect(page.locator("#network-draft-toml")).toHaveValue(/kill_switch = true/);
+    // Loading a profile must not apply anything.
+    await expect(page.locator("#network-apply-button")).toHaveCount(0);
+    await page.getByRole("button", { name: /Plan configuration/i }).click();
+    await expect(page.locator("#network-plan-result")).toContainText(/vpn\.enabled/);
+    await expect(page.locator("#network-apply-button")).toBeDisabled();
+
+    await page.locator("#network-draft-toml").fill("[secrets]\nkey = \"nope\"\n");
+    await page.locator("#profile-name").fill("Bad profile");
+    await page.locator("#profile-save-button").click();
+    await expect.poll(() => regionText(page, "#error-region")).toContain("cannot contain secrets");
+
+    await page.locator("#network-draft-toml").fill('default_profile = "direct-multipath"\n');
+    await page.locator("#profile-delete-0").click();
+    await expect(page.locator("#notice-region")).toContainText(/deleted/i);
+    await expect(page.locator(".profile-card")).toHaveCount(0);
+  });
+});
+
+test("offline pause persists its reason across restarts and resume clears it", async ({ page }) => {
+  await openApp(page, { route: "connect" });
+  await expect(page.locator("#pause-status")).toHaveText("Online");
+
+  await page.locator("#pause-reason").fill("maintenance");
+  await page.locator("#pause-button").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Networking paused");
+  await expect.poll(() => regionText(page, "#pause-status")).toContain("Paused: maintenance");
+  await expect(page.locator("#pause-resume-button")).toBeVisible();
+
+  await page.evaluate((token) => {
+    window.location.hash = `#token=${token}&route=connect`;
+  }, E2E_TOKEN);
+  await page.reload();
+  await expect(page.locator("#main-content .surface")).toBeVisible();
+  await expect.poll(() => regionText(page, "#pause-status")).toContain("Paused: maintenance");
+
+  await page.locator("#pause-resume-button").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Networking resumed");
+  await expect(page.locator("#pause-status")).toHaveText("Online");
+  await expect(page.locator("#pause-button")).toBeVisible();
+});
+
+test("plugins page explains install permissions and resource caps", async ({ page }) => {
+  await openApp(page, { route: "plugins" });
+  const card = page.locator(".plugins-permissions-card");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("signed manifest");
+  await expect(card).toContainText("deny-by-default");
+  await expect(card).toContainText("Disabled");
+  await expect(card).toContainText("plugins.max_memory_bytes");
+  await expect(card).toContainText("16777216");
+  await expect(card).toContainText("blob storage");
+});
+
+test("workspace extras manage share links and sync folder invites", async ({ page }) => {
+  await openApp(page, { route: "peers-requests" });
+  const extras = page.locator(".workspace-extras-card");
+  await expect(extras).toBeVisible();
+
+  await page.locator("#share-target").fill("/tmp/report.pdf");
+  await page.locator("#share-label").fill("Quarterly report");
+  await page.locator("#share-create-button").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Share link created");
+  await expect(page.locator(".share-link-card")).toHaveCount(1);
+  await expect(page.locator(".share-link-card")).toContainText("Quarterly report");
+  await expect(page.locator(".share-link-value")).toHaveText(/^p2p:\/\/share\/share-\d+/);
+
+  await page.locator("#sync-name").fill("Notes");
+  await page.locator("#sync-path").fill("/home/user/Notes");
+  await page.locator("#sync-policy").selectOption("prefer-local");
+  await page.locator("#sync-add-button").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Sync folder added");
+  await expect(page.locator(".sync-folder-card")).toHaveCount(1);
+  await expect(page.locator(".sync-folder-card")).toContainText("prefer-local");
+  const inviteBefore = await page.locator(".sync-invite-value").innerText();
+  await expect(page.locator(".sync-invite-value")).toHaveText(
+    /^p2p:\/\/sync\?folder=sync-\d+&invite=[0-9a-f]{24}$/,
+  );
+  await page.locator("#sync-rotate-0").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Sync invite rotated");
+  await expect.poll(async () => page.locator(".sync-invite-value").innerText()).not.toBe(
+    inviteBefore,
+  );
+  await expect(page.locator(".workspace-conflicts-section")).toContainText("No sync conflicts recorded");
+
+  await page.locator("#sync-delete-0").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("Sync folder deleted");
+  await expect(page.locator(".sync-folder-card")).toHaveCount(0);
+  await page.locator("#share-delete-0").click();
+  await expect(page.locator(".share-link-card")).toHaveCount(0);
+});
+
+test("dns card saves blocklists and shows stub status", async ({ page }) => {
+  await openApp(page, { route: "network" });
+  const card = page.locator(".dns-card");
+  await expect(card).toBeVisible();
+  await expect(page.locator("#dns-status")).toContainText("Enabled");
+  await expect(page.locator("#dns-status")).toContainText("127.0.0.1:5353");
+  await expect(page.locator("#dns-status")).toContainText("9.9.9.9:53");
+
+  await page.locator("#dns-blocklist").fill("ads.example\n0.0.0.0 tracker.example\n");
+  await page.locator("#dns-allowlist").fill("good.ads.example\n");
+  await page.locator("#dns-update-button").click();
+  await expect.poll(() => regionText(page, "#notice-region")).toContain("DNS rules saved");
+  await expect.poll(() => regionText(page, "#dns-status")).toContain("2 / 1");
+
+  await page.locator("#dns-blocklist").fill("not a domain!!\n");
+  await page.locator("#dns-update-button").click();
+  await expect.poll(() => regionText(page, "#error-region")).toContain("invalid DNS blocklist");
+});

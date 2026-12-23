@@ -12,6 +12,16 @@ contact-window state, plus duty-cycle compliance and policy provenance. The
 per-path throughput/RTT table is derived from the push event stream; Refresh
 reloads live state from the local API.
 
+The **setup guide** shows up to four first-run steps derived from live state:
+confirm role/preset, run a connection check, add a contact, and send a first
+message. It can be hidden and restored; the preference is stored locally in
+this client. **Check connection** runs only read-only calls (status, config
+explain, doctor inspect, leak test, and diagnostics) and lists suite, duty
+cycle, doctor, leak test, peer/path, telemetry, and routing findings with links
+to the relevant surface. It never repairs or changes anything. The **Privacy
+and sharing summary** is read-only and links to existing controls for
+telemetry, kill switch, routing profile, DHT, resolver, and support sharing.
+
 Daemon roles restrict which surfaces are valid; see the roles table in the
 website documentation. `HeadlessRelay` and `Appliance` nodes expose relay
 administration without a user identity, and `FieldRelay` nodes are restricted
@@ -48,6 +58,18 @@ subsystem and `daemon_messaging_*` metrics).
 
 ## Capability delegation {#delegation}
 
+The **People** card keeps a local address book of peer identifiers and
+friendly names in this client's storage. You can share a `p2p://contact` link
+containing your local endpoint identifier and name, add a contact from a link
+or raw identifier, compare a SHA-512-derived safety number, mark a contact
+verified/unverified, block/unblock locally, remove it, or jump to Messages with
+the destination prefilled. Contact links are unverified hints and grant no
+capabilities; safety-number verification is a local reminder only. Blocking
+refuses sends from this UI and hides matching labels locally, but is not a
+network-level block. Inbound/outbound message destination lists and history
+labels use contact names when present. Contacts persist in browser/desktop
+local storage, not in the daemon state directory.
+
 Every pending capability delegation is presented as an effect preview, not as
 a token: it states what the grantee may do, the resource scope, and when the
 authority expires. The provenance chain names each step from the root session
@@ -79,6 +101,14 @@ Workload tables are read-only; use `netctl workload-action <ID>
 start|stop|restart --confirm` for authorized lifecycle changes.
 
 ## Network and plan/apply {#network}
+
+The **Saved connection profiles** card stores named, locally validated TOML
+patch fragments in this client's storage. Saving uses the current Network
+draft and rejects `[secrets]`, `node.role`, unknown line shapes, and oversized
+input. Loading a profile fills the Network draft and invalidates any existing
+plan; it never applies or plans automatically. Deleting a profile affects only
+this client's saved copy. Profiles remain subject to the normal Plan
+configuration → diff review → confirmation → Apply flow.
 
 The Network surface shows effective network, routing, resolver, and VPN keys
 with their complete provenance chain. The kill switch control stages

@@ -5,12 +5,16 @@ import type {
   DelegationRecord,
   DiagnosticProbe,
   DiagnosticsSnapshot,
+  DnsPolicyStatus,
   DoctorResponse,
   ExplainConfigResponse,
   ListMessagesResponse,
   LogLine,
   NetApiClient,
   NodeStatus,
+  WorkspaceShareLinkRecord,
+  WorkspaceSyncConflictRecord,
+  WorkspaceSyncFolderRecord,
   OperationHandle,
   ShellDiagnostics,
   SupportBundlePreviewResponse,
@@ -20,7 +24,15 @@ import type {
   SupportAgentBundleInfo,
   SupportBundleInfo,
 } from "./api";
+import type { ConnectionCheckResult } from "./health";
 import { setTomlKillSwitch } from "./settings";
+import {
+  type Contact,
+  type SavedProfile,
+  contactsFromRecords,
+  loadSetupDismissed,
+  profilesFromRecords,
+} from "./workspace";
 
 export interface DelegationRequest {
   id: string;
@@ -101,6 +113,18 @@ export interface AppState {
   leakDetail: string;
   supportBundlePath: string;
   supportBundleReviewed: boolean;
+  contacts: Contact[];
+  profiles: SavedProfile[];
+  shareLinks: WorkspaceShareLinkRecord[];
+  syncFolders: WorkspaceSyncFolderRecord[];
+  syncConflicts: WorkspaceSyncConflictRecord[];
+  dnsBlocklistText: string;
+  dnsAllowlistText: string;
+  dnsStatus: DnsPolicyStatus | null;
+  connectivityPaused: boolean;
+  connectivityReason: string;
+  connectionCheck: ConnectionCheckResult | null;
+  onboardingDismissed: boolean;
   notice: string;
   error: string;
 }
@@ -163,6 +187,18 @@ export function createState(): AppState {
     leakDetail: "",
     supportBundleReviewed: false,
     supportBundlePath: "",
+    contacts: [],
+    profiles: [],
+    shareLinks: [],
+    syncFolders: [],
+    syncConflicts: [],
+    dnsBlocklistText: "",
+    dnsAllowlistText: "",
+    dnsStatus: null,
+    connectivityPaused: false,
+    connectivityReason: "",
+    connectionCheck: null,
+    onboardingDismissed: loadSetupDismissed(),
     notice: "",
     error: "",
   };
@@ -181,8 +217,10 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     client.diagnostics(),
     client.diagnosticProbes(),
     client.shellDiagnostics(),
+    client.getWorkspace(),
+    client.getDnsPolicy(),
   ]);
-  const [status, explain, workloads, events, logs, delegations, messages, diagnostics, probes, shell] = results;
+  const [status, explain, workloads, events, logs, delegations, messages, diagnostics, probes, shell, workspace, dns] = results;
   const initialLoad = state.status === null;
   const hasStagedKillSwitch = state.settingsDraft["vpn.kill_switch"] !== undefined;
   let derivedKillSwitch: boolean | null = null;
@@ -191,7 +229,12 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     if (initialLoad) {
       state.selectedPreset = status.value.preset || state.selectedPreset;
     }
-    if (!hasStagedKillSwitch) {
+    if (dns.status === "fulfilled") {
+    state.dnsBlocklistText = dns.value.blocklist_text;
+    state.dnsAllowlistText = dns.value.allowlist_text;
+    state.dnsStatus = dns.value.status;
+  }
+  if (!hasStagedKillSwitch) {
       derivedKillSwitch = status.value.role !== "field-relay";
     }
   }
@@ -217,6 +260,17 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (diagnostics.status === "fulfilled") state.diagnostics = diagnostics.value;
   if (probes.status === "fulfilled") state.diagnosticProbes = probes.value;
   if (shell.status === "fulfilled") state.shellDiagnostics = shell.value;
+  if (workspace.status === "fulfilled") {
+    state.contacts = contactsFromRecords(workspace.value.contacts);
+    state.profiles = profilesFromRecords(workspace.value.profiles);
+    state.shareLinks = workspace.value.share_links;
+    state.syncFolders = workspace.value.sync_folders;
+    state.syncConflicts = workspace.value.sync_conflicts;
+    state.connectivityPaused = workspace.value.connectivity?.paused === true;
+    state.connectivityReason = workspace.value.connectivity?.reason ?? "";
+  } else {
+    state.error = String(workspace.reason);
+  }
   if (!hasStagedKillSwitch) {
     if (derivedKillSwitch !== null) {
       state.killSwitch = derivedKillSwitch;

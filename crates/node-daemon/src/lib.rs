@@ -19,7 +19,10 @@
 extern crate alloc;
 
 pub mod audit;
+pub mod connectivity;
+pub mod contribution;
 pub mod daemon;
+pub mod dns_stub;
 pub mod error;
 pub mod fastpath;
 pub mod frame_transport;
@@ -49,11 +52,17 @@ pub mod time_source;
 pub mod update;
 pub mod web;
 pub mod workloads;
+pub mod workspace;
 
 pub use audit::{
     CONTROL_AUDIT_FILE_NAME, ControlAuditEntry, ControlAuditLog, MAX_CONTROL_AUDIT_ENTRIES,
 };
+pub use connectivity::{
+    CONNECTIVITY_FILE_NAME, ConnectivityMode, ConnectivityStore, MAX_PAUSE_REASON_BYTES,
+};
+pub use contribution::ContributionLimits;
 pub use daemon::{Daemon, DaemonConfig, LaunchCredentials};
+pub use dns_stub::{DNS_POLICY_FILE_NAME, DnsPolicyStore, DnsStubRuntime, DnsStubStatus};
 pub use error::DaemonError;
 pub use host::{HostNetwork, HostNetworkSnapshot, MockHostNetwork, NetworkIntent};
 pub use host_platform::{
@@ -117,4 +126,11 @@ pub use workloads::{
     WORKLOAD_RELAY_CORE, WORKLOAD_SITE_GATEWAY, WORKLOAD_SYNC_ROOM, WORKLOAD_TUN_VPN,
     WorkloadServiceSnapshot, WorkloadServices, ensure_workload_allowed, plugin_role,
     workload_ids_for_role, workload_surface,
+};
+pub use workspace::{
+    CONTACTS_FILE_NAME, ContactRecord, ContactStore, EXTRAS_FILE_NAME, MAX_PROFILE_TOML_BYTES,
+    MAX_SHARE_LINKS, MAX_SYNC_CONFLICTS, MAX_SYNC_FOLDERS, MAX_WORKSPACE_CONTACTS,
+    MAX_WORKSPACE_PROFILES, PROFILES_FILE_NAME, ProfileRecord, ProfileStore, ShareLinkRecord,
+    SyncConflictRecord, SyncFolderRecord, WorkspaceExtrasStore, safety_number,
+    validate_profile_toml,
 };

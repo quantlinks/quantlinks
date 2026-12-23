@@ -15,6 +15,42 @@ use crate::service::{
 /// Required RPC names in the proto schema.
 pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
     ("GetNodeStatus", "GetNodeStatusRequest", "NodeStatus"),
+    (
+        "GetWorkspace",
+        "GetWorkspaceRequest",
+        "GetWorkspaceResponse",
+    ),
+    (
+        "MutateContact",
+        "MutateContactRequest",
+        "MutateContactResponse",
+    ),
+    ("SaveProfile", "SaveProfileRequest", "SaveProfileResponse"),
+    (
+        "DeleteProfile",
+        "DeleteProfileRequest",
+        "DeleteProfileResponse",
+    ),
+    (
+        "SetConnectivityPaused",
+        "SetConnectivityPausedRequest",
+        "SetConnectivityPausedResponse",
+    ),
+    (
+        "MutateWorkspaceExtras",
+        "MutateWorkspaceExtrasRequest",
+        "MutateWorkspaceExtrasResponse",
+    ),
+    (
+        "GetDnsPolicy",
+        "GetDnsPolicyRequest",
+        "GetDnsPolicyResponse",
+    ),
+    (
+        "UpdateDnsBlocklist",
+        "UpdateDnsBlocklistRequest",
+        "UpdateDnsBlocklistResponse",
+    ),
     ("Subscribe", "SubscribeRequest", "stream ApiEvent"),
     ("PlanConfig", "PlanConfigRequest", "ConfigPlanResponse"),
     ("ApplyConfig", "ApplyConfigRequest", "ApplyConfigResponse"),
@@ -158,6 +194,46 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "GetNodeStatus",
         SCOPE_READ,
         "Read node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, and policy provenance.",
+    ),
+    (
+        "GetWorkspace",
+        SCOPE_READ,
+        "Read persisted local contacts, saved profiles, and pause intent.",
+    ),
+    (
+        "MutateContact",
+        SCOPE_CONFIG,
+        "Upsert, verify, block, or remove a local contact preference record.",
+    ),
+    (
+        "SaveProfile",
+        SCOPE_CONFIG,
+        "Save or replace a validated local connection profile.",
+    ),
+    (
+        "DeleteProfile",
+        SCOPE_CONFIG,
+        "Delete a saved local connection profile.",
+    ),
+    (
+        "SetConnectivityPaused",
+        SCOPE_CONFIG,
+        "Persist connectivity pause intent and reason for fail-safe startup behavior.",
+    ),
+    (
+        "MutateWorkspaceExtras",
+        SCOPE_CONFIG,
+        "Create or delete local file/site share-link descriptors and sync-folder metadata, rotate invites, or resolve recorded sync conflicts.",
+    ),
+    (
+        "GetDnsPolicy",
+        SCOPE_READ,
+        "Read persisted DNS blocklist/allowlist policy plus live stub and forwarder counters.",
+    ),
+    (
+        "UpdateDnsBlocklist",
+        SCOPE_CONFIG,
+        "Validate and persist DNS blocklist/allowlist rules with immediate stub enforcement.",
     ),
     (
         "Subscribe",
@@ -447,6 +523,29 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "BeginFastPathRendezvousRequest",
     "FastPathRendezvousInfo",
     "ApplyFastPathRendezvousRequest",
+    "WorkspaceContact",
+    "WorkspaceProfile",
+    "ConnectivityStatus",
+    "GetWorkspaceRequest",
+    "GetWorkspaceResponse",
+    "MutateContactRequest",
+    "MutateContactResponse",
+    "SaveProfileRequest",
+    "SaveProfileResponse",
+    "DeleteProfileRequest",
+    "DeleteProfileResponse",
+    "SetConnectivityPausedRequest",
+    "SetConnectivityPausedResponse",
+    "WorkspaceShareLink",
+    "WorkspaceSyncFolder",
+    "WorkspaceSyncConflict",
+    "MutateWorkspaceExtrasRequest",
+    "MutateWorkspaceExtrasResponse",
+    "DnsPolicyStatus",
+    "GetDnsPolicyRequest",
+    "GetDnsPolicyResponse",
+    "UpdateDnsBlocklistRequest",
+    "UpdateDnsBlocklistResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.

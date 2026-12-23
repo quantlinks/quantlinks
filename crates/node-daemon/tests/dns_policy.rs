@@ -1,0 +1,180 @@
+//! DNS stub, forwarding, blocklist API, allowlist precedence, and policy
+//! persistence tests.
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::missing_docs_in_private_items,
+    clippy::too_many_arguments,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::shadow_unrelated,
+    clippy::std_instead_of_core,
+    clippy::too_many_lines,
+    reason = "integration tests assert deterministic DNS stub packets and policy fixtures"
+)]
+
+use std::net::{SocketAddr, UdpSocket};
+use std::time::Duration;
+
+use net_api::{GetDnsPolicyRequest, UpdateDnsBlocklistRequest};
+use net_config::ConfigDocument;
+use node_daemon::{Daemon, DaemonConfig, MemoryJournal, MockHostNetwork, NodeRole};
+
+fn free_port() -> u16 {
+    UdpSocket::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+fn query(id: u16, name: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(&id.to_be_bytes());
+    out.extend_from_slice(&0x0100_u16.to_be_bytes());
+    out.extend_from_slice(&1_u16.to_be_bytes());
+    out.extend_from_slice(&0_u16.to_be_bytes());
+    out.extend_from_slice(&0_u16.to_be_bytes());
+    out.extend_from_slice(&0_u16.to_be_bytes());
+    for label in name.split('.') {
+        out.push(u8::try_from(label.len()).unwrap());
+        out.extend_from_slice(label.as_bytes());
+    }
+    out.push(0);
+    out.extend_from_slice(&1_u16.to_be_bytes());
+    out.extend_from_slice(&1_u16.to_be_bytes());
+    out
+}
+
+fn send_query(port: u16, id: u16, name: &str) -> Vec<u8> {
+    let client = UdpSocket::bind("127.0.0.1:0").unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    let payload = query(id, name);
+    client
+        .send_to(&payload, SocketAddr::from(([127, 0, 0, 1], port)))
+        .unwrap();
+    let mut buffer = vec![0_u8; 2048];
+    let (length, _) = client.recv_from(&mut buffer).unwrap();
+    buffer.truncate(length);
+    buffer
+}
+
+fn start(dir: &std::path::Path, stub_port: u16, upstream: Option<SocketAddr>) -> Daemon {
+    let mut document = ConfigDocument::defaults();
+    document.dns.stub_enabled = true;
+    document.dns.stub_listen = format!("127.0.0.1:{stub_port}");
+    document.dns.upstream = upstream.map(|addr| addr.to_string());
+    Daemon::start(
+        DaemonConfig::new(
+            NodeRole::Desktop,
+            Box::new(MockHostNetwork::new()),
+            Box::new(MemoryJournal::new()),
+        )
+        .with_document(document)
+        .with_state_dir(dir)
+        .with_signing_seed([47_u8; 32]),
+    )
+    .unwrap()
+}
+
+#[test]
+fn dns_stub_forwards_blocks_allowlists_and_persists_policy() {
+    let dir = std::env::temp_dir().join(format!("quantlinks-dns-{}", std::process::id()));
+    let _removed = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let upstream_socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    upstream_socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let upstream_addr = upstream_socket.local_addr().unwrap();
+    let upstream_worker = std::thread::spawn(move || {
+        let mut buffer = vec![0_u8; 2048];
+        for _ in 0..4 {
+            let Ok((length, from)) = upstream_socket.recv_from(&mut buffer) else {
+                break;
+            };
+            let mut response = buffer[..length].to_vec();
+            response[2] = 0x81;
+            response[3] = 0x80;
+            let _sent = upstream_socket.send_to(&response, from);
+        }
+    });
+
+    let stub_port = free_port();
+    let daemon = start(&dir, stub_port, Some(upstream_addr));
+    let initial = daemon
+        .api()
+        .get_dns_policy(GetDnsPolicyRequest {
+            session_chain: daemon.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    assert!(initial.status.as_ref().unwrap().stub_enabled);
+    assert_eq!(
+        initial.status.as_ref().unwrap().listen,
+        format!("127.0.0.1:{stub_port}")
+    );
+
+    let forwarded = send_query(stub_port, 0x1111, "example.com");
+    assert_eq!(&forwarded[0..2], &0x1111_u16.to_be_bytes());
+    assert_eq!(forwarded[3] & 0x0f, 0);
+
+    let updated = daemon
+        .api()
+        .update_dns_blocklist(UpdateDnsBlocklistRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            blocklist_text: String::from("ads.example\n"),
+            allowlist_text: String::from("good.ads.example\n"),
+            idempotency_key: String::from("dns-update-1"),
+        })
+        .unwrap();
+    assert!(updated.updated);
+    let status = updated.status.unwrap();
+    assert_eq!(status.blocked_entries, 1);
+    assert_eq!(status.allowed_entries, 1);
+
+    let blocked = send_query(stub_port, 0x2222, "ads.example");
+    assert_eq!(blocked[3] & 0x0f, 3);
+    let allowed = send_query(stub_port, 0x3333, "good.ads.example");
+    assert_eq!(allowed[3] & 0x0f, 0);
+
+    let persisted = daemon
+        .api()
+        .get_dns_policy(GetDnsPolicyRequest {
+            session_chain: daemon.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    assert_eq!(persisted.blocklist_text, "ads.example\n");
+    assert_eq!(persisted.allowlist_text, "good.ads.example\n");
+    assert!(persisted.status.unwrap().blocked >= 1);
+
+    let rejected = daemon
+        .api()
+        .update_dns_blocklist(UpdateDnsBlocklistRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            blocklist_text: String::from("not a valid domain!!\n"),
+            allowlist_text: String::new(),
+            idempotency_key: String::from("dns-update-bad"),
+        });
+    assert!(rejected.is_err());
+
+    drop(daemon);
+    let restarted = start(&dir, stub_port, Some(upstream_addr));
+    let persisted = restarted
+        .api()
+        .get_dns_policy(GetDnsPolicyRequest {
+            session_chain: restarted.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    assert_eq!(persisted.blocklist_text, "ads.example\n");
+    assert_eq!(persisted.allowlist_text, "good.ads.example\n");
+    let blocked_after_restart = send_query(stub_port, 0x4444, "ads.example");
+    assert_eq!(blocked_after_restart[3] & 0x0f, 3);
+
+    drop(restarted);
+    drop(upstream_worker.join());
+    std::fs::remove_dir_all(dir).unwrap();
+}

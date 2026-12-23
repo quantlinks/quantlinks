@@ -505,6 +505,45 @@ impl Default for ResilienceConfig {
     }
 }
 
+/// Local DNS stub and forwarding behavior.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct DnsConfig {
+    /// Enable the local UDP DNS stub/forwarder.
+    pub stub_enabled: bool,
+    /// Stub listen address (`host:port` or `ip:port`).
+    #[schemars(length(min = 3, max = 255))]
+    pub stub_listen: String,
+    /// Optional upstream UDP DNS resolver (`host:port` or `ip:port`).
+    #[schemars(length(min = 3, max = 255))]
+    pub upstream: Option<String>,
+}
+
+impl Default for DnsConfig {
+    fn default() -> Self {
+        Self {
+            stub_enabled: false,
+            stub_listen: String::from("127.0.0.1:5353"),
+            upstream: None,
+        }
+    }
+}
+
+/// Bandwidth shaping and storage contribution preferences.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ContributionConfig {
+    /// Outbound traffic limit in kilobits per second (`0` means unlimited).
+    #[schemars(range(min = 0, max = 10_000_000))]
+    pub upload_limit_kbps: u32,
+    /// Inbound traffic limit in kilobits per second (`0` means unlimited).
+    #[schemars(range(min = 0, max = 10_000_000))]
+    pub download_limit_kbps: u32,
+    /// Storage offered to store-and-forward and peer storage in MiB (`0` disables contribution).
+    #[schemars(range(min = 0, max = 1_048_576))]
+    pub storage_limit_mib: u64,
+}
+
 /// Telemetry ingest and node-side public submission settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -863,6 +902,10 @@ pub struct ConfigDocument {
     pub store_forward: StoreForwardConfig,
     /// Automatic live frame transport settings.
     pub messaging: MessagingConfig,
+    /// Bandwidth shaping and storage contribution preferences.
+    pub contribution: ContributionConfig,
+    /// Local DNS stub and forwarding settings.
+    pub dns: DnsConfig,
     /// Telemetry ingest and node-side submission settings.
     pub telemetry: TelemetryConfig,
     /// Secret handle references.
@@ -884,6 +927,8 @@ impl Default for ConfigDocument {
             radio: RadioConfig::default(),
             store_forward: StoreForwardConfig::default(),
             messaging: MessagingConfig::default(),
+            contribution: ContributionConfig::default(),
+            dns: DnsConfig::default(),
             telemetry: TelemetryConfig::default(),
             secrets: SecretsConfig::default(),
         }
@@ -1222,6 +1267,31 @@ impl ConfigDocument {
         {
             return Err(ConfigError::InvalidValue(
                 "messaging poll_interval_ms/max_frames_per_poll out of range".into(),
+            ));
+        }
+        if self.dns.stub_listen.is_empty()
+            || self.dns.stub_listen.len() > 255
+            || self.dns.stub_listen.chars().any(char::is_control)
+        {
+            return Err(ConfigError::InvalidValue(
+                "dns.stub_listen must be 1-255 printable bytes".into(),
+            ));
+        }
+        if let Some(upstream) = &self.dns.upstream
+            && (upstream.is_empty()
+                || upstream.len() > 255
+                || upstream.chars().any(char::is_control))
+        {
+            return Err(ConfigError::InvalidValue(
+                "dns.upstream must be 1-255 printable bytes".into(),
+            ));
+        }
+        if self.contribution.upload_limit_kbps > 10_000_000
+            || self.contribution.download_limit_kbps > 10_000_000
+            || self.contribution.storage_limit_mib > 1_048_576
+        {
+            return Err(ConfigError::InvalidValue(
+                "contribution limits exceed supported bounds".into(),
             ));
         }
         if let Some(location) = &self.store_forward.location

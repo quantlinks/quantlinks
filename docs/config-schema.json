@@ -1,5 +1,36 @@
 {
   "$defs": {
+    "ContributionConfig": {
+      "additionalProperties": false,
+      "description": "Bandwidth shaping and storage contribution preferences.",
+      "properties": {
+        "download_limit_kbps": {
+          "default": 0,
+          "description": "Inbound traffic limit in kilobits per second (`0` means unlimited).",
+          "format": "uint32",
+          "maximum": 10000000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "storage_limit_mib": {
+          "default": 0,
+          "description": "Storage offered to store-and-forward and peer storage in MiB (`0` disables contribution).",
+          "format": "uint64",
+          "maximum": 1048576,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "upload_limit_kbps": {
+          "default": 0,
+          "description": "Outbound traffic limit in kilobits per second (`0` means unlimited).",
+          "format": "uint32",
+          "maximum": 10000000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "CryptoConfig": {
       "additionalProperties": false,
       "description": "Cryptography policy settings.",
@@ -24,6 +55,35 @@
           "maximum": 65535,
           "minimum": 1,
           "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "DnsConfig": {
+      "additionalProperties": false,
+      "description": "Local DNS stub and forwarding behavior.",
+      "properties": {
+        "stub_enabled": {
+          "default": false,
+          "description": "Enable the local UDP DNS stub/forwarder.",
+          "type": "boolean"
+        },
+        "stub_listen": {
+          "default": "127.0.0.1:5353",
+          "description": "Stub listen address (`host:port` or `ip:port`).",
+          "maxLength": 255,
+          "minLength": 3,
+          "type": "string"
+        },
+        "upstream": {
+          "default": null,
+          "description": "Optional upstream UDP DNS resolver (`host:port` or `ip:port`).",
+          "maxLength": 255,
+          "minLength": 3,
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -878,6 +938,15 @@
   "additionalProperties": false,
   "description": "Complete declarative configuration document.",
   "properties": {
+    "contribution": {
+      "$ref": "#/$defs/ContributionConfig",
+      "default": {
+        "download_limit_kbps": 0,
+        "storage_limit_mib": 0,
+        "upload_limit_kbps": 0
+      },
+      "description": "Bandwidth shaping and storage contribution preferences."
+    },
     "crypto": {
       "$ref": "#/$defs/CryptoConfig",
       "default": {
@@ -886,6 +955,15 @@
         "suite_floor": 1
       },
       "description": "Crypto settings."
+    },
+    "dns": {
+      "$ref": "#/$defs/DnsConfig",
+      "default": {
+        "stub_enabled": false,
+        "stub_listen": "127.0.0.1:5353",
+        "upstream": null
+      },
+      "description": "Local DNS stub and forwarding settings."
     },
     "media": {
       "$ref": "#/$defs/MediaConfig",

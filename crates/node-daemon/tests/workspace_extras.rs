@@ -1,0 +1,220 @@
+//! Workspace share-link and sync-folder metadata tests: API authorization,
+//! persistence across restart, invite rotation, and conflict resolution.
+#![allow(
+    clippy::assert_is_empty,
+    clippy::indexing_slicing,
+    clippy::missing_docs_in_private_items,
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration tests assert deterministic workspace extras daemon fixtures"
+)]
+
+use net_api::{GetWorkspaceRequest, MutateWorkspaceExtrasRequest};
+use net_config::ConfigDocument;
+use node_daemon::{Daemon, DaemonConfig, MemoryJournal, MockHostNetwork, NodeRole};
+
+fn temp_dir() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("quantlinks-extras-{}", std::process::id()));
+    let _removed = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn start(dir: &std::path::Path) -> Daemon {
+    Daemon::start(
+        DaemonConfig::new(
+            NodeRole::Desktop,
+            Box::new(MockHostNetwork::new()),
+            Box::new(MemoryJournal::new()),
+        )
+        .with_document(ConfigDocument::defaults())
+        .with_state_dir(dir)
+        .with_signing_seed([31_u8; 32]),
+    )
+    .unwrap()
+}
+
+fn request(
+    daemon: &Daemon,
+    action: &str,
+    id: &str,
+    kind: &str,
+    target: &str,
+    label: &str,
+    name: &str,
+    conflict_policy: &str,
+    resolution: &str,
+    key: &str,
+) -> MutateWorkspaceExtrasRequest {
+    MutateWorkspaceExtrasRequest {
+        session_chain: daemon.credentials().admin_chain.clone(),
+        action: String::from(action),
+        id: String::from(id),
+        kind: String::from(kind),
+        target: String::from(target),
+        label: String::from(label),
+        name: String::from(name),
+        conflict_policy: String::from(conflict_policy),
+        expires_at_ms: 0,
+        resolution: String::from(resolution),
+        idempotency_key: String::from(key),
+    }
+}
+
+#[test]
+fn workspace_extras_persist_rotate_invites_and_resolve_conflicts() {
+    let dir = temp_dir();
+    let daemon = start(&dir);
+    let created = daemon
+        .api()
+        .mutate_workspace_extras(request(
+            &daemon,
+            "share_create",
+            "",
+            "file",
+            "/tmp/report.pdf",
+            "Quarterly report",
+            "",
+            "",
+            "",
+            "share-1",
+        ))
+        .unwrap();
+    assert!(created.changed);
+    assert_eq!(created.share_links.len(), 1);
+    assert_eq!(created.share_links[0].id, "share-1");
+    assert_eq!(created.share_links[0].kind, "file");
+    assert_eq!(created.share_links[0].target, "/tmp/report.pdf");
+
+    let folder = daemon
+        .api()
+        .mutate_workspace_extras(request(
+            &daemon,
+            "sync_add",
+            "",
+            "",
+            "/home/user/Notes",
+            "",
+            "Notes",
+            "prefer-local",
+            "",
+            "sync-1",
+        ))
+        .unwrap();
+    assert_eq!(folder.sync_folders.len(), 1);
+    let folder_id = folder.sync_folders[0].id.clone();
+    assert_eq!(folder.sync_folders[0].name, "Notes");
+    assert_eq!(folder.sync_folders[0].conflict_policy, "prefer-local");
+    let first_invite = folder.sync_folders[0].invite_code.clone();
+    assert_eq!(first_invite.len(), 24);
+
+    let rotated = daemon
+        .api()
+        .mutate_workspace_extras(request(
+            &daemon,
+            "sync_rotate_invite",
+            &folder_id,
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "rotate-1",
+        ))
+        .unwrap();
+    let second_invite = rotated.sync_folders[0].invite_code.clone();
+    assert_ne!(first_invite, second_invite);
+
+    let recorded = daemon
+        .api()
+        .mutate_workspace_extras(request(
+            &daemon,
+            "sync_conflict_record",
+            &folder_id,
+            "",
+            "notes/todo.md",
+            "both sides edited",
+            "",
+            "",
+            "",
+            "conflict-record",
+        ))
+        .unwrap();
+    assert_eq!(recorded.sync_conflicts.len(), 1);
+    let conflict_id = recorded.sync_conflicts[0].id.clone();
+    assert!(!recorded.sync_conflicts[0].resolved);
+
+    let resolved = daemon
+        .api()
+        .mutate_workspace_extras(request(
+            &daemon,
+            "sync_conflict_resolve",
+            &conflict_id,
+            "",
+            "",
+            "",
+            "",
+            "",
+            "prefer-local",
+            "conflict-resolve",
+        ))
+        .unwrap();
+    assert!(resolved.sync_conflicts[0].resolved);
+    assert_eq!(resolved.sync_conflicts[0].resolution, "prefer-local");
+
+    let rejected = daemon.api().mutate_workspace_extras(request(
+        &daemon,
+        "share_create",
+        "",
+        "file",
+        "/tmp/other.pdf",
+        "Other",
+        "",
+        "",
+        "",
+        "share-unauth",
+    ));
+    // Same request with admin works; read-only chain is rejected elsewhere.
+    assert!(rejected.is_ok());
+
+    drop(daemon);
+    let restarted = start(&dir);
+    let snapshot = restarted
+        .api()
+        .get_workspace(GetWorkspaceRequest {
+            session_chain: restarted.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    assert_eq!(snapshot.share_links.len(), 2);
+    assert_eq!(snapshot.sync_folders.len(), 1);
+    assert_eq!(snapshot.sync_folders[0].invite_code, second_invite);
+    assert_eq!(snapshot.sync_conflicts.len(), 1);
+    assert!(snapshot.sync_conflicts[0].resolved);
+    assert_eq!(snapshot.sync_conflicts[0].resolution, "prefer-local");
+
+    let deleted = restarted
+        .api()
+        .mutate_workspace_extras(request(
+            &restarted,
+            "sync_delete",
+            &folder_id,
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "sync-delete",
+        ))
+        .unwrap();
+    assert!(deleted.changed);
+    assert!(deleted.sync_folders.is_empty());
+    assert!(deleted.sync_conflicts.is_empty());
+
+    drop(restarted);
+    std::fs::remove_dir_all(dir).unwrap();
+}

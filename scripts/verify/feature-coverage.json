@@ -779,6 +779,193 @@
           "contains": "fastpath rendezvous relay fallback"
         }
       ]
+    },
+    "GetWorkspace": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/feature_completion.rs",
+          "contains": "delegation_enqueue_persists_lists_and_revokes"
+        },
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "enqueued delegation listed"
+        }
+      ],
+      "negative": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "revoke missing delegation"
+        }
+      ]
+    },
+    "MutateContact": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "crates/net-api/tests/phase18_api.rs",
+          "contains": "proto_schema_docs_and_json_transcoding"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "daemon workspace mutation handlers covered by unit tests; live daemon/UI end-to-end flow tracked for follow-up"
+    },
+    "SaveProfile": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "crates/net-api/tests/phase18_api.rs",
+          "contains": "proto_schema_docs_and_json_transcoding"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "daemon workspace mutation handlers covered by unit tests; live daemon/UI end-to-end flow tracked for follow-up"
+    },
+    "DeleteProfile": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "crates/net-api/tests/phase18_api.rs",
+          "contains": "proto_schema_docs_and_json_transcoding"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "daemon workspace mutation handlers covered by unit tests; live daemon/UI end-to-end flow tracked for follow-up"
+    },
+    "SetConnectivityPaused": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "crates/net-api/tests/phase18_api.rs",
+          "contains": "proto_schema_docs_and_json_transcoding"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "daemon workspace mutation handlers covered by unit tests; live daemon/UI end-to-end flow tracked for follow-up"
+    },
+    "MutateWorkspaceExtras": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/workspace_extras.rs",
+          "contains": "workspace_extras_persist_rotate_invites_and_resolve_conflicts"
+        },
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        },
+        {
+          "path": "crates/net-ui/web/tests/friendly.spec.ts",
+          "contains": "workspace extras manage share links and sync folder invites"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace extras metadata covered by daemon, CLI, bridge, and UI tests; transport-level file/site serving tracked separately"
+    },
+    "GetDnsPolicy": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/dns_policy.rs",
+          "contains": "dns_stub_forwards_blocks_allowlists_and_persists_policy"
+        },
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "destructive_commands_require_confirmation_and_mock_execution_works"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "DNS stub/blocklist behavior covered by daemon UDP tests, CLI mocks, and UI mock bridge; privileged host resolver takeover tracked separately"
+    },
+    "UpdateDnsBlocklist": {
+      "tiers": [
+        "rust-unit",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "crates/node-daemon/tests/dns_policy.rs",
+          "contains": "dns_stub_forwards_blocks_allowlists_and_persists_policy"
+        },
+        {
+          "path": "crates/net-ui/web/tests/friendly.spec.ts",
+          "contains": "dns card saves blocklists and shows stub status"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "DNS stub/blocklist behavior covered by daemon UDP tests, CLI mocks, and UI mock bridge; privileged host resolver takeover tracked separately"
     }
   },
   "ui_routes": {
@@ -1920,6 +2107,168 @@
           "contains": "fastpath rendezvous begin offer"
         }
       ]
+    },
+    "workspace": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace CLI is covered by parser/mock tests; live daemon assertion pending UI wiring"
+    },
+    "workspace contact": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace contact covered by parser/mock tests; live daemon assertion pending"
+    },
+    "workspace profile save": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace profile save covered by parser/mock tests; live daemon assertion pending"
+    },
+    "workspace profile delete": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace profile delete covered by parser/mock tests; live daemon assertion pending"
+    },
+    "workspace pause": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace pause covered by parser/mock tests; live daemon assertion pending"
+    },
+    "workspace resume": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace resume covered by parser/mock tests; live daemon assertion pending"
+    },
+    "workspace extras": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "workspace extras covered by parser/mock tests; live daemon assertion pending"
+    },
+    "dns status": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "dns status covered by parser/mock tests; live daemon assertion pending"
+    },
+    "dns update": {
+      "tiers": [
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "cli_covers_every_api_rpc_and_command_schema_parses"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ],
+      "gap": "dns update covered by parser/mock tests; live daemon assertion pending"
     }
   },
   "config_sections": {
@@ -2146,6 +2495,66 @@
         {
           "path": "crates/net-config/tests/feature_sections.rs",
           "contains": "config schema missing section"
+        }
+      ]
+    },
+    "contribution": {
+      "tiers": [
+        "rust-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"contribution\""
+        },
+        {
+          "path": "crates/net-config/tests/contribution_config.rs",
+          "contains": "contribution_patch_plan_and_provenance"
+        },
+        {
+          "path": "crates/node-daemon/src/contribution.rs",
+          "contains": "throttling_math_and_storage_caps_are_bounded"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        },
+        {
+          "path": "crates/net-config/tests/contribution_config.rs",
+          "contains": "contribution_defaults_schema_roundtrip_and_validation"
+        }
+      ]
+    },
+    "dns": {
+      "tiers": [
+        "rust-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "\"dns\""
+        },
+        {
+          "path": "crates/net-config/tests/dns_config.rs",
+          "contains": "dns_defaults_roundtrip_validation_and_patch_plan"
+        },
+        {
+          "path": "crates/node-daemon/tests/dns_policy.rs",
+          "contains": "dns_stub_forwards_blocks_allowlists_and_persists_policy"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-config/tests/feature_sections.rs",
+          "contains": "config schema missing section"
+        },
+        {
+          "path": "crates/net-config/tests/dns_config.rs",
+          "contains": "dns_defaults_roundtrip_validation_and_patch_plan"
         }
       ]
     }
