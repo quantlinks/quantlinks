@@ -194,6 +194,14 @@ wait_http "http://127.0.0.1:$collector_port/healthz" "telemetry collector"
 pids+=("$!")
 wait_http "http://127.0.0.1:$ingest_port/healthz" "telemetry ingest service"
 
+admin_token_config_file="$admin_token_file"
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    if command -v cygpath >/dev/null 2>&1; then
+      admin_token_config_file="$(cygpath -m "$admin_token_file")"
+    fi
+    ;;
+esac
 state="$work/state-desktop"
 session="$work/desktop-session.json"
 mkdir -p "$state"
@@ -203,7 +211,7 @@ ingest_enabled = true
 ingest_listen = "127.0.0.1:${embedded_ingest_port}"
 ingest_window_ms = 900000
 ingest_threshold = 2
-ingest_admin_token_file = "${admin_token_file}"
+ingest_admin_token_file = "${admin_token_config_file}"
 public_submit_url = "http://127.0.0.1:${ingest_port}"
 EOF
 start_netd() {
