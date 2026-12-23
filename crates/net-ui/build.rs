@@ -143,7 +143,7 @@ fn mime_for(path: &Path) -> &'static str {
 fn generate_assets(dist_dir: &Path) {
     assert!(
         dist_dir.is_dir(),
-        "net-ui frontend bundle {} is missing; run `npm ci && npm run build` in crates/net-ui/web",
+        "net-ui frontend bundle {} is missing; run `pnpm install --frozen-lockfile && pnpm run build` in crates/net-ui/web",
         dist_dir.display()
     );
     println!("cargo:rerun-if-changed={}", dist_dir.display());

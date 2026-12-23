@@ -63,10 +63,6 @@ def main() -> int:
         (fixture / "crates/net-ui/web/package.json").write_text(
             '{\n  "version": "0.1.0"\n}\n', encoding="utf-8"
         )
-        (fixture / "crates/net-ui/web/package-lock.json").write_text(
-            '{\n  "version": "0.1.0",\n  "packages": {\n    "": {\n      "version": "0.1.0"\n    }\n  }\n}\n',
-            encoding="utf-8",
-        )
         (fixture / "packaging/macos/Info.plist").write_text(
             "<string>0.1.0</string><string>0.1.0</string>", encoding="utf-8"
         )

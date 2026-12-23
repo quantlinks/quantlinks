@@ -35,7 +35,7 @@ cd quantlinks
 `./scripts/dev.sh` builds the shared frontend and workspace binaries, starts
 `netd --role desktop --web`, prints the authenticated loopback URL, and opens
 it in your default browser. Prerequisites are Rust via `rustup` (pinned in
-`rust-toolchain.toml`), Node.js 24 + npm, Python 3, and bash (macOS/Linux, or
+`rust-toolchain.toml`), Node.js 24 + pnpm, Python 3, and bash (macOS/Linux, or
 WSL/Git Bash on Windows). Check them with
 `./scripts/check-dev-tools.sh --core`; see [CONTRIBUTING.md](CONTRIBUTING.md#prepare-your-environment)
 for the full contributor setup.
@@ -162,14 +162,14 @@ into E1–E3.
 ## Building
 
 The Rust workspace is pinned by `rust-toolchain.toml`. Before building, confirm
-you have Rust via `rustup`, Node.js 24 + npm, and Python 3; run
+you have Rust via `rustup`, Node.js 24 + pnpm, and Python 3; run
 `./scripts/check-dev-tools.sh --core` for a quick check, and see
 [install.md](docs/install.md#build-from-source) for platform prerequisites.
 
 ```sh
 cargo build --workspace
 cargo test --workspace --all-targets --all-features
-cd crates/net-ui/web && npm ci && npm run build && npm run typecheck && cd ../../..
+cd crates/net-ui/web && pnpm install --frozen-lockfile && pnpm run build && pnpm run typecheck && cd ../../..
 ./scripts/lint.sh
 ```
 
@@ -201,7 +201,7 @@ git status so untracked source changes are never deleted implicitly.
 
 Reproducible desktop builds require the frontend bundle
 (`crates/net-ui/web/dist/index.html`) first; build it with
-`cd crates/net-ui/web && npm ci && npm run build` before running
+`cd crates/net-ui/web && pnpm install --frozen-lockfile && pnpm run build` before running
 `scripts/release/verify-reproducible.sh`.
 
 ### Command locations

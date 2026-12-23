@@ -16,7 +16,6 @@ CONVENTIONAL_RE = re.compile(
 )
 VERSION_FILES = [
     "crates/net-ui/web/package.json",
-    "crates/net-ui/web/package-lock.json",
     "crates/net-ui/src-tauri/tauri.conf.json",
     "crates/net-ui/src-tauri/Info.plist",
     "packaging/macos/Info.plist",
@@ -272,9 +271,7 @@ def apply_version(root: pathlib.Path, old: str, new: str) -> list[str]:
         if not path.is_file():
             fail(f"missing version file {relative}")
         text = path.read_text(encoding="utf-8")
-        if relative.endswith("package-lock.json"):
-            updated = text.replace(f'"version": "{old}"', f'"version": "{new}"', 2)
-        elif relative.endswith("package.json") or relative.endswith("tauri.conf.json"):
+        if relative.endswith("package.json") or relative.endswith("tauri.conf.json"):
             updated = text.replace(f'"version": "{old}"', f'"version": "{new}"', 1)
         elif relative.endswith("Info.plist"):
             updated = text.replace(f"<string>{old}</string>", f"<string>{new}</string>")
@@ -367,10 +364,11 @@ def prepare_release(
     web_dir = root / "crates/net-ui/web"
     if not (web_dir / "node_modules").is_dir():
         fail(
-            "crates/net-ui/web/node_modules is missing; run `npm ci` in crates/net-ui/web before cutting a release"
+            "crates/net-ui/web/node_modules is missing; run `pnpm install --frozen-lockfile` in crates/net-ui/web before cutting a release"
         )
-    print("cut-release: rebuilding frontend bundle", file=sys.stderr)
-    run(["npm", "run", "build"], web_dir, check=True, capture=False)
+    print("cut-release: linting and rebuilding frontend bundle", file=sys.stderr)
+    run(["pnpm", "run", "lint"], web_dir, check=True, capture=False)
+    run(["pnpm", "run", "build"], web_dir, check=True, capture=False)
     run(["python3", "scripts/verify/check-docs-links.py"], root, check=True, capture=False)
     run(["python3", "scripts/verify/check-lockfiles.py"], root, check=True, capture=False)
 

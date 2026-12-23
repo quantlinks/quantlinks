@@ -1,10 +1,19 @@
 import { expect, test, type Page } from "@playwright/test";
 import { requestWithHost, stripIsolation } from "./helpers";
 
-const BASE = process.env.QUANTLINKS_LIVE_URL ?? "http://127.0.0.1:19443";
-const LIVE_CONFIGURED = Boolean(process.env.QUANTLINKS_LIVE_URL && process.env.QUANTLINKS_LIVE_TOKEN);
-const TOKEN = process.env.QUANTLINKS_LIVE_TOKEN ?? "";
-const ROLE = process.env.QUANTLINKS_LIVE_ROLE ?? "desktop";
+function hasWorkloadIds(
+  value: unknown,
+): value is { result: { workloads: Array<{ id: string }> } } {
+  if (typeof value !== "object" || value === null || !("result" in value)) return false;
+  const result = value.result;
+  if (typeof result !== "object" || result === null || !("workloads" in result)) return false;
+  return Array.isArray(result.workloads);
+}
+
+const BASE = process.env["QUANTLINKS_LIVE_URL"] ?? "http://127.0.0.1:19443";
+const LIVE_CONFIGURED = Boolean(process.env["QUANTLINKS_LIVE_URL"] && process.env["QUANTLINKS_LIVE_TOKEN"]);
+const TOKEN = process.env["QUANTLINKS_LIVE_TOKEN"] ?? "";
+const ROLE = process.env["QUANTLINKS_LIVE_ROLE"] ?? "desktop";
 
 const LIVE_ROUTES = [
   "overview",
@@ -97,7 +106,7 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await expect(page.locator(".skip-link")).toHaveAttribute("href", "#main-content");
     const axeIssues = await page.evaluate(() => {
       const emptyLabels = Array.from(document.querySelectorAll("button, a, input, select"))
-        .filter((element) => !(element.textContent ?? "").trim() && !element.getAttribute("aria-label") && !element.getAttribute("title"))
+        .filter((element) => !element.textContent.trim() && !element.getAttribute("aria-label") && !element.getAttribute("title"))
         .length;
       return { emptyLabels };
     });
@@ -306,9 +315,10 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
       data: {},
     });
     expect(good.status()).toBe(200);
-    const payload = await good.json();
-    expect(payload.ok).toBe(true);
-    const ids = payload.result.workloads.map((workload: { id: string }) => workload.id);
+    const payload: unknown = await good.json();
+    expect(payload).toMatchObject({ ok: true });
+    if (!hasWorkloadIds(payload)) throw new Error("workloads response missing result.workloads");
+    const ids = payload.result.workloads.map((workload) => workload.id);
     expect(ids).toContain("control-plane");
     expect(ids).toContain("site-gateway");
     expect(ids).toContain("blob-store");
@@ -322,7 +332,7 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
       data: {},
     });
     expect(status.status()).toBe(200);
-    const statusJson = await status.json();
-    expect(statusJson.result.role).toBe(ROLE);
+    const statusJson: unknown = await status.json();
+    expect(statusJson).toMatchObject({ result: { role: ROLE } });
   });
 });

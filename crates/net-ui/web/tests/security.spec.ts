@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { BASE_URL, E2E_TOKEN, openApp, requestWithHost, stripIsolation } from "./helpers";
 
+declare global {
+  interface Window {
+    __inlineScriptRan?: boolean;
+  }
+}
+
 test.describe("security boundary", () => {
   test("CSP is strict and no inline script executes", async ({ page }) => {
     const response = await page.request.get(`${BASE_URL}/`);
@@ -30,7 +36,7 @@ test.describe("security boundary", () => {
       script.textContent = "window.__inlineScriptRan = true;";
       document.head.append(script);
       await new Promise((resolve) => setTimeout(resolve, 50));
-      return Boolean((window as unknown as { __inlineScriptRan?: boolean }).__inlineScriptRan);
+      return Boolean(window.__inlineScriptRan);
     });
     expect(inlineRan).toBe(false);
   });
@@ -61,7 +67,7 @@ test.describe("security boundary", () => {
   });
 
   test("web API enforces launch token, Origin, Host, and rejects cookies", async ({ request }) => {
-    const base = `${BASE_URL}`;
+    const base = BASE_URL;
     const noToken = await request.post(`${base}/api/status`, {
       headers: { Origin: base, "Content-Type": "application/json" },
       data: {},
@@ -108,7 +114,8 @@ test.describe("security boundary", () => {
       data: {},
     });
     expect(good.status()).toBe(200);
-    expect((await good.json()).ok).toBe(true);
+    const goodBody: unknown = await good.json();
+    expect(goodBody).toMatchObject({ ok: true });
 
     const badApiHost = await requestWithHost(`${base}/api/status`, {
       method: "POST",

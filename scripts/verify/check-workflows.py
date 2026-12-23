@@ -5,6 +5,7 @@ This catches scheduled-only failures such as missing frontend artifacts and
 broken local script references before they reach a scheduled run.
 """
 
+import json
 import os
 import pathlib
 import re
@@ -58,6 +59,19 @@ def main() -> int:
                 continue
             if not re.search(r"@[0-9a-f]{40}$", action):
                 errors.append(f"{path.name}: action is not pinned to a full commit SHA: {action}")
+        for forbidden in re.finditer(r"(?<![\w-])npm\s+(?:ci|install|run|test)\b|(?<![\w-])npx\s", text):
+            errors.append(f"{path.name}: npm commands are forbidden after pnpm migration: {forbidden.group(0).strip()}")
+        if "actions/setup-node@" in text:
+            if "pnpm/action-setup@" not in text:
+                errors.append(f"{path.name}: workflows using setup-node must install pnpm via pnpm/action-setup")
+            if text.count("actions/setup-node@") != text.count("pnpm/action-setup@"):
+                errors.append(f"{path.name}: every setup-node step must have a matching pnpm/action-setup step")
+            if "cache: pnpm" not in text:
+                errors.append(f"{path.name}: setup-node cache must be pnpm")
+            if "crates/net-ui/web/pnpm-lock.yaml" not in text:
+                errors.append(f"{path.name}: setup-node cache path must reference crates/net-ui/web/pnpm-lock.yaml")
+            if "pnpm install --frozen-lockfile" not in text:
+                errors.append(f"{path.name}: frontend installs must use pnpm install --frozen-lockfile")
 
     continuous = workflow_dir / "continuous-verification.yml"
     if not continuous.is_file():
@@ -69,13 +83,22 @@ def main() -> int:
             errors.append("continuous-verification reproducible job does not run verify-reproducible.sh")
         if "actions/setup-node@" not in reproducible:
             errors.append("continuous-verification reproducible job must install Node for the embedded frontend")
-        if "crates/net-ui/web" not in reproducible or "npm run build" not in reproducible:
-            errors.append("continuous-verification reproducible job must build crates/net-ui/web bundle")
+        if (
+            "crates/net-ui/web" not in reproducible
+            or "pnpm run build" not in reproducible
+            or "pnpm run lint" not in reproducible
+            or "pnpm run typecheck" not in reproducible
+        ):
+            errors.append(
+                "continuous-verification reproducible job must build, lint, and typecheck crates/net-ui/web bundle"
+            )
+        if "pnpm install --frozen-lockfile" not in reproducible:
+            errors.append("continuous-verification reproducible job must install with pnpm --frozen-lockfile")
         if "libwebkit2gtk-4.1-dev" not in reproducible or "libgtk-3-dev" not in reproducible:
             errors.append(
                 "continuous-verification reproducible job must install Linux Tauri dependencies for desktop reproducibility"
             )
-        if reproducible.find("npm run build") > reproducible.find("verify-reproducible.sh"):
+        if reproducible.find("pnpm run build") > reproducible.find("verify-reproducible.sh"):
             errors.append("continuous-verification reproducible job must build frontend before verify-reproducible.sh")
         long_fuzz = jobs.get("long-fuzz", "")
         if "fuzz-long.sh" not in long_fuzz:
@@ -90,8 +113,10 @@ def main() -> int:
     else:
         jobs = job_blocks(ci.read_text(encoding="utf-8"))
         ui = jobs.get("ui", "")
-        if "npm run test:docs" not in ui:
-            errors.append("ci.yml ui job must run the docs-site Playwright smoke (npm run test:docs)")
+        if "pnpm run test:docs" not in ui:
+            errors.append("ci.yml ui job must run the docs-site Playwright smoke (pnpm run test:docs)")
+        if "pnpm run test" not in ui:
+            errors.append("ci.yml ui job must run the Playwright UI test suite (pnpm run test)")
         integration = jobs.get("system-integration", "")
         if "scripts/verify/system-integration.sh" not in integration:
             errors.append("ci.yml system-integration job must run scripts/verify/system-integration.sh")
@@ -100,8 +125,17 @@ def main() -> int:
         if "SYSTEM_SKIP_UI" in integration:
             errors.append("ci.yml system-integration job must run the full UI-enabled harness, not skip UI")
         frontend_build = jobs.get("frontend-build", "")
-        if "frontend-dist" not in frontend_build or "npm run build" not in frontend_build:
-            errors.append("ci.yml frontend-build job must build and upload the shared frontend bundle")
+        if (
+            "frontend-dist" not in frontend_build
+            or "pnpm run build" not in frontend_build
+            or "pnpm run typecheck" not in frontend_build
+            or "pnpm run lint" not in frontend_build
+        ):
+            errors.append(
+                "ci.yml frontend-build job must build, lint, typecheck, and upload the shared frontend bundle"
+            )
+        if "pnpm install --frozen-lockfile" not in frontend_build:
+            errors.append("ci.yml frontend-build job must install with pnpm --frozen-lockfile")
         for consumer_name, consumer in (("ui", ui), ("live-e2e", jobs.get("live-e2e", "")), ("system-integration", integration)):
             if "download-artifact@" not in consumer or "frontend-dist" not in consumer:
                 errors.append(f"ci.yml {consumer_name} job must consume the shared frontend-dist artifact")
@@ -117,9 +151,21 @@ def main() -> int:
             errors.append("ci.yml must run desktop --diagnostics-smoke with QUANTLINKS_DESKTOP_BIN")
         if "feature-coverage-report.json" not in jobs.get("verification", ""):
             errors.append("ci.yml verification job must upload feature-coverage-report.json")
-        package_json = (root / "crates/net-ui/web/package.json").read_text(encoding="utf-8")
+        package_json_path = root / "crates/net-ui/web/package.json"
+        package_json = package_json_path.read_text(encoding="utf-8")
         if "playwright.docs.config.ts" not in package_json:
             errors.append("net-ui package.json must expose the docs-site Playwright script")
+        package_manifest = json.loads(package_json)
+        if not str(package_manifest.get("packageManager", "")).startswith("pnpm@"):
+            errors.append("net-ui package.json must pin packageManager to pnpm")
+        if "lint" not in package_manifest.get("scripts", {}):
+            errors.append("net-ui package.json must expose a lint script")
+        if not (root / "crates/net-ui/web/pnpm-lock.yaml").is_file():
+            errors.append("missing crates/net-ui/web/pnpm-lock.yaml")
+        if (root / "crates/net-ui/web/package-lock.json").exists():
+            errors.append("legacy crates/net-ui/web/package-lock.json must be removed")
+        if not (root / "crates/net-ui/web/.oxlintrc.json").is_file():
+            errors.append("missing crates/net-ui/web/.oxlintrc.json for strict lint checks")
         scheduled_jobs = job_blocks(
             continuous.read_text(encoding="utf-8")
         ) if continuous.is_file() else {}

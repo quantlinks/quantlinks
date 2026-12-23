@@ -1,5 +1,5 @@
 // Capture deterministic English control-plane screenshots for the documentation.
-// Usage: npm run screenshots:docs (from crates/net-ui/web)
+// Usage: pnpm run screenshots:docs (from crates/net-ui/web)
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import net from "node:net";

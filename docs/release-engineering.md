@@ -16,7 +16,7 @@ directories under `target/repro/`, with:
 - `--locked --release` so dependency resolution cannot drift;
 - `-C debuginfo=0` and `--remap-path-prefix=<repo>=/workspace` in `RUSTFLAGS`
   so local filesystem paths do not leak into artifacts;
-- the frontend bundle built from `crates/net-ui/web/package-lock.json` before
+- the frontend bundle built from `crates/net-ui/web/pnpm-lock.yaml` before
   packaging.
 
 It then compares SHA-384 digests of every produced binary and the embedded UI
@@ -364,7 +364,7 @@ host run.
 
 - `scripts/verify/check-upstream-pins.py` against `Cargo.lock`, Kani, Typst,
   and this checklist;
-- `scripts/verify/check-lockfiles.py` against every Cargo/npm lockfile,
+- `scripts/verify/check-lockfiles.py` against every Cargo/pnpm lockfile,
   verifying Dependabot directory coverage, pinned Tauri versions, and desktop
   advisory floors;
 - `scripts/verify/check-release-signing.py` for macOS signing credential
@@ -431,8 +431,8 @@ metadata-only form and never enforces flaky wall-clock thresholds. See
   (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`,
   `librsvg2-dev`, `patchelf`) because `verify-reproducible.sh` also builds the
   embedded desktop shell by default; without them `glib-sys`/GTK pkg-config
-  lookup fails. The job builds `crates/net-ui/web` (`npm ci && npm run build &&
-  npm run typecheck`) before `verify-reproducible.sh`; the script fails fast
+  lookup fails. The job builds `crates/net-ui/web` (`pnpm install --frozen-lockfile && pnpm run build &&
+  pnpm run typecheck`) before `verify-reproducible.sh`; the script fails fast
   with a clear message if `crates/net-ui/web/dist/index.html` is missing and
   prints captured logs when a build fails. Workflow preflight asserts the
   Linux Tauri dependency installation and frontend ordering.

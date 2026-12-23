@@ -49,7 +49,7 @@ function currentRoute(): { route: string; docAnchor: string | null } {
 function render(): void {
   const activeElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const activeId = activeElement?.id ?? "";
-  const activeFocusKey = activeElement?.dataset.focusKey ?? "";
+  const activeFocusKey = activeElement?.dataset["focusKey"] ?? "";
   const hadFocus = activeElement !== null && activeElement !== document.body;
   const { route, docAnchor: requestedDocAnchor } = currentRoute();
   const routeChanged = route !== lastRenderedRoute;
@@ -105,8 +105,10 @@ function render(): void {
     }
     state.notice = i18n.t("locale-changed");
     render();
-    const select = document.getElementById(localeId) as HTMLSelectElement | null;
-    select?.focus();
+    const select = document.getElementById(localeId);
+    if (select instanceof HTMLSelectElement) {
+      select.focus();
+    }
   });
 
   const connection = state.status ? derivedConnectionKind(state) : "blocked";
@@ -151,7 +153,7 @@ function render(): void {
       "a",
       {
         href: `#/${surface.route}`,
-        ariaCurrent: isActive ? "page" : undefined,
+        ...(isActive ? { ariaCurrent: "page" as const } : {}),
         class: isActive ? "nav-link active" : "nav-link",
         data: { route: surface.route, focusKey: `nav:${surface.route}` },
       },
@@ -199,7 +201,7 @@ function render(): void {
   }
   if (!restored && activeFocusKey) {
     const target = Array.from(document.querySelectorAll<HTMLElement>("[data-focus-key]")).find(
-      (node) => node.dataset.focusKey === activeFocusKey,
+      (node) => node.dataset["focusKey"] === activeFocusKey,
     );
     if (target) {
       target.focus();

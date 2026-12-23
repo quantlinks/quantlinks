@@ -124,7 +124,7 @@
 cd quantlinks
 ./scripts/dev.sh
 </code></pre></div>
-<p>Prerequisites for <code>./scripts/dev.sh</code> are Rust via <code>rustup</code> (the pinned toolchain is in <code>rust-toolchain.toml</code>), Node.js 24 + npm, Python 3, and bash (macOS/Linux, or WSL/Git Bash on Windows). Check your environment with:</p>
+<p>Prerequisites for <code>./scripts/dev.sh</code> are Rust via <code>rustup</code> (the pinned toolchain is in <code>rust-toolchain.toml</code>), Node.js 24 + pnpm, Python 3, and bash (macOS/Linux, or WSL/Git Bash on Windows). Check your environment with:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh">./scripts/check-dev-tools.sh --core
 </code></pre></div>
 <p>Press Ctrl-C to stop the node, or run <code>./scripts/dev.sh stop</code> from another terminal to clear the development state. Use <code>./scripts/dev.sh build</code> if you only want the compiled binaries under <code>target/debug/</code>. See <a href="install.html#build-from-source">install.md</a> for the full build and test commands, and the repository <code>CONTRIBUTING.md</code> for contributor tooling.</p>

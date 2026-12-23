@@ -9,18 +9,20 @@ export async function requestWithHost(
   options: { method: string; host: string; headers?: Record<string, string>; body?: string },
 ): Promise<{ status: number; body: string }> {
   const parsed = new URL(url);
-  return await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const req = httpRequest(
       {
         hostname: parsed.hostname,
         port: parsed.port,
         path: `${parsed.pathname}${parsed.search}`,
         method: options.method,
-        headers: { Host: options.host, ...(options.headers ?? {}) },
+        headers: { Host: options.host, ...options.headers },
       },
       (res) => {
         const chunks: Buffer[] = [];
-        res.on("data", (chunk) => chunks.push(chunk as Buffer));
+        res.on("data", (chunk: Buffer) => {
+          chunks.push(chunk);
+        });
         res.on("end", () => {
           resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") });
         });

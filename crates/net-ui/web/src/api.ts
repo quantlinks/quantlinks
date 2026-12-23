@@ -533,6 +533,42 @@ interface BridgeEnvelope {
   error?: string;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isBridgeEnvelope(value: unknown): value is BridgeEnvelope {
+  if (!isRecord(value) || typeof value["ok"] !== "boolean") return false;
+  return value["error"] === undefined || typeof value["error"] === "string";
+}
+
+function isShellDiagnostics(value: unknown): value is ShellDiagnostics {
+  return (
+    isRecord(value) &&
+    typeof value["name"] === "string" &&
+    typeof value["version"] === "string" &&
+    typeof value["target"] === "string" &&
+    typeof value["state_dir"] === "string" &&
+    typeof value["role"] === "string" &&
+    typeof value["session_file"] === "string" &&
+    typeof value["diagnostic_probe_count"] === "number"
+  );
+}
+
+// The API boundary returns an untyped JSON result and callers supply the expected schema type.
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
+function parseResult<T>(value: unknown): T {
+  // The Rust daemon and Tauri command enforce the serialized API schema.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return value as T;
+}
+
+function parseJsonUnknown(text: string): unknown {
+  // oxlint-disable-next-line typescript/no-unsafe-assignment
+  const parsed: unknown = JSON.parse(text);
+  return parsed;
+}
+
 interface TauriInternals {
   invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
 }
@@ -679,10 +715,11 @@ function clientFromCall(call: ApiCall): NetApiClient {
         return null;
       }
       const result = await window.__TAURI_INTERNALS__.invoke("shell_diagnostics");
-      if (typeof result === "string") {
-        return JSON.parse(result) as ShellDiagnostics;
+      const parsed = typeof result === "string" ? parseJsonUnknown(result) : result;
+      if (!isShellDiagnostics(parsed)) {
+        throw new Error("shell diagnostics returned an invalid payload");
       }
-      return result as ShellDiagnostics;
+      return parsed;
     },
   };
 }
@@ -704,7 +741,8 @@ function httpCall(token: string | null): ApiCall {
     });
     let envelope: BridgeEnvelope | null = null;
     try {
-      envelope = (await response.json()) as BridgeEnvelope;
+      const body: unknown = await response.json();
+      envelope = isBridgeEnvelope(body) ? body : null;
     } catch {
       envelope = null;
     }
@@ -717,7 +755,7 @@ function httpCall(token: string | null): ApiCall {
     if (!envelope.ok) {
       throw new Error(envelope.error ?? "local API call failed");
     }
-    return envelope.result as T;
+    return parseResult<T>(envelope.result);
   };
 }
 
@@ -725,8 +763,8 @@ function tauriCall(internals: TauriInternals): ApiCall {
   return async <T>(method: string, params: Record<string, unknown> = {}): Promise<T> => {
     const result = await internals.invoke("net_api_call", { method, params });
     if (typeof result === "string") {
-      return JSON.parse(result) as T;
+      return parseResult<T>(parseJsonUnknown(result));
     }
-    return result as T;
+    return parseResult<T>(result);
   };
 }

@@ -1,15 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
 import { BASE_URL } from "./tests/helpers";
 
+const ci = Boolean(process.env["CI"]);
+
 export { BASE_URL, E2E_TOKEN } from "./tests/helpers";
 
 export default defineConfig({
   testDir: "./tests",
   testIgnore: "**/live-e2e.spec.ts",
   fullyParallel: true,
-  forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 4 : undefined,
+  forbidOnly: ci,
+  retries: ci ? 1 : 0,
+  ...(ci ? { workers: 4 } : {}),
   reporter: [["list"], ["html", { open: "never" }]],
   timeout: 30_000,
   expect: {
@@ -40,7 +42,7 @@ export default defineConfig({
   webServer: {
     command: "node tests/server.mjs",
     url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !ci,
     timeout: 20_000,
   },
 });

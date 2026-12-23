@@ -34,25 +34,32 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 ): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (options.id) node.id = options.id;
-  if (options.for && "htmlFor" in node) {
-    (node as HTMLLabelElement).htmlFor = options.for;
+  if (options.for && node instanceof HTMLLabelElement) {
+    node.htmlFor = options.for;
   }
   if (options.class) node.className = options.class;
   if (options.title) node.title = options.title;
-  if (options.href && "href" in node) {
-    (node as HTMLAnchorElement).href = options.href;
+  if (options.href && (node instanceof HTMLAnchorElement || node instanceof HTMLAreaElement || node instanceof HTMLLinkElement)) {
+    node.href = options.href;
   }
-  if (options.type && "type" in node) {
-    (node as HTMLInputElement).type = options.type;
+  if (options.type && (node instanceof HTMLInputElement || node instanceof HTMLButtonElement)) {
+    node.type = options.type;
   }
-  if (options.name && "name" in node) {
-    (node as HTMLInputElement).name = options.name;
+  if (options.name && (node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement)) {
+    node.name = options.name;
   }
-  if (options.value !== undefined && "value" in node) {
-    (node as HTMLInputElement).value = options.value;
+  if (
+    options.value !== undefined &&
+    (node instanceof HTMLInputElement ||
+      node instanceof HTMLSelectElement ||
+      node instanceof HTMLTextAreaElement ||
+      node instanceof HTMLOptionElement ||
+      node instanceof HTMLButtonElement)
+  ) {
+    node.value = options.value;
   }
-  if (options.disabled && "disabled" in node) {
-    (node as HTMLButtonElement).disabled = true;
+  if (options.disabled && "disabled" in node && (node instanceof HTMLButtonElement || node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement)) {
+    node.disabled = true;
   }
   if (options.hidden) node.hidden = true;
   if (options.role) node.setAttribute("role", options.role);

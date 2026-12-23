@@ -124,7 +124,7 @@ The repository gates cover the shipped surfaces end to end:
   integration suites, and `./scripts/lint.sh assets`.
 - **Dependency lockfiles:** `scripts/verify/check-lockfiles.py` runs in
   `./scripts/lint.sh deny` and supply-chain review, verifying Dependabot covers
-  every Cargo/npm lockfile, Tauri exact pins match the standalone lockfile, and
+  every Cargo/pnpm lockfile, Tauri exact pins match the standalone lockfile, and
   desktop advisory floors (GLib >= 0.20.0) hold.
 - **Release process:** `scripts/verify/check-release-process.py` validates
   version bumping, grouped release notes, the Cut release workflow boundary,
@@ -203,8 +203,13 @@ after failure artifacts have been uploaded.
 - **Scheduled CI reliability:** `scripts/verify/check-workflows.py` validates
   local script references, pinned action SHAs, fuzz corpus/artifact retention,
   Pages workflow deployment settings, and that the reproducible-build job
-  installs Node and builds `crates/net-ui/web` before running
-  `verify-reproducible.sh`. The node-daemon workflow-preflight integration test
+  installs Node/pnpm, uses `pnpm install --frozen-lockfile`, and builds,
+  lints, and typechecks `crates/net-ui/web` before running
+  `verify-reproducible.sh`. It rejects `npm`/`npx` commands and requires
+  `pnpm/action-setup`, pnpm cache configuration, and the pnpm lockfile.
+  `scripts/lint.sh assets` validates the pinned `packageManager`, strict pnpm
+  workspace settings, strict TypeScript flags, and the type-aware Oxlint
+  configuration. The node-daemon workflow-preflight integration test
   runs the preflight in the Rust gate. `fuzz-smoke.sh` checks release-profile
   fuzz-bin compilation, and `verify-reproducible.sh` fails fast with an
   actionable message when the embedded frontend bundle is absent and prints

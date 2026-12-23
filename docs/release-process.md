@@ -49,7 +49,7 @@ ML-DSA-87 + LMS/XMSS manifest signing, and clicks **Publish release**.
   tags and drafts cannot be retagged. The `release-cut` environment allows only
   `main`; the `release` environment allows `main` (manual test builds) and
   `v*` tags (official releases).
-- Local fallback prerequisites: Git, Rust (pinned toolchain), Node.js/npm, Python
+- Local fallback prerequisites: Git, Rust (pinned toolchain), Node.js/pnpm, Python
   3, `cargo-deny`, and `node_modules` in `crates/net-ui/web`.
 
 ## Recommended: cut from GitHub Actions

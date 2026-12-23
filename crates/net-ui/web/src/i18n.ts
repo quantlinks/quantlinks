@@ -31,7 +31,7 @@ export class I18n {
     this.translations.clear();
     document.documentElement.lang = this.current.id;
     document.documentElement.dir = this.current.dir;
-    document.documentElement.dataset.cjk = this.current.id === "zh-CN" ? "true" : "false";
+    document.documentElement.dataset["cjk"] = this.current.id === "zh-CN" ? "true" : "false";
   }
 
   t(id: string, args: TranslateArgs = {}): string {
@@ -154,7 +154,7 @@ function buildBundle(localeId: string): FluentBundle {
     useIsolating: true,
     functions: {},
   });
-  const source = CATALOGS[localeId] ?? CATALOGS.en ?? "";
+  const source = CATALOGS[localeId] ?? CATALOGS["en"] ?? "";
   const resource = new FluentResource(source);
   const errors = bundle.addResource(resource);
   if (errors.length > 0) {

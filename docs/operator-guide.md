@@ -218,7 +218,7 @@ review before manual publication. See [release-process.md](release-process.md).
 
 - Build artifacts reproducibly; the frontend bundle must exist first for
   embedded desktop builds:
-  `cd crates/net-ui/web && npm ci && npm run build`, then
+  `cd crates/net-ui/web && pnpm install --frozen-lockfile && pnpm run build`, then
   `REPRO_PACKAGES=net-release ./scripts/release/verify-reproducible.sh`.
   Desktop reproducibility builds the Tauri shell too, which on Linux requires
   `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`,

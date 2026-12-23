@@ -1,11 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const ci = Boolean(process.env["CI"]);
+
 export default defineConfig({
   testDir: "./tests",
   testMatch: "**/live-e2e.spec.ts",
   fullyParallel: false,
-  forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 1 : 0,
+  forbidOnly: ci,
+  retries: ci ? 1 : 0,
   workers: 1,
   reporter: [["list"], ["html", { open: "never" }]],
   timeout: 60_000,

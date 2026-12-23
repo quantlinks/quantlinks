@@ -12,7 +12,7 @@ export LC_ALL=C TZ=UTC CARGO_INCREMENTAL=0 SOURCE_DATE_EPOCH="$source_date_epoch
 export RUSTFLAGS="${RUSTFLAGS:-} -C debuginfo=0 --remap-path-prefix=${root}=/workspace"
 
 if [[ ! -f crates/net-ui/web/dist/index.html ]]; then
-  echo "error: missing shipped frontend bundle crates/net-ui/web/dist/index.html; run npm ci && npm run build in crates/net-ui/web" >&2
+  echo "error: missing shipped frontend bundle crates/net-ui/web/dist/index.html; run pnpm install --frozen-lockfile && pnpm run build in crates/net-ui/web" >&2
   exit 1
 fi
 manifest="crates/net-ui/src-tauri/Cargo.toml"

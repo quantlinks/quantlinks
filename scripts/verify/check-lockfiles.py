@@ -73,7 +73,8 @@ def main() -> int:
     root = pathlib.Path(__file__).resolve().parents[2]
     errors: list[str] = []
     cargo_locks = discover(root, "Cargo.lock")
-    npm_locks = discover(root, "package-lock.json")
+    pnpm_locks = discover(root, "pnpm-lock.yaml")
+    legacy_npm_locks = discover(root, "package-lock.json")
     entries = dependabot_entries(root)
     covered = {(ecosystem, directory) for ecosystem, directory, _limit in entries}
     for ecosystem, directory, limit in entries:
@@ -89,11 +90,35 @@ def main() -> int:
         directory = "/" if parent == "." else f"/{parent}"
         if ("cargo", directory) not in covered:
             errors.append(f".github/dependabot.yml missing cargo entry for {directory} ({relative})")
-    for relative in npm_locks:
-        parent = pathlib.PurePosixPath(relative).parent.as_posix()
+    for relative in legacy_npm_locks:
+        errors.append(f"legacy npm lockfile must be removed in favor of pnpm-lock.yaml: {relative}")
+    for relative in pnpm_locks:
+        lock_path = root / relative
+        lock_text = lock_path.read_text(encoding="utf-8")
+        if "lockfileVersion:" not in lock_text or "importers:" not in lock_text:
+            errors.append(f"{relative}: malformed pnpm lockfile")
+        parent_path = pathlib.PurePosixPath(relative).parent
+        parent = parent_path.as_posix()
         directory = "/" if parent == "." else f"/{parent}"
         if ("npm", directory) not in covered:
-            errors.append(f".github/dependabot.yml missing npm entry for {directory} ({relative})")
+            errors.append(
+                f".github/dependabot.yml missing npm-ecosystem entry for pnpm lockfile in {directory} ({relative})"
+            )
+        manifest_path = root / parent_path / "package.json"
+        if not manifest_path.is_file():
+            errors.append(f"{relative}: missing package.json next to pnpm lockfile")
+        else:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            package_manager = manifest.get("packageManager", "")
+            if not isinstance(package_manager, str) or not re.fullmatch(r"pnpm@\d+\.\d+\.\d+", package_manager):
+                errors.append(
+                    f"{manifest_path.relative_to(root).as_posix()}: packageManager must pin an exact pnpm version"
+                )
+            engines = manifest.get("engines", {})
+            if not isinstance(engines, dict) or engines.get("node") != ">=24":
+                errors.append(
+                    f"{manifest_path.relative_to(root).as_posix()}: engines.node must require >=24"
+                )
 
     pins = json.loads((root / "docs/supply-chain-pins.json").read_text(encoding="utf-8"))
     desktop = pins.get("desktop", {})
@@ -149,7 +174,7 @@ def main() -> int:
         return 1
     print(
         "lockfiles: validated "
-        f"{len(cargo_locks)} Cargo.lock and {len(npm_locks)} npm lockfiles; "
+        f"{len(cargo_locks)} Cargo.lock and {len(pnpm_locks)} pnpm lockfiles; "
         "Dependabot coverage and PR limits, Tauri exact pins, and advisory floors pass"
     )
     return 0
