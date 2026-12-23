@@ -1634,6 +1634,39 @@ function renderPlugins(ctx: ViewContext): HTMLElement {
         ),
   ]);
   section.append(pluginCard);
+
+  const pluginEntries = (state.explain?.entries ?? []).filter((entry) =>
+    entry.key.startsWith("plugins."),
+  );
+  const enabledValue = pluginEntries.find((entry) => entry.key === "plugins.enabled")?.value;
+  const enabledLabel =
+    enabledValue === "true"
+      ? i18n.t("plugins-permissions-enabled")
+      : enabledValue === "false"
+        ? i18n.t("plugins-permissions-disabled")
+        : i18n.t("plugins-permissions-unreported");
+  const permissionsChildren: Array<Node | string | null | undefined> = [
+    el("p", { class: "intro" }, [i18n.t("plugins-permissions-intro")]),
+    el("p", { class: "explainer" }, [i18n.t("plugins-install-guidance")]),
+    definitionList([[i18n.t("plugins-permissions-status"), enabledLabel]]),
+    el("p", { class: "explainer" }, [i18n.t("plugins-permissions-worlds")]),
+    el("h3", {}, [i18n.t("plugins-permissions-limits")]),
+    pluginEntries.length === 0
+      ? el("p", { class: "empty" }, [i18n.t("plugins-permissions-unreported")])
+      : table(
+          i18n.t("plugins-permissions-limits"),
+          [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
+          pluginEntries.map((entry) => [
+            entry.key,
+            entry.value,
+            entry.layers.join(" → "),
+          ]),
+        ),
+    el("div", { class: "action-row" }, [surfaceAnchor(i18n, "settings", "plugins-permissions-open-settings")]),
+  ];
+  section.append(
+    card(i18n.t("plugins-permissions-card"), permissionsChildren, "card plugins-permissions-card"),
+  );
   return section;
 }
 

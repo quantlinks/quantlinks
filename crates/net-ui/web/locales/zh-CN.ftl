@@ -590,3 +590,14 @@ pause-action = Pause networking
 pause-resume-action = Resume networking
 pause-notice-paused = Networking paused. Local administration remains available.
 pause-notice-resumed = Networking resumed.
+
+plugins-permissions-card = Plugin install and permissions
+plugins-permissions-intro = Plugins are deny-by-default WASI 0.3 components. Installation requires a signed manifest, a matching attenuated token, and a role/envelope that allows the plugin surface. This page never grants permissions by itself.
+plugins-install-guidance = Stage the signed manifest and wasm component on the daemon host, review the manifest resources, then enable [plugins] in configuration and load the component with its bound token.
+plugins-permissions-status = Plugin host
+plugins-permissions-enabled = Enabled
+plugins-permissions-disabled = Disabled
+plugins-permissions-unreported = Not reported
+plugins-permissions-worlds = Component worlds: HTTP service, HTTP middleware, chat, and blob storage.
+plugins-permissions-limits = Configured resource caps
+plugins-permissions-open-settings = Review plugin settings

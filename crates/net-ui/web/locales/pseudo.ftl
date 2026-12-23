@@ -595,3 +595,14 @@ pause-action = ⟦Påüşë ñëţwörkïñg⟧
 pause-resume-action = ⟦Rëşümë ñëţwörkïñg⟧
 pause-notice-paused = ⟦Ñëţwörkïñg påüşëd. Löçål ådmïñïşţråţïöñ rëmåïñş åvåïlåblë.⟧
 pause-notice-resumed = ⟦Ñëţwörkïñg rëşümëd.⟧
+
+plugins-permissions-card = ⟦Plügïñ ïñşţåll åñd përmïşşïöñş⟧
+plugins-permissions-intro = ⟦Plügïñş årë dëñý-bý-dëfåülţ WÅŞÏ 0.3 çömpöñëñţş. Ïñşţållåţïöñ rëqüïrëş å şïgñëd måñïfëşţ, å måţçhïñg åţţëñüåţëd ţökëñ, åñd å rölë/ëñvëlöpë ţhåţ ållöwş ţhë plügïñ şürfåçë. Ţhïş pågë ñëvër gråñţş përmïşşïöñş bý ïţşëlf.⟧
+plugins-install-guidance = ⟦Şţågë ţhë şïgñëd måñïfëşţ åñd wåşm çömpöñëñţ öñ ţhë dåëmöñ höşţ, rëvïëw ţhë måñïfëşţ rëşöürçëş, ţhëñ ëñåblë [plügïñş] ïñ çöñfïgüråţïöñ åñd löåd ţhë çömpöñëñţ wïţh ïţş böüñd ţökëñ.⟧
+plugins-permissions-status = ⟦Plügïñ höşţ⟧
+plugins-permissions-enabled = ⟦Ëñåblëd⟧
+plugins-permissions-disabled = ⟦Dïşåblëd⟧
+plugins-permissions-unreported = ⟦Ñöţ rëpörţëd⟧
+plugins-permissions-worlds = ⟦Çömpöñëñţ wörldş: HTTP şër vïçë, HTTP mïddlëwårë, çhåţ, åñd blöb şţörågë.⟧
+plugins-permissions-limits = ⟦Çöñfïgürëd rëşöürçë çåpş⟧
+plugins-permissions-open-settings = ⟦Rëvïëw plügïñ şëţţïñgş⟧

@@ -144,6 +144,26 @@ const explain = {
       layers: ["compiled defaults", "user profile"],
     },
     {
+      key: "plugins.enabled",
+      value: "false",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "plugins.max_memory_bytes",
+      value: "16777216",
+      layers: ["compiled defaults"],
+    },
+    {
+      key: "plugins.max_fuel",
+      value: "10000000",
+      layers: ["compiled defaults"],
+    },
+    {
+      key: "plugins.max_disk_bytes",
+      value: "67108864",
+      layers: ["compiled defaults"],
+    },
+    {
       key: "contribution.upload_limit_kbps",
       value: "0",
       layers: ["compiled defaults"],

@@ -157,3 +157,15 @@ test("offline pause persists its reason across restarts and resume clears it", a
   await expect(page.locator("#pause-status")).toHaveText("Online");
   await expect(page.locator("#pause-button")).toBeVisible();
 });
+
+test("plugins page explains install permissions and resource caps", async ({ page }) => {
+  await openApp(page, { route: "plugins" });
+  const card = page.locator(".plugins-permissions-card");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("signed manifest");
+  await expect(card).toContainText("deny-by-default");
+  await expect(card).toContainText("Disabled");
+  await expect(card).toContainText("plugins.max_memory_bytes");
+  await expect(card).toContainText("16777216");
+  await expect(card).toContainText("blob storage");
+});
