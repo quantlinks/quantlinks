@@ -580,6 +580,7 @@ jobs:
     if: always() && !cancelled()
     needs:
       - changes
+      - frontend-build
       - rust-lint
       - rust
       - fuzz-smoke

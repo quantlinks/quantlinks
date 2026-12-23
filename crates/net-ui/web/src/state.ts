@@ -177,7 +177,7 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     client.getNodeStatus(),
     client.explainConfig(),
     client.listWorkloads(),
-    client.subscribe(state.events.reduce((latest, event) => Math.max(latest, event.sequence), 0)),
+    client.subscribe(0),
     client.logTail(50),
     client.listDelegations(),
     client.listMessages(),
@@ -207,16 +207,10 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   }
   if (workloads.status === "fulfilled") state.workloads = workloads.value.workloads;
   if (events.status === "fulfilled") {
-    if (state.events.length === 0) {
-      state.events = events.value;
-    } else {
-      const bySequence = new Map<number, ApiEvent>();
-      for (const event of state.events) bySequence.set(event.sequence, event);
-      for (const event of events.value) bySequence.set(event.sequence, event);
-      state.events = Array.from(bySequence.values())
-        .sort((a, b) => a.sequence - b.sequence)
-        .slice(-2000);
-    }
+    // The daemon retains the authoritative bounded event buffer. Replacing on
+    // every refresh resets the cursor across daemon restarts instead of
+    // reusing a process-local sequence from an earlier daemon lifetime.
+    state.events = events.value.slice(-2000);
   }
   if (logs.status === "fulfilled") state.logs = logs.value.lines;
   if (delegations.status === "fulfilled") {
@@ -229,7 +223,9 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (!hasStagedKillSwitch) {
     if (derivedKillSwitch !== null) {
       state.killSwitch = derivedKillSwitch;
-      state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
+      if (initialLoad) {
+        state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
+      }
     } else if (initialLoad) {
       state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
     }

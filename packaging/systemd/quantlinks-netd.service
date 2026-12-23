@@ -35,7 +35,7 @@ ProtectKernelModules=true
 ProtectControlGroups=true
 ProtectClock=true
 ProtectHostname=true
-ReadWritePaths=/var/lib/quantlinks /run/quantlinks /run/xtables.lock /etc /etc/resolv.conf /etc/resolv.conf.tmp /etc/resolv.conf.quantlinks-backup /etc/resolv.conf.quantlinks-backup.tmp
+ReadWritePaths=/var/lib/quantlinks /run/quantlinks /run/xtables.lock /etc/resolv.conf /etc/resolv.conf.quantlinks-backup
 # /dev/net/tun remains available for the TUN device when configured.
 PrivateDevices=false
 

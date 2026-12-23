@@ -341,9 +341,11 @@ impl SandboxedInstance {
             .ok_or_else(|| PluginError::Wasm(alloc::format!("missing export {name}")))?;
         let call_result = func.call(&mut self.store, params, results);
         let remaining = self.store.get_fuel().unwrap_or(0);
-        let used = self.initial_fuel.saturating_sub(remaining);
+        let cumulative = self.initial_fuel.saturating_sub(remaining);
         let limit = self.limits.max_fuel;
-        let accounting_result = self.store.data_mut().accounting.record_fuel(used, limit);
+        let accounting = &mut self.store.data_mut().accounting;
+        let delta = cumulative.saturating_sub(accounting.fuel_used);
+        let accounting_result = accounting.record_fuel(delta, limit);
         match call_result {
             Ok(()) => {
                 if remaining == 0 {
@@ -463,13 +465,15 @@ impl SandboxedInstance {
     /// Records fuel/memory accounting after a typed world call.
     fn record_typed_call_result(&mut self) -> Result<(), PluginError> {
         let remaining = self.store.get_fuel().unwrap_or(0);
-        let used = self.initial_fuel.saturating_sub(remaining);
+        let cumulative = self.initial_fuel.saturating_sub(remaining);
         let limit = self.limits.max_fuel;
-        let accounting = self.store.data_mut().accounting.record_fuel(used, limit);
+        let accounting = &mut self.store.data_mut().accounting;
+        let delta = cumulative.saturating_sub(accounting.fuel_used);
+        let result = accounting.record_fuel(delta, limit);
         if remaining == 0 {
             return Err(PluginError::FuelExhausted);
         }
-        accounting
+        result
     }
 }
 

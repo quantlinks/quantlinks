@@ -122,15 +122,17 @@ verification.
 | Key | Type | Default | Allowed values / effect |
 | --- | --- | --- | --- |
 | `messaging.udp_bind` | string or null | `null` | Optional UDP bind address (`ip:port` or resolvable `host:port`) for automatic live frame exchange. `null` disables UDP transport. |
-| `messaging.udp_peers` | array of strings | `[]` | UDP peer addresses (`host:port`) that automatically receive outbound E0/E3 message frames. Inbound frames are automatically decoded, reassembled, delivered, or relayed. |
+| `messaging.udp_peers` | array of strings | `[]` | UDP peer addresses (`host:port`) that receive outbound E0/E3 message frames. Inbound datagrams must authenticate through a mesh link session sealed to the configured peer endpoint; unauthenticated frames are rejected before inbox, relay, or peer-envelope learning. |
+| `messaging.udp_peer_ids` | array of strings | `[]` | Expected 32-hex-character mesh `EndpointId` for each `udp_peers` entry (same length). Required to authenticate UDP peers. |
 | `messaging.bridge_radio` | boolean | `true` | When `[radio]` is enabled, automatically bridges queued E0 frames to the radio modem and ingests received wire frames into the live messaging runtime. |
 | `messaging.poll_interval_ms` | integer | `20` | Transport worker poll interval in milliseconds, 1–5,000. |
 | `messaging.max_frames_per_poll` | integer | `256` | Maximum outbound frames drained per worker poll pass, 1–1,024. |
 
 With `udp_bind` set, the daemon starts a background transport worker that drains
-`TransmitMessages` frames automatically, sends them to every configured
-`udp_peers` address, receives/decode inbound frames, and calls
-`IngestMessageFrames` for reassembly, local delivery, and relay forwarding.
+`TransmitMessages` frames automatically, establishes endpoint-pinned mesh link
+sessions to each configured `udp_peers`/`udp_peer_ids` pair, sends sealed frames,
+and calls `IngestMessageFrames` for reassembly, local delivery, and relay
+forwarding. Unauthenticated datagrams are rejected and counted.
 When `[radio]` is enabled and `bridge_radio = true`, E0 frames are also sent
 through the RNode/KISS modem and received wire frames are ingested
 automatically. Messaging transport settings require a `netd` restart; check

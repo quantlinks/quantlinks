@@ -116,6 +116,16 @@
             "null"
           ]
         },
+        "udp_peer_ids": {
+          "default": [],
+          "description": "Expected mesh `EndpointId` (32 hex chars) for each `udp_peers` entry.",
+          "items": {
+            "maxLength": 32,
+            "minLength": 32,
+            "type": "string"
+          },
+          "type": "array"
+        },
         "udp_peers": {
           "default": [],
           "description": "UDP peer endpoints (`host:port`) that receive outbound frames.",
@@ -674,6 +684,7 @@
         "max_frames_per_poll": 256,
         "poll_interval_ms": 20,
         "udp_bind": null,
+        "udp_peer_ids": [],
         "udp_peers": []
       },
       "description": "Automatic live frame transport settings."

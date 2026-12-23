@@ -11,6 +11,7 @@ use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use net_config::DnsMode;
@@ -48,7 +49,8 @@ fn sibling_backup_path(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Writes `content` atomically with a temporary sibling file.
+/// Writes `content` in place to the existing resolver file without creating
+/// sibling temporary files in its directory.
 fn write_atomic(path: &Path, content: &[u8]) -> Result<(), ResolverError> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
@@ -56,18 +58,16 @@ fn write_atomic(path: &Path, content: &[u8]) -> Result<(), ResolverError> {
         fs::create_dir_all(parent)
             .map_err(|_| ResolverError::ResolvConf("cannot create resolver directory"))?;
     }
-    let temp = sibling_backup_path(path).with_extension("tmp");
-    fs::write(&temp, content)
-        .map_err(|_| ResolverError::ResolvConf("cannot write resolver temp file"))?;
-    if fs::rename(&temp, path).is_err() {
-        if fs::remove_file(path).is_err() {
-            return Err(ResolverError::ResolvConf(
-                "cannot replace existing resolver file",
-            ));
-        }
-        fs::rename(&temp, path)
-            .map_err(|_| ResolverError::ResolvConf("cannot replace resolver file"))?;
-    }
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(path)
+        .map_err(|_| ResolverError::ResolvConf("cannot open resolver file for writing"))?;
+    file.write_all(content)
+        .map_err(|_| ResolverError::ResolvConf("cannot write resolver file"))?;
+    file.sync_all()
+        .map_err(|_| ResolverError::ResolvConf("cannot flush resolver file"))?;
     Ok(())
 }
 

@@ -341,8 +341,9 @@ and selects changed packages plus their reverse-dependency closure. Path rules
 select documentation, UI, desktop, live-E2E, system-integration, fuzz,
 verification, Kani, sanitizer, privileged-network, whitepaper, and shell lanes.
 
-Changes to root manifests, toolchains, lint scripts, workflows, or the selector
-force the full suite. Full validation still runs on pushes to `main`, nightly,
+Changes to root manifests, toolchains, lint scripts, or the selector force the
+full suite; workflow changes select shell/verification and node-daemon lanes.
+Full validation still runs on pushes to `main`, nightly,
 merge queues, manual dispatch, and PRs labeled `ci:full`. Release tags run the
 release guard workflow, not the complete CI suite. A single required
 `ci-required` fan-out check fails on any failed or cancelled lane and accepts

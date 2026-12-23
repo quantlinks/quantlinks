@@ -1184,3 +1184,36 @@ async fn mock_service_subscribe_plan_apply_idempotency_operations_and_emergency(
     let server = NodeApiServer::new(service);
     assert!(format!("{server:?}").contains(NODE_API_SERVICE_NAME));
 }
+
+#[test]
+fn session_authority_refreshes_time_and_revocations() {
+    let (full_chain, _, _) = admin_chain(None);
+    let authority = SessionAuthority::new(time(), RevocationState::new());
+    assert!(authority.authorize(&full_chain, SCOPE_READ).is_ok());
+    let expired = TimeConfidence::new(20_000, 10).unwrap();
+    authority
+        .refresh_context(expired, RevocationState::new())
+        .unwrap();
+    assert!(matches!(
+        authority.authorize(&full_chain, SCOPE_READ),
+        Err(ApiError::Auth(AuthError::TokenExpired))
+    ));
+
+    let daemon = key(1);
+    let session = key(2);
+    let root = mint_session_admin_token(&daemon, did(&session), lease()).unwrap();
+    let root_id = root.id().unwrap();
+    let bundle = RevocationBundle::issue(&daemon, 1, 900, vec![root_id]).unwrap();
+    let mut revocations = RevocationState::new();
+    revocations
+        .apply_bundle(&bundle, &did(&daemon), &time())
+        .unwrap();
+    let authority = SessionAuthority::new(time(), RevocationState::new());
+    let chain = encode_session_chain(&[root]).unwrap();
+    assert!(authority.authorize(&chain, SCOPE_READ).is_ok());
+    authority.refresh_context(time(), revocations).unwrap();
+    assert!(matches!(
+        authority.authorize(&chain, SCOPE_READ),
+        Err(ApiError::Auth(AuthError::Revoked))
+    ));
+}

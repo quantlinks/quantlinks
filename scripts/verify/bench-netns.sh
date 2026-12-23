@@ -53,20 +53,18 @@ ip -n "$ns_b" addr add 10.98.0.2/24 dev veth-b
 ip -n "$ns_a" link set veth-a up
 ip -n "$ns_b" link set veth-b up
 
-wait_for_tcp_port() {
-  local netns="$1" host="$2" port="$3"
-  for _ in $(seq 1 100); do
-    if ip netns exec "$netns" python3 - "$host" "$port" <<'PY' >/dev/null 2>&1
-import socket, sys
-with socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=0.1):
-    pass
-PY
-    then
+wait_for_listener() {
+  local proto="$1" netns="$2" port="$3"
+  local hex_port
+  printf -v hex_port '%04X' "$port"
+  local deadline=$((SECONDS + 15))
+  while (( SECONDS < deadline )); do
+    if ip netns exec "$netns" grep -qiE ":${hex_port}[[:space:]]" "/proc/net/$proto" 2>/dev/null; then
       return 0
     fi
-    sleep 0.02
+    sleep 0.05
   done
-  echo "bench-netns: service on $host:$port did not become ready" >&2
+  echo "bench-netns: $proto service on port $port did not become ready" >&2
   return 1
 }
 
@@ -83,7 +81,7 @@ run_profile() {
   ip netns exec "$ns_b" "$probe" server 10.98.0.2:9999 \
     > "$out_dir/${profile}-netns-probe-server.log" 2>&1 &
   local probe_pid=$!
-  wait_for_tcp_port "$ns_b" 10.98.0.2 9999
+  wait_for_listener udp "$ns_b" 9999
   ip netns exec "$ns_a" "$probe" client 10.98.0.2:9999 \
     > "$out_dir/${profile}-netns-probe-client.log" 2>&1
   wait "$probe_pid"
@@ -91,7 +89,7 @@ run_profile() {
   # shellcheck disable=SC2086
   ip netns exec "$ns_b" iperf3 -s -1 > "$out_dir/${profile}-iperf3-server.log" 2>&1 &
   local iperf_pid=$!
-  wait_for_tcp_port "$ns_b" 10.98.0.2 5201
+  wait_for_listener tcp "$ns_b" 5201
   # shellcheck disable=SC2086
   ip netns exec "$ns_a" iperf3 -c 10.98.0.2 -t 2 -P 4 $iperf_extra -J \
     > "$out_dir/${profile}-iperf3.json"

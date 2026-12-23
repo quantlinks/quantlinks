@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Select CI lanes and affected Cargo packages from changed files.
 
-The selector is fail-safe: changes to shared manifests, toolchain files, CI
-configuration, or selector code select every lane. Pull-request runs test only
+The selector is fail-safe: changes to shared manifests, toolchains, lint
+scripts, or selector code select every lane; workflow changes select the
+shell/verification and node-daemon-dependent lanes. Pull-request runs test only
 affected workspace packages and their reverse-dependency closure; main, nightly,
 and explicit full runs keep the complete suite.
 """
@@ -221,7 +222,11 @@ def classify(
             "crates/netctl/src/command.rs",
             "crates/net-config/src/schema.rs",
             "crates/node-daemon/src/role.rs",
+            "crates/node-daemon/src/workloads.rs",
+            "crates/net-ui/web/src/api.ts",
             "crates/net-ui/web/src/views.ts",
+            "crates/net-ui/web/tests/server.mjs",
+            "crates/net-ui/src/web.rs",
         )
         or any(path == "docs/policy.md" for path in changed)
         or any_pkg(VERIFICATION_CRATES)

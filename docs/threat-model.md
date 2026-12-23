@@ -115,10 +115,13 @@ the verification evidence and residual risk for each:
   pass through the signed regulatory profile and persisted airtime ledger;
   emergency stop stops the frame-transport and radio workers. Handshake/chunk
   and forwarding tests cover malformed, replayed, and out-of-order inputs.
-  Residual risk: multi-interface config/UI, regional radio presets, automatic
-  RNode discovery/link setup, role-scoped per-neighbour queues, and live radio
-  hardware validation remain follow-ups; the UDP/modem bridge is a prototype
-  and not the identity-addressed secure radio mesh entrypoint.
+  Resource frames are sealed through established link sessions instead of raw
+  `Link` payloads. Residual risk: multi-interface config/UI, regional radio
+  presets, automatic RNode discovery/link setup, role-scoped per-neighbour
+  queues, and live radio hardware validation remain follow-ups; static UDP
+  messaging peers authenticate through endpoint-pinned mesh link sessions,
+  while the raw radio-modem bridge remains a prototype path with plaintext
+  frame rejection.
 - **Consent-gated telemetry and authenticated ingest (`net-telemetry`,
   `net-telemetry-collector`, `node-daemon`, `quantlinks-telemetry-ingest`):**
   telemetry is disabled by default; enabling private export or public

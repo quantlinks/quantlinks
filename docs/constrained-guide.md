@@ -136,8 +136,10 @@ with deterministic mock/loopback drivers:
   enabled RNode/KISS `[radio]` modem and ingests received wire frames. No
   external frame mover is required: Moon/E0 and desktop/E3 peers exchange
   messages automatically once both endpoints list each other under
-  `messaging.udp_peers` (or communicate over the radio pair), and relay nodes
-  with `routing.allow_relay = true` automatically convert E0↔E3 frames.
+  `messaging.udp_peers` with matching `messaging.udp_peer_ids` endpoint IDs
+  (peer frames are authenticated and sealed through mesh link sessions), or
+  communicate over the radio pair; relay nodes with
+  `routing.allow_relay = true` automatically convert E0↔E3 frames.
 
 ## Delay-tolerant networking (contact plans)
 

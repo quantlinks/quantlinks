@@ -199,6 +199,12 @@ impl MeshLinkRuntime {
         self.sessions.contains_key(&remote)
     }
 
+    /// Returns whether an outbound handshake to `remote` is pending.
+    #[must_use]
+    pub fn has_pending_handshake(&self, remote: EndpointId) -> bool {
+        self.pending.contains_key(&remote)
+    }
+
     /// Starts a handshake to `remote` and returns chunked hello frames.
     pub fn initiate(
         &mut self,

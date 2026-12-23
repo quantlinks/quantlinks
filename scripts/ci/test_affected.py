@@ -72,7 +72,11 @@ class ClassifyTests(unittest.TestCase):
             "crates/netctl/src/command.rs",
             "crates/net-config/src/schema.rs",
             "crates/node-daemon/src/role.rs",
+            "crates/node-daemon/src/workloads.rs",
+            "crates/net-ui/web/src/api.ts",
             "crates/net-ui/web/src/views.ts",
+            "crates/net-ui/web/tests/server.mjs",
+            "crates/net-ui/src/web.rs",
             "scripts/verify/feature-coverage.json",
         ):
             with self.subTest(path=path):

@@ -107,6 +107,12 @@ if ! getent passwd quantlinks >/dev/null 2>&1; then
     --no-create-home --shell /usr/sbin/nologin --disabled-password \
     --gecos "" quantlinks
 fi
+# Resolver ownership is scoped to the active file and its backup; the unit
+# never gets write access to the rest of /etc.
+if [ -e /etc/resolv.conf ] && [ ! -L /etc/resolv.conf ]; then
+  touch /etc/resolv.conf.quantlinks-backup
+  chown quantlinks:quantlinks /etc/resolv.conf /etc/resolv.conf.quantlinks-backup || true
+fi
 systemctl daemon-reload >/dev/null 2>&1 || true
 exit 0
 POSTINST
@@ -160,6 +166,10 @@ ln -sf /lib/systemd/system/quantlinks-netd.service \
   %{buildroot}/etc/systemd/system/multi-user.target.wants/quantlinks-netd.service
 
 %post
+if [ -e /etc/resolv.conf ] && [ ! -L /etc/resolv.conf ]; then
+  touch /etc/resolv.conf.quantlinks-backup
+  chown quantlinks:quantlinks /etc/resolv.conf /etc/resolv.conf.quantlinks-backup || true
+fi
 systemctl daemon-reload >/dev/null 2>&1 || :
 
 %files

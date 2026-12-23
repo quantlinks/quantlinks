@@ -402,8 +402,9 @@ metadata-only form and never enforces flaky wall-clock thresholds. See
   packages and their reverse-dependency closure from `cargo metadata`; path
   filters select documentation, UI, desktop, live-E2E, system-integration,
   fuzz, verification, Kani, sanitizer, privileged-network, whitepaper, and
-  shell lanes. Root manifests, toolchains, lint scripts, workflows, and
-  selector changes force the full suite. Pushes to `main`, nightly runs,
+  shell lanes. Root manifests, toolchains, lint scripts, and selector changes
+  force the full suite, while workflow changes select the shell/verification
+  and node-daemon-dependent lanes. Pushes to `main`, nightly runs,
   merge-queue validation, `workflow_dispatch`, and PRs labeled `ci:full` run
   every lane. The `ui` and `live-e2e` jobs remain conditional; policy scanners,
   DCO, and dependency policy stay always-on. `ci-required` is the single

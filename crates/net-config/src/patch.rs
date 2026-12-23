@@ -157,6 +157,8 @@ pub struct MessagingPatch {
     pub udp_bind: Option<String>,
     /// UDP peer endpoints.
     pub udp_peers: Option<Vec<String>>,
+    /// Expected mesh endpoint ids for UDP peers.
+    pub udp_peer_ids: Option<Vec<String>>,
     /// Bridge radio frames automatically.
     pub bridge_radio: Option<bool>,
     /// Poll interval milliseconds.
@@ -480,6 +482,10 @@ impl ConfigPatch {
             if let Some(peers) = &messaging.udp_peers {
                 document.messaging.udp_peers.clone_from(peers);
                 touched.push(String::from("messaging.udp_peers"));
+            }
+            if let Some(peer_ids) = &messaging.udp_peer_ids {
+                document.messaging.udp_peer_ids.clone_from(peer_ids);
+                touched.push(String::from("messaging.udp_peer_ids"));
             }
             if let Some(bridge_radio) = messaging.bridge_radio {
                 document.messaging.bridge_radio = bridge_radio;

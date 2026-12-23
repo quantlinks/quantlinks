@@ -275,8 +275,9 @@ suite.
 `.github/workflows/ci.yml` runs the isolated harness on every Linux PR/push
 with frontend/Playwright prerequisites and uploaded failure artifacts; the
 system-integration job runs the UI-enabled harness, while the separate
-`live-e2e` job independently runs Playwright against a real `netd --web`
-process. The desktop job builds the Tauri shell and runs the isolated harness
+`live-e2e` job runs Playwright against a real `netd --web` process when the
+change selection does not already cover it through system-integration. The
+desktop job builds the Tauri shell and runs the isolated harness
 with `QUANTLINKS_DESKTOP_BIN` so `--diagnostics-smoke` executes in CI.
 `.github/workflows/continuous-verification.yml` runs the service/CLI harness
 in a scheduled Ubuntu/macOS/Windows matrix with UI skipped (no browser
