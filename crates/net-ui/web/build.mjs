@@ -35,6 +35,21 @@ function loadCatalogs() {
   return catalogs;
 }
 
+function scrubRemoteUrlLiterals(value) {
+  if (typeof value === "string") {
+    return value.replace(/\b(https?|wss?):\/\//g, "<$1>://");
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => scrubRemoteUrlLiterals(item));
+  }
+  if (value && typeof value === "object") {
+    for (const [key, item] of Object.entries(value)) {
+      value[key] = scrubRemoteUrlLiterals(item);
+    }
+  }
+  return value;
+}
+
 function loadConfigSchema() {
   const schemaPath = resolve(webDir, "../../../docs/config-schema.json");
   if (!existsSync(schemaPath)) {
@@ -42,11 +57,12 @@ function loadConfigSchema() {
   }
   const schema = JSON.parse(readFileSync(schemaPath, "utf8"));
   // The renderer bundle must not contain remote URL literals; form metadata
-  // only needs definitions/properties/constraints, not the JSON Schema meta-id.
+  // only needs definitions/properties/constraints, not the JSON Schema meta-id
+  // or remote URL examples in descriptions.
   if (schema && typeof schema === "object") {
     delete schema.$schema;
   }
-  return schema;
+  return scrubRemoteUrlLiterals(schema);
 }
 
 function writeGeneratedContent() {

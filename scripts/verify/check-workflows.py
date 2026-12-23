@@ -124,7 +124,7 @@ def main() -> int:
             continuous.read_text(encoding="utf-8")
         ) if continuous.is_file() else {}
         scheduled_integration = scheduled_jobs.get("system-integration", "")
-        for os_name in ("ubuntu-latest", "macos-latest", "windows-latest"):
+        for os_name in ("ubuntu-latest", "macos-15-intel", "windows-latest"):
             if os_name not in scheduled_integration:
                 errors.append(
                     f"continuous-verification system-integration matrix missing {os_name}"

@@ -59,9 +59,12 @@ wait_for_listener() {
   printf -v hex_port '%04X' "$port"
   local deadline=$((SECONDS + 15))
   while (( SECONDS < deadline )); do
-    if ip netns exec "$netns" grep -qiE ":${hex_port}[[:space:]]" "/proc/net/$proto" 2>/dev/null; then
-      return 0
-    fi
+    local table
+    for table in "$proto" "${proto}6"; do
+      if ip netns exec "$netns" grep -qiE ":${hex_port}[[:space:]]" "/proc/net/$table" 2>/dev/null; then
+        return 0
+      fi
+    done
     sleep 0.05
   done
   echo "bench-netns: $proto service on port $port did not become ready" >&2
