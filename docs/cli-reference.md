@@ -145,6 +145,19 @@ netctl --state-dir "$STATE" --role desktop fastpath-rendezvous begin \
   --candidate 127.0.0.1:4444 --relay 127.0.0.1:4444 --json
 ```
 
+## `quantlinks-policy-sign`
+
+```text
+quantlinks-policy-sign keygen --out PATH [--force]
+quantlinks-policy-sign sign --input POLICY.json --key KEYFILE [--out SIGNED.json] [--force]
+quantlinks-policy-sign sign --reference NAME --key KEYFILE [--out SIGNED.json] [--force]
+quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
+```
+
+Offline spectrum/deployment policy signer. Run on an issuer machine, never
+through `netd`; key files are 32-byte hex seeds with mode `0600` on Unix.
+See [policy.md](policy.md).
+
 ## `netd`
 
 ```text

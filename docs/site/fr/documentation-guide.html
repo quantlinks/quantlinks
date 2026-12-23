@@ -53,6 +53,16 @@
 <li><a class="nav-link" href="../fr/user-guide.html">Guide utilisateur</a></li>
 <li><a class="nav-link" href="../fr/operator-guide.html">Guide de l’opérateur</a></li>
 </ul></section>
+<section class="nav-section"><p class="section-label">Cas d’utilisation</p><ul class="nav-list"><li><a class="nav-link" href="../fr/use-cases.html">Cas d’utilisation</a></li>
+<li><a class="nav-link" href="../fr/use-cases/encrypted-chat.html">Chat chiffré</a></li>
+<li><a class="nav-link" href="../fr/use-cases/file-transfer.html">Transfert direct de fichiers</a></li>
+<li><a class="nav-link" href="../fr/use-cases/decentralized-web.html">Hébergement et navigation web décentralisés</a></li>
+<li><a class="nav-link" href="../fr/use-cases/private-group-vpn.html">VPN privés et de groupe</a></li>
+<li><a class="nav-link" href="../fr/use-cases/sandboxed-services.html">Services utilisateurs en bac à sable</a></li>
+<li><a class="nav-link" href="../fr/use-cases/voice-and-video.html">Voix et vidéo</a></li>
+<li><a class="nav-link" href="../fr/use-cases/constrained-and-dtn.html">Liens contraints et tolérants au délai</a></li>
+<li><a class="nav-link" href="../fr/mesh-network-guide.html">Configuration d’un maillage avec modems RNode et KISS</a></li>
+</ul></section>
 <section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
 <li><a class="nav-link" href="../fr/programs.html">Programmes et outils</a></li>
 <li><a class="nav-link" href="../fr/identity-guide.html">Identité, garde des clés et capacités</a></li>
@@ -111,6 +121,8 @@
 <h2 id="layout">Layout</h2>
 <ul>
 <li><code>home.md</code> — product landing page content for the localized documentation site.</li>
+<li><code>use-cases.md</code> and <code>use-cases/</code> — goal-oriented walkthroughs for encrypted chat, file transfer, decentralized web, VPNs, sandboxed services, voice/video, and constrained/DTN links.</li>
+<li><code>mesh-network-guide.md</code> — multi-node RNode/KISS mesh setup, signed spectrum policy, verification, and troubleshooting.</li>
 <li><code>quantlinks-whitepaper.pdf</code> — typeset, human-readable architecture whitepaper (the primary specification). Built from <code>whitepaper/quantlinks-whitepaper.typ</code>.</li>
 <li><code>whitepaper/</code> — editable Typst source and build script for the whitepaper.</li>
 <li><code>decisions/</code> — Architecture Decision Records (ADRs).</li>
@@ -135,7 +147,7 @@
 <li><code>observability-guide.md</code> — telemetry, qlog/metrics, support bundles, doctor, and emergency stop.</li>
 <li><code>limits.md</code> — consolidated numeric limits, cutoffs, and non-goals.</li>
 <li><code>troubleshooting.md</code> — diagnostics, host-state repair, packaging, and Pages checks.</li>
-<li><code>policy.md</code> — envelope cutoffs, wire budgets, intent presets, and PolicyBundle schema.</li>
+<li><code>policy.md</code> — envelope cutoffs, wire budgets, intent presets, PolicyBundle schema, and offline signing with <code>quantlinks-policy-sign</code>.</li>
 <li><code>roles.md</code> — node roles and self-hostable network roles.</li>
 <li><code>api-reference.md</code> — generated proto3 management API reference.</li>
 <li><code>config-reference.md</code> / <code>config-schema.json</code> — generated from the <code>net-config</code> JSON Schema.</li>
@@ -148,7 +160,7 @@
 <li><code>threat-model.md</code> — residual risks and non-claims (including Profile C garlic routing).</li>
 <li><code>../SECURITY.md</code> — vulnerability reporting, disclosure policy, scope, and supported versions (built into the site as the Security policy page).</li>
 <li><code>measurements/</code> — author-run hardware measurement harness notes and metadata template.</li>
-<li><code>assets/</code> — static documentation images copied into the generated docs site (for example <code>assets/screenshots/</code>).</li>
+<li><code>assets/</code> — static documentation images copied into the generated docs site (for example <code>assets/screenshots/</code>). Regenerate control-plane screenshots from <code>crates/net-ui/web</code> with <code>npm run screenshots:docs</code>.</li>
 <li><code>i18n/</code> — localized documentation site strings for the five launch locales plus <code>review-status.json</code> human-review ledger validated by docsgen.</li>
 <li><code>site/</code> — generated localized static documentation site (checked by <code>./scripts/lint.sh docs</code>) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at <a href="https://quantlinks.github.io/quantlinks/">https://quantlinks.github.io/quantlinks/</a> by <code>.github/workflows/pages.yml</code>. Theme source assets live under <code>crates/net-release/assets/docs/</code>.</li>
 </ul>

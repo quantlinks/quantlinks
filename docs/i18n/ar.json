@@ -69,6 +69,16 @@
     "hero_cli_reference": "الأوامر والخيارات ونقاط دخول الأدوات في لمحة.",
     "footer_version": "إصدار وثائق quantlinks {version}",
     "footer_human_translation": "ترجمة مراجَعة.",
-    "footer_machine_translation": "ترجمة آلية للواجهة؛ يبقى نص المقالات بالإنجليزية بانتظار المراجعة البشرية."
+    "footer_machine_translation": "ترجمة آلية للواجهة؛ يبقى نص المقالات بالإنجليزية بانتظار المراجعة البشرية.",
+    "nav_use_cases": "حالات الاستخدام",
+    "page-use-cases": "حالات الاستخدام",
+    "page-use-case-encrypted-chat": "دردشة مشفّرة",
+    "page-use-case-file-transfer": "نقل الملفات المباشر",
+    "page-use-case-decentralized-web": "استضافة وتصفح ويب لامركزي",
+    "page-use-case-private-group-vpn": "شبكات VPN خاصة وجماعية",
+    "page-use-case-sandboxed-services": "خدمات المستخدمين المعزولة",
+    "page-use-case-voice-and-video": "الصوت والفيديو",
+    "page-use-case-constrained-and-dtn": "وصلات مقيّدة ومتحمّلة للتأخير",
+    "page-mesh-network-guide": "إعداد شبكة متداخلة باستخدام مودمات RNode وKISS"
   }
 }

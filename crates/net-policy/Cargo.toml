@@ -8,12 +8,17 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[[bin]]
+name = "quantlinks-policy-sign"
+path = "src/bin/quantlinks-policy-sign.rs"
+
 [dependencies]
 net-auth = { path = "../net-auth", version = "1.1.2" }
 net-crypto = { path = "../net-crypto", version = "1.1.2" }
 schemars = { version = "1.2.3", features = ["derive"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+zeroize = "1.9.2"
 
 [lints]
 workspace = true

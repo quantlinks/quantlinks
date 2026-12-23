@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="跨平台后量子点对点网络与服务栈">
+<title>受限与容迟链路 — quantlinks 文档</title>
+<link rel="stylesheet" href="../../site.css">
+<link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+<script defer src="../../zh-CN/search-index.js"></script>
+<script defer src="../../site.js"></script>
+</head>
+<body class="ql-docs" data-page="use-cases/constrained-and-dtn" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。">
+<a class="skip" href="#content">跳到内容</a>
+<header class="site-header">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="菜单" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../../zh-CN/index.html">
+      <img class="brand-logo" src="../../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">跨平台后量子点对点网络与服务栈</span></span>
+    </a>
+    <span class="alpha-pill">Alpha</span>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">搜索文档</label>
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" autocomplete="off" spellcheck="false">
+        <div id="search-results" class="search-results" hidden></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="切换颜色主题" title="切换颜色主题" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="GitHub 仓库" title="GitHub 仓库">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="文档导航">
+<section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../../zh-CN/index.html">首页</a></li>
+<li><a class="nav-link" href="../../zh-CN/quickstart.html">快速开始</a></li>
+<li><a class="nav-link" href="../../zh-CN/two-node-tutorial.html">双节点演练</a></li>
+<li><a class="nav-link" href="../../zh-CN/app-guide.html">使用应用</a></li>
+<li><a class="nav-link" href="../../zh-CN/install.html">安装</a></li>
+<li><a class="nav-link" href="../../zh-CN/features.html">功能目录</a></li>
+<li><a class="nav-link" href="../../zh-CN/user-guide.html">用户指南</a></li>
+<li><a class="nav-link" href="../../zh-CN/operator-guide.html">运维指南</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">使用场景</p><ul class="nav-list"><li><a class="nav-link" href="../../zh-CN/use-cases.html">使用场景</a></li>
+<li><a class="nav-link" href="../../zh-CN/use-cases/encrypted-chat.html">加密聊天</a></li>
+<li><a class="nav-link" href="../../zh-CN/use-cases/file-transfer.html">直接文件传输</a></li>
+<li><a class="nav-link" href="../../zh-CN/use-cases/decentralized-web.html">去中心化网站托管与浏览</a></li>
+<li><a class="nav-link" href="../../zh-CN/use-cases/private-group-vpn.html">私人与群组 VPN</a></li>
+<li><a class="nav-link" href="../../zh-CN/use-cases/sandboxed-services.html">沙箱化用户贡献服务</a></li>
+<li><a class="nav-link" href="../../zh-CN/use-cases/voice-and-video.html">语音与视频</a></li>
+<li><a class="nav-link" href="../../zh-CN/use-cases/constrained-and-dtn.html" aria-current="page">受限与容迟链路</a></li>
+<li><a class="nav-link" href="../../zh-CN/mesh-network-guide.html">使用 RNode 和 KISS 调制解调器搭建网状网络</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+<li><a class="nav-link" href="../../zh-CN/programs.html">程序与工具</a></li>
+<li><a class="nav-link" href="../../zh-CN/identity-guide.html">身份、密钥保管与能力</a></li>
+<li><a class="nav-link" href="../../zh-CN/networking-guide.html">网络、路由与 VPN</a></li>
+<li><a class="nav-link" href="../../zh-CN/mesh-links-design.html">网状网络、链路、遥测与支持设计</a></li>
+<li><a class="nav-link" href="../../zh-CN/content-guide.html">内容、同步与媒体</a></li>
+<li><a class="nav-link" href="../../zh-CN/plugins-guide.html">插件</a></li>
+<li><a class="nav-link" href="../../zh-CN/constrained-guide.html">受限与容迟运行</a></li>
+<li><a class="nav-link" href="../../zh-CN/radio-hardware.html">LoRa 无线电台硬件指南</a></li>
+<li><a class="nav-link" href="../../zh-CN/observability-guide.html">可观测性与诊断</a></li>
+<li><a class="nav-link" href="../../zh-CN/settings-reference.html">设置参考</a></li>
+<li><a class="nav-link" href="../../zh-CN/cli-reference.html">CLI 参考</a></li>
+<li><a class="nav-link" href="../../zh-CN/configuration-guide.html">配置指南</a></li>
+<li><a class="nav-link" href="../../zh-CN/troubleshooting.html">故障排查</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">参考</p><ul class="nav-list"><li><a class="nav-link" href="../../zh-CN/api-reference.html">API 参考</a></li>
+<li><a class="nav-link" href="../../zh-CN/config-reference.html">配置参考</a></li>
+<li><a class="nav-link" href="../../zh-CN/roles.html">节点角色</a></li>
+<li><a class="nav-link" href="../../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a class="nav-link" href="../../zh-CN/limits.html">限制与约束</a></li>
+<li><a class="nav-link" href="../../zh-CN/security.html">安全策略</a></li>
+<li><a class="nav-link" href="../../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a class="nav-link" href="../../zh-CN/verification.html">验证</a></li>
+<li><a class="nav-link" href="../../zh-CN/update-signing.html">更新签名</a></li>
+<li><a class="nav-link" href="../../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a class="nav-link" href="../../zh-CN/release-process.html">发布流程</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">运维手册</p><ul class="nav-list"><li><a class="nav-link" href="../../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a class="nav-link" href="../../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a class="nav-link" href="../../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a class="nav-link" href="../../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+<li><a class="nav-link" href="../../zh-CN/runbooks/telemetry-collector.html">遥测收集器运行</a></li>
+<li><a class="nav-link" href="../../zh-CN/runbooks/support-sharing.html">私有支持共享</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">文档</p><ul class="nav-list"><li><a class="nav-link" href="../../zh-CN/documentation-guide.html">文档指南</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="语言">
+        <p class="section-label">语言</p>
+        <ul class="language-list"><li><a class="language-link" href="../../en/use-cases/constrained-and-dtn.html" lang="en">English</a></li>
+<li><a class="language-link" href="../../fr/use-cases/constrained-and-dtn.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../../zh-CN/use-cases/constrained-and-dtn.html" lang="zh-CN" aria-current="true">简体中文</a></li>
+<li><a class="language-link" href="../../ar/use-cases/constrained-and-dtn.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../../es/use-cases/constrained-and-dtn.html" lang="es">Español</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content">
+    <div class="content-wrap">
+      <article class="article" lang="en" dir="ltr">
+<h1>Constrained and delay-tolerant links</h1>
+<p>The E0 constrained plane spans 5 bps–10 kbps over parcels, store-and-forward custody, and radio links; broadband paths use E1–E3. One identity, capability, and message model spans both, and the system selects the envelope per path instead of requiring a per-conversation choice.</p>
+<figure class="doc-figure"><img src="../../assets/screenshots/resilience.png" alt="Resilience surface with contact window and store-and-forward" loading="lazy" decoding="async"><figcaption>Resilience and store-and-forward</figcaption></figure>
+<h2 id="bring-up-a-constrained-node">Bring up a constrained node</h2>
+<ol>
+<li>Flash an RNode or compatible KISS modem as described in <a href="../radio-hardware.html">radio-hardware.md</a>. The board is a USB-serial modem; parcel crypto, identity, custody, and airtime policy stay on the host.</li>
+<li>Create/sign a spectrum policy with <code>quantlinks-policy-sign</code> (see <a href="../policy.html">policy.md</a>) and pass it to the daemon: <code>netd --role field-relay --state-dir &quot;$STATE&quot; --policy-bundle spectrum-policy.json</code>.</li>
+<li>Configure the Field or Deep-space preset and constrained-parcel routing, plus <code>[radio]</code> parameters matching the board firmware (KISS requires mirroring frequency, bandwidth, SF, CR, and TX power in both places).</li>
+<li>Start a node, inspect <code>netctl radio status</code>, <strong>External radio modem</strong> and <strong>Mesh paths</strong> on Diagnostics, and <strong>Resilience</strong> for contact-window, airtime, and store-and-forward state.</li>
+</ol>
+<p>For a complete multi-node setup see the <a href="../mesh-network-guide.html">mesh network guide</a>.</p>
+<h2 id="messages-custody-and-sneakernet">Messages, custody, and sneakernet</h2>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role field-relay send-message \
+  --to &lt;destination&gt; --body &quot;hello over E0&quot; --expires-in 3600 --json
+netctl --state-dir &quot;$STATE&quot; --role field-relay messages --json
+netctl --state-dir &quot;$STATE&quot; --role field-relay radio status --json
+</code></pre></div>
+<ul>
+<li>Durable custody (<code>net-parcel</code>) persists TTL/priority-ordered records, quotas, sequence vectors, and sneakernet bundles in crash-safe redb writes.</li>
+<li><code>[store_forward]</code> controls location, byte/entry quotas, message expiry, and removable-media bundle caps.</li>
+<li>Signed contact plans (DSN/LunaNet import) schedule disconnected links; deep- space reference profile covers 2.56 s RTT, 14-day blackout, and 1e-3 BER in virtual-time simulations.</li>
+<li>Every radio transmission passes the signed regulatory profile, persisted airtime ledger, LBT/backoff, and per-neighbour priority queues.</li>
+</ul>
+<h2 id="5-bps-to-10-gbps-and-hf-optical-boundaries">5 bps to 10 Gbps and HF/optical boundaries</h2>
+<ul>
+<li>Envelope table and hard cutoffs are in <a href="../networking-guide.html#envelopes-and-hard-cutoffs">networking-guide.md</a>. QUIC on E0 is rejected; E0 accepts store-and-forward messages and small resumable resources.</li>
+<li>HF and optical links use the constrained plane and interface drivers (KISS/AX.25 over serial, serial/Pipe framing). There is no turnkey HF-radio/optical-modem hardware guide equivalent to the LoRa RNode guide; these paths are exercised through drivers and deterministic harnesses.</li>
+<li>Delay-tolerant contact plans, custody receipts, and sneakernet are the mechanisms for links where no continuous path exists.</li>
+</ul>
+<p>See <a href="../constrained-guide.html">constrained-guide.md</a>, <a href="../limits.html">limits.md</a>, and <a href="../mesh-links-design.html">mesh-links-design.md</a> for full details.</p>
+
+      </article>
+      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#bring-up-a-constrained-node">Bring up a constrained node</a></li>
+<li><a class="toc-link" href="#messages-custody-and-sneakernet">Messages, custody, and sneakernet</a></li>
+<li><a class="toc-link" href="#5-bps-to-10-gbps-and-hf-optical-boundaries">5 bps to 10 Gbps and HF/optical boundaries</a></li>
+</ul></aside>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../../zh-CN/index.html"><img src="../../assets/logo.svg" alt="" width="22" height="22"><span>quantlinks 文档</span></a>
+      <p>quantlinks 文档版本 1.1.2</p>
+    </div>
+    <p class="translation-note">机器生成的界面翻译；文章正文仍为英文，待人工审核。</p>
+  </div>
+</footer>
+</body>
+</html>

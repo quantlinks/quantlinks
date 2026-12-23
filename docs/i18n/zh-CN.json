@@ -69,6 +69,16 @@
     "hero_cli_reference": "一览命令、选项和工具入口。",
     "footer_version": "quantlinks 文档版本 {version}",
     "footer_human_translation": "已审核翻译。",
-    "footer_machine_translation": "机器生成的界面翻译；文章正文仍为英文，待人工审核。"
+    "footer_machine_translation": "机器生成的界面翻译；文章正文仍为英文，待人工审核。",
+    "nav_use_cases": "使用场景",
+    "page-use-cases": "使用场景",
+    "page-use-case-encrypted-chat": "加密聊天",
+    "page-use-case-file-transfer": "直接文件传输",
+    "page-use-case-decentralized-web": "去中心化网站托管与浏览",
+    "page-use-case-private-group-vpn": "私人与群组 VPN",
+    "page-use-case-sandboxed-services": "沙箱化用户贡献服务",
+    "page-use-case-voice-and-video": "语音与视频",
+    "page-use-case-constrained-and-dtn": "受限与容迟链路",
+    "page-mesh-network-guide": "使用 RNode 和 KISS 调制解调器搭建网状网络"
   }
 }

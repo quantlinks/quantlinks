@@ -37,6 +37,7 @@ binaries=(
   netd netctl net-release quantlinks-transport quantlinks-relay quantlinks-gateway
   quantlinks-bootstrap quantlinks-propagation quantlinks-identity
   quantlinks-update-server quantlinks-telemetry-collector quantlinks-telemetry-ingest
+  quantlinks-policy-sign
   quantlinks-desktop
 )
 for binary in "${binaries[@]}"; do

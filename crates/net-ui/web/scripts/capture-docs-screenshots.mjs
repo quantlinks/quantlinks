@@ -1,5 +1,5 @@
 // Capture deterministic English control-plane screenshots for the documentation.
-// Usage: pnpm run screenshots:docs (from crates/net-ui/web)
+// Usage: npm run screenshots:docs (from crates/net-ui/web)
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import net from "node:net";
@@ -40,6 +40,23 @@ async function waitForServer(url) {
   throw new Error(`mock server did not become ready at ${url}`);
 }
 
+const SHOTS = [
+  { route: "overview", name: "overview.png" },
+  { route: "connect", name: "connect.png" },
+  { route: "connect", name: "messages.png", card: "Messages" },
+  { route: "peers-requests", name: "peers-requests.png" },
+  { route: "transfers", name: "transfers.png" },
+  { route: "sites", name: "sites.png" },
+  { route: "media", name: "media.png" },
+  { route: "plugins", name: "plugins.png" },
+  { route: "network", name: "network-vpn.png" },
+  { route: "resilience", name: "resilience.png" },
+  { route: "diagnostics", name: "diagnostics-radio.png", card: "External radio modem" },
+  { route: "diagnostics", name: "diagnostics-mesh.png", card: "Mesh paths" },
+  { route: "diagnostics", name: "diagnostics-resource-transfer.png", card: "Resource transfers" },
+  { route: "diagnostics", name: "diagnostics-tunnels.png", card: "Fast-path tunnels" },
+];
+
 const port = await freePort();
 const server = spawn(process.execPath, ["tests/server.mjs"], {
   cwd: webRoot,
@@ -57,11 +74,7 @@ try {
   await waitForServer(`http://127.0.0.1:${port}/`);
   await mkdir(outputDir, { recursive: true });
   browser = await chromium.launch();
-  const shots = [
-    { route: "overview", name: "overview.png" },
-    { route: "connect", name: "connect.png" },
-  ];
-  for (const shot of shots) {
+  for (const shot of SHOTS) {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 1,
@@ -74,8 +87,18 @@ try {
     );
     await page.locator("#main-content .surface").waitFor({ state: "visible" });
     await page.evaluate(() => document.fonts.ready);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: resolve(outputDir, shot.name), fullPage: false });
+    if (shot.card) {
+      const card = page
+        .locator(".card")
+        .filter({ has: page.locator("h2.card-title", { hasText: shot.card }) })
+        .first();
+      await card.waitFor({ state: "visible" });
+      await card.scrollIntoViewIfNeeded();
+      await card.screenshot({ path: resolve(outputDir, shot.name), animations: "disabled" });
+    } else {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: resolve(outputDir, shot.name), fullPage: false, animations: "disabled" });
+    }
     console.log(`wrote docs/assets/screenshots/${shot.name}`);
     await page.close();
   }

@@ -53,6 +53,16 @@
 <li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
 <li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
 </ul></section>
+<section class="nav-section"><p class="section-label">使用场景</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/use-cases.html">使用场景</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/encrypted-chat.html">加密聊天</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/file-transfer.html">直接文件传输</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/decentralized-web.html">去中心化网站托管与浏览</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/private-group-vpn.html">私人与群组 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/sandboxed-services.html">沙箱化用户贡献服务</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/voice-and-video.html">语音与视频</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/constrained-and-dtn.html">受限与容迟链路</a></li>
+<li><a class="nav-link" href="../zh-CN/mesh-network-guide.html">使用 RNode 和 KISS 调制解调器搭建网状网络</a></li>
+</ul></section>
 <section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
 <li><a class="nav-link" href="../zh-CN/programs.html" aria-current="page">程序与工具</a></li>
 <li><a class="nav-link" href="../zh-CN/identity-guide.html">身份、密钥保管与能力</a></li>
@@ -148,6 +158,14 @@
 <tr><td><code>quantlinks-telemetry-ingest</code></td><td>Authenticated public telemetry ingest service</td><td>Flags <code>--listen ADDR:PORT</code>, <code>--window-ms N</code>, <code>--threshold N</code>, <code>--admin-token-file PATH</code>, <code>--help</code>; defaults loopback <code>127.0.0.1:4319</code>; bounded HTTP/1.1 with <code>/healthz</code>, <code>/v1/telemetry/submissions</code>, <code>/v1/telemetry/public/{window_start_ms}</code>, and admin enroll/revoke guarded by the admin token</td></tr>
 </tbody></table></div>
 <p><code>--smoke</code> runs a bounded zero-account readiness check and exits. Role service assets are listed in <a href="roles.html">roles.md</a>.</p>
+<h2 id="quantlinks-policy-sign"><code>quantlinks-policy-sign</code></h2>
+<p>Offline deployment policy signing/verification helper (<code>net-policy</code>):</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-text">quantlinks-policy-sign keygen --out PATH [--force]
+quantlinks-policy-sign sign --input POLICY.json --key KEYFILE [--out SIGNED.json] [--force]
+quantlinks-policy-sign sign --reference NAME --key KEYFILE [--out SIGNED.json] [--force]
+quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
+</code></pre></div>
+<p>Reference bundles are <code>restricted-egress</code>, <code>high-duty-cycle</code>, and <code>deep-space</code>. The tool is offline only: no daemon connection, sockets, telemetry, or state-dir access. Key files are 32-byte hex seed files (mode <code>0600</code> on Unix); seed material is never printed. This is software key custody, not HSM-backed signing; production issuers may use <code>SignedPolicyBundle::sign</code> with an offline or HSM signer.</p>
 <h2 id="net-release"><code>net-release</code></h2>
 <p>Release tooling for reproducible manifests and verification. It accepts only public keys; private signing keys stay offline/HSM.</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">net-release sbom [--output PATH] [--metadata PATH]
@@ -198,6 +216,7 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
       <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#netd">netd</a></li>
 <li><a class="toc-link" href="#netctl">netctl</a></li>
 <li><a class="toc-link" href="#dedicated-role-binaries">Dedicated role binaries</a></li>
+<li><a class="toc-link" href="#quantlinks-policy-sign">quantlinks-policy-sign</a></li>
 <li><a class="toc-link" href="#net-release">net-release</a></li>
 <li><a class="toc-link" href="#quantlinks-docs">quantlinks-docs</a></li>
 <li><a class="toc-link" href="#quantlinks-verify">quantlinks-verify</a></li>

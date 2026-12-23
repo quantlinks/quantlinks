@@ -53,6 +53,16 @@
 <li><a class="nav-link" href="../fr/user-guide.html">Guide utilisateur</a></li>
 <li><a class="nav-link" href="../fr/operator-guide.html">Guide de l’opérateur</a></li>
 </ul></section>
+<section class="nav-section"><p class="section-label">Cas d’utilisation</p><ul class="nav-list"><li><a class="nav-link" href="../fr/use-cases.html">Cas d’utilisation</a></li>
+<li><a class="nav-link" href="../fr/use-cases/encrypted-chat.html">Chat chiffré</a></li>
+<li><a class="nav-link" href="../fr/use-cases/file-transfer.html">Transfert direct de fichiers</a></li>
+<li><a class="nav-link" href="../fr/use-cases/decentralized-web.html">Hébergement et navigation web décentralisés</a></li>
+<li><a class="nav-link" href="../fr/use-cases/private-group-vpn.html">VPN privés et de groupe</a></li>
+<li><a class="nav-link" href="../fr/use-cases/sandboxed-services.html">Services utilisateurs en bac à sable</a></li>
+<li><a class="nav-link" href="../fr/use-cases/voice-and-video.html">Voix et vidéo</a></li>
+<li><a class="nav-link" href="../fr/use-cases/constrained-and-dtn.html">Liens contraints et tolérants au délai</a></li>
+<li><a class="nav-link" href="../fr/mesh-network-guide.html">Configuration d’un maillage avec modems RNode et KISS</a></li>
+</ul></section>
 <section class="nav-section"><p class="section-label">Guides</p><ul class="nav-list"><li><a class="nav-link" href="../fr/ui-guide.html">Guide intégré du plan de contrôle</a></li>
 <li><a class="nav-link" href="../fr/programs.html">Programmes et outils</a></li>
 <li><a class="nav-link" href="../fr/identity-guide.html">Identité, garde des clés et capacités</a></li>
@@ -201,13 +211,27 @@
 </ul>
 <p><code>EffectivePolicy</code> records each applied layer as a <code>ProvenanceEntry</code> and exposes <code>ExplainValue</code> outputs (<code>explain_suite_floor</code>, <code>explain_max_duty_cycle</code>). <code>netctl policy explain</code> and the Policy surface show effective values and the provenance chain. Signature verification, issuer DID checks, validation, and restriction-checks fail closed.</p>
 <h2 id="supplying-and-signing-bundles">Supplying and signing bundles</h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"># Field node with a signed spectrum bundle (repeat flag for multiple layers)
+<p>Use the offline <code>quantlinks-policy-sign</code> helper on an issuer machine to create and sign deployment bundles, then supply the signed JSON to <code>netd</code>:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"># Create a software issuer seed file (mode 0600) - keep it offline
+quantlinks-policy-sign keygen --out issuer.key
+
+# Sign a built-in reference bundle or a custom PolicyBundle JSON file
+quantlinks-policy-sign sign --reference high-duty-cycle \
+  --key issuer.key --out spectrum-policy.json
+quantlinks-policy-sign sign --input custom-policy.json \
+  --key issuer.key --out spectrum-policy.json --force
+
+# Verify locally and pin the expected issuer DID
+quantlinks-policy-sign verify --input spectrum-policy.json --issuer did:key:z...
+quantlinks-policy-sign verify --input spectrum-policy.json --json
+
+# Field node with a signed spectrum bundle (repeat flag for multiple layers)
 netd --role field-relay --state-dir &quot;$STATE&quot; --policy-bundle spectrum-policy.json
 
 # Inspect effective policy provenance
 netctl --state-dir &quot;$STATE&quot; --role field-relay policy explain --json
 </code></pre></div>
-<p>Sign bundles offline/HSM with the <code>SignedPolicyBundle::sign</code> library API; the daemon verifies signatures and merges only restrictively. Private keys never enter config, logs, or the daemon state directory. For system configuration policy (allowed roles/presets/feature disables/bounds), use signed <code>ConfigPolicy</code> layers; see <a href="configuration-guide.html">configuration-guide.md</a>.</p>
+<p><code>quantlinks-policy-sign</code> is strictly offline: it never contacts <code>netd</code>, opens sockets, or reads daemon state. <code>keygen</code> writes a 32-byte hex software seed file, not an HSM-backed key; production issuers should keep it offline or use <code>SignedPolicyBundle::sign</code> with their HSM/offline signer. Private keys never enter config, logs, or the daemon state directory. The signing helper rejects group/other-readable key files, enforces the 1 MiB bundle size cap, validates the bundle, and self-verifies before writing. For system configuration policy (allowed roles/presets/feature disables/bounds), use signed <code>ConfigPolicy</code> layers; see <a href="configuration-guide.html">configuration-guide.md</a>.</p>
 
       </article>
       <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#envelopes">Envelopes</a></li>

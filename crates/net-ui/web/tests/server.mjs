@@ -123,6 +123,26 @@ const explain = {
       value: "blob/read",
       layers: ["user profile"],
     },
+    {
+      key: "radio.enabled",
+      value: "true",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "radio.kind",
+      value: "rnode",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "radio.device",
+      value: "/dev/ttyACM0",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "radio.region_preset",
+      value: "us915",
+      layers: ["compiled defaults", "user profile"],
+    },
   ],
 };
 
@@ -399,11 +419,27 @@ function handleApi(req, res) {
           subsystems: [
             { name: "daemon", status: "ok", detail: "role=headless-relay generation=7" },
             { name: "update", status: "ok", detail: "channel=stable counter=1 source_configured=true" },
+            { name: "radio", status: "ok", detail: "kind=rnode device=/dev/ttyACM0 state=attached firmware=1.2.3 tx=18 rx=12 tx_errors=0 rx_queue=0 rx_dropped=0 hardware_feature=true last_error=none" },
+            { name: "frame-transport", status: "ok", detail: "udp_bound=0.0.0.0:9443 udp_peers=2 radio_bridge=true tx=42 rx=37 tx_errors=0 rx_errors=0 rejected=0 ingested=31 received=31 relayed=4 mesh_rx=12 mesh_tx=8" },
+            { name: "mesh", status: "ok", detail: "interfaces=2 enabled=2 paths=2 sessions=1 links=1" },
           ],
           metrics: [
             { name: "host_cpu_usage_permille", labels: [], kind: "gauge", value: "125" },
             { name: "host_memory_used_bytes", labels: [], kind: "gauge", value: "1073741824" },
             { name: "host_disk_available_bytes", labels: [{ key: "mount", value: "/" }], kind: "gauge", value: "53687091200" },
+            { name: "daemon_radio_tx_frames", labels: [], kind: "counter", value: "18" },
+            { name: "daemon_radio_rx_frames", labels: [], kind: "counter", value: "12" },
+          ],
+          mesh_paths: [
+            { destination: "2e7c9a1b4d5e6f708192a3b4c5d6e7f8", next_hop: "2e7c9a1b4d5e6f708192a3b4c5d6e7f8", interface_id: 1, hops: 1, expires_at_ms: 1790003600000 },
+            { destination: "9a1b2c3d4e5f60718293a4b5c6d7e8f9", next_hop: "2e7c9a1b4d5e6f708192a3b4c5d6e7f8", interface_id: 1, hops: 2, expires_at_ms: 1790003600000 },
+          ],
+          resource_transfers: [
+            { resource_id: "res-001", direction: "inbound", state: "transferring", chunks_received: 6, chunks_total: 16, bytes_received: 98304, total_bytes: 262144 },
+          ],
+          fast_path_sessions: [
+            { session_id: "fp-001", path: "direct", remote: "198.51.100.20:4433", tun_attached: true, tun_mtu: 1380, datagrams_to_quic: 128, datagrams_from_quic: 145 },
+            { session_id: "fp-002", path: "relay", remote: "relay.example:9443", tun_attached: false, tun_mtu: 1400, datagrams_to_quic: 42, datagrams_from_quic: 48 },
           ],
           logs,
           qlog_retained_records: 3,

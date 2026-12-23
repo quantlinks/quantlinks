@@ -73,7 +73,7 @@ $requiredBins = @(
     "quantlinks-transport.exe", "quantlinks-relay.exe", "quantlinks-gateway.exe",
     "quantlinks-bootstrap.exe", "quantlinks-propagation.exe", "quantlinks-identity.exe",
     "quantlinks-update-server.exe", "quantlinks-telemetry-collector.exe",
-    "quantlinks-telemetry-ingest.exe"
+    "quantlinks-telemetry-ingest.exe", "quantlinks-policy-sign.exe"
 )
 foreach ($name in $requiredBins) {
     $path = Join-Path $binDir $name

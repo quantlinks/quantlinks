@@ -13,7 +13,7 @@ binaries=(
   netd netctl net-release quantlinks-desktop
   quantlinks-transport quantlinks-relay quantlinks-gateway quantlinks-bootstrap
   quantlinks-propagation quantlinks-identity quantlinks-update-server
-  quantlinks-telemetry-collector quantlinks-telemetry-ingest
+  quantlinks-telemetry-collector quantlinks-telemetry-ingest quantlinks-policy-sign
 )
 for binary in "${binaries[@]}"; do
   if [[ ! -x "$binary_dir/$binary" ]]; then
