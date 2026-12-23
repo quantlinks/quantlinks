@@ -670,6 +670,29 @@ html[dir="rtl"] .article blockquote {
   margin: 0;
 }
 
+.article .doc-figure {
+  margin: 1.35rem 0;
+  padding: 0.65rem;
+  border: 1px solid var(--ql-border);
+  border-radius: 0.85rem;
+  background: var(--ql-surface-2);
+}
+
+.article .doc-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--ql-border);
+  border-radius: 0.55rem;
+}
+
+.article .doc-figure figcaption {
+  margin-block-start: 0.55rem;
+  color: var(--ql-text-muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
 .article code {
   padding: 0.12em 0.38em;
   border: 1px solid var(--ql-border);

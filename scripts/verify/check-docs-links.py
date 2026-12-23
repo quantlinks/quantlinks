@@ -8,6 +8,7 @@ import sys
 
 
 LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+IMAGE_RE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
 HREF_RE = re.compile(r'(?:href|src)="([^"]+)"')
 PHASE_RE = re.compile(r"(?i)\bphases?\b")
 INLINE_SCRIPT_RE = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>", re.I)
@@ -25,7 +26,12 @@ UNSAFE_DOM_SINKS = [
 
 def local_target(raw: str) -> str | None:
     target = raw.strip().strip("<>")
-    if not target or target.startswith(("#", "http://", "https://", "mailto:", "data:", "tel:")):
+    if not target:
+        return None
+    # Markdown links and images may carry an optional quoted title after the URL.
+    if " " in target or "\t" in target:
+        target = target.split(None, 1)[0]
+    if target.startswith(("#", "http://", "https://", "mailto:", "data:", "tel:")):
         return None
     if target.startswith("/"):
         return None
@@ -52,7 +58,14 @@ def required_site_slugs(root: pathlib.Path) -> list[str]:
 def main() -> int:
     root = pathlib.Path(__file__).resolve().parents[2]
     errors: list[str] = []
-    markdown_files = [root / "README.md", root / "CONTRIBUTING.md", root / "SECURITY.md", root / "GOVERNANCE.md"]
+    markdown_files = [
+        root / "README.md",
+        root / "CONTRIBUTING.md",
+        root / "SECURITY.md",
+        root / "GOVERNANCE.md",
+        root / "SUPPORT.md",
+    ]
+    markdown_files.extend(sorted((root / "crates").glob("*/README.md")))
     for path in sorted((root / "docs").rglob("*.md")):
         relative = path.relative_to(root)
         if "site" not in relative.parts:
@@ -73,6 +86,13 @@ def main() -> int:
             resolved = (path.parent / target).resolve()
             if not resolved.exists():
                 errors.append(f"{path.relative_to(root)}: broken link {match.group(1)}")
+        for match in IMAGE_RE.finditer(text):
+            target = local_target(match.group(1))
+            if target is None:
+                continue
+            resolved = (path.parent / target).resolve()
+            if not resolved.is_file():
+                errors.append(f"{path.relative_to(root)}: broken image {match.group(1)}")
     if (root / "docs/i18n/pseudo.json").exists():
         errors.append("docs/i18n/pseudo.json must not exist (docs pseudo locale removed)")
     site = root / "docs/site"

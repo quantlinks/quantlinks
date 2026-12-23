@@ -41,12 +41,17 @@ netd --role desktop --state-dir "$HOME/.local/share/quantlinks" \
 The web admin binds loopback only, is disabled by default, and writes a
 user-private session file (`netd-session.json`) containing the per-launch
 bearer token and scoped admin/read-only chains. Open
-`http://127.0.0.1:9443/#token=<bearer_token>` with the token from that file;
+`http://127.0.0.1:9443/#token=<bearer_token>` with the token from that file
+(the [quick start](quickstart.md#3-open-and-explore-the-control-plane) has
+copy-paste POSIX and PowerShell snippets that print the authenticated URL);
 the token is consumed from the URL fragment into memory and stripped from the
 address bar. The renderer never holds keys or tokens; all calls use the local
 `net-api` boundary with Host/Origin/token checks and no cookie sessions.
 `scripts/dev.sh` launches the development build, prints the authenticated URL,
 and opens it in the default browser.
+
+For a self-contained two-node example, see the
+[two-node walkthrough](two-node-tutorial.md).
 
 ## What you can do from the control plane
 

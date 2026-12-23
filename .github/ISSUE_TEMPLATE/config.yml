@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Documentation and quick start
+    url: https://quantlinks.github.io/quantlinks/
+    about: Search the documentation, quick start, guides, and troubleshooting pages.
+  - name: Support and troubleshooting guide
+    url: https://github.com/quantlinks/quantlinks/blob/main/SUPPORT.md
+    about: Where to look first and what to include when asking for help.
   - name: Security vulnerability
     url: https://github.com/quantlinks/quantlinks/security/advisories/new
     about: Report security issues privately through GitHub Security Advisories.

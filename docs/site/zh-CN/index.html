@@ -46,6 +46,7 @@
     <nav class="sidebar-nav" aria-label="文档导航">
 <section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html" aria-current="page">首页</a></li>
 <li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
+<li><a class="nav-link" href="../zh-CN/two-node-tutorial.html">双节点演练</a></li>
 <li><a class="nav-link" href="../zh-CN/app-guide.html">使用应用</a></li>
 <li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
 <li><a class="nav-link" href="../zh-CN/features.html">功能目录</a></li>
@@ -118,12 +119,20 @@
 </section>
 <p>quantlinks is a cross-platform, post-quantum peer-to-peer network and service stack in Rust. It unifies encrypted chat, direct file transfer, decentralized web hosting, private and group VPNs, sandboxed services, and real-time or asynchronous voice and video over one post-quantum identity, capability, and transport substrate.</p>
 <p>The same system is designed to run from broadband and fiber links down to constrained 5 bps radio, optical, and store-and-forward links. Every path, workload, capability, and policy decision is explicit about its envelope, routing profile, wire cost, and authority.</p>
+<figure class="doc-figure"><img src="../assets/screenshots/overview.png" alt="quantlinks desktop and web control plane overview" loading="lazy" decoding="async"><figcaption>quantlinks control plane overview</figcaption></figure>
+<h2 id="start-here">Start here</h2>
+<ul>
+<li><strong><a href="quickstart.html">Quick start</a>:</strong> install, run a local node from a source checkout, and verify setup on Linux, macOS, or Windows.</li>
+<li><strong><a href="two-node-tutorial.html">Two-node walkthrough</a>:</strong> run two local nodes and exchange a first message in a few commands.</li>
+<li><strong><a href="app-guide.html">Using the app</a>:</strong> step-by-step desktop and web workflows for connect presets, messages, delegations, workloads, network, diagnostics, telemetry consent, support sharing, and updates.</li>
+<li><strong><a href="install.html">Install and upgrade</a>:</strong> packages, platform integration, source builds, and reproducibility prerequisites.</li>
+<li><strong><a href="troubleshooting.html">Troubleshooting</a>:</strong> diagnostics, common startup and auth failures, and how to get help.</li>
+</ul>
 <h2 id="explore-the-stack">Explore the stack</h2>
 <ul>
 <li><strong><a href="features.html">Feature catalog</a>:</strong> every implemented feature area, where it is exposed, and its restrictions.</li>
 <li><strong><a href="programs.html">Programs and tooling</a>:</strong> <code>netd</code>, <code>netctl</code>, role binaries, release/verification tools, and development scripts.</li>
 <li><strong><a href="user-guide.html">User guide</a>:</strong> start a node, use the shared UI and CLI, and review capabilities and plan/apply safety.</li>
-<li><strong><a href="app-guide.html">Using the app</a>:</strong> step-by-step desktop and web workflows for connect presets, messages, delegations, workloads, network, diagnostics, telemetry consent, support sharing, and updates.</li>
 <li><strong><a href="operator-guide.html">Operator guide</a>:</strong> roles, services, state layout, updates, telemetry, recovery, and emergency stop.</li>
 <li><strong><a href="settings-reference.html">Settings reference</a>:</strong> every configuration field with defaults, allowed values, validation, and UI behavior.</li>
 <li><strong><a href="networking-guide.html">Networking, routing, and VPNs</a>:</strong> envelopes, transport, overlay profiles, resolver, VPN, and leak protection.</li>
@@ -138,6 +147,7 @@
 <h2 id="quick-paths">Quick paths</h2>
 <ul>
 <li><a href="quickstart.html">Quick start</a> — install, run a local node, and verify setup.</li>
+<li><a href="two-node-tutorial.html">Two-node walkthrough</a> — start two local nodes and deliver a message.</li>
 <li><a href="app-guide.html">Using the app</a> — step-by-step walkthrough of every control-plane workflow and control label.</li>
 <li><a href="install.html">Install and upgrade</a> — packages, platform integration, source builds, and reproducibility prerequisites.</li>
 <li><a href="user-guide.html">User guide</a> — UI summary, CLI workflows, and privacy defaults.</li>
@@ -157,7 +167,8 @@
 <blockquote><p><strong>Prototype notice:</strong> quantlinks is early-alpha software. It has not undergone an independent external security review and must not be treated as production-hardened or security-audited.</p></blockquote>
 
       </article>
-      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#explore-the-stack">Explore the stack</a></li>
+      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#start-here">Start here</a></li>
+<li><a class="toc-link" href="#explore-the-stack">Explore the stack</a></li>
 <li><a class="toc-link" href="#quick-paths">Quick paths</a></li>
 <li><a class="toc-link" href="#security-and-limitations">Security and limitations</a></li>
 </ul></aside>

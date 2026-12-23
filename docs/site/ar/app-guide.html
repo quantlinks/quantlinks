@@ -46,6 +46,7 @@
     <nav class="sidebar-nav" aria-label="تنقل الوثائق">
 <section class="nav-section"><p class="section-label">البدء</p><ul class="nav-list"><li><a class="nav-link" href="../ar/index.html">الرئيسية</a></li>
 <li><a class="nav-link" href="../ar/quickstart.html">البدء السريع</a></li>
+<li><a class="nav-link" href="../ar/two-node-tutorial.html">جولة بعقدتين</a></li>
 <li><a class="nav-link" href="../ar/app-guide.html" aria-current="page">استخدام التطبيق</a></li>
 <li><a class="nav-link" href="../ar/install.html">التثبيت</a></li>
 <li><a class="nav-link" href="../ar/features.html">فهرس الميزات</a></li>
@@ -105,6 +106,8 @@
       <article class="article" lang="en" dir="ltr">
 <h1>Using the app</h1>
 <p>This guide is a task-oriented walkthrough of the quantlinks desktop and web control plane. The desktop shell (<code>quantlinks-desktop</code>) and the loopback web admin served by <code>netd --web</code> run the same compiled frontend and call the same versioned local <code>net-api</code>; the CLI (<code>netctl</code>) is an equivalent client over the same local socket or Named Pipe.</p>
+<p>For a quick two-node first-message demo without any transport configuration, see the <a href="two-node-tutorial.html">two-node walkthrough</a>. For install and command locations by platform, see the <a href="quickstart.html">quick start</a>.</p>
+<figure class="doc-figure"><img src="../assets/screenshots/connect.png" alt="quantlinks Connect surface with intent presets and the Messages card" loading="lazy" decoding="async"><figcaption>Connect presets and Messages</figcaption></figure>
 <p>The renderer is unprivileged: it holds no identity keys, release keys, bearer tokens, or session chains. Every control describes its effect and points to the pinned in-app guide (<code>Docs</code>) for the exact authority and limits. quantlinks is alpha software without an independent external security review; review <a href="threat-model.html">threat-model.md</a> and <a href="limits.html">limits.md</a> before relying on it.</p>
 <h2 id="start-a-node-the-app-can-reach">Start a node the app can reach</h2>
 <p>The control plane is a client, not the daemon. Start <code>netd</code> first with the state directory and role the app will use.</p>
@@ -124,7 +127,7 @@
 <div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-text">http://127.0.0.1:9443/#token=&lt;bearer_token&gt;
 </code></pre></div>
 <p><code>netd</code> writes the per-launch token and session chains to a user-private file, normally <code>&lt;state-dir&gt;/netd-session.json</code> (<code>0600</code> on Unix). The renderer reads the token from the URL fragment into memory, strips it from the address bar, and sends it as a bearer token on every <code>/api/*</code> call. There are no cookie sessions; requests with missing or mismatched <code>Host</code>/<code>Origin</code>/token are rejected.</p>
-<p>Treat the launch URL and session file as secrets: never paste them into issues, chat, logs, or support bundles. For local development, <code>scripts/dev.sh</code> starts <code>netd --role desktop --web --web-port 9443 --state-dir .dev/state-desktop</code>, prints the authenticated URL, and opens it in the default browser:</p>
+<p>Treat the launch URL and session file as secrets: never paste them into issues, chat, logs, or support bundles. The <a href="quickstart.html#3-open-and-explore-the-control-plane">quick start web-admin URL helper</a> shows POSIX shell and PowerShell one-liners that read the user-private session file and print the authenticated loopback URL. For local development, <code>scripts/dev.sh</code> starts <code>netd --role desktop --web --web-port 9443 --state-dir .dev/state-desktop</code>, prints the authenticated URL, and opens it in the default browser:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">./scripts/dev.sh                   # build frontend + workspace and open the web UI
 ./scripts/dev.sh run --no-build -- --no-open
 ./scripts/dev.sh desktop           # build and run the Tauri shell
@@ -165,7 +168,7 @@
 </tbody></table></div>
 <p>If policy forbids the selection or the plan is stale, the error banner explains why; re-run the plan after changing inputs. See <a href="policy.html">policy.md</a> for the underlying cutoff rules.</p>
 <h3 id="send-and-read-messages">Send and read messages</h3>
-<p>The <strong>Messages</strong> card on <strong>Connect</strong> sends a message without manually choosing an envelope:</p>
+<p>The <strong>Messages</strong> card on <strong>Connect</strong> sends a message without manually choosing an envelope. For a self-contained local example, see the <a href="two-node-tutorial.html">two-node walkthrough</a>:</p>
 <ol>
 <li>Enter a <strong>Destination</strong> (the peer&#39;s local identity or display name learned from an inbound frame).</li>
 <li>Enter the <strong>Message</strong> body. Optionally set <strong>Expiry override</strong> in seconds (<code>0</code> uses the configured <code>[store_forward] message_expiry_secs</code>).</li>

@@ -46,6 +46,7 @@
     <nav class="sidebar-nav" aria-label="文档导航">
 <section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html">首页</a></li>
 <li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
+<li><a class="nav-link" href="../zh-CN/two-node-tutorial.html">双节点演练</a></li>
 <li><a class="nav-link" href="../zh-CN/app-guide.html">使用应用</a></li>
 <li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
 <li><a class="nav-link" href="../zh-CN/features.html">功能目录</a></li>
@@ -125,7 +126,8 @@ quantlinks-desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; --role 
 netd --role desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; \
   --web --web-port 9443
 </code></pre></div>
-<p>The web admin binds loopback only, is disabled by default, and writes a user-private session file (<code>netd-session.json</code>) containing the per-launch bearer token and scoped admin/read-only chains. Open <code>http://127.0.0.1:9443/#token=&lt;bearer_token&gt;</code> with the token from that file; the token is consumed from the URL fragment into memory and stripped from the address bar. The renderer never holds keys or tokens; all calls use the local <code>net-api</code> boundary with Host/Origin/token checks and no cookie sessions. <code>scripts/dev.sh</code> launches the development build, prints the authenticated URL, and opens it in the default browser.</p>
+<p>The web admin binds loopback only, is disabled by default, and writes a user-private session file (<code>netd-session.json</code>) containing the per-launch bearer token and scoped admin/read-only chains. Open <code>http://127.0.0.1:9443/#token=&lt;bearer_token&gt;</code> with the token from that file (the <a href="quickstart.html#3-open-and-explore-the-control-plane">quick start</a> has copy-paste POSIX and PowerShell snippets that print the authenticated URL); the token is consumed from the URL fragment into memory and stripped from the address bar. The renderer never holds keys or tokens; all calls use the local <code>net-api</code> boundary with Host/Origin/token checks and no cookie sessions. <code>scripts/dev.sh</code> launches the development build, prints the authenticated URL, and opens it in the default browser.</p>
+<p>For a self-contained two-node example, see the <a href="two-node-tutorial.html">two-node walkthrough</a>.</p>
 <h2 id="what-you-can-do-from-the-control-plane">What you can do from the control plane</h2>
 <ul>
 <li><strong>Overview:</strong> read role, active preset, configuration generation, envelope, connection state, peers, queue depth, airtime utilization, suite state, contact window, duty-cycle compliance, per-path paths/RTT, policy provenance; <strong>Refresh</strong> reloads live state.</li>

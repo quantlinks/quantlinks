@@ -6,6 +6,12 @@ admin served by `netd --web` run the same compiled frontend and call the same
 versioned local `net-api`; the CLI (`netctl`) is an equivalent client over the
 same local socket or Named Pipe.
 
+For a quick two-node first-message demo without any transport configuration,
+see the [two-node walkthrough](two-node-tutorial.md). For install and command
+locations by platform, see the [quick start](quickstart.md).
+
+![quantlinks Connect surface with intent presets and the Messages card](assets/screenshots/connect.png "Connect presets and Messages")
+
 The renderer is unprivileged: it holds no identity keys, release keys, bearer
 tokens, or session chains. Every control describes its effect and points to the
 pinned in-app guide (`Docs`) for the exact authority and limits. quantlinks is
@@ -72,7 +78,11 @@ sessions; requests with missing or mismatched `Host`/`Origin`/token are
 rejected.
 
 Treat the launch URL and session file as secrets: never paste them into issues,
-chat, logs, or support bundles. For local development, `scripts/dev.sh` starts
+chat, logs, or support bundles. The
+[quick start web-admin URL helper](quickstart.md#3-open-and-explore-the-control-plane)
+shows POSIX shell and PowerShell one-liners that read the user-private session
+file and print the authenticated loopback URL. For local development,
+`scripts/dev.sh` starts
 `netd --role desktop --web --web-port 9443 --state-dir .dev/state-desktop`,
 prints the authenticated URL, and opens it in the default browser:
 
@@ -166,7 +176,8 @@ why; re-run the plan after changing inputs. See
 ### Send and read messages
 
 The **Messages** card on **Connect** sends a message without manually choosing
-an envelope:
+an envelope. For a self-contained local example, see the
+[two-node walkthrough](two-node-tutorial.md):
 
 1. Enter a **Destination** (the peer's local identity or display name learned
    from an inbound frame).

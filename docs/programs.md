@@ -1,7 +1,7 @@
 # Programs and tooling
 
-This page lists the shipped programs, their purpose, defaults, and important
-restrictions. Exact flag syntax is also summarized in
+This page lists the programs and workspace tooling, their purpose, defaults,
+and important restrictions. Exact flag syntax is also summarized in
 [cli-reference.md](cli-reference.md).
 
 ## `netd`
@@ -135,6 +135,9 @@ quantlinks-verify conformance [--vectors DIR]
 
 Validates published v1 role and v2 service-boundary vectors and prints a JSON
 report. Default vector directory is `docs/vectors`; mismatches exit non-zero.
+This is workspace verification tooling: the binary and `docs/vectors` are not
+installed by release packages. From a source checkout run it with
+`cargo run --locked -p net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors`.
 
 ## `quantlinks-desktop`
 
@@ -155,6 +158,10 @@ quantlinks-state`. See [app-guide.md](app-guide.md) for day-to-day UI use.
   commands `build`, `run`, `desktop`, `stop`, `clean` (`--dry-run`, `--all`);
   default builds frontend + workspace and launches desktop web with an
   authenticated browser URL.
+- `scripts/check-dev-tools.sh` — check local development prerequisites with
+  install hints (`--core`, `--lint`, `--all`, `--quiet`).
+- `scripts/demo/two-node-message.sh` — run the self-contained two-node message
+  walkthrough against the built debug binaries.
 - `scripts/lint.sh` — gates `all`, `rust`, `ast-grep`, `semgrep`, `deny`,
   `typos`, `secrets`, `assets`, `whitepaper`, `docs`, `policy`, `kani`, `ui`,
   `shell`, `live-e2e`.

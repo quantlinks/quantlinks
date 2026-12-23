@@ -58,6 +58,7 @@ EOF
 require_command() {
   if ! command -v "$1" >/dev/null 2>&1; then
     printf 'error: %s is required for this command\n' "$1" >&2
+    printf 'hint: run ./scripts/check-dev-tools.sh --all to list missing tools and install hints\n' >&2
     exit 1
   fi
 }

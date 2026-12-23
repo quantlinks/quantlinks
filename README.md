@@ -21,31 +21,82 @@ capability, and transport substrate. The same system is designed to run from
 > undergone an independent external security review, and it must not be treated
 > as production-hardened or security-audited software.
 
-## Documentation and quick start
+## Try it now
 
-- **Documentation site (GitHub Pages):** https://quantlinks.github.io/quantlinks/
-- **Feature catalog:** [docs/features.md](docs/features.md)
-- **Programs and tooling:** [docs/programs.md](docs/programs.md)
-- **Quick start:** [docs/quickstart.md](docs/quickstart.md)
-- **Using the app:** [docs/app-guide.md](docs/app-guide.md)
-- **Install and upgrade guide:** [docs/install.md](docs/install.md)
-- **User guide:** [docs/user-guide.md](docs/user-guide.md)
-- **Operator guide:** [docs/operator-guide.md](docs/operator-guide.md)
-- **CLI reference:** [docs/cli-reference.md](docs/cli-reference.md)
-- **Configuration guide:** [docs/configuration-guide.md](docs/configuration-guide.md)
-- **Settings reference:** [docs/settings-reference.md](docs/settings-reference.md)
-- **Networking, routing, and VPNs:** [docs/networking-guide.md](docs/networking-guide.md)
-- **Content, sync, and media:** [docs/content-guide.md](docs/content-guide.md)
-- **Plugins:** [docs/plugins-guide.md](docs/plugins-guide.md)
-- **Constrained and DTN operation:** [docs/constrained-guide.md](docs/constrained-guide.md)
-- **LoRa radio hardware:** [docs/radio-hardware.md](docs/radio-hardware.md)
-- **Identity and capabilities:** [docs/identity-guide.md](docs/identity-guide.md)
-- **Observability and diagnostics:** [docs/observability-guide.md](docs/observability-guide.md)
-- **Troubleshooting:** [docs/troubleshooting.md](docs/troubleshooting.md)
-- **Limits and restrictions:** [docs/limits.md](docs/limits.md)
-- **Threat model:** [docs/threat-model.md](docs/threat-model.md)
-- **Security policy:** [SECURITY.md](SECURITY.md)
-- **Release process:** [docs/release-process.md](docs/release-process.md)
+From a fresh clone, build the workspace and open a local desktop-role node with
+isolated state under `.dev/`:
+
+```sh
+git clone https://github.com/quantlinks/quantlinks.git
+cd quantlinks
+./scripts/dev.sh
+```
+
+`./scripts/dev.sh` builds the shared frontend and workspace binaries, starts
+`netd --role desktop --web`, prints the authenticated loopback URL, and opens
+it in your default browser. Prerequisites are Rust via `rustup` (pinned in
+`rust-toolchain.toml`), Node.js 24 + npm, Python 3, and bash (macOS/Linux, or
+WSL/Git Bash on Windows). Check them with
+`./scripts/check-dev-tools.sh --core`; see [CONTRIBUTING.md](CONTRIBUTING.md#prepare-your-environment)
+for the full contributor setup.
+
+Want to see two nodes exchange a message immediately?
+
+```sh
+./scripts/dev.sh build
+./scripts/demo/two-node-message.sh
+```
+
+Then read the [two-node walkthrough](docs/two-node-tutorial.md) for what
+happened and how to try the same flow in the control plane.
+
+![quantlinks desktop and web control plane overview](docs/assets/screenshots/overview.png)
+
+## Documentation
+
+**New here?**
+
+- **[Documentation site (GitHub Pages)](https://quantlinks.github.io/quantlinks/)** — searchable, localized, versioned docs.
+- **[Quick start](docs/quickstart.md)** — install, run from source, and verify a local node.
+- **[Two-node walkthrough](docs/two-node-tutorial.md)** — run two local nodes and deliver a first message.
+- **[Using the app](docs/app-guide.md)** — step-by-step desktop and web control-plane workflows.
+- **[Install and upgrade](docs/install.md)** — packages, platform integration, source builds, and reproducibility.
+- **[Getting help](SUPPORT.md)** — where to ask questions, report bugs, and disclose vulnerabilities.
+
+**Guides and reference**
+
+- [User guide](docs/user-guide.md) — UI surfaces, CLI workflows, privacy defaults, and day-to-day use.
+- [Operator guide](docs/operator-guide.md) — roles, services, updates, telemetry, recovery, and emergency stop.
+- [CLI reference](docs/cli-reference.md) — `netctl`, `netd`, role binaries, and tooling flags.
+- [Configuration guide](docs/configuration-guide.md) — layered config, policy bundles, provenance, and plan/apply.
+- [Settings reference](docs/settings-reference.md) — every setting and validation rule.
+- [Networking, routing, and VPNs](docs/networking-guide.md) — envelopes, transport, routing profiles, resolver, and VPN.
+- [Content, sync, and media](docs/content-guide.md) — blobs, `p2p://` sites, CRDT sync, and media.
+- [Plugins](docs/plugins-guide.md) — plugin manifests, sandbox, tokens, limits, and IPC.
+- [Constrained and DTN operation](docs/constrained-guide.md) — E0 radio, airtime, custody, and contact plans.
+- [LoRa radio hardware](docs/radio-hardware.md) — flash RNode/KISS firmware and configure boards.
+- [Identity and capabilities](docs/identity-guide.md) — custody, suite lifecycle, pq-UCAN capabilities, and sessions.
+- [Observability and diagnostics](docs/observability-guide.md) — telemetry, diagnostics, support bundles, and emergency stop.
+- [Feature catalog](docs/features.md) — implemented features, exposure, and restrictions.
+- [Programs and tooling](docs/programs.md) — binaries, defaults, and scripts.
+- [Roles](docs/roles.md) — node roles and self-hostable network roles.
+- [Policy and envelopes](docs/policy.md) — envelope cutoffs, wire budgets, and policy schema.
+- [Limits and restrictions](docs/limits.md) — consolidated limits and non-goals.
+- [API reference](docs/api-reference.md) — generated proto3 management API reference.
+- [Configuration reference](docs/config-reference.md) — generated from the `net-config` JSON Schema.
+
+**Project, security, and operations**
+
+- [Threat model](docs/threat-model.md) — residual risks and non-claims.
+- [Security policy](SECURITY.md) — vulnerability disclosure and scope.
+- [Verification](docs/verification.md) — continuous verification gates, conformance vectors, and benchmarks.
+- [Documentation guide](docs/README.md) — documentation layout, whitepaper build, and localized docs site.
+- [Runbooks](docs/runbooks/) — relay operation, identity rotation, orphaned-route recovery, and incident response.
+- [Architecture decisions](docs/decisions/) — ADRs for lasting architecture, licence, and governance decisions.
+- [Conformance vectors](docs/vectors/) — published CC BY 4.0 role conformance vectors.
+- [Release process](docs/release-process.md) and [release engineering](docs/release-engineering.md) — cutting releases, reproducible builds, signing, and supply chain.
+- [Update signing](docs/update-signing.md) — offline/HSM release signing and monotonic update policy.
+- [Governance](GOVERNANCE.md), [contributing](CONTRIBUTING.md), [support](SUPPORT.md), and [trademark](TRADEMARK.md).
 
 ## Design goals
 
@@ -69,19 +120,22 @@ capability, and transport substrate. The same system is designed to run from
 ## Architecture at a glance
 
 The repository is a modular Cargo workspace that separates pure, deterministic
-protocol state machines (sans-io) from OS-specific I/O and user-facing
-subsystems. The table below summarizes the workspace crate map; crates are implemented
-incrementally in this repository.
+protocol state machines (sans-io) from OS-specific I/O and user-facing subsystems.
+The table below summarizes the workspace crate map; each crate has a short
+README with its responsibilities, key modules, and test command. The
+authoritative design specification is the typeset whitepaper at
+[docs/quantlinks-whitepaper.pdf](docs/quantlinks-whitepaper.pdf), built from
+Typst source under `docs/whitepaper/`.
 
 | Layer | Crates | Responsibility |
 | --- | --- | --- |
-| Cryptography & authorization | `net-crypto`, `net-auth` | Suite registry, identity, AEAD framing, key lifecycle, pq-ucan capabilities |
-| Transport | `net-transport-proto`, `net-transport-io`, `net-envelope`, `net-mesh`, `net-resource`, `net-fastpath` | Sans-io QUIC Multipath, adaptive UDP/TUN I/O, per-path envelope selection, identity-addressed mesh packets/paths/forwarding, resumable constrained resource chunk transfer, and mutually authenticated QUIC fast paths with relay rendezvous |
-| Constrained & delay-tolerant | `net-constrained`, `net-air`, `net-air-iface`, `net-parcel`, `net-dtn`, `net-resilience` | Parcel routing, airtime/duty-cycle control, radio drivers, custody, store-and-forward, contact plans, FEC/ARQ |
-| Overlay & discovery | `net-overlay`, `net-vpn`, `net-media` | DHT records, spanning-tree mesh, garlic multiplexing, L3 TUN, voice/video |
-| Content & applications | `net-blobs`, `net-sync`, `net-web`, `net-plugins`, `net-support`, `net-telemetry` | Verified blobs, CRDT sync, signed web bundles, Wasmtime plugin host, private support-inbox reader authorization, and consent-gated public telemetry projection |
-| Node & management | `node-daemon`, `net-config`, `net-api`, `net-supervisor`, `net-keystore`, `net-local-ipc`, `net-resolver`, `net-update`, `net-release`, `net-obs`, `net-policy`, `net-verification` | Daemon orchestration, configuration, local API, local IPC, workload supervision, key custody, updates, release tooling, telemetry, policy, conformance verification |
-| Clients | `netctl`, `net-ui` | Thin CLI management client and desktop control plane |
+| Cryptography & authorization | [`net-crypto`](crates/net-crypto/README.md), [`net-auth`](crates/net-auth/README.md) | Suite registry, identity, AEAD framing, key lifecycle, pq-UCAN capabilities |
+| Transport | [`net-transport-proto`](crates/net-transport-proto/README.md), [`net-transport-io`](crates/net-transport-io/README.md), [`net-envelope`](crates/net-envelope/README.md), [`net-mesh`](crates/net-mesh/README.md), [`net-resource`](crates/net-resource/README.md), [`net-fastpath`](crates/net-fastpath/README.md) | Sans-io QUIC Multipath, adaptive UDP/TUN I/O, per-path envelope selection, identity-addressed mesh packets/paths/forwarding, resumable constrained resource chunk transfer, and mutually authenticated QUIC fast paths with relay rendezvous |
+| Constrained & delay-tolerant | [`net-constrained`](crates/net-constrained/README.md), [`net-air`](crates/net-air/README.md), [`net-air-iface`](crates/net-air-iface/README.md), [`net-parcel`](crates/net-parcel/README.md), [`net-dtn`](crates/net-dtn/README.md), [`net-resilience`](crates/net-resilience/README.md) | Parcel routing, airtime/duty-cycle control, radio drivers, custody, store-and-forward, contact plans, FEC/ARQ |
+| Overlay & discovery | [`net-overlay`](crates/net-overlay/README.md), [`net-vpn`](crates/net-vpn/README.md), [`net-media`](crates/net-media/README.md) | DHT records, spanning-tree mesh, garlic multiplexing, L3 TUN, voice/video |
+| Content & applications | [`net-blobs`](crates/net-blobs/README.md), [`net-sync`](crates/net-sync/README.md), [`net-web`](crates/net-web/README.md), [`net-plugins`](crates/net-plugins/README.md), [`net-support`](crates/net-support/README.md), [`net-telemetry`](crates/net-telemetry/README.md) | Verified blobs, CRDT sync, signed web bundles, Wasmtime plugin host, private support-inbox reader authorization, and consent-gated public telemetry projection |
+| Node & management | [`node-daemon`](crates/node-daemon/README.md), [`net-config`](crates/net-config/README.md), [`net-api`](crates/net-api/README.md), [`net-supervisor`](crates/net-supervisor/README.md), [`net-keystore`](crates/net-keystore/README.md), [`net-local-ipc`](crates/net-local-ipc/README.md), [`net-resolver`](crates/net-resolver/README.md), [`net-update`](crates/net-update/README.md), [`net-release`](crates/net-release/README.md), [`net-obs`](crates/net-obs/README.md), [`net-policy`](crates/net-policy/README.md), [`net-verification`](crates/net-verification/README.md) | Daemon orchestration, configuration, local API, local IPC, workload supervision, key custody, updates, release tooling, telemetry, policy, conformance verification |
+| Clients | [`netctl`](crates/netctl/README.md), [`net-ui`](crates/net-ui/README.md) | Thin CLI management client and desktop control plane |
 
 ### Operating envelopes
 
@@ -105,53 +159,12 @@ into E1–E3.
 | **C — Garlic / Onion Mixnet** | 3-hop unidirectional tunnels with garlic bundling | Anonymous chat, censored-network access, hidden sites |
 | **D — Constrained Parcel** | Hub/leaf DODAG with trickle timer, custody store-and-forward | Messaging, telemetry, low-rate pages, remote sites |
 
-## Project layout
-
-This workspace is organized around the crate boundaries listed above and is
-under active development. The authoritative design specification is the
-typeset whitepaper at
-[docs/quantlinks-whitepaper.pdf](docs/quantlinks-whitepaper.pdf), built from
-Typst source under `docs/whitepaper/`.
-
-- [docs/README.md](docs/README.md) — documentation layout and whitepaper build
-- [docs/quickstart.md](docs/quickstart.md) — first-run quick start
-- [docs/app-guide.md](docs/app-guide.md) — task-oriented walkthrough of the desktop/web app
-- [docs/install.md](docs/install.md) — platform installation, services, and source builds
-- [docs/user-guide.md](docs/user-guide.md) — desktop/web UI and CLI workflows
-- [docs/operator-guide.md](docs/operator-guide.md) — roles, services, updates, and recovery
-- [docs/features.md](docs/features.md) — implemented feature catalog and exposure
-- [docs/programs.md](docs/programs.md) — all binaries, defaults, and scripts
-- [docs/settings-reference.md](docs/settings-reference.md) — every setting and validation rule
-- [docs/networking-guide.md](docs/networking-guide.md) — transport, overlay, resolver, and VPN
-- [docs/content-guide.md](docs/content-guide.md) — blobs, sites, sync, and media
-- [docs/plugins-guide.md](docs/plugins-guide.md) — plugin manifests, sandbox, and IPC
-- [docs/constrained-guide.md](docs/constrained-guide.md) — E0 radio, airtime, custody, and DTN
-- [docs/identity-guide.md](docs/identity-guide.md) — custody, capabilities, and sessions
-- [docs/observability-guide.md](docs/observability-guide.md) — telemetry, diagnostics, and bundles
-- [docs/limits.md](docs/limits.md) — consolidated limits and restrictions
-- [docs/threat-model.md](docs/threat-model.md) — residual risks and non-claims
-- [docs/cli-reference.md](docs/cli-reference.md) — command-line entrypoints
-- [docs/configuration-guide.md](docs/configuration-guide.md) — config/policy/provenance
-- [docs/troubleshooting.md](docs/troubleshooting.md) — diagnostics and common failures
-- [docs/decisions/](docs/decisions/) — architecture decision records
-- [docs/roles.md](docs/roles.md) — node roles and self-hostable network roles
-- [docs/api-reference.md](docs/api-reference.md) — generated proto3 management API reference
-- [crates/net-ui/README.md](crates/net-ui/README.md) — shared control-plane frontend, web bridge, and Tauri v2 shell
-- [docs/release-process.md](docs/release-process.md) — cutting releases, draft publication, release notes, and local fallback
-- [docs/release-engineering.md](docs/release-engineering.md) — reproducible builds, packaging, release signing, SBOM/SLSA supply chain, and docs pipeline
-- [docs/runbooks/](docs/runbooks/) — relay operation, identity rotation, orphaned-route recovery, and incident response
-- [packaging/](packaging/) — OS service-manager assets and Linux/macOS/Windows release build scripts for `netd`
-- [docs/update-signing.md](docs/update-signing.md) — offline/HSM release signing and monotonic update policy
-- [docs/verification.md](docs/verification.md) — eight-stage continuous verification, benchmarks, and commons acceptance
-- [docs/vectors/](docs/vectors/) — published CC BY 4.0 role conformance vectors
-- [GOVERNANCE.md](GOVERNANCE.md) — project governance and commons invariants
-- [CONTRIBUTING.md](CONTRIBUTING.md) — DCO sign-off and contribution workflow
-- [SECURITY.md](SECURITY.md) — vulnerability disclosure policy
-
 ## Building
 
-The Rust workspace is populated and under active development. The toolchain is
-pinned in `rust-toolchain.toml`.
+The Rust workspace is pinned by `rust-toolchain.toml`. Before building, confirm
+you have Rust via `rustup`, Node.js 24 + npm, and Python 3; run
+`./scripts/check-dev-tools.sh --core` for a quick check, and see
+[install.md](docs/install.md#build-from-source) for platform prerequisites.
 
 ```sh
 cargo build --workspace
@@ -160,18 +173,9 @@ cd crates/net-ui/web && npm ci && npm run build && npm run typecheck && cd ../..
 ./scripts/lint.sh
 ```
 
-The GitHub Pages documentation site is built from `docs/` by
-`quantlinks-docs` and deployed by `.github/workflows/pages.yml` to
-https://quantlinks.github.io/quantlinks/. Reproducible desktop builds require
-the frontend bundle (`crates/net-ui/web/dist/index.html`) first; build it with
-`cd crates/net-ui/web && npm ci && npm run build` before running
-`scripts/release/verify-reproducible.sh`.
-
-### Local development build, run, and cleanup
-
-Use `scripts/dev.sh` to build or run the current development branch without
-installing release artifacts. Development state lives under `.dev/` (ignored by
-git):
+For day-to-day development, `./scripts/dev.sh` wraps the frontend and
+workspace builds, isolated `.dev/` state, authenticated web launch URL, and
+cleanup:
 
 ```sh
 ./scripts/dev.sh                        # build everything, run netd desktop web, open browser
@@ -187,17 +191,38 @@ git):
 ```
 
 With no command, `dev.sh` builds the frontend and every workspace binary, prints
-the absolute `netd` path, and runs `netd --role desktop --web --web-port 9443
+the absolute `netd` path, runs `netd --role desktop --web --web-port 9443
 --state-dir .dev/state-desktop`, prints the authenticated per-launch web URL
 with its `#token=...` fragment, and opens it in the default browser. Use
-`--no-open` to print only; Ctrl-C or `./scripts/dev.sh stop` exits.
-`run` accepts `--role`, `--web-port`, `--no-web`, `--state-dir`, or netd flags
-after `--`. `clean` only removes known generated/local paths and prints the
-remaining git status so untracked source changes are never deleted implicitly.
+`--no-open` to print only; Ctrl-C or `./scripts/dev.sh stop` exits. `run`
+accepts `--role`, `--web-port`, `--no-web`, `--state-dir`, or netd flags after
+`--`. `clean` only removes known generated/local paths and prints the remaining
+git status so untracked source changes are never deleted implicitly.
+
+Reproducible desktop builds require the frontend bundle
+(`crates/net-ui/web/dist/index.html`) first; build it with
+`cd crates/net-ui/web && npm ci && npm run build` before running
+`scripts/release/verify-reproducible.sh`.
+
+### Command locations
+
+- **Source checkout:** binaries are written under `target/debug/` (for
+  example `./target/debug/netd` and `./target/debug/netctl`) or `target/release/`
+  with `--release`; `scripts/dev.sh` handles these paths for you.
+- **Linux package:** binaries are installed under `/usr/bin`.
+- **macOS app:** binaries live inside `Quantlinks.app/Contents/MacOS/`.
+- **Windows installer:** binaries live under `%PROGRAMFILES%\quantlinks\`.
+
+Examples in the docs use bare command names once they are on your `PATH`; see
+the [quick start](docs/quickstart.md#where-the-commands-live) for platform
+details.
 
 ## Development checks
 
-All lint and security gates run locally through one script:
+All lint and security gates run locally through one script. Contributor tool
+requirements and install hints are in
+[CONTRIBUTING.md](CONTRIBUTING.md#prepare-your-environment); check them first
+with `./scripts/check-dev-tools.sh --lint`.
 
 ```sh
 ./scripts/lint.sh          # all gates except ui and live-e2e
@@ -217,24 +242,13 @@ All lint and security gates run locally through one script:
 ./scripts/lint.sh shell    # shellcheck
 ```
 
-Toolchain: pinned in `rust-toolchain.toml`; lint strictness lives in
-`Cargo.toml` (`[workspace.lints]`) and `clippy.toml`. Every crate must inherit
-them with `[lints] workspace = true`.
-
-Install the pre-commit hook once per clone:
+Lint strictness lives in `Cargo.toml` (`[workspace.lints]`) and `clippy.toml`.
+Every crate must inherit them with `[lints] workspace = true`. Install the
+pre-commit hook once per clone:
 
 ```sh
 ./scripts/install-hooks.sh
 ```
-
-## License
-
-- Code, including client, server, daemon, and network roles: **AGPL-3.0-only**
-  (see [LICENSE](LICENSE)).
-- Documentation, architecture whitepaper, specification, and conformance
-  vectors: **CC BY 4.0** (see [LICENSE-DOCS](LICENSE-DOCS)).
-- Contributions require a DCO sign-off; see [CONTRIBUTING.md](CONTRIBUTING.md).
-
 
 ## Self-hostable roles and packaging
 
@@ -243,22 +257,38 @@ assets, and [`packaging/README.md`](packaging/README.md) /
 [`docs/release-engineering.md`](docs/release-engineering.md) for Linux, macOS,
 and Windows desktop/installer/distribution details.
 
-
 ## Documentation site
 
 The localized, versioned static documentation site is checked into `docs/site/`
-and deployed to GitHub Pages at
-https://quantlinks.github.io/quantlinks/ whenever `main` updates. It contains
-the home page, quick start, install guide, user guide, operator guide, CLI
-reference, configuration guide, troubleshooting guide, API/config references,
-features, programs, settings, networking, content, plugins, constrained
-operation, identity, observability, limits, roles, policy, update signing,
-release process, release engineering, threat model, verification, security
-policy, documentation guide, runbooks, and the in-app UI guide in English,
-French, Simplified Chinese, Arabic, and Spanish.
+and deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/
+whenever `main` updates. It contains the home page, quick start, two-node
+tutorial, install guide, user guide, operator guide, CLI reference,
+configuration guide, troubleshooting guide, API/config references, features,
+programs, settings, networking, content, plugins, constrained operation,
+identity, observability, limits, roles, policy, update signing, release process,
+release engineering, threat model, verification, security policy, documentation
+guide, runbooks, and the in-app UI guide in English, French, Simplified Chinese,
+Arabic, and Spanish.
+
 The site is generated locally with:
 
 ```sh
 cargo run --locked -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write
 ./scripts/lint.sh docs
 ```
+
+## Getting help and contributing
+
+- Questions, usage problems, and documentation issues: see [SUPPORT.md](SUPPORT.md).
+- Bugs and feature requests: use the [issue templates](.github/ISSUE_TEMPLATE/).
+- Security vulnerabilities: report privately through the [security policy](SECURITY.md).
+- Contributions: follow [CONTRIBUTING.md](CONTRIBUTING.md); commits require a
+  Developer Certificate of Origin sign-off (`git commit -s`).
+
+## License
+
+- Code, including client, server, daemon, and network roles: **AGPL-3.0-only**
+  (see [LICENSE](LICENSE)).
+- Documentation, architecture whitepaper, specification, and conformance
+  vectors: **CC BY 4.0** (see [LICENSE-DOCS](LICENSE-DOCS)).
+- Contributions require a DCO sign-off; see [CONTRIBUTING.md](CONTRIBUTING.md).

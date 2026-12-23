@@ -3,7 +3,11 @@
 Start with read-only diagnostics before changing host state. See
 [cli-reference.md](cli-reference.md) for exact flags and
 [observability-guide.md](observability-guide.md) for telemetry/support
-workflow.
+workflow. For getting started, see the [quick start](quickstart.md) and the
+[two-node walkthrough](two-node-tutorial.md). Questions and bug reports are
+welcome through the repository issue chooser
+(https://github.com/quantlinks/quantlinks/issues/new/choose); report security
+issues privately as described in [SECURITY.md](../SECURITY.md).
 
 ## First-line diagnostics
 
@@ -102,8 +106,11 @@ strings fail before any OS command runs.
   `http://127.0.0.1:<port>/#token=<bearer_token>` where the token is the
   `bearer_token` value from `<state-dir>/netd-session.json` (`0600`). Host and
   Origin must match the loopback origin, cookies are rejected, and the token is
-  stripped from the address bar once consumed. `./scripts/dev.sh` prints and
-  opens the correct URL for the development state directory.
+  stripped from the address bar once consumed. The
+  [quick start](quickstart.md#3-open-and-explore-the-control-plane) has POSIX
+  and PowerShell snippets that print the authenticated URL from the session
+  file; `./scripts/dev.sh` prints and opens the correct URL for the development
+  state directory.
 - **Messages show as queued but do not move:** queued messages are drained by
   the `[messaging]` transport worker, which is disabled when `udp_bind` is
   unset and no radio bridge is available. Set `udp_bind`/`udp_peers` with matching
@@ -138,8 +145,12 @@ strings fail before any OS command runs.
 
 ## Conformance or release verification fails
 
+From a source checkout (the verifier and vectors are not installed with release
+packages):
+
 ```sh
-quantlinks-verify conformance --vectors docs/vectors
+cargo run --locked -p net-verification --bin quantlinks-verify -- \
+  conformance --vectors docs/vectors
 ./scripts/verify/supply-chain-review.sh
 ./scripts/lint.sh all
 ```

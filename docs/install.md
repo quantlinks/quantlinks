@@ -130,14 +130,26 @@ Prerequisites:
 
 - Rust toolchain pinned by `rust-toolchain.toml` (`rustup show` installs it).
 - Node.js 24 + npm for the shared frontend/Tauri desktop bundle.
+- Python 3 and bash for `scripts/dev.sh` and the local helper scripts
+  (macOS/Linux; Windows contributors can use WSL or Git Bash for the scripts).
 - Linux Tauri deps: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
   `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`; optional
   `rpm`, `dpkg-dev`, `npm`. These dependencies are also required by
   `verify-reproducible.sh` when it builds the embedded desktop shell.
 - Windows: MSVC build tools, NASM (`aws-lc-sys`), NSIS for the installer, and a
   provisioned `wintun.dll` for release packaging.
-- Optional verification tools: `cargo-deny`, `gitleaks`, `semgrep`, `ast-grep`,
-  `shellcheck`, `typst`, Kani 0.68.0, nightly Rust for fuzz/sanitizers/Miri.
+
+Check the core tools with:
+
+```sh
+./scripts/check-dev-tools.sh --core
+```
+
+For contributor hooks and the complete local lint suite, also install
+`gitleaks`, `ast-grep`, `semgrep`, `cargo-deny`, `typos`, `shellcheck`, and
+Typst 0.15.1; see [CONTRIBUTING.md](https://github.com/quantlinks/quantlinks/blob/main/CONTRIBUTING.md#prepare-your-environment)
+and `./scripts/check-dev-tools.sh --all`. Optional extra verification lanes use
+Kani 0.68.0 and nightly Rust for fuzz/sanitizers/Miri.
 
 Build and test:
 
@@ -167,7 +179,8 @@ binary embeds the frontend bundle. Build the frontend first.
 
 For day-to-day development from the current branch, `scripts/dev.sh` wraps the
 frontend/workspace/desktop builds, isolated `.dev/` runtime state, authenticated
-web launch URL, stop/cleanup controls, and cleanup:
+web launch URL, stop/cleanup controls, and cleanup. The simplest first run from
+a fresh clone is `./scripts/dev.sh`; it requires the core prerequisites above:
 
 ```sh
 ./scripts/dev.sh                   # build everything, run netd desktop web, open authenticated URL
