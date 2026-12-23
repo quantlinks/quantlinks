@@ -23,7 +23,8 @@ use net_api::{
     OperationHandle, RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
     SetConnectivityPausedResponse,
     SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    TelemetryConsentInfo, TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use net_local_ipc::LocalEndpoint;
 use net_ui::{DiagnosticProbe, WebApiBackend, dispatch_backend_call};
