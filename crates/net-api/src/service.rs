@@ -22,23 +22,25 @@ use crate::messages::{
     ApiEvent, ApplyConfigRequest, ApplyConfigResponse, ApplyFastPathRendezvousRequest,
     ApplyUpdateRequest, ApplyUpdateResponse, AuthorizeSupportReaderRequest,
     BeginFastPathRendezvousRequest, ConfigPlanResponse, CreateSupportInviteRequest,
-    DiagnosticsSnapshot, DoctorRequest, DoctorResponse, EmergencyStopRequest,
-    EmergencyStopResponse, EnqueueDelegationRequest, EnqueueDelegationResponse,
-    ExplainConfigRequest, ExplainConfigResponse, FastPathRendezvousInfo, GetDiagnosticsRequest,
-    GetNodeStatusRequest, GetOperationRequest, GetOperationResponse, GetWorkspaceRequest,
-    GetWorkspaceResponse, GrantTelemetryConsentRequest, IngestMessageFramesRequest,
-    IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse, ListDelegationsRequest,
-    ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse, ListSupportBundlesRequest,
-    ListSupportBundlesResponse, ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest,
-    LogTailResponse, NodeStatus, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
-    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
-    RevokeDelegationResponse, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
-    SendMessageRequest, SendMessageResponse, ShareSupportBundleRequest,
-    StartResourceTransferRequest, StartResourceTransferResponse, SubmitSupportSubmissionRequest,
-    SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo,
-    TransmitMessagesRequest, TransmitMessagesResponse, UpdatePlanResponse, WorkloadActionRequest,
-    WriteSupportBundleRequest, WriteSupportBundleResponse,
+    DeleteProfileResponse, DiagnosticsSnapshot, DoctorRequest, DoctorResponse,
+    EmergencyStopRequest, EmergencyStopResponse, EnqueueDelegationRequest,
+    EnqueueDelegationResponse, ExplainConfigRequest, ExplainConfigResponse, FastPathRendezvousInfo,
+    GetDiagnosticsRequest, GetNodeStatusRequest, GetOperationRequest, GetOperationResponse,
+    GetWorkspaceRequest, GetWorkspaceResponse, GrantTelemetryConsentRequest,
+    IngestMessageFramesRequest, IngestMessageFramesResponse, LeakTestRequest, LeakTestResponse,
+    ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
+    ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
+    ListWorkloadsResponse, LogTailRequest, LogTailResponse, MutateContactResponse, NodeStatus,
+    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
+    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileResponse,
+    SendMessageRequest, SendMessageResponse, SetConnectivityPausedResponse,
+    ShareSupportBundleRequest, StartResourceTransferRequest, StartResourceTransferResponse,
+    SubmitSupportSubmissionRequest, SubscribeRequest, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
+    SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse,
+    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
+    WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -98,6 +100,62 @@ pub trait ApiStateSource: Send + Sync {
     ///
     /// Returns validation or state errors.
     fn get_workspace(&self) -> Result<GetWorkspaceResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workspace is not supported by this state source",
+        )))
+    }
+    /// Mutates a local contact preference record.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn mutate_contact(
+        &self,
+        _action: &str,
+        _peer: &str,
+        _petname: &str,
+        _claimed_name: &str,
+    ) -> Result<MutateContactResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workspace is not supported by this state source",
+        )))
+    }
+    /// Saves or replaces a local connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn save_profile(
+        &self,
+        _name: &str,
+        _description: &str,
+        _toml: &str,
+    ) -> Result<SaveProfileResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workspace is not supported by this state source",
+        )))
+    }
+    /// Deletes a local connection profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns state errors.
+    fn delete_profile(&self, _name: &str) -> Result<DeleteProfileResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workspace is not supported by this state source",
+        )))
+    }
+    /// Sets persisted connectivity pause intent.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn set_connectivity_paused(
+        &self,
+        _paused: bool,
+        _reason: &str,
+        _now_ms: u64,
+    ) -> Result<SetConnectivityPausedResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "workspace is not supported by this state source",
         )))

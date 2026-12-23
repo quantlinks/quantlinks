@@ -2727,6 +2727,120 @@ impl ApiStateSource for DaemonState {
         })
     }
 
+    fn mutate_contact(
+        &self,
+        action: &str,
+        peer: &str,
+        petname: &str,
+        claimed_name: &str,
+    ) -> Result<net_api::MutateContactResponse, ApiError> {
+        let changed = match action {
+            "upsert" => self
+                .upsert_contact(peer, petname, claimed_name, 0)
+                .map_err(ApiError::from)?,
+            "verify" => {
+                self.set_contact_verified(peer, true)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "unverify" => {
+                self.set_contact_verified(peer, false)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "block" => {
+                self.set_contact_blocked(peer, true)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "unblock" => {
+                self.set_contact_blocked(peer, false)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "remove" => self.remove_contact(peer).map_err(ApiError::from)?,
+            _ => {
+                return Err(ApiError::InvalidRequest(String::from(
+                    "unsupported contact action",
+                )));
+            }
+        };
+        let contacts = self
+            .contacts_snapshot()
+            .map_err(ApiError::from)?
+            .into_iter()
+            .map(|contact| net_api::WorkspaceContact {
+                peer: contact.peer,
+                petname: contact.petname,
+                claimed_name: contact.claimed_name,
+                note: contact.note,
+                verified: contact.verified,
+                blocked: contact.blocked,
+                created_at_ms: contact.created_at_ms,
+            })
+            .collect();
+        Ok(net_api::MutateContactResponse { changed, contacts })
+    }
+
+    fn save_profile(
+        &self,
+        name: &str,
+        description: &str,
+        toml: &str,
+    ) -> Result<net_api::SaveProfileResponse, ApiError> {
+        let replaced = self
+            .save_workspace_profile(name, description, toml, 0)
+            .map_err(ApiError::from)?;
+        let profiles = self
+            .profiles_snapshot()
+            .map_err(ApiError::from)?
+            .into_iter()
+            .map(|profile| net_api::WorkspaceProfile {
+                name: profile.name,
+                description: profile.description,
+                toml: profile.toml,
+                updated_at_ms: profile.updated_at_ms,
+            })
+            .collect();
+        Ok(net_api::SaveProfileResponse { replaced, profiles })
+    }
+
+    fn delete_profile(&self, name: &str) -> Result<net_api::DeleteProfileResponse, ApiError> {
+        let removed = self
+            .delete_workspace_profile(name)
+            .map_err(ApiError::from)?;
+        let profiles = self
+            .profiles_snapshot()
+            .map_err(ApiError::from)?
+            .into_iter()
+            .map(|profile| net_api::WorkspaceProfile {
+                name: profile.name,
+                description: profile.description,
+                toml: profile.toml,
+                updated_at_ms: profile.updated_at_ms,
+            })
+            .collect();
+        Ok(net_api::DeleteProfileResponse { removed, profiles })
+    }
+
+    fn set_connectivity_paused(
+        &self,
+        paused: bool,
+        reason: &str,
+        now_ms: u64,
+    ) -> Result<net_api::SetConnectivityPausedResponse, ApiError> {
+        if paused {
+            self.pause_connectivity(reason, now_ms)
+                .map_err(ApiError::from)?;
+        } else {
+            self.resume_connectivity().map_err(ApiError::from)?;
+        }
+        Ok(net_api::SetConnectivityPausedResponse {
+            paused,
+            changed: true,
+        })
+    }
+
     fn node_status(&self) -> Result<NodeStatus, ApiError> {
         let (
             role,
