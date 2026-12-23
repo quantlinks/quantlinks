@@ -43,6 +43,7 @@ use net_supervisor::{
 use net_telemetry::{OWNER_TELEMETRY_SCOPE, OwnerAuthorization, TelemetryScope};
 
 use crate::audit::{ControlAuditEntry, ControlAuditLog};
+use crate::connectivity::{ConnectivityMode, ConnectivityStore};
 use crate::error::DaemonError;
 use crate::fastpath::FastPathRuntime;
 use crate::frame_transport::{FrameTransportRuntime, FrameTransportStatus};
@@ -115,6 +116,8 @@ pub struct DaemonState {
     contacts: Arc<Mutex<ContactStore>>,
     /// Durable local saved connection profiles.
     profiles: Arc<Mutex<ProfileStore>>,
+    /// Persisted offline/pause connectivity intent.
+    connectivity: Arc<Mutex<ConnectivityStore>>,
 }
 
 /// Cached host metric samples with collection timestamp.
@@ -303,6 +306,9 @@ impl DaemonState {
             Some(dir) => ProfileStore::open(dir)?,
             None => ProfileStore::default(),
         }));
+        let connectivity = Arc::new(Mutex::new(
+            state_dir.map_or_else(ConnectivityStore::default, ConnectivityStore::open),
+        ));
         let inner = DaemonInner {
             role,
             profile,
@@ -347,6 +353,7 @@ impl DaemonState {
             host_metrics: Arc::new(Mutex::new(HostMetricsCache::default())),
             contacts,
             profiles,
+            connectivity,
         };
         {
             let mut guard = state.lock()?;
@@ -389,6 +396,51 @@ impl DaemonState {
             )?;
         }
         Ok(state)
+    }
+
+    /// Returns the persisted connectivity intent.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error when the connectivity state mutex is poisoned.
+    pub fn connectivity_mode(&self) -> Result<ConnectivityMode, DaemonError> {
+        let guard = self
+            .connectivity
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("connectivity lock poisoned")))?;
+        Ok(guard.mode().clone())
+    }
+
+    /// Persists paused connectivity intent; requires a configured state directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, state-directory, lock, or persistence errors.
+    pub fn pause_connectivity(&self, reason: &str, now_ms: u64) -> Result<(), DaemonError> {
+        let dir = self.state_dir.as_ref().ok_or_else(|| {
+            DaemonError::Operation(String::from("state directory is not configured"))
+        })?;
+        let mut guard = self
+            .connectivity
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("connectivity lock poisoned")))?;
+        guard.pause(dir, reason, now_ms)
+    }
+
+    /// Persists online connectivity intent; requires a configured state directory.
+    ///
+    /// # Errors
+    ///
+    /// Returns state-directory, lock, or persistence errors.
+    pub fn resume_connectivity(&self) -> Result<(), DaemonError> {
+        let dir = self.state_dir.as_ref().ok_or_else(|| {
+            DaemonError::Operation(String::from("state directory is not configured"))
+        })?;
+        let mut guard = self
+            .connectivity
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("connectivity lock poisoned")))?;
+        guard.resume(dir)
     }
 
     /// Returns a snapshot of durable local contact preference records.
