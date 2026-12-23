@@ -15,14 +15,14 @@ use net_api::{
     ApplyUpdateRequest, AuthorizeSupportReaderRequest, BeginFastPathRendezvousRequest,
     CreateSupportInviteRequest, DoctorRequest, EmergencyStopRequest, EnqueueDelegationRequest,
     EventStream, ExplainConfigRequest, GetDiagnosticsRequest, GetNodeStatusRequest,
-    GetOperationRequest, GrantTelemetryConsentRequest, IngestMessageFramesRequest, LeakTestRequest,
-    ListDelegationsRequest, ListMessagesRequest, ListSupportBundlesRequest, ListWorkloadsRequest,
-    LogTailRequest, NodeApi, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
-    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
-    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SendMessageRequest,
-    ShareSupportBundleRequest, StartResourceTransferRequest, SubmitSupportSubmissionRequest,
-    SubscribeRequest, TransmitMessagesRequest, WorkloadActionRequest, WriteSupportBundleRequest,
-    to_json,
+    GetOperationRequest, GetWorkspaceRequest, GrantTelemetryConsentRequest,
+    IngestMessageFramesRequest, LeakTestRequest, ListDelegationsRequest, ListMessagesRequest,
+    ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest, NodeApi, OperationHandle,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
+    RevokeTelemetryConsentRequest, SendMessageRequest, ShareSupportBundleRequest,
+    StartResourceTransferRequest, SubmitSupportSubmissionRequest, SubscribeRequest,
+    TransmitMessagesRequest, WorkloadActionRequest, WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
 
@@ -426,6 +426,10 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
                 reader_hex,
                 bundle_id_hex,
             })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::GetWorkspace { session_chain } => api
+            .get_workspace(GetWorkspaceRequest { session_chain })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
         LocalCall::ListDelegations { session_chain } => api
