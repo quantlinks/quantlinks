@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+message_file="${1:-}"
+if [[ -z "$message_file" || ! -f "$message_file" ]]; then
+  echo "error: commit-msg hook requires a commit message file" >&2
+  exit 2
+fi
+
+# Match CI's check-dco.sh history mode, which skips merge commits.
+first_line="$(head -n 1 "$message_file")"
+if grep -qE '^Merge ' <<< "$first_line"; then
+  exit 0
+fi
+
+hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec "$hook_dir/../scripts/check-dco.sh" --message-file "$message_file"

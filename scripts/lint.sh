@@ -897,8 +897,9 @@ run_kani() {
 
 run_shell() {
   require shellcheck
-  shellcheck .githooks/pre-commit scripts/*.sh scripts/release/*.sh scripts/verify/*.sh packaging/linux/*.sh packaging/macos/*.sh packaging/identity/*.sh docs/whitepaper/*.sh
+  shellcheck .githooks/pre-commit .githooks/commit-msg scripts/*.sh scripts/release/*.sh scripts/verify/*.sh packaging/linux/*.sh packaging/macos/*.sh packaging/identity/*.sh docs/whitepaper/*.sh
   bash scripts/verify/test-netns-smoke.sh
+  bash scripts/verify/test-git-hooks.sh
 }
 
 run_live_e2e() {
