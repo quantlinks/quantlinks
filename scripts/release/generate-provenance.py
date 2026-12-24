@@ -32,7 +32,8 @@ def main() -> int:
     files = sorted(
         path
         for path in artifact_dir.rglob("*")
-        if path.is_file() and path.name not in {"provenance.json", "SHA384SUMS"}
+        if path.is_file()
+        and path.relative_to(artifact_dir).as_posix() not in {"provenance.json", "SHA384SUMS", "cargo-deny.txt"}
     )
     if not files:
         parser.error("artifact directory contains no files")
