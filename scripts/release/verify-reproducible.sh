@@ -5,7 +5,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 
-packages="${REPRO_PACKAGES:-netctl net-release node-daemon net-obs net-telemetry-collector}"
+packages="${REPRO_PACKAGES:-netctl net-release node-daemon net-obs net-telemetry-collector net-policy}"
 include_desktop="${REPRO_INCLUDE_DESKTOP:-1}"
 source_date_epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
 repo_a="${CARGO_TARGET_DIR:-target}/repro/a"
