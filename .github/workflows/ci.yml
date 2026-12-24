@@ -49,8 +49,23 @@ jobs:
           fetch-depth: 0
       - name: Install pinned Rust toolchain
         run: rustup show
+      - name: Extract trusted affected-CI selector from PR base
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git show "$PR_BASE:scripts/ci/affected.py" > "$RUNNER_TEMP/affected.py"
+          git show "$PR_BASE:scripts/ci/test_affected.py" > "$RUNNER_TEMP/test_affected.py"
       - name: Test affected-CI selector
-        run: python3 -m unittest discover -s scripts/ci -p 'test_*.py' -v
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            cd "$RUNNER_TEMP"
+            python3 -m unittest test_affected.py -v
+          else
+            python3 -m unittest discover -s scripts/ci -p 'test_*.py' -v
+          fi
       - name: Select affected lanes
         id: select
         env:
@@ -61,13 +76,17 @@ jobs:
           DISPATCH_FULL: ${{ github.event.inputs.full || 'false' }}
         run: |
           set -euo pipefail
+          selector=scripts/ci/affected.py
+          if [[ -f "$RUNNER_TEMP/affected.py" ]]; then
+            selector="$RUNNER_TEMP/affected.py"
+          fi
           args=()
           if [[ "$EVENT_NAME" != "pull_request" || ",$PR_LABELS," == *",ci:full,"* || "$DISPATCH_FULL" == "true" ]]; then
             args+=(--full)
           else
             args+=(--base "$PR_BASE" --head "$PR_HEAD")
           fi
-          python3 scripts/ci/affected.py "${args[@]}" --github-output "$GITHUB_OUTPUT" --summary-file "$GITHUB_STEP_SUMMARY"
+          python3 "$selector" "${args[@]}" --github-output "$GITHUB_OUTPUT" --summary-file "$GITHUB_STEP_SUMMARY"
 
   rust-lint:
     name: rust lint, docs, platform (${{ matrix.os }})

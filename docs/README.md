@@ -46,7 +46,7 @@ in-app documentation, whitepaper, and localized static site.
 - `threat-model.md` — residual risks and non-claims (including Profile C garlic routing).
 - `../SECURITY.md` — vulnerability reporting, disclosure policy, scope, and supported versions (built into the site as the Security policy page).
 - `measurements/` — author-run hardware measurement harness notes and metadata template.
-- `assets/` — static documentation images copied into the generated docs site (for example `assets/screenshots/`). Regenerate control-plane screenshots from `crates/net-ui/web` with `npm run screenshots:docs`.
+- `assets/` — static documentation images copied into the generated docs site (for example `assets/screenshots/`). Regenerate control-plane screenshots from `crates/net-ui/web` with `pnpm run screenshots:docs`.
 - `i18n/` — localized documentation site strings for the five launch locales plus `review-status.json` human-review ledger validated by docsgen.
 - `site/` — generated localized static documentation site (checked by `./scripts/lint.sh docs`) with search, theme toggle, responsive navigation, and section tables of contents, deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/ by `.github/workflows/pages.yml`. Theme source assets live under `crates/net-release/assets/docs/`.
 

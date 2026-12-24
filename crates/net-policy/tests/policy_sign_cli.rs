@@ -167,3 +167,20 @@ fn sign_refuses_overwrite_without_force_and_rejects_open_key_permissions() {
 
     drop(fs::remove_dir_all(&dir));
 }
+
+#[cfg(unix)]
+#[test]
+fn keygen_rejects_symlink_target_even_with_force() {
+    let dir = temp_dir("symlink");
+    let victim = dir.join("victim.txt");
+    fs::write(&victim, "keep").unwrap();
+    let link = dir.join("issuer.key");
+    std::os::unix::fs::symlink(&victim, &link).unwrap();
+    let output = Command::new(bin())
+        .args(["keygen", "--out", link.to_str().unwrap(), "--force"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert_eq!(fs::read_to_string(&victim).unwrap(), "keep");
+    drop(fs::remove_dir_all(&dir));
+}

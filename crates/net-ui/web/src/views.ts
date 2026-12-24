@@ -306,7 +306,8 @@ async function runAction(
     await action();
     ctx.rerender();
   } catch (error) {
-    ctx.setError(error instanceof Error ? error.message : String(error));
+    const message = error instanceof Error ? error.message : String(error);
+    ctx.setError(message.startsWith("validation-") ? ctx.i18n.t(message) : message);
     ctx.rerender();
   }
 }
@@ -789,6 +790,7 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
           ariaLabel: contact.blocked
             ? i18n.t("contact-unblock-action", { name: displayName })
             : i18n.t("contact-block-action", { name: displayName }),
+          data: { focusKey: `contact-toggle:${contact.peer}` },
         },
         [contact.blocked ? i18n.t("contact-unblock") : i18n.t("contact-block")],
       );
@@ -817,6 +819,7 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
           class: "danger-button",
           id: `contact-remove-${index}`,
           ariaLabel: i18n.t("contact-remove-action", { name: displayName }),
+          data: { focusKey: `contact-remove:${contact.peer}` },
         },
         [i18n.t("contact-remove")],
       );
@@ -898,6 +901,7 @@ function renderProfilesCard(ctx: ViewContext): HTMLElement {
           class: "danger-button",
           id: `profile-delete-${index}`,
           ariaLabel: i18n.t("profile-delete-action", { name: profile.name }),
+          data: { focusKey: `profile-delete:${profile.name}` },
         },
         [i18n.t("profile-delete")],
       );
@@ -1214,7 +1218,15 @@ function renderMessages(ctx: ViewContext): HTMLElement {
     ]),
     el("div", { class: "action-row" }, [send, helpLink(i18n, "messages-send", "connect")]),
   );
-  const rows = (messages?.messages ?? []).slice().reverse();
+  const blockedPeers = new Set(
+    state.contacts.filter((contact) => contact.blocked).map((contact) => contact.peer),
+  );
+  const rows = (messages?.messages ?? [])
+    .slice()
+    .reverse()
+    .filter(
+      (message) => !blockedPeers.has(message.source) && !blockedPeers.has(message.destination),
+    );
   cardEl.append(
     rows.length === 0
       ? emptyMessage(i18n, "messages-empty")
@@ -1260,6 +1272,7 @@ function renderConnectivityPauseCard(ctx: ViewContext): HTMLElement {
       type: "button",
       id: paused ? "pause-resume-button" : "pause-button",
       ariaLabel: paused ? i18n.t("pause-resume-action") : i18n.t("pause-action"),
+      data: { focusKey: "pause-toggle" },
     },
     [paused ? i18n.t("pause-resume-action") : i18n.t("pause-action")],
   );
@@ -1569,9 +1582,10 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
           type: "button",
           class: "danger-button",
           id: `share-delete-${index}`,
-          ariaLabel: `${i18n.t("share-deleted")} ${link.id}`,
+          ariaLabel: `${i18n.t("share-delete")} ${link.id}`,
+          data: { focusKey: `share-delete:${link.id}` },
         },
-        [i18n.t("share-deleted")],
+        [i18n.t("share-delete")],
       );
       remove.addEventListener("click", () => {
         void runAction(ctx, async () => {
@@ -1695,9 +1709,10 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
           type: "button",
           class: "danger-button",
           id: `sync-delete-${index}`,
-          ariaLabel: `${i18n.t("sync-deleted")} ${folder.name}`,
+          ariaLabel: `${i18n.t("sync-delete")} ${folder.name}`,
+          data: { focusKey: `sync-delete:${folder.id}` },
         },
-        [i18n.t("sync-deleted")],
+        [i18n.t("sync-delete")],
       );
       remove.addEventListener("click", () => {
         void runAction(ctx, async () => {
@@ -1765,7 +1780,7 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
             const response = await client.mutateWorkspaceExtras({
               action: "sync_conflict_resolve",
               id: conflict.id,
-              resolution: "resolved locally",
+              resolution: i18n.t("sync-resolution-local"),
               idempotency_key: workspaceIdempotencyKey("sync-resolve"),
             });
             state.syncConflicts = response.sync_conflicts;
@@ -2100,6 +2115,7 @@ function renderDnsCard(ctx: ViewContext): HTMLElement {
   blocklistInput.value = state.dnsBlocklistText;
   blocklistInput.addEventListener("input", () => {
     state.dnsBlocklistText = blocklistInput.value;
+    state.dnsDraftDirty = true;
   });
   const allowlistInput = el("textarea", {
     id: "dns-allowlist",
@@ -2109,6 +2125,7 @@ function renderDnsCard(ctx: ViewContext): HTMLElement {
   allowlistInput.value = state.dnsAllowlistText;
   allowlistInput.addEventListener("input", () => {
     state.dnsAllowlistText = allowlistInput.value;
+    state.dnsDraftDirty = true;
   });
   const updateButton = el(
     "button",
@@ -2125,6 +2142,7 @@ function renderDnsCard(ctx: ViewContext): HTMLElement {
       state.dnsBlocklistText = response.blocklist_text;
       state.dnsAllowlistText = response.allowlist_text;
       state.dnsStatus = response.status;
+      state.dnsDraftDirty = false;
       ctx.setNotice(i18n.t("dns-updated"));
     });
   });
@@ -2242,7 +2260,7 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
     void runAction(ctx, async () => {
       if (!emergencyConfirm.checked) throw new Error(i18n.t("confirm-required"));
       const response = await ctx.client.emergencyStop(
-        "operator emergency stop",
+        i18n.t("emergency-stop-reason"),
         `ui-emergency-${Date.now()}`,
       );
       ctx.setNotice(
@@ -3020,6 +3038,7 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
     inviteRecipient: "",
     inviteCode: "123456",
     inviteTtlHours: "24",
+    inviteMessageHex: "",
     readerId: "",
     readerScopes: "list,read",
     readerTtlHours: "24",
@@ -3073,6 +3092,7 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
       const hours = Math.max(1, Number.parseInt(current.inviteTtlHours, 10) || 1);
       const created = await client.createSupportInvite(recipient, code, hours * 3600);
       if (created.inbox) state.diagnostics = state.diagnostics ? { ...state.diagnostics, support_inbox: created.inbox } : state.diagnostics;
+      updateDraft({ inviteMessageHex: created.invite_message_hex ?? "" });
       ctx.setNotice(`${i18n.t("diagnostics-support-invite-created")}: ${created.id}`);
     });
   });
@@ -3193,6 +3213,19 @@ function renderDiagnosticsSupportInboxCard(ctx: ViewContext): HTMLElement {
     ]),
     el("h3", {}, [i18n.t("diagnostics-support-invite-create")]),
     el("div", { class: "form-row" }, [recipientInput, codeInput, inviteTtlInput, inviteButton]),
+    ...(draft.inviteMessageHex
+      ? [
+          el("label", { class: "field-label", for: "support-invite-message" }, [
+            i18n.t("diagnostics-support-invite-message"),
+          ]),
+          el("textarea", {
+            id: "support-invite-message",
+            ariaLabel: i18n.t("diagnostics-support-invite-message"),
+            readOnly: true,
+            value: draft.inviteMessageHex,
+          }),
+        ]
+      : []),
     el("h3", {}, [i18n.t("diagnostics-support-reader-authorize")]),
     el("div", { class: "form-row" }, [readerInput, scopesInput, readerTtlInput, authorizeButton, revokeButton]),
     el("h3", {}, [i18n.t("diagnostics-support-bundle-list")]),

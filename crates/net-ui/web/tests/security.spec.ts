@@ -155,9 +155,10 @@ test.describe("security boundary", () => {
     expect(storage.session).not.toContain(E2E_TOKEN);
   });
 
-  test("locales ship with machine-translation markers in catalogs served to the UI", async ({ page }) => {
+  test("bundled catalogs render without raw message ids", async ({ page }) => {
     // The frontend embeds the catalogs at build time; ensure the build carries
-    // every launch locale and renders translated copy without raw message ids.
+    // every launch locale and renders copy without raw message ids. Catalog
+    // source markers and untranslated-value checks live in locale_check.rs.
     for (const locale of ["fr", "zh-CN", "ar", "es", "pseudo"]) {
       await openApp(page, { locale });
       const text = stripIsolation(await page.locator("body").innerText());

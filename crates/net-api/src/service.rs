@@ -726,6 +726,13 @@ enum IdempotencyEntry {
         /// Cached response.
         response: WriteSupportBundleResponse,
     },
+    /// JSON-serialized response for workspace/config mutations.
+    Generic {
+        /// Request fingerprint.
+        fingerprint: String,
+        /// Cached JSON-encoded response.
+        response: String,
+    },
 }
 
 /// API service implementation with injectable state source.
@@ -802,12 +809,18 @@ impl<S: ApiStateSource> NodeApi<S> {
                 "idempotency_key is required",
             )));
         }
-        self.state.mutate_contact(
-            &request.action,
-            &request.peer,
-            &request.petname,
-            &request.claimed_name,
-        )
+        let fingerprint = format!(
+            "contact|{}|{}|{}|{}",
+            request.action, request.peer, request.petname, request.claimed_name
+        );
+        self.with_idempotency_json(request.idempotency_key, fingerprint, || {
+            self.state.mutate_contact(
+                &request.action,
+                &request.peer,
+                &request.petname,
+                &request.claimed_name,
+            )
+        })
     }
 
     /// Saves or replaces a local connection profile.
@@ -827,8 +840,14 @@ impl<S: ApiStateSource> NodeApi<S> {
                 "idempotency_key is required",
             )));
         }
-        self.state
-            .save_profile(&request.name, &request.description, &request.toml)
+        let fingerprint = format!(
+            "profile|{}|{}|{}",
+            request.name, request.description, request.toml
+        );
+        self.with_idempotency_json(request.idempotency_key, fingerprint, || {
+            self.state
+                .save_profile(&request.name, &request.description, &request.toml)
+        })
     }
 
     /// Deletes a local connection profile.
@@ -848,7 +867,10 @@ impl<S: ApiStateSource> NodeApi<S> {
                 "idempotency_key is required",
             )));
         }
-        self.state.delete_profile(&request.name)
+        let fingerprint = format!("delete-profile|{}", request.name);
+        self.with_idempotency_json(request.idempotency_key, fingerprint, || {
+            self.state.delete_profile(&request.name)
+        })
     }
 
     /// Sets persisted connectivity pause intent.
@@ -868,8 +890,11 @@ impl<S: ApiStateSource> NodeApi<S> {
                 "idempotency_key is required",
             )));
         }
-        self.state
-            .set_connectivity_paused(request.paused, &request.reason, 0)
+        let fingerprint = format!("connectivity|{}|{}", request.paused, request.reason);
+        self.with_idempotency_json(request.idempotency_key, fingerprint, || {
+            self.state
+                .set_connectivity_paused(request.paused, &request.reason, 0)
+        })
     }
 
     /// Applies or exchanges CRDT sync data for a sync folder.
@@ -893,15 +918,27 @@ impl<S: ApiStateSource> NodeApi<S> {
                 "idempotency_key is required",
             )));
         }
-        self.state.sync_folder_exchange(
-            &request.folder_id,
-            &request.action,
-            &request.document_id,
+        let fingerprint = format!(
+            "sync|{}|{}|{}|{}|{}|{}|{}",
+            request.folder_id,
+            request.action,
+            request.document_id,
             request.index,
-            &request.text,
-            &request.state_vector_hex,
-            &request.delta_hex,
-        )
+            request.text,
+            request.state_vector_hex,
+            request.delta_hex
+        );
+        self.with_idempotency_json(request.idempotency_key, fingerprint, || {
+            self.state.sync_folder_exchange(
+                &request.folder_id,
+                &request.action,
+                &request.document_id,
+                request.index,
+                &request.text,
+                &request.state_vector_hex,
+                &request.delta_hex,
+            )
+        })
     }
 
     /// Reads bounded content for a share-link descriptor.
@@ -946,11 +983,19 @@ impl<S: ApiStateSource> NodeApi<S> {
                 "manifest_path and wasm_path are required",
             )));
         }
-        self.state.install_plugin(
-            &request.manifest_path,
-            &request.wasm_path,
-            &request.token_chain_hex,
-        )
+        let fingerprint = format!(
+            "plugin|{}|{}|{}",
+            request.manifest_path,
+            request.wasm_path,
+            request.token_chain_hex.join(",")
+        );
+        self.with_idempotency_json(request.idempotency_key, fingerprint, || {
+            self.state.install_plugin(
+                &request.manifest_path,
+                &request.wasm_path,
+                &request.token_chain_hex,
+            )
+        })
     }
 
     /// Returns persisted DNS policy and live stub status.
@@ -985,8 +1030,11 @@ impl<S: ApiStateSource> NodeApi<S> {
                 "idempotency_key is required",
             )));
         }
-        self.state
-            .update_dns_blocklist(&request.blocklist_text, &request.allowlist_text)
+        let fingerprint = format!("dns|{}|{}", request.blocklist_text, request.allowlist_text);
+        self.with_idempotency_json(request.idempotency_key, fingerprint, || {
+            self.state
+                .update_dns_blocklist(&request.blocklist_text, &request.allowlist_text)
+        })
     }
 
     /// Mutates local share-link and sync-folder metadata.
@@ -1006,17 +1054,31 @@ impl<S: ApiStateSource> NodeApi<S> {
                 "idempotency_key is required",
             )));
         }
-        self.state.mutate_workspace_extras(
-            &request.action,
-            &request.id,
-            &request.kind,
-            &request.target,
-            &request.label,
-            &request.name,
-            &request.conflict_policy,
+        let fingerprint = format!(
+            "extras|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            request.action,
+            request.id,
+            request.kind,
+            request.target,
+            request.label,
+            request.name,
+            request.conflict_policy,
             request.expires_at_ms,
-            &request.resolution,
-        )
+            request.resolution
+        );
+        self.with_idempotency_json(request.idempotency_key, fingerprint, || {
+            self.state.mutate_workspace_extras(
+                &request.action,
+                &request.id,
+                &request.kind,
+                &request.target,
+                &request.label,
+                &request.name,
+                &request.conflict_policy,
+                request.expires_at_ms,
+                &request.resolution,
+            )
+        })
     }
 
     /// Returns the node status.
@@ -1090,6 +1152,7 @@ impl<S: ApiStateSource> NodeApi<S> {
                 IdempotencyEntry::Workload { .. }
                 | IdempotencyEntry::Emergency { .. }
                 | IdempotencyEntry::Update { .. }
+                | IdempotencyEntry::Generic { .. }
                 | IdempotencyEntry::SupportBundle { .. } => None,
             },
             |stored_fingerprint, response| IdempotencyEntry::Apply {
@@ -1152,6 +1215,7 @@ impl<S: ApiStateSource> NodeApi<S> {
                 IdempotencyEntry::Apply { .. }
                 | IdempotencyEntry::Emergency { .. }
                 | IdempotencyEntry::Update { .. }
+                | IdempotencyEntry::Generic { .. }
                 | IdempotencyEntry::SupportBundle { .. } => None,
             },
             |stored_fingerprint, response| IdempotencyEntry::Workload {
@@ -1215,6 +1279,7 @@ impl<S: ApiStateSource> NodeApi<S> {
                 IdempotencyEntry::Apply { .. }
                 | IdempotencyEntry::Workload { .. }
                 | IdempotencyEntry::Update { .. }
+                | IdempotencyEntry::Generic { .. }
                 | IdempotencyEntry::SupportBundle { .. } => None,
             },
             |stored_fingerprint, response| IdempotencyEntry::Emergency {
@@ -1342,6 +1407,7 @@ impl<S: ApiStateSource> NodeApi<S> {
                 IdempotencyEntry::Apply { .. }
                 | IdempotencyEntry::Workload { .. }
                 | IdempotencyEntry::Emergency { .. }
+                | IdempotencyEntry::Generic { .. }
                 | IdempotencyEntry::SupportBundle { .. } => None,
             },
             |stored_fingerprint, response| IdempotencyEntry::Update {
@@ -1358,6 +1424,50 @@ impl<S: ApiStateSource> NodeApi<S> {
                 )
             },
         )
+    }
+
+    /// Replays a cached JSON-serialized mutation response.
+    fn with_idempotency_json<T>(
+        &self,
+        key: String,
+        fingerprint: String,
+        execute: impl FnOnce() -> Result<T, ApiError>,
+    ) -> Result<T, ApiError>
+    where
+        T: Clone + serde::Serialize + serde::de::DeserializeOwned,
+    {
+        {
+            let cache = self
+                .idempotency
+                .lock()
+                .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
+            if let Some(entry) = cache.get(&key) {
+                return match entry {
+                    IdempotencyEntry::Generic {
+                        fingerprint: cached,
+                        response,
+                    } if cached == &fingerprint => serde_json::from_str(response)
+                        .map_err(|_| ApiError::Internal(String::from("idempotency cache corrupt"))),
+                    _ => Err(ApiError::IdempotencyConflict(key)),
+                };
+            }
+        }
+        let response = execute()?;
+        let serialized = serde_json::to_string(&response)
+            .map_err(|_| ApiError::Internal(String::from("idempotency encode failed")))?;
+        let mut cache = self
+            .idempotency
+            .lock()
+            .map_err(|_| ApiError::Internal(String::from("idempotency lock poisoned")))?;
+        let _previous = cache.insert(
+            key,
+            IdempotencyEntry::Generic {
+                fingerprint,
+                response: serialized,
+            },
+        );
+        drop(cache);
+        Ok(response)
     }
 
     /// Replays a cached mutation when the idempotency key and fingerprint match.
@@ -1466,6 +1576,7 @@ impl<S: ApiStateSource> NodeApi<S> {
                 IdempotencyEntry::Apply { .. }
                 | IdempotencyEntry::Workload { .. }
                 | IdempotencyEntry::Emergency { .. }
+                | IdempotencyEntry::Generic { .. }
                 | IdempotencyEntry::Update { .. } => None,
             },
             |stored_fingerprint, response| IdempotencyEntry::SupportBundle {

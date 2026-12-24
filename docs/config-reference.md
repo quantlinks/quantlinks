@@ -299,10 +299,10 @@ Telemetry ingest and node-side public submission settings.
 | --- | --- | --- | --- | --- |
 | `ingest_admin_token_file` | `string` or `null` | Optional file containing the 64-hex-character ingest admin token. | length 1-4096 | `null` |
 | `ingest_enabled` | `boolean` | Start the daemon-owned authenticated public telemetry ingest service. |  | `false` |
-| `ingest_listen` | `string` | Ingest bind address (`host:port` or `ip:port`); defaults to loopback. | length 3-255 | `127.0.0.1:4319` |
+| `ingest_listen` | `string` | Ingest bind address (`ip:port` socket address); defaults to loopback. | length 3-255 | `127.0.0.1:4319` |
 | `ingest_threshold` | `integer` | Minimum distinct-node cell threshold (2-10,000). | range 2-10000 | `2` |
 | `ingest_window_ms` | `integer` | Public aggregation window in milliseconds (1 ms to 24 hours). | range 1-86400000 | `3600000` |
-| `public_submit_url` | `string` or `null` | Optional `http://host:port` collector endpoint used by the node-side public telemetry submission client. | length 8-2048 | `null` |
+| `public_submit_url` | `string` or `null` | Optional HTTP collector endpoint in `host:port` URL form used by the node-side public telemetry submission client. | length 8-2048 | `null` |
 
 ### `VpnConfig`
 

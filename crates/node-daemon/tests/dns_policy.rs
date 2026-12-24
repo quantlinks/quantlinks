@@ -17,7 +17,7 @@
 use std::net::{SocketAddr, UdpSocket};
 use std::time::Duration;
 
-use net_api::{GetDnsPolicyRequest, UpdateDnsBlocklistRequest};
+use net_api::{EmergencyStopRequest, GetDnsPolicyRequest, UpdateDnsBlocklistRequest};
 use net_config::ConfigDocument;
 use node_daemon::{Daemon, DaemonConfig, MemoryJournal, MockHostNetwork, NodeRole};
 
@@ -177,4 +177,59 @@ fn dns_stub_forwards_blocks_allowlists_and_persists_policy() {
     drop(restarted);
     drop(upstream_worker.join());
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn dns_policy_rejects_state_that_cannot_be_reloaded() {
+    let dir = std::env::temp_dir().join(format!("quantlinks-dns-cap-{}", std::process::id()));
+    let _removed = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let daemon = start(&dir, free_port(), None);
+    let oversized = "ads.example\n".repeat(220_000);
+    let rejected = daemon
+        .api()
+        .update_dns_blocklist(UpdateDnsBlocklistRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            blocklist_text: oversized,
+            allowlist_text: String::new(),
+            idempotency_key: String::from("dns-oversized"),
+        });
+    assert!(rejected.is_err());
+    let persisted = daemon
+        .api()
+        .get_dns_policy(GetDnsPolicyRequest {
+            session_chain: daemon.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    assert_eq!(persisted.blocklist_text, "");
+    drop(daemon);
+    drop(std::fs::remove_dir_all(dir));
+}
+
+#[test]
+fn emergency_stop_stops_the_dns_stub() {
+    let dir = std::env::temp_dir().join(format!("quantlinks-dns-stop-{}", std::process::id()));
+    let _removed = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let daemon = start(&dir, free_port(), None);
+    let stopped = daemon
+        .api()
+        .emergency_stop(EmergencyStopRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            reason: String::from("test"),
+            idempotency_key: String::from("dns-emergency"),
+        })
+        .unwrap();
+    assert!(stopped.completed);
+    let status = daemon
+        .api()
+        .get_dns_policy(GetDnsPolicyRequest {
+            session_chain: daemon.credentials().read_only_chain.clone(),
+        })
+        .unwrap()
+        .status
+        .unwrap();
+    assert!(!status.stub_enabled);
+    drop(daemon);
+    drop(std::fs::remove_dir_all(dir));
 }

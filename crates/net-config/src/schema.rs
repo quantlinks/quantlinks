@@ -550,7 +550,7 @@ pub struct ContributionConfig {
 pub struct TelemetryConfig {
     /// Start the daemon-owned authenticated public telemetry ingest service.
     pub ingest_enabled: bool,
-    /// Ingest bind address (`host:port` or `ip:port`); defaults to loopback.
+    /// Ingest bind address (`ip:port` socket address); defaults to loopback.
     #[schemars(length(min = 3, max = 255))]
     pub ingest_listen: String,
     /// Public aggregation window in milliseconds (1 ms to 24 hours).
@@ -562,8 +562,8 @@ pub struct TelemetryConfig {
     /// Optional file containing the 64-hex-character ingest admin token.
     #[schemars(length(min = 1, max = 4096))]
     pub ingest_admin_token_file: Option<String>,
-    /// Optional `http://host:port` collector endpoint used by the node-side
-    /// public telemetry submission client.
+    /// Optional HTTP collector endpoint in `host:port` URL form used by the
+    /// node-side public telemetry submission client.
     #[schemars(length(min = 8, max = 2048))]
     pub public_submit_url: Option<String>,
 }
@@ -1054,6 +1054,11 @@ impl ConfigDocument {
                     "network.interfaces contains duplicate interface names".into(),
                 ));
             }
+            if interface.enabled {
+                return Err(ConfigError::InvalidValue(
+                    "enabled network.interfaces entries are not supported; the legacy [radio] modem is the only attached mesh interface".into(),
+                ));
+            }
             if interface.mtu == 0 || interface.mtu > 4_096 {
                 return Err(ConfigError::InvalidValue(
                     "network.interfaces mtu must be 1-4096".into(),
@@ -1193,10 +1198,14 @@ impl ConfigDocument {
         if self.telemetry.ingest_listen.len() < 3
             || self.telemetry.ingest_listen.len() > 255
             || self.telemetry.ingest_listen.chars().any(char::is_control)
-            || !self.telemetry.ingest_listen.contains(':')
+            || self
+                .telemetry
+                .ingest_listen
+                .parse::<core::net::SocketAddr>()
+                .is_err()
         {
             return Err(ConfigError::InvalidValue(
-                "telemetry.ingest_listen must be a host:port or ip:port address".into(),
+                "telemetry.ingest_listen must be an ip:port socket address".into(),
             ));
         }
         if !(1..=86_400_000).contains(&self.telemetry.ingest_window_ms)

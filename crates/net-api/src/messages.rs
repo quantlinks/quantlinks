@@ -2024,6 +2024,7 @@ pub struct ShareSupportBundleRequest {
     pub recipient_kem_public_key_hex: String,
     /// Optional raw reviewed bundle plaintext bytes; empty uses the prepared draft.
     #[prost(bytes, tag = "4")]
+    #[serde(with = "crate::local_protocol::bytes_codec")]
     pub plaintext: Vec<u8>,
     /// Optional package expiry timestamp in milliseconds.
     #[prost(uint64, tag = "5")]
@@ -2126,6 +2127,7 @@ pub struct StartResourceTransferRequest {
     pub destination_hex: String,
     /// Resource content bytes.
     #[prost(bytes, tag = "3")]
+    #[serde(with = "crate::local_protocol::bytes_codec")]
     pub content: Vec<u8>,
 }
 
@@ -2741,6 +2743,7 @@ pub struct ReadShareLinkResponse {
     pub digest_hex: String,
     /// Content bytes.
     #[prost(bytes = "vec", tag = "7")]
+    #[serde(with = "crate::local_protocol::bytes_codec")]
     pub content: Vec<u8>,
 }
 

@@ -53,6 +53,8 @@ pub enum ChangeClass {
     Contribution,
     /// Local DNS stub/forwarder key.
     Dns,
+    /// Telemetry export/ingest key.
+    Telemetry,
     /// Secret handle reference key.
     Secrets,
 }
@@ -274,7 +276,7 @@ fn classify_key(key: &str) -> ChangeClass {
     } else if key.starts_with("dns.") {
         ChangeClass::Dns
     } else if key.starts_with("telemetry.") {
-        ChangeClass::General
+        ChangeClass::Telemetry
     } else if key.starts_with("secrets.") {
         ChangeClass::Secrets
     } else {
@@ -297,6 +299,10 @@ fn blast_radius(changes: &[ConfigChange]) -> BlastRadius {
     let messaging_changed = has(ChangeClass::Messaging);
     let contribution_changed = has(ChangeClass::Contribution);
     let dns_changed = has(ChangeClass::Dns);
+    let telemetry_changed = has(ChangeClass::Telemetry);
+    let interfaces_changed = changes.iter().any(|change| {
+        change.key == "network.interfaces" || change.key.starts_with("network.interfaces.")
+    });
     BlastRadius {
         network_changed,
         crypto_changed,
@@ -315,7 +321,9 @@ fn blast_radius(changes: &[ConfigChange]) -> BlastRadius {
             || resilience_changed
             || radio_changed
             || messaging_changed
-            || dns_changed,
+            || dns_changed
+            || telemetry_changed
+            || interfaces_changed,
     }
 }
 

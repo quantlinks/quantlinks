@@ -15,7 +15,7 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use net_api::{
-    GetWorkspaceRequest, MutateWorkspaceExtrasRequest, ReadShareLinkRequest,
+    ApiError, GetWorkspaceRequest, MutateWorkspaceExtrasRequest, ReadShareLinkRequest,
     SyncFolderExchangeRequest,
 };
 use net_config::ConfigDocument;
@@ -375,4 +375,56 @@ fn sync_folder_exchange_updates_crdt_document_and_produces_delta() {
 
     drop(daemon);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn workspace_mutations_replay_idempotently_and_use_daemon_clock() {
+    let dir = temp_dir();
+    let daemon = start(&dir);
+    let create = request(
+        &daemon,
+        "share_create",
+        "",
+        "file",
+        "/tmp/idempotent.txt",
+        "Idempotent",
+        "",
+        "",
+        "",
+        "share-idem",
+    );
+    let first = daemon
+        .api()
+        .mutate_workspace_extras(create.clone())
+        .unwrap();
+    assert!(first.changed);
+    assert_eq!(first.share_links.len(), 1);
+    assert!(first.share_links[0].created_at_ms > 0);
+    let replay = daemon.api().mutate_workspace_extras(create).unwrap();
+    assert_eq!(replay, first);
+    let conflict = request(
+        &daemon,
+        "share_create",
+        "",
+        "file",
+        "/tmp/other.txt",
+        "Different",
+        "",
+        "",
+        "",
+        "share-idem",
+    );
+    assert!(matches!(
+        daemon.api().mutate_workspace_extras(conflict),
+        Err(ApiError::IdempotencyConflict(_))
+    ));
+    let snapshot = daemon
+        .api()
+        .get_workspace(GetWorkspaceRequest {
+            session_chain: daemon.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    assert_eq!(snapshot.share_links.len(), 1);
+    drop(daemon);
+    drop(std::fs::remove_dir_all(dir));
 }

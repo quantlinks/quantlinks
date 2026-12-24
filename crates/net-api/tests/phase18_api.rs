@@ -36,12 +36,13 @@ use net_api::{
     ListWorkloadsRequest, ListWorkloadsResponse, LogLine, LogTailEvent, LogTailRequest,
     LogTailResponse, MediaStateEvent, NODE_API_SERVICE_NAME, NodeApi, NodeApiServer, NodeStatus,
     OperationHandle, PathChurnEvent, PeerPathEvent, PlanConfigRequest, PlanUpdateRequest,
-    PluginLifecycleEvent, PolicyProvenanceEvent, QueueDepthEvent, RevokeTelemetryConsentRequest,
-    SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_TELEMETRY, SCOPE_WORKLOAD, SessionAuthority,
-    SubscribeRequest, SuiteStatusEvent, TelemetryConsentInfo, TimeToCompleteEvent,
-    TransferProgressEvent, UpdateDiffEntry, UpdateInstalledRelease, UpdatePlanResponse,
-    WorkloadActionRequest, WorkloadStatus, WorkloadTransitionEvent, check_proto_schema,
-    encode_session_chain, from_json, proto_text, reference_markdown, scope_covers, to_json,
+    PluginLifecycleEvent, PolicyProvenanceEvent, QueueDepthEvent, ReadShareLinkResponse,
+    RevokeTelemetryConsentRequest, SCOPE_CONFIG, SCOPE_EMERGENCY, SCOPE_READ, SCOPE_TELEMETRY,
+    SCOPE_WORKLOAD, SessionAuthority, SubscribeRequest, SuiteStatusEvent, TelemetryConsentInfo,
+    TimeToCompleteEvent, TransferProgressEvent, UpdateDiffEntry, UpdateInstalledRelease,
+    UpdatePlanResponse, WorkloadActionRequest, WorkloadStatus, WorkloadTransitionEvent,
+    check_proto_schema, encode_session_chain, from_json, proto_text, reference_markdown,
+    scope_covers, to_json,
 };
 use net_auth::{
     AuthError, Lease, RevocationBundle, RevocationState, TimeConfidence, mint_session_admin_token,
@@ -1216,4 +1217,22 @@ fn session_authority_refreshes_time_and_revocations() {
         authority.authorize(&chain, SCOPE_READ),
         Err(ApiError::Auth(AuthError::Revoked))
     ));
+}
+
+#[test]
+fn read_share_link_content_serializes_compactly() {
+    let response = ReadShareLinkResponse {
+        id: String::from("share-1"),
+        kind: String::from("file"),
+        target: String::from("/tmp/report.bin"),
+        label: String::from("Report"),
+        size_bytes: 300_000,
+        digest_hex: "ab".repeat(48),
+        content: vec![0x5a; 300_000],
+    };
+    let encoded = serde_json::to_string(&response).unwrap();
+    assert!(encoded.len() < 500_000, "content was not base64 encoded");
+    let decoded: ReadShareLinkResponse = serde_json::from_str(&encoded).unwrap();
+    assert_eq!(decoded.content.len(), 300_000);
+    assert_eq!(decoded, response);
 }

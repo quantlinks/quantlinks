@@ -131,6 +131,42 @@ pub fn validate_profile_name(name: &str) -> Result<String, DaemonError> {
     Ok(collapsed)
 }
 
+/// Normalizes a TOML dotted key/table segment list, stripping quotes.
+fn normalize_toml_key(raw: &str) -> Option<String> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut chars = raw.chars();
+    while let Some(ch) = chars.next() {
+        if let Some(active) = quote {
+            if ch == active {
+                quote = None;
+            } else if ch == '\\' && active == '"' {
+                current.push(chars.next()?);
+            } else {
+                current.push(ch);
+            }
+            continue;
+        }
+        match ch {
+            '"' | '\'' => quote = Some(ch),
+            '.' => {
+                if current.is_empty() {
+                    return None;
+                }
+                parts.push(core::mem::take(&mut current));
+            }
+            other if other.is_whitespace() => {}
+            other => current.push(other),
+        }
+    }
+    if quote.is_some() || current.is_empty() {
+        return None;
+    }
+    parts.push(current);
+    Some(parts.join(".").to_ascii_lowercase())
+}
+
 /// Validates a profile TOML patch: bounded, non-empty, no secrets or role changes.
 pub fn validate_profile_toml(raw: &str) -> Result<String, DaemonError> {
     let toml = raw.trim();
@@ -151,7 +187,13 @@ pub fn validate_profile_toml(raw: &str) -> Result<String, DaemonError> {
             continue;
         }
         if let Some(rest) = trimmed.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
-            section = rest.trim().to_ascii_lowercase();
+            let inner = rest
+                .strip_prefix('[')
+                .and_then(|value| value.strip_suffix(']'))
+                .unwrap_or(rest);
+            section = normalize_toml_key(inner).ok_or_else(|| {
+                DaemonError::Operation(String::from("profile TOML section header is invalid"))
+            })?;
             if section == "secrets" || section.starts_with("secrets.") {
                 return Err(DaemonError::Operation(String::from(
                     "profiles cannot contain secrets",
@@ -164,12 +206,8 @@ pub fn validate_profile_toml(raw: &str) -> Result<String, DaemonError> {
                 "profile TOML contains an unsupported line",
             )));
         };
-        let key = raw_key.trim().to_ascii_lowercase();
-        if key.is_empty() || key.contains(char::is_whitespace) {
-            return Err(DaemonError::Operation(String::from(
-                "profile TOML key is invalid",
-            )));
-        }
+        let key = normalize_toml_key(raw_key.trim())
+            .ok_or_else(|| DaemonError::Operation(String::from("profile TOML key is invalid")))?;
         let full = if section.is_empty() {
             key
         } else {
@@ -223,7 +261,14 @@ pub fn safety_number(peer_a: &str, peer_b: &str) -> Result<String, DaemonError> 
     Ok(out)
 }
 
+const MAX_WORKSPACE_STATE_BYTES: usize = 2 * 1024 * 1024;
+
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), DaemonError> {
+    if bytes.len() > MAX_WORKSPACE_STATE_BYTES {
+        return Err(DaemonError::Operation(String::from(
+            "workspace state exceeds size limit",
+        )));
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|_| DaemonError::Io(String::from("cannot create workspace directory")))?;
@@ -247,7 +292,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), DaemonError> {
 fn read_document<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, DaemonError> {
     match fs::read(path) {
         Ok(bytes) => {
-            if bytes.len() > 2 * 1024 * 1024 {
+            if bytes.len() > MAX_WORKSPACE_STATE_BYTES {
                 return Err(DaemonError::Operation(String::from(
                     "workspace state file exceeds limit",
                 )));
@@ -642,6 +687,10 @@ mod tests {
         assert_eq!(store.profiles().len(), 1);
         assert!(validate_profile_toml("[secrets]\nkey = \"x\"\n").is_err());
         assert!(validate_profile_toml("[node]\nrole = \"ci\"\n").is_err());
+        assert!(validate_profile_toml("[\"secrets\"]\nkey = \"x\"\n").is_err());
+        assert!(validate_profile_toml("[node]\n\"role\" = \"ci\"\n").is_err());
+        assert!(validate_profile_toml("node.\"role\" = \"ci\"\n").is_err());
+        assert!(validate_profile_toml("[vpn]\n\"enabled\" = true\n").is_ok());
         assert!(validate_profile_toml("not toml").is_err());
         store.save(&dir).expect("persist");
         let reopened = ProfileStore::open(&dir).expect("reopen");

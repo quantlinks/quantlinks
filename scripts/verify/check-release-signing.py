@@ -57,18 +57,6 @@ def main() -> int:
         artifact_bytes = b"test release artifact bytes"
         archive.write_bytes(artifact_bytes)
         artifact_sha384 = hashlib.sha384(artifact_bytes).digest()
-        manifest = {
-            "schema_version": 1,
-            "release_id": "v0.2.0",
-            "counter": 1,
-            "channel": "stable",
-            "artifact_sha384": list(artifact_sha384),
-            "full_release_hash": list(artifact_sha384),
-            "delta": None,
-            "sbom_sha384": [0] * 48,
-        }
-        manifest_path = archive_dir / f"{archive.name}.unsigned-manifest.json"
-        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
         sbom = {
             "bomFormat": "CycloneDX",
             "specVersion": "1.5",
@@ -78,7 +66,20 @@ def main() -> int:
                 {"type": "library", "name": "net-release", "version": "0.2.0", "licenses": [{"id": "AGPL-3.0-only"}]}
             ],
         }
-        (evidence_dir / "sbom.cdx.json").write_text(json.dumps(sbom), encoding="utf-8")
+        sbom_bytes = json.dumps(sbom).encode()
+        manifest = {
+            "schema_version": 1,
+            "release_id": "v0.2.0",
+            "counter": 1,
+            "channel": "stable",
+            "artifact_sha384": list(artifact_sha384),
+            "full_release_hash": list(artifact_sha384),
+            "delta": None,
+            "sbom_sha384": list(hashlib.sha384(sbom_bytes).digest()),
+        }
+        manifest_path = archive_dir / f"{archive.name}.unsigned-manifest.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        (evidence_dir / "sbom.cdx.json").write_bytes(sbom_bytes)
         (evidence_dir / "cargo-deny.txt").write_text("advisories ok\n", encoding="utf-8")
         hashed_files = sorted(
             path.relative_to(evidence_dir).as_posix()
@@ -107,6 +108,11 @@ def main() -> int:
         }
         (evidence_dir / "provenance.json").write_text(json.dumps(provenance), encoding="utf-8")
         require(evidence.verify(evidence_dir, "v0.2.0", "stable") == [], "valid evidence fixture should verify")
+        tampered_manifest = dict(manifest)
+        tampered_manifest["sbom_sha384"] = [0] * 48
+        manifest_path.write_text(json.dumps(tampered_manifest), encoding="utf-8")
+        require(bool(evidence.verify(evidence_dir, "v0.2.0", "stable")), "tampered sbom digest should fail")
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
         broken_path = evidence_dir / "SHA384SUMS"
         broken = broken_path.read_text(encoding="utf-8").replace(
             artifact_sha384.hex(), "0" * 96, 1

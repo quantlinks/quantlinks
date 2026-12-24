@@ -31,7 +31,7 @@ use net_api::{
 };
 use net_auth::{Delegation, RevocationState, TimeConfidence};
 use net_blobs::{BlobStore, QuotaConfig, StoredBlob};
-use net_config::{RadioConfig, StoreForwardConfig};
+use net_config::{RadioConfig, RadioParameters, StoreForwardConfig};
 use net_constrained::{
     Handle, MessageId, Parcel, ParcelEnvelope, ParcelPriority, SneakernetBundle,
 };
@@ -281,6 +281,8 @@ pub struct DtnRuntime {
     ledger_path: PathBuf,
     /// Regulatory profile used for ledger construction.
     regulatory: Option<RegulatoryProfile>,
+    /// Resolved radio parameters for transmit requests, when a modem is attached.
+    radio_parameters: Option<RadioParameters>,
     /// Next local E0 message sequence.
     next_sequence: u64,
 }
@@ -374,6 +376,7 @@ impl DtnRuntime {
             ledger,
             ledger_path,
             regulatory,
+            radio_parameters: None,
             next_sequence,
         })
     }
@@ -625,6 +628,7 @@ impl DtnRuntime {
             )));
         }
         let runtime = RadioRuntime::start_hardware(config)?;
+        self.radio_parameters = Some(parameters);
         self.radio = Some(runtime);
         Ok(())
     }
@@ -656,15 +660,49 @@ impl DtnRuntime {
             .map_or_else(Vec::new, |runtime| runtime.take_received(max))
     }
 
+    /// Builds one bounded transmit request for the current spectrum policy.
+    fn transmit_request(
+        &self,
+        profile: &RegulatoryProfile,
+        band: String,
+        frame_bytes: usize,
+    ) -> Result<TransmitRequest, DaemonError> {
+        if profile.lbt_required() {
+            return Err(DaemonError::RegulatoryRefused(String::from(
+                "spectrum policy requires listen-before-talk and no channel activity detection result is available",
+            )));
+        }
+        let (channel_width_khz, tx_power_dbm) =
+            self.radio_parameters
+                .as_ref()
+                .map_or((1_u32, 0_i16), |parameters| {
+                    (
+                        u32::from(parameters.bandwidth_khz),
+                        i16::from(parameters.tx_power_dbm),
+                    )
+                });
+        Ok(TransmitRequest {
+            node: AirNodeId::from_u64(1),
+            interface: InterfaceId::new(0),
+            channel: 0,
+            band,
+            channel_width_khz,
+            tx_power_dbm,
+            frame_bytes,
+            lbt_clear: false,
+        })
+    }
+
     /// Sends one wire frame through the configured radio modem after enforcing
     /// the signed spectrum policy, airtime duty-cycle/byte budgets, and
     /// persisted ledger accounting.
     ///
     /// # Errors
     ///
-    /// Returns a regulatory refusal when no policy/ledger is configured or the
-    /// transmission would exceed policy budgets, or an operation error when the
-    /// modem write fails.
+    /// Returns a regulatory refusal when no policy/ledger is configured, the
+    /// policy requires unavailable listen-before-talk, or the transmission
+    /// would exceed policy budgets; returns an operation error when the modem
+    /// write fails.
     pub fn send_radio_frame_gated(&mut self, frame: &[u8], now_ms: u64) -> Result<(), DaemonError> {
         let Some(profile) = self.regulatory.clone() else {
             return Err(DaemonError::RegulatoryRefused(String::from(
@@ -679,16 +717,7 @@ impl DtnRuntime {
             .ok_or_else(|| {
                 DaemonError::RegulatoryRefused(String::from("spectrum policy has no allowed band"))
             })?;
-        let request = TransmitRequest {
-            node: AirNodeId::from_u64(1),
-            interface: InterfaceId::new(0),
-            channel: 0,
-            band,
-            channel_width_khz: 1,
-            tx_power_dbm: 0,
-            frame_bytes: frame.len(),
-            lbt_clear: true,
-        };
+        let request = self.transmit_request(&profile, band, frame.len())?;
         let receipt = {
             let ledger = self.ledger.as_mut().ok_or_else(|| {
                 DaemonError::RegulatoryRefused(String::from("airtime ledger unavailable"))
@@ -906,16 +935,7 @@ impl DtnRuntime {
             }
             let frame = parcel.encode()?;
             let frame_bytes = frame.len();
-            let request = TransmitRequest {
-                node: AirNodeId::from_u64(1),
-                interface: InterfaceId::new(0),
-                channel: 0,
-                band: band.clone(),
-                channel_width_khz: 1,
-                tx_power_dbm: 0,
-                frame_bytes,
-                lbt_clear: true,
-            };
+            let request = self.transmit_request(&profile, band.clone(), frame_bytes)?;
             let ledger = self.ledger.as_mut().ok_or_else(|| {
                 DaemonError::RegulatoryRefused(String::from("airtime ledger unavailable"))
             })?;
@@ -2877,6 +2897,31 @@ mod radio_tests {
         let outcome = failing.transmit_due(1_500, 1_100, 4);
         assert!(matches!(outcome, Err(DaemonError::Operation(_))));
         assert_eq!(failing.queued_entries().unwrap(), 1);
+        assert!(sent.lock().unwrap().is_empty());
+    }
+    #[test]
+    fn gated_radio_refuses_when_lbt_is_required() {
+        let mut bundle = PolicyBundle::default();
+        bundle.bundle_id = String::from("radio-unit-lbt");
+        bundle.constraint_class = Some(String::from("constrained-field"));
+        bundle.suite_floor = Some(1);
+        bundle.spectrum = Some(SpectrumPolicy {
+            allowed_bands: Some(vec![String::from("field-e0")]),
+            max_duty_cycle_permille: Some(1_000),
+            max_dwell_time_ms: Some(4_000_000),
+            max_tx_power_dbm: Some(20),
+            lbt_required: Some(true),
+            max_channel_width_khz: Some(125),
+        });
+        let key = identity_from_seed(&[91; 32]).unwrap();
+        let signed = SignedPolicyBundle::sign(bundle, &key).unwrap();
+        let profile = RegulatoryProfile::from_policy(signed.bundle()).unwrap();
+        let mut dtn = DtnRuntime::open(&temp_dir("lbt"), Some(profile)).unwrap();
+        let (runtime, _inbox, sent) = fake_runtime(false);
+        dtn.attach_radio_runtime(runtime);
+        wait_attached(|| dtn.radio_status());
+        let error = dtn.send_radio_frame_gated(b"hello", 1_000).unwrap_err();
+        assert!(matches!(error, DaemonError::RegulatoryRefused(_)));
         assert!(sent.lock().unwrap().is_empty());
     }
 }

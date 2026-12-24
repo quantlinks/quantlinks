@@ -76,6 +76,8 @@ credentials, `4` API error, `5` authorization.
 | `completion` | `bash`, `zsh`, `fish`, or `powershell` | — | Emit shell completion script |
 | `help` | — | — | Show usage |
 
+Direct control-plane commands also include `workspace` (`contact`, `profile save|delete`, `pause|resume`, `sync-exchange`, `read-link`, `extras`), `dns status|update`, `plugins install`, `support-inbox share|submit`, `enqueue-delegation`, `resource-transfer`, and `fastpath-rendezvous`; see `netctl help` and `crates/netctl/src/command.rs` for their exact flags.
+
 Mutation safety: `config apply`, `update apply`, `support-bundle write`,
 `workload-action`, `emergency-stop`, `doctor --repair`, `revoke-delegation`,
 and `telemetry grant` require `--confirm` or `--yes`. Raw tokens, session

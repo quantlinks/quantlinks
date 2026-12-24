@@ -70,6 +70,4 @@ sessions.
 - E0/field operation requires a signed spectrum policy bundle; see
   [policy.md](policy.md) and the offline signer described there.
 - Live interactive media, plugins, and TUN/VPN workloads are rejected at E0.
-- Peers, contacts, VPN group/session control, and friend-friendly address
-  sharing are active hardening areas; today's guides use `netctl`, explicit
-  peer IDs, and configuration files where a UI workflow is not yet present.
+- Contacts, local safety-number verification, and shareable `p2p://contact` links are available in the People card on Peers & Requests (and `netctl workspace`); local blocks affect only this UI/CLI and are not network-level blocks. VPN group/session control remains a hardening area; today's guides use `netctl`, explicit peer IDs, and configuration files where a UI workflow is not yet present.

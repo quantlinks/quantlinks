@@ -73,10 +73,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function validatePeerIdentifier(raw: string): string {
   const peer = raw.trim();
   if (peer.length < 1 || peer.length > 4096) {
-    throw new Error("Contact identifier must be between 1 and 4096 characters.");
+    throw new Error("validation-peer-length");
   }
   if (hasControlCharacters(peer) || /\s/.test(peer)) {
-    throw new Error("Contact identifier must not contain control characters or whitespace.");
+    throw new Error("validation-peer-chars");
   }
   return peer;
 }
@@ -84,10 +84,10 @@ export function validatePeerIdentifier(raw: string): string {
 export function validateContactName(raw: string, required: boolean): string {
   const name = raw.replace(/\s+/g, " ").trim();
   if (required && name.length === 0) {
-    throw new Error("Contact name is required.");
+    throw new Error("validation-contact-name-required");
   }
   if (name.length > 64 || hasControlCharacters(name)) {
-    throw new Error("Contact name must be at most 64 printable characters.");
+    throw new Error("validation-contact-name-length");
   }
   return name;
 }
@@ -95,7 +95,7 @@ export function validateContactName(raw: string, required: boolean): string {
 export function validateProfileName(raw: string): string {
   const name = raw.replace(/\s+/g, " ").trim();
   if (name.length < 1 || name.length > 48 || hasControlCharacters(name)) {
-    throw new Error("Profile name must be between 1 and 48 printable characters.");
+    throw new Error("validation-profile-name");
   }
   return name;
 }
@@ -103,21 +103,56 @@ export function validateProfileName(raw: string): string {
 export function validateProfileDescription(raw: string): string {
   const description = raw.replace(/\s+/g, " ").trim();
   if (description.length > 160 || hasControlCharacters(description)) {
-    throw new Error("Profile description must be at most 160 printable characters.");
+    throw new Error("validation-profile-description");
   }
   return description;
+}
+
+function normalizeTomlKey(raw: string): string | null {
+  const parts: string[] = [];
+  let current = "";
+  let quote: string | null = null;
+  for (let index = 0; index < raw.length; index += 1) {
+    const ch = raw.charAt(index);
+    if (quote !== null) {
+      if (ch === quote) {
+        quote = null;
+      } else if (ch === "\\" && quote === '"') {
+        index += 1;
+        if (index >= raw.length) return null;
+        current += raw.charAt(index);
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === ".") {
+      if (current.length === 0) return null;
+      parts.push(current);
+      current = "";
+    } else if (/\s/.test(ch)) {
+      continue;
+    } else {
+      current += ch;
+    }
+  }
+  if (quote !== null || current.length === 0) return null;
+  parts.push(current);
+  return parts.join(".").toLowerCase();
 }
 
 export function validateProfileToml(raw: string): string {
   const toml = raw.trim();
   if (toml.length === 0) {
-    throw new Error("Profile TOML must be non-empty.");
+    throw new Error("validation-profile-toml-empty");
   }
   if (new TextEncoder().encode(toml).length > MAX_PROFILE_TOML_BYTES) {
-    throw new Error("Profile TOML is too large.");
+    throw new Error("validation-profile-toml-size");
   }
   if (hasControlCharacters(toml.replace(/[\n\r\t]/g, ""))) {
-    throw new Error("Profile TOML must not contain control characters.");
+    throw new Error("validation-profile-toml-control");
   }
   let section = "";
   for (const rawLine of toml.split(/\r?\n/)) {
@@ -125,17 +160,25 @@ export function validateProfileToml(raw: string): string {
     if (line.length === 0 || line.startsWith("#")) continue;
     const header = /^\[([^\]]+)\]$/.exec(line);
     if (header) {
-      section = (header[1] ?? "").trim().toLowerCase();
+      const inner = (header[1] ?? "").replace(/^\[(.*)\]$/, "$1");
+      const normalized = normalizeTomlKey(inner);
+      if (normalized === null) {
+        throw new Error("validation-profile-toml-section");
+      }
+      section = normalized;
       if (section === "secrets" || section.startsWith("secrets.")) {
-        throw new Error("Profiles cannot contain secrets.");
+        throw new Error("validation-profile-toml-secrets");
       }
       continue;
     }
-    const assignment = /^([A-Za-z0-9_.-]+)\s*=/.exec(line);
-    if (!assignment) {
-      throw new Error("Profile TOML contains an unsupported line.");
+    const equals = line.indexOf("=");
+    if (equals < 0) {
+      throw new Error("validation-profile-toml-unsupported");
     }
-    const key = (assignment[1] ?? "").toLowerCase();
+    const key = normalizeTomlKey(line.slice(0, equals).trim());
+    if (key === null) {
+      throw new Error("validation-profile-toml-key");
+    }
     const fullKey = section.length > 0 ? `${section}.${key}` : key;
     if (
       fullKey === "secrets" ||
@@ -143,10 +186,10 @@ export function validateProfileToml(raw: string): string {
       fullKey === "node.role" ||
       fullKey === "role"
     ) {
-      throw new Error("Profiles cannot change the node role or contain secrets.");
+      throw new Error("validation-profile-toml-role");
     }
     if (rawLine.length > 1024) {
-      throw new Error("Profile TOML line is too long.");
+      throw new Error("validation-profile-toml-line");
     }
   }
   return toml;
@@ -155,17 +198,17 @@ export function validateProfileToml(raw: string): string {
 export function parseContactLink(input: string): ParsedContactLink {
   const trimmed = input.trim();
   if (trimmed.length === 0) {
-    throw new Error("Paste a contact link or peer identifier.");
+    throw new Error("validation-contact-link-empty");
   }
   if (trimmed.toLowerCase().startsWith("p2p://")) {
     let url: URL;
     try {
       url = new URL(trimmed);
     } catch {
-      throw new Error("Contact link is malformed.");
+      throw new Error("validation-contact-link-malformed");
     }
     if (url.hostname.toLowerCase() !== "contact") {
-      throw new Error("Link is not a p2p contact link.");
+      throw new Error("validation-contact-link");
     }
     const peer = url.searchParams.get("peer") ?? url.searchParams.get("did") ?? "";
     const claimedName = url.searchParams.get("name") ?? "";
@@ -175,7 +218,7 @@ export function parseContactLink(input: string): ParsedContactLink {
     };
   }
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
-    throw new Error("Link is not a p2p contact link.");
+    throw new Error("validation-contact-link");
   }
   return { peer: validatePeerIdentifier(trimmed), claimedName: "" };
 }

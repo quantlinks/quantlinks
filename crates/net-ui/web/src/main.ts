@@ -192,18 +192,18 @@ function render(): void {
   rootNode.append(skip, header, nav, notice, error, main, footer);
 
   let restored = false;
-  if (activeId) {
-    const target = document.getElementById(activeId);
-    if (target instanceof HTMLElement) {
-      target.focus();
-      restored = true;
-    }
-  }
-  if (!restored && activeFocusKey) {
+  if (activeFocusKey) {
     const target = Array.from(document.querySelectorAll<HTMLElement>("[data-focus-key]")).find(
       (node) => node.dataset["focusKey"] === activeFocusKey,
     );
     if (target) {
+      target.focus();
+      restored = true;
+    }
+  }
+  if (!restored && !activeFocusKey && activeId) {
+    const target = document.getElementById(activeId);
+    if (target instanceof HTMLElement) {
       target.focus();
       restored = true;
     }
