@@ -370,9 +370,9 @@ def prepare_release(
     # reject `pnpm run` until the installed workspace metadata is refreshed.
     print("cut-release: refreshing frontend install metadata for bumped version", file=sys.stderr)
     run(["pnpm", "install", "--frozen-lockfile"], web_dir, check=True, capture=False)
-    print("cut-release: linting and rebuilding frontend bundle", file=sys.stderr)
-    run(["pnpm", "run", "lint"], web_dir, check=True, capture=False)
+    print("cut-release: rebuilding and linting frontend bundle", file=sys.stderr)
     run(["pnpm", "run", "build"], web_dir, check=True, capture=False)
+    run(["pnpm", "run", "lint"], web_dir, check=True, capture=False)
     run(["python3", "scripts/verify/check-docs-links.py"], root, check=True, capture=False)
     run(["python3", "scripts/verify/check-lockfiles.py"], root, check=True, capture=False)
 
