@@ -1,4 +1,4 @@
-# net-supervisor
+# quantlinks-net-supervisor
 
 Workload lifecycle state machine, restart backoff/crash-loop cap, health checks, resource governors, and idempotent emergency stop.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `emergency`, `error`, `governor`, `health`, `lifecy
 ## Testing
 
 ```sh
-cargo test -p net-supervisor --all-targets --all-features
+cargo test -p quantlinks-net-supervisor --all-targets --all-features
 ```
 
 ## Related documentation

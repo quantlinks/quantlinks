@@ -116,11 +116,11 @@ PE machine type for `netd.exe` and `wintun.dll` before installing.
   architecture-matched `wintun.dll`; URO/USO offload options are disabled;
   split tunneling requires a signed WFP callout driver and is reported
   unavailable otherwise.
-- Optional build features: `net-air-iface/hardware` (live serial radio) and
-  `node-daemon/hardware` (release packages enable live USB-serial RNode/KISS
+- Optional build features: `quantlinks-net-air-iface/hardware` (live serial radio) and
+  `quantlinks-node-daemon/hardware` (release packages enable live USB-serial RNode/KISS
   radio attachment); see the [LoRa radio hardware guide](radio-hardware.md),
   `net-transport-io/compio` (Linux io_uring), `net-vpn/split-tunnel`,
-  `net-vpn/wintun-embed`, and secondary crypto provider features
+  `quantlinks-net-vpn/wintun-embed`, and secondary crypto provider features
   (`net-crypto/providers-libcrux`, `providers-rustcrypto`). Default builds stay
   strict CNSA 2.0 Suite v1.
 

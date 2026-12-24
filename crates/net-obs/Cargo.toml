@@ -1,15 +1,20 @@
 [package]
-name = "net-obs"
+name = "quantlinks-net-obs"
 version = "1.1.2"
 description = "Redacted observability: structured logs, metrics, qlog sampling/rotation, opt-in OTLP export, and support bundles"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_obs"
 
 [dependencies]
-net-crypto = { path = "../net-crypto", version = "1.1.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system", "disk", "network"] }

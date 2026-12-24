@@ -246,7 +246,7 @@ checkout's verification tooling (they are not installed with release packages).
 From a source checkout, run:
 
 ```sh
-cargo run --locked -p net-verification --bin quantlinks-verify -- \
+cargo run --locked -p quantlinks-net-verification --bin quantlinks-verify -- \
   conformance --vectors docs/vectors
 ```
 

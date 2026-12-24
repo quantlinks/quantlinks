@@ -140,7 +140,7 @@
 </li>
 <li>Install a release package (hardware serial is compiled in) or build from source with the hardware feature:</li>
 </ol>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">cargo build -p node-daemon --features node-daemon/hardware
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">cargo build -p quantlinks-node-daemon --features quantlinks-node-daemon/hardware
 </code></pre></div>
 <ol>
 <li>Attach the antenna before transmitting. Confirm your regional band and duty-cycle limits and keep TX power/bandwidth within the signed spectrum policy.</li>
@@ -248,7 +248,7 @@ netctl --state-dir &quot;$STATE_A&quot; --role desktop messages --json
 <tr><td>No mesh paths or peers</td><td>Same frequency/bandwidth/SF/CR and channel; antennas/range; Field preset or constrained-parcel routing enabled; nodes running long enough to exchange announces; <code>routing.allow_relay = true</code> on relay B.</td></tr>
 <tr><td>KISS board transmits nothing</td><td>KISS TNC firmware, baud match, and <code>[radio]</code> parameter mirroring.</td></tr>
 <tr><td><code>radio enable requires signed spectrum policy</code> / <code>RegulatoryRefused</code></td><td>Pass <code>--policy-bundle</code>, ensure non-zero duty cycle, and keep TX power/bandwidth within policy.</td></tr>
-<tr><td><code>air-interface hardware feature not enabled</code></td><td>Use a release package or rebuild with <code>--features node-daemon/hardware</code>.</td></tr>
+<tr><td><code>air-interface hardware feature not enabled</code></td><td>Use a release package or rebuild with <code>--features quantlinks-node-daemon/hardware</code>.</td></tr>
 <tr><td>Messages queued but not draining</td><td>Check <code>bridge_radio = true</code>, <code>frame-transport</code> diagnostics, enabled radio, and restart after config changes.</td></tr>
 <tr><td>Relay not forwarding</td><td>Set <code>routing.allow_relay = true</code> on B and confirm it is in range of both ends.</td></tr>
 <tr><td>Parcels stay in custody</td><td>Radio write failed or contact window/airtime ledger refused the frame; inspect <code>radio status</code>, <code>logs</code>, and signed contact plan.</td></tr>

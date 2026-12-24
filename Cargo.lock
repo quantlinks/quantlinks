@@ -2706,452 +2706,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
-name = "net-air"
-version = "1.1.2"
-dependencies = [
- "net-constrained",
- "net-envelope",
- "net-policy",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "net-air-iface"
-version = "1.1.2"
-dependencies = [
- "serial2",
-]
-
-[[package]]
-name = "net-api"
-version = "1.1.2"
-dependencies = [
- "http",
- "http-body",
- "net-auth",
- "net-crypto",
- "prost",
- "serde",
- "serde_json",
- "tokio",
- "tokio-stream",
- "tonic",
- "tonic-prost",
- "tower-service",
-]
-
-[[package]]
-name = "net-auth"
-version = "1.1.2"
-dependencies = [
- "bs58",
- "net-crypto",
-]
-
-[[package]]
-name = "net-blobs"
-version = "1.1.2"
-dependencies = [
- "brotli",
- "net-auth",
- "net-crypto",
- "serde",
- "serde_json",
- "zstd",
-]
-
-[[package]]
-name = "net-config"
-version = "1.1.2"
-dependencies = [
- "net-auth",
- "net-crypto",
- "net-envelope",
- "schemars",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "net-constrained"
-version = "1.1.2"
-dependencies = [
- "net-crypto",
- "net-envelope",
- "zeroize",
-]
-
-[[package]]
-name = "net-crypto"
-version = "1.1.2"
-dependencies = [
- "aws-lc-rs",
- "hbs-lms",
- "libcrux-ml-dsa",
- "libcrux-ml-kem",
- "ml-dsa",
- "ml-kem",
- "pq-xmss",
- "rustls",
- "zeroize",
-]
-
-[[package]]
-name = "net-dtn"
-version = "1.1.2"
-dependencies = [
- "net-auth",
- "net-constrained",
- "net-crypto",
- "net-envelope",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "net-envelope"
-version = "1.1.2"
-dependencies = [
- "net-crypto",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "net-fastpath"
-version = "1.1.2"
-dependencies = [
- "net-crypto",
- "net-transport-io",
- "net-transport-proto",
- "net-vpn",
- "noq",
- "rcgen",
- "tokio",
-]
-
-[[package]]
-name = "net-keystore"
-version = "1.1.2"
-dependencies = [
- "argon2",
- "net-crypto",
- "nix",
- "serde",
- "serde_json",
- "zeroize",
-]
-
-[[package]]
-name = "net-local-ipc"
-version = "1.1.2"
-dependencies = [
- "interprocess",
- "nix",
- "serde",
- "serde_json",
- "widestring",
-]
-
-[[package]]
-name = "net-media"
-version = "1.1.2"
-dependencies = [
- "net-constrained",
- "net-crypto",
- "net-envelope",
-]
-
-[[package]]
-name = "net-mesh"
-version = "1.1.2"
-dependencies = [
- "net-crypto",
-]
-
-[[package]]
-name = "net-obs"
-version = "1.1.2"
-dependencies = [
- "insta",
- "net-crypto",
- "serde",
- "serde_json",
- "sysinfo",
-]
-
-[[package]]
-name = "net-overlay"
-version = "1.1.2"
-dependencies = [
- "net-auth",
- "net-crypto",
- "net-envelope",
- "net-transport-proto",
-]
-
-[[package]]
-name = "net-parcel"
-version = "1.1.2"
-dependencies = [
- "net-constrained",
- "redb",
- "tempfile",
-]
-
-[[package]]
-name = "net-plugins"
-version = "1.1.2"
-dependencies = [
- "http",
- "http-body",
- "hyper-util",
- "interprocess",
- "net-auth",
- "net-blobs",
- "net-crypto",
- "net-envelope",
- "prost",
- "rustix",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-stream",
- "tonic",
- "tonic-prost",
- "tower-service",
- "wasmtime",
- "wasmtime-wasi",
-]
-
-[[package]]
-name = "net-policy"
-version = "1.1.2"
-dependencies = [
- "net-auth",
- "net-crypto",
- "schemars",
- "serde",
- "serde_json",
- "zeroize",
-]
-
-[[package]]
-name = "net-release"
-version = "1.1.2"
-dependencies = [
- "net-air",
- "net-air-iface",
- "net-api",
- "net-config",
- "net-crypto",
- "net-obs",
- "net-policy",
- "net-ui",
- "net-update",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "net-resilience"
-version = "1.1.2"
-dependencies = [
- "net-air",
- "net-constrained",
-]
-
-[[package]]
-name = "net-resolver"
-version = "1.1.2"
-dependencies = [
- "net-auth",
- "net-crypto",
- "net-envelope",
-]
-
-[[package]]
-name = "net-resource"
-version = "1.1.2"
-dependencies = [
- "net-crypto",
- "net-mesh",
-]
-
-[[package]]
-name = "net-supervisor"
-version = "1.1.2"
-
-[[package]]
-name = "net-support"
-version = "1.1.2"
-dependencies = [
- "net-crypto",
- "serde",
-]
-
-[[package]]
-name = "net-sync"
-version = "1.1.2"
-dependencies = [
- "automerge",
- "loro",
- "net-auth",
- "net-blobs",
- "net-crypto",
- "net-envelope",
- "serde",
- "serde_json",
- "tempfile",
- "yrs",
-]
-
-[[package]]
-name = "net-telemetry"
-version = "1.1.2"
-dependencies = [
- "net-crypto",
- "serde",
-]
-
-[[package]]
-name = "net-telemetry-collector"
-version = "1.1.2"
-dependencies = [
- "net-crypto",
- "net-telemetry",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "net-transport-io"
-version = "1.1.2"
-dependencies = [
- "bytes",
- "compio",
- "libc",
- "net-crypto",
- "net-resolver",
- "net-transport-proto",
- "noq",
- "rcgen",
- "tokio",
- "windows-sys 0.101.0",
-]
-
-[[package]]
-name = "net-transport-proto"
-version = "1.1.2"
-dependencies = [
- "insta",
- "net-auth",
- "net-crypto",
- "net-envelope",
- "noq-proto",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "net-ui"
-version = "1.1.2"
-dependencies = [
- "icu_collator",
- "icu_locale_core",
- "icu_normalizer",
- "net-api",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "net-update"
-version = "1.1.2"
-dependencies = [
- "net-crypto",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "net-verification"
-version = "1.1.2"
-dependencies = [
- "net-auth",
- "net-blobs",
- "net-constrained",
- "net-crypto",
- "net-dtn",
- "net-envelope",
- "net-media",
- "net-obs",
- "net-overlay",
- "net-plugins",
- "net-policy",
- "net-sync",
- "net-transport-proto",
- "net-update",
- "net-web",
- "node-daemon",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "net-vpn"
-version = "1.1.2"
-dependencies = [
- "libc",
- "net-auth",
- "net-crypto",
- "net-envelope",
- "net-overlay",
- "net-transport-proto",
- "windows-sys 0.101.0",
-]
-
-[[package]]
-name = "net-web"
-version = "1.1.2"
-dependencies = [
- "bytes",
- "h3",
- "http",
- "net-auth",
- "net-blobs",
- "net-constrained",
- "net-crypto",
- "net-envelope",
- "net-sync",
- "net-transport-proto",
- "noq",
- "rcgen",
- "redb",
- "tempfile",
- "tokio",
- "tokio-util",
-]
-
-[[package]]
-name = "netctl"
-version = "1.1.2"
-dependencies = [
- "insta",
- "net-api",
- "net-crypto",
- "net-local-ipc",
- "net-policy",
- "net-update",
- "node-daemon",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "nix"
 version = "0.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3161,51 +2715,6 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
-]
-
-[[package]]
-name = "node-daemon"
-version = "1.1.2"
-dependencies = [
- "net-air",
- "net-air-iface",
- "net-api",
- "net-auth",
- "net-blobs",
- "net-config",
- "net-constrained",
- "net-crypto",
- "net-dtn",
- "net-envelope",
- "net-fastpath",
- "net-keystore",
- "net-local-ipc",
- "net-media",
- "net-mesh",
- "net-obs",
- "net-parcel",
- "net-plugins",
- "net-policy",
- "net-resolver",
- "net-resource",
- "net-supervisor",
- "net-support",
- "net-sync",
- "net-telemetry",
- "net-telemetry-collector",
- "net-transport-io",
- "net-transport-proto",
- "net-ui",
- "net-update",
- "net-vpn",
- "net-web",
- "noq",
- "rcgen",
- "serde",
- "serde_json",
- "tokio",
- "tokio-stream",
- "tonic",
 ]
 
 [[package]]
@@ -3706,6 +3215,497 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "quantlinks-net-air"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-constrained",
+ "quantlinks-net-envelope",
+ "quantlinks-net-policy",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quantlinks-net-air-iface"
+version = "1.1.2"
+dependencies = [
+ "serial2",
+]
+
+[[package]]
+name = "quantlinks-net-api"
+version = "1.1.2"
+dependencies = [
+ "http",
+ "http-body",
+ "prost",
+ "quantlinks-net-auth",
+ "quantlinks-net-crypto",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "tonic-prost",
+ "tower-service",
+]
+
+[[package]]
+name = "quantlinks-net-auth"
+version = "1.1.2"
+dependencies = [
+ "bs58",
+ "quantlinks-net-crypto",
+]
+
+[[package]]
+name = "quantlinks-net-blobs"
+version = "1.1.2"
+dependencies = [
+ "brotli",
+ "quantlinks-net-auth",
+ "quantlinks-net-crypto",
+ "serde",
+ "serde_json",
+ "zstd",
+]
+
+[[package]]
+name = "quantlinks-net-config"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-auth",
+ "quantlinks-net-crypto",
+ "quantlinks-net-envelope",
+ "schemars",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "quantlinks-net-constrained"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-crypto",
+ "quantlinks-net-envelope",
+ "zeroize",
+]
+
+[[package]]
+name = "quantlinks-net-crypto"
+version = "1.1.2"
+dependencies = [
+ "aws-lc-rs",
+ "hbs-lms",
+ "libcrux-ml-dsa",
+ "libcrux-ml-kem",
+ "ml-dsa",
+ "ml-kem",
+ "pq-xmss",
+ "rustls",
+ "zeroize",
+]
+
+[[package]]
+name = "quantlinks-net-dtn"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-auth",
+ "quantlinks-net-constrained",
+ "quantlinks-net-crypto",
+ "quantlinks-net-envelope",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quantlinks-net-envelope"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-crypto",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quantlinks-net-fastpath"
+version = "1.1.2"
+dependencies = [
+ "noq",
+ "quantlinks-net-crypto",
+ "quantlinks-net-transport-io",
+ "quantlinks-net-transport-proto",
+ "quantlinks-net-vpn",
+ "rcgen",
+ "tokio",
+]
+
+[[package]]
+name = "quantlinks-net-keystore"
+version = "1.1.2"
+dependencies = [
+ "argon2",
+ "nix",
+ "quantlinks-net-crypto",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "quantlinks-net-local-ipc"
+version = "1.1.2"
+dependencies = [
+ "interprocess",
+ "nix",
+ "serde",
+ "serde_json",
+ "widestring",
+]
+
+[[package]]
+name = "quantlinks-net-media"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-constrained",
+ "quantlinks-net-crypto",
+ "quantlinks-net-envelope",
+]
+
+[[package]]
+name = "quantlinks-net-mesh"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-crypto",
+]
+
+[[package]]
+name = "quantlinks-net-obs"
+version = "1.1.2"
+dependencies = [
+ "insta",
+ "quantlinks-net-crypto",
+ "serde",
+ "serde_json",
+ "sysinfo",
+]
+
+[[package]]
+name = "quantlinks-net-overlay"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-auth",
+ "quantlinks-net-crypto",
+ "quantlinks-net-envelope",
+ "quantlinks-net-transport-proto",
+]
+
+[[package]]
+name = "quantlinks-net-parcel"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-constrained",
+ "redb",
+ "tempfile",
+]
+
+[[package]]
+name = "quantlinks-net-plugins"
+version = "1.1.2"
+dependencies = [
+ "http",
+ "http-body",
+ "hyper-util",
+ "interprocess",
+ "prost",
+ "quantlinks-net-auth",
+ "quantlinks-net-blobs",
+ "quantlinks-net-crypto",
+ "quantlinks-net-envelope",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "tonic-prost",
+ "tower-service",
+ "wasmtime",
+ "wasmtime-wasi",
+]
+
+[[package]]
+name = "quantlinks-net-policy"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-auth",
+ "quantlinks-net-crypto",
+ "schemars",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "quantlinks-net-release"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-air",
+ "quantlinks-net-air-iface",
+ "quantlinks-net-api",
+ "quantlinks-net-config",
+ "quantlinks-net-crypto",
+ "quantlinks-net-obs",
+ "quantlinks-net-policy",
+ "quantlinks-net-ui",
+ "quantlinks-net-update",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quantlinks-net-resilience"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-air",
+ "quantlinks-net-constrained",
+]
+
+[[package]]
+name = "quantlinks-net-resolver"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-auth",
+ "quantlinks-net-crypto",
+ "quantlinks-net-envelope",
+]
+
+[[package]]
+name = "quantlinks-net-resource"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-crypto",
+ "quantlinks-net-mesh",
+]
+
+[[package]]
+name = "quantlinks-net-supervisor"
+version = "1.1.2"
+
+[[package]]
+name = "quantlinks-net-support"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-crypto",
+ "serde",
+]
+
+[[package]]
+name = "quantlinks-net-sync"
+version = "1.1.2"
+dependencies = [
+ "automerge",
+ "loro",
+ "quantlinks-net-auth",
+ "quantlinks-net-blobs",
+ "quantlinks-net-crypto",
+ "quantlinks-net-envelope",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "yrs",
+]
+
+[[package]]
+name = "quantlinks-net-telemetry"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-crypto",
+ "serde",
+]
+
+[[package]]
+name = "quantlinks-net-telemetry-collector"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-crypto",
+ "quantlinks-net-telemetry",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quantlinks-net-transport-io"
+version = "1.1.2"
+dependencies = [
+ "bytes",
+ "compio",
+ "libc",
+ "noq",
+ "quantlinks-net-crypto",
+ "quantlinks-net-resolver",
+ "quantlinks-net-transport-proto",
+ "rcgen",
+ "tokio",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "quantlinks-net-transport-proto"
+version = "1.1.2"
+dependencies = [
+ "insta",
+ "noq-proto",
+ "quantlinks-net-auth",
+ "quantlinks-net-crypto",
+ "quantlinks-net-envelope",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quantlinks-net-ui"
+version = "1.1.2"
+dependencies = [
+ "icu_collator",
+ "icu_locale_core",
+ "icu_normalizer",
+ "quantlinks-net-api",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quantlinks-net-update"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-crypto",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quantlinks-net-verification"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-auth",
+ "quantlinks-net-blobs",
+ "quantlinks-net-constrained",
+ "quantlinks-net-crypto",
+ "quantlinks-net-dtn",
+ "quantlinks-net-envelope",
+ "quantlinks-net-media",
+ "quantlinks-net-obs",
+ "quantlinks-net-overlay",
+ "quantlinks-net-plugins",
+ "quantlinks-net-policy",
+ "quantlinks-net-sync",
+ "quantlinks-net-transport-proto",
+ "quantlinks-net-update",
+ "quantlinks-net-web",
+ "quantlinks-node-daemon",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quantlinks-net-vpn"
+version = "1.1.2"
+dependencies = [
+ "libc",
+ "quantlinks-net-auth",
+ "quantlinks-net-crypto",
+ "quantlinks-net-envelope",
+ "quantlinks-net-overlay",
+ "quantlinks-net-transport-proto",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "quantlinks-net-web"
+version = "1.1.2"
+dependencies = [
+ "bytes",
+ "h3",
+ "http",
+ "noq",
+ "quantlinks-net-auth",
+ "quantlinks-net-blobs",
+ "quantlinks-net-constrained",
+ "quantlinks-net-crypto",
+ "quantlinks-net-envelope",
+ "quantlinks-net-sync",
+ "quantlinks-net-transport-proto",
+ "rcgen",
+ "redb",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "quantlinks-netctl"
+version = "1.1.2"
+dependencies = [
+ "insta",
+ "quantlinks-net-api",
+ "quantlinks-net-crypto",
+ "quantlinks-net-local-ipc",
+ "quantlinks-net-policy",
+ "quantlinks-net-update",
+ "quantlinks-node-daemon",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quantlinks-node-daemon"
+version = "1.1.2"
+dependencies = [
+ "noq",
+ "quantlinks-net-air",
+ "quantlinks-net-air-iface",
+ "quantlinks-net-api",
+ "quantlinks-net-auth",
+ "quantlinks-net-blobs",
+ "quantlinks-net-config",
+ "quantlinks-net-constrained",
+ "quantlinks-net-crypto",
+ "quantlinks-net-dtn",
+ "quantlinks-net-envelope",
+ "quantlinks-net-fastpath",
+ "quantlinks-net-keystore",
+ "quantlinks-net-local-ipc",
+ "quantlinks-net-media",
+ "quantlinks-net-mesh",
+ "quantlinks-net-obs",
+ "quantlinks-net-parcel",
+ "quantlinks-net-plugins",
+ "quantlinks-net-policy",
+ "quantlinks-net-resolver",
+ "quantlinks-net-resource",
+ "quantlinks-net-supervisor",
+ "quantlinks-net-support",
+ "quantlinks-net-sync",
+ "quantlinks-net-telemetry",
+ "quantlinks-net-telemetry-collector",
+ "quantlinks-net-transport-io",
+ "quantlinks-net-transport-proto",
+ "quantlinks-net-ui",
+ "quantlinks-net-update",
+ "quantlinks-net-vpn",
+ "quantlinks-net-web",
+ "rcgen",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
+ "tonic",
 ]
 
 [[package]]

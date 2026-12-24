@@ -1,18 +1,23 @@
 [package]
-name = "net-sync"
+name = "quantlinks-net-sync"
 version = "1.1.2"
 description = "CRDT backend adapters, signed sync event logs, relational projections, delta sync, checkpoints, and attachments"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_sync"
 
 [dependencies]
-net-auth = { path = "../net-auth", version = "1.1.2" }
-net-blobs = { path = "../net-blobs", version = "1.1.2" }
-net-crypto = { path = "../net-crypto", version = "1.1.2" }
-net-envelope = { path = "../net-envelope", version = "1.1.2" }
+net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.1.2" }
+net-blobs = { package = "quantlinks-net-blobs", path = "../net-blobs", version = "1.1.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
+net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.1.2" }
 automerge = { version = "=0.12.0", default-features = false }
 loro = { version = "=1.21.2", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }

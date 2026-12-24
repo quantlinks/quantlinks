@@ -1,4 +1,4 @@
-# net-constrained
+# quantlinks-net-constrained
 
 Sans-io E0 constrained plane: deterministic, no ambient I/O, filesystem,
 network, environment, or clock reads.

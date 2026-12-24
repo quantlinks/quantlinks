@@ -1,4 +1,4 @@
-# netctl
+# quantlinks-netctl
 
 `netctl` is the thin, unprivileged management CLI over `netd`'s local
 socket/Named Pipe `net-api` surface. It performs no privileged logic; every

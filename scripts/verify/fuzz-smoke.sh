@@ -5,23 +5,23 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 cargo check --locked --manifest-path fuzz/Cargo.toml
 RUSTFLAGS="${RUSTFLAGS:-} -C debug-assertions" cargo check --locked --release --manifest-path fuzz/Cargo.toml --bins
-cargo test --locked -p net-transport-proto --test attack_harness
+cargo test --locked -p quantlinks-net-transport-proto --test attack_harness
 smoke_packages=(
-  net-transport-proto
-  net-blobs
-  net-constrained
-  net-dtn
-  net-media
-  net-overlay
-  net-resolver
-  net-air-iface
-  net-web
-  net-plugins
-  net-config
-  net-vpn
-  net-sync
-  net-update
-  net-api
+  quantlinks-net-transport-proto
+  quantlinks-net-blobs
+  quantlinks-net-constrained
+  quantlinks-net-dtn
+  quantlinks-net-media
+  quantlinks-net-overlay
+  quantlinks-net-resolver
+  quantlinks-net-air-iface
+  quantlinks-net-web
+  quantlinks-net-plugins
+  quantlinks-net-config
+  quantlinks-net-vpn
+  quantlinks-net-sync
+  quantlinks-net-update
+  quantlinks-net-api
 )
 smoke_args=()
 for package in "${smoke_packages[@]}"; do

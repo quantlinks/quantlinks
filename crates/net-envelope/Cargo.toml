@@ -1,15 +1,20 @@
 [package]
-name = "net-envelope"
+name = "quantlinks-net-envelope"
 version = "1.1.2"
 description = "Operating envelopes, hard cutoffs, wire-cost budgets, transcript pinning, and intent presets for quantlinks"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_envelope"
 
 [dependencies]
-net-crypto = { path = "../net-crypto", version = "1.1.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 

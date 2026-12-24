@@ -1,4 +1,4 @@
-# net-mesh
+# quantlinks-net-mesh
 
 Identity-addressed mesh packets, bounded path tables, and sans-io forwarding decisions.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `address`, `error`, `link`, `packet`, `path`, `rout
 ## Testing
 
 ```sh
-cargo test -p net-mesh --all-targets --all-features
+cargo test -p quantlinks-net-mesh --all-targets --all-features
 ```
 
 ## Related documentation

@@ -75,31 +75,31 @@ FULL_PATHS = {
 }
 
 Fuzz_CRATES = {
-    "net-air-iface",
-    "net-api",
-    "net-auth",
-    "net-blobs",
-    "net-constrained",
-    "net-config",
-    "net-crypto",
-    "net-dtn",
-    "net-media",
-    "net-overlay",
-    "net-plugins",
-    "net-policy",
-    "net-resolver",
-    "net-sync",
-    "net-update",
-    "net-vpn",
-    "net-transport-proto",
-    "net-web",
+    "quantlinks-net-air-iface",
+    "quantlinks-net-api",
+    "quantlinks-net-auth",
+    "quantlinks-net-blobs",
+    "quantlinks-net-constrained",
+    "quantlinks-net-config",
+    "quantlinks-net-crypto",
+    "quantlinks-net-dtn",
+    "quantlinks-net-media",
+    "quantlinks-net-overlay",
+    "quantlinks-net-plugins",
+    "quantlinks-net-policy",
+    "quantlinks-net-resolver",
+    "quantlinks-net-sync",
+    "quantlinks-net-update",
+    "quantlinks-net-vpn",
+    "quantlinks-net-transport-proto",
+    "quantlinks-net-web",
 }
 
-KANI_CRATES = {"net-transport-proto", "net-auth", "net-blobs", "net-constrained"}
-SANITIZER_CRATES = {"net-transport-io", "net-local-ipc", "net-api", "net-obs", "net-supervisor", "net-vpn", "net-air-iface"}
-PRIVILEGED_CRATES = {"net-transport-io", "net-resolver", "net-vpn", "node-daemon"}
-VERIFICATION_CRATES = {"net-verification", "net-policy", "net-envelope", "net-air", "net-constrained", "net-dtn", "net-transport-proto", "net-crypto", "net-obs", "net-transport-io", "net-vpn", "net-air-iface"}
-SYSTEM_INTEGRATION_CRATES = {"node-daemon", "net-supervisor", "net-api", "netctl", "net-release", "net-verification", "net-ui"}
+KANI_CRATES = {"quantlinks-net-transport-proto", "quantlinks-net-auth", "quantlinks-net-blobs", "quantlinks-net-constrained"}
+SANITIZER_CRATES = {"quantlinks-net-transport-io", "quantlinks-net-local-ipc", "quantlinks-net-api", "quantlinks-net-obs", "quantlinks-net-supervisor", "quantlinks-net-vpn", "quantlinks-net-air-iface"}
+PRIVILEGED_CRATES = {"quantlinks-net-transport-io", "quantlinks-net-resolver", "quantlinks-net-vpn", "quantlinks-node-daemon"}
+VERIFICATION_CRATES = {"quantlinks-net-verification", "quantlinks-net-policy", "quantlinks-net-envelope", "quantlinks-net-air", "quantlinks-net-constrained", "quantlinks-net-dtn", "quantlinks-net-transport-proto", "quantlinks-net-crypto", "quantlinks-net-obs", "quantlinks-net-transport-io", "quantlinks-net-vpn", "quantlinks-net-air-iface"}
+SYSTEM_INTEGRATION_CRATES = {"quantlinks-node-daemon", "quantlinks-net-supervisor", "quantlinks-net-api", "quantlinks-netctl", "quantlinks-net-release", "quantlinks-net-verification", "quantlinks-net-ui"}
 DOCS_PREFIXES = ("docs/",)
 DOCS_FILES = {"README.md", "SECURITY.md", "CONTRIBUTING.md", "GOVERNANCE.md", "CODE_OF_CONDUCT.md"}
 UI_PREFIXES = ("crates/net-ui/web/", "crates/net-ui/src/")
@@ -199,23 +199,23 @@ def classify(
         }
 
     workflow_change = any_path(*WORKFLOW_PREFIXES)
-    if workflow_change and "node-daemon" in dirs.values():
-        packages = sorted(set(packages) | {"node-daemon"})
+    if workflow_change and "quantlinks-node-daemon" in dirs.values():
+        packages = sorted(set(packages) | {"quantlinks-node-daemon"})
     lanes["rust"] = bool(packages)
     lanes["docs"] = any_path(*DOCS_PREFIXES) or any(path in DOCS_FILES for path in changed) or any_path("crates/net-release/")
     lanes["ui"] = (
         any_path(*UI_PREFIXES)
         or any(path in UI_FILES for path in changed)
-        or any_pkg({"net-ui", "net-api"})
+        or any_pkg({"quantlinks-net-ui", "quantlinks-net-api"})
     )
-    lanes["desktop"] = any_path(*DESKTOP_PREFIXES) or any(path in UI_FILES for path in changed) or any_pkg({"net-ui"})
+    lanes["desktop"] = any_path(*DESKTOP_PREFIXES) or any(path in UI_FILES for path in changed) or any_pkg({"quantlinks-net-ui"})
     lanes["live_e2e"] = (
         any_path("crates/node-daemon/", "crates/net-ui/web/", "crates/net-ui/src/", "crates/net-api/")
         or any(path in {"scripts/release/live-e2e.sh", "scripts/dev.sh"} for path in changed)
-        or any_pkg({"node-daemon", "net-ui", "net-api"})
+        or any_pkg({"quantlinks-node-daemon", "quantlinks-net-ui", "quantlinks-net-api"})
     )
     lanes["system_integration"] = any_pkg(SYSTEM_INTEGRATION_CRATES)
-    lanes["fuzz"] = any_path("fuzz/") or any_pkg(Fuzz_CRATES) or any_pkg({"net-crypto-fuzz"})
+    lanes["fuzz"] = any_path("fuzz/") or any_pkg(Fuzz_CRATES) or any_pkg({"quantlinks-net-crypto-fuzz"})
     lanes["verification"] = (
         any_path(
             "property-tests/",

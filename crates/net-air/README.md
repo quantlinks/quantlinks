@@ -1,4 +1,4 @@
-# net-air
+# quantlinks-net-air
 
 Sans-io airtime ledger, regulatory profiles, CSMA/LBT, fragmentation, energy
 metrics, audit semantics, and virtual-time airtime simulation. The crate is

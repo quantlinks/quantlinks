@@ -240,7 +240,7 @@ run_platform_lints() {
   sysroot="$(rustc --print sysroot)"
   for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
     if [[ -d "$sysroot/lib/rustlib/$target/lib" ]]; then
-      for package in net-local-ipc net-air-iface; do
+      for package in quantlinks-net-local-ipc quantlinks-net-air-iface; do
         echo "platform-lints: clippy $package for $target"
         cargo clippy --locked -p "$package" --all-targets --all-features --target "$target" -- -D warnings
       done
@@ -280,17 +280,17 @@ run_rust_lint() {
   cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
   # Feature-gated crates must also compile and test with default features so
   # cfg(not(feature = ...)) test paths are covered before CI sanitizer jobs.
-  cargo clippy --locked -p net-air-iface --all-targets -- -D warnings
+  cargo clippy --locked -p quantlinks-net-air-iface --all-targets -- -D warnings
   run_platform_lints
   RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 }
 
 run_rust_tests() {
   require cargo
-  cargo test --locked -p net-air-iface --all-targets
+  cargo test --locked -p quantlinks-net-air-iface --all-targets
   run_cargo_tests --workspace --all-targets --all-features
-  cargo run --locked --quiet -p net-envelope --bin check-wire-budgets
-  cargo run --locked --quiet -p net-air --bin check-airtime-gate
+  cargo run --locked --quiet -p quantlinks-net-envelope --bin check-wire-budgets
+  cargo run --locked --quiet -p quantlinks-net-air --bin check-airtime-gate
 }
 
 run_rust() {
@@ -310,12 +310,12 @@ rust_affected_flags() {
   for package in "${packages[@]}"; do
     package_args+=(-p "$package")
     case "$package" in
-      net-transport-io) has_unsafe_crates=true ;;
-      net-vpn) has_unsafe_crates=true ;;
-      net-air-iface) has_air_iface=true; has_platform=true; has_unsafe_crates=true ;;
-      net-local-ipc) has_platform=true ;;
-      net-envelope) has_envelope=true ;;
-      net-air) has_air=true ;;
+      quantlinks-net-transport-io) has_unsafe_crates=true ;;
+      quantlinks-net-vpn) has_unsafe_crates=true ;;
+      quantlinks-net-air-iface) has_air_iface=true; has_platform=true; has_unsafe_crates=true ;;
+      quantlinks-net-local-ipc) has_platform=true ;;
+      quantlinks-net-envelope) has_envelope=true ;;
+      quantlinks-net-air) has_air=true ;;
     esac
   done
 }
@@ -344,7 +344,7 @@ run_rust_affected_lint() {
   if [[ "$has_air_iface" == "true" ]]; then
     # Feature-gated crates must also compile and test with default features so
     # cfg(not(feature = ...)) test paths are covered before CI sanitizer jobs.
-    cargo clippy --locked -p net-air-iface --all-targets -- -D warnings
+    cargo clippy --locked -p quantlinks-net-air-iface --all-targets -- -D warnings
   fi
   if [[ "$has_platform" == "true" ]]; then
     run_platform_lints
@@ -367,14 +367,14 @@ run_rust_affected_tests() {
   has_unsafe_crates=false
   rust_affected_flags "$@"
   if [[ "$has_air_iface" == "true" ]]; then
-    cargo test --locked -p net-air-iface --all-targets
+    cargo test --locked -p quantlinks-net-air-iface --all-targets
   fi
   run_cargo_tests "${package_args[@]}" --all-targets --all-features
   if [[ "$has_envelope" == "true" ]]; then
-    cargo run --locked --quiet -p net-envelope --bin check-wire-budgets
+    cargo run --locked --quiet -p quantlinks-net-envelope --bin check-wire-budgets
   fi
   if [[ "$has_air" == "true" ]]; then
-    cargo run --locked --quiet -p net-air --bin check-airtime-gate
+    cargo run --locked --quiet -p quantlinks-net-air --bin check-airtime-gate
   fi
 }
 
@@ -839,7 +839,7 @@ for target in ["decode_vpn_packets", "decode_sync_objects", "decode_update_objec
 fuzz_smoke_script = pathlib.Path("scripts/verify/fuzz-smoke.sh").read_text(encoding="utf-8")
 require("--test fuzz_smoke" in fuzz_smoke_script,
         "fuzz-smoke.sh must run the fuzz_smoke test target")
-for crate in ["net-vpn", "net-sync", "net-update", "net-api"]:
+for crate in ["quantlinks-net-vpn", "quantlinks-net-sync", "quantlinks-net-update", "quantlinks-net-api"]:
     require(f"  {crate}\n" in fuzz_smoke_script,
             f"fuzz-smoke.sh missing smoke suite for {crate}")
 print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, verification, and role assets validated", file=sys.stderr)
@@ -865,8 +865,8 @@ run_ui() {
 
 run_docs() {
   require cargo
-  cargo run --quiet -p net-release --bin quantlinks-docs -- references --root . --check
-  cargo run --quiet -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
+  cargo run --quiet -p quantlinks-net-release --bin quantlinks-docs -- references --root . --check
+  cargo run --quiet -p quantlinks-net-release --bin quantlinks-docs -- build --root . --output docs/site --check
   python3 scripts/verify/check-docs-links.py
   check_release_docs
 }
@@ -881,8 +881,8 @@ run_policy_static() {
 
 run_policy() {
   run_policy_static
-  cargo test --locked -p net-policy --test policy
-  cargo test --locked -p net-verification --test conformance
+  cargo test --locked -p quantlinks-net-policy --test policy
+  cargo test --locked -p quantlinks-net-verification --test conformance
 }
 
 run_kani() {

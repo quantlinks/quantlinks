@@ -1,4 +1,4 @@
-// Kani harnesses for attenuation and lease monotonicity (run by `cargo kani -p net-auth`).
+// Kani harnesses for attenuation and lease monotonicity (run by `cargo kani -p quantlinks-net-auth`).
 
 use crate::Lease;
 use crate::capability::{BLOB_ROOT_HASH_LEN, blob_range_attenuates};

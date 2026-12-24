@@ -1,4 +1,4 @@
-# net-support
+# quantlinks-net-support
 
 Private support-inbox invitations, one-bundle grants, and scoped reader authorization.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `package`, `transport`.
 ## Testing
 
 ```sh
-cargo test -p net-support --all-targets --all-features
+cargo test -p quantlinks-net-support --all-targets --all-features
 ```
 
 ## Related documentation

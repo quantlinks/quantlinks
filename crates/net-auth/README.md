@@ -1,4 +1,4 @@
-# net-auth
+# quantlinks-net-auth
 
 pq-ucan capability delegation, attenuation, leases, revocation epochs, and
 `did:key` principals for quantlinks.

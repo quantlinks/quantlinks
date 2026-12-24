@@ -1,4 +1,4 @@
-# net-blobs
+# quantlinks-net-blobs
 
 SHA-384 Merkle verified streaming, resumable multi-peer downloads, on-disk blob
 lifecycle, compression manifests, authorized ephemeral blob tickets, and E0

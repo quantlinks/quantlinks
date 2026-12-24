@@ -37,7 +37,7 @@ ip -n "$ns_a" link set veth-a up
 ip -n "$ns_b" link set veth-b up
 tc -n "$ns_a" qdisc add dev veth-a root netem delay 20ms loss 2%
 
-cargo build --quiet --release -p net-transport-io --example netns_probe
+cargo build --quiet --release -p quantlinks-net-transport-io --example netns_probe
 bin="$PWD/target/release/examples/netns_probe"
 
 ip netns exec "$ns_b" "$bin" server 10.99.0.2:9999 > "$tmpdir/server.log" 2>&1 &

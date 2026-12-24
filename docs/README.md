@@ -80,9 +80,9 @@ rendered pages, and commit both source and PDF together.
 Requires the pinned Rust toolchain:
 
 ```sh
-cargo run -p net-release --bin quantlinks-docs -- references --root . --write
-cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write
-cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
+cargo run -p quantlinks-net-release --bin quantlinks-docs -- references --root . --write
+cargo run -p quantlinks-net-release --bin quantlinks-docs -- build --root . --output docs/site --write
+cargo run -p quantlinks-net-release --bin quantlinks-docs -- build --root . --output docs/site --check
 ```
 
 The build fails on a missing launch locale, missing translation string, unmarked

@@ -1,4 +1,4 @@
-# net-telemetry-collector
+# quantlinks-net-telemetry-collector
 
 Authenticated telemetry ingestion and k-anonymous public dataset aggregation.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `server`.
 ## Testing
 
 ```sh
-cargo test -p net-telemetry-collector --all-targets --all-features
+cargo test -p quantlinks-net-telemetry-collector --all-targets --all-features
 ```
 
 ## Related documentation

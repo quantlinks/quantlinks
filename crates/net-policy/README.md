@@ -1,4 +1,4 @@
-# net-policy
+# quantlinks-net-policy
 
 Signed, versioned deployment `PolicyBundle`s with restrict-only merge,
 provenance/explain types, and constraint-class reference bundles.

@@ -4,7 +4,7 @@ Recorded 2026-12-17 on:
 
 - Host: Apple Silicon (`aarch64-apple-darwin`), macOS Darwin 27.3.0
 - Toolchain: `rustc 1.100.1` (pinned in `rust-toolchain.toml`)
-- Command: `cargo run --release -p net-transport-io --example throughput_smoke`
+- Command: `cargo run --release -p quantlinks-net-transport-io --example throughput_smoke`
 
 Result:
 

@@ -1,12 +1,17 @@
 [package]
-name = "net-crypto"
+name = "quantlinks-net-crypto"
 version = "1.1.2"
 description = "CNSA 2.0 suite registry, cryptographic primitives, identity, and framing for quantlinks"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_crypto"
 
 [features]
 providers-libcrux = ["dep:libcrux-ml-kem", "dep:libcrux-ml-dsa"]

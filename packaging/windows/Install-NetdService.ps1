@@ -5,7 +5,7 @@ Installs the privileged quantlinks netd daemon as a Windows SCM service.
 
 .DESCRIPTION
 Privileged work is confined to installation. Wintun is provisioned next to
-netd.exe at install time (or embedded via the net-vpn/wintun-embed release
+netd.exe at install time (or embedded via the quantlinks-net-vpn/wintun-embed release
 feature) so the runtime service never performs self-elevation or on-demand
 driver installation.
 #>

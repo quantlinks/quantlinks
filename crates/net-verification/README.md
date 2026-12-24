@@ -1,4 +1,4 @@
-# net-verification
+# quantlinks-net-verification
 
 Cross-role conformance vector verification, commons acceptance fixtures, and continuous-verification helpers.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: crate-root verification helpers and the `quantlinks
 ## Testing
 
 ```sh
-cargo test -p net-verification --all-targets --all-features
+cargo test -p quantlinks-net-verification --all-targets --all-features
 ```
 
 ## Related documentation

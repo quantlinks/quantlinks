@@ -190,7 +190,7 @@ netctl doctor
 </code></pre></div>
 <p><code>netctl radio status</code> reports the <code>radio</code> diagnostics subsystem (<code>ok</code> when attached, <code>degraded</code> when configured but not attached) plus counters for TX/RX frames, write errors, queued inbound frames, and dropped frames. On RNode the detail line includes the hexadecimal firmware bytes reported by detect. With <code>kind = &quot;rnode&quot;</code>, the daemon opens the port and runs the detect/configuration handshake automatically; with <code>kind = &quot;kiss&quot;</code> it opens the port and begins framing data.</p>
 <p>The hardware serial path is compiled into release packages. Source builds need the <code>hardware</code> feature, for example:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">cargo build -p node-daemon --features node-daemon/hardware
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">cargo build -p quantlinks-node-daemon --features quantlinks-node-daemon/hardware
 </code></pre></div>
 <p>Without the feature the daemon still starts and reports the radio as failed with an explicit hardware-unavailable error.</p>
 <p>For a complete multi-node setup with a relay node, discovery checks, and a relayed message test, see the <a href="mesh-network-guide.html">mesh network guide</a>.</p>
@@ -212,7 +212,7 @@ netctl doctor
 <tr><td><code>RNode reported error during configuration</code></td><td>Check frequency/bandwidth/SF/CR/TX power are supported by the board and region; check <code>rnode_last_error</code> in diagnostics.</td></tr>
 <tr><td>KISS board transmits nothing</td><td>Confirm the firmware is a KISS TNC build, baud matches, and the <code>[radio]</code> parameters mirror the firmware settings.</td></tr>
 <tr><td><code>radio enable requires signed spectrum policy</code> / <code>RegulatoryRefused</code></td><td>Supply <code>--policy-bundle</code>, ensure duty cycle is non-zero, and keep TX power/bandwidth within the signed policy.</td></tr>
-<tr><td><code>air-interface hardware feature not enabled</code></td><td>Rebuild with <code>--features node-daemon/hardware</code> or use a release package.</td></tr>
+<tr><td><code>air-interface hardware feature not enabled</code></td><td>Rebuild with <code>--features quantlinks-node-daemon/hardware</code> or use a release package.</td></tr>
 <tr><td>Parcels remain in custody after transmit</td><td>Radio write failed or contact window/ledger refused the frame; inspect <code>netctl radio status</code>, <code>netctl logs</code>, and the signed contact plan.</td></tr>
 </tbody></table></div>
 <h2 id="limitations-and-security-notes">Limitations and security notes</h2>

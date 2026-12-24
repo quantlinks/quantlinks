@@ -2349,74 +2349,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "net-api"
-version = "1.1.2"
-dependencies = [
- "http",
- "http-body",
- "net-auth",
- "prost",
- "serde",
- "serde_json",
- "tokio-stream",
- "tonic",
- "tonic-prost",
- "tower-service",
-]
-
-[[package]]
-name = "net-auth"
-version = "1.1.2"
-dependencies = [
- "bs58",
- "net-crypto",
-]
-
-[[package]]
-name = "net-crypto"
-version = "1.1.2"
-dependencies = [
- "aws-lc-rs",
- "hbs-lms",
- "pq-xmss",
- "rustls",
- "zeroize",
-]
-
-[[package]]
-name = "net-local-ipc"
-version = "1.1.2"
-dependencies = [
- "interprocess",
- "nix",
- "serde",
- "serde_json",
- "widestring",
-]
-
-[[package]]
-name = "net-ui"
-version = "1.1.2"
-dependencies = [
- "icu_collator",
- "icu_locale_core",
- "icu_normalizer",
- "net-api",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "netctl"
-version = "1.1.2"
-dependencies = [
- "net-api",
- "net-local-ipc",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2999,10 +2931,10 @@ checksum = "ea015e6c901a4b227b5ac92585b059d1720fe90df351638af4557da4823a5aca"
 name = "quantlinks-desktop"
 version = "1.1.2"
 dependencies = [
- "net-api",
- "net-local-ipc",
- "net-ui",
- "netctl",
+ "quantlinks-net-api",
+ "quantlinks-net-local-ipc",
+ "quantlinks-net-ui",
+ "quantlinks-netctl",
  "serde",
  "serde_json",
  "tauri",
@@ -3010,6 +2942,74 @@ dependencies = [
  "tauri-plugin-deep-link",
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
+]
+
+[[package]]
+name = "quantlinks-net-api"
+version = "1.1.2"
+dependencies = [
+ "http",
+ "http-body",
+ "prost",
+ "quantlinks-net-auth",
+ "serde",
+ "serde_json",
+ "tokio-stream",
+ "tonic",
+ "tonic-prost",
+ "tower-service",
+]
+
+[[package]]
+name = "quantlinks-net-auth"
+version = "1.1.2"
+dependencies = [
+ "bs58",
+ "quantlinks-net-crypto",
+]
+
+[[package]]
+name = "quantlinks-net-crypto"
+version = "1.1.2"
+dependencies = [
+ "aws-lc-rs",
+ "hbs-lms",
+ "pq-xmss",
+ "rustls",
+ "zeroize",
+]
+
+[[package]]
+name = "quantlinks-net-local-ipc"
+version = "1.1.2"
+dependencies = [
+ "interprocess",
+ "nix",
+ "serde",
+ "serde_json",
+ "widestring",
+]
+
+[[package]]
+name = "quantlinks-net-ui"
+version = "1.1.2"
+dependencies = [
+ "icu_collator",
+ "icu_locale_core",
+ "icu_normalizer",
+ "quantlinks-net-api",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quantlinks-netctl"
+version = "1.1.2"
+dependencies = [
+ "quantlinks-net-api",
+ "quantlinks-net-local-ipc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

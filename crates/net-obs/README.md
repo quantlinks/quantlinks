@@ -1,4 +1,4 @@
-# net-obs
+# quantlinks-net-obs
 
 Structured redacted logging, metrics, qlog sampling/rotation, opt-in OTLP export, and support bundles.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `collector`, `error`, `host`, `metrics`, `pipeline`
 ## Testing
 
 ```sh
-cargo test -p net-obs --all-targets --all-features
+cargo test -p quantlinks-net-obs --all-targets --all-features
 ```
 
 ## Related documentation

@@ -1,16 +1,21 @@
 [package]
-name = "net-resource"
+name = "quantlinks-net-resource"
 version = "1.1.2"
 description = "Sans-io constrained resource offers, chunk framing, retransmission, and resume"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_resource"
 
 [dependencies]
-net-crypto = { path = "../net-crypto", version = "1.1.2" }
-net-mesh = { path = "../net-mesh", version = "1.1.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
+net-mesh = { package = "quantlinks-net-mesh", path = "../net-mesh", version = "1.1.2" }
 
 [lints]
 workspace = true

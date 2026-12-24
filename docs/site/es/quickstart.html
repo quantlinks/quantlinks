@@ -229,7 +229,7 @@ netctl help
 netd --doctor
 </code></pre></div>
 <p>The conformance vectors and <code>quantlinks-verify</code> are part of the source checkout&#39;s verification tooling (they are not installed with release packages). From a source checkout, run:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">cargo run --locked -p net-verification --bin quantlinks-verify -- \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">cargo run --locked -p quantlinks-net-verification --bin quantlinks-verify -- \
   conformance --vectors docs/vectors
 </code></pre></div>
 <p>The conformance checker validates the published CC BY 4.0 role/service vectors without needing a network account. <code>netd --doctor</code> inspects durable host-network journal state without mutating the host; add <code>--repair</code> only after reviewing the report. Stale lock/socket files from crashes or termination are recovered automatically on restart; a live daemon still blocks duplicates.</p>

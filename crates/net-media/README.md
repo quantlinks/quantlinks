@@ -1,4 +1,4 @@
-# net-media
+# quantlinks-net-media
 
 Sans-io media policy and framing for push-to-talk, one-way live video, asynchronous media notes, and quality hooks.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `bundle`, `capture`, `codec`, `engine`, `envelope`,
 ## Testing
 
 ```sh
-cargo test -p net-media --all-targets --all-features
+cargo test -p quantlinks-net-media --all-targets --all-features
 ```
 
 ## Related documentation

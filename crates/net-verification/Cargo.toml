@@ -1,38 +1,44 @@
 [package]
-name = "net-verification"
+name = "quantlinks-net-verification"
 version = "1.1.2"
 description = "Cross-role conformance vector verifier, commons acceptance harness, and continuous-verification fixtures"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
 publish = false
+
+[lib]
+name = "net_verification"
 
 [[bin]]
 name = "quantlinks-verify"
 path = "src/bin/quantlinks-verify.rs"
 
 [dependencies]
-net-blobs = { path = "../net-blobs", version = "1.1.2" }
-net-auth = { path = "../net-auth", version = "1.1.2" }
-net-constrained = { path = "../net-constrained", version = "1.1.2" }
-net-crypto = { path = "../net-crypto", version = "1.1.2" }
-net-dtn = { path = "../net-dtn", version = "1.1.2" }
-net-envelope = { path = "../net-envelope", version = "1.1.2" }
-net-media = { path = "../net-media", version = "1.1.2" }
-net-overlay = { path = "../net-overlay", version = "1.1.2" }
-net-plugins = { path = "../net-plugins", version = "1.1.2" }
-net-sync = { path = "../net-sync", version = "1.1.2" }
-net-update = { path = "../net-update", version = "1.1.2" }
-net-transport-proto = { path = "../net-transport-proto", version = "1.1.2" }
-net-web = { path = "../net-web", version = "1.1.2" }
+net-blobs = { package = "quantlinks-net-blobs", path = "../net-blobs", version = "1.1.2" }
+net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.1.2" }
+net-constrained = { package = "quantlinks-net-constrained", path = "../net-constrained", version = "1.1.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
+net-dtn = { package = "quantlinks-net-dtn", path = "../net-dtn", version = "1.1.2" }
+net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.1.2" }
+net-media = { package = "quantlinks-net-media", path = "../net-media", version = "1.1.2" }
+net-overlay = { package = "quantlinks-net-overlay", path = "../net-overlay", version = "1.1.2" }
+net-plugins = { package = "quantlinks-net-plugins", path = "../net-plugins", version = "1.1.2" }
+net-sync = { package = "quantlinks-net-sync", path = "../net-sync", version = "1.1.2" }
+net-update = { package = "quantlinks-net-update", path = "../net-update", version = "1.1.2" }
+net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.1.2" }
+net-web = { package = "quantlinks-net-web", path = "../net-web", version = "1.1.2" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 
 [dev-dependencies]
-net-obs = { path = "../net-obs", version = "1.1.2" }
-net-policy = { path = "../net-policy", version = "1.1.2" }
-node-daemon = { path = "../node-daemon", version = "1.1.2" }
+net-obs = { package = "quantlinks-net-obs", path = "../net-obs", version = "1.1.2" }
+net-policy = { package = "quantlinks-net-policy", path = "../net-policy", version = "1.1.2" }
+node-daemon = { package = "quantlinks-node-daemon", path = "../node-daemon", version = "1.1.2" }
 
 [lints]
 workspace = true

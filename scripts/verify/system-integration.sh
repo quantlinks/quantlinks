@@ -135,7 +135,7 @@ PY
 
 echo "system-integration: building all runtime binaries and fixture"
 cargo build --locked --target-dir "$target_dir" \
-  -p node-daemon -p netctl -p net-release -p net-obs -p net-telemetry-collector \
+  -p quantlinks-node-daemon -p quantlinks-netctl -p quantlinks-net-release -p quantlinks-net-obs -p quantlinks-net-telemetry-collector \
   --bins --examples >/dev/null
 debug_dir="$target_dir/debug"
 netd="$debug_dir/netd${exe_suffix}"

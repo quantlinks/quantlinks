@@ -207,7 +207,7 @@ jobs:
           pnpm run typecheck
       - name: Verify identical SHA-384 binaries across clean release builds
         env:
-          REPRO_PACKAGES: net-release
+          REPRO_PACKAGES: quantlinks-net-release
         run: ./scripts/release/verify-reproducible.sh
 
   supply-chain-review:

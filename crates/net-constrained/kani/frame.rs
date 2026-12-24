@@ -1,5 +1,5 @@
 // Kani harnesses for E0 parcel/SCHC header encoding and invalid-input
-// rejection (run by `cargo kani -p net-constrained` via Phase 29 CI).
+// rejection (run by `cargo kani -p quantlinks-net-constrained` via Phase 29 CI).
 
 use crate::{FrameType, ParcelHeader, SchcHeader};
 

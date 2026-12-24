@@ -1,4 +1,4 @@
-# net-fastpath
+# quantlinks-net-fastpath
 
 Authenticated QUIC fast paths, relay rendezvous, and direct/relay path selection.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `auth`, `live`, `rendezvous`, `tun`.
 ## Testing
 
 ```sh
-cargo test -p net-fastpath --all-targets --all-features
+cargo test -p quantlinks-net-fastpath --all-targets --all-features
 ```
 
 ## Related documentation

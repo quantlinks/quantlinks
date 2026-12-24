@@ -1,4 +1,4 @@
-# net-crypto
+# quantlinks-net-crypto
 
 CNSA 2.0 Suite v1 cryptography, identity primitives, and suite-tagged framing
 for quantlinks.
@@ -90,7 +90,7 @@ Feature-gated providers implement the same `Provider` trait and pass the same
 ACVP KATs and round-trip tests (`tests/providers.rs`):
 
 ```sh
-cargo test -p net-crypto --all-features
+cargo test -p quantlinks-net-crypto --all-features
 ```
 
 - `providers-libcrux`: `LibcruxProvider` backed by `libcrux-ml-kem =0.0.13` and

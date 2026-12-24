@@ -1,4 +1,4 @@
-# net-resilience
+# quantlinks-net-resilience
 
 Sans-io link adaptation, FEC/erasure preferences, NACK-only ARQ,
 make-before-break path queueing, and resilience mode policies for quantlinks.

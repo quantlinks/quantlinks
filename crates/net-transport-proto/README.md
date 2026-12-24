@@ -1,4 +1,4 @@
-# net-transport-proto
+# quantlinks-net-transport-proto
 
 Deterministic sans-io session engine on top of `noq-proto 1.7.0` (published
 crate, `default-features = false`, `rustls-aws-lc-rs`; no `ring`).

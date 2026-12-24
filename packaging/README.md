@@ -20,7 +20,7 @@ granted capability set; `netd` never escalates privileges at runtime.
   build via `lipo` with rustls + aws-lc-rs and optional hardened-runtime
   signing.
 - `windows/build-release.ps1` — MSVC release staging with NASM check,
-  `net-vpn/wintun-embed`, Wintun architecture validation, and `netd --help`
+  `quantlinks-net-vpn/wintun-embed`, Wintun architecture validation, and `netd --help`
   smoke test.
 - `../scripts/release/` — notarization, reproducibility verification, provenance
   and checksum generation, package smoke tests, and fork-rename export.

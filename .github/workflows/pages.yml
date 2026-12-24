@@ -27,7 +27,7 @@ jobs:
       - name: Validate and verify localized docs site
         run: |
           ./scripts/lint.sh docs
-          cargo run --quiet --locked -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
+          cargo run --quiet --locked -p quantlinks-net-release --bin quantlinks-docs -- build --root . --output docs/site --check
           test -f docs/site/index.html
           test -f docs/site/.nojekyll
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

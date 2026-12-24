@@ -1,4 +1,4 @@
-# net-sync
+# quantlinks-net-sync
 
 CRDT synchronization backend adapters, signed append-only room logs, local
 relational projections, binary delta sync, snapshots/compaction hooks, E0

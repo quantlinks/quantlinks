@@ -1,4 +1,4 @@
-# net-ui
+# quantlinks-net-ui
 
 Shared, unprivileged control-plane frontend for quantlinks. The same compiled
 bundle is embedded in the Tauri v2 desktop shell and served by `netd --web` on

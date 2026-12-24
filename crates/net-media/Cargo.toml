@@ -1,17 +1,22 @@
 [package]
-name = "net-media"
+name = "quantlinks-net-media"
 version = "1.1.2"
 description = "Sans-io media: PTT half-duplex state, one-way live video policy, async media notes/bundles, playout jitter buffer, media keys, and quality hooks"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_media"
 
 [dependencies]
-net-constrained = { path = "../net-constrained", version = "1.1.2" }
-net-crypto = { path = "../net-crypto", version = "1.1.2" }
-net-envelope = { path = "../net-envelope", version = "1.1.2" }
+net-constrained = { package = "quantlinks-net-constrained", path = "../net-constrained", version = "1.1.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
+net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.1.2" }
 
 [lints]
 workspace = true

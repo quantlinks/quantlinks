@@ -1,12 +1,17 @@
 [package]
-name = "net-supervisor"
+name = "quantlinks-net-supervisor"
 version = "1.1.2"
 description = "Workload lifecycle state machine, restart backoff/crash-loop cap, health checks, resource governors, and idempotent emergency stop"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_supervisor"
 
 
 [lints]

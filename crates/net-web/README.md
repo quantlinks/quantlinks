@@ -1,4 +1,4 @@
-# net-web
+# quantlinks-net-web
 
 Sans-io local p2p web gateway: p2p:// identifiers, signed CBOR site manifests, verified asset ranges, signed bundles, E0 site plans, and UCAN-gated CRDT tables.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `alias`, `bundle`, `error`, `gateway`, `http3`, `ma
 ## Testing
 
 ```sh
-cargo test -p net-web --all-targets --all-features
+cargo test -p quantlinks-net-web --all-targets --all-features
 ```
 
 ## Related documentation

@@ -93,11 +93,12 @@ def main() -> int:
 
     cut_source = (root / "scripts/release/cut-release.py").read_text(encoding="utf-8")
     install_step = '["pnpm", "install", "--frozen-lockfile"]'
+    build_step = '["pnpm", "run", "build"]'
     lint_step = '["pnpm", "run", "lint"]'
     require(
-        install_step in cut_source and lint_step in cut_source
-        and cut_source.index(install_step) < cut_source.index(lint_step),
-        "cut-release must refresh pnpm install metadata after version bump before linting",
+        install_step in cut_source and build_step in cut_source and lint_step in cut_source
+        and cut_source.index(install_step) < cut_source.index(build_step) < cut_source.index(lint_step),
+        "cut-release must refresh pnpm install metadata and regenerate frontend content before linting",
     )
     cut_workflow = (root / ".github/workflows/cut-release.yml").read_text(encoding="utf-8")
     for needle in [

@@ -1,4 +1,4 @@
-# net-telemetry
+# quantlinks-net-telemetry
 
 Typed consent-based telemetry fields and privacy-preserving public projections.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: crate-root typed field, consent, and public-project
 ## Testing
 
 ```sh
-cargo test -p net-telemetry --all-targets --all-features
+cargo test -p quantlinks-net-telemetry --all-targets --all-features
 ```
 
 ## Related documentation

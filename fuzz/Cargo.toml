@@ -2,7 +2,7 @@
 members = ["."]
 
 [package]
-name = "net-crypto-fuzz"
+name = "quantlinks-net-crypto-fuzz"
 version = "0.0.0"
 publish = false
 edition = "2024"
@@ -12,24 +12,24 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-net-air-iface = { path = "../crates/net-air-iface" }
-net-api = { path = "../crates/net-api" }
-net-auth = { path = "../crates/net-auth" }
-net-blobs = { path = "../crates/net-blobs" }
-net-constrained = { path = "../crates/net-constrained" }
-net-config = { path = "../crates/net-config" }
-net-crypto = { path = "../crates/net-crypto" }
-net-dtn = { path = "../crates/net-dtn" }
-net-media = { path = "../crates/net-media" }
-net-overlay = { path = "../crates/net-overlay" }
-net-plugins = { path = "../crates/net-plugins" }
-net-policy = { path = "../crates/net-policy" }
-net-resolver = { path = "../crates/net-resolver" }
-net-sync = { path = "../crates/net-sync" }
-net-update = { path = "../crates/net-update" }
-net-vpn = { path = "../crates/net-vpn" }
-net-transport-proto = { path = "../crates/net-transport-proto" }
-net-web = { path = "../crates/net-web" }
+net-air-iface = { package = "quantlinks-net-air-iface", path = "../crates/net-air-iface" }
+net-api = { package = "quantlinks-net-api", path = "../crates/net-api" }
+net-auth = { package = "quantlinks-net-auth", path = "../crates/net-auth" }
+net-blobs = { package = "quantlinks-net-blobs", path = "../crates/net-blobs" }
+net-constrained = { package = "quantlinks-net-constrained", path = "../crates/net-constrained" }
+net-config = { package = "quantlinks-net-config", path = "../crates/net-config" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../crates/net-crypto" }
+net-dtn = { package = "quantlinks-net-dtn", path = "../crates/net-dtn" }
+net-media = { package = "quantlinks-net-media", path = "../crates/net-media" }
+net-overlay = { package = "quantlinks-net-overlay", path = "../crates/net-overlay" }
+net-plugins = { package = "quantlinks-net-plugins", path = "../crates/net-plugins" }
+net-policy = { package = "quantlinks-net-policy", path = "../crates/net-policy" }
+net-resolver = { package = "quantlinks-net-resolver", path = "../crates/net-resolver" }
+net-sync = { package = "quantlinks-net-sync", path = "../crates/net-sync" }
+net-update = { package = "quantlinks-net-update", path = "../crates/net-update" }
+net-vpn = { package = "quantlinks-net-vpn", path = "../crates/net-vpn" }
+net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../crates/net-transport-proto" }
+net-web = { package = "quantlinks-net-web", path = "../crates/net-web" }
 bytes = "1.12.2"
 noq-proto = { version = "=1.7.0", default-features = false, features = ["rustls-aws-lc-rs"] }
 prost = "0.14.1"
