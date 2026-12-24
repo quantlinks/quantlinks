@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-plugins"
-version = "1.1.2"
+version = "1.2.0"
 description = "Sandboxed Wasmtime Component Model plugin host with WIT capabilities, attenuated tokens, resource limits, and local IPC"
 edition.workspace = true
 rust-version.workspace = true
@@ -14,10 +14,10 @@ readme = "README.md"
 name = "net_plugins"
 
 [dependencies]
-net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.1.2" }
-net-blobs = { package = "quantlinks-net-blobs", path = "../net-blobs", version = "1.1.2" }
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
-net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.1.2" }
+net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.2.0" }
+net-blobs = { package = "quantlinks-net-blobs", path = "../net-blobs", version = "1.2.0" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.0" }
+net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.2.0" }
 http = "1.1.0"
 http-body = "1.0.1"
 hyper-util = { version = "0.1.12", features = ["tokio"] }

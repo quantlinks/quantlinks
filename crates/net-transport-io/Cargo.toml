@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-transport-io"
-version = "1.1.2"
+version = "1.2.0"
 description = "Cross-platform UDP datapath, GSO/GRO and IOCP offload, connection sharding, buffer pools, and tokio/compio runtime split"
 edition.workspace = true
 rust-version.workspace = true
@@ -18,9 +18,9 @@ compio = ["dep:compio"]
 
 [dependencies]
 bytes = "1.12.2"
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
-net-resolver = { package = "quantlinks-net-resolver", path = "../net-resolver", version = "1.1.2" }
-net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.1.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.0" }
+net-resolver = { package = "quantlinks-net-resolver", path = "../net-resolver", version = "1.2.0" }
+net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.2.0" }
 noq = { version = "=1.7.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 tokio = { version = "1.54.2", default-features = false, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 

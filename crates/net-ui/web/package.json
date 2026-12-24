@@ -1,6 +1,6 @@
 {
   "name": "quantlinks-net-ui",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.17.0",

@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-constrained"
-version = "1.1.2"
+version = "1.2.0"
 description = "Sans-io E0 constrained plane: parcel frames, off-air ceremony, symmetric ratchet, DODAG/Trickle, custody, fountain symbols, and virtual-time simulation"
 edition.workspace = true
 rust-version.workspace = true
@@ -14,8 +14,8 @@ readme = "README.md"
 name = "net_constrained"
 
 [dependencies]
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
-net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.1.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.0" }
+net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.2.0" }
 zeroize = "1.9.2"
 
 [lints]

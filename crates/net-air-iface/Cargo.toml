@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-air-iface"
-version = "1.1.2"
+version = "1.2.0"
 description = "Deterministic air-interface drivers and framing/escaping for RNode, KISS, AX.25, serial, BLE, and Pipe"
 edition.workspace = true
 rust-version.workspace = true

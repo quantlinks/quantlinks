@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-vpn"
-version = "1.1.2"
+version = "1.2.0"
 description = "Cross-platform Layer 3 VPN: TUN abstraction, RFC 9221 QUIC datagram transport, prefix UCANs, kill switch, route isolation, and leak probe"
 edition.workspace = true
 rust-version.workspace = true
@@ -18,11 +18,11 @@ split-tunnel = []
 wintun-embed = []
 
 [dependencies]
-net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.1.2" }
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
-net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.1.2" }
-net-overlay = { package = "quantlinks-net-overlay", path = "../net-overlay", version = "1.1.2" }
-net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.1.2" }
+net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.2.0" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.0" }
+net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.2.0" }
+net-overlay = { package = "quantlinks-net-overlay", path = "../net-overlay", version = "1.2.0" }
+net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.2.0" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"

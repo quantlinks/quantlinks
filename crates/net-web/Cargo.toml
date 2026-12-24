@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-web"
-version = "1.1.2"
+version = "1.2.0"
 description = "Sans-io local p2p web gateway: p2p:// identifiers, signed CBOR site manifests, verified asset ranges, signed bundles, E0 site plans, aliases, and UCAN-gated CRDT tables"
 edition.workspace = true
 rust-version.workspace = true
@@ -14,13 +14,13 @@ readme = "README.md"
 name = "net_web"
 
 [dependencies]
-net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.1.2" }
-net-blobs = { package = "quantlinks-net-blobs", path = "../net-blobs", version = "1.1.2" }
-net-constrained = { package = "quantlinks-net-constrained", path = "../net-constrained", version = "1.1.2" }
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
-net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.1.2" }
-net-sync = { package = "quantlinks-net-sync", path = "../net-sync", version = "1.1.2" }
-net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.1.2" }
+net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.2.0" }
+net-blobs = { package = "quantlinks-net-blobs", path = "../net-blobs", version = "1.2.0" }
+net-constrained = { package = "quantlinks-net-constrained", path = "../net-constrained", version = "1.2.0" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.0" }
+net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.2.0" }
+net-sync = { package = "quantlinks-net-sync", path = "../net-sync", version = "1.2.0" }
+net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.2.0" }
 bytes = "1.12.2"
 http = "1.1.0"
 h3 = "=0.0.9"

@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-local-ipc"
-version = "1.1.2"
+version = "1.2.0"
 description = "Cross-platform user-scoped local IPC endpoint/listener/peer-credential primitives for quantlinks daemons"
 edition.workspace = true
 rust-version.workspace = true
