@@ -121,6 +121,16 @@ the verification evidence and residual risk for each:
   measurements rather than universal CI hardware; static UDP messaging peers
   authenticate through endpoint-pinned mesh link sessions, and unauthenticated
   raw frame payloads are rejected on every transport path.
+- **Fast-path NAT rendezvous (`net-fastpath`, `node-daemon`):** candidate and
+  relay addresses are validated before storage or probing (rejecting
+  unspecified, multicast, broadcast, reserved, documentation, port-zero, and
+  non-loopback-bound loopback addresses), exchanges expire and are pruned,
+  and relay availability requires an explicit allocation. Rendezvous messages
+  are unauthenticated until the QUIC ML-DSA-87 handshake. Residual risk:
+  rendezvous/relay signaling metadata is visible to the coordinator, and
+  responder, discovery, observed-address, and forwarding designs remain
+  unimplemented; rejected designs and justifications are recorded in
+  [ADR 0033](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0033-nat-traversal-low-risk-hardening.md).
 - **Consent-gated telemetry and authenticated ingest (`net-telemetry`,
   `net-telemetry-collector`, `node-daemon`, `quantlinks-telemetry-ingest`):**
   telemetry is disabled by default; enabling private export or public

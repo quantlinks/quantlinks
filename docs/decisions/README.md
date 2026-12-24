@@ -45,3 +45,4 @@ recorded here as ADRs.
 - [0030 — Consent-based telemetry, authenticated collectors, and public datasets](0030-consent-based-telemetry.md)
 - [0031 — Private support-bundle inbox and authorized agent access](0031-support-inbox.md)
 - [0032 — Schema-driven control plane and local-first web administration](0032-schema-driven-control-plane.md)
+- [0033 — NAT traversal low-risk hardening and rejected implementations](0033-nat-traversal-low-risk-hardening.md)

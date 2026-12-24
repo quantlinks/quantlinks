@@ -4,8 +4,9 @@
 //! The crate provides the peer-to-peer high-speed path building blocks that sit
 //! on top of `net-transport-io`:
 //!
-//! - signed rendezvous offers/answers carrying direct candidates and a relay
-//!   fallback;
+//! - bounded rendezvous offers/answers carrying validated direct candidates
+//!   and a relay fallback; rendezvous messages are unauthenticated until the
+//!   QUIC ML-DSA-87 handshake completes;
 //! - ML-DSA-87 mutual authentication over a QUIC bidirection stream before the
 //!   connection is exposed to applications;
 //! - path selection that prefers direct candidates and falls back to the
@@ -45,7 +46,9 @@ pub use live::{
     send_authenticated_datagram_bytes,
 };
 pub use rendezvous::{
-    FastPathPath, RendezvousExchange, RendezvousKind, RendezvousMessage, choose_fast_path,
+    DEFAULT_RENDEZVOUS_TTL_MS, FastPathPath, MAX_RENDEZVOUS_TTL_MS, RendezvousExchange,
+    RendezvousKind, RendezvousMessage, candidate_addr_is_allowed, choose_fast_path,
+    sanitize_candidates,
 };
 pub use tun::{
     FastPathTunBridge, FastPathTunStats, MAX_FASTPATH_DATAGRAM_BYTES, MIN_FASTPATH_TUN_MTU,

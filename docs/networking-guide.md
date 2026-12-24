@@ -96,12 +96,19 @@ Daemon lifecycle integration (`node-daemon`):
 `net-fastpath::rendezvous` and `node-daemon::fastpath` compose the direct-versus-relay
 workflow:
 
-- `BeginFastPathRendezvous` creates a bounded session exchange with local UDP
-  candidates and an optional relay and returns the encoded signed offer message.
-- `ApplyFastPathRendezvous` applies a peer answer, optionally probes peer
-  candidates over UDP (`punch_udp_candidate`, exchanging session-bound probe
-  packets), confirms the first responsive direct candidate, and selects
-  `direct` when confirmed or `relay` when only an encrypted relay is available.
+- `BeginFastPathRendezvous` creates a bounded session exchange (60 s default
+  expiry, 300 s maximum) with validated local UDP candidates and an optional
+  relay and returns the encoded offer message. Rendezvous messages are
+  unauthenticated until the QUIC ML-DSA-87 handshake completes; they are not
+  signed offers. Unsafe addresses (unspecified, multicast, broadcast, reserved,
+  documentation, or port zero) are rejected.
+- `ApplyFastPathRendezvous` applies a peer answer, rejects unsafe peer
+  candidates (including loopback unless the exchange is loopback-bound),
+  optionally probes peer candidates over UDP (`punch_udp_candidate`, exchanging
+  session-bound probe packets), confirms the first responsive direct candidate,
+  and selects `direct` when confirmed or `relay` only after a `RelayAllocated`
+  message confirms the relay path. Rejected NAT designs are recorded in
+  [ADR 0033](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0033-nat-traversal-low-risk-hardening.md).
 - `netctl fastpath-rendezvous begin|apply` and the Diagnostics Fast-path tunnels
   card expose the workflow; `register_fast_path_session` and
   `run_fast_path_tun_bridge` attach the authenticated QUIC/TUN session.

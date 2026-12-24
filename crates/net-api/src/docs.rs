@@ -433,7 +433,7 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
     (
         "BeginFastPathRendezvous",
         SCOPE_CONFIG,
-        "Begin a direct-versus-relay fast-path rendezvous exchange and return the signed offer message.",
+        "Begin a direct-versus-relay fast-path rendezvous exchange and return the encoded offer message.",
     ),
     (
         "ApplyFastPathRendezvous",

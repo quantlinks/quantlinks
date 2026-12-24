@@ -12,6 +12,62 @@ const RENDEZVOUS_MAGIC: &[u8; 4] = b"QFP1";
 pub const MAX_RENDEZVOUS_CANDIDATES: usize = 8;
 /// Maximum reason text bytes.
 pub const MAX_RENDEZVOUS_REASON_BYTES: usize = 256;
+/// Default bounded lifetime of a rendezvous exchange in milliseconds.
+pub const DEFAULT_RENDEZVOUS_TTL_MS: u64 = 60_000;
+/// Maximum bounded lifetime of a rendezvous exchange in milliseconds.
+pub const MAX_RENDEZVOUS_TTL_MS: u64 = 300_000;
+
+/// Returns whether `address` is an acceptable direct-candidate or relay
+/// address under the low-risk rendezvous policy.
+///
+/// Rejects unspecified, multicast, broadcast, reserved, and port-zero
+/// addresses. Loopback is rejected unless `allow_loopback` is set for an
+/// explicitly loopback-bound local exchange.
+#[must_use]
+pub fn candidate_addr_is_allowed(address: SocketAddr, allow_loopback: bool) -> bool {
+    if address.port() == 0 {
+        return false;
+    }
+    let ip = address.ip();
+    let family_allowed = match ip {
+        IpAddr::V4(ip) => {
+            if ip.is_unspecified()
+                || ip.is_multicast()
+                || ip.is_broadcast()
+                || ip.is_documentation()
+            {
+                return false;
+            }
+            let first = ip.octets().first().copied().unwrap_or(0);
+            first != 0 && first < 240
+        }
+        IpAddr::V6(ip) => {
+            if ip.is_unspecified() || ip.is_multicast() {
+                return false;
+            }
+            let segments = ip.segments();
+            if let [0x2001, 0x0db8, ..] = segments {
+                return false;
+            }
+            let first = segments.first().copied().unwrap_or(0);
+            first != 0 || ip.is_loopback()
+        }
+    };
+    family_allowed && (!ip.is_loopback() || allow_loopback)
+}
+
+/// Filters a candidate list to allowed addresses, preserving order and
+/// removing duplicates.
+#[must_use]
+pub fn sanitize_candidates(candidates: &[SocketAddr], allow_loopback: bool) -> Vec<SocketAddr> {
+    let mut sanitized = Vec::new();
+    for candidate in candidates {
+        if candidate_addr_is_allowed(*candidate, allow_loopback) && !sanitized.contains(candidate) {
+            sanitized.push(*candidate);
+        }
+    }
+    sanitized
+}
 
 /// Rendezvous message kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +133,15 @@ impl RendezvousMessage {
     ) -> Result<Self, FastPathError> {
         if direct_candidates.len() > MAX_RENDEZVOUS_CANDIDATES {
             return Err(FastPathError::InvalidEncoding("too many candidates"));
+        }
+        if direct_candidates
+            .iter()
+            .any(|candidate| !candidate_addr_is_allowed(*candidate, true))
+        {
+            return Err(FastPathError::InvalidEncoding("invalid direct candidate"));
+        }
+        if relay.is_some_and(|address| !candidate_addr_is_allowed(address, true)) {
+            return Err(FastPathError::InvalidEncoding("invalid relay address"));
         }
         if reason.len() > MAX_RENDEZVOUS_REASON_BYTES || reason.chars().any(char::is_control) {
             return Err(FastPathError::InvalidEncoding("invalid rendezvous reason"));
@@ -271,14 +336,16 @@ pub struct RendezvousExchange {
     pub relay_available: bool,
     /// Whether the exchange was refused or expired.
     pub failed: bool,
+    /// Monotonic deadline in milliseconds; `u64::MAX` means no deadline.
+    pub expires_at_ms: u64,
 }
 
 impl RendezvousExchange {
-    /// Creates a rendezvous exchange for one session.
+    /// Creates a rendezvous exchange for one session without a deadline.
     ///
     /// # Errors
     ///
-    /// Returns a limit error for too many local candidates.
+    /// Returns a limit or validation error for too many or unsafe candidates.
     pub fn new(
         session: [u8; SESSION_ID_BYTES],
         local_candidates: Vec<SocketAddr>,
@@ -287,16 +354,72 @@ impl RendezvousExchange {
         if local_candidates.len() > MAX_RENDEZVOUS_CANDIDATES {
             return Err(FastPathError::InvalidEncoding("too many candidates"));
         }
+        if local_candidates
+            .iter()
+            .any(|candidate| !candidate_addr_is_allowed(*candidate, true))
+        {
+            return Err(FastPathError::InvalidEncoding("invalid local candidate"));
+        }
+        if relay.is_some_and(|address| !candidate_addr_is_allowed(address, true)) {
+            return Err(FastPathError::InvalidEncoding("invalid relay address"));
+        }
+        let mut deduped = Vec::new();
+        for candidate in local_candidates {
+            if !deduped.contains(&candidate) {
+                deduped.push(candidate);
+            }
+        }
         Ok(Self {
             session,
-            local_candidates,
+            local_candidates: deduped,
             relay,
             peer_candidates: Vec::new(),
             peer_relay: None,
             direct_confirmed: false,
             relay_available: false,
             failed: false,
+            expires_at_ms: u64::MAX,
         })
+    }
+
+    /// Creates a bounded rendezvous exchange with a TTL clamped to the
+    /// documented maximum.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit or validation error for too many or unsafe candidates.
+    pub fn new_with_expiry(
+        session: [u8; SESSION_ID_BYTES],
+        local_candidates: Vec<SocketAddr>,
+        relay: Option<SocketAddr>,
+        now_ms: u64,
+        ttl_ms: u64,
+    ) -> Result<Self, FastPathError> {
+        let mut exchange = Self::new(session, local_candidates, relay)?;
+        let bounded_ttl = ttl_ms.clamp(1, MAX_RENDEZVOUS_TTL_MS);
+        exchange.expires_at_ms = now_ms.saturating_add(bounded_ttl);
+        Ok(exchange)
+    }
+
+    /// Returns whether the exchange has reached its deadline.
+    #[must_use]
+    pub const fn is_expired(&self, now_ms: u64) -> bool {
+        self.expires_at_ms != u64::MAX && now_ms >= self.expires_at_ms
+    }
+
+    /// Marks the exchange failed and clears pending addresses when expired.
+    /// Returns `true` if the exchange is expired.
+    pub fn expire_if_due(&mut self, now_ms: u64) -> bool {
+        if !self.is_expired(now_ms) {
+            return false;
+        }
+        self.failed = true;
+        self.direct_confirmed = false;
+        self.relay_available = false;
+        self.local_candidates.clear();
+        self.peer_candidates.clear();
+        self.peer_relay = None;
+        true
     }
 
     /// Builds the initiator offer message carrying local candidates and relay.
@@ -322,18 +445,48 @@ impl RendezvousExchange {
     /// Returns an invalid-encoding error for a session mismatch or malformed
     /// message.
     pub fn handle(&mut self, message: &RendezvousMessage) -> Result<FastPathPath, FastPathError> {
+        self.handle_at(message, 0, true)
+    }
+
+    /// Handles one rendezvous message with a monotonic timestamp and loopback
+    /// policy for peer-supplied addresses.
+    ///
+    /// # Errors
+    ///
+    /// Returns an invalid-encoding error for a session mismatch, malformed
+    /// message, or unsafe peer candidate/relay address.
+    pub fn handle_at(
+        &mut self,
+        message: &RendezvousMessage,
+        now_ms: u64,
+        allow_loopback: bool,
+    ) -> Result<FastPathPath, FastPathError> {
+        if self.expire_if_due(now_ms) {
+            return Ok(self.selected_path());
+        }
         if message.session != self.session {
             return Err(FastPathError::InvalidEncoding(
                 "rendezvous session mismatch",
             ));
         }
+        if message
+            .direct_candidates
+            .iter()
+            .any(|candidate| !candidate_addr_is_allowed(*candidate, allow_loopback))
+        {
+            return Err(FastPathError::InvalidEncoding("unsafe peer candidate"));
+        }
+        if message
+            .relay
+            .is_some_and(|address| !candidate_addr_is_allowed(address, allow_loopback))
+        {
+            return Err(FastPathError::InvalidEncoding("unsafe peer relay"));
+        }
+        let peer_candidates = sanitize_candidates(&message.direct_candidates, allow_loopback);
         match message.kind {
             RendezvousKind::Offer | RendezvousKind::Answer => {
-                self.peer_candidates.clone_from(&message.direct_candidates);
+                self.peer_candidates = peer_candidates;
                 self.peer_relay = message.relay;
-                if message.relay.is_some() || self.relay.is_some() {
-                    self.relay_available = true;
-                }
             }
             RendezvousKind::RelayAllocated => {
                 self.peer_relay = message.relay;
@@ -343,6 +496,8 @@ impl RendezvousExchange {
                 self.failed = true;
                 self.direct_confirmed = false;
                 self.relay_available = false;
+                self.peer_candidates.clear();
+                self.peer_relay = None;
             }
         }
         Ok(self.selected_path())
@@ -351,6 +506,9 @@ impl RendezvousExchange {
     /// Records a confirmed direct candidate and returns whether it matched a
     /// peer candidate.
     pub fn confirm_direct(&mut self, candidate: SocketAddr) -> bool {
+        if self.failed {
+            return false;
+        }
         if self.peer_candidates.contains(&candidate) {
             self.direct_confirmed = true;
             true
@@ -407,7 +565,7 @@ mod tests {
 
     #[test]
     fn rendezvous_round_trips_candidates_and_relay() {
-        let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 5)), 4444);
+        let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)), 4444);
         let relay = SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), 4433);
         let message = RendezvousMessage::new(
             [7; 16],
@@ -448,25 +606,127 @@ mod tests {
     }
     #[test]
     fn rendezvous_exchange_prefers_confirmed_direct_then_relay() {
-        let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 5)), 4444);
-        let peer = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 6)), 4444);
-        let relay = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7)), 4433);
+        let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)), 4444);
+        let peer = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 6)), 4444);
+        let relay = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 7)), 4433);
         let mut exchange = RendezvousExchange::new([7; 16], vec![local], Some(relay)).unwrap();
         let offer = exchange.offer().unwrap();
         assert_eq!(offer.kind, RendezvousKind::Offer);
+        assert_eq!(exchange.selected_path(), FastPathPath::Unavailable);
         let answer =
             RendezvousMessage::new([7; 16], RendezvousKind::Answer, vec![peer], Some(relay), "")
                 .unwrap();
-        assert_eq!(exchange.handle(&answer).unwrap(), FastPathPath::Relay);
+        assert_eq!(exchange.handle(&answer).unwrap(), FastPathPath::Unavailable);
         assert!(!exchange.confirm_direct(local));
-        assert_eq!(exchange.selected_path(), FastPathPath::Relay);
+        assert_eq!(exchange.selected_path(), FastPathPath::Unavailable);
         assert!(exchange.confirm_direct(peer));
         assert_eq!(exchange.selected_path(), FastPathPath::Direct);
+        let allocated = RendezvousMessage::new(
+            [7; 16],
+            RendezvousKind::RelayAllocated,
+            vec![],
+            Some(relay),
+            "",
+        )
+        .unwrap();
+        assert_eq!(exchange.handle(&allocated).unwrap(), FastPathPath::Direct);
+        assert!(exchange.relay_available);
         let error =
             RendezvousMessage::new([7; 16], RendezvousKind::Error, vec![], None, "nope").unwrap();
         assert_eq!(exchange.handle(&error).unwrap(), FastPathPath::Unavailable);
         let wrong =
             RendezvousMessage::new([8; 16], RendezvousKind::Answer, vec![], None, "").unwrap();
         assert!(exchange.handle(&wrong).is_err());
+    }
+
+    #[test]
+    fn relay_fallback_requires_allocation() {
+        let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)), 4444);
+        let peer = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 6)), 4444);
+        let relay = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 7)), 4433);
+        let mut exchange = RendezvousExchange::new([7; 16], vec![local], Some(relay)).unwrap();
+        let answer =
+            RendezvousMessage::new([7; 16], RendezvousKind::Answer, vec![peer], None, "").unwrap();
+        assert_eq!(exchange.handle(&answer).unwrap(), FastPathPath::Unavailable);
+        let allocated = RendezvousMessage::new(
+            [7; 16],
+            RendezvousKind::RelayAllocated,
+            vec![],
+            Some(relay),
+            "",
+        )
+        .unwrap();
+        assert_eq!(exchange.handle(&allocated).unwrap(), FastPathPath::Relay);
+        assert!(!exchange.direct_confirmed);
+        assert!(exchange.relay_available);
+    }
+
+    #[test]
+    fn rejects_unsafe_candidates_and_enforces_loopback_policy() {
+        let unicast = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)), 4444);
+        let loopback = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 4444);
+        let multicast = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(224, 0, 0, 1)), 4444);
+        let broadcast = SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), 4444);
+        let unspecified = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 4444);
+        let zero_port = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)), 0);
+        let documentation = "192.0.2.5:4444".parse::<SocketAddr>().unwrap();
+        for candidate in [multicast, broadcast, unspecified, zero_port, documentation] {
+            assert!(!candidate_addr_is_allowed(candidate, true));
+            assert!(RendezvousExchange::new([1; 16], vec![candidate], None).is_err());
+            assert!(
+                RendezvousMessage::new([1; 16], RendezvousKind::Offer, vec![candidate], None, "")
+                    .is_err()
+            );
+        }
+        assert!(candidate_addr_is_allowed(unicast, false));
+        assert!(!candidate_addr_is_allowed(loopback, false));
+        assert!(candidate_addr_is_allowed(loopback, true));
+        let deduped = RendezvousExchange::new([2; 16], vec![unicast, unicast], None).unwrap();
+        assert_eq!(deduped.local_candidates, vec![unicast]);
+
+        let mut exchange = RendezvousExchange::new([3; 16], vec![unicast], None).unwrap();
+        let loopback_answer =
+            RendezvousMessage::new([3; 16], RendezvousKind::Answer, vec![loopback], None, "")
+                .unwrap();
+        assert!(exchange.handle_at(&loopback_answer, 0, false).is_err());
+        assert_eq!(
+            exchange.handle_at(&loopback_answer, 0, true).unwrap(),
+            FastPathPath::Unavailable
+        );
+        assert!(exchange.peer_candidates.contains(&loopback));
+    }
+
+    #[test]
+    fn expires_bounded_exchange_and_clears_addresses() {
+        let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)), 4444);
+        let peer = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 6)), 4444);
+        let mut exchange = RendezvousExchange::new_with_expiry(
+            [4; 16],
+            vec![local],
+            None,
+            1_000,
+            MAX_RENDEZVOUS_TTL_MS.saturating_add(5_000),
+        )
+        .unwrap();
+        assert_eq!(
+            exchange.expires_at_ms,
+            1_000_u64.saturating_add(MAX_RENDEZVOUS_TTL_MS)
+        );
+        let answer =
+            RendezvousMessage::new([4; 16], RendezvousKind::Answer, vec![peer], None, "").unwrap();
+        assert_eq!(
+            exchange
+                .handle_at(&answer, exchange.expires_at_ms.saturating_sub(1), true)
+                .unwrap(),
+            FastPathPath::Unavailable
+        );
+        assert!(exchange.confirm_direct(peer));
+        assert_eq!(exchange.selected_path(), FastPathPath::Direct);
+        assert!(exchange.expire_if_due(exchange.expires_at_ms));
+        assert!(exchange.failed);
+        assert_eq!(exchange.selected_path(), FastPathPath::Unavailable);
+        assert_eq!(exchange.local_candidates.len(), 0);
+        assert_eq!(exchange.peer_candidates.len(), 0);
+        assert!(!exchange.confirm_direct(peer));
     }
 }
