@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-fastpath"
-version = "1.2.1"
+version = "1.2.2"
 description = "Authenticated QUIC fast paths, relay rendezvous, and direct/relay selection"
 edition.workspace = true
 rust-version.workspace = true
@@ -14,10 +14,10 @@ readme = "README.md"
 name = "net_fastpath"
 
 [dependencies]
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.1" }
-net-transport-io = { package = "quantlinks-net-transport-io", path = "../net-transport-io", version = "1.2.1" }
-net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.2.1" }
-net-vpn = { package = "quantlinks-net-vpn", path = "../net-vpn", version = "1.2.1" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.2" }
+net-transport-io = { package = "quantlinks-net-transport-io", path = "../net-transport-io", version = "1.2.2" }
+net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.2.2" }
+net-vpn = { package = "quantlinks-net-vpn", path = "../net-vpn", version = "1.2.2" }
 tokio = { version = "1.54.2", default-features = false, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 
 [dev-dependencies]

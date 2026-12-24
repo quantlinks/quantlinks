@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-mesh"
-version = "1.2.1"
+version = "1.2.2"
 description = "Sans-io identity-addressed mesh packets, path table, and forwarding decisions"
 edition.workspace = true
 rust-version.workspace = true
@@ -14,7 +14,7 @@ readme = "README.md"
 name = "net_mesh"
 
 [dependencies]
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.1" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.2" }
 
 [lints]
 workspace = true

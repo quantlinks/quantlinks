@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-desktop"
-version = "1.2.1"
+version = "1.2.2"
 description = "Tauri v2 desktop shell for the quantlinks unprivileged control-plane frontend"
 edition = "2024"
 rust-version = "1.92"

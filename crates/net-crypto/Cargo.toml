@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-crypto"
-version = "1.2.1"
+version = "1.2.2"
 description = "CNSA 2.0 suite registry, cryptographic primitives, identity, and framing for quantlinks"
 edition.workspace = true
 rust-version.workspace = true

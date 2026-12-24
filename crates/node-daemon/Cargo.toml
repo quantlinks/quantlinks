@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-node-daemon"
-version = "1.2.1"
+version = "1.2.2"
 description = "Privileged netd daemon with local authority binding, role-scoped surfaces, crash reconciliation, plan/apply wiring, and service integration"
 edition.workspace = true
 rust-version.workspace = true
@@ -44,39 +44,39 @@ name = "quantlinks-identity"
 path = "src/bin/quantlinks-identity.rs"
 
 [dependencies]
-net-air = { package = "quantlinks-net-air", path = "../net-air", version = "1.2.1" }
+net-air = { package = "quantlinks-net-air", path = "../net-air", version = "1.2.2" }
 net-air-iface = { package = "quantlinks-net-air-iface", path = "../net-air-iface", version = "1.0.0" }
-net-api = { package = "quantlinks-net-api", path = "../net-api", version = "1.2.1" }
-net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.2.1" }
-net-config = { package = "quantlinks-net-config", path = "../net-config", version = "1.2.1" }
-net-mesh = { package = "quantlinks-net-mesh", path = "../net-mesh", version = "1.2.1" }
-net-resource = { package = "quantlinks-net-resource", path = "../net-resource", version = "1.2.1" }
-net-support = { package = "quantlinks-net-support", path = "../net-support", version = "1.2.1" }
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.1" }
-net-keystore = { package = "quantlinks-net-keystore", path = "../net-keystore", version = "1.2.1" }
-net-local-ipc = { package = "quantlinks-net-local-ipc", path = "../net-local-ipc", version = "1.2.1" }
-net-obs = { package = "quantlinks-net-obs", path = "../net-obs", version = "1.2.1" }
-net-policy = { package = "quantlinks-net-policy", path = "../net-policy", version = "1.2.1" }
-net-resolver = { package = "quantlinks-net-resolver", path = "../net-resolver", version = "1.2.1" }
-net-constrained = { package = "quantlinks-net-constrained", path = "../net-constrained", version = "1.2.1" }
-net-dtn = { package = "quantlinks-net-dtn", path = "../net-dtn", version = "1.2.1" }
-net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.2.1" }
-net-fastpath = { package = "quantlinks-net-fastpath", path = "../net-fastpath", version = "1.2.1" }
-net-telemetry = { package = "quantlinks-net-telemetry", path = "../net-telemetry", version = "1.2.1" }
-net-telemetry-collector = { package = "quantlinks-net-telemetry-collector", path = "../net-telemetry-collector", version = "1.2.1" }
-net-transport-io = { package = "quantlinks-net-transport-io", path = "../net-transport-io", version = "1.2.1" }
-net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.2.1" }
-net-blobs = { package = "quantlinks-net-blobs", path = "../net-blobs", version = "1.2.1" }
-net-media = { package = "quantlinks-net-media", path = "../net-media", version = "1.2.1" }
-net-parcel = { package = "quantlinks-net-parcel", path = "../net-parcel", version = "1.2.1" }
-net-plugins = { package = "quantlinks-net-plugins", path = "../net-plugins", version = "1.2.1" }
-net-sync = { package = "quantlinks-net-sync", path = "../net-sync", version = "1.2.1" }
-net-web = { package = "quantlinks-net-web", path = "../net-web", version = "1.2.1" }
+net-api = { package = "quantlinks-net-api", path = "../net-api", version = "1.2.2" }
+net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.2.2" }
+net-config = { package = "quantlinks-net-config", path = "../net-config", version = "1.2.2" }
+net-mesh = { package = "quantlinks-net-mesh", path = "../net-mesh", version = "1.2.2" }
+net-resource = { package = "quantlinks-net-resource", path = "../net-resource", version = "1.2.2" }
+net-support = { package = "quantlinks-net-support", path = "../net-support", version = "1.2.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.2" }
+net-keystore = { package = "quantlinks-net-keystore", path = "../net-keystore", version = "1.2.2" }
+net-local-ipc = { package = "quantlinks-net-local-ipc", path = "../net-local-ipc", version = "1.2.2" }
+net-obs = { package = "quantlinks-net-obs", path = "../net-obs", version = "1.2.2" }
+net-policy = { package = "quantlinks-net-policy", path = "../net-policy", version = "1.2.2" }
+net-resolver = { package = "quantlinks-net-resolver", path = "../net-resolver", version = "1.2.2" }
+net-constrained = { package = "quantlinks-net-constrained", path = "../net-constrained", version = "1.2.2" }
+net-dtn = { package = "quantlinks-net-dtn", path = "../net-dtn", version = "1.2.2" }
+net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.2.2" }
+net-fastpath = { package = "quantlinks-net-fastpath", path = "../net-fastpath", version = "1.2.2" }
+net-telemetry = { package = "quantlinks-net-telemetry", path = "../net-telemetry", version = "1.2.2" }
+net-telemetry-collector = { package = "quantlinks-net-telemetry-collector", path = "../net-telemetry-collector", version = "1.2.2" }
+net-transport-io = { package = "quantlinks-net-transport-io", path = "../net-transport-io", version = "1.2.2" }
+net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.2.2" }
+net-blobs = { package = "quantlinks-net-blobs", path = "../net-blobs", version = "1.2.2" }
+net-media = { package = "quantlinks-net-media", path = "../net-media", version = "1.2.2" }
+net-parcel = { package = "quantlinks-net-parcel", path = "../net-parcel", version = "1.2.2" }
+net-plugins = { package = "quantlinks-net-plugins", path = "../net-plugins", version = "1.2.2" }
+net-sync = { package = "quantlinks-net-sync", path = "../net-sync", version = "1.2.2" }
+net-web = { package = "quantlinks-net-web", path = "../net-web", version = "1.2.2" }
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs"] }
-net-supervisor = { package = "quantlinks-net-supervisor", path = "../net-supervisor", version = "1.2.1" }
-net-ui = { package = "quantlinks-net-ui", path = "../net-ui", version = "1.2.1" }
-net-update = { package = "quantlinks-net-update", path = "../net-update", version = "1.2.1" }
-net-vpn = { package = "quantlinks-net-vpn", path = "../net-vpn", version = "1.2.1" }
+net-supervisor = { package = "quantlinks-net-supervisor", path = "../net-supervisor", version = "1.2.2" }
+net-ui = { package = "quantlinks-net-ui", path = "../net-ui", version = "1.2.2" }
+net-update = { package = "quantlinks-net-update", path = "../net-update", version = "1.2.2" }
+net-vpn = { package = "quantlinks-net-vpn", path = "../net-vpn", version = "1.2.2" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", default-features = false, features = ["sync", "rt", "rt-multi-thread", "net", "time"] }
