@@ -202,8 +202,10 @@ impl CommandResolverBackend {
 
     /// Removes the quantlinks NRPT rule and its backup marker.
     fn remove_rule(&mut self) -> Result<(), ResolverError> {
+        // Missing rules are a successful cleanup; Windows PowerShell otherwise
+        // exits non-zero when `Remove-DnsClientNrptRule` matches nothing.
         self.run_nrpt_command(
-            "Remove-DnsClientNrptRule -Name 'quantlinks' -Force -ErrorAction SilentlyContinue",
+            "Remove-DnsClientNrptRule -Name 'quantlinks' -Force -ErrorAction SilentlyContinue; exit 0",
         )?;
         remove_backup(&self.backup_path)
     }
@@ -224,7 +226,9 @@ impl CommandResolverBackend {
             String::from("-NonInteractive"),
             String::from("-Command"),
             String::from(
-                "Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Comment",
+                // `Get-DnsClientNrptRule` exits non-zero when no rule matches,
+                // which is the normal unarmed state on a fresh host.
+                "Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Comment; exit 0",
             ),
         ];
         let query = self
@@ -454,5 +458,118 @@ impl SystemResolverHost {
         config.add_search_domain(domain, 0)?;
         config.validate()?;
         Ok(config)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::missing_docs_in_private_items,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        reason = "resolver unit tests exercise the Windows NRPT backend with fake command runners"
+    )]
+
+    use super::{CommandResolverBackend, DnsMode};
+    use crate::host_platform::CommandRunner;
+    use alloc::boxed::Box;
+    use alloc::string::{String, ToString};
+    use alloc::sync::Arc;
+    use alloc::vec::Vec;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    type RecordedCommands = Arc<Mutex<Vec<(String, Vec<String>)>>>;
+
+    #[derive(Clone, Default)]
+    struct ScriptedRunner {
+        query_result: Option<Result<Option<String>, String>>,
+        run_result: Option<Result<(), String>>,
+        commands: RecordedCommands,
+    }
+
+    impl CommandRunner for ScriptedRunner {
+        fn run(&mut self, program: &str, args: &[String]) -> Result<(), String> {
+            self.commands
+                .lock()
+                .unwrap()
+                .push((program.to_string(), args.to_vec()));
+            self.run_result.clone().unwrap_or(Ok(()))
+        }
+
+        fn query(&mut self, program: &str, args: &[String]) -> Result<Option<String>, String> {
+            self.commands
+                .lock()
+                .unwrap()
+                .push((program.to_string(), args.to_vec()));
+            self.query_result.clone().unwrap_or(Ok(Some(String::new())))
+        }
+    }
+
+    fn backend(runner: ScriptedRunner) -> CommandResolverBackend {
+        CommandResolverBackend::new(Box::new(runner), PathBuf::from("nrpt.backup"))
+    }
+
+    #[test]
+    fn nrpt_query_forces_success_when_no_rules_match() {
+        let runner = ScriptedRunner::default();
+        let recorded = Arc::clone(&runner.commands);
+        let mut backend = backend(runner);
+        assert_eq!(backend.observe_mode().unwrap(), Some(DnsMode::Disabled));
+        let commands = recorded.lock().unwrap();
+        let (program, args) = commands.first().expect("query command");
+        assert_eq!(program, "powershell.exe");
+        let script = args.last().expect("PowerShell script");
+        assert!(
+            script.contains("Get-DnsClientNrptRule") && script.ends_with("; exit 0"),
+            "Windows NRPT query must treat a no-match result as an empty successful query: {script}"
+        );
+    }
+
+    #[test]
+    fn nrpt_observe_mode_parses_remote_local_and_unavailable_outputs() {
+        for (output, expected) in [
+            ("quantlinks:remote\r\n", Some(DnsMode::Remote)),
+            ("quantlinks:local\r\n", Some(DnsMode::LocalSplit)),
+            ("", Some(DnsMode::Disabled)),
+        ] {
+            let mut backend = backend(ScriptedRunner {
+                query_result: Some(Ok(Some(output.to_string()))),
+                ..ScriptedRunner::default()
+            });
+            assert_eq!(backend.observe_mode().unwrap(), expected);
+        }
+        let mut unavailable = backend(ScriptedRunner {
+            query_result: Some(Ok(None)),
+            ..ScriptedRunner::default()
+        });
+        assert_eq!(unavailable.observe_mode().unwrap(), None);
+        let mut failed = backend(ScriptedRunner {
+            query_result: Some(Err(String::from("scripted query failure"))),
+            ..ScriptedRunner::default()
+        });
+        assert!(failed.observe_mode().is_err());
+    }
+
+    #[test]
+    fn nrpt_remove_rule_is_idempotent_when_no_rule_exists() {
+        let runner = ScriptedRunner::default();
+        let recorded = Arc::clone(&runner.commands);
+        let mut backend = backend(runner);
+        backend.remove_rule().unwrap();
+        let commands = recorded.lock().unwrap();
+        let (_, args) = commands.first().expect("remove command");
+        let script = args.last().expect("PowerShell script");
+        assert!(script.contains("Remove-DnsClientNrptRule") && script.ends_with("; exit 0"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_nrpt_observe_mode_succeeds_on_clean_host() {
+        let mut host = super::SystemResolverHost::for_current_os();
+        assert!(
+            host.observe_mode().is_ok(),
+            "NRPT observation must not fail when no quantlinks rule exists"
+        );
     }
 }
