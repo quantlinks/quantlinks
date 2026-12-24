@@ -447,7 +447,8 @@ jobs:
           python3 scripts/release/verify-release-evidence.py \
             --evidence-dir release/release-evidence \
             --release-id "${RELEASE_ID}" \
-            --channel "${CHANNEL}"
+            --channel "${CHANNEL}" \
+            --upload-list release-upload-files.txt
       - name: Upload artifacts to draft release and verify coverage
         env:
           GH_TOKEN: ${{ github.token }}
@@ -459,11 +460,11 @@ jobs:
             echo "::error::Release ${TAG} is not a draft; refusing to attach unreviewed assets."
             exit 1
           fi
-          mapfile -t files < <(find release -type f | sort)
-          if [[ "${#files[@]}" -eq 0 ]]; then
-            echo "::error::No release artifact files were downloaded."
+          if [[ ! -s release-upload-files.txt ]]; then
+            echo "::error::No release artifact files were selected for upload."
             exit 1
           fi
+          mapfile -t files < release-upload-files.txt
           gh release upload "${TAG}" "${files[@]}" --clobber
           ACTUAL_TAG="$(gh release view "${TAG}" --json tagName --jq .tagName)"
           if [[ "${ACTUAL_TAG}" != "${TAG}" ]]; then

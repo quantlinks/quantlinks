@@ -57,6 +57,9 @@ def main() -> int:
         artifact_bytes = b"test release artifact bytes"
         archive.write_bytes(artifact_bytes)
         (archive_dir / "SHA384SUMS").write_text("nested artifact checksum\n", encoding="utf-8")
+        (archive_dir / "bin").mkdir()
+        (archive_dir / "bin" / "netd").write_text("binary\n", encoding="utf-8")
+        (archive_dir / f"{archive.name}.sha384").write_text("artifact checksum\n", encoding="utf-8")
         artifact_sha384 = hashlib.sha384(artifact_bytes).digest()
         sbom = {
             "bomFormat": "CycloneDX",
@@ -113,6 +116,25 @@ def main() -> int:
         }
         (evidence_dir / "provenance.json").write_text(json.dumps(provenance), encoding="utf-8")
         require(evidence.verify(evidence_dir, "v0.2.0", "stable") == [], "valid evidence fixture should verify")
+        expected_upload_names = sorted([
+            "SHA384SUMS",
+            "sbom.cdx.json",
+            "provenance.json",
+            "cargo-deny.txt",
+            archive.name,
+            f"{archive.name}.sha384",
+            manifest_path.name,
+        ])
+        selected_names = sorted(path.name for path in evidence.select_upload_files(evidence_dir))
+        require(
+            selected_names == expected_upload_names,
+            "upload selection must exclude internal payload trees and nested SHA384SUMS",
+        )
+        duplicate_paths = evidence.select_upload_files(evidence_dir) + [archive]
+        require(
+            archive.name in evidence.duplicate_upload_names(duplicate_paths),
+            "duplicate release asset names must be detected",
+        )
         tampered_manifest = dict(manifest)
         tampered_manifest["sbom_sha384"] = [0] * 48
         manifest_path.write_text(json.dumps(tampered_manifest), encoding="utf-8")
@@ -136,6 +158,8 @@ def main() -> int:
         "MACOS_CERTIFICATE_P12_BASE64",
         "MACOS_CERTIFICATE_PASSWORD",
         "scripts/release/verify-release-evidence.py",
+        "--upload-list",
+        "release-upload-files.txt",
         "MACOS_SIGNING_ENABLED",
     ]:
         require(needle in workflow, f"release.yml missing {needle}")

@@ -9,11 +9,36 @@ import sys
 
 
 ARCHIVE_SUFFIXES = (".tar.gz", ".zip", ".deb", ".rpm", ".dmg", ".exe", ".msi", ".pkg")
+UPLOAD_FILES = ("SHA384SUMS", "sbom.cdx.json", "provenance.json", "cargo-deny.txt")
+UPLOAD_ARTIFACT_SUFFIXES = ARCHIVE_SUFFIXES + (".unsigned-manifest.json", ".sha384")
+UPLOAD_PLATFORM_DIRS = ("release-linux", "release-macos", "release-windows")
 EXCLUDED_FROM_HASH_LISTS = {"provenance.json", "SHA384SUMS", "cargo-deny.txt"}
 
 
 def fail(errors: list[str], message: str) -> None:
     errors.append(message)
+
+
+def select_upload_files(evidence_dir: pathlib.Path) -> list[pathlib.Path]:
+    """Select flattened GitHub release assets, excluding internal payload trees."""
+    selected = [evidence_dir / name for name in UPLOAD_FILES]
+    for platform_name in UPLOAD_PLATFORM_DIRS:
+        platform_dir = evidence_dir / platform_name
+        if not platform_dir.is_dir():
+            continue
+        selected.extend(
+            path
+            for path in sorted(platform_dir.iterdir())
+            if path.is_file() and path.name.endswith(UPLOAD_ARTIFACT_SUFFIXES)
+        )
+    return selected
+
+
+def duplicate_upload_names(paths: list[pathlib.Path]) -> dict[str, list[pathlib.Path]]:
+    by_name: dict[str, list[pathlib.Path]] = {}
+    for path in paths:
+        by_name.setdefault(path.name, []).append(path)
+    return {name: values for name, values in sorted(by_name.items()) if len(values) > 1}
 
 
 def canonical_sbom_digest(sbom: dict) -> bytes | None:
@@ -217,6 +242,7 @@ def main() -> int:
     parser.add_argument("--evidence-dir", required=True)
     parser.add_argument("--release-id", default="")
     parser.add_argument("--channel", default="", choices=["", "stable", "beta", "nightly"])
+    parser.add_argument("--upload-list", default="")
     args = parser.parse_args()
     evidence_dir = pathlib.Path(args.evidence_dir)
     if not evidence_dir.is_dir():
@@ -228,6 +254,21 @@ def main() -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
         return 1
+    if args.upload_list:
+        upload_paths = select_upload_files(evidence_dir)
+        missing = [path for path in upload_paths if not path.is_file()]
+        duplicates = duplicate_upload_names(upload_paths)
+        if missing or duplicates:
+            print("release-evidence: failed to select upload files", file=sys.stderr)
+            for path in missing:
+                print(f"  - missing upload file: {path}", file=sys.stderr)
+            for name, paths in duplicates.items():
+                rendered = ", ".join(str(path) for path in paths)
+                print(f"  - duplicate release asset name {name}: {rendered}", file=sys.stderr)
+            return 1
+        pathlib.Path(args.upload_list).write_text(
+            "".join(f"{path}\n" for path in upload_paths), encoding="utf-8"
+        )
     print("release-evidence: checksums, provenance, SBOM, and manifest templates verified")
     return 0
 
