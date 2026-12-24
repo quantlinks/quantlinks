@@ -167,9 +167,9 @@
 <p>The architecture text is licensed under CC BY 4.0 (see <code>../LICENSE-DOCS</code>). Repository code is licensed under AGPL-3.0-only (see <code>../LICENSE</code>).</p>
 <h2 id="building-the-whitepaper">Building the whitepaper</h2>
 <p>Requires Typst 0.15.1. The build uses only Typst&#39;s embedded fonts and a fixed creation timestamp so the output is reproducible.</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">docs/whitepaper/build.sh                    # writes docs/quantlinks-whitepaper.pdf
-docs/whitepaper/build.sh /tmp/check.pdf     # writes to another path
-./scripts/lint.sh whitepaper                # builds and checks PDF matches source
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">docs/whitepaper/build.sh</span>                    <span class="tok-comment"># writes docs/quantlinks-whitepaper.pdf</span>
+<span class="tok-command">docs/whitepaper/build.sh</span> /tmp/check.pdf     <span class="tok-comment"># writes to another path</span>
+<span class="tok-command">./scripts/lint.sh</span> whitepaper                <span class="tok-comment"># builds and checks PDF matches source</span>
 </code></pre></div>
 <p>CI runs the same check and fails if the committed PDF drifts from the Typst source. Edit <code>docs/whitepaper/quantlinks-whitepaper.typ</code>, rebuild, inspect the rendered pages, and commit both source and PDF together.</p>
 <h2 id="documentation-style">Documentation style</h2>
@@ -180,9 +180,9 @@ docs/whitepaper/build.sh /tmp/check.pdf     # writes to another path
 </ul>
 <h2 id="building-the-localized-docs-site">Building the localized docs site</h2>
 <p>Requires the pinned Rust toolchain:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">cargo run -p quantlinks-net-release --bin quantlinks-docs -- references --root . --write
-cargo run -p quantlinks-net-release --bin quantlinks-docs -- build --root . --output docs/site --write
-cargo run -p quantlinks-net-release --bin quantlinks-docs -- build --root . --output docs/site --check
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">cargo</span> run <span class="tok-flag">-p</span> quantlinks-net-release <span class="tok-flag">--bin</span> quantlinks-docs <span class="tok-flag">--</span> references <span class="tok-flag">--root</span> . <span class="tok-flag">--write</span>
+<span class="tok-command">cargo</span> run <span class="tok-flag">-p</span> quantlinks-net-release <span class="tok-flag">--bin</span> quantlinks-docs <span class="tok-flag">--</span> build <span class="tok-flag">--root</span> . <span class="tok-flag">--output</span> docs/site <span class="tok-flag">--write</span>
+<span class="tok-command">cargo</span> run <span class="tok-flag">-p</span> quantlinks-net-release <span class="tok-flag">--bin</span> quantlinks-docs <span class="tok-flag">--</span> build <span class="tok-flag">--root</span> . <span class="tok-flag">--output</span> docs/site <span class="tok-flag">--check</span>
 </code></pre></div>
 <p>The build fails on a missing launch locale, missing translation string, unmarked machine-generated translation, missing policy/reference asset, stale generated API/config reference, or a missing in-app docs anchor.</p>
 

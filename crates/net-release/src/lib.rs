@@ -38,6 +38,7 @@ extern crate alloc;
 
 pub mod docsgen;
 pub mod error;
+pub(crate) mod highlight;
 pub mod offline;
 pub mod release;
 pub mod update_server;

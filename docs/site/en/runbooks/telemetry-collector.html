@@ -120,37 +120,37 @@
 <p>This runbook covers deploying and operating the authenticated telemetry ingest service: TLS/reverse-proxy placement, admin credential enrollment and revocation, public-data correction, and disabling publication.</p>
 <h2 id="deployment-and-tls">Deployment and TLS</h2>
 <p><code>quantlinks-telemetry-ingest</code> serves plain HTTP/1.1 with bounded bodies and headers. Bind it to loopback or a private network and terminate TLS at a reviewed reverse proxy; never expose the raw HTTP listener to the public internet. Example loopback configuration:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">quantlinks-telemetry-ingest --listen 127.0.0.1:4319 \
-  --window-ms 3600000 --threshold 2 \
-  --admin-token-file /etc/quantlinks/ingest-admin-token.hex
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"><span class="tok-command">quantlinks-telemetry-ingest</span> <span class="tok-flag">--listen</span> 127.0.0.1:4319 \
+  <span class="tok-flag">--window-ms</span> <span class="tok-number">3600000</span> <span class="tok-flag">--threshold</span> <span class="tok-number">2</span> \
+  <span class="tok-flag">--admin-token-file</span> /etc/quantlinks/ingest-admin-token.hex
 </code></pre></div>
 <p>Or let <code>netd</code> host the same ingest core from configuration:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-toml">[telemetry]
-ingest_enabled = true
-ingest_listen = &quot;127.0.0.1:4319&quot;
-ingest_window_ms = 3600000
-ingest_threshold = 2
-ingest_admin_token_file = &quot;/etc/quantlinks/ingest-admin-token.hex&quot;
-public_submit_url = &quot;http://127.0.0.1:4319&quot;
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">telemetry</span><span class="tok-punctuation">]</span>
+<span class="tok-property">ingest_enabled</span> <span class="tok-operator">=</span> <span class="tok-keyword">true</span>
+<span class="tok-property">ingest_listen</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;127.0.0.1:4319&quot;</span>
+<span class="tok-property">ingest_window_ms</span> <span class="tok-operator">=</span> <span class="tok-number">3600000</span>
+<span class="tok-property">ingest_threshold</span> <span class="tok-operator">=</span> <span class="tok-number">2</span>
+<span class="tok-property">ingest_admin_token_file</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;/etc/quantlinks/ingest-admin-token.hex&quot;</span>
+<span class="tok-property">public_submit_url</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;http://127.0.0.1:4319&quot;</span>
 </code></pre></div>
 <p>The config change requires a <code>netd</code> restart. Check <code>netctl telemetry ingest-status</code> or the Diagnostics <strong>Telemetry ingest</strong> card after restart.</p>
 <h2 id="enrollment-and-credential-revocation">Enrollment and credential revocation</h2>
 <p>Enroll a node with the admin token and a rotating unlinkable credential:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">curl -fsS -X POST http://127.0.0.1:4319/v1/admin/enroll-unlinkable \
-  -H &quot;x-quantlinks-admin-token: $(cat /etc/quantlinks/ingest-admin-token.hex)&quot; \
-  -H &#39;Content-Type: application/json&#39; \
-  -d &#39;{&quot;public_key_hex&quot;:&quot;&lt;ml-dsa-87-public-key-hex&gt;&quot;,&quot;expires_at_ms&quot;:1800000000000}&#39;
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"><span class="tok-command">curl</span> <span class="tok-flag">-fsS</span> <span class="tok-flag">-X</span> POST http://127.0.0.1:4319/v1/admin/enroll-unlinkable \
+  <span class="tok-flag">-H</span> <span class="tok-string">&quot;x-quantlinks-admin-token: $(cat /etc/quantlinks/ingest-admin-token.hex)&quot;</span> \
+  <span class="tok-flag">-H</span> <span class="tok-string">&#39;Content-Type: application/json&#39;</span> \
+  <span class="tok-flag">-d</span> <span class="tok-string">&#39;{&quot;public_key_hex&quot;:&quot;&lt;ml-dsa-87-public-key-hex&gt;&quot;,&quot;expires_at_ms&quot;:1800000000000}&#39;</span>
 </code></pre></div>
 <p>Revoke a credential immediately when a device is lost, rotated, or suspected compromised:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">curl -fsS -X POST http://127.0.0.1:4319/v1/admin/revoke \
-  -H &quot;x-quantlinks-admin-token: $(cat /etc/quantlinks/ingest-admin-token.hex)&quot; \
-  -H &#39;Content-Type: application/json&#39; \
-  -d &#39;{&quot;credential_id&quot;:&quot;&lt;32-hex-credential-id&gt;&quot;}&#39;
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"><span class="tok-command">curl</span> <span class="tok-flag">-fsS</span> <span class="tok-flag">-X</span> POST http://127.0.0.1:4319/v1/admin/revoke \
+  <span class="tok-flag">-H</span> <span class="tok-string">&quot;x-quantlinks-admin-token: $(cat /etc/quantlinks/ingest-admin-token.hex)&quot;</span> \
+  <span class="tok-flag">-H</span> <span class="tok-string">&#39;Content-Type: application/json&#39;</span> \
+  <span class="tok-flag">-d</span> <span class="tok-string">&#39;{&quot;credential_id&quot;:&quot;&lt;32-hex-credential-id&gt;&quot;}&#39;</span>
 </code></pre></div>
 <p>Rotate the admin token file and restart the service if the admin token leaks. The daemon-side node client stores its rotating ephemeral seed in <code>&lt;state-dir&gt;/telemetry-credential.json</code> with owner-only permissions.</p>
 <h2 id="disabling-publication">Disabling publication</h2>
 <p>Owner publication consent is revoked immediately through the Diagnostics <strong>Telemetry consent</strong> card or:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop telemetry revoke
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop telemetry revoke
 </code></pre></div>
 <p>Revocation stops future export/publication and purges queued batches immediately. To stop accepting all submissions, stop the ingest service (<code>netctl</code>/service manager or disable <code>telemetry.ingest_enabled</code> and restart <code>netd</code>). Published aggregates already read from the public dataset endpoint cannot be recalled.</p>
 <h2 id="correcting-published-data">Correcting published data</h2>

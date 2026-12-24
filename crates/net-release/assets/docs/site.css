@@ -728,6 +728,66 @@ html[dir="rtl"] .article blockquote {
   font-size: inherit;
 }
 
+.tok-comment {
+  color: #7d8ca3;
+  font-style: italic;
+}
+
+.tok-string {
+  color: #7ee787;
+}
+
+.tok-keyword {
+  color: #ff7b72;
+}
+
+.tok-number {
+  color: #f2cc60;
+}
+
+.tok-property {
+  color: #79c0ff;
+}
+
+.tok-command {
+  color: #d2a8ff;
+}
+
+.tok-variable {
+  color: #ffa657;
+}
+
+.tok-flag {
+  color: #22d3ee;
+}
+
+.tok-operator {
+  color: #f0883e;
+}
+
+.tok-punctuation {
+  color: #94a3b8;
+}
+
+@media (forced-colors: active) {
+  .tok-comment,
+  .tok-string,
+  .tok-keyword,
+  .tok-number,
+  .tok-property,
+  .tok-command,
+  .tok-variable,
+  .tok-flag,
+  .tok-operator,
+  .tok-punctuation {
+    color: inherit;
+  }
+
+  .tok-comment {
+    font-style: normal;
+  }
+}
+
 .code-block {
   margin: 1.15rem 0;
   overflow: hidden;

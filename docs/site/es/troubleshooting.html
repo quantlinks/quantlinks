@@ -119,16 +119,16 @@
 <h1>Troubleshooting</h1>
 <p>Start with read-only diagnostics before changing host state. See <a href="cli-reference.html">cli-reference.md</a> for exact flags and <a href="observability-guide.html">observability-guide.md</a> for telemetry/support workflow. For getting started, see the <a href="quickstart.html">quick start</a> and the <a href="two-node-tutorial.html">two-node walkthrough</a>. Questions and bug reports are welcome through the repository issue chooser (<a href="https://github.com/quantlinks/quantlinks/issues/new/choose">https://github.com/quantlinks/quantlinks/issues/new/choose</a>); report security issues privately as described in <a href="security.html">SECURITY.md</a>.</p>
 <h2 id="first-line-diagnostics">First-line diagnostics</h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">netd --help
-netctl help
-netctl --state-dir &quot;$STATE&quot; --role desktop status --json
-netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
-netctl --state-dir &quot;$STATE&quot; --role desktop logs --max-lines 200
-netctl --state-dir &quot;$STATE&quot; --role desktop events --after-sequence 0
-netctl --state-dir &quot;$STATE&quot; --role desktop config explain --json
-netctl --state-dir &quot;$STATE&quot; --role desktop policy explain
-netctl --state-dir &quot;$STATE&quot; --role desktop crypto status
-netctl --state-dir &quot;$STATE&quot; --role desktop diagnostics --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--help</span>
+<span class="tok-command">netctl</span> help
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop status <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop doctor <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop logs <span class="tok-flag">--max-lines</span> <span class="tok-number">200</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop events <span class="tok-flag">--after-sequence</span> <span class="tok-number">0</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config explain <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop policy explain
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop crypto status
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop diagnostics <span class="tok-flag">--json</span>
 </code></pre></div>
 <p>Support bundles are redacted by default and must be reviewed before export. Never paste session files, raw tokens, private keys, or plaintext payloads into issues/tickets. The session file is user-private (<code>0600</code>) and authenticates local clients; the UI never displays raw tokens.</p>
 <h2 id="daemon-does-not-start-or-clients-get-auth-errors">Daemon does not start or clients get auth errors</h2>
@@ -141,12 +141,12 @@ netctl --state-dir &quot;$STATE&quot; --role desktop diagnostics --json
 </ul>
 <h2 id="host-route-resolver-or-firewall-problems">Host route, resolver, or firewall problems</h2>
 <p><code>netd</code> journals intended host state before applying and reconciles on start. Inspect first:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">netd --doctor
-netctl --state-dir &quot;$STATE&quot; --role headless-relay doctor --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--doctor</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> headless-relay doctor <span class="tok-flag">--json</span>
 </code></pre></div>
 <p>Then repair only after review:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">netd --doctor --repair
-netctl --state-dir &quot;$STATE&quot; --role headless-relay doctor --repair --confirm
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--doctor</span> <span class="tok-flag">--repair</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> headless-relay doctor <span class="tok-flag">--repair</span> <span class="tok-flag">--confirm</span>
 </code></pre></div>
 <p>Follow <a href="runbooks/orphaned-route-recovery.html">runbooks/orphaned-route-recovery.md</a>. On Linux the service needs <code>CAP_NET_ADMIN</code> (not full root); on Windows verify the architecture-matched <code>wintun.dll</code> and <code>quantlinks-netd</code> SCM service; on macOS use the LaunchDaemon through <code>SMAppService</code>. Route prefixes must be valid IPv4/IPv6 CIDRs; malformed, whitespace, control-character, or injection-like strings fail before any OS command runs.</p>
 <h2 id="policy-or-config-apply-fails">Policy or config apply fails</h2>
@@ -172,10 +172,10 @@ netctl --state-dir &quot;$STATE&quot; --role headless-relay doctor --repair --co
 </ul>
 <h2 id="conformance-or-release-verification-fails">Conformance or release verification fails</h2>
 <p>From a source checkout (the verifier and vectors are not installed with release packages):</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">cargo run --locked -p quantlinks-net-verification --bin quantlinks-verify -- \
-  conformance --vectors docs/vectors
-./scripts/verify/supply-chain-review.sh
-./scripts/lint.sh all
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">cargo</span> run <span class="tok-flag">--locked</span> <span class="tok-flag">-p</span> quantlinks-net-verification <span class="tok-flag">--bin</span> quantlinks-verify <span class="tok-flag">--</span> \
+  <span class="tok-command">conformance</span> <span class="tok-flag">--vectors</span> docs/vectors
+<span class="tok-command">./scripts/verify/supply-chain-review.sh</span>
+<span class="tok-command">./scripts/lint.sh</span> all
 </code></pre></div>
 <ul>
 <li>Vector failures print the role/id expectation mismatch; ensure schema/spec <code>quantlinks-conformance-v2</code> includes <code>schema-v2.json</code> and CC-BY-4.0 license.</li>

@@ -264,8 +264,8 @@ def main() -> int:
     else:
         text = publish.read_text(encoding="utf-8")
         for needle in [
-            "push:",
-            '"v*"',
+            "release:",
+            "types: [published]",
             "environment: crates.io",
             "id-token: write",
             "rust-lang/crates-io-auth-action@",

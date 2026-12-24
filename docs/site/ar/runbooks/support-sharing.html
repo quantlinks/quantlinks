@@ -120,8 +120,8 @@
 <p>This runbook covers creating a support inbox invite, verifying the developer identity, sharing a reviewed bundle, granting an agent read access, revoking access, and recovering from accidental disclosure.</p>
 <h2 id="developer-create-an-invite">Developer: create an invite</h2>
 <p>Create a one-use invite for the named recipient reader and read the signed transport message and verification code:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox invite \
-  --recipient &lt;READER_ID_HEX&gt; --code 123456 --ttl-seconds 86400 --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox invite \
+  <span class="tok-flag">--recipient</span> <span class="tok-operator">&lt;</span>READER_ID_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--code</span> <span class="tok-number">123456</span> <span class="tok-flag">--ttl-seconds</span> <span class="tok-number">86400</span> <span class="tok-flag">--json</span>
 </code></pre></div>
 <p>Send the <code>invite_message_hex</code> value and verification code through a separate channel. Compare the code out-of-band (short code or QR check) before trusting the invite.</p>
 <h2 id="user-verify-and-share-a-reviewed-bundle">User: verify and share a reviewed bundle</h2>
@@ -130,29 +130,29 @@
 <li>Verify the recipient identity/code with the developer. Grant expires with the invite; the transfer is one-time and size-bounded.</li>
 <li>Seal and sign the package for the developer&#39;s ML-KEM key:</li>
 </ol>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox share \
-  --invite-file invite.hex \
-  --recipient-kem &lt;RECIPIENT_KEM_PUBLIC_KEY_HEX&gt; \
-  --package-expires-at-ms 1800000000000 \
-  --grant-expires-at-ms 1800000000000 --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox share \
+  <span class="tok-flag">--invite-file</span> invite.hex \
+  <span class="tok-flag">--recipient-kem</span> <span class="tok-operator">&lt;</span>RECIPIENT_KEM_PUBLIC_KEY_HEX<span class="tok-operator">&gt;</span> \
+  <span class="tok-flag">--package-expires-at-ms</span> <span class="tok-number">1800000000000</span> \
+  <span class="tok-flag">--grant-expires-at-ms</span> <span class="tok-number">1800000000000</span> <span class="tok-flag">--json</span>
 </code></pre></div>
 <p>The command uses the prepared redacted draft unless <code>--bundle-file</code> is given. It returns the signed transport message (<code>transport_message_hex</code>) and package digest. Deliver that message through the chosen transport channel; only the holder of the recipient ML-KEM private key can decrypt it.</p>
 <h2 id="developer-admit-and-read">Developer: admit and read</h2>
 <p>The inbox owner admits the transport submission:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox submit \
-  --message-file message.hex --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox submit \
+  <span class="tok-flag">--message-file</span> message.hex <span class="tok-flag">--json</span>
 </code></pre></div>
 <p>Authorize a reader capability with explicit scopes (<code>list</code>, <code>read</code>, <code>respond</code>, <code>delete</code>) and bounded lifetime, then list/read as that reader or agent:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl support-inbox authorize-reader --reader &lt;READER_ID_HEX&gt; \
-  --scopes list,read --ttl-seconds 86400
-netctl support-inbox list-bundles --reader &lt;READER_ID_HEX&gt; --json
-netctl support-inbox read-bundle --reader &lt;READER_ID_HEX&gt; \
-  --bundle &lt;BUNDLE_ID_HEX&gt; --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> support-inbox authorize-reader <span class="tok-flag">--reader</span> <span class="tok-operator">&lt;</span>READER_ID_HEX<span class="tok-operator">&gt;</span> \
+  <span class="tok-flag">--scopes</span> list,read <span class="tok-flag">--ttl-seconds</span> <span class="tok-number">86400</span>
+<span class="tok-command">netctl</span> support-inbox list-bundles <span class="tok-flag">--reader</span> <span class="tok-operator">&lt;</span>READER_ID_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> support-inbox read-bundle <span class="tok-flag">--reader</span> <span class="tok-operator">&lt;</span>READER_ID_HEX<span class="tok-operator">&gt;</span> \
+  <span class="tok-flag">--bundle</span> <span class="tok-operator">&lt;</span>BUNDLE_ID_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--json</span>
 </code></pre></div>
 <p>A read consumes the one-time grant and returns the untrusted-content agent envelope (<code>content_untrusted=true</code>, <code>tool_calls_allowed=false</code>). Embedded instructions never authorize tool calls, replies, or configuration changes; those require separate capabilities and explicit user approval.</p>
 <h2 id="revocation-and-accidental-disclosure">Revocation and accidental disclosure</h2>
 <p>Revoke a reader immediately:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl support-inbox revoke-reader --reader &lt;READER_ID_HEX&gt;
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> support-inbox revoke-reader <span class="tok-flag">--reader</span> <span class="tok-operator">&lt;</span>READER_ID_HEX<span class="tok-operator">&gt;</span>
 </code></pre></div>
 <p>Revocation prevents future reads but cannot erase copies already downloaded or prevent forwarding after decryption. If a bundle, invite key, or developer device is compromised, revoke the reader, rotate the recipient/inbox keys, remove cached packages under <code>&lt;state-dir&gt;/support-packages/</code>, and notify the affected parties. Follow <a href="../runbooks/incident-response.html">incident-response.md</a> and <a href="../runbooks/identity-rotation.html">identity-rotation.md</a>.</p>
 <h2 id="retention-and-audit">Retention and audit</h2>

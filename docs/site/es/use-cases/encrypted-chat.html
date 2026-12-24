@@ -129,23 +129,23 @@
 </ol>
 <p>The daemon selects E0 parcels automatically for constrained/5 kbps links or Field/Deep-space presets, and E1–E3 direct streams for broadband links. It learns E0 peer envelopes from inbound frames and queues unreachable messages in durable custody.</p>
 <h2 id="cli-equivalents">CLI equivalents</h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop send-message \
-  --to &lt;destination&gt; --body &quot;hello&quot; --expires-in 3600
-netctl --state-dir &quot;$STATE&quot; --role desktop messages --json
-netctl --state-dir &quot;$STATE&quot; --role desktop transmit-messages --max-frames 64
-netctl --state-dir &quot;$STATE&quot; --role desktop ingest-message-frames \
-  --frames-json &#39;[{&quot;message_id&quot;:&quot;msg-1&quot;,&quot;source&quot;:&quot;alpha&quot;,&quot;destination&quot;:&quot;beta&quot;,&quot;envelope&quot;:&quot;e3&quot;,&quot;bytes&quot;:[]}]&#39;
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop send-message \
+  <span class="tok-flag">--to</span> <span class="tok-operator">&lt;</span>destination<span class="tok-operator">&gt;</span> <span class="tok-flag">--body</span> <span class="tok-string">&quot;hello&quot;</span> <span class="tok-flag">--expires-in</span> <span class="tok-number">3600</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop messages <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop transmit-messages <span class="tok-flag">--max-frames</span> <span class="tok-number">64</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop ingest-message-frames \
+  <span class="tok-flag">--frames-json</span> <span class="tok-string">&#39;[{&quot;message_id&quot;:&quot;msg-1&quot;,&quot;source&quot;:&quot;alpha&quot;,&quot;destination&quot;:&quot;beta&quot;,&quot;envelope&quot;:&quot;e3&quot;,&quot;bytes&quot;:[]}]&#39;</span>
 </code></pre></div>
 <p><code>transmit-messages</code> and <code>ingest-message-frames</code> are the explicit frame-handoff path used by tests and transport bridges. In normal operation the daemon&#39;s background worker exchanges frames automatically when transport is configured.</p>
 <h2 id="automatic-exchange">Automatic exchange</h2>
 <p>Configure <code>[messaging]</code> on both nodes and restart <code>netd</code>:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-toml">[messaging]
-udp_bind = &quot;0.0.0.0:9443&quot;
-udp_peers = [&quot;192.0.2.20:9443&quot;]
-udp_peer_ids = [&quot;0123456789abcdef0123456789abcdef&quot;]
-bridge_radio = true
-poll_interval_ms = 20
-max_frames_per_poll = 256
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">messaging</span><span class="tok-punctuation">]</span>
+<span class="tok-property">udp_bind</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;0.0.0.0:9443&quot;</span>
+<span class="tok-property">udp_peers</span> <span class="tok-operator">=</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;192.0.2.20:9443&quot;</span><span class="tok-punctuation">]</span>
+<span class="tok-property">udp_peer_ids</span> <span class="tok-operator">=</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;0123456789abcdef0123456789abcdef&quot;</span><span class="tok-punctuation">]</span>
+<span class="tok-property">bridge_radio</span> <span class="tok-operator">=</span> <span class="tok-keyword">true</span>
+<span class="tok-property">poll_interval_ms</span> <span class="tok-operator">=</span> <span class="tok-number">20</span>
+<span class="tok-property">max_frames_per_poll</span> <span class="tok-operator">=</span> <span class="tok-number">256</span>
 </code></pre></div>
 <p><code>udp_peer_ids</code> must contain one 32-hex mesh endpoint id per peer; inbound datagrams are authenticated through mesh link sessions before they reach the inbox, relay, or peer-envelope learning. For radio links, <code>bridge_radio = true</code> with an enabled RNode/KISS <code>[radio]</code> modem writes queued E0 frames to the modem and ingests received frames automatically.</p>
 <h2 id="crdt-rooms-and-chat-primitives">CRDT rooms and chat primitives</h2>
