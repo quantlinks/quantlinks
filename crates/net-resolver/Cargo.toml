@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-resolver"
-version = "1.2.0"
+version = "1.2.1"
 description = "Split-DNS resolver with per-peer zones, per-tunnel scoped resolvers, DoQ upstream planning, local cache, and resolv.conf restore/repair hooks"
 edition.workspace = true
 rust-version.workspace = true
@@ -14,11 +14,11 @@ readme = "README.md"
 name = "net_resolver"
 
 [dependencies]
-net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.2.0" }
-net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.2.0" }
+net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.2.1" }
+net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.2.1" }
 
 [dev-dependencies]
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.0" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.1" }
 
 [lints]
 workspace = true

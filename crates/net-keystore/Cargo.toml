@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-keystore"
-version = "1.2.0"
+version = "1.2.1"
 description = "Key custody: node and user identity keys, OS keystore bindings, Argon2id fallback, DEK-wrapped software ML-DSA-87 keys, rotation, recovery shares, and memory protection helpers"
 edition.workspace = true
 rust-version.workspace = true
@@ -15,7 +15,7 @@ name = "net_keystore"
 
 [dependencies]
 argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "zeroize"] }
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.0" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.1" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 zeroize = "1.9.2"

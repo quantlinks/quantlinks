@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-auth"
-version = "1.2.0"
+version = "1.2.1"
 description = "pq-ucan capability chains, leases, revocation epochs, and did:key principals for quantlinks"
 edition.workspace = true
 rust-version.workspace = true
@@ -15,7 +15,7 @@ name = "net_auth"
 
 [dependencies]
 bs58 = "0.5.1"
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.0" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.1" }
 
 [lints]
 workspace = true

@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-transport-proto"
-version = "1.2.0"
+version = "1.2.1"
 description = "Sans-io transport session engine, ALPN planes, auth binding, 0-RTT guards, qlog, and noq-proto tuning"
 edition.workspace = true
 rust-version.workspace = true
@@ -14,9 +14,9 @@ readme = "README.md"
 name = "net_transport_proto"
 
 [dependencies]
-net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.2.0" }
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.0" }
-net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.2.0" }
+net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.2.1" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.1" }
+net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.2.1" }
 noq-proto = { version = "=1.7.0", default-features = false, features = ["rustls-aws-lc-rs"] }
 serde = { version = "1.0.230", features = ["derive"] }
 

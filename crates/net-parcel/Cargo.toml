@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-parcel"
-version = "1.2.0"
+version = "1.2.1"
 description = "Durable E0 custody queue storage, sequence vector persistence, sneakernet bundle storage, GC/quota accounting, and crash-safe writes"
 edition.workspace = true
 rust-version.workspace = true
@@ -14,7 +14,7 @@ readme = "README.md"
 name = "net_parcel"
 
 [dependencies]
-net-constrained = { package = "quantlinks-net-constrained", path = "../net-constrained", version = "1.2.0" }
+net-constrained = { package = "quantlinks-net-constrained", path = "../net-constrained", version = "1.2.1" }
 redb = { version = "=5.0.1", default-features = false, features = ["std"] }
 
 [dev-dependencies]

@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-resilience"
-version = "1.2.0"
+version = "1.2.1"
 description = "Link adaptation, FEC/erasure preferences, NACK-only ARQ, make-before-break queueing, and resilience mode policies"
 edition.workspace = true
 rust-version.workspace = true
@@ -14,8 +14,8 @@ readme = "README.md"
 name = "net_resilience"
 
 [dependencies]
-net-air = { package = "quantlinks-net-air", path = "../net-air", version = "1.2.0" }
-net-constrained = { package = "quantlinks-net-constrained", path = "../net-constrained", version = "1.2.0" }
+net-air = { package = "quantlinks-net-air", path = "../net-air", version = "1.2.1" }
+net-constrained = { package = "quantlinks-net-constrained", path = "../net-constrained", version = "1.2.1" }
 
 [lints]
 workspace = true

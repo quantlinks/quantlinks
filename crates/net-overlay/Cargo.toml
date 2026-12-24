@@ -1,6 +1,6 @@
 [package]
 name = "quantlinks-net-overlay"
-version = "1.2.0"
+version = "1.2.1"
 description = "Kademlia DHT records, unannounce, routing profile plumbing, Profile A orchestration, and Profile B spanning-tree mesh"
 edition.workspace = true
 rust-version.workspace = true
@@ -14,10 +14,10 @@ readme = "README.md"
 name = "net_overlay"
 
 [dependencies]
-net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.2.0" }
-net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.0" }
-net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.2.0" }
-net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.2.0" }
+net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.2.1" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.2.1" }
+net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.2.1" }
+net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.2.1" }
 
 [lints]
 workspace = true
