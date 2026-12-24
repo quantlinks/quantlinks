@@ -258,6 +258,25 @@ def main() -> int:
         if "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /dist/quantlinks_*.deb" not in text:
             errors.append("release.yml Linux smoke container must resolve and install package runtime dependencies")
 
+    publish = workflow_dir / "publish.yml"
+    if not publish.is_file():
+        errors.append("missing publish.yml")
+    else:
+        text = publish.read_text(encoding="utf-8")
+        for needle in [
+            "push:",
+            '"v*"',
+            "environment: crates.io",
+            "id-token: write",
+            "rust-lang/crates-io-auth-action@",
+            "scripts/release/publish-crates.py",
+            "CARGO_REGISTRY_TOKEN",
+        ]:
+            if needle not in text:
+                errors.append(f"publish.yml missing required setting/step: {needle}")
+        if "workflow_dispatch:" in text:
+            errors.append("publish.yml must only run from release tags, not workflow_dispatch")
+
     pages = workflow_dir / "pages.yml"
     if not pages.is_file():
         errors.append("missing GitHub Pages workflow .github/workflows/pages.yml")

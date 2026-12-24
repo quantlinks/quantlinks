@@ -31,4 +31,4 @@ export LSAN_OPTIONS="${LSAN_OPTIONS:-detect_leaks=0}"
 # Instrument the workspace and std for the unsafe platform crates plus the
 # loopback/netns test surfaces that exercise their FFI boundaries.
 cargo +nightly test --locked -Zbuild-std --target "$target" \
-  -p net-transport-io -p net-vpn -p net-air-iface --lib --tests
+  -p quantlinks-net-transport-io -p quantlinks-net-vpn -p quantlinks-net-air-iface --lib --tests

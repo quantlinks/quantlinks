@@ -1,4 +1,4 @@
-# node-daemon
+# quantlinks-node-daemon
 
 Privileged netd daemon assembly with local authority binding, role-scoped surfaces, crash reconciliation, plan/apply wiring, and service integration.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `audit`, `daemon`, `error`, `fastpath`, `frame_tran
 ## Testing
 
 ```sh
-cargo test -p node-daemon --all-targets --all-features
+cargo test -p quantlinks-node-daemon --all-targets --all-features
 ```
 
 ## Related documentation

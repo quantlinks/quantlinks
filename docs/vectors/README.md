@@ -64,7 +64,7 @@ Each JSON file is a UTF-8 object:
 4. Run the reference verifier as an oracle during development:
 
    ```sh
-   cargo run -p net-verification --bin quantlinks-verify -- \
+   cargo run -p quantlinks-net-verification --bin quantlinks-verify -- \
      conformance --vectors docs/vectors
    ```
 

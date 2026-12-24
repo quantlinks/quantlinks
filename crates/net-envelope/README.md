@@ -1,4 +1,4 @@
-# net-envelope
+# quantlinks-net-envelope
 
 Operating envelopes, hard cutoffs, wire-cost budgets, transcript pinning, and
 intent presets.
@@ -11,7 +11,7 @@ intent presets.
 - `enforce_cutoff` rejects QUIC on E0, DHT and per-message capability chains
   below E2, interactive media at E0, and plugin/TUN workloads at E0.
 - `budgets.rs` + `budgets/baseline.json` declare E0 per-message and E3 per-flow
-  byte budgets; `cargo run -p net-envelope --bin check-wire-budgets` fails when a
+  byte budgets; `cargo run -p quantlinks-net-envelope --bin check-wire-budgets` fails when a
   declaration increases over the committed baseline. The check is part of
   `./scripts/lint.sh`.
 - `NegotiatedTranscript` pins envelope, suite, suite floor, allowed suites, and

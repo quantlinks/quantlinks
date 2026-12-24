@@ -7,7 +7,7 @@ cd "$root"
 
 netd="${NETD_BIN:-$root/target/debug/netd}"
 if [[ ! -x "$netd" ]]; then
-  cargo build --locked -p node-daemon --bin netd >/dev/null
+  cargo build --locked -p quantlinks-node-daemon --bin netd >/dev/null
 fi
 if [[ ! -f crates/net-ui/web/dist/index.html ]]; then
   echo "error: frontend bundle missing; run pnpm install --frozen-lockfile && pnpm run build in crates/net-ui/web" >&2

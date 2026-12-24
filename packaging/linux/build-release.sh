@@ -24,9 +24,9 @@ if [[ "${USE_CARGO_AUDITABLE:-0}" == "1" ]]; then
   cargo_args=(auditable build --locked --release --target "$target")
 fi
 
-cargo "${cargo_args[@]}" -p node-daemon -p netctl -p net-release -p net-obs -p net-telemetry-collector -p net-policy --features node-daemon/hardware
+cargo "${cargo_args[@]}" -p quantlinks-node-daemon -p quantlinks-netctl -p quantlinks-net-release -p quantlinks-net-obs -p quantlinks-net-telemetry-collector -p quantlinks-net-policy --features quantlinks-node-daemon/hardware
 if [[ "$with_compio" == "1" ]]; then
-  cargo "${cargo_args[@]}" -p net-transport-io --features compio
+  cargo "${cargo_args[@]}" -p quantlinks-net-transport-io --features compio
 fi
 desktop_bin="$(SKIP_DESKTOP="${SKIP_DESKTOP:-0}" bash -c 'if [[ "$SKIP_DESKTOP" == "1" ]]; then exit 0; fi; scripts/release/build-desktop.sh "$1" "$2"' _ "$target" "$root/target/desktop")"
 

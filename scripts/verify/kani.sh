@@ -21,7 +21,7 @@ fi
 # crates; allow that lint under Kani despite the workspace's deny.
 export RUSTFLAGS="-A macro-use-extern-crate${RUSTFLAGS:+ $RUSTFLAGS}"
 
-for crate in net-transport-proto net-auth net-blobs net-constrained; do
+for crate in quantlinks-net-transport-proto quantlinks-net-auth quantlinks-net-blobs quantlinks-net-constrained; do
   echo "kani: checking proofs for ${crate}"
   cargo kani -p "$crate"
 done

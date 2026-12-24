@@ -1,4 +1,4 @@
-# net-resolver
+# quantlinks-net-resolver
 
 Split-DNS resolver with local per-peer zones, per-tunnel scoped resolvers and
 search domains, explicit clearnet DoQ upstreams, local cache restrictions, and

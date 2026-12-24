@@ -1,4 +1,4 @@
-# net-update
+# quantlinks-net-update
 
 Signed anti-rollback updates with ML-DSA-87 + LMS/XMSS verification, offline signing, delta checks, slot rollback, and SBOM hooks.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `counter`, `engine`, `error`, `manifest`, `offline`
 ## Testing
 
 ```sh
-cargo test -p net-update --all-targets --all-features
+cargo test -p quantlinks-net-update --all-targets --all-features
 ```
 
 ## Related documentation

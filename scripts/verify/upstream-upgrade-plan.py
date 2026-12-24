@@ -7,16 +7,16 @@ import pathlib
 
 
 LANES = {
-    "noq": ["cargo test --locked -p net-transport-proto", "./scripts/verify/fuzz-smoke.sh", "./scripts/verify/kani.sh"],
-    "noq-proto": ["cargo test --locked -p net-transport-proto", "./scripts/verify/fuzz-smoke.sh", "./scripts/verify/kani.sh"],
-    "wasmtime": ["cargo test --locked -p net-plugins", "cargo test --locked -p net-verification --test conformance"],
-    "wasmtime-wasi": ["cargo test --locked -p net-plugins", "cargo test --locked -p net-verification --test conformance"],
-    "libcrux-ml-kem": ["cargo test --locked -p net-crypto --test providers --features providers-libcrux", "cargo test --locked -p net-verification --test conformance"],
-    "libcrux-ml-dsa": ["cargo test --locked -p net-crypto --test providers --features providers-libcrux", "cargo test --locked -p net-verification --test conformance"],
-    "h3": ["cargo test --locked -p net-web --test phase27_web_live", "./scripts/verify/fuzz-smoke.sh"],
-    "prost": ["cargo test --locked -p net-api", "cargo test --locked -p net-verification --test conformance"],
-    "tonic": ["cargo test --locked -p net-api", "cargo test --locked -p net-plugins"],
-    "aws-lc-rs": ["cargo test --locked -p net-crypto --test kat", "./scripts/verify/supply-chain-review.sh"],
+    "noq": ["cargo test --locked -p quantlinks-net-transport-proto", "./scripts/verify/fuzz-smoke.sh", "./scripts/verify/kani.sh"],
+    "noq-proto": ["cargo test --locked -p quantlinks-net-transport-proto", "./scripts/verify/fuzz-smoke.sh", "./scripts/verify/kani.sh"],
+    "wasmtime": ["cargo test --locked -p quantlinks-net-plugins", "cargo test --locked -p quantlinks-net-verification --test conformance"],
+    "wasmtime-wasi": ["cargo test --locked -p quantlinks-net-plugins", "cargo test --locked -p quantlinks-net-verification --test conformance"],
+    "libcrux-ml-kem": ["cargo test --locked -p quantlinks-net-crypto --test providers --features providers-libcrux", "cargo test --locked -p quantlinks-net-verification --test conformance"],
+    "libcrux-ml-dsa": ["cargo test --locked -p quantlinks-net-crypto --test providers --features providers-libcrux", "cargo test --locked -p quantlinks-net-verification --test conformance"],
+    "h3": ["cargo test --locked -p quantlinks-net-web --test phase27_web_live", "./scripts/verify/fuzz-smoke.sh"],
+    "prost": ["cargo test --locked -p quantlinks-net-api", "cargo test --locked -p quantlinks-net-verification --test conformance"],
+    "tonic": ["cargo test --locked -p quantlinks-net-api", "cargo test --locked -p quantlinks-net-plugins"],
+    "aws-lc-rs": ["cargo test --locked -p quantlinks-net-crypto --test kat", "./scripts/verify/supply-chain-review.sh"],
     "kani": ["./scripts/verify/check-kani-compat.py", "./scripts/verify/kani.sh"],
     "typst": ["./docs/whitepaper/build.sh", "./scripts/lint.sh whitepaper"],
     "tauri": [

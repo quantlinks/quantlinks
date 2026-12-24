@@ -6,16 +6,16 @@ edition = "2024"
 
 [dependencies]
 bolero = "0.13.7"
-net-air = { path = "../crates/net-air" }
-net-auth = { path = "../crates/net-auth" }
-net-blobs = { path = "../crates/net-blobs" }
-net-constrained = { path = "../crates/net-constrained" }
-net-crypto = { path = "../crates/net-crypto" }
-net-dtn = { path = "../crates/net-dtn" }
-net-policy = { path = "../crates/net-policy" }
-net-sync = { path = "../crates/net-sync" }
-net-transport-proto = { path = "../crates/net-transport-proto" }
-net-update = { path = "../crates/net-update" }
+net-air = { package = "quantlinks-net-air", path = "../crates/net-air" }
+net-auth = { package = "quantlinks-net-auth", path = "../crates/net-auth" }
+net-blobs = { package = "quantlinks-net-blobs", path = "../crates/net-blobs" }
+net-constrained = { package = "quantlinks-net-constrained", path = "../crates/net-constrained" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../crates/net-crypto" }
+net-dtn = { package = "quantlinks-net-dtn", path = "../crates/net-dtn" }
+net-policy = { package = "quantlinks-net-policy", path = "../crates/net-policy" }
+net-sync = { package = "quantlinks-net-sync", path = "../crates/net-sync" }
+net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../crates/net-transport-proto" }
+net-update = { package = "quantlinks-net-update", path = "../crates/net-update" }
 serde_json = "1.0.157"
 
 [workspace]

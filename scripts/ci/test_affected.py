@@ -14,25 +14,25 @@ affected = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(affected)
 
 DIRS = {
-    "crates/net-crypto": "net-crypto",
-    "crates/net-auth": "net-auth",
-    "crates/node-daemon": "node-daemon",
-    "crates/net-verification": "net-verification",
-    "crates/net-vpn": "net-vpn",
-    "crates/net-transport-io": "net-transport-io",
-    "crates/net-air-iface": "net-air-iface",
-    "crates/net-ui": "net-ui",
+    "crates/net-crypto": "quantlinks-net-crypto",
+    "crates/net-auth": "quantlinks-net-auth",
+    "crates/node-daemon": "quantlinks-node-daemon",
+    "crates/net-verification": "quantlinks-net-verification",
+    "crates/net-vpn": "quantlinks-net-vpn",
+    "crates/net-transport-io": "quantlinks-net-transport-io",
+    "crates/net-air-iface": "quantlinks-net-air-iface",
+    "crates/net-ui": "quantlinks-net-ui",
     "crates/net-ui/web": "net-ui-web",
 }
 REVERSE = {
-    "net-crypto": {"net-auth", "node-daemon"},
-    "net-auth": {"node-daemon"},
-    "node-daemon": set(),
-    "net-verification": set(),
-    "net-vpn": set(),
-    "net-transport-io": set(),
-    "net-air-iface": set(),
-    "net-ui": set(),
+    "quantlinks-net-crypto": {"quantlinks-net-auth", "quantlinks-node-daemon"},
+    "quantlinks-net-auth": {"quantlinks-node-daemon"},
+    "quantlinks-node-daemon": set(),
+    "quantlinks-net-verification": set(),
+    "quantlinks-net-vpn": set(),
+    "quantlinks-net-transport-io": set(),
+    "quantlinks-net-air-iface": set(),
+    "quantlinks-net-ui": set(),
     "net-ui-web": set(),
 }
 
@@ -56,9 +56,9 @@ class ClassifyTests(unittest.TestCase):
 
     def test_unsafe_crates_select_verification_lane(self) -> None:
         for package, directory in (
-            ("net-transport-io", "crates/net-transport-io"),
-            ("net-vpn", "crates/net-vpn"),
-            ("net-air-iface", "crates/net-air-iface"),
+            ("quantlinks-net-transport-io", "crates/net-transport-io"),
+            ("quantlinks-net-vpn", "crates/net-vpn"),
+            ("quantlinks-net-air-iface", "crates/net-air-iface"),
         ):
             with self.subTest(package=package):
                 result = affected.classify([f"{directory}/src/lib.rs"], DIRS, REVERSE)
@@ -86,7 +86,7 @@ class ClassifyTests(unittest.TestCase):
     def test_leaf_crate_selects_reverse_dependencies(self) -> None:
         result = affected.classify(["crates/net-crypto/src/lib.rs"], DIRS, REVERSE)
         self.assertTrue(result["lanes"]["rust"])
-        self.assertEqual(result["packages"], ["net-auth", "net-crypto", "node-daemon"])
+        self.assertEqual(result["packages"], ["quantlinks-net-auth", "quantlinks-net-crypto", "quantlinks-node-daemon"])
         self.assertTrue(result["lanes"]["system_integration"])
         self.assertTrue(result["lanes"]["verification"])
         self.assertTrue(result["lanes"]["fuzz"])
@@ -95,7 +95,7 @@ class ClassifyTests(unittest.TestCase):
 
     def test_manifest_change_uses_workspace_graph(self) -> None:
         result = affected.classify(["crates/node-daemon/Cargo.toml"], DIRS, REVERSE)
-        self.assertEqual(result["packages"], ["node-daemon"])
+        self.assertEqual(result["packages"], ["quantlinks-node-daemon"])
         self.assertTrue(result["lanes"]["live_e2e"])
 
     def test_root_and_selector_changes_force_full(self) -> None:
@@ -109,7 +109,7 @@ class ClassifyTests(unittest.TestCase):
         result = affected.classify([".github/workflows/ci.yml"], DIRS, REVERSE)
         self.assertFalse(result["full"])
         self.assertTrue(result["lanes"]["rust"])
-        self.assertIn("node-daemon", result["packages"])
+        self.assertIn("quantlinks-node-daemon", result["packages"])
         self.assertTrue(result["lanes"]["shell"])
         self.assertFalse(result["lanes"]["kani"])
 

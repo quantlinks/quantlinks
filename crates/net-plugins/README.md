@@ -1,4 +1,4 @@
-# net-plugins
+# quantlinks-net-plugins
 
 Sandboxed Wasmtime Component Model plugin host with WIT capabilities, attenuated tokens, resource limits, and local IPC.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `error`, `host`, `ipc`, `lifecycle`, `limits`, `man
 ## Testing
 
 ```sh
-cargo test -p net-plugins --all-targets --all-features
+cargo test -p quantlinks-net-plugins --all-targets --all-features
 ```
 
 ## Related documentation

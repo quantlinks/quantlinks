@@ -34,7 +34,7 @@ export CARGO_NET_OFFLINE=true
 echo "commons: building offline from clean checkout"
 (
   cd "$work"
-  cargo build --locked --offline -p node-daemon -p netctl -p net-verification >/dev/null
+  cargo build --locked --offline -p quantlinks-node-daemon -p quantlinks-netctl -p quantlinks-net-verification >/dev/null
 )
 netd="$CARGO_TARGET_DIR/debug/netd"
 netctl="$CARGO_TARGET_DIR/debug/netctl"
@@ -73,7 +73,7 @@ fi
 echo "commons: offline identity, telemetry-disabled, direct two-peer, and role-matrix tests"
 (
   cd "$work"
-  cargo test --locked --offline -p net-verification --test commons >/dev/null
+  cargo test --locked --offline -p quantlinks-net-verification --test commons >/dev/null
 )
 
 echo "commons: conformance vectors against clean reference build"
@@ -91,7 +91,7 @@ fi
 # reused while changed workspace crates still rebuild by fingerprint.
 (
   cd "$fork"
-  cargo build --locked --offline -p net-verification >/dev/null
+  cargo build --locked --offline -p quantlinks-net-verification >/dev/null
 )
 "$CARGO_TARGET_DIR/debug/quantlinks-verify" conformance --vectors "$fork/docs/vectors" >/dev/null
 

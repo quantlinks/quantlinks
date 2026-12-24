@@ -336,7 +336,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Build netd and run Playwright against live netd --web
         run: |
-          cargo build --locked -p node-daemon --bin netd
+          cargo build --locked -p quantlinks-node-daemon --bin netd
           ./scripts/release/live-e2e.sh
       - name: Upload live E2E artifacts
         if: failure()
@@ -437,7 +437,7 @@ jobs:
           path: target/feature-coverage-report.json
           if-no-files-found: ignore
       - name: Cross-role conformance vectors
-        run: cargo run --quiet --locked -p net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors
+        run: cargo run --quiet --locked -p quantlinks-net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors
 
   kani:
     name: kani formal verification

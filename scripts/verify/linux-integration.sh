@@ -24,13 +24,13 @@ ip netns list >/dev/null
 ./scripts/netns-smoke.sh
 
 echo "linux-integration: live loopback QUIC/TLS and DoQ/resolver integration tests"
-cargo test --locked -p net-transport-io --test phase26_live_transport
-cargo test --locked -p net-resolver --test phase26_dns_wire
-cargo test --locked -p net-transport-io --test phase26_doq
+cargo test --locked -p quantlinks-net-transport-io --test phase26_live_transport
+cargo test --locked -p quantlinks-net-resolver --test phase26_dns_wire
+cargo test --locked -p quantlinks-net-transport-io --test phase26_doq
 
 if [[ -c /dev/net/tun ]]; then
   echo "linux-integration: /dev/net/tun present; running TUN compatibility tests"
-  cargo test --locked -p net-vpn --test phase26_wintun_wiring
+  cargo test --locked -p quantlinks-net-vpn --test phase26_wintun_wiring
 else
   echo "linux-integration: /dev/net/tun unavailable in this runner; TUN device probe skipped (no claim of TUN execution)"
 fi

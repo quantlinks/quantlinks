@@ -1,4 +1,4 @@
-# net-vpn
+# quantlinks-net-vpn
 
 Approved platform crate for cross-platform Layer 3 VPN support. Small,
 documented `unsafe` blocks wrap OS TUN syscalls in `platform.rs`; every unsafe

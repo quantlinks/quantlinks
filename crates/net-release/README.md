@@ -1,4 +1,4 @@
-# net-release
+# quantlinks-net-release
 
 Reproducible release tooling: SBOM generation, signed manifest assembly/verification, offline key-index handling, and localized docs-site generation.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `docsgen`, `error`, `offline`, `release`, `update_s
 ## Testing
 
 ```sh
-cargo test -p net-release --all-targets --all-features
+cargo test -p quantlinks-net-release --all-targets --all-features
 ```
 
 ## Related documentation

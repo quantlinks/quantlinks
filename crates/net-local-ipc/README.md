@@ -1,4 +1,4 @@
-# net-local-ipc
+# quantlinks-net-local-ipc
 
 Cross-platform user-scoped local IPC endpoint, listener, connection, and peer-credential primitives.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: crate-root public types (`LocalEndpoint`, `LocalLis
 ## Testing
 
 ```sh
-cargo test -p net-local-ipc --all-targets --all-features
+cargo test -p quantlinks-net-local-ipc --all-targets --all-features
 ```
 
 ## Related documentation

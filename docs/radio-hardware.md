@@ -151,7 +151,7 @@ The hardware serial path is compiled into release packages. Source builds need
 the `hardware` feature, for example:
 
 ```sh
-cargo build -p node-daemon --features node-daemon/hardware
+cargo build -p quantlinks-node-daemon --features quantlinks-node-daemon/hardware
 ```
 
 Without the feature the daemon still starts and reports the radio as failed
@@ -183,7 +183,7 @@ relayed message test, see the [mesh network guide](mesh-network-guide.md).
 | `RNode reported error during configuration` | Check frequency/bandwidth/SF/CR/TX power are supported by the board and region; check `rnode_last_error` in diagnostics. |
 | KISS board transmits nothing | Confirm the firmware is a KISS TNC build, baud matches, and the `[radio]` parameters mirror the firmware settings. |
 | `radio enable requires signed spectrum policy` / `RegulatoryRefused` | Supply `--policy-bundle`, ensure duty cycle is non-zero, and keep TX power/bandwidth within the signed policy. |
-| `air-interface hardware feature not enabled` | Rebuild with `--features node-daemon/hardware` or use a release package. |
+| `air-interface hardware feature not enabled` | Rebuild with `--features quantlinks-node-daemon/hardware` or use a release package. |
 | Parcels remain in custody after transmit | Radio write failed or contact window/ledger refused the frame; inspect `netctl radio status`, `netctl logs`, and the signed contact plan. |
 
 ## Limitations and security notes

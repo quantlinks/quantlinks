@@ -1,16 +1,21 @@
 [package]
-name = "net-blobs"
+name = "quantlinks-net-blobs"
 version = "1.1.2"
 description = "SHA-384 Merkle verified streaming, resumable blobs, storage lifecycle, compression manifests, and blob tickets"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_blobs"
 
 [dependencies]
-net-auth = { path = "../net-auth", version = "1.1.2" }
-net-crypto = { path = "../net-crypto", version = "1.1.2" }
+net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.1.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
 brotli = "=9.1.6"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"

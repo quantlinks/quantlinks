@@ -1,4 +1,4 @@
-# net-air-iface
+# quantlinks-net-air-iface
 
 Deterministic air-interface drivers and framing/escaping for RNode, KISS,
 AX.25, serial, BLE, and Pipe. The crate forbids unsafe code and uses no ambient

@@ -1,16 +1,21 @@
 [package]
-name = "net-telemetry-collector"
+name = "quantlinks-net-telemetry-collector"
 version = "1.1.2"
 description = "Authenticated telemetry ingestion and k-anonymous public dataset aggregation"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_telemetry_collector"
 
 [dependencies]
-net-crypto = { path = "../net-crypto", version = "1.1.2" }
-net-telemetry = { path = "../net-telemetry", version = "1.1.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
+net-telemetry = { package = "quantlinks-net-telemetry", path = "../net-telemetry", version = "1.1.2" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 

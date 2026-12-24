@@ -180,9 +180,9 @@ docs/whitepaper/build.sh /tmp/check.pdf     # writes to another path
 </ul>
 <h2 id="building-the-localized-docs-site">Building the localized docs site</h2>
 <p>Requires the pinned Rust toolchain:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">cargo run -p net-release --bin quantlinks-docs -- references --root . --write
-cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write
-cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">cargo run -p quantlinks-net-release --bin quantlinks-docs -- references --root . --write
+cargo run -p quantlinks-net-release --bin quantlinks-docs -- build --root . --output docs/site --write
+cargo run -p quantlinks-net-release --bin quantlinks-docs -- build --root . --output docs/site --check
 </code></pre></div>
 <p>The build fails on a missing launch locale, missing translation string, unmarked machine-generated translation, missing policy/reference asset, stale generated API/config reference, or a missing in-app docs anchor.</p>
 

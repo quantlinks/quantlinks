@@ -22,7 +22,7 @@ if [[ "${USE_CARGO_AUDITABLE:-0}" == "1" ]]; then
   cargo_args=(auditable build --locked --release)
 fi
 for target in x86_64-apple-darwin aarch64-apple-darwin; do
-  cargo "${cargo_args[@]}" --target "$target" -p node-daemon -p netctl -p net-release -p net-obs -p net-telemetry-collector -p net-policy --features node-daemon/hardware
+  cargo "${cargo_args[@]}" --target "$target" -p quantlinks-node-daemon -p quantlinks-netctl -p quantlinks-net-release -p quantlinks-net-obs -p quantlinks-net-telemetry-collector -p quantlinks-net-policy --features quantlinks-node-daemon/hardware
   scripts/release/build-desktop.sh "$target" "target/desktop-${target}" >/dev/null
 done
 

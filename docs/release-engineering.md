@@ -75,7 +75,7 @@ no signing identities, passwords, or API keys are stored in the repository.
 
 `packaging/windows/build-release.ps1` verifies that NASM and the MSVC build
 tools are available for `aws-lc-sys`, builds Windows MSVC artifacts with the
-`net-vpn/wintun-embed` feature enabled, validates that `wintun.dll` matches the
+`quantlinks-net-vpn/wintun-embed` feature enabled, validates that `wintun.dll` matches the
 architecture of `netd.exe`, and stages `netd.exe`, `netctl.exe`,
 `wintun.dll`, `Install-NetdService.ps1`, checksums, and evidence under
 `dist\windows\`. The installer copies the architecture-matched Wintun driver
@@ -215,9 +215,9 @@ rewritten diff before publishing a fork's first release.
 site:
 
 ```sh
-cargo run -p net-release --bin quantlinks-docs -- references --root . --write
-cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --write
-cargo run -p net-release --bin quantlinks-docs -- build --root . --output docs/site --check
+cargo run -p quantlinks-net-release --bin quantlinks-docs -- references --root . --write
+cargo run -p quantlinks-net-release --bin quantlinks-docs -- build --root . --output docs/site --write
+cargo run -p quantlinks-net-release --bin quantlinks-docs -- build --root . --output docs/site --check
 ```
 
 - API reference markdown is generated from `crates/net-api`'s proto3 IDL.
@@ -273,7 +273,7 @@ disk image to verify the app bundle, LaunchDaemon plist, and checksums.
 ### Windows installer
 
 `packaging/windows/build-release.ps1` builds the workspace binaries with
-`net-vpn/wintun-embed`, the Tauri desktop binary, validates PE machine
+`quantlinks-net-vpn/wintun-embed`, the Tauri desktop binary, validates PE machine
 architecture against the provisioned `wintun.dll`, stages all role binaries and
 docs, and invokes `makensis` (`packaging/windows/quantlinks.nsi`) to produce
 `quantlinks-windows-<target>-installer.exe`. `Install-NetdService.ps1` copies

@@ -26,7 +26,7 @@ rm -rf "$output_dir"
 mkdir -p "$output_dir"
 cp -R "$artifact_dir/." "$output_dir/"
 
-net_release=(cargo run --quiet -p net-release --bin net-release --)
+net_release=(cargo run --quiet -p quantlinks-net-release --bin net-release --)
 "${net_release[@]}" sbom --output "$output_dir/sbom.cdx.json" >/dev/null
 
 while IFS= read -r archive; do

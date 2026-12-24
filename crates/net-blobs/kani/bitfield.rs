@@ -1,4 +1,4 @@
-// Kani harnesses for chunk bitfield partial transitions (run by `cargo kani -p net-blobs`).
+// Kani harnesses for chunk bitfield partial transitions (run by `cargo kani -p quantlinks-net-blobs`).
 
 use crate::ChunkBitfield;
 

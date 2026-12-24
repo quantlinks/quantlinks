@@ -1,4 +1,4 @@
-# net-dtn
+# quantlinks-net-dtn
 
 Sans-io delay-tolerant networking for quantlinks: signed contact plans,
 BPv7/LTP-informed bundles and custody transfer, earliest-delivery routing,

@@ -1,15 +1,20 @@
 [package]
-name = "net-support"
+name = "quantlinks-net-support"
 version = "1.1.2"
 description = "Private support-inbox invitations, one-bundle grants, and scoped reader authorization"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_support"
 
 [dependencies]
-net-crypto = { path = "../net-crypto", version = "1.1.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
 serde = { version = "1.0.230", features = ["derive"] }
 
 [lints]

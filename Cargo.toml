@@ -8,6 +8,8 @@ edition = "2024"
 rust-version = "1.100.0"
 license = "AGPL-3.0-only"
 repository = "https://github.com/quantlinks/quantlinks"
+keywords = ["quantlinks", "p2p", "networking", "post-quantum"]
+categories = ["network-programming", "cryptography"]
 
 [workspace.lints.rust]
 unsafe_code = "deny"

@@ -1,4 +1,4 @@
-# net-parcel
+# quantlinks-net-parcel
 
 Durable E0 custody storage backed by `redb`.
 

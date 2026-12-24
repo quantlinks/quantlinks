@@ -28,9 +28,9 @@ mkdir -p "$out_dir"
 
 # Deterministic regression checks for wire budgets, sharding, and offload
 # capability fallback run in the same job as the hardware benchmark.
-cargo run --quiet --locked -p net-envelope --bin check-wire-budgets | tee "$out_dir/wire-budgets.log"
-cargo test --locked -p net-transport-io --test phase6 | tee "$out_dir/phase6-offload-shard.log"
-cargo build --locked --release -p net-transport-io --example netns_probe --example throughput_smoke
+cargo run --quiet --locked -p quantlinks-net-envelope --bin check-wire-budgets | tee "$out_dir/wire-budgets.log"
+cargo test --locked -p quantlinks-net-transport-io --test phase6 | tee "$out_dir/phase6-offload-shard.log"
+cargo build --locked --release -p quantlinks-net-transport-io --example netns_probe --example throughput_smoke
 probe="$PWD/target/release/examples/netns_probe"
 throughput="$PWD/target/release/examples/throughput_smoke"
 "$throughput" | tee "$out_dir/throughput-smoke.log"

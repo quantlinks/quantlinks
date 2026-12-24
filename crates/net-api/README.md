@@ -1,4 +1,4 @@
-# net-api
+# quantlinks-net-api
 
 Versioned proto3 management API, JSON transcoding, admin session authority, idempotent plan/apply, and push events.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `actions`, `auth`, `docs`, `error`, `json`, `local_
 ## Testing
 
 ```sh
-cargo test -p net-api --all-targets --all-features
+cargo test -p quantlinks-net-api --all-targets --all-features
 ```
 
 ## Related documentation

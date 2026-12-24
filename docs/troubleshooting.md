@@ -120,7 +120,7 @@ strings fail before any OS command runs.
   Diagnostics or run `netctl logs`.
 - **Settings forms come from `docs/config-schema.json`;** if the UI build
   reports a missing schema or stale generated content, run
-  `cargo run --locked -p net-release --bin quantlinks-docs -- references --root . --write`
+  `cargo run --locked -p quantlinks-net-release --bin quantlinks-docs -- references --root . --write`
   then rebuild the frontend (`cd crates/net-ui/web && pnpm install --frozen-lockfile && pnpm run build`).
 - Connect preset apply, Network kill-switch changes, and Settings proposals
   require a fresh Plan, diff review, confirmation checkbox, and Apply; a
@@ -149,7 +149,7 @@ From a source checkout (the verifier and vectors are not installed with release
 packages):
 
 ```sh
-cargo run --locked -p net-verification --bin quantlinks-verify -- \
+cargo run --locked -p quantlinks-net-verification --bin quantlinks-verify -- \
   conformance --vectors docs/vectors
 ./scripts/verify/supply-chain-review.sh
 ./scripts/lint.sh all
@@ -221,7 +221,7 @@ cargo run --locked -p net-verification --bin quantlinks-verify -- \
 - Windows builds need MSVC, NASM (aws-lc-rs), NSIS, and a Wintun DLL whose PE
   machine matches `netd.exe`; the release builder validates both.
 - GitHub Pages/docs: regenerate with
-  `cargo run --locked -p net-release --bin quantlinks-docs -- references --root . --write`
+  `cargo run --locked -p quantlinks-net-release --bin quantlinks-docs -- references --root . --write`
   and `... quantlinks-docs -- build --root . --output docs/site --write`, then
   validate with `./scripts/lint.sh docs`. Workflow preflight
   (`python3 scripts/verify/check-workflows.py`) checks local workflow scripts,
@@ -237,5 +237,5 @@ cargo run --locked -p net-verification --bin quantlinks-verify -- \
   signed spectrum policy refusals are covered in the
   [LoRa radio hardware guide](radio-hardware.md#troubleshooting).
 - If `netctl radio status` reports `air-interface hardware feature not
-  enabled`, rebuild with `--features node-daemon/hardware` or use a release
+  enabled`, rebuild with `--features quantlinks-node-daemon/hardware` or use a release
   package.

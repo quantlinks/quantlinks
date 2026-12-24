@@ -35,7 +35,7 @@ PREFLIGHT_COMMANDS = [
     ["python3", "scripts/verify/check-docs-links.py"],
     ["./scripts/lint.sh", "assets"],
     ["./scripts/lint.sh", "deny"],
-    ["cargo", "test", "--locked", "-p", "net-release", "--test", "phase23_release", "--test", "phase28_update_server"],
+    ["cargo", "test", "--locked", "-p", "quantlinks-net-release", "--test", "phase23_release", "--test", "phase28_update_server"],
 ]
 
 
@@ -346,7 +346,7 @@ def prepare_release(
             "run",
             "--quiet",
             "-p",
-            "net-release",
+            "quantlinks-net-release",
             "--bin",
             "quantlinks-docs",
             "--",

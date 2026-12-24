@@ -25,4 +25,4 @@ export RUSTFLAGS="${RUSTFLAGS:-} -Zsanitizer=thread"
 export TSAN_OPTIONS="${TSAN_OPTIONS:-halt_on_error=1 second_deadlock_stack=1}"
 
 cargo +nightly test --locked -Zbuild-std --target "$target" \
-  -p net-local-ipc -p net-api -p net-obs -p net-supervisor --tests
+  -p quantlinks-net-local-ipc -p quantlinks-net-api -p quantlinks-net-obs -p quantlinks-net-supervisor --tests

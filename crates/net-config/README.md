@@ -1,4 +1,4 @@
-# net-config
+# quantlinks-net-config
 
 Layered declarative TOML configuration with JSON Schema, restrict-only policy resolution, provenance, explain views, and plan/apply diffs.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `error`, `loader`, `patch`, `plan`, `policy`, `prov
 ## Testing
 
 ```sh
-cargo test -p net-config --all-targets --all-features
+cargo test -p quantlinks-net-config --all-targets --all-features
 ```
 
 ## Related documentation

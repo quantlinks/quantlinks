@@ -47,7 +47,7 @@ remain for scheduled or disconnected DTN links.
    source with the hardware feature:
 
 ```sh
-cargo build -p node-daemon --features node-daemon/hardware
+cargo build -p quantlinks-node-daemon --features quantlinks-node-daemon/hardware
 ```
 
 3. Attach the antenna before transmitting. Confirm your regional band and
@@ -229,7 +229,7 @@ expiry/quota behavior.
 | No mesh paths or peers | Same frequency/bandwidth/SF/CR and channel; antennas/range; Field preset or constrained-parcel routing enabled; nodes running long enough to exchange announces; `routing.allow_relay = true` on relay B. |
 | KISS board transmits nothing | KISS TNC firmware, baud match, and `[radio]` parameter mirroring. |
 | `radio enable requires signed spectrum policy` / `RegulatoryRefused` | Pass `--policy-bundle`, ensure non-zero duty cycle, and keep TX power/bandwidth within policy. |
-| `air-interface hardware feature not enabled` | Use a release package or rebuild with `--features node-daemon/hardware`. |
+| `air-interface hardware feature not enabled` | Use a release package or rebuild with `--features quantlinks-node-daemon/hardware`. |
 | Messages queued but not draining | Check `bridge_radio = true`, `frame-transport` diagnostics, enabled radio, and restart after config changes. |
 | Relay not forwarding | Set `routing.allow_relay = true` on B and confirm it is in range of both ends. |
 | Parcels stay in custody | Radio write failed or contact window/airtime ledger refused the frame; inspect `radio status`, `logs`, and signed contact plan. |

@@ -1,4 +1,4 @@
-# net-resource
+# quantlinks-net-resource
 
 Sans-io constrained resource offers, chunk framing, retransmission tracking, and resumable reassembly.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: crate-root offer, chunk, retransmission, and reasse
 ## Testing
 
 ```sh
-cargo test -p net-resource --all-targets --all-features
+cargo test -p quantlinks-net-resource --all-targets --all-features
 ```
 
 ## Related documentation

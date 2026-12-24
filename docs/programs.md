@@ -160,7 +160,7 @@ Validates published v1 role and v2 service-boundary vectors and prints a JSON
 report. Default vector directory is `docs/vectors`; mismatches exit non-zero.
 This is workspace verification tooling: the binary and `docs/vectors` are not
 installed by release packages. From a source checkout run it with
-`cargo run --locked -p net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors`.
+`cargo run --locked -p quantlinks-net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors`.
 
 ## `quantlinks-desktop`
 
@@ -207,7 +207,7 @@ quantlinks-state`. See [app-guide.md](app-guide.md) for day-to-day UI use.
   for public HTTPS.
 - Release packages build `node-daemon` with the `hardware` feature for live
   USB-serial RNode/KISS radio attachment; source builds enable it with
-  `--features node-daemon/hardware`. See the
+  `--features quantlinks-node-daemon/hardware`. See the
   [LoRa radio hardware guide](radio-hardware.md) for board setup and
   `netctl radio status`.
 - Hardware-dependent driver tests skip cleanly when hardware is absent;

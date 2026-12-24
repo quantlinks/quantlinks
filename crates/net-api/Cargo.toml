@@ -1,17 +1,22 @@
 [package]
-name = "net-api"
+name = "quantlinks-net-api"
 version = "1.1.2"
 description = "Versioned proto3 management API with JSON transcoding, admin session authority, idempotent plan/apply, and push event subscription"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_api"
 
 [dependencies]
 http = "1.1.0"
 http-body = "1.0.1"
-net-auth = { path = "../net-auth", version = "1.1.2" }
+net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.1.2" }
 prost = { version = "0.14.1", features = ["derive"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
@@ -21,7 +26,7 @@ tonic-prost = "=0.14.11"
 tower-service = "0.3.3"
 
 [dev-dependencies]
-net-crypto = { path = "../net-crypto", version = "1.1.2" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.1.2" }
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "sync", "time"] }
 
 [lints]

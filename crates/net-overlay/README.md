@@ -1,4 +1,4 @@
-# net-overlay
+# quantlinks-net-overlay
 
 Discovery and mesh routing foundations: E2+ Kademlia DHT records and
 routing, single-attempt non-blocking unannounce, rendezvous/routing-profile

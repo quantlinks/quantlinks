@@ -1,12 +1,17 @@
 [package]
-name = "net-local-ipc"
+name = "quantlinks-net-local-ipc"
 version = "1.1.2"
 description = "Cross-platform user-scoped local IPC endpoint/listener/peer-credential primitives for quantlinks daemons"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_local_ipc"
 
 [dependencies]
 interprocess = { version = "=2.4.11", default-features = false }

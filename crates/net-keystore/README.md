@@ -1,4 +1,4 @@
-# net-keystore
+# quantlinks-net-keystore
 
 Key custody for node and user identity keys with OS keystore bindings, Argon2id fallback, wrapped ML-DSA-87 keys, rotation, and recovery shares.
 
@@ -11,7 +11,7 @@ Key modules and entrypoints: `argon`, `backend`, `error`, `keystore`, `protectio
 ## Testing
 
 ```sh
-cargo test -p net-keystore --all-targets --all-features
+cargo test -p quantlinks-net-keystore --all-targets --all-features
 ```
 
 ## Related documentation

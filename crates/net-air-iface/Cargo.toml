@@ -1,12 +1,17 @@
 [package]
-name = "net-air-iface"
+name = "quantlinks-net-air-iface"
 version = "1.1.2"
 description = "Deterministic air-interface drivers and framing/escaping for RNode, KISS, AX.25, serial, BLE, and Pipe"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_air_iface"
 
 [features]
 hardware = ["dep:serial2"]

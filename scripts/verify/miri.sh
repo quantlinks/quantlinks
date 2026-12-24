@@ -10,8 +10,8 @@ fi
 
 export MIRIFLAGS="${MIRIFLAGS:--Zmiri-disable-isolation -Zmiri-strict-provenance}"
 
-cargo +nightly miri test --locked -p net-transport-proto --test fuzz_smoke
-cargo +nightly miri test --locked -p net-auth --test miri_model
-cargo +nightly miri test --locked -p net-blobs --test miri_model
-cargo +nightly miri test --locked -p net-vpn --test miri_model
-cargo +nightly miri test --locked -p net-constrained --test miri_model
+cargo +nightly miri test --locked -p quantlinks-net-transport-proto --test fuzz_smoke
+cargo +nightly miri test --locked -p quantlinks-net-auth --test miri_model
+cargo +nightly miri test --locked -p quantlinks-net-blobs --test miri_model
+cargo +nightly miri test --locked -p quantlinks-net-vpn --test miri_model
+cargo +nightly miri test --locked -p quantlinks-net-constrained --test miri_model

@@ -1,5 +1,5 @@
 // Kani harnesses for transport control-frame canonical encoding and version
-// negotiation (run by `cargo kani -p net-transport-proto` via Phase 24 CI).
+// negotiation (run by `cargo kani -p quantlinks-net-transport-proto` via Phase 24 CI).
 
 use crate::{ControlFrame, TransportError, negotiate_versions};
 
