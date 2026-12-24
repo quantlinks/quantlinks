@@ -71,6 +71,7 @@ FULL_PATHS = {
     "sgconfig.yml",
     "scripts/lint.sh",
     ".githooks/pre-commit",
+    ".githooks/commit-msg",
 }
 
 Fuzz_CRATES = {

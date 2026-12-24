@@ -83,7 +83,9 @@ Install the repository hooks once per clone:
 The pre-commit hook rejects staged text files with CRLF line endings (all text
 files are normalized to LF by `.gitattributes`), runs `gitleaks git --staged`
 on every commit (install gitleaks first, for example
-`brew install gitleaks`), and runs `./scripts/lint.sh changed`. The changed
+`brew install gitleaks`), and runs `./scripts/lint.sh changed`. The commit-msg
+hook rejects commits without a `Signed-off-by` DCO trailer (use
+`git commit -s`, matching CI's `scripts/check-dco.sh`). The changed
 mode uses `scripts/ci/affected.py` to mirror pull-request CI selection:
 always-on scanners (`typos`, `ast-grep`, `semgrep`, `deny`, `secrets`) run for
 every staged change; Rust checks run for affected workspace packages and their
