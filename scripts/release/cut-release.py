@@ -366,6 +366,10 @@ def prepare_release(
         fail(
             "crates/net-ui/web/node_modules is missing; run `pnpm install --frozen-lockfile` in crates/net-ui/web before cutting a release"
         )
+    # The version bump changes package.json, which makes pnpm's verifyDepsBeforeRun
+    # reject `pnpm run` until the installed workspace metadata is refreshed.
+    print("cut-release: refreshing frontend install metadata for bumped version", file=sys.stderr)
+    run(["pnpm", "install", "--frozen-lockfile"], web_dir, check=True, capture=False)
     print("cut-release: linting and rebuilding frontend bundle", file=sys.stderr)
     run(["pnpm", "run", "lint"], web_dir, check=True, capture=False)
     run(["pnpm", "run", "build"], web_dir, check=True, capture=False)
