@@ -249,10 +249,14 @@ def main() -> int:
             "gh release create",
             "--draft",
             "gh release upload",
+            "--upload-list",
+            "release-upload-files.txt",
             "isDraft",
         ]:
             if needle not in text:
                 errors.append(f"release.yml missing draft-release safeguard: {needle}")
+        if "find release -type f" in text:
+            errors.append("release.yml must not upload the flattened evidence tree")
         if 'gh release create "$GITHUB_REF_NAME"' in text:
             errors.append("release.yml must not publish directly; create a draft release for review")
         if "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /dist/quantlinks_*.deb" not in text:
