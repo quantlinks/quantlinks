@@ -257,6 +257,11 @@ def main() -> int:
             errors.append("release.yml must not publish directly; create a draft release for review")
         if "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /dist/quantlinks_*.deb" not in text:
             errors.append("release.yml Linux smoke container must resolve and install package runtime dependencies")
+        if "./scripts/verify/release-guard.sh" not in text:
+            errors.append("release.yml guard job must run ./scripts/verify/release-guard.sh")
+        cut_release_py = (root / "scripts/release/cut-release.py").read_text(encoding="utf-8")
+        if "scripts/verify/release-guard.sh" not in cut_release_py:
+            errors.append("cut-release.py preflight must run scripts/verify/release-guard.sh")
 
     publish = workflow_dir / "publish.yml"
     if not publish.is_file():
@@ -322,6 +327,10 @@ def main() -> int:
     ci_jobs = job_blocks(ci.read_text(encoding="utf-8"))
     if "rust-lint" not in ci_jobs.get("ci-required", ""):
         errors.append("ci-required must depend on the rust-lint job")
+    if "release-guard" not in ci_jobs.get("ci-required", ""):
+        errors.append("ci-required must depend on the release-guard job")
+    if "./scripts/verify/release-guard.sh" not in ci_jobs.get("release-guard", ""):
+        errors.append("ci.yml release-guard job must run ./scripts/verify/release-guard.sh")
 
     if errors:
         for error in errors:

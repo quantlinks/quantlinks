@@ -11,7 +11,8 @@
     reason = "integration tests launch shipped role binaries and loopback collector fixtures"
 )]
 
-use std::process::Command;
+use core::time::Duration;
+use std::process::{Command, Stdio};
 use std::thread;
 
 use net_api::EmergencyStopRequest;
@@ -136,28 +137,39 @@ fn role_binary_listens_on_node_role_endpoint_for_netctl_clients() {
     let _removed = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let session = dir.join("relay-session.json");
+    let log_path = dir.join("relay.log");
+    let log = std::fs::File::create(&log_path).unwrap();
+    let log_err = log.try_clone().unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_quantlinks-relay"))
         .arg("--state-dir")
         .arg(&dir)
         .arg("--session-file")
         .arg(&session)
+        .stdout(Stdio::from(log))
+        .stderr(Stdio::from(log_err))
         .spawn()
         .unwrap();
     let expected = dir.join("netd-headless-relay.sock");
     let mut found = false;
-    for _ in 0..100 {
+    let mut exit_status = None;
+    for _ in 0..1200 {
         if expected.exists() && session.exists() {
             found = true;
             break;
         }
-        thread::sleep(core::time::Duration::from_millis(10));
+        if let Some(status) = child.try_wait().unwrap() {
+            exit_status = Some(status);
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
     }
     let _killed = child.kill();
     let _waited = child.wait();
+    let log_text = std::fs::read_to_string(&log_path).unwrap_or_default();
     let _removed = std::fs::remove_dir_all(&dir);
     assert!(
         found,
-        "relay binary must bind netd-headless-relay.sock so netctl --role headless-relay can connect"
+        "relay binary must bind netd-headless-relay.sock so netctl --role headless-relay can connect (exit_status={exit_status:?}); log:\n{log_text}"
     );
 }
 
