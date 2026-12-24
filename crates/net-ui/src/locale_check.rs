@@ -41,9 +41,59 @@ pub const REQUIRED_DOC_ANCHORS: [&str; 12] = [
 pub struct CatalogSummary {
     /// Message identifier to sorted placeholder names.
     pub messages: BTreeMap<String, BTreeSet<String>>,
+    /// Message identifier to trimmed message value.
+    pub values: BTreeMap<String, String>,
     /// Comment lines at the start of the file.
     pub comments: Vec<String>,
 }
+
+/// Keys whose localized value may legitimately equal the English value
+/// (proper names, acronyms, and terms that are the same word in a locale).
+pub const ENGLISH_ALLOWLIST: [&str; 43] = [
+    "active-peers",
+    "contact-card-label",
+    "contact-label",
+    "contact-message",
+    "contact-message-action",
+    "contact-window-active",
+    "delegation-count",
+    "delegation-revoked-count",
+    "diagnostics-doctor",
+    "diagnostics-fastpath-session",
+    "diagnostics-fastpath-tun",
+    "diagnostics-mesh-destination",
+    "diagnostics-mesh-interface",
+    "diagnostics-message",
+    "diagnostics-probe",
+    "diagnostics-resource-bytes",
+    "diagnostics-title",
+    "diagnostics-update-action",
+    "diagnostics-update-cause",
+    "dns-upstream",
+    "granted-by",
+    "locale-ar",
+    "locale-en",
+    "locale-es",
+    "locale-fr",
+    "locale-pseudo",
+    "locale-zh-CN",
+    "media-session",
+    "messages-body-label",
+    "messages-card",
+    "messages-destination",
+    "messages-destination-label",
+    "messages-direction",
+    "messages-source",
+    "nav-diagnostics",
+    "nav-sites",
+    "network-airtime-ms",
+    "no",
+    "overview-rtt",
+    "overview-suite",
+    "request-cid",
+    "share-kind-site",
+    "sites-title",
+];
 
 /// Parses a Fluent catalog enough to validate identifiers, placeholders, and
 /// machine-translation markers.
@@ -53,6 +103,7 @@ pub struct CatalogSummary {
 /// Returns a human-readable description of malformed entries or duplicates.
 pub fn parse_catalog(source: &str) -> Result<CatalogSummary, String> {
     let mut messages: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut values: BTreeMap<String, String> = BTreeMap::new();
     let mut current_id: Option<String> = None;
     let mut current_value = String::new();
     let mut comments = Vec::new();
@@ -77,7 +128,7 @@ pub fn parse_catalog(source: &str) -> Result<CatalogSummary, String> {
             && trimmed != "}";
         if is_message_start {
             if let Some(id) = current_id.take() {
-                finish_message(&mut messages, &id, &current_value, line_number)?;
+                finish_message(&mut messages, &mut values, &id, &current_value, line_number)?;
             }
             current_value.clear();
             let Some((id, value)) = line.split_once('=') else {
@@ -105,16 +156,27 @@ pub fn parse_catalog(source: &str) -> Result<CatalogSummary, String> {
         }
     }
     if let Some(id) = current_id {
-        finish_message(&mut messages, &id, &current_value, source.lines().count())?;
+        finish_message(
+            &mut messages,
+            &mut values,
+            &id,
+            &current_value,
+            source.lines().count(),
+        )?;
     }
     if messages.is_empty() {
         return Err(String::from("catalog has no messages"));
     }
-    Ok(CatalogSummary { messages, comments })
+    Ok(CatalogSummary {
+        messages,
+        values,
+        comments,
+    })
 }
 
 fn finish_message(
     messages: &mut BTreeMap<String, BTreeSet<String>>,
+    values: &mut BTreeMap<String, String>,
     id: &str,
     value: &str,
     line_number: usize,
@@ -126,6 +188,7 @@ fn finish_message(
     }
     let placeholders = extract_placeholders(value);
     let _previous = messages.insert(String::from(id), placeholders);
+    let _previous_value = values.insert(String::from(id), String::from(value.trim()));
     Ok(())
 }
 
@@ -214,6 +277,14 @@ pub fn validate_catalogs(catalogs: &BTreeMap<String, String>) -> Result<(), Vec<
                     ),
                 ),
                 Some(_matching) => {}
+            }
+            if locale != "pseudo"
+                && !ENGLISH_ALLOWLIST.contains(&id.as_str())
+                && summary.values.get(id) == english.values.get(id)
+            {
+                errors.push(format!(
+                    "locale {locale} message {id} is untranslated (matches English)"
+                ));
             }
         }
         for id in summary.messages.keys() {

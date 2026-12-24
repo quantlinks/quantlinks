@@ -199,6 +199,7 @@ export interface SupportInboxInfo {
 export interface SupportInboxActionResponse {
   id: string;
   inbox?: SupportInboxInfo | null;
+  invite_message_hex?: string | null;
 }
 
 export interface SupportBundleInfo {
@@ -522,7 +523,7 @@ export interface ReadShareLinkResponse {
   label: string;
   size_bytes: number;
   digest_hex: string;
-  content: number[];
+  content: string;
 }
 
 export interface InstallPluginResponse {

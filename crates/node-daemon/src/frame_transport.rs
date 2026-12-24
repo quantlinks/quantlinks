@@ -15,6 +15,7 @@
     reason = "transport worker loops perform bounded frame framing, socket/radio I/O, and deterministic status accounting"
 )]
 
+use alloc::collections::{BTreeMap, VecDeque};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
@@ -362,6 +363,7 @@ fn transport_worker(
 ) {
     let mut last_announce = Instant::now();
     let announce_interval = Duration::from_secs(30);
+    let mut pending_frames: BTreeMap<EndpointId, VecDeque<Vec<u8>>> = BTreeMap::new();
     while !stop.load(Ordering::Relaxed) {
         let mut tx_bytes = 0_u64;
         let mut rx_bytes = 0_u64;
@@ -427,23 +429,56 @@ fn transport_worker(
                 }
             }
         }
-        let udp_ready = {
-            let links = mesh_links
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner());
-            peers.iter().all(|peer| links.has_session(peer.endpoint))
-        };
-        let outbound = if socket.is_some() && !udp_ready {
-            Vec::new()
-        } else {
+        let mut tx_delta = 0_u64;
+        let mut tx_error_delta = 0_u64;
+        if let Some(socket) = &socket {
+            for peer in &peers {
+                let ready = mesh_links
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner())
+                    .has_session(peer.endpoint);
+                if !ready {
+                    continue;
+                }
+                let Some(queue) = pending_frames.get_mut(&peer.endpoint) else {
+                    continue;
+                };
+                while let Some(encoded) = queue.pop_front() {
+                    let sealed = mesh_links
+                        .lock()
+                        .unwrap_or_else(|poison| poison.into_inner())
+                        .seal(peer.endpoint, &encoded);
+                    match sealed {
+                        Ok(sealed) => match socket.send_to(&sealed, peer.addr) {
+                            Ok(written) => {
+                                tx_delta = tx_delta.saturating_add(1);
+                                tx_bytes = tx_bytes
+                                    .saturating_add(u64::try_from(written).unwrap_or(u64::MAX));
+                            }
+                            Err(_error) => {
+                                tx_error_delta = tx_error_delta.saturating_add(1);
+                                queue.push_front(encoded);
+                                break;
+                            }
+                        },
+                        Err(_error) => {
+                            tx_error_delta = tx_error_delta.saturating_add(1);
+                            break;
+                        }
+                    }
+                }
+                if queue.is_empty() {
+                    pending_frames.remove(&peer.endpoint);
+                }
+            }
+        }
+        let outbound = {
             let mut guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
             match guard.transmit_messages(now_ms, max_frames) {
                 Ok(response) => response.frames,
                 Err(_error) => Vec::new(),
             }
         };
-        let mut tx_delta = 0_u64;
-        let mut tx_error_delta = 0_u64;
         for frame in &outbound {
             let Ok(encoded) = encode_frame_wire(frame) else {
                 tx_error_delta = tx_error_delta.saturating_add(1);
@@ -451,6 +486,19 @@ fn transport_worker(
             };
             if let Some(socket) = &socket {
                 for peer in &peers {
+                    let session_ready = mesh_links
+                        .lock()
+                        .unwrap_or_else(|poison| poison.into_inner())
+                        .has_session(peer.endpoint);
+                    if !session_ready {
+                        let queue = pending_frames.entry(peer.endpoint).or_default();
+                        if queue.len() < 64 {
+                            queue.push_back(encoded.clone());
+                        } else {
+                            tx_error_delta = tx_error_delta.saturating_add(1);
+                        }
+                        continue;
+                    }
                     let sealed = mesh_links
                         .lock()
                         .unwrap_or_else(|poison| poison.into_inner())

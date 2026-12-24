@@ -146,6 +146,67 @@ fn read_bounded(path: &Path, max_bytes: u64, label: &str) -> Result<Vec<u8>, Str
     fs::read(path).map_err(|error| format!("cannot read {label}: {error}"))
 }
 
+fn write_atomic(target: &Path, bytes: &[u8], force: bool, owner_only: bool) -> Result<(), String> {
+    match fs::symlink_metadata(target) {
+        Ok(metadata) => {
+            if !force {
+                return Err(format!(
+                    "{} already exists; pass --force to overwrite",
+                    target.display()
+                ));
+            }
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err(format!("{} must be a regular file", target.display()));
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("cannot inspect {}: {error}", target.display())),
+    }
+    let parent = target.parent().unwrap_or_else(|| Path::new("."));
+    let file_name = target.file_name().map_or_else(
+        || String::from("policy"),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let mut created = None;
+    for _ in 0..8_u8 {
+        let mut suffix = [0_u8; 8];
+        random_bytes(&mut suffix).map_err(|error| error.to_string())?;
+        let temp = parent.join(format!(
+            ".{file_name}.tmp.{}.{}",
+            std::process::id(),
+            hex_encode(&suffix)
+        ));
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        if owner_only {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        match options.open(&temp) {
+            Ok(file) => {
+                created = Some((temp, file));
+                break;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(format!("cannot create temporary file: {error}")),
+        }
+    }
+    let Some((temp, mut file)) = created else {
+        return Err(String::from("cannot create a unique temporary file"));
+    };
+    let write_result = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(error) = write_result {
+        let _ignored = fs::remove_file(&temp);
+        return Err(format!("cannot write {}: {error}", target.display()));
+    }
+    fs::rename(&temp, target).map_err(|error| {
+        let _ignored = fs::remove_file(&temp);
+        format!("cannot replace {}: {error}", target.display())
+    })
+}
+
 fn write_output(path: Option<&str>, bytes: &[u8], force: bool) -> Result<(), String> {
     let Some(path) = path else {
         std::io::stdout()
@@ -159,24 +220,7 @@ fn write_output(path: Option<&str>, bytes: &[u8], force: bool) -> Result<(), Str
             .map_err(|error| format!("cannot write stdout: {error}"))?;
         return Ok(());
     }
-    let target = PathBuf::from(path);
-    if target.exists() && !force {
-        return Err(format!(
-            "{} already exists; pass --force to overwrite",
-            target.display()
-        ));
-    }
-    let parent = target.parent().unwrap_or_else(|| Path::new("."));
-    let file_name = target.file_name().map_or_else(
-        || String::from("policy"),
-        |name| name.to_string_lossy().into_owned(),
-    );
-    let temp = parent.join(format!(".{file_name}.tmp.{}", std::process::id()));
-    fs::write(&temp, bytes).map_err(|error| format!("cannot write {}: {error}", temp.display()))?;
-    fs::rename(&temp, &target).map_err(|error| {
-        let _ignored = fs::remove_file(&temp);
-        format!("cannot replace {}: {error}", target.display())
-    })
+    write_atomic(&PathBuf::from(path), bytes, force, false)
 }
 
 fn cmd_keygen(args: &[String]) -> Result<(), String> {
@@ -189,37 +233,17 @@ fn cmd_keygen(args: &[String]) -> Result<(), String> {
         flag_value(args, "--out")?.ok_or_else(|| String::from("keygen requires --out PATH"))?;
     let force = has_flag(args, "--force");
     let target = PathBuf::from(out);
-    if target.exists() && !force {
-        return Err(format!(
-            "{} already exists; pass --force to overwrite",
-            target.display()
-        ));
-    }
     let mut seed = [0_u8; 32];
     random_bytes(&mut seed).map_err(|error| error.to_string())?;
     let key = identity_from_seed(&seed).map_err(|error| error.to_string())?;
     let issuer = DidKey::from_verifying_key(key.public_key().clone()).to_did_string();
     let mut hex = hex_encode(&seed);
     seed.zeroize();
-    let mut options = OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options
-        .open(&target)
-        .map_err(|error| format!("cannot write key file {}: {error}", target.display()))?;
-    let write_result = writeln!(file, "{hex}");
+    let mut contents = format!("{hex}\n");
     hex.zeroize();
+    let write_result = write_atomic(&target, contents.as_bytes(), force, true);
+    contents.zeroize();
     write_result.map_err(|error| format!("cannot write key file {}: {error}", target.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&target, fs::Permissions::from_mode(0o600))
-            .map_err(|error| format!("cannot set key file permissions: {error}"))?;
-    }
     println!("issuer: {issuer}");
     println!("key_file: {}", target.display());
     println!(

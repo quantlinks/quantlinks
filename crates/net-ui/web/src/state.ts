@@ -66,6 +66,7 @@ export interface SupportInboxDraft {
   inviteRecipient: string;
   inviteCode: string;
   inviteTtlHours: string;
+  inviteMessageHex: string;
   readerId: string;
   readerScopes: string;
   readerTtlHours: string;
@@ -122,6 +123,7 @@ export interface AppState {
   installedPlugins: WorkspaceInstalledPluginRecord[];
   dnsBlocklistText: string;
   dnsAllowlistText: string;
+  dnsDraftDirty: boolean;
   dnsStatus: DnsPolicyStatus | null;
   connectivityPaused: boolean;
   connectivityReason: string;
@@ -197,6 +199,7 @@ export function createState(): AppState {
     installedPlugins: [],
     dnsBlocklistText: "",
     dnsAllowlistText: "",
+    dnsDraftDirty: false,
     dnsStatus: null,
     connectivityPaused: false,
     connectivityReason: "",
@@ -232,13 +235,15 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     if (initialLoad) {
       state.selectedPreset = status.value.preset || state.selectedPreset;
     }
-    if (dns.status === "fulfilled") {
-    state.dnsBlocklistText = dns.value.blocklist_text;
-    state.dnsAllowlistText = dns.value.allowlist_text;
-    state.dnsStatus = dns.value.status;
-  }
-  if (!hasStagedKillSwitch) {
+    if (!hasStagedKillSwitch) {
       derivedKillSwitch = status.value.role !== "field-relay";
+    }
+  }
+  if (dns.status === "fulfilled") {
+    state.dnsStatus = dns.value.status;
+    if (!state.dnsDraftDirty) {
+      state.dnsBlocklistText = dns.value.blocklist_text;
+      state.dnsAllowlistText = dns.value.allowlist_text;
     }
   }
   if (explain.status === "fulfilled") {

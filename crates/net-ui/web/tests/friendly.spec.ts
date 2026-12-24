@@ -17,7 +17,8 @@ test.describe("friendly control-plane workspace", () => {
     await expect(page.locator("#connection-check-result")).toBeVisible();
     await expect.poll(() => regionText(page, "#connection-check-result")).toMatch(/Crypto suite 1 is active/);
     await expect.poll(() => regionText(page, "#connection-check-result")).toContain("Leak test passed all 3 checks");
-    await expect.poll(() => regionText(page, "#connection-check-result")).toContain("Telemetry is off");
+    await expect.poll(() => regionText(page, "#connection-check-result")).toContain("Telemetry is off")
+    await expect.poll(() => regionText(page, "#connection-check-result")).toMatch(/3 active peers with \d+ live paths/);
     await expect(page.locator("#setup-check")).toContainText("Done");
 
     await expect(page.locator(".privacy-summary-card")).toContainText(/Telemetry/i);
@@ -125,6 +126,11 @@ test.describe("friendly control-plane workspace", () => {
 
     await page.locator("#network-draft-toml").fill("[secrets]\nkey = \"nope\"\n");
     await page.locator("#profile-name").fill("Bad profile");
+    await page.locator("#profile-save-button").click();
+    await expect.poll(() => regionText(page, "#error-region")).toContain("cannot contain secrets");
+
+    await page.locator("#network-draft-toml").fill("[\"secrets\"]\nkey = \"nope\"\n");
+    await page.locator("#profile-name").fill("Bad quoted profile");
     await page.locator("#profile-save-button").click();
     await expect.poll(() => regionText(page, "#error-region")).toContain("cannot contain secrets");
 
@@ -244,4 +250,24 @@ test("plugin install flow requires confirmation and lists installed plugins", as
   await expect.poll(() => regionText(page, "#notice-region")).toContain("Plugin file-bot installed");
   await expect(card).toContainText("file-bot");
   await expect(card).toContainText("running");
+});
+
+test("DNS policy still loads when node status fails", async ({ page }) => {
+  await page.route("**/api/status", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: false, error: "status unavailable" }),
+    });
+  });
+  await openApp(page, { route: "network" });
+  await expect(page.locator("#dns-status")).toContainText("Enabled");
+  await expect(page.locator("#dns-status")).toContainText("127.0.0.1:5353");
+});
+
+test("validation errors follow the selected locale", async ({ page }) => {
+  await openApp(page, { locale: "fr", route: "peers-requests" });
+  await page.locator("#contact-add-input").fill("https://example.invalid/not-a-link");
+  await page.locator("#contact-add-button").click();
+  await expect.poll(() => regionText(page, "#error-region")).toContain("n'est pas un lien de contact p2p");
 });

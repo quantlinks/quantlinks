@@ -25,8 +25,9 @@ use std::io::{Read, Write};
 use interprocess::local_socket::{ListenerOptions, Name, Stream, prelude::*};
 use serde::{Deserialize, Serialize};
 
-/// Maximum accepted local IPC request/response line bytes.
-pub const MAX_LOCAL_LINE_BYTES: usize = 1_048_576;
+/// Maximum accepted local IPC request/response line bytes. Sized to carry a
+/// base64-encoded 64 MiB binary payload plus JSON framing.
+pub const MAX_LOCAL_LINE_BYTES: usize = 96 * 1024 * 1024;
 
 /// Read/write timeout applied to accepted local IPC connections.
 pub const LOCAL_IPC_TIMEOUT: Duration = Duration::from_secs(5);

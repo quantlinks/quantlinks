@@ -146,13 +146,11 @@ export async function runConnectionCheck(
         route: "peers-requests",
       });
     } else {
-      const direct = paths.filter((path) => path.kind === "direct").length;
-      const relay = paths.filter((path) => path.kind === "relay").length;
       items.push({
         id: "peers",
         severity: "ok",
         detailKey: "check-peers-ok",
-        args: { count: status.active_peers, direct, relay },
+        args: { count: status.active_peers, paths: paths.length },
         route: "overview",
       });
     }

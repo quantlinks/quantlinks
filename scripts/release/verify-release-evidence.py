@@ -166,8 +166,11 @@ def verify(evidence_dir: pathlib.Path, release_id: str, channel: str) -> list[st
         if manifest.get("full_release_hash") != artifact_digest:
             fail(errors, f"{relative} full_release_hash does not match artifact_sha384")
         sbom_digest = manifest.get("sbom_sha384")
+        expected_sbom_digest = list(bytes.fromhex(digest(evidence_dir / "sbom.cdx.json", "sha384")))
         if not isinstance(sbom_digest, list) or len(sbom_digest) != 48:
             fail(errors, f"{relative} sbom_sha384 must be a 48-byte digest list")
+        elif sbom_digest != expected_sbom_digest:
+            fail(errors, f"{relative} sbom_sha384 does not match sbom.cdx.json")
     return errors
 
 

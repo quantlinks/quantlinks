@@ -862,7 +862,7 @@
         },
         "ingest_listen": {
           "default": "127.0.0.1:4319",
-          "description": "Ingest bind address (`host:port` or `ip:port`); defaults to loopback.",
+          "description": "Ingest bind address (`ip:port` socket address); defaults to loopback.",
           "maxLength": 255,
           "minLength": 3,
           "type": "string"
@@ -885,7 +885,7 @@
         },
         "public_submit_url": {
           "default": null,
-          "description": "Optional `http://host:port` collector endpoint used by the node-side\npublic telemetry submission client.",
+          "description": "Optional HTTP collector endpoint in `host:port` URL form used by the\nnode-side public telemetry submission client.",
           "maxLength": 2048,
           "minLength": 8,
           "type": [

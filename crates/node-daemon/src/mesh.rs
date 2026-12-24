@@ -23,8 +23,8 @@ use net_mesh::{
     PacketKind, PathTable, RouteAction,
 };
 
-/// Maximum number of configured mesh interfaces.
-pub const MAX_MESH_INTERFACES: usize = 16;
+/// Maximum number of registered mesh interfaces: legacy radio plus declared interfaces.
+pub const MAX_MESH_INTERFACES: usize = 17;
 /// Magic prefix for a radio-carried mesh frame: per-hop sender plus packet.
 pub const MESH_RADIO_MAGIC: &[u8; 4] = b"QLM1";
 /// Maximum wire size of a radio-carried mesh frame.

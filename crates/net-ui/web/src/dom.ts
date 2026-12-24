@@ -9,6 +9,7 @@ export interface ElementOptions {
   type?: string;
   name?: string;
   value?: string;
+  readOnly?: boolean;
   disabled?: boolean;
   hidden?: boolean;
   role?: string;
@@ -57,6 +58,9 @@ export function el<K extends keyof HTMLElementTagNameMap>(
       node instanceof HTMLButtonElement)
   ) {
     node.value = options.value;
+  }
+  if (options.readOnly && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) {
+    node.readOnly = true;
   }
   if (options.disabled && "disabled" in node && (node instanceof HTMLButtonElement || node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement)) {
     node.disabled = true;

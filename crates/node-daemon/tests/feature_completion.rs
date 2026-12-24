@@ -106,7 +106,8 @@ fn config_declares_multi_interface_and_regional_presets_with_priority_queues() {
         document.radio.effective_parameters().unwrap().frequency_hz,
         868_100_000
     );
-    document.network.interfaces.push(MeshInterfaceConfig {
+    let mut rejected = document.clone();
+    rejected.network.interfaces.push(MeshInterfaceConfig {
         name: String::from("lan0"),
         kind: MeshInterfaceKindConfig::Udp,
         role: MeshInterfaceRoleConfig::Relay,
@@ -115,10 +116,20 @@ fn config_declares_multi_interface_and_regional_presets_with_priority_queues() {
         device: None,
         baud: 115_200,
     });
+    assert!(rejected.validate().is_err());
+    document.network.interfaces.push(MeshInterfaceConfig {
+        name: String::from("lan0"),
+        kind: MeshInterfaceKindConfig::Udp,
+        role: MeshInterfaceRoleConfig::Relay,
+        enabled: false,
+        mtu: 1_200,
+        device: None,
+        baud: 115_200,
+    });
     document.validate().unwrap();
     let mut runtime = MeshRuntime::from_config(&document);
     assert_eq!(runtime.registry().interfaces().len(), 2);
-    assert_eq!(runtime.registry().enabled_count(), 2);
+    assert_eq!(runtime.registry().enabled_count(), 1);
 
     let local = EndpointId::from_bytes([1; 16]);
     let peer = EndpointId::from_bytes([2; 16]);

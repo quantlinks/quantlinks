@@ -5,16 +5,17 @@ const LOCALE_EXPECTATIONS: Array<{
   locale: string;
   navText: RegExp;
   overviewTitle: string;
+  setupTitle: string;
   dir: string;
   cjk: string;
   machineGenerated: boolean;
 }> = [
-  { locale: "en", navText: /^Overview$/, overviewTitle: "Overview", dir: "ltr", cjk: "false", machineGenerated: false },
-  { locale: "fr", navText: /^Vue d’ensemble$/, overviewTitle: "Vue d’ensemble", dir: "ltr", cjk: "false", machineGenerated: true },
-  { locale: "zh-CN", navText: /^概览$/, overviewTitle: "概览", dir: "ltr", cjk: "true", machineGenerated: true },
-  { locale: "ar", navText: /^نظرة عامة$/, overviewTitle: "نظرة عامة", dir: "rtl", cjk: "false", machineGenerated: true },
-  { locale: "es", navText: /^Resumen$/, overviewTitle: "Resumen", dir: "ltr", cjk: "false", machineGenerated: true },
-  { locale: "pseudo", navText: /^⟦.*⟧$/, overviewTitle: "⟦Öṽëŕṽïëŵ⟧", dir: "ltr", cjk: "false", machineGenerated: true },
+  { locale: "en", navText: /^Overview$/, overviewTitle: "Overview", setupTitle: "Set up this node", dir: "ltr", cjk: "false", machineGenerated: false },
+  { locale: "fr", navText: /^Vue d’ensemble$/, overviewTitle: "Vue d’ensemble", setupTitle: "Configurer ce nœud", dir: "ltr", cjk: "false", machineGenerated: true },
+  { locale: "zh-CN", navText: /^概览$/, overviewTitle: "概览", setupTitle: "设置此节点", dir: "ltr", cjk: "true", machineGenerated: true },
+  { locale: "ar", navText: /^نظرة عامة$/, overviewTitle: "نظرة عامة", setupTitle: "إعداد هذا العقدة", dir: "rtl", cjk: "false", machineGenerated: true },
+  { locale: "es", navText: /^Resumen$/, overviewTitle: "Resumen", setupTitle: "Configura este nodo", dir: "ltr", cjk: "false", machineGenerated: true },
+  { locale: "pseudo", navText: /^⟦.*⟧$/, overviewTitle: "⟦Öṽëŕṽïëŵ⟧", setupTitle: "⟦", dir: "ltr", cjk: "false", machineGenerated: true },
 ];
 
 test.describe("localization", () => {
@@ -33,8 +34,9 @@ test.describe("localization", () => {
       }
       if (expected.machineGenerated && expected.locale !== "pseudo") {
         // Non-English catalogs are marked machine-generated in source; UI
-        // rendering must still show complete localized copy.
+        // rendering must still show complete localized copy on new surfaces.
         await expect(page.locator("#surface-heading")).toContainText(expected.overviewTitle);
+        await expect(page.locator(".setup-card")).toContainText(expected.setupTitle);
       }
     });
   }

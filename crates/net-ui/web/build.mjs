@@ -35,16 +35,19 @@ function loadCatalogs() {
   return catalogs;
 }
 
-function scrubRemoteUrlLiterals(value) {
+function scrubRemoteUrlLiterals(value, key = "") {
   if (typeof value === "string") {
+    if (key === "description" || key === "title") {
+      return value;
+    }
     return value.replace(/\b(https?|wss?):\/\//g, "<$1>://");
   }
   if (Array.isArray(value)) {
-    return value.map((item) => scrubRemoteUrlLiterals(item));
+    return value.map((item) => scrubRemoteUrlLiterals(item, key));
   }
   if (value && typeof value === "object") {
-    for (const [key, item] of Object.entries(value)) {
-      value[key] = scrubRemoteUrlLiterals(item);
+    for (const [entryKey, item] of Object.entries(value)) {
+      value[entryKey] = scrubRemoteUrlLiterals(item, entryKey);
     }
   }
   return value;

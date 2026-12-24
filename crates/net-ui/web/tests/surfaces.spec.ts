@@ -308,6 +308,12 @@ test.describe("control-plane surfaces", () => {
     const table = page.locator("table.data-table").filter({ hasText: "bundle-1" });
     await expect(table.locator("th").last()).toHaveText("Read");
     await expect(page.locator("#support-bundle-read")).toHaveText("Read bundle");
+
+    await page.locator("#support-invite-recipient").fill("reader-abc");
+    await page.locator("#support-invite-code").fill("123456");
+    await page.locator("#support-invite-ttl").fill("24");
+    await page.locator("#support-invite-create").click();
+    await expect(page.locator("#support-invite-message")).toHaveValue(/a{64,}/);
   });
 
   test("telemetry consent drafts and step-up survive an action error", async ({ page }) => {

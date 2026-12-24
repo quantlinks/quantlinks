@@ -528,7 +528,7 @@ function handleApi(req, res) {
           label: link.label,
           size_bytes: 5,
           digest_hex: "abc123",
-          content: [104, 101, 108, 108, 111],
+          content: "aGVsbG8=",
         };
         break;
       }
@@ -826,6 +826,7 @@ function handleApi(req, res) {
       case "support_invite_create":
         result = {
           id: "invite-1",
+          invite_message_hex: "a".repeat(512),
           inbox: {
             inbox_id: "inbox-1",
             pending_bundles: 1,

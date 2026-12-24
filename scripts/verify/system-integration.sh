@@ -370,7 +370,7 @@ json_assert "$artifacts/share-create.json" \
 share_id="$(json_value "$artifacts/share-create.json" share_links.0.id)"
 ctl workspace read-link --id "$share_id" --json > "$artifacts/share-read.json"
 json_assert "$artifacts/share-read.json" \
-  "v[\"id\"] == \"$share_id\" and v[\"size_bytes\"] == 21 and len(v[\"content\"]) == 21" \
+  "v[\"id\"] == \"$share_id\" and v[\"size_bytes\"] == 21 and v[\"content\"] == \"c3lzaW50IHNoYXJlZCBjb250ZW50\"" \
   "workspace share read served bounded content"
 mkdir -p "$artifacts/sync-folder"
 ctl workspace extras --action sync_add --name "Sysint Notes" --target "$artifacts/sync-folder" \

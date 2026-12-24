@@ -142,6 +142,20 @@ fn locale_catalog_build_fails_on_missing_launch_string_or_placeholder_mismatch()
             .any(|error| error.contains("must mark machine-generated translations")),
         "{errors:?}"
     );
+
+    let mut untranslated = catalogs();
+    let fr = untranslated.get("fr").unwrap().replace(
+        "setup-title = Configurer ce nœud",
+        "setup-title = Set up this node",
+    );
+    untranslated.insert(String::from("fr"), fr);
+    let errors = validate_catalogs(&untranslated).unwrap_err();
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("locale fr message setup-title is untranslated")),
+        "{errors:?}"
+    );
 }
 
 #[test]

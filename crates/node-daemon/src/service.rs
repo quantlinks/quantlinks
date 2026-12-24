@@ -573,14 +573,18 @@ impl DaemonState {
             DaemonError::Operation(String::from("state directory is not configured"))
         })?;
         self.start_transport_worker()?;
-        self.start_dns_stub()?;
+        if let Err(error) = self.start_dns_stub() {
+            drop(self.stop_transport_worker());
+            return Err(error);
+        }
         let mut guard = self
             .connectivity
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("connectivity lock poisoned")))?;
         if let Err(error) = guard.resume(dir) {
             drop(guard);
-            self.stop_transport_worker()?;
+            drop(self.stop_transport_worker());
+            self.stop_dns_stub();
             return Err(error);
         }
         drop(guard);
@@ -2898,6 +2902,12 @@ fn bring_down(
     }
 }
 
+/// Returns the current wall-clock or virtual time used for workspace records.
+fn daemon_current_time_ms(state: &DaemonState) -> Result<u64, ApiError> {
+    let inner = state.lock().map_err(ApiError::from)?;
+    Ok(inner.clock_ms.max(inner.virtual_ms))
+}
+
 impl ApiStateSource for DaemonState {
     #[allow(
         clippy::too_many_arguments,
@@ -3253,9 +3263,10 @@ impl ApiStateSource for DaemonState {
         petname: &str,
         claimed_name: &str,
     ) -> Result<net_api::MutateContactResponse, ApiError> {
+        let now_ms = daemon_current_time_ms(self)?;
         let changed = match action {
             "upsert" => self
-                .upsert_contact(peer, petname, claimed_name, 0)
+                .upsert_contact(peer, petname, claimed_name, now_ms)
                 .map_err(ApiError::from)?,
             "verify" => {
                 self.set_contact_verified(peer, true)
@@ -3307,8 +3318,9 @@ impl ApiStateSource for DaemonState {
         description: &str,
         toml: &str,
     ) -> Result<net_api::SaveProfileResponse, ApiError> {
+        let now_ms = daemon_current_time_ms(self)?;
         let replaced = self
-            .save_workspace_profile(name, description, toml, 0)
+            .save_workspace_profile(name, description, toml, now_ms)
             .map_err(ApiError::from)?;
         let profiles = self
             .profiles_snapshot()
@@ -3437,17 +3449,18 @@ impl ApiStateSource for DaemonState {
                 "workspace extras lock poisoned",
             )))
         })?;
+        let now_ms = daemon_current_time_ms(self)?;
         let changed = match action {
             "share_create" => {
                 let _id = guard
-                    .create_share_link(kind, target, label, expires_at_ms, 0)
+                    .create_share_link(kind, target, label, expires_at_ms, now_ms)
                     .map_err(ApiError::from)?;
                 true
             }
             "share_delete" => guard.delete_share_link(id),
             "sync_add" => {
                 let _created = guard
-                    .add_sync_folder(name, target, conflict_policy, 0)
+                    .add_sync_folder(name, target, conflict_policy, now_ms)
                     .map_err(ApiError::from)?;
                 true
             }
@@ -3458,7 +3471,7 @@ impl ApiStateSource for DaemonState {
             "sync_delete" => guard.delete_sync_folder(id),
             "sync_conflict_record" => {
                 let _conflict = guard
-                    .record_conflict(id, target, label, 0)
+                    .record_conflict(id, target, label, now_ms)
                     .map_err(ApiError::from)?;
                 true
             }
@@ -3529,8 +3542,13 @@ impl ApiStateSource for DaemonState {
         reason: &str,
         now_ms: u64,
     ) -> Result<net_api::SetConnectivityPausedResponse, ApiError> {
+        let effective_now_ms = if now_ms == 0 {
+            daemon_current_time_ms(self)?
+        } else {
+            now_ms
+        };
         if paused {
-            self.pause_connectivity(reason, now_ms)
+            self.pause_connectivity(reason, effective_now_ms)
                 .map_err(ApiError::from)?;
         } else {
             self.resume_connectivity().map_err(ApiError::from)?;
@@ -3680,6 +3698,11 @@ impl ApiStateSource for DaemonState {
         if prepared.document.telemetry != inner.config.telemetry {
             return Err(ApiError::from(DaemonError::InvalidConfig(String::from(
                 "telemetry ingest/export changes require a netd restart",
+            ))));
+        }
+        if prepared.document.network.interfaces != inner.config.network.interfaces {
+            return Err(ApiError::from(DaemonError::InvalidConfig(String::from(
+                "network.interfaces changes require a netd restart",
             ))));
         }
         let request_detail = format!(
@@ -3940,6 +3963,7 @@ impl ApiStateSource for DaemonState {
     fn emergency_stop(&self, reason: &str) -> Result<EmergencyStopResponse, ApiError> {
         let stopped_fast_paths = self.stop_all_fast_path_sessions().map_err(ApiError::from)?;
         self.stop_transport_worker().map_err(ApiError::from)?;
+        self.stop_dns_stub();
         let mut guard = self.lock().map_err(ApiError::from)?;
         if let Ok(mut services) = self.services.lock() {
             services.emergency_stop();
@@ -4471,48 +4495,68 @@ impl ApiStateSource for DaemonState {
         probe_timeout_ms: u64,
     ) -> Result<FastPathRendezvousInfo, ApiError> {
         let session_id = parse_session_id_hex(session_id_hex).map_err(ApiError::from)?;
+        let bind = if local_bind.trim().is_empty() {
+            None
+        } else {
+            Some(
+                local_bind
+                    .trim()
+                    .parse::<core::net::SocketAddr>()
+                    .map_err(|error| {
+                        ApiError::from(DaemonError::Operation(format!(
+                            "invalid local_bind address: {error}"
+                        )))
+                    })?,
+            )
+        };
+        let confirm = if confirm_candidate.trim().is_empty() {
+            None
+        } else {
+            Some(
+                confirm_candidate
+                    .trim()
+                    .parse::<core::net::SocketAddr>()
+                    .map_err(|error| {
+                        ApiError::from(DaemonError::Operation(format!(
+                            "invalid confirm_candidate address: {error}"
+                        )))
+                    })?,
+            )
+        };
+        let candidates = {
+            let mut runtime = self.fastpath.lock().map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "fast-path lock poisoned",
+                )))
+            })?;
+            let _path = runtime
+                .handle_rendezvous(session_id, peer_message)
+                .map_err(ApiError::from)?;
+            bind.map(|_| runtime.rendezvous_peer_candidates(session_id))
+        };
+        let probed = match (bind, candidates) {
+            (Some(bind_addr), Some(peer_candidates)) => {
+                let timeout = if probe_timeout_ms == 0 {
+                    500
+                } else {
+                    probe_timeout_ms.min(10_000)
+                };
+                crate::fastpath::punch_udp_candidate(
+                    bind_addr,
+                    session_id,
+                    &peer_candidates,
+                    Duration::from_millis(timeout),
+                )
+                .map_err(ApiError::from)?
+            }
+            _ => None,
+        };
         let mut runtime = self.fastpath.lock().map_err(|_| {
             ApiError::from(DaemonError::Operation(String::from(
                 "fast-path lock poisoned",
             )))
         })?;
-        let _path = runtime
-            .handle_rendezvous(session_id, peer_message)
-            .map_err(ApiError::from)?;
-        let probed = if local_bind.trim().is_empty() {
-            None
-        } else {
-            let bind = local_bind
-                .trim()
-                .parse::<core::net::SocketAddr>()
-                .map_err(|error| {
-                    ApiError::from(DaemonError::Operation(format!(
-                        "invalid local_bind address: {error}"
-                    )))
-                })?;
-            let candidates = runtime.rendezvous_peer_candidates(session_id);
-            let timeout = if probe_timeout_ms == 0 {
-                500
-            } else {
-                probe_timeout_ms.min(10_000)
-            };
-            crate::fastpath::punch_udp_candidate(
-                bind,
-                session_id,
-                &candidates,
-                Duration::from_millis(timeout),
-            )
-            .map_err(ApiError::from)?
-        };
-        if !confirm_candidate.trim().is_empty() {
-            let candidate = confirm_candidate
-                .trim()
-                .parse::<core::net::SocketAddr>()
-                .map_err(|error| {
-                    ApiError::from(DaemonError::Operation(format!(
-                        "invalid confirm_candidate address: {error}"
-                    )))
-                })?;
+        if let Some(candidate) = confirm {
             let _confirmed = runtime
                 .confirm_rendezvous_direct(session_id, candidate)
                 .map_err(ApiError::from)?;
@@ -4890,6 +4934,11 @@ fn persist_delegations(
     let Some(dir) = state_dir else {
         return Ok(());
     };
+    if delegations.len() > MAX_PERSISTED_DELEGATIONS {
+        return Err(DaemonError::Journal(String::from(
+            "delegation state exceeds pending inbox limit",
+        )));
+    }
     std::fs::create_dir_all(dir).map_err(|error| {
         DaemonError::Journal(format!("cannot create delegation state dir: {error}"))
     })?;
@@ -4897,6 +4946,11 @@ fn persist_delegations(
     let bytes = serde_json::to_vec_pretty(delegations).map_err(|error| {
         DaemonError::Journal(format!("cannot encode delegation state: {error}"))
     })?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_DELEGATION_STATE_BYTES {
+        return Err(DaemonError::Journal(String::from(
+            "delegation state file exceeds size limit",
+        )));
+    }
     let temp = path.with_extension("tmp");
     std::fs::write(&temp, &bytes)
         .map_err(|error| DaemonError::Journal(format!("cannot write delegation state: {error}")))?;
@@ -5011,6 +5065,7 @@ const fn change_class_name(class: ChangeClass) -> &'static str {
         ChangeClass::Messaging => "messaging",
         ChangeClass::Contribution => "contribution",
         ChangeClass::Dns => "dns",
+        ChangeClass::Telemetry => "telemetry",
         ChangeClass::Secrets => "secrets",
         _ => "other",
     }

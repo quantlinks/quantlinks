@@ -50,14 +50,19 @@ options may appear before or after the command: `--socket NAME`,
 default role is `headless-relay`.
 
 Command groups: `status`, `config explain|plan|apply`, `update plan|apply`,
-`diagnostics`, `telemetry grant|revoke`, `support-bundle prepare|write`,
-`support-inbox invite|authorize-reader|revoke-reader|list-bundles|read-bundle`,
-`policy explain`, `crypto status`, `resilience explain`, `radio status`,
-`doctor [--repair]`, `peers`, `requests`, `revoke-delegation`, `leak-test`,
-`messages`, `send-message`, `transmit-messages`, `ingest-message-frames`,
-`transfers`, `sites`, `media`, `plugins`, `network`, `workloads`,
-`workload-action` (or `workloads action`), `operation`, `emergency-stop`,
-`logs [--follow]`, `events`, `completion bash|zsh|fish|powershell`, and `help`.
+`diagnostics`, `telemetry grant|revoke|ingest-status`,
+`support-bundle prepare|write`,
+`support-inbox invite|authorize-reader|revoke-reader|list-bundles|read-bundle|share|submit`,
+`policy explain`, `crypto status`, `resilience explain`, `radio status`, `doctor`,
+`peers`, `requests`, `revoke-delegation`, `enqueue-delegation`, `leak-test`,
+`resource-transfer`, `fastpath-rendezvous`, `messages`, `send-message`,
+`transmit-messages`, `ingest-message-frames`, `transfers`, `sites`, `media`,
+`plugins`, `plugins install`, `network`, `dns status|update`, `workspace`,
+`workspace contact|pause|resume`, `workspace profile save|delete`,
+`workspace sync-exchange`, `workspace read-link`, `workspace extras`,
+`workloads`, `workload-action` (or `workloads action`), `operation`,
+`emergency-stop`, `logs [--follow]`, `events`, `completion bash|zsh|fish|powershell`,
+and `help`.
 
 - Mutating commands (`config apply`, `update apply`, `support-bundle write`,
   `telemetry grant`, `workload-action`, `emergency-stop`, `doctor --repair`,

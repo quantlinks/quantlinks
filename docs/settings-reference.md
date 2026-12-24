@@ -45,7 +45,23 @@ defaults through system policy, user configuration, and session override.
 | `network.enable_dht` | boolean | `false` | Enable Kademlia DHT discovery; DHT is an E2+ capability. |
 | `network.dht_bootstrap` | array of strings | `[]` | Bootstrap endpoints, each 1–255 bytes with no control characters. |
 | `network.allowed_routing_profiles` | array of enum | `["direct-multipath"]` | Non-empty, unique subset of `direct-multipath`, `compact-spanning-mesh`, `garlic-mixnet`, `constrained-parcel`. |
-| `network.interfaces` | array of objects | `[]` | Up to 16 additional mesh interfaces (`name`, `kind` = `rnode`/`kiss`/`udp`/`quic`/`lan`/`relay`, `role` = `local`/`relay`/`uplink`, `enabled`, `mtu` 1–4096, optional serial `device`/`baud`). |
+| `network.interfaces` | array of objects | `[]` | Up to 16 additional mesh interfaces (`name`, `kind` = `rnode`/`kiss`/`udp`/`quic`/`lan`/`relay`, `role` = `local`/`relay`/`uplink`, `enabled`, `mtu` 1–4096, optional serial `device`/`baud`). Entries are registry-only today; enabled additional interfaces are rejected by validation until a transport is wired. |
+
+## Local DNS stub (`[dns]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `dns.stub_enabled` | boolean | `false` | Enable the local UDP DNS stub/forwarder. Changes are applied live. |
+| `dns.stub_listen` | string | `127.0.0.1:5353` | UDP listen address (`host:port` or `ip:port`), 3–255 bytes. Keep loopback by default. |
+| `dns.upstream` | string or null | `null` | Optional upstream UDP DNS resolver (`host:port` or `ip:port`), 3–255 bytes; `null` answers non-blocked queries locally or reports failure. |
+
+## Contribution (`[contribution]`)
+
+| Key | Type | Default | Allowed values / effect |
+| --- | --- | --- | --- |
+| `contribution.upload_limit_kbps` | integer | `0` | Outbound traffic limit in kilobits per second, `0`–`10,000,000` (`0` means unlimited). |
+| `contribution.download_limit_kbps` | integer | `0` | Inbound traffic limit in kilobits per second, `0`–`10,000,000` (`0` means unlimited). |
+| `contribution.storage_limit_mib` | integer | `0` | Storage offered to store-and-forward and peer storage in MiB, `0`–`1,048,576` (`0` disables contribution). |
 
 ## Cryptography (`[crypto]`)
 
@@ -145,11 +161,11 @@ the `frame-transport` diagnostics subsystem and `daemon_messaging_*` metrics.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `telemetry.ingest_enabled` | boolean | `false` | Start the daemon-owned authenticated telemetry ingest worker; requires `ingest_admin_token_file` and a restart. |
-| `telemetry.ingest_listen` | string | `127.0.0.1:4319` | Ingest bind `host:port`/`ip:port`; keep loopback/private behind TLS or an authenticated tunnel. |
+| `telemetry.ingest_listen` | string | `127.0.0.1:4319` | Ingest bind as an `ip:port` socket address; keep loopback/private behind TLS or an authenticated tunnel. |
 | `telemetry.ingest_window_ms` | integer | `3600000` | Public aggregation window in milliseconds (1 ms–24 h). |
 | `telemetry.ingest_threshold` | integer | `2` | Minimum distinct-node cell threshold (2–10,000). |
 | `telemetry.ingest_admin_token_file` | string or null | `null` | File containing the 64-hex-character ingest admin token; required when ingest is enabled. |
-| `telemetry.public_submit_url` | string or null | `null` | Node-side public telemetry collector endpoint (`http://host:port`) used by the unlinkable submission client. |
+| `telemetry.public_submit_url` | string or null | `null` | Node-side public telemetry collector endpoint in HTTP `host:port` URL form used by the unlinkable submission client. |
 
 ## Store-and-forward (`[store_forward]`)
 

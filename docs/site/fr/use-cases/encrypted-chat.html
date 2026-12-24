@@ -155,7 +155,7 @@ max_frames_per_poll = 256
 <li>Message bodies are bounded to 64 KiB; retention is bounded to 1,024 records.</li>
 <li>E0 messages fragment to the 255-byte frame budget and reassemble within bounded partial-message and byte quotas.</li>
 <li>Live exchange requires a configured transport; until then use the explicit frame commands shown above.</li>
-<li>Current alpha boundary: there is no contact address book or shareable identity-address card yet. A friend-friendly contact exchange, verified endpoint display, and VPN/session orchestration are tracked hardening work; until they exist, use the mesh guide or the documented <code>[messaging]</code> peer configuration and verify <code>udp_peer_ids</code> out of band.</li>
+<li>Current boundary: use the People card on Peers &amp; Requests (or <code>netctl workspace</code>) to add a trusted contact with a <code>p2p://contact</code> link or peer identifier. Contacts keep local friendly names, show a local safety number for out-of-band comparison, and let you verify or block a peer locally. Local hints and verification are reminders only: they do not grant capabilities, and a local block is not a network-level block.</li>
 </ul>
 
       </article>

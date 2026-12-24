@@ -160,6 +160,11 @@ impl DnsPolicyStore {
         };
         let bytes = serde_json::to_vec(&document)
             .map_err(|_| DaemonError::Operation(String::from("cannot encode DNS policy")))?;
+        if bytes.len() > MAX_POLICY_FILE_BYTES {
+            return Err(DaemonError::Operation(String::from(
+                "DNS policy state exceeds size limit",
+            )));
+        }
         if let Some(dir) = state_dir {
             write_atomic(&dir.join(DNS_POLICY_FILE_NAME), &bytes)?;
         }

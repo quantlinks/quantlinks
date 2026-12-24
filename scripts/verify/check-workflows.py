@@ -115,8 +115,19 @@ def main() -> int:
         ui = jobs.get("ui", "")
         if "pnpm run test:docs" not in ui:
             errors.append("ci.yml ui job must run the docs-site Playwright smoke (pnpm run test:docs)")
-        if "pnpm run test" not in ui:
+        if not any(line.strip() == "run: pnpm run test" for line in ui.splitlines()):
             errors.append("ci.yml ui job must run the Playwright UI test suite (pnpm run test)")
+        changes = jobs.get("changes", "")
+        if 'git show "$PR_BASE:scripts/ci/affected.py" > scripts/ci/affected.py' not in changes:
+            errors.append(
+                "ci.yml changes job must materialize the trusted affected-CI selector at scripts/ci/affected.py"
+            )
+        if "$RUNNER_TEMP/affected.py" in changes or "RUNNER_TEMP/affected.py" in changes:
+            errors.append(
+                "ci.yml changes job must not run affected.py from RUNNER_TEMP (it breaks repository root resolution)"
+            )
+        if "python3 scripts/ci/affected.py" not in changes:
+            errors.append("ci.yml changes job must run scripts/ci/affected.py from the checkout")
         integration = jobs.get("system-integration", "")
         if "scripts/verify/system-integration.sh" not in integration:
             errors.append("ci.yml system-integration job must run scripts/verify/system-integration.sh")

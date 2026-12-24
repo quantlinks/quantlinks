@@ -26,6 +26,7 @@ use core::time::Duration;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::net::ToSocketAddrs;
+use std::time::Instant;
 
 use net_crypto::SignatureKeyPair;
 
@@ -282,8 +283,13 @@ impl CollectorHttpClient {
         admin_token_hex: Option<String>,
         body: &[u8],
     ) -> Result<(u16, Vec<u8>), CollectorError> {
+        let deadline = Instant::now() + self.timeout;
         let address = self.endpoint.address()?;
-        let mut stream = TcpStream::connect_timeout(&address, self.timeout)
+        let connect_budget = deadline.saturating_duration_since(Instant::now());
+        if connect_budget.is_zero() {
+            return Err(CollectorError::Internal);
+        }
+        let mut stream = TcpStream::connect_timeout(&address, connect_budget)
             .map_err(|_| CollectorError::Internal)?;
         let _read_timeout = stream.set_read_timeout(Some(self.timeout));
         let _write_timeout = stream.set_write_timeout(Some(self.timeout));
@@ -310,6 +316,11 @@ impl CollectorHttpClient {
         let mut response = Vec::new();
         let mut buffer = [0_u8; 4096];
         loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(CollectorError::Internal);
+            }
+            let _remaining_read_timeout = stream.set_read_timeout(Some(remaining));
             match stream.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(read) => {
@@ -395,5 +406,43 @@ const fn hex_nibble(byte: u8) -> Result<u8, CollectorError> {
         b'a'..=b'f' => Ok(byte - b'a' + 10),
         b'A'..=b'F' => Ok(byte - b'A' + 10),
         _ => Err(CollectorError::InvalidObservation),
+    }
+}
+
+#[cfg(test)]
+mod timeout_tests {
+    use super::*;
+    use std::net::TcpListener;
+    use std::time::Instant;
+
+    #[test]
+    fn request_deadline_bounds_slow_drip_peer() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0_u8; 512];
+            let _read = stream.read(&mut request);
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n")
+                .unwrap();
+            for _ in 0..20 {
+                if stream.write_all(b"a").is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        });
+        let client = CollectorHttpClient::new(CollectorEndpoint {
+            host: String::from("127.0.0.1"),
+            port: address.port(),
+            base_path: String::new(),
+        })
+        .with_timeout(Duration::from_millis(80));
+        let started = Instant::now();
+        let result = client.public_dataset(0);
+        assert!(result.is_err());
+        assert!(started.elapsed() < Duration::from_secs(1));
+        drop(server.join());
     }
 }
