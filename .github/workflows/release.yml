@@ -68,24 +68,8 @@ jobs:
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: cargo-deny@0.22.3
-      - name: Dependency licence and ban gate
-        run: ./scripts/lint.sh deny
-      - name: Validate localized docs, policy, and runbook assets
-        run: ./scripts/lint.sh docs
-      - name: Validate conformance vectors, dependency policy, and country-branch lint
-        run: |
-          ./scripts/lint.sh policy
-          cargo run --quiet --locked -p quantlinks-net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors
-      - name: Release process, signed manifest, update server, and telemetry tests
-        run: |
-          python3 scripts/verify/check-release-process.py
-          python3 scripts/verify/check-release-signing.py
-          cargo test --locked -p quantlinks-net-release --test phase23_release
-          cargo test --locked -p quantlinks-net-release --test phase35_release_signing
-          cargo test --locked -p quantlinks-net-release --test phase28_update_server
-          cargo test --locked -p quantlinks-net-release --test phase34_release_process
-          cargo test --locked -p quantlinks-net-obs --test phase28_collector
-          cargo test --locked -p quantlinks-node-daemon --test phase28_roles
+      - name: Release guard (licences, locales, assets, release tests)
+        run: ./scripts/verify/release-guard.sh
 
   prepare-release:
     name: prepare draft GitHub release
