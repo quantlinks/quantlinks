@@ -16,6 +16,37 @@ def fail(errors: list[str], message: str) -> None:
     errors.append(message)
 
 
+def canonical_sbom_digest(sbom: dict) -> bytes | None:
+    """Hash the canonical CycloneDX serialization used by net-update manifests."""
+    if not isinstance(sbom, dict):
+        return None
+    try:
+        metadata = sbom.get("metadata")
+        canonical = {
+            "bomFormat": sbom["bomFormat"],
+            "specVersion": sbom["specVersion"],
+            "version": sbom["version"],
+            "metadata": (
+                None
+                if metadata is None
+                else {"tool": metadata["tool"], "tool_version": metadata["tool_version"]}
+            ),
+            "components": [
+                {
+                    "type": component["type"],
+                    "name": component["name"],
+                    "version": component["version"],
+                    "licenses": [{"id": license_entry["id"]} for license_entry in component["licenses"]],
+                }
+                for component in sbom["components"]
+            ],
+        }
+    except (KeyError, TypeError):
+        return None
+    encoded = json.dumps(canonical, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return hashlib.sha384(encoded).digest()
+
+
 def digest(path: pathlib.Path, algorithm: str) -> str:
     hasher = hashlib.new(algorithm)
     with path.open("rb") as handle:
@@ -43,6 +74,9 @@ def verify(evidence_dir: pathlib.Path, release_id: str, channel: str) -> list[st
     except (OSError, json.JSONDecodeError) as error:
         fail(errors, f"invalid sbom.cdx.json: {error}")
         sbom = {}
+    if not isinstance(sbom, dict):
+        fail(errors, "sbom.cdx.json must be a JSON object")
+        sbom = {}
     if sbom.get("bomFormat") != "CycloneDX" or sbom.get("specVersion") != "1.5":
         fail(errors, "sbom.cdx.json must be CycloneDX 1.5")
     components = sbom.get("components")
@@ -55,6 +89,9 @@ def verify(evidence_dir: pathlib.Path, release_id: str, channel: str) -> list[st
         for component in components
     ):
         fail(errors, "sbom.cdx.json contains invalid component entries")
+    sbom_digest_expected = canonical_sbom_digest(sbom)
+    if sbom_digest_expected is None:
+        fail(errors, "sbom.cdx.json is missing fields required for canonical hashing")
 
     try:
         provenance = json.loads((evidence_dir / "provenance.json").read_text(encoding="utf-8"))
@@ -66,11 +103,13 @@ def verify(evidence_dir: pathlib.Path, release_id: str, channel: str) -> list[st
     if provenance.get("predicateType") != "https://slsa.dev/provenance/v1":
         fail(errors, "provenance.json must use SLSA provenance v1")
     predicate = provenance.get("predicate")
-    external = {}
+    external: dict[str, object] = {}
     if isinstance(predicate, dict):
         build = predicate.get("buildDefinition")
         if isinstance(build, dict):
-            external = build.get("externalParameters") if isinstance(build.get("externalParameters"), dict) else {}
+            external_parameters = build.get("externalParameters")
+            if isinstance(external_parameters, dict):
+                external = external_parameters
     if release_id and external.get("release_id") != release_id:
         fail(errors, f"provenance release_id {external.get('release_id')!r} != {release_id!r}")
     if channel and external.get("channel") != channel:
@@ -166,10 +205,9 @@ def verify(evidence_dir: pathlib.Path, release_id: str, channel: str) -> list[st
         if manifest.get("full_release_hash") != artifact_digest:
             fail(errors, f"{relative} full_release_hash does not match artifact_sha384")
         sbom_digest = manifest.get("sbom_sha384")
-        expected_sbom_digest = list(bytes.fromhex(digest(evidence_dir / "sbom.cdx.json", "sha384")))
         if not isinstance(sbom_digest, list) or len(sbom_digest) != 48:
             fail(errors, f"{relative} sbom_sha384 must be a 48-byte digest list")
-        elif sbom_digest != expected_sbom_digest:
+        elif sbom_digest_expected is not None and sbom_digest != list(sbom_digest_expected):
             fail(errors, f"{relative} sbom_sha384 does not match sbom.cdx.json")
     return errors
 

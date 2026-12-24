@@ -56,6 +56,7 @@ def main() -> int:
         archive = archive_dir / "quantlinks-linux-x86_64.tar.gz"
         artifact_bytes = b"test release artifact bytes"
         archive.write_bytes(artifact_bytes)
+        (archive_dir / "SHA384SUMS").write_text("nested artifact checksum\n", encoding="utf-8")
         artifact_sha384 = hashlib.sha384(artifact_bytes).digest()
         sbom = {
             "bomFormat": "CycloneDX",
@@ -66,7 +67,10 @@ def main() -> int:
                 {"type": "library", "name": "net-release", "version": "0.2.0", "licenses": [{"id": "AGPL-3.0-only"}]}
             ],
         }
-        sbom_bytes = json.dumps(sbom).encode()
+        # net-release manifests digest the canonical compact SBOM serialization,
+        # independent of the pretty-printed file representation.
+        sbom_canonical_bytes = json.dumps(sbom, separators=(",", ":"), ensure_ascii=False).encode()
+        sbom_bytes = (json.dumps(sbom, indent=2) + "\n").encode()
         manifest = {
             "schema_version": 1,
             "release_id": "v0.2.0",
@@ -75,7 +79,7 @@ def main() -> int:
             "artifact_sha384": list(artifact_sha384),
             "full_release_hash": list(artifact_sha384),
             "delta": None,
-            "sbom_sha384": list(hashlib.sha384(sbom_bytes).digest()),
+            "sbom_sha384": list(hashlib.sha384(sbom_canonical_bytes).digest()),
         }
         manifest_path = archive_dir / f"{archive.name}.unsigned-manifest.json"
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -84,7 +88,8 @@ def main() -> int:
         hashed_files = sorted(
             path.relative_to(evidence_dir).as_posix()
             for path in evidence_dir.rglob("*")
-            if path.is_file() and path.name not in {"provenance.json", "SHA384SUMS", "cargo-deny.txt"}
+            if path.is_file()
+            and path.relative_to(evidence_dir).as_posix() not in {"provenance.json", "SHA384SUMS", "cargo-deny.txt"}
         )
         subjects = []
         checksum_lines = []
