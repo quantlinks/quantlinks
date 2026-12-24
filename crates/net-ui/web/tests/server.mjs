@@ -528,7 +528,7 @@ function handleApi(req, res) {
           label: link.label,
           size_bytes: 5,
           digest_hex: "abc123",
-          content: [104, 101, 108, 108, 111],
+          content: "aGVsbG8=",
         };
         break;
       }

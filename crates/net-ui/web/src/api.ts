@@ -523,7 +523,7 @@ export interface ReadShareLinkResponse {
   label: string;
   size_bytes: number;
   digest_hex: string;
-  content: number[];
+  content: string;
 }
 
 export interface InstallPluginResponse {

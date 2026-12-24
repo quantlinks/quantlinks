@@ -858,7 +858,7 @@ run_ui() {
     pnpm run build
     pnpm run lint
     pnpm run typecheck
-    pnpm exec playwright test --ignore-snapshots
+    pnpm exec playwright test
     pnpm run test:docs
   )
 }
