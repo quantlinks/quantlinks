@@ -2171,7 +2171,7 @@ fn render_markdown(markdown: &str, copy_label: &str) -> RenderedMarkdown {
                 out.push('"');
             }
             out.push('>');
-            out.push_str(&escape_html(&code));
+            out.push_str(&crate::highlight::highlight_code(language, &code));
             out.push_str("</code></pre></div>\n");
             continue;
         }
@@ -2685,6 +2685,18 @@ mod tests {
         );
         let (headings, _text) = search_fields("## Overview {#overview}\n");
         assert_eq!(headings, ["Overview"]);
+    }
+
+    #[test]
+    fn fenced_code_blocks_emit_highlight_spans_and_escape_html() {
+        let html = markdown_to_html("```sh\nnetctl --json # <tag>\n```\n");
+        assert!(
+            html.contains("<code class=\"language-sh\"><span class=\"tok-command\">netctl</span>")
+        );
+        assert!(html.contains("<span class=\"tok-flag\">--json</span>"));
+        assert!(html.contains("<span class=\"tok-comment\"># &lt;tag&gt;</span>"));
+        let plain = markdown_to_html("```text\n<tag> & value\n```\n");
+        assert!(plain.contains("<code class=\"language-text\">&lt;tag&gt; &amp; value\n</code>"));
     }
 
     #[test]

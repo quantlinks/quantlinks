@@ -120,16 +120,16 @@
 <p>This guide covers running <code>netd</code>, dedicated role entrypoints, state layout, configuration/policy, signed updates, observability, recovery, and release operations. See <a href="programs.html">programs.md</a> for every binary/script and <a href="roles.html">roles.md</a> for the role/surface matrix.</p>
 <h2 id="services-and-roles">Services and roles</h2>
 <p><code>netd</code> is the single owner of identity keys, TUN devices, sockets, routing policy, journals, and update slots. It never self-elevates; installation grants only the minimal capability set (<code>CAP_NET_ADMIN</code> on Linux).</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"># Linux (systemd unit installed by package)
-sudo systemctl enable --now quantlinks-netd
-sudo systemctl status quantlinks-netd
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-comment"># Linux (systemd unit installed by package)</span>
+<span class="tok-command">sudo</span> systemctl enable <span class="tok-flag">--now</span> quantlinks-netd
+<span class="tok-command">sudo</span> systemctl status quantlinks-netd
 
-# Direct headless invocation
-netd --headless --role headless-relay --state-dir /var/lib/quantlinks
+<span class="tok-comment"># Direct headless invocation</span>
+<span class="tok-command">netd</span> <span class="tok-flag">--headless</span> <span class="tok-flag">--role</span> headless-relay <span class="tok-flag">--state-dir</span> /var/lib/quantlinks
 
-# Field E0 node (requires signed spectrum PolicyBundle)
-netd --role field-relay --state-dir /var/lib/quantlinks-field \
-  --policy-bundle /etc/quantlinks/spectrum-policy.json
+<span class="tok-comment"># Field E0 node (requires signed spectrum PolicyBundle)</span>
+<span class="tok-command">netd</span> <span class="tok-flag">--role</span> field-relay <span class="tok-flag">--state-dir</span> /var/lib/quantlinks-field \
+  <span class="tok-flag">--policy-bundle</span> /etc/quantlinks/spectrum-policy.json
 </code></pre></div>
 <p>Windows uses the <code>quantlinks-netd</code> SCM service installed by <code>Install-NetdService.ps1</code>/NSIS; macOS uses the LaunchDaemon registered through <code>SMAppService</code>. The daemon recovers stale advisory lock files and stale Unix IPC sockets left by crashes/SIGTERM, while still rejecting a duplicate live instance. Do not delete lock/socket files manually before restart; the daemon recovers them safely.</p>
 <h3 id="state-directory-layout">State directory layout</h3>
@@ -147,72 +147,72 @@ netd --role field-relay --state-dir /var/lib/quantlinks-field \
 <p>Keep the state directory persistent and backed up; deleting update counter/key or keystore fallback breaks anti-rollback or identity continuity.</p>
 <h3 id="dedicated-role-entrypoints">Dedicated role entrypoints</h3>
 <p>Every self-hostable role has a runnable entrypoint and smoke check:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">quantlinks-transport --help
-quantlinks-relay --smoke
-quantlinks-gateway --smoke
-quantlinks-bootstrap --smoke
-quantlinks-propagation --smoke
-quantlinks-identity --smoke
-quantlinks-update-server --smoke
-quantlinks-telemetry-collector --smoke
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">quantlinks-transport</span> <span class="tok-flag">--help</span>
+<span class="tok-command">quantlinks-relay</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-gateway</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-bootstrap</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-propagation</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-identity</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-update-server</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-telemetry-collector</span> <span class="tok-flag">--smoke</span>
 </code></pre></div>
 <p>Role service units live under <code>packaging/systemd/</code> and are installed by Linux packages. See <a href="roles.html">roles.md</a> for the surface/asset matrix and <a href="cli-reference.html">cli-reference.md</a> for flags.</p>
 <h2 id="configuration-and-policy">Configuration and policy</h2>
 <p>Layers resolve in order: compiled defaults, system policy, user config, session overrides. Apply changes only through plan/apply after reviewing the typed diff, provenance, airtime impact, and torn-down sessions/tunnels:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role headless-relay config explain --json
-netctl --state-dir &quot;$STATE&quot; --role headless-relay config plan \
-  --expected-generation 0 --patch desired.toml --json
-netctl --state-dir &quot;$STATE&quot; --role headless-relay config apply \
-  --expected-generation 0 --patch desired.toml --confirm
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> headless-relay config explain <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> headless-relay config plan \
+  <span class="tok-flag">--expected-generation</span> <span class="tok-number">0</span> <span class="tok-flag">--patch</span> desired.toml <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> headless-relay config apply \
+  <span class="tok-flag">--expected-generation</span> <span class="tok-number">0</span> <span class="tok-flag">--patch</span> desired.toml <span class="tok-flag">--confirm</span>
 </code></pre></div>
 <p>Policy bundles are signed, restrict-only, and named by constraint class (never by country). Supply repeatable <code>--policy-bundle PATH</code> to <code>netd</code> or role binaries; files are bounded/verified and fail closed. Field/E0 operation requires a signed spectrum policy with non-zero allowed duty cycle. See <a href="configuration-guide.html">configuration-guide.md</a>, <a href="settings-reference.html">settings-reference.md</a>, and <a href="policy.html">policy.md</a>.</p>
 <h2 id="update-server-and-client-workflow">Update server and client workflow</h2>
 <p><code>net-release</code> produces CycloneDX SBOMs, unsigned manifests, canonical signing bytes, and verifies signed manifests with ML-DSA-87 + LMS/XMSS. Private signing keys stay offline/HSM; CI never receives them.</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">net-release sbom --output dist/sbom.cdx.json
-net-release manifest --artifact dist/linux/quantlinks-linux-x86_64.tar.gz \
-  --sbom dist/sbom.cdx.json --release-id v0.1.0 --counter 1 \
-  --channel stable --output dist/manifest.json
-net-release signing-bytes --manifest dist/manifest.json \
-  --output dist/manifest.signing-bytes
-# sign offline/HSM, then assemble:
-net-release assemble-signed --manifest dist/manifest.json \
-  --ml-dsa-signature dist/ml-dsa.sig --stateful-scheme xmss_sha256_h10 \
-  --stateful-signature dist/xmss.sig --trust-root dist/trust-root.json \
-  --output dist/signed-manifest.json
-net-release verify --signed dist/signed-manifest.json \
-  --trust-root dist/trust-root.json \
-  --artifact dist/linux/quantlinks-linux-x86_64.tar.gz \
-  --sbom dist/sbom.cdx.json --channel stable
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">net-release</span> sbom <span class="tok-flag">--output</span> dist/sbom.cdx.json
+<span class="tok-command">net-release</span> manifest <span class="tok-flag">--artifact</span> dist/linux/quantlinks-linux-x86_64.tar.gz \
+  <span class="tok-flag">--sbom</span> dist/sbom.cdx.json <span class="tok-flag">--release-id</span> v0.1.0 <span class="tok-flag">--counter</span> <span class="tok-number">1</span> \
+  <span class="tok-flag">--channel</span> stable <span class="tok-flag">--output</span> dist/manifest.json
+<span class="tok-command">net-release</span> signing-bytes <span class="tok-flag">--manifest</span> dist/manifest.json \
+  <span class="tok-flag">--output</span> dist/manifest.signing-bytes
+<span class="tok-comment"># sign offline/HSM, then assemble:</span>
+<span class="tok-command">net-release</span> assemble-signed <span class="tok-flag">--manifest</span> dist/manifest.json \
+  <span class="tok-flag">--ml-dsa-signature</span> dist/ml-dsa.sig <span class="tok-flag">--stateful-scheme</span> xmss_sha256_h10 \
+  <span class="tok-flag">--stateful-signature</span> dist/xmss.sig <span class="tok-flag">--trust-root</span> dist/trust-root.json \
+  <span class="tok-flag">--output</span> dist/signed-manifest.json
+<span class="tok-command">net-release</span> verify <span class="tok-flag">--signed</span> dist/signed-manifest.json \
+  <span class="tok-flag">--trust-root</span> dist/trust-root.json \
+  <span class="tok-flag">--artifact</span> dist/linux/quantlinks-linux-x86_64.tar.gz \
+  <span class="tok-flag">--sbom</span> dist/sbom.cdx.json <span class="tok-flag">--channel</span> stable
 </code></pre></div>
 <p><code>quantlinks-update-server</code> serves a local directory of signed manifests and artifacts over bounded HTTP/static files (<code>--root</code>, <code>--listen</code>, <code>--once</code>, <code>--smoke</code>). Place it behind an operator TLS reverse proxy for HTTPS; it stores no signing keys and exposes <code>/healthz</code> and <code>/metrics</code>.</p>
 <h3 id="daemon-update-control-plane">Daemon update control plane</h3>
 <p>Configure the daemon with a pinned trust root generated by <code>net-release trust-root</code>, the policy-allowed channel, and optionally an allowlisted HTTP update-source base URL:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">netd --headless --role headless-relay --state-dir /var/lib/quantlinks \
-  --update-trust-root dist/trust-root.json --update-channel stable \
-  --update-source http://127.0.0.1:8080
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--headless</span> <span class="tok-flag">--role</span> headless-relay <span class="tok-flag">--state-dir</span> /var/lib/quantlinks \
+  <span class="tok-flag">--update-trust-root</span> dist/trust-root.json <span class="tok-flag">--update-channel</span> stable \
+  <span class="tok-flag">--update-source</span> http://127.0.0.1:8080
 </code></pre></div>
 <p>Review the verified plan, then apply with <code>--confirm</code>:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">netctl --state-dir /var/lib/quantlinks --role headless-relay \
-  update plan --manifest dist/signed-manifest.json --json
-netctl --state-dir /var/lib/quantlinks --role headless-relay \
-  update plan --manifest-url http://127.0.0.1:8080/signed-manifest.json --json
-netctl --state-dir /var/lib/quantlinks --role headless-relay --confirm \
-  update apply --manifest dist/signed-manifest.json \
-  --artifact dist/linux/quantlinks-linux-x86_64.tar.gz --idempotency-key rollout-1
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> /var/lib/quantlinks <span class="tok-flag">--role</span> headless-relay \
+  <span class="tok-command">update</span> plan <span class="tok-flag">--manifest</span> dist/signed-manifest.json <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> /var/lib/quantlinks <span class="tok-flag">--role</span> headless-relay \
+  <span class="tok-command">update</span> plan <span class="tok-flag">--manifest-url</span> http://127.0.0.1:8080/signed-manifest.json <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> /var/lib/quantlinks <span class="tok-flag">--role</span> headless-relay <span class="tok-flag">--confirm</span> \
+  <span class="tok-command">update</span> apply <span class="tok-flag">--manifest</span> dist/signed-manifest.json \
+  <span class="tok-flag">--artifact</span> dist/linux/quantlinks-linux-x86_64.tar.gz <span class="tok-flag">--idempotency-key</span> rollout-1
 </code></pre></div>
 <p>Remote URLs are fetched only within the configured <code>--update-source</code> allowlist; traversal/query/fragment tricks and oversized payloads fail closed.</p>
 <p><code>update plan</code> verifies signatures, allowed channel, monotonic anti-rollback counter, delta base (if any), and current active slot; it prints stored/proposed counter, action, active release, and diff without mutating slots or counters. <code>update apply</code> requires <code>--confirm</code>, writes the inactive slot, activates only after health checks pass (rolling back on failure), and advances the counter only after healthy activation. The local API rejects read-only sessions and replay/rollback, tampered, wrong-channel, or digest-mismatched updates.</p>
 <p>State lives under <code>&lt;state-dir&gt;/update/</code>: <code>slots/slot-a</code>, <code>slots/slot-b</code>, <code>counter.json</code>, and user-private <code>state-key.bin</code>. Artifact input is bounded (regular local file up to 64 MiB, or small inline payload); release signing keys remain offline/HSM.</p>
 <h2 id="telemetry-and-support-bundles">Telemetry and support bundles</h2>
 <p>Telemetry is disabled by default. To collect opt-in OTLP/HTTP JSON, configure <code>netd --otlp-endpoint URL</code> and run a compatible collector, for example:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">quantlinks-telemetry-collector --listen 127.0.0.1:4318 --smoke
-sudo touch /etc/quantlinks/telemetry-enabled   # systemd unit stays off without sentinel
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">quantlinks-telemetry-collector</span> <span class="tok-flag">--listen</span> 127.0.0.1:4318 <span class="tok-flag">--smoke</span>
+<span class="tok-command">sudo</span> touch /etc/quantlinks/telemetry-enabled   <span class="tok-comment"># systemd unit stays off without sentinel</span>
 </code></pre></div>
 <p>The collector defensively redacts payloads, enforces body bounds, exposes <code>/healthz</code>/<code>/metrics</code>, and never enables telemetry itself. Inspect diagnostics and prepare/write reviewed support bundles:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">netctl --state-dir /var/lib/quantlinks --role headless-relay diagnostics --json
-netctl --state-dir /var/lib/quantlinks --role headless-relay support-bundle prepare --json
-netctl --state-dir /var/lib/quantlinks --role headless-relay --confirm \
-  support-bundle write --reviewer alice --expected-digest DIGEST_HEX --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> /var/lib/quantlinks <span class="tok-flag">--role</span> headless-relay diagnostics <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> /var/lib/quantlinks <span class="tok-flag">--role</span> headless-relay support-bundle prepare <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> /var/lib/quantlinks <span class="tok-flag">--role</span> headless-relay <span class="tok-flag">--confirm</span> \
+  <span class="tok-command">support-bundle</span> write <span class="tok-flag">--reviewer</span> alice <span class="tok-flag">--expected-digest</span> DIGEST_HEX <span class="tok-flag">--json</span>
 </code></pre></div>
 <p>Support bundles are redacted and must be reviewed before export; never include raw keys/tokens/plaintext. See <a href="observability-guide.html">observability-guide.md</a>.</p>
 <h2 id="operations-recovery-and-incident-response">Operations, recovery, and incident response</h2>

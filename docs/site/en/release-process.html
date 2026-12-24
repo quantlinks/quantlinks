@@ -182,10 +182,10 @@
 </ol>
 <h2 id="local-fallback">Local fallback</h2>
 <p>When Actions is unavailable, run the same tooling locally from a clean <code>main</code> checkout:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">python3 scripts/release/cut-release.py --preflight-only
-python3 scripts/release/cut-release.py --bump auto --dry-run
-python3 scripts/release/cut-release.py --bump patch --prepare-only --yes
-python3 scripts/release/cut-release.py --push-only
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"><span class="tok-command">python3</span> scripts/release/cut-release.py <span class="tok-flag">--preflight-only</span>
+<span class="tok-command">python3</span> scripts/release/cut-release.py <span class="tok-flag">--bump</span> auto <span class="tok-flag">--dry-run</span>
+<span class="tok-command">python3</span> scripts/release/cut-release.py <span class="tok-flag">--bump</span> patch <span class="tok-flag">--prepare-only</span> <span class="tok-flag">--yes</span>
+<span class="tok-command">python3</span> scripts/release/cut-release.py <span class="tok-flag">--push-only</span>
 </code></pre></div>
 <ul>
 <li><code>--preflight-only</code> runs the release checks without modifying files; it is safe on any branch.</li>

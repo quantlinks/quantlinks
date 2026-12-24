@@ -125,7 +125,7 @@
 <li>Enable export explicitly with <code>netd --otlp-endpoint http://host:port/...</code> (or <code>ObservabilityConfig</code> in code). The pipeline records structured redacted logs and metrics and exports OTLP/HTTP JSON with bounded request sizes.</li>
 <li>The reference collector is opt-in:</li>
 </ul>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">quantlinks-telemetry-collector --listen 127.0.0.1:4318 --smoke
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">quantlinks-telemetry-collector</span> <span class="tok-flag">--listen</span> 127.0.0.1:4318 <span class="tok-flag">--smoke</span>
 </code></pre></div>
 <p>It enforces header/body bounds (<code>--max-body-bytes</code>), defensively redacts received payloads, and never enables telemetry by itself. On systemd installs the unit only starts when <code>/etc/quantlinks/telemetry-enabled</code> exists. Both reference services expose <code>/healthz</code> and <code>/metrics</code>.</p>
 <h3 id="encrypted-support-packages">Encrypted support packages</h3>
@@ -175,8 +175,8 @@
 </ul>
 <h3 id="authenticated-public-telemetry-ingest-service">Authenticated public telemetry ingest service</h3>
 <p><code>quantlinks-telemetry-ingest</code> exposes the collector over bounded HTTP/1.1:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh">quantlinks-telemetry-ingest --listen 127.0.0.1:4319 \
-  --window-ms 3600000 --threshold 2 --admin-token-file /path/to/admin-token.hex
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">quantlinks-telemetry-ingest</span> <span class="tok-flag">--listen</span> 127.0.0.1:4319 \
+  <span class="tok-flag">--window-ms</span> <span class="tok-number">3600000</span> <span class="tok-flag">--threshold</span> <span class="tok-number">2</span> <span class="tok-flag">--admin-token-file</span> /path/to/admin-token.hex
 </code></pre></div>
 <ul>
 <li><code>GET /healthz</code> reports service version, request/accepted/rejected counters, and whether admin endpoints are enabled.</li>

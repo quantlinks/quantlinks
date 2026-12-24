@@ -124,12 +124,12 @@
 <li>Open <strong>Network</strong> to review effective <code>network.*</code>, <code>routing.*</code>, <code>resolver.*</code>, and <code>vpn.*</code> keys with their provenance chain.</li>
 <li>Stage the desired TOML patch and use <strong>Plan configuration → review → confirm → Apply</strong>. Example keys:</li>
 </ol>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-toml">[vpn]
-enabled = true
-kill_switch = true
-split_tunnel = false
-dns_mode = &quot;split&quot;
-routes = [&quot;0200::/7&quot;, &quot;fd00::/8&quot;]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">vpn</span><span class="tok-punctuation">]</span>
+<span class="tok-property">enabled</span> <span class="tok-operator">=</span> <span class="tok-keyword">true</span>
+<span class="tok-property">kill_switch</span> <span class="tok-operator">=</span> <span class="tok-keyword">true</span>
+<span class="tok-property">split_tunnel</span> <span class="tok-operator">=</span> <span class="tok-keyword">false</span>
+<span class="tok-property">dns_mode</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;split&quot;</span>
+<span class="tok-property">routes</span> <span class="tok-operator">=</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;0200::/7&quot;</span><span class="tok-punctuation">,</span> <span class="tok-string">&quot;fd00::/8&quot;</span><span class="tok-punctuation">]</span>
 </code></pre></div>
 <ol>
 <li>Toggle <strong>Kill switch</strong> on Network only stages <code>vpn.kill_switch</code>; it never applies immediately. When enabled, non-tunnel traffic is blocked while the tunnel is down and host firewall state is repaired on reconnect.</li>
@@ -142,9 +142,9 @@ routes = [&quot;0200::/7&quot;, &quot;fd00::/8&quot;]
 <p>Platform capabilities are reported honestly: Linux requires <code>CAP_NET_ADMIN</code> for TUN; macOS requires a utun device (split tunneling needs a Network Extension entitlement/notarization); Windows requires the architecture-matched Wintun DLL (split tunneling needs a signed WFP callout). Unsupported split-tunnel builds report <code>Unavailable</code>.</p>
 <h2 id="current-workflow-boundary">Current workflow boundary</h2>
 <p>The low-level path pieces are implemented and covered by tests: TUN platform abstraction, VpnDatagram transport and MTU clamp, prefix authorization, route isolation, kill switch, journal restore, leak probe, fast-path QUIC/TUN bridge, and a CLI rendezvous primitive:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop fastpath-rendezvous begin \
-  --candidate 198.51.100.10:4433 --relay 198.51.100.20:4433 --json
-netctl --state-dir &quot;$STATE&quot; --role desktop leak-test --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop fastpath-rendezvous begin \
+  <span class="tok-flag">--candidate</span> 198.51.100.10:4433 <span class="tok-flag">--relay</span> 198.51.100.20:4433 <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop leak-test <span class="tok-flag">--json</span>
 </code></pre></div>
 <p>There is <strong>not yet</strong> a turnkey user-facing two-site VPN setup flow: group creation/invites, <code>vpn/forward</code> issuance, and session start/TUN attachment are not exposed as one CLI/UI workflow. Until that control-plane workflow lands (tracked hardening work), treat this guide as configuration and diagnostics for the implemented primitives, not a click-through site-to-site installer. VPN/TUN workloads are rejected on E0 and field-relay roles. See <a href="../networking-guide.html#vpn-routes-and-kill-switch">networking-guide.md</a>.</p>
 

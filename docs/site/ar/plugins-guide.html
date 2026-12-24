@@ -119,11 +119,11 @@
 <h1>Plugins guide</h1>
 <p><code>net-plugins</code> provides a sandboxed Wasmtime Component Model plugin host with signed manifests, attenuated capability tokens, resource accounting, local IPC, and lifecycle supervision. Plugins are disabled by default and are not available on E0/field-relay or headless-relay surfaces.</p>
 <h2 id="enabling-plugins">Enabling plugins</h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-toml">[plugins]
-enabled = true
-max_memory_bytes = 16777216   # 16 MiB default, hard cap 1 GiB
-max_fuel = 10000000           # fuel per instance, hard cap 10,000,000,000
-max_disk_bytes = 67108864     # 64 MiB default
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">plugins</span><span class="tok-punctuation">]</span>
+<span class="tok-property">enabled</span> <span class="tok-operator">=</span> <span class="tok-keyword">true</span>
+<span class="tok-property">max_memory_bytes</span> <span class="tok-operator">=</span> <span class="tok-number">16777216</span>   <span class="tok-comment"># 16 MiB default, hard cap 1 GiB</span>
+<span class="tok-property">max_fuel</span> <span class="tok-operator">=</span> <span class="tok-number">10000000</span>           <span class="tok-comment"># fuel per instance, hard cap 10,000,000,000</span>
+<span class="tok-property">max_disk_bytes</span> <span class="tok-operator">=</span> <span class="tok-number">67108864</span>     <span class="tok-comment"># 64 MiB default</span>
 </code></pre></div>
 <p>Enable through a staged plan on the Network surface or <code>netctl config plan</code> with <code>--expected-generation N</code> and one of <code>--desired TOML</code>, <code>--file PATH</code>, or <code>--patch PATH</code>, then <code>netctl --confirm config apply</code> with the same generation and desired/file/patch flags. Plugin runtime requires <code>Plugins</code> surface authority and the <code>plugin-host</code> workload (desktop roles; rejected on field-relay/headless-relay).</p>
 <h2 id="signed-plugin-manifests">Signed plugin manifests</h2>

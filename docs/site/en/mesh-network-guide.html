@@ -140,58 +140,58 @@
 </li>
 <li>Install a release package (hardware serial is compiled in) or build from source with the hardware feature:</li>
 </ol>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">cargo build -p quantlinks-node-daemon --features quantlinks-node-daemon/hardware
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"><span class="tok-command">cargo</span> build <span class="tok-flag">-p</span> quantlinks-node-daemon <span class="tok-flag">--features</span> quantlinks-node-daemon/hardware
 </code></pre></div>
 <ol>
 <li>Attach the antenna before transmitting. Confirm your regional band and duty-cycle limits and keep TX power/bandwidth within the signed spectrum policy.</li>
 </ol>
 <h2 id="2-sign-a-spectrum-policy">2. Sign a spectrum policy</h2>
 <p>E0 radio operation requires a signed spectrum <code>PolicyBundle</code>. Use the offline signing helper on an issuer machine (keep the seed file offline; see <a href="policy.html">policy.md</a>):</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">quantlinks-policy-sign keygen --out issuer.key
-chmod 600 issuer.key
-quantlinks-policy-sign sign --reference high-duty-cycle \
-  --key issuer.key --out spectrum-policy.json
-quantlinks-policy-sign verify --input spectrum-policy.json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"><span class="tok-command">quantlinks-policy-sign</span> keygen <span class="tok-flag">--out</span> issuer.key
+<span class="tok-command">chmod</span> <span class="tok-number">600</span> issuer.key
+<span class="tok-command">quantlinks-policy-sign</span> sign <span class="tok-flag">--reference</span> high-duty-cycle \
+  <span class="tok-flag">--key</span> issuer.key <span class="tok-flag">--out</span> spectrum-policy.json
+<span class="tok-command">quantlinks-policy-sign</span> verify <span class="tok-flag">--input</span> spectrum-policy.json
 </code></pre></div>
 <p>For real deployments, start from a custom JSON policy with your allowed bands, duty cycle, dwell time, TX power, LBT requirement, and channel width; the reference bundle is a template, not a regulatory determination. Supply the signed file as <code>--policy-bundle spectrum-policy.json</code> to <code>netd</code>. All nodes must trust the same policy layer(s); child layers may only restrict parent layers.</p>
 <p><code>policy_fixture</code> in <code>crates/netctl/examples</code> is a deterministic test helper, not for production keys.</p>
 <h2 id="3-per-node-configuration">3. Per-node configuration</h2>
 <p>Create <code>config.toml</code> under each node&#39;s state directory. The examples below use the Field preset and constrained-parcel routing, and match the common <code>us915</code> regional preset; substitute your region (<code>eu868</code>, <code>au915</code>, <code>as923</code>, <code>in865</code>, or <code>kr920</code>) or explicit values. The regional preset supplies defaults for unset radio fields; explicit fields override them.</p>
 <h3 id="node-a-end-node">Node A — end node</h3>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-toml">version = 1
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-toml"><span class="tok-property">version</span> <span class="tok-operator">=</span> <span class="tok-number">1</span>
 
-[node]
-role = &quot;desktop&quot;
-preset = &quot;field&quot;
-display_name = &quot;node-a&quot;
+<span class="tok-punctuation">[</span><span class="tok-property">node</span><span class="tok-punctuation">]</span>
+<span class="tok-property">role</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;desktop&quot;</span>
+<span class="tok-property">preset</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;field&quot;</span>
+<span class="tok-property">display_name</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;node-a&quot;</span>
 
-[network]
-allowed_routing_profiles = [&quot;constrained-parcel&quot;]
+<span class="tok-punctuation">[</span><span class="tok-property">network</span><span class="tok-punctuation">]</span>
+<span class="tok-property">allowed_routing_profiles</span> <span class="tok-operator">=</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;constrained-parcel&quot;</span><span class="tok-punctuation">]</span>
 
-[routing]
-default_profile = &quot;constrained-parcel&quot;
+<span class="tok-punctuation">[</span><span class="tok-property">routing</span><span class="tok-punctuation">]</span>
+<span class="tok-property">default_profile</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;constrained-parcel&quot;</span>
 
-[radio]
-enabled = true
-kind = &quot;rnode&quot;              # or &quot;kiss&quot;
-device = &quot;/dev/ttyACM0&quot;     # macOS: /dev/cu.usbmodem1101, Windows: COM5
-baud = 115200
-mtu = 255
-region_preset = &quot;us915&quot;
+<span class="tok-punctuation">[</span><span class="tok-property">radio</span><span class="tok-punctuation">]</span>
+<span class="tok-property">enabled</span> <span class="tok-operator">=</span> <span class="tok-keyword">true</span>
+<span class="tok-property">kind</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;rnode&quot;</span>              <span class="tok-comment"># or &quot;kiss&quot;</span>
+<span class="tok-property">device</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;/dev/ttyACM0&quot;</span>     <span class="tok-comment"># macOS: /dev/cu.usbmodem1101, Windows: COM5</span>
+<span class="tok-property">baud</span> <span class="tok-operator">=</span> <span class="tok-number">115200</span>
+<span class="tok-property">mtu</span> <span class="tok-operator">=</span> <span class="tok-number">255</span>
+<span class="tok-property">region_preset</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;us915&quot;</span>
 
-[messaging]
-bridge_radio = true
+<span class="tok-punctuation">[</span><span class="tok-property">messaging</span><span class="tok-punctuation">]</span>
+<span class="tok-property">bridge_radio</span> <span class="tok-operator">=</span> <span class="tok-keyword">true</span>
 </code></pre></div>
 <h3 id="node-b-relay">Node B — relay</h3>
 <p>Copy Node A&#39;s config and change:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-toml">[node]
-role = &quot;desktop&quot;
-preset = &quot;field&quot;
-display_name = &quot;node-b&quot;
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">node</span><span class="tok-punctuation">]</span>
+<span class="tok-property">role</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;desktop&quot;</span>
+<span class="tok-property">preset</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;field&quot;</span>
+<span class="tok-property">display_name</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;node-b&quot;</span>
 
-[routing]
-default_profile = &quot;constrained-parcel&quot;
-allow_relay = true
+<span class="tok-punctuation">[</span><span class="tok-property">routing</span><span class="tok-punctuation">]</span>
+<span class="tok-property">default_profile</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;constrained-parcel&quot;</span>
+<span class="tok-property">allow_relay</span> <span class="tok-operator">=</span> <span class="tok-keyword">true</span>
 </code></pre></div>
 <h3 id="node-c-end-node">Node C — end node</h3>
 <p>Copy Node A&#39;s config with <code>display_name = &quot;node-c&quot;</code>, its own radio device path, and the same radio parameters.</p>
@@ -199,17 +199,17 @@ allow_relay = true
 <p>For headless field nodes, replace the role with <code>field-relay</code> and use <code>netctl</code> instead of the web UI (field-relay does not expose the web admin surface).</p>
 <h2 id="4-start-the-nodes">4. Start the nodes</h2>
 <p>Start each node with the signed policy bundle; restart after any <code>[radio]</code> change:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netd --role desktop --state-dir /var/lib/quantlinks/node-a \
-  --policy-bundle spectrum-policy.json
-# optional web admin for the UI steps:
-netd --role desktop --state-dir /var/lib/quantlinks/node-a \
-  --policy-bundle spectrum-policy.json --web --web-port 9443
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> /var/lib/quantlinks/node-a \
+  <span class="tok-flag">--policy-bundle</span> spectrum-policy.json
+<span class="tok-comment"># optional web admin for the UI steps:</span>
+<span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> /var/lib/quantlinks/node-a \
+  <span class="tok-flag">--policy-bundle</span> spectrum-policy.json <span class="tok-flag">--web</span> <span class="tok-flag">--web-port</span> <span class="tok-number">9443</span>
 </code></pre></div>
 <p>Repeat on B and C with their state directories. Use separate machines (or separate state directories and serial devices where supported).</p>
 <h2 id="5-verify-attachment-discovery-and-paths">5. Verify attachment, discovery, and paths</h2>
 <p>On each node:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop radio status
-netctl --state-dir &quot;$STATE&quot; --role desktop diagnostics --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop radio status
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop diagnostics <span class="tok-flag">--json</span>
 </code></pre></div>
 <p><code>radio status</code> reports <code>status: ok</code> and an attached state, with TX/RX frames and <code>daemon_radio_*</code> metrics when the modem is open. In the web UI, open <strong>Diagnostics</strong> and check:</p>
 <ul>
@@ -222,9 +222,9 @@ netctl --state-dir &quot;$STATE&quot; --role desktop diagnostics --json
 <p>Peers are discovered through scoped announces; direct inbound frames teach the messaging runtime the peer&#39;s envelope. Wait for announce/link exchanges before sending; if no paths appear, see Troubleshooting below.</p>
 <h2 id="6-exchange-messages-and-test-relaying">6. Exchange messages and test relaying</h2>
 <p>From node A&#39;s UI <strong>Connect → Messages</strong>, or with <code>netctl</code> on A:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE_A&quot; --role desktop send-message \
-  --to node-c --body &quot;hello from A via B&quot; --expires-in 3600
-netctl --state-dir &quot;$STATE_A&quot; --role desktop messages --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE_A&quot;</span> <span class="tok-flag">--role</span> desktop send-message \
+  <span class="tok-flag">--to</span> node-c <span class="tok-flag">--body</span> <span class="tok-string">&quot;hello from A via B&quot;</span> <span class="tok-flag">--expires-in</span> <span class="tok-number">3600</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE_A&quot;</span> <span class="tok-flag">--role</span> desktop messages <span class="tok-flag">--json</span>
 </code></pre></div>
 <p>Check every node:</p>
 <ul>

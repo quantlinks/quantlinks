@@ -130,12 +130,12 @@
 </tbody></table></div>
 <h2 id="try-it-from-a-source-checkout">Try it from a source checkout</h2>
 <p>From a fresh clone, the fastest path is the development launcher. It builds the shared frontend and workspace binaries, starts a desktop-role node with isolated state under <code>.dev/</code>, prints the authenticated loopback URL, and opens it in your default browser:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">git clone https://github.com/quantlinks/quantlinks.git
-cd quantlinks
-./scripts/dev.sh
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">git</span> clone https://github.com/quantlinks/quantlinks.git
+<span class="tok-command">cd</span> quantlinks
+<span class="tok-command">./scripts/dev.sh</span>
 </code></pre></div>
 <p>Prerequisites for <code>./scripts/dev.sh</code> are Rust via <code>rustup</code> (the pinned toolchain is in <code>rust-toolchain.toml</code>), Node.js 24 + pnpm, Python 3, and bash (macOS/Linux, or WSL/Git Bash on Windows). Check your environment with:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">./scripts/check-dev-tools.sh --core
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">./scripts/check-dev-tools.sh</span> <span class="tok-flag">--core</span>
 </code></pre></div>
 <p>Press Ctrl-C to stop the node, or run <code>./scripts/dev.sh stop</code> from another terminal to clear the development state. Use <code>./scripts/dev.sh build</code> if you only want the compiled binaries under <code>target/debug/</code>. See <a href="install.html#build-from-source">install.md</a> for the full build and test commands, and the repository <code>CONTRIBUTING.md</code> for contributor tooling.</p>
 <h2 id="where-the-commands-live">Where the commands live</h2>
@@ -147,11 +147,11 @@ cd quantlinks
 <tr><td>Windows installer</td><td><code>%PROGRAMFILES%\quantlinks\netd.exe</code>, <code>netctl.exe</code>, <code>quantlinks-desktop.exe</code>, and role binaries; use full paths or add the directory to <code>PATH</code> for the current shell</td></tr>
 </tbody></table></div>
 <p>For example, in a source checkout:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">./target/debug/netd --help
-./target/debug/netctl help
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">./target/debug/netd</span> <span class="tok-flag">--help</span>
+<span class="tok-command">./target/debug/netctl</span> help
 </code></pre></div>
 <p>On Windows PowerShell, a session-only <code>PATH</code> update for the installer looks like:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">powershell</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-powershell">$env:PATH = &quot;$env:PATH;$env:ProgramFiles\quantlinks&quot;
+<div class="code-block"><div class="code-toolbar"><span class="code-language">powershell</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-powershell"><span class="tok-variable">$env:PATH</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;$env:PATH;$env:ProgramFiles\quantlinks&quot;</span>
 </code></pre></div>
 <h2 id="1-install-an-artifact">1. Install an artifact</h2>
 <p>Download the artifact for your platform from the release page. Packages include <code>netd</code>, <code>netctl</code>, <code>net-release</code>, role entrypoints, the desktop shell, service assets, and the localized documentation site.</p>
@@ -163,13 +163,13 @@ cd quantlinks
 <p>See <a href="install.html">install.md</a> for detailed per-platform steps and source builds. See <a href="#where-the-commands-live">Where the commands live</a> above if a command is not found in your shell.</p>
 <h2 id="2-start-a-local-node">2. Start a local node</h2>
 <p>Use a dedicated state directory for first-run experiments so normal user state is untouched. Replace <code>netd</code> below with the path from <a href="#where-the-commands-live">Where the commands live</a> if it is not on <code>PATH</code>:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">STATE=&quot;$HOME/.local/share/quantlinks-quickstart&quot;
-netd --role desktop --state-dir &quot;$STATE&quot; --web --web-port 9443
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-property">STATE</span><span class="tok-operator">=</span><span class="tok-string">&quot;$HOME/.local/share/quantlinks-quickstart&quot;</span>
+<span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--web</span> <span class="tok-flag">--web-port</span> <span class="tok-number">9443</span>
 </code></pre></div>
 <p><code>netd</code> writes a user-private session credential file under the state directory (<code>netd-session.json</code>). Treat that file as a secret: the CLI and web UI use it to authenticate to the local management API. Raw tokens are never displayed in the UI or written to logs, support bundles, or update artifacts. Web admin is loopback-only and disabled unless <code>--web</code> is passed explicitly; the renderer holds no keys or tokens.</p>
 <p>Check health from another terminal (using the corresponding <code>netctl</code> path if needed):</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop status --json
-netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop status <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop doctor <span class="tok-flag">--json</span>
 </code></pre></div>
 <h2 id="3-open-and-explore-the-control-plane">3. Open and explore the control plane</h2>
 <ul>
@@ -183,54 +183,54 @@ netctl --state-dir &quot;$STATE&quot; --role desktop doctor --json
 <h3 id="printing-the-web-admin-url">Printing the web-admin URL</h3>
 <p>The session file is private to your user; its bearer token is a per-launch secret. To print the authenticated URL without copying the token by hand, run the snippet for your shell (replace <code>$STATE</code> with your state directory and adjust the port if needed).</p>
 <p>POSIX shell (macOS/Linux/WSL/Git Bash):</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">python3 - &quot;$STATE/netd-session.json&quot; &lt;&lt;&#39;PY&#39;
-import json, sys
-with open(sys.argv[1], encoding=&quot;utf-8&quot;) as handle:
-    token = json.load(handle)[&quot;bearer_token&quot;]
-print(f&quot;http://127.0.0.1:9443/#token={token}&quot;)
-PY
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">python3</span> - <span class="tok-string">&quot;$STATE/netd-session.json&quot;</span> <span class="tok-operator">&lt;&lt;</span><span class="tok-string">&#39;PY&#39;</span>
+<span class="tok-string">import json, sys</span>
+<span class="tok-string">with open(sys.argv[1], encoding=&quot;utf-8&quot;) as handle:</span>
+<span class="tok-string">    token = json.load(handle)[&quot;bearer_token&quot;]</span>
+<span class="tok-string">print(f&quot;http://127.0.0.1:9443/#token={token}&quot;)</span>
+<span class="tok-string">PY</span>
 </code></pre></div>
 <p>PowerShell:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">powershell</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-powershell">$token = (Get-Content &quot;$STATE\netd-session.json&quot; -Raw | ConvertFrom-Json).bearer_token
-&quot;http://127.0.0.1:9443/#token=$token&quot;
+<div class="code-block"><div class="code-toolbar"><span class="code-language">powershell</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-powershell"><span class="tok-variable">$token</span> <span class="tok-operator">=</span> <span class="tok-punctuation">(</span><span class="tok-command">Get-Content</span> <span class="tok-string">&quot;$STATE\netd-session.json&quot;</span> <span class="tok-flag">-Raw</span> <span class="tok-operator">|</span> <span class="tok-command">ConvertFrom-Json</span><span class="tok-punctuation">)</span>.bearer_token
+<span class="tok-string">&quot;http://127.0.0.1:9443/#token=$token&quot;</span>
 </code></pre></div>
 <p>The printed URL contains the per-launch bearer token. Use it only in a local browser on the same machine; do not paste it into issues, chat, or logs.</p>
 <h2 id="4-try-a-headless-or-constrained-node">4. Try a headless or constrained node</h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"># Headless relay on a workstation
-netd --headless --role headless-relay --state-dir &quot;$HOME/.local/share/quantlinks-relay&quot;
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-comment"># Headless relay on a workstation</span>
+<span class="tok-command">netd</span> <span class="tok-flag">--headless</span> <span class="tok-flag">--role</span> headless-relay <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks-relay&quot;</span>
 
-# Field E0 node: requires a signed spectrum policy bundle for transmitting
-netd --role field-relay --state-dir &quot;$HOME/.local/share/quantlinks-field&quot; \
-  --policy-bundle /path/to/signed-spectrum-policy.json
+<span class="tok-comment"># Field E0 node: requires a signed spectrum policy bundle for transmitting</span>
+<span class="tok-command">netd</span> <span class="tok-flag">--role</span> field-relay <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks-field&quot;</span> \
+  <span class="tok-flag">--policy-bundle</span> /path/to/signed-spectrum-policy.json
 </code></pre></div>
 <p><code>--policy-bundle</code> is repeatable and accepts verified JSON <code>SignedPolicyBundle</code> files up to 1 MiB; bundles merge restrictively. Missing or invalid spectrum policy fails closed for field/E0 operation. Role binaries are also installed individually:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">quantlinks-transport --smoke
-quantlinks-relay --smoke
-quantlinks-gateway --smoke
-quantlinks-bootstrap --smoke
-quantlinks-propagation --smoke
-quantlinks-identity --smoke
-quantlinks-update-server --smoke
-quantlinks-telemetry-collector --smoke
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">quantlinks-transport</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-relay</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-gateway</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-bootstrap</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-propagation</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-identity</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-update-server</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-telemetry-collector</span> <span class="tok-flag">--smoke</span>
 </code></pre></div>
 <h2 id="5-configure-safely">5. Configure safely</h2>
 <p>Stage, review, and apply configuration with an expected generation:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop config explain --json
-netctl --state-dir &quot;$STATE&quot; --role desktop config plan \
-  --expected-generation 0 --patch desired.toml --json
-netctl --state-dir &quot;$STATE&quot; --role desktop config apply \
-  --expected-generation 0 --patch desired.toml --confirm
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config explain <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config plan \
+  <span class="tok-flag">--expected-generation</span> <span class="tok-number">0</span> <span class="tok-flag">--patch</span> desired.toml <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config apply \
+  <span class="tok-flag">--expected-generation</span> <span class="tok-number">0</span> <span class="tok-flag">--patch</span> desired.toml <span class="tok-flag">--confirm</span>
 </code></pre></div>
 <p><code>--desired &#39;TOML&#39;</code> is also accepted. See <a href="configuration-guide.html">configuration-guide.md</a> and <a href="settings-reference.html">settings-reference.md</a>.</p>
 <h2 id="6-verify-your-install">6. Verify your install</h2>
 <p>Check that the installed commands start and inspect host state:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">netd --help
-netctl help
-netd --doctor
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--help</span>
+<span class="tok-command">netctl</span> help
+<span class="tok-command">netd</span> <span class="tok-flag">--doctor</span>
 </code></pre></div>
 <p>The conformance vectors and <code>quantlinks-verify</code> are part of the source checkout&#39;s verification tooling (they are not installed with release packages). From a source checkout, run:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh">cargo run --locked -p quantlinks-net-verification --bin quantlinks-verify -- \
-  conformance --vectors docs/vectors
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">cargo</span> run <span class="tok-flag">--locked</span> <span class="tok-flag">-p</span> quantlinks-net-verification <span class="tok-flag">--bin</span> quantlinks-verify <span class="tok-flag">--</span> \
+  <span class="tok-command">conformance</span> <span class="tok-flag">--vectors</span> docs/vectors
 </code></pre></div>
 <p>The conformance checker validates the published CC BY 4.0 role/service vectors without needing a network account. <code>netd --doctor</code> inspects durable host-network journal state without mutating the host; add <code>--repair</code> only after reviewing the report. Stale lock/socket files from crashes or termination are recovered automatically on restart; a live daemon still blocks duplicates.</p>
 <h2 id="next-steps">Next steps</h2>

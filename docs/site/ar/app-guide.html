@@ -132,18 +132,18 @@
 <p>The tray/menu-bar icon reflects connection state (<code>direct</code>, <code>relay</code>, <code>degraded</code>, or <code>blocked</code>), its tooltip summarizes connection and host CPU/memory, and system notifications fire when connection state becomes degraded or blocked and when an emergency stop completes. The shell also registers the <code>p2p://</code> URL scheme. On macOS, install/launch registers the bundled LaunchDaemon through <code>SMAppService</code>.</p>
 <h3 id="loopback-web-admin">Loopback web admin</h3>
 <p>Web administration is disabled unless <code>--web</code> is passed and binds loopback only:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netd --role desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; \
-  --web --web-port 9443
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks&quot;</span> \
+  <span class="tok-flag">--web</span> <span class="tok-flag">--web-port</span> <span class="tok-number">9443</span>
 </code></pre></div>
 <p>Open the authenticated URL in a browser on the same machine:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-text">http://127.0.0.1:9443/#token=&lt;bearer_token&gt;
 </code></pre></div>
 <p><code>netd</code> writes the per-launch token and session chains to a user-private file, normally <code>&lt;state-dir&gt;/netd-session.json</code> (<code>0600</code> on Unix). The renderer reads the token from the URL fragment into memory, strips it from the address bar, and sends it as a bearer token on every <code>/api/*</code> call. There are no cookie sessions; requests with missing or mismatched <code>Host</code>/<code>Origin</code>/token are rejected.</p>
 <p>Treat the launch URL and session file as secrets: never paste them into issues, chat, logs, or support bundles. The <a href="quickstart.html#3-open-and-explore-the-control-plane">quick start web-admin URL helper</a> shows POSIX shell and PowerShell one-liners that read the user-private session file and print the authenticated loopback URL. For local development, <code>scripts/dev.sh</code> starts <code>netd --role desktop --web --web-port 9443 --state-dir .dev/state-desktop</code>, prints the authenticated URL, and opens it in the default browser:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">./scripts/dev.sh                   # build frontend + workspace and open the web UI
-./scripts/dev.sh run --no-build -- --no-open
-./scripts/dev.sh desktop           # build and run the Tauri shell
-./scripts/dev.sh stop              # stop the dev web netd and clear stale lock/socket
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">./scripts/dev.sh</span>                   <span class="tok-comment"># build frontend + workspace and open the web UI</span>
+<span class="tok-command">./scripts/dev.sh</span> run <span class="tok-flag">--no-build</span> <span class="tok-flag">--</span> <span class="tok-flag">--no-open</span>
+<span class="tok-command">./scripts/dev.sh</span> desktop           <span class="tok-comment"># build and run the Tauri shell</span>
+<span class="tok-command">./scripts/dev.sh</span> stop              <span class="tok-comment"># stop the dev web netd and clear stale lock/socket</span>
 </code></pre></div>
 <h2 id="tour-the-window">Tour the window</h2>
 <p>The header shows the application title, a connection badge, and the language selector. The badge is derived live from node state:</p>
@@ -188,22 +188,22 @@
 <li>The card shows the local identity, store-and-forward location, byte usage against quota, message expiry, and an <strong>Inbound, outbound, and relayed messages</strong> table with direction, source, destination, envelope, status, and body.</li>
 </ol>
 <p>The daemon chooses E0 store-and-forward parcels for constrained/5 kbps links or field/deep-space presets and E1–E3 direct streams for broadband links, learns E0 peers from inbound frames, and relays messages across envelope boundaries. Queued messages are drained by the background transport worker when <code>[messaging]</code> is configured. To exchange messages automatically between two hosts:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-toml">[messaging]
-udp_bind = &quot;127.0.0.1:9443&quot;
-udp_peers = [&quot;127.0.0.1:9444&quot;]
-udp_peer_ids = [&quot;0123456789abcdef0123456789abcdef&quot;]
-bridge_radio = true
-poll_interval_ms = 20
-max_frames_per_poll = 256
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">messaging</span><span class="tok-punctuation">]</span>
+<span class="tok-property">udp_bind</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;127.0.0.1:9443&quot;</span>
+<span class="tok-property">udp_peers</span> <span class="tok-operator">=</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;127.0.0.1:9444&quot;</span><span class="tok-punctuation">]</span>
+<span class="tok-property">udp_peer_ids</span> <span class="tok-operator">=</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;0123456789abcdef0123456789abcdef&quot;</span><span class="tok-punctuation">]</span>
+<span class="tok-property">bridge_radio</span> <span class="tok-operator">=</span> <span class="tok-keyword">true</span>
+<span class="tok-property">poll_interval_ms</span> <span class="tok-operator">=</span> <span class="tok-number">20</span>
+<span class="tok-property">max_frames_per_poll</span> <span class="tok-operator">=</span> <span class="tok-number">256</span>
 </code></pre></div>
 <p><code>[messaging]</code> changes require a <code>netd</code> restart. With <code>bridge_radio = true</code> and an enabled RNode/KISS <code>[radio]</code> modem, queued E0 frames are written to the modem and received frames are ingested automatically. Check the <code>frame-transport</code> diagnostics subsystem and <code>daemon_messaging_*</code> metrics on <strong>Diagnostics</strong> to confirm the worker is draining frames.</p>
 <p>CLI equivalents:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop send-message \
-  --to &lt;destination&gt; --body &quot;hello&quot; --expires-in 3600
-netctl --state-dir &quot;$STATE&quot; --role desktop messages --json
-netctl --state-dir &quot;$STATE&quot; --role desktop transmit-messages --max-frames 64
-netctl --state-dir &quot;$STATE&quot; --role desktop ingest-message-frames \
-  --frames-json &#39;[{&quot;envelope&quot;:&quot;e0&quot;, ...}]&#39;
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop send-message \
+  <span class="tok-flag">--to</span> <span class="tok-operator">&lt;</span>destination<span class="tok-operator">&gt;</span> <span class="tok-flag">--body</span> <span class="tok-string">&quot;hello&quot;</span> <span class="tok-flag">--expires-in</span> <span class="tok-number">3600</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop messages <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop transmit-messages <span class="tok-flag">--max-frames</span> <span class="tok-number">64</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop ingest-message-frames \
+  <span class="tok-flag">--frames-json</span> <span class="tok-string">&#39;[{&quot;envelope&quot;:&quot;e0&quot;, ...}]&#39;</span>
 </code></pre></div>
 <h2 id="peers-requests-capability-delegations">Peers &amp; Requests: capability delegations</h2>
 <p><strong>Peers &amp; Requests</strong> shows the peer summary (active peers and connection state) and the <strong>Pending delegation inbox</strong>. Each pending card presents an effect preview rather than a token: what the requester may do (for example read files, send media, or publish site updates), the resource scope, and the expiry, plus the provenance chain from root session through device/plugin, the granted scopes, and a <strong>Developer disclosure</strong> for encoding, CID, and byte range.</p>
@@ -217,9 +217,9 @@ netctl --state-dir &quot;$STATE&quot; --role desktop ingest-message-frames \
 <li><strong>Plugins</strong> adds a <strong>Plugin token scope and resource accounting</strong> card with fuel, memory, and disk usage per plugin event. Missing accounting is shown as unavailable rather than fabricated. The plugin runtime is disabled by default and unavailable on headless/field roles.</li>
 </ul>
 <p>Lifecycle actions are not exposed as buttons on these read-only tables; use the CLI where authorized:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop workloads --json
-netctl --state-dir &quot;$STATE&quot; --role desktop --confirm \
-  workload-action transfer-001 restart
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop workloads <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> \
+  <span class="tok-command">workload-action</span> transfer-001 restart
 </code></pre></div>
 <p>See <a href="content-guide.html">content-guide.md</a> and <a href="plugins-guide.html">plugins-guide.md</a> for transfer, site, media, and plugin behavior and limits.</p>
 <h2 id="network-tuning-kill-switch-and-emergency-stop">Network: tuning, kill switch, and emergency stop</h2>
@@ -231,9 +231,9 @@ netctl --state-dir &quot;$STATE&quot; --role desktop --confirm \
 </ul>
 <p>Example: change the maximum peer count from the Settings surface or by patching <code>[network] max_peers = 32</code>, then plan and apply.</p>
 <p>CLI equivalents:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop network --json
-netctl --state-dir &quot;$STATE&quot; --role desktop --confirm \
-  emergency-stop --reason &quot;operator&quot; --idempotency-key em-1
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop network <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> \
+  <span class="tok-command">emergency-stop</span> <span class="tok-flag">--reason</span> <span class="tok-string">&quot;operator&quot;</span> <span class="tok-flag">--idempotency-key</span> em-1
 </code></pre></div>
 <h2 id="policy-resilience-and-radio">Policy, Resilience, and radio</h2>
 <ul>
@@ -247,11 +247,11 @@ netctl --state-dir &quot;$STATE&quot; --role desktop --confirm \
 <p>Editing a field only stages a proposal in memory and displays the staged value. When at least one change is staged, select <strong>Stage settings preview</strong>. The surface generates a typed TOML patch, invalidates any prior plan, opens <strong>Network</strong> with the draft filled in, and shows a notice. Nothing is applied until you select <strong>Plan configuration</strong> there, review the diff, check the confirmation box, and select <strong>Apply configuration</strong>.</p>
 <p>The card at the bottom, <strong>All effective key provenance</strong>, lists every effective key with value and layers, which is useful for tracking why an edited field is refused or still shows a parent value.</p>
 <p>CLI equivalents for the same workflow:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop config explain --json
-netctl --state-dir &quot;$STATE&quot; --role desktop config plan \
-  --expected-generation 0 --patch change.toml --json
-netctl --state-dir &quot;$STATE&quot; --role desktop config apply \
-  --expected-generation 0 --patch change.toml --confirm
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config explain <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config plan \
+  <span class="tok-flag">--expected-generation</span> <span class="tok-number">0</span> <span class="tok-flag">--patch</span> change.toml <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config apply \
+  <span class="tok-flag">--expected-generation</span> <span class="tok-number">0</span> <span class="tok-flag">--patch</span> change.toml <span class="tok-flag">--confirm</span>
 </code></pre></div>
 <h2 id="diagnostics-and-maintenance">Diagnostics and maintenance</h2>
 <p><strong>Diagnostics</strong> aggregates service health, logs, probes, operator safety actions, telemetry controls, and support workflow. Cards appear in this order: Service diagnostics, External radio modem, Mesh paths, Resource transfers, Fast-path tunnels, Telemetry consent, Telemetry ingest, Support inbox, Metrics, Applications and sources, qlog viewer, Link budget, Resolver leak test, Support bundle review, Doctor, and Signed release update.</p>
@@ -274,9 +274,9 @@ netctl --state-dir &quot;$STATE&quot; --role desktop config apply \
 <li>Select <strong>Write approved bundle</strong>. The output directory, manifest path, digest, and reviewer are shown; files land under <code>&lt;state-dir&gt;/support-bundles/</code>.</li>
 </ol>
 <p>CLI equivalent:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop support-bundle prepare --json
-netctl --state-dir &quot;$STATE&quot; --role desktop --confirm support-bundle write \
-  --reviewer alice --expected-digest &lt;DIGEST_HEX&gt; --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-bundle prepare <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> support-bundle write \
+  <span class="tok-flag">--reviewer</span> alice <span class="tok-flag">--expected-digest</span> <span class="tok-operator">&lt;</span>DIGEST_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--json</span>
 </code></pre></div>
 <p>Never share the session file, raw tokens, private keys, or plaintext payloads even if a bundle preview looks clean. If a bundle unexpectedly contains secret material, stop export and follow <a href="runbooks/identity-rotation.html">runbooks/identity-rotation.md</a>.</p>
 <h3 id="signed-release-updates">Signed release updates</h3>
@@ -299,11 +299,11 @@ netctl --state-dir &quot;$STATE&quot; --role desktop --confirm support-bundle wr
 </ol>
 <p>Because these values are typed as milliseconds in the form, set an expiry in the future; an invalid or expired value is rejected. Raw data leaving the node is bounded and redacted by the observability pipeline. See <a href="observability-guide.html">observability-guide.md</a> and ADR <code>0030</code> (<code>docs/decisions/0030-consent-based-telemetry.md</code>).</p>
 <p>CLI equivalents:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop --confirm telemetry grant \
-  --public-publish --fields protocol_version,platform_family \
-  --expires-at-ms 1800000000000 --step-up \
-  --authorization-expires-at-ms 1800000000000
-netctl --state-dir &quot;$STATE&quot; --role desktop telemetry revoke
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> telemetry grant \
+  <span class="tok-flag">--public-publish</span> <span class="tok-flag">--fields</span> protocol_version,platform_family \
+  <span class="tok-flag">--expires-at-ms</span> <span class="tok-number">1800000000000</span> <span class="tok-flag">--step-up</span> \
+  <span class="tok-flag">--authorization-expires-at-ms</span> <span class="tok-number">1800000000000</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop telemetry revoke
 </code></pre></div>
 <h3 id="telemetry-ingest-status">Telemetry ingest status</h3>
 <p>When the daemon hosts the authenticated public telemetry collector, the <strong>Telemetry ingest</strong> card shows whether ingest is running, its listen address, aggregation window and threshold, and request/accepted/rejected counters. It is a status view; enable the worker with <code>[telemetry]</code> configuration (listen address, window, threshold, admin token file, and optional public-submit URL) and restart <code>netd</code>, or run the standalone ingest binary. <code>netctl telemetry ingest-status</code> prints the same status. Rotating unlinkable credential enrollment and node-side public submission are implemented; deploy ingest on loopback/private networks behind TLS or an authenticated proxy. See <a href="observability-guide.html">observability-guide.md</a> and the <a href="runbooks/telemetry-collector.html">telemetry collector runbook</a>.</p>
@@ -318,20 +318,20 @@ netctl --state-dir &quot;$STATE&quot; --role desktop telemetry revoke
 </ul>
 <p>Bundle content is untrusted input: embedded instructions never authorize tool calls or state changes, and replies or file operations require separate capabilities and explicit approval. Using a third-party model for triage sends bundle content to that provider. See <a href="observability-guide.html">observability-guide.md</a> and ADR <code>0031</code> (<code>docs/decisions/0031-support-inbox.md</code>).</p>
 <p>CLI equivalents:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh">netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox invite \
-  --recipient &lt;READER_HEX&gt; --code 123456 --ttl-seconds 86400
-netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox authorize-reader \
-  --reader &lt;READER_HEX&gt; --scopes list,read --ttl-seconds 86400
-netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox list-bundles \
-  --reader &lt;READER_HEX&gt; --json
-netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox read-bundle \
-  --reader &lt;READER_HEX&gt; --bundle &lt;BUNDLE_HEX&gt; --json
-netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox revoke-reader \
-  --reader &lt;READER_HEX&gt;
-netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox share \
-  --invite-file invite.hex --recipient-kem &lt;KEM_PUBLIC_KEY_HEX&gt; --json
-netctl --state-dir &quot;$STATE&quot; --role desktop support-inbox submit \
-  --message-file message.hex --json
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox invite \
+  <span class="tok-flag">--recipient</span> <span class="tok-operator">&lt;</span>READER_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--code</span> <span class="tok-number">123456</span> <span class="tok-flag">--ttl-seconds</span> <span class="tok-number">86400</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox authorize-reader \
+  <span class="tok-flag">--reader</span> <span class="tok-operator">&lt;</span>READER_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--scopes</span> list,read <span class="tok-flag">--ttl-seconds</span> <span class="tok-number">86400</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox list-bundles \
+  <span class="tok-flag">--reader</span> <span class="tok-operator">&lt;</span>READER_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox read-bundle \
+  <span class="tok-flag">--reader</span> <span class="tok-operator">&lt;</span>READER_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--bundle</span> <span class="tok-operator">&lt;</span>BUNDLE_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox revoke-reader \
+  <span class="tok-flag">--reader</span> <span class="tok-operator">&lt;</span>READER_HEX<span class="tok-operator">&gt;</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox share \
+  <span class="tok-flag">--invite-file</span> invite.hex <span class="tok-flag">--recipient-kem</span> <span class="tok-operator">&lt;</span>KEM_PUBLIC_KEY_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox submit \
+  <span class="tok-flag">--message-file</span> message.hex <span class="tok-flag">--json</span>
 </code></pre></div>
 <h3 id="fast-path-tunnels-mesh-paths-and-resource-transfers">Fast-path tunnels, mesh paths, and resource transfers</h3>
 <p>Three read-only diagnostics cards summarize newer link-layer state:</p>
