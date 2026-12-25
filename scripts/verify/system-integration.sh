@@ -522,9 +522,10 @@ json_assert "$artifacts/messages-ingest.json" 'v["accepted"] >= 1 and v["rejecte
 ctl fastpath-rendezvous begin --candidate 127.0.0.1:4444 --relay 127.0.0.1:4444 --json \
   > "$artifacts/fastpath-begin.json"
 json_assert "$artifacts/fastpath-begin.json" \
-  'len(v["session_id_hex"]) == 32 and v["relay_available"] and len(v["offer_message_hex"]) > 20' \
+  'len(v["session_id_hex"]) == 32 and not v["relay_available"] and len(v["offer_message_hex"]) > 20' \
   "fastpath rendezvous begin offer"
-"$python_bin" - "$artifacts/fastpath-begin.json" "$artifacts/fastpath-answer.hex" <<'PY_FP'
+"$python_bin" - "$artifacts/fastpath-begin.json" "$artifacts/fastpath-answer.hex" \
+  "$artifacts/fastpath-allocated.hex" <<'PY_FP'
 import json, socket, struct, sys
 payload = json.load(open(sys.argv[1], encoding="utf-8"))
 offer = bytes.fromhex(payload["offer_message_hex"])
@@ -539,9 +540,27 @@ answer.extend(socket.inet_aton("127.0.0.1"))
 answer.extend(b"\x00\x00")
 with open(sys.argv[2], "w", encoding="utf-8") as handle:
     handle.write(answer.hex())
+allocated = bytearray(b"QFP1")
+allocated.append(3)
+allocated.extend(offer[5:21])
+allocated.append(0)
+allocated.append(1)
+allocated.append(4)
+allocated.extend(struct.pack(">H", 4444))
+allocated.extend(socket.inet_aton("127.0.0.1"))
+allocated.extend(b"\x00\x00")
+with open(sys.argv[3], "w", encoding="utf-8") as handle:
+    handle.write(allocated.hex())
 PY_FP
 ctl fastpath-rendezvous apply --session "$(json_value "$artifacts/fastpath-begin.json" session_id_hex)" \
-  --message-file "$artifacts/fastpath-answer.hex" --json > "$artifacts/fastpath-apply.json"
+  --message-file "$artifacts/fastpath-answer.hex" --local-bind 127.0.0.1:0 --json \
+  > "$artifacts/fastpath-apply-answer.json"
+json_assert "$artifacts/fastpath-apply-answer.json" \
+  'v["selected_path"] == "unavailable" and not v["relay_available"]' \
+  "fastpath rendezvous answer awaits relay allocation"
+ctl fastpath-rendezvous apply --session "$(json_value "$artifacts/fastpath-begin.json" session_id_hex)" \
+  --message-file "$artifacts/fastpath-allocated.hex" --local-bind 127.0.0.1:0 --json \
+  > "$artifacts/fastpath-apply.json"
 json_assert "$artifacts/fastpath-apply.json" \
   'v["selected_path"] == "relay" and v["relay_available"]' \
   "fastpath rendezvous relay fallback"

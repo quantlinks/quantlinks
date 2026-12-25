@@ -933,6 +933,7 @@ run_changed() {
     run_policy
     run_kani
     run_shell
+    SYSTEM_SKIP_UI=1 ./scripts/verify/system-integration.sh
     return
   fi
   if [[ "$(value rust)" == "true" ]]; then
@@ -958,6 +959,9 @@ run_changed() {
   fi
   if [[ "$(value verification)" == "true" ]]; then
     run_policy
+  fi
+  if [[ "$(value system_integration)" == "true" ]]; then
+    SYSTEM_SKIP_UI=1 ./scripts/verify/system-integration.sh
   fi
   if [[ "$(value kani)" == "true" ]]; then
     run_kani
