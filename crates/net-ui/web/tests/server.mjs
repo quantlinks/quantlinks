@@ -369,6 +369,7 @@ function workspaceFor(req) {
       installed_plugins: [],
       dns_blocklist_text: "",
       dns_allowlist_text: "",
+      diagnostics_calls: 0,
       dns_status: {
         stub_enabled: true,
         listen: "127.0.0.1:5353",
@@ -771,7 +772,10 @@ function handleApi(req, res) {
         };
         break;
       }
-      case "diagnostics":
+      case "diagnostics": {
+        const diagnosticsWorkspace = workspaceFor(req);
+        diagnosticsWorkspace.diagnostics_calls += 1;
+        const diagnosticsCall = diagnosticsWorkspace.diagnostics_calls;
         result = {
           service: {
             name: "netd",
@@ -799,6 +803,18 @@ function handleApi(req, res) {
             { name: "host_disk_available_bytes", labels: [{ key: "mount", value: "/" }], kind: "gauge", value: "53687091200" },
             { name: "daemon_radio_tx_frames", labels: [], kind: "counter", value: "18" },
             { name: "daemon_radio_rx_frames", labels: [], kind: "counter", value: "12" },
+            {
+              name: "airtime_tx_bytes",
+              labels: [{ key: "interface", value: "udp0" }],
+              kind: "counter",
+              value: String(1_000_000 + diagnosticsCall * 262_144),
+            },
+            {
+              name: "airtime_rx_bytes",
+              labels: [{ key: "interface", value: "udp0" }],
+              kind: "counter",
+              value: String(2_000_000 + diagnosticsCall * 524_288),
+            },
           ],
           mesh_paths: [
             { destination: "2e7c9a1b4d5e6f708192a3b4c5d6e7f8", next_hop: "2e7c9a1b4d5e6f708192a3b4c5d6e7f8", interface_id: 1, hops: 1, expires_at_ms: 1790003600000 },
@@ -851,6 +867,7 @@ function handleApi(req, res) {
           },
         };
         break;
+      }
       case "telemetry_consent_grant":
         result = {
           active: true,

@@ -3,13 +3,30 @@ import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import type { I18n } from "./i18n";
 import type { AppState, ChatAttachment, ResourcePreview } from "./state";
-import { loadState } from "./state";
+import { latestPaths, loadState } from "./state";
 import { contactLabel } from "./workspace";
 import type { ViewContext } from "./views";
 
 const MAX_INLINE_PREVIEW_BYTES = 512 * 1024;
 const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 const MAX_ATTACHMENTS = 8;
+
+function contactPresence(
+  state: AppState,
+  contact: { peer: string; blocked: boolean },
+): "online" | "offline" | "unknown" {
+  if (contact.blocked) return "offline";
+  if ((state.status?.active_peers ?? 0) === 0) return "offline";
+  const paths = latestPaths(state);
+  if (paths.length === 0) return "unknown";
+  const endpoint = (state.contactEndpoints[contact.peer] ?? "").toLowerCase();
+  const peer = contact.peer.toLowerCase();
+  const online = paths.some((path) => {
+    const pathPeer = path.peerId.toLowerCase();
+    return pathPeer === peer || (endpoint.length > 0 && pathPeer === endpoint);
+  });
+  return online ? "online" : "unknown";
+}
 
 // Only protocol-supported states are labelled. The daemon reports queued,
 // transmitted, relay_queued, received, and expired; there is no end-to-end
@@ -123,11 +140,14 @@ function attachmentCard(
       (row) => row.resource_id === attachment.resourceId,
     );
     let percent = attachment.progress;
+    let transferComplete = false;
     if (attachment.state === "sent") {
       if (transfer && transfer.total_bytes > 0) {
         percent = Math.min(100, Math.round((transfer.bytes_received / transfer.total_bytes) * 100));
+        transferComplete = transfer.bytes_received >= transfer.total_bytes;
       } else {
         percent = attachment.resourceId.length > 0 ? Math.max(percent, 0) : 100;
+        transferComplete = attachment.resourceId.length > 0;
       }
     } else if (attachment.state === "ready") {
       percent = 100;
@@ -149,7 +169,9 @@ function attachmentCard(
     } else if (attachment.state === "sent") {
       card.append(
         el("span", { class: "explainer", id: `chat-progress-label-${attachment.id}` }, [
-          i18n.t("chat-transfer-progress", { progress: i18n.richNumber(Math.round(percent)) }),
+          transferComplete
+            ? i18n.t("chat-transfer-complete")
+            : i18n.t("chat-transfer-progress", { progress: i18n.richNumber(Math.round(percent)) }),
         ]),
       );
     } else {
@@ -577,9 +599,14 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     value: state.messageSearch,
   });
   searchInput.setAttribute("placeholder", i18n.t("chat-search-placeholder"));
+  let searchTimer: number | null = null;
   searchInput.addEventListener("input", () => {
     state.messageSearch = searchInput.value;
-    ctx.rerender();
+    if (searchTimer !== null) window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => {
+      searchTimer = null;
+      ctx.rerender();
+    }, 150);
   });
   const searchWrap = el("div", { class: "form-row chat-search-row" }, [
     el("label", { class: "field-label", for: "messages-search" }, [i18n.t("chat-search-label")]),
@@ -635,15 +662,29 @@ export function renderChat(ctx: ViewContext): HTMLElement {
   for (const contact of state.contacts) {
     if (contact.blocked) continue;
     const label = contactLabel(state.contacts, contact.peer);
+    const presenceState = contactPresence(state, contact);
+    const presenceLabel =
+      presenceState === "online"
+        ? i18n.t("chat-contact-online")
+        : presenceState === "offline"
+          ? i18n.t("chat-contact-offline")
+          : i18n.t("chat-contact-unknown");
     const button = el(
       "button",
       {
         type: "button",
         class: state.messageDraftDestination === contact.peer ? "conversation-item selected" : "conversation-item",
-        data: { conversationPeer: contact.peer },
+        data: { conversationPeer: contact.peer, presence: presenceState },
         ariaLabel: i18n.t("chat-open-conversation", { name: label }),
       },
-      [label],
+      [
+        el("span", {
+          class: presenceState === "online" ? "presence-dot online" : "presence-dot",
+          ariaHidden: true,
+        }),
+        el("span", { class: "conversation-name" }, [label]),
+        el("span", { class: "visually-hidden" }, [` — ${presenceLabel}`]),
+      ],
     );
     button.addEventListener("click", () => {
       state.messageDraftDestination = contact.peer;
@@ -658,7 +699,14 @@ export function renderChat(ctx: ViewContext): HTMLElement {
   }
   chatLayout.append(conversationList);
 
-  const chatLog = el("div", { class: "chat-log", id: "chat-log", role: "log", ariaLive: "polite", ariaLabel: i18n.t("chat-log-label") });
+  const chatLog = el("div", {
+    class: "chat-log",
+    id: "chat-log",
+    role: "log",
+    ariaLive: "polite",
+    ariaLabel: i18n.t("chat-log-label"),
+    data: { scrollKey: "chat-log" },
+  });
   if (rows.length === 0) {
     chatLog.append(
       el("p", { class: "empty", id: "chat-empty" }, [
@@ -674,6 +722,9 @@ export function renderChat(ctx: ViewContext): HTMLElement {
       if (day !== currentDay) {
         currentDay = day;
         previousKey = "";
+        chatLog.append(
+          el("div", { class: "chat-date-separator", role: "separator", ariaLabel: day }, [day]),
+        );
       }
       const senderKey = `${message.direction}:${message.direction === "outbound" ? message.destination : message.source}`;
       const grouped = senderKey === previousKey && message.created_ms - previousCreated <= 300_000;

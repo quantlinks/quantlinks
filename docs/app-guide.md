@@ -162,26 +162,29 @@ surface. Configuration plans and applies are appended to the hash-chained
 ![quantlinks Guided setup wizard](assets/screenshots/setup.png "Guided setup")
 
 On first launch, select **Start guided setup** (or open **Setup** directly).
-The five-step wizard walks through node identity (display name and fresh
-`keystore:` key handles), storage path, network mode and smart defaults for
-10 Gbps fiber, automatic NAT traversal, and peer discovery, VPN routing/DNS/
-kill-switch choices, and a review step showing the generated TOML patch and
-typed plan diff. After checking the confirmation box and selecting **Apply and
-connect**, the wizard saves a non-secret profile, runs the read-only connection
-check, and displays your `p2p://contact` pairing link with a QR code plus
-one-click links to chat, contacts, and the dashboard. No terminal or manual
-config editing is required. Draft progress resumes after closing the window.
+The three-step wizard walks through node identity (display name and
+daemon-managed `keystore:` key handles), network and protection (storage path,
+network mode with smart defaults for 10 Gbps fiber, automatic NAT traversal,
+peer discovery, and VPN routing/DNS/kill-switch choices), and a review step
+that summarizes the choices in plain language with the generated TOML patch
+under an optional Advanced disclosure. After checking the confirmation box and
+selecting **Apply and connect**, the wizard saves a non-secret profile, runs
+the read-only connection check, and displays your `p2p://contact` pairing link
+with a QR code plus one-click links to chat, contacts, and the dashboard. No
+terminal or manual config editing is required. Draft progress resumes after
+closing the window.
 
 ## Overview
 
 ![quantlinks Connection dashboard](assets/screenshots/dashboard.png "Connection dashboard")
 
 **Overview** is the home status surface. A **Connection dashboard** shows
-connection state, active peers, live latency, Tx/Rx throughput, encryption
-health, tunnel attachment, and quick VPN controls (overlay toggle, split/full
-tunnel, exit-node preference, DNS mode, routes, and kill switch) with port,
-NAT, and peer-reachability diagnostics. VPN changes are planned and require
-confirmation before apply. It shows role, active preset,
+connection state, active peers, live latency, sampled Tx/Rx throughput,
+encryption health, tunnel attachment, and quick VPN controls (overlay toggle,
+split/full tunnel, exit-node preference, DNS mode, routes, and kill switch)
+with applied-versus-pending VPN status and port, NAT, and peer-reachability
+diagnostics with hints. VPN changes are planned and require confirmation before
+apply. It shows role, active preset,
 configuration generation, envelope, derived connection state, active peer
 count, transmit queue depth, airtime utilization, suite id/state, contact
 window state, duty-cycle compliance, and policy provenance layers. Active peer

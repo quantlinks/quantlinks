@@ -57,8 +57,9 @@ For a self-contained two-node example, see the
 
 ## What you can do from the control plane
 
-- **Setup:** five-step guided first-run wizard for node identity/key handles,
-  storage path, network mode, VPN controls, plan review, and QR pairing link.
+- **Setup:** three-step guided first-run wizard for node identity/key handles,
+  network mode, storage path, VPN controls, plan review with optional advanced
+  TOML diff, and QR pairing link.
 - **Overview:** read the live connection dashboard (connection state, peers,
   latency, Tx/Rx throughput, encryption/tunnel health), quick VPN controls with
   plan/confirm/apply, port/NAT/reachability diagnostics, role/preset/

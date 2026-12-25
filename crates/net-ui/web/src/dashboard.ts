@@ -2,7 +2,7 @@ import type { ConfigPlanResponse, DiagnosticsMetric } from "./api";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import { contactLabel } from "./workspace";
-import { derivedConnectionKind, latestPaths, loadState } from "./state";
+import { derivedConnectionKind, latestPaths, loadState, vpnDraftHasChanges } from "./state";
 import type { ViewContext } from "./views";
 
 function numberMetric(metrics: DiagnosticsMetric[], matcher: (name: string) => boolean): number | null {
@@ -32,6 +32,7 @@ export interface DashboardMetrics {
   tunnelsTotal: number;
   killSwitch: boolean;
   estimatedFromTransfer: boolean;
+  throughputSource: "sampled" | "reported" | "estimated" | "measuring" | "unavailable";
 }
 
 export function deriveDashboardMetrics(ctx: ViewContext): DashboardMetrics {
@@ -44,22 +45,36 @@ export function deriveDashboardMetrics(ctx: ViewContext): DashboardMetrics {
       : null;
   const minRttMs = rtts.length > 0 ? Math.min(...rtts) : null;
   const metrics = state.diagnostics?.metrics ?? [];
-  let txBps = numberMetric(metrics, (name) => name.includes("throughput") && name.includes("path"));
-  if (txBps === null) {
-    txBps = numberMetric(metrics, (name) => name.includes("tx") && name.includes("throughput"));
-  }
-  const rxBps = numberMetric(metrics, (name) => name.includes("rx") && name.includes("throughput"));
+  let txBps: number | null = null;
+  let rxBps: number | null = null;
+  let throughputSource: DashboardMetrics["throughputSource"] = "unavailable";
   let estimatedFromTransfer = false;
-  if (txBps === null) {
-    const latest = state.events
-      .slice()
-      .reverse()
-      .find((event) => event.transfer !== undefined && event.transfer !== null)?.transfer;
-    if (latest && latest.total_bytes > 0 && latest.time_to_complete_ms > 0) {
-      const remaining = Math.max(0, latest.total_bytes - latest.bytes_done);
-      const bits = remaining > 0 ? remaining : latest.total_bytes;
-      txBps = (bits * 8 * 1000) / latest.time_to_complete_ms / 1_000_000;
-      estimatedFromTransfer = true;
+  if (state.throughputRates) {
+    txBps = state.throughputRates.txBps / 1_000_000;
+    rxBps = state.throughputRates.rxBps / 1_000_000;
+    throughputSource = "sampled";
+  } else {
+    txBps = numberMetric(metrics, (name) => name.includes("throughput") && name.includes("path"));
+    if (txBps === null) {
+      txBps = numberMetric(metrics, (name) => name.includes("tx") && name.includes("throughput"));
+    }
+    rxBps = numberMetric(metrics, (name) => name.includes("rx") && name.includes("throughput"));
+    if (txBps !== null || rxBps !== null) {
+      throughputSource = "reported";
+    } else if (state.throughputSample) {
+      throughputSource = "measuring";
+    } else {
+      const latest = state.events
+        .slice()
+        .reverse()
+        .find((event) => event.transfer !== undefined && event.transfer !== null)?.transfer;
+      if (latest && latest.total_bytes > 0 && latest.time_to_complete_ms > 0) {
+        const remaining = Math.max(0, latest.total_bytes - latest.bytes_done);
+        const bits = remaining > 0 ? remaining : latest.total_bytes;
+        txBps = (bits * 8 * 1000) / latest.time_to_complete_ms / 1_000_000;
+        estimatedFromTransfer = true;
+        throughputSource = "estimated";
+      }
     }
   }
   const transactions = state.diagnostics?.fast_path_sessions ?? [];
@@ -77,6 +92,7 @@ export function deriveDashboardMetrics(ctx: ViewContext): DashboardMetrics {
     tunnelsTotal: transactions.length,
     killSwitch: state.vpnKillSwitch,
     estimatedFromTransfer,
+    throughputSource,
   };
 }
 
@@ -192,8 +208,22 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
     metrics.minRttMs === null
       ? i18n.t("dashboard-no-paths")
       : i18n.t("dashboard-best-rtt", { value: i18n.rtt(metrics.minRttMs) });
-  const txValue = metrics.txBps === null ? i18n.t("dashboard-idle") : i18n.throughput(metrics.txBps);
-  const rxValue = metrics.rxBps === null ? i18n.t("dashboard-idle") : i18n.throughput(metrics.rxBps);
+  const throughputPendingLabel =
+    metrics.throughputSource === "measuring"
+      ? i18n.t("dashboard-throughput-measuring")
+      : i18n.t("dashboard-idle");
+  const txValue = metrics.txBps === null ? throughputPendingLabel : i18n.throughput(metrics.txBps);
+  const rxValue = metrics.rxBps === null ? throughputPendingLabel : i18n.throughput(metrics.rxBps);
+  const throughputDetailKey =
+    metrics.throughputSource === "sampled"
+      ? "dashboard-throughput-sampled"
+      : metrics.throughputSource === "estimated"
+        ? "dashboard-throughput-estimated"
+        : metrics.throughputSource === "reported"
+          ? "dashboard-throughput-live"
+          : metrics.throughputSource === "measuring"
+            ? "dashboard-throughput-measuring-detail"
+            : "dashboard-throughput-unavailable";
   const encryptionOk =
     metrics.suiteState.toLowerCase() === "active" || metrics.suiteState.toLowerCase() === "ok";
   const tunnelValue =
@@ -239,11 +269,7 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
             el("strong", { class: "metric-value", id: "dashboard-rx" }, [rxValue]),
           ]),
         ]),
-        el("span", { class: "metric-detail" }, [
-          metrics.estimatedFromTransfer
-            ? i18n.t("dashboard-throughput-estimated")
-            : i18n.t("dashboard-throughput-live"),
-        ]),
+        el("span", { class: "metric-detail" }, [i18n.t(throughputDetailKey)]),
       ]),
       metricTile(
         "dashboard-encryption",
@@ -406,8 +432,38 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
     })();
   });
 
+  const vpnPending = vpnDraftHasChanges(state);
+  const appliedVpn = state.appliedVpn;
+  const appliedSummary = appliedVpn
+    ? [
+        appliedVpn.enabled ? i18n.t("dashboard-vpn-on") : i18n.t("dashboard-vpn-off"),
+        appliedVpn.splitTunnel ? i18n.t("dashboard-vpn-split") : i18n.t("dashboard-vpn-full"),
+        i18n.t(
+          appliedVpn.dnsMode === "remote"
+            ? "dashboard-vpn-dns-remote"
+            : appliedVpn.dnsMode === "local-split"
+              ? "dashboard-vpn-dns-local"
+              : "dashboard-vpn-dns-disabled",
+        ),
+      ].join(" · ")
+    : i18n.t("dashboard-vpn-unknown");
   const vpnChildren: Array<Node | string | null | undefined> = [
     el("p", { class: "intro" }, [i18n.t("dashboard-vpn-intro")]),
+    el("div", { class: "vpn-status-strip" }, [
+      el("p", { class: "vpn-applied-summary", id: "vpn-applied-state" }, [
+        el("strong", {}, [i18n.t("dashboard-vpn-applied-state")]),
+        `: ${appliedSummary}`,
+      ]),
+      el(
+        "p",
+        {
+          class: vpnPending ? "vpn-pending-note pending" : "vpn-pending-note",
+          id: "vpn-pending-state",
+          role: "status",
+        },
+        [vpnPending ? i18n.t("dashboard-vpn-pending-state") : i18n.t("dashboard-vpn-clean-state")],
+      ),
+    ]),
     el("div", { class: "vpn-controls" }, [
       el("div", { class: "form-row switch-row" }, [
         toggle,
@@ -489,7 +545,14 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
           state.dashboardPlannedToml = "";
           state.dashboardConfirmed = false;
           state.vpnDraftDirty = false;
-          state.vpnRoutesText = "";
+          state.appliedVpn = {
+            enabled: state.vpnEnabled,
+            splitTunnel: state.vpnSplitTunnel,
+            exitNode: state.vpnExitNode,
+            dnsMode: state.vpnDnsMode,
+            killSwitch: state.vpnKillSwitch,
+            routesText: state.vpnRoutesText,
+          };
           state.settingsDraft = {};
           await loadState(client, state);
           state.status.generation = response.generation;
@@ -555,13 +618,28 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
       el("dl", { class: "kv-list" }, [
         el("dt", {}, [i18n.t("dashboard-port-status")]),
         el("dd", { id: "port-status" }, [
-          portText,
-          udpPeers ? ` · ${i18n.t("dashboard-udp-peers", { count: udpPeers })}` : "",
+          el("span", { class: "diagnostic-value" }, [
+            portText,
+            udpPeers ? ` · ${i18n.t("dashboard-udp-peers", { count: udpPeers })}` : "",
+          ]),
+          el("span", { class: "diagnostic-hint", id: "port-status-hint" }, [
+            bound ? i18n.t("dashboard-port-hint") : i18n.t("dashboard-port-unbound-hint"),
+          ]),
         ]),
         el("dt", {}, [i18n.t("dashboard-nat-status")]),
-        el("dd", { id: "nat-status" }, [natText]),
+        el("dd", { id: "nat-status" }, [
+          el("span", { class: "diagnostic-value" }, [natText]),
+          el("span", { class: "diagnostic-hint", id: "nat-status-hint" }, [
+            i18n.t("dashboard-nat-hint"),
+          ]),
+        ]),
         el("dt", {}, [i18n.t("dashboard-reachability")]),
-        el("dd", { id: "reachability-status" }, [reachabilityText]),
+        el("dd", { id: "reachability-status" }, [
+          el("span", { class: "diagnostic-value" }, [reachabilityText]),
+          el("span", { class: "diagnostic-hint", id: "reachability-status-hint" }, [
+            i18n.t("dashboard-reachability-hint"),
+          ]),
+        ]),
       ]),
       el("div", { class: "action-row" }, [
         el("a", { class: "inline-link", href: "#/diagnostics" }, [i18n.t("dashboard-open-diagnostics")]),

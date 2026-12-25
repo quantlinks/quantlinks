@@ -15,11 +15,15 @@ reloads live state from the local API.
 A **Connection dashboard** summarizes connection state, active peers, live
 latency, Tx/Rx throughput, encryption health, tunnel attachment, and quick VPN
 controls (overlay toggle, split vs. full tunnel, DNS mode, route list, and the
-kill-switch/firewall block) plus port, NAT, and reachability diagnostics. The
-exit-node preference selects a contact with a known mesh endpoint (or Auto to
-let the daemon choose) and is applied through the same plan/confirmation flow.
-Dashboard metrics refresh automatically while the window is visible and idle. VPN changes are staged as a plan and require explicit
-confirmation before apply. The **setup guide** shows up to four first-run
+kill-switch/firewall block) plus port, NAT, and reachability diagnostics with
+plain-language hints. Tx/Rx rates are derived client-side from deltas of
+daemon-owned byte counters and show a measuring state until a second sample is
+available. The exit-node preference selects a contact with a known mesh
+endpoint (or Auto to let the daemon choose) and is applied through the same
+plan/confirmation flow. The VPN card shows the currently applied settings and
+flags unsaved draft changes until they are planned and applied. Dashboard
+metrics refresh automatically while the window is visible and idle. VPN
+changes are staged as a plan and require explicit confirmation before apply. The **setup guide** shows up to four first-run
 steps derived from live state:
 confirm role/preset, run a connection check, add a contact, and send a first
 message. It can be hidden and restored; the preference is stored locally in
@@ -37,20 +41,22 @@ to the E0 parcel plane.
 
 ## Guided setup {#setup}
 
-The **Guided setup** surface is a five-step first-run wizard: node identity,
-storage and network, VPN and protection, review and connect, and completion.
+The **Guided setup** surface is a three-step first-run wizard: node identity,
+network and protection, and review and connect, followed by a completion card.
 It uses smart defaults tuned for 10 Gbps fiber (fast-transfer preset, automatic
 NAT traversal via relay-assisted paths, and peer discovery) while keeping every
 value editable. The identity step shows the daemon-reported local identity and
 encryption suite, lets you choose a display name, and shows the canonical
 daemon-managed keystore references (`keystore:node` and `keystore:user`) that
 the daemon resolves; the wizard never creates keys and raw private keys never
-enter the renderer or configuration. The storage step records the store-and-
-forward path; the VPN step selects overlay enablement, split or full tunnel,
-DNS mode, kill switch, and (when contacts have mesh endpoints) an exit-node
-preference. The exit node is stored as `vpn.exit_node` and goes through plan
-and apply like every other VPN setting. The review step previews the
-generated TOML patch, requests a config plan, shows the typed diff, and requires
+enter the renderer or configuration. The network step combines the store-and-
+forward path, explicit network mode choices (online with NAT traversal and peer
+discovery, LAN-only local mesh, or constrained field/radio defaults), preset,
+and VPN settings. Overlay enablement, split or full tunnel, DNS mode, kill
+switch, and (when contacts have mesh endpoints) exit-node preference all go
+through plan and apply like every other VPN setting. The review step summarizes
+the choices in plain language, keeps the exact TOML patch under an optional
+Advanced disclosure, requests a config plan, shows the typed diff, and requires
 the confirmation checkbox before applying. On success it saves a non-secret
 "Guided setup" connection profile, runs the read-only connection check, and
 shows your `p2p://contact` pairing link with a scannable QR code plus shortcuts
@@ -76,7 +82,11 @@ history. Drag and drop files onto the drop zone (or use **Attach files**) to
 transfer them to the contact's mesh endpoint; ready attachments are sent with
 the next message as `p2p://file` links with progress bars, inline image/text
 previews on the receiving node, and download links. Contacts added from a
-pairing link or QR code carry the mesh endpoint needed for file transfer.
+pairing link or QR code carry the mesh endpoint needed for file transfer;
+opening a pairing link shows a review banner with a one-click Add contact action
+and the endpoint status. Message dates use separators, search is debounced,
+per-contact presence is only shown when it can be derived from live paths
+(unknown otherwise), and file progress uses daemon transfer status.
 Enter a
 destination and message body, optionally an expiry override in seconds (`0`
 uses `[store_forward] message_expiry_secs`), and select **Send message**. The daemon automatically selects E0 store-and-forward parcels for

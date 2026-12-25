@@ -104,6 +104,27 @@ export interface ResourcePreview {
   error: string;
 }
 
+export interface AppliedVpnState {
+  enabled: boolean;
+  splitTunnel: boolean;
+  exitNode: string;
+  dnsMode: SetupDnsMode;
+  killSwitch: boolean;
+  routesText: string;
+}
+
+export interface ThroughputSample {
+  timestampMs: number;
+  txBytes: number;
+  rxBytes: number;
+}
+
+export interface ThroughputRates {
+  txBps: number;
+  rxBps: number;
+  sampledAtMs: number;
+}
+
 export interface AppState {
   status: NodeStatus | null;
   explain: ExplainConfigResponse | null;
@@ -178,6 +199,9 @@ export interface AppState {
   vpnDnsMode: SetupDnsMode;
   vpnKillSwitch: boolean;
   vpnRoutesText: string;
+  appliedVpn: AppliedVpnState | null;
+  throughputSample: ThroughputSample | null;
+  throughputRates: ThroughputRates | null;
   messageSearch: string;
   messageReplyToId: string;
   messageReplies: Record<string, string>;
@@ -288,6 +312,9 @@ export function createState(): AppState {
     vpnDnsMode: "disabled",
     vpnKillSwitch: true,
     vpnRoutesText: "",
+    appliedVpn: null,
+    throughputSample: null,
+    throughputRates: null,
     messageSearch: "",
     messageReplyToId: "",
     messageReplies: {},
@@ -297,6 +324,79 @@ export function createState(): AppState {
     notice: "",
     error: "",
   };
+}
+
+function byteCounterMetric(
+  metrics: NonNullable<DiagnosticsSnapshot["metrics"]>,
+  names: string[],
+): number | null {
+  let total = 0;
+  let found = false;
+  for (const metric of metrics) {
+    const metricName = metric.name.toLowerCase();
+    if (!names.includes(metricName)) continue;
+    const value = Number.parseFloat(metric.value);
+    if (!Number.isFinite(value) || value < 0) continue;
+    total += value;
+    found = true;
+  }
+  return found ? total : null;
+}
+
+/**
+ * Derives live Tx/Rx rates from daemon-owned monotonic byte counters by
+ * comparing the current diagnostics snapshot with the previous sample. No
+ * extra daemon API is required; a first sample only establishes a baseline.
+ */
+export function updateThroughputSample(state: AppState, nowMs = Date.now()): void {
+  const metrics = state.diagnostics?.metrics ?? [];
+  const airtimeTx = byteCounterMetric(metrics, ["airtime_tx_bytes"]);
+  const airtimeRx = byteCounterMetric(metrics, ["airtime_rx_bytes"]);
+  const tx = airtimeTx !== null && airtimeRx !== null
+    ? airtimeTx
+    : byteCounterMetric(metrics, ["host_network_tx_bytes"]);
+  const rx = airtimeTx !== null && airtimeRx !== null
+    ? airtimeRx
+    : byteCounterMetric(metrics, ["host_network_rx_bytes"]);
+  if (tx === null || rx === null) return;
+  const previous = state.throughputSample;
+  state.throughputSample = { timestampMs: nowMs, txBytes: tx, rxBytes: rx };
+  if (!previous) {
+    state.throughputRates = null;
+    return;
+  }
+  const elapsedMs = nowMs - previous.timestampMs;
+  if (elapsedMs <= 0 || tx < previous.txBytes || rx < previous.rxBytes) {
+    state.throughputRates = null;
+    return;
+  }
+  state.throughputRates = {
+    txBps: ((tx - previous.txBytes) * 8 * 1000) / elapsedMs,
+    rxBps: ((rx - previous.rxBytes) * 8 * 1000) / elapsedMs,
+    sampledAtMs: nowMs,
+  };
+}
+
+export function vpnDraftHasChanges(state: AppState): boolean {
+  const applied = state.appliedVpn;
+  if (!applied) return state.vpnDraftDirty;
+  const routes = state.vpnRoutesText
+    .split(/[\n,]+/)
+    .map((route) => route.trim())
+    .filter((route) => route.length > 0);
+  const appliedRoutes = applied.routesText
+    .split(/[\n,]+/)
+    .map((route) => route.trim())
+    .filter((route) => route.length > 0);
+  return (
+    state.vpnEnabled !== applied.enabled ||
+    state.vpnSplitTunnel !== applied.splitTunnel ||
+    state.vpnExitNode !== applied.exitNode ||
+    state.vpnDnsMode !== applied.dnsMode ||
+    state.vpnKillSwitch !== applied.killSwitch ||
+    routes.length !== appliedRoutes.length ||
+    routes.some((route, index) => route !== appliedRoutes[index])
+  );
 }
 
 export async function loadState(client: NetApiClient, state: AppState): Promise<void> {
@@ -354,7 +454,10 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     state.delegations = delegations.value.delegations.map(delegationFromApi);
   }
   if (messages.status === "fulfilled") state.messages = messages.value;
-  if (diagnostics.status === "fulfilled") state.diagnostics = diagnostics.value;
+  if (diagnostics.status === "fulfilled") {
+    state.diagnostics = diagnostics.value;
+    updateThroughputSample(state);
+  }
   if (probes.status === "fulfilled") state.diagnosticProbes = probes.value;
   if (shell.status === "fulfilled") state.shellDiagnostics = shell.value;
   if (workspace.status === "fulfilled") {
@@ -372,19 +475,38 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (state.diagnostics && state.explain) {
     const vpnEntry = (key: string): string | null =>
       state.explain?.entries.find((entry) => entry.key === key)?.value ?? null;
+    const enabledEntry = vpnEntry("vpn.enabled");
+    const splitEntry = vpnEntry("vpn.split_tunnel");
+    const dnsEntry = vpnEntry("vpn.dns_mode");
+    const exitEntry = vpnEntry("vpn.exit_node");
+    const killSwitchEntry = vpnEntry("vpn.kill_switch");
+    const routesEntry = vpnEntry("vpn.routes");
+    const applied: AppliedVpnState = {
+      enabled: enabledEntry === null ? (state.appliedVpn?.enabled ?? state.vpnEnabled) : enabledEntry === "true",
+      splitTunnel: splitEntry === null ? (state.appliedVpn?.splitTunnel ?? state.vpnSplitTunnel) : splitEntry === "true",
+      exitNode: exitEntry ?? state.appliedVpn?.exitNode ?? state.vpnExitNode,
+      dnsMode:
+        dnsEntry === "remote"
+          ? "remote"
+          : dnsEntry === "local-split"
+            ? "local-split"
+            : dnsEntry === "disabled"
+              ? "disabled"
+              : (state.appliedVpn?.dnsMode ?? state.vpnDnsMode),
+      killSwitch:
+        killSwitchEntry === null
+          ? (state.appliedVpn?.killSwitch ?? state.vpnKillSwitch)
+          : killSwitchEntry === "true",
+      routesText: routesEntry ?? state.appliedVpn?.routesText ?? "",
+    };
+    state.appliedVpn = applied;
     if (!state.vpnDraftDirty) {
-      const enabledEntry = vpnEntry("vpn.enabled");
-      if (enabledEntry !== null) state.vpnEnabled = enabledEntry === "true";
-      const splitEntry = vpnEntry("vpn.split_tunnel");
-      if (splitEntry !== null) state.vpnSplitTunnel = splitEntry === "true";
-      const dnsMode = vpnEntry("vpn.dns_mode");
-      if (dnsMode !== null) {
-        state.vpnDnsMode =
-          dnsMode === "remote" ? "remote" : dnsMode === "local-split" ? "local-split" : "disabled";
-      }
-      const exitNode = vpnEntry("vpn.exit_node");
-      if (exitNode !== null) state.vpnExitNode = exitNode;
-      state.vpnKillSwitch = state.killSwitch;
+      state.vpnEnabled = applied.enabled;
+      state.vpnSplitTunnel = applied.splitTunnel;
+      state.vpnDnsMode = applied.dnsMode;
+      state.vpnExitNode = applied.exitNode;
+      state.vpnKillSwitch = killSwitchEntry === null ? state.killSwitch : applied.killSwitch;
+      state.vpnRoutesText = applied.routesText;
     }
     if (!state.setupHydrated) {
       const stateDir = state.diagnostics.service?.state_dir ?? state.shellDiagnostics?.state_dir ?? "";
@@ -424,9 +546,6 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
         saveSetupDraft(state.setup);
       }
       state.setupHydrated = true;
-    }
-    if (!state.vpnRoutesText) {
-      state.vpnRoutesText = vpnEntry("vpn.routes") ?? "";
     }
   }
   if (!hasStagedKillSwitch) {
@@ -484,6 +603,7 @@ export async function refreshLiveState(client: NetApiClient, state: AppState): P
       JSON.stringify(diagnostics.value) !== JSON.stringify(state.diagnostics)
     ) {
       state.diagnostics = diagnostics.value;
+      updateThroughputSample(state);
       changed = true;
     }
     if (events.status === "fulfilled" && events.value.length > 0) {
