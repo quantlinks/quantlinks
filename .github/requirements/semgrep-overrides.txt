@@ -1,0 +1,5 @@
+# semgrep 1.190.0 pins mcp==1.29.0 and wcmatch~=8.3, which have open
+# advisories. CI installs the hash-pinned lockfile with --no-deps, so force the
+# patched releases during resolution and regenerate semgrep.txt.
+mcp==1.30.0
+wcmatch==13.0.2
