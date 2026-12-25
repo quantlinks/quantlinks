@@ -5,6 +5,8 @@ export interface ElementOptions {
   for?: string;
   class?: string;
   title?: string;
+  alt?: string;
+  dateTime?: string;
   href?: string;
   type?: string;
   name?: string;
@@ -40,6 +42,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   }
   if (options.class) node.className = options.class;
   if (options.title) node.title = options.title;
+  if (options.alt && node instanceof HTMLImageElement) node.alt = options.alt;
+  if (options.dateTime && node instanceof HTMLTimeElement) node.dateTime = options.dateTime;
   if (options.href && (node instanceof HTMLAnchorElement || node instanceof HTMLAreaElement || node instanceof HTMLLinkElement)) {
     node.href = options.href;
   }

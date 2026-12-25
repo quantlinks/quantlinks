@@ -4,6 +4,7 @@ import { navigate, openApp } from "./helpers";
 
 const ROUTES = [
   "overview",
+  "setup",
   "connect",
   "peers-requests",
   "transfers",

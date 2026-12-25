@@ -182,8 +182,10 @@ netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
   memory and stripped from the URL. The
   [quick start](quickstart.md#3-open-and-explore-the-control-plane) includes
   POSIX and PowerShell snippets that print the authenticated URL from the
-  session file. See [app-guide.md](app-guide.md) for the UI walkthrough and
-  `scripts/dev.sh` for automatic authenticated launch.
+  session file. See [app-guide.md](app-guide.md) for the UI walkthrough. The
+  installed Linux package starts `netd` through the hardened
+  `quantlinks-netd` systemd unit; macOS and Windows use the LaunchDaemon and
+  `quantlinks-netd` SCM service installed with their packages.
 - `--doctor [--repair]`: inspect or repair journaled host-network state; repair
   mutates host state only after review and requires `--confirm` through
   `netctl doctor --repair`.
@@ -308,9 +310,10 @@ until unlinkable rotating enrollment credentials ship. See
   frontend bundle.
 - `scripts/release/live-e2e.sh` — Playwright Chromium E2E against real loopback
   `netd --web`.
-- `scripts/dev.sh` — build/run the current development branch using isolated
-  `.dev/` state; commands `build`, `run`, `desktop`, `stop`, `clean`
-  (`--dry-run`, `--all`).
+- `scripts/dev.sh` — contributor development helper (not part of the installed
+  production workflow): build/run the current branch using isolated `.dev/`
+  state; commands `build`, `run`, `desktop`, `stop`, `clean` (`--dry-run`,
+  `--all`).
 - `scripts/lint.sh` — gates `all`, `rust`, `ast-grep`, `semgrep`, `deny`,
   `typos`, `secrets`, `assets`, `whitepaper`, `docs`, `policy`, `kani`, `ui`,
   `shell`, `live-e2e`.

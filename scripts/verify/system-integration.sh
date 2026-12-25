@@ -1086,7 +1086,16 @@ wait "$netd_pid" 2>/dev/null || true
 
 if [[ "${SYSTEM_SKIP_UI:-0}" != "1" && -d "$root/crates/net-ui/web/node_modules" && -f "$root/crates/net-ui/web/dist/index.html" ]]; then
   echo "system-integration: running live netd --web Playwright smoke"
-  NETD_BIN="$netd" ./scripts/release/live-e2e.sh >/dev/null
+  if ! NETD_BIN="$netd" QUANTLINKS_LIVE_E2E_ARTIFACTS="$artifacts/live-e2e" ./scripts/release/live-e2e.sh; then
+    mkdir -p "$artifacts/live-e2e"
+    for dir in test-results playwright-report; do
+      if [[ -d "$root/crates/net-ui/web/$dir" ]]; then
+        rm -rf "$artifacts/live-e2e/$dir"
+        cp -R "$root/crates/net-ui/web/$dir" "$artifacts/live-e2e/$dir"
+      fi
+    done
+    exit 1
+  fi
 fi
 
 echo "system-integration: all applications and services passed"

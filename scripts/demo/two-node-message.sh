@@ -12,18 +12,44 @@ case "$(uname -s)" in
 esac
 
 target_dir="${CARGO_TARGET_DIR:-$root/target}"
-netd_bin="${NETD_BIN:-$target_dir/debug/netd$exe_suffix}"
-netctl_bin="${NETCTL_BIN:-$target_dir/debug/netctl$exe_suffix}"
+default_dist="${QUANTLINKS_DIST_DIR:-$root/dist/linux/bin}"
+
+resolve_binary() {
+  local override="$1"
+  local name="$2"
+  if [[ -n "$override" ]]; then
+    printf '%s' "$override"
+    return 0
+  fi
+  if command -v "$name" >/dev/null 2>&1; then
+    command -v "$name"
+    return 0
+  fi
+  for candidate in \
+    "$default_dist/$name$exe_suffix" \
+    "$root/dist/bin/$name$exe_suffix" \
+    "$target_dir/release/$name$exe_suffix" \
+    "$target_dir/debug/$name$exe_suffix"; do
+    if [[ -x "$candidate" ]]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+netd_bin="$(resolve_binary "${NETD_BIN:-}" netd || true)"
+netctl_bin="$(resolve_binary "${NETCTL_BIN:-}" netctl || true)"
 
 missing=0
 for binary in "$netd_bin" "$netctl_bin"; do
-  if [[ ! -x "$binary" ]]; then
-    echo "error: missing $binary" >&2
+  if [[ -z "$binary" || ! -x "$binary" ]]; then
+    echo "error: missing ${binary:-netd/netctl} binary" >&2
     missing=1
   fi
 done
 if [[ "$missing" == "1" ]]; then
-  echo "error: build the workspace binaries first with ./scripts/dev.sh build" >&2
+  echo "error: install a release package or build production artifacts with packaging/*/build-release.*; set NETD_BIN and NETCTL_BIN to use an unpacked archive" >&2
   exit 1
 fi
 
