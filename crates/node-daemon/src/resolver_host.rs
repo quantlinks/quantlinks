@@ -205,7 +205,7 @@ impl CommandResolverBackend {
         // Missing rules are a successful cleanup; genuine query/removal errors
         // must propagate so recovery never deletes the backup marker on failure.
         self.run_nrpt_command(
-            "$ErrorActionPreference = 'Stop'; try { $rules = @(Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction Stop) } catch { if ($_.CategoryInfo.Category -eq 'ObjectNotFound' -or $_.FullyQualifiedErrorId -like 'CmdletizationQuery_NotFound*') { $rules = @() } else { throw } }; foreach ($rule in $rules) { Remove-DnsClientNrptRule -Name $rule.Name -Force -ErrorAction Stop }",
+            "$ErrorActionPreference = 'Stop'; $nrptErrors = @(); $rules = @(Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue -ErrorVariable +nrptErrors); foreach ($err in $nrptErrors) { $msg = [string]$err.Exception.Message; $id = [string]$err.FullyQualifiedErrorId; $cat = [string]$err.CategoryInfo.Category; if (-not ($cat -eq 'ObjectNotFound' -or $id -like '*NotFound*' -or $msg -match 'No .*objects found|not found|not exist|Cannot find')) { [Console]::Error.WriteLine($msg); exit 1 } }; foreach ($rule in $rules) { Remove-DnsClientNrptRule -Name $rule.Name -Force -ErrorAction Stop }",
         )?;
         remove_backup(&self.backup_path)
     }
@@ -228,7 +228,7 @@ impl CommandResolverBackend {
             String::from(
                 // Missing rules are a normal unarmed state; genuine query
                 // failures must surface as an error instead of Disabled.
-                "$ErrorActionPreference = 'Stop'; try { $rule = Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction Stop | Select-Object -First 1 } catch { if ($_.CategoryInfo.Category -eq 'ObjectNotFound' -or $_.FullyQualifiedErrorId -like 'CmdletizationQuery_NotFound*') { exit 0 } else { throw } }; if ($null -ne $rule) { $rule.Comment }",
+                "$ErrorActionPreference = 'Stop'; $nrptErrors = @(); $rule = Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue -ErrorVariable +nrptErrors | Select-Object -First 1; foreach ($err in $nrptErrors) { $msg = [string]$err.Exception.Message; $id = [string]$err.FullyQualifiedErrorId; $cat = [string]$err.CategoryInfo.Category; if (-not ($cat -eq 'ObjectNotFound' -or $id -like '*NotFound*' -or $msg -match 'No .*objects found|not found|not exist|Cannot find')) { [Console]::Error.WriteLine($msg); exit 1 } }; if ($null -ne $rule) { $rule.Comment }",
             ),
         ];
         let query = self
@@ -522,9 +522,9 @@ mod tests {
         let script = args.last().expect("PowerShell script");
         assert!(
             script.contains("Get-DnsClientNrptRule")
-                && script.contains("-ErrorAction Stop")
-                && !script.contains("; exit 0"),
-            "Windows NRPT query must only treat ObjectNotFound as empty and fail on other errors: {script}"
+                && script.contains("CategoryInfo.Category")
+                && script.contains("exit 1"),
+            "Windows NRPT query must only treat no-match errors as empty and fail on other errors: {script}"
         );
     }
 
@@ -565,7 +565,8 @@ mod tests {
         assert!(
             script.contains("Remove-DnsClientNrptRule")
                 && script.contains("-ErrorAction Stop")
-                && !script.contains("SilentlyContinue"),
+                && script.contains("exit 1")
+                && !script.ends_with("; exit 0"),
             "Windows NRPT removal must not mask genuine command failures: {script}"
         );
     }
