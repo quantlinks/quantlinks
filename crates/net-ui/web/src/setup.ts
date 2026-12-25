@@ -5,12 +5,15 @@ import {
   DEFAULT_NODE_KEY_HANDLE,
   DEFAULT_USER_KEY_HANDLE,
   SETUP_STEPS,
+  applySetupNetworkMode,
   buildSetupToml,
   profileTomlFromSetup,
   resetSetupDraft,
   saveSetupDraft,
+  setupNetworkMode,
   validateSetupDraft,
   type SetupDefaults,
+  type SetupNetworkMode,
 } from "./onboarding";
 import { renderQrSvg } from "./qr";
 import { PRESETS, derivedConnectionKind, loadState } from "./state";
@@ -40,17 +43,11 @@ function statusPill(i18n: ViewContext["i18n"], ok: boolean, okKey: string, pendi
 }
 
 function wizardSteps(i18n: ViewContext["i18n"], current: number, completed: boolean): HTMLOListElement {
-  const titles = [
-    "setup-step-identity",
-    "setup-step-storage",
-    "setup-step-vpn",
-    "setup-step-review",
-    "setup-step-done",
-  ];
+  const titles = ["setup-step-identity", "setup-step-network", "setup-step-review"];
   const list = el("ol", { class: "wizard-step-list" });
   titles.forEach((key, index) => {
     const number = index + 1;
-    const isCurrent = number === current;
+    const isCurrent = !completed && number === current;
     const isDone = completed || number < current;
     const children: Array<Node | string> = [
       el("span", { class: "wizard-step-number", ariaHidden: true }, [isDone ? "✓" : String(number)]),
@@ -209,6 +206,27 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       draft.storageLocation = storageInput.value;
       saveSetupDraft(draft);
     });
+    const networkModeSelect = el("select", {
+      id: "setup-network-mode",
+      name: "network_mode",
+      ariaLabel: i18n.t("setup-network-mode"),
+    });
+    networkModeSelect.append(
+      el("option", { value: "internet" }, [i18n.t("setup-network-mode-internet")]),
+      el("option", { value: "lan" }, [i18n.t("setup-network-mode-lan")]),
+      el("option", { value: "constrained" }, [i18n.t("setup-network-mode-constrained")]),
+    );
+    networkModeSelect.value = setupNetworkMode(draft);
+    networkModeSelect.addEventListener("change", () => {
+      const mode: SetupNetworkMode =
+        networkModeSelect.value === "lan"
+          ? "lan"
+          : networkModeSelect.value === "constrained"
+            ? "constrained"
+            : "internet";
+      applySetupNetworkMode(draft, mode);
+      persist(true);
+    });
     const presetSelect = el("select", {
       id: "setup-preset",
       name: "preset",
@@ -250,56 +268,6 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       draft.peerDiscovery = discoveryToggle.checked;
       saveSetupDraft(draft);
     });
-    stepBody.append(
-      el("h2", { class: "card-title", id: "setup-step-storage" }, [i18n.t("setup-step-storage")]),
-      el("p", { class: "intro" }, [i18n.t("setup-storage-intro")]),
-      el("dl", { class: "kv-list" }, [
-        el("dt", {}, [i18n.t("setup-state-dir")]),
-        el("dd", { id: "setup-state-dir" }, [stateDir || i18n.t("setup-state-dir-unknown")]),
-        el("dt", {}, [i18n.t("setup-smart-defaults")]),
-        el("dd", {}, [i18n.t("setup-smart-defaults-value")]),
-      ]),
-      field(i18n, "setup-storage-location", "setup-storage-location", storageInput, "setup-storage-hint"),
-      field(i18n, "setup-preset", "connect-preset-label", presetSelect, "setup-preset-hint"),
-      el("div", { class: "form-row switch-row" }, [
-        natToggle,
-        el("label", { class: "field-label", for: "setup-nat" }, [i18n.t("setup-nat")]),
-        el("span", { class: "explainer", id: "setup-nat-hint" }, [i18n.t("setup-nat-hint")]),
-      ]),
-      el("div", { class: "form-row switch-row" }, [
-        discoveryToggle,
-        el("label", { class: "field-label", for: "setup-discovery" }, [i18n.t("setup-discovery")]),
-        el("span", { class: "explainer", id: "setup-discovery-hint" }, [i18n.t("setup-discovery-hint")]),
-      ]),
-      el("div", { class: "action-row wizard-actions" }, [
-        (() => {
-          const button = el("button", { type: "button", id: "setup-back-2", class: "secondary-button", ariaLabel: i18n.t("setup-back") }, [i18n.t("setup-back")]);
-          button.addEventListener("click", () => {
-            draft.storageLocation = storageInput.value;
-            draft.step = 1;
-            persist(true);
-          });
-          return button;
-        })(),
-        (() => {
-          const button = el("button", { type: "button", id: "setup-next-2", ariaLabel: i18n.t("setup-next") }, [i18n.t("setup-next")]);
-          button.addEventListener("click", () => {
-            draft.storageLocation = storageInput.value.trim();
-            const problem = validateSetupDraft(draft);
-            if (problem) {
-              ctx.setError(i18n.t(problem));
-              ctx.rerender();
-              return;
-            }
-            draft.step = 3;
-            ctx.setError("");
-            persist(true);
-          });
-          return button;
-        })(),
-      ]),
-    );
-  } else if (draft.step === 3 && !draft.completed) {
     const vpnToggle = el("input", {
       id: "setup-vpn-enabled",
       type: "checkbox",
@@ -371,7 +339,28 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       saveSetupDraft(draft);
     });
     stepBody.append(
-      el("h2", { class: "card-title", id: "setup-step-vpn" }, [i18n.t("setup-step-vpn")]),
+      el("h2", { class: "card-title", id: "setup-step-network" }, [i18n.t("setup-step-network")]),
+      el("p", { class: "intro" }, [i18n.t("setup-storage-intro")]),
+      el("dl", { class: "kv-list" }, [
+        el("dt", {}, [i18n.t("setup-state-dir")]),
+        el("dd", { id: "setup-state-dir" }, [stateDir || i18n.t("setup-state-dir-unknown")]),
+        el("dt", {}, [i18n.t("setup-smart-defaults")]),
+        el("dd", {}, [i18n.t("setup-smart-defaults-value")]),
+      ]),
+      field(i18n, "setup-storage-location", "setup-storage-location", storageInput, "setup-storage-hint"),
+      field(i18n, "setup-network-mode", "setup-network-mode", networkModeSelect, "setup-network-mode-hint"),
+      field(i18n, "setup-preset", "connect-preset-label", presetSelect, "setup-preset-hint"),
+      el("div", { class: "form-row switch-row" }, [
+        natToggle,
+        el("label", { class: "field-label", for: "setup-nat" }, [i18n.t("setup-nat")]),
+        el("span", { class: "explainer", id: "setup-nat-hint" }, [i18n.t("setup-nat-hint")]),
+      ]),
+      el("div", { class: "form-row switch-row" }, [
+        discoveryToggle,
+        el("label", { class: "field-label", for: "setup-discovery" }, [i18n.t("setup-discovery")]),
+        el("span", { class: "explainer", id: "setup-discovery-hint" }, [i18n.t("setup-discovery-hint")]),
+      ]),
+      el("h3", { class: "wizard-subheading", id: "setup-step-vpn" }, [i18n.t("setup-step-vpn")]),
       el("p", { class: "intro" }, [i18n.t("setup-vpn-intro")]),
       el("div", { class: "form-row switch-row" }, [
         vpnToggle,
@@ -388,17 +377,25 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       ]),
       el("div", { class: "action-row wizard-actions" }, [
         (() => {
-          const button = el("button", { type: "button", id: "setup-back-3", class: "secondary-button", ariaLabel: i18n.t("setup-back") }, [i18n.t("setup-back")]);
+          const button = el("button", { type: "button", id: "setup-back-2", class: "secondary-button", ariaLabel: i18n.t("setup-back") }, [i18n.t("setup-back")]);
           button.addEventListener("click", () => {
-            draft.step = 2;
+            draft.storageLocation = storageInput.value;
+            draft.step = 1;
             persist(true);
           });
           return button;
         })(),
         (() => {
-          const button = el("button", { type: "button", id: "setup-next-3", ariaLabel: i18n.t("setup-next") }, [i18n.t("setup-next")]);
+          const button = el("button", { type: "button", id: "setup-next-2", ariaLabel: i18n.t("setup-next") }, [i18n.t("setup-next")]);
           button.addEventListener("click", () => {
-            draft.step = 4;
+            draft.storageLocation = storageInput.value.trim();
+            const problem = validateSetupDraft(draft);
+            if (problem) {
+              ctx.setError(i18n.t(problem));
+              ctx.rerender();
+              return;
+            }
+            draft.step = 3;
             state.setupPlan = null;
             state.setupPlannedToml = "";
             ctx.setError("");
@@ -408,9 +405,14 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
         })(),
       ]),
     );
-  } else if (draft.step === 4 && !draft.completed) {
+  } else if (draft.step === 3 && !draft.completed) {
     const toml = buildSetupToml(draft);
     const preview = el("pre", { class: "toml-preview", id: "setup-toml-preview", tabIndex: 0 }, [toml]);
+    const advanced = el("details", { class: "advanced-disclosure", id: "setup-advanced" }, [
+      el("summary", { id: "setup-advanced-summary" }, [i18n.t("setup-review-toml")]),
+      el("p", { class: "explainer" }, [i18n.t("setup-review-toml-hint")]),
+      preview,
+    ]);
     const planButton = el(
       "button",
       {
@@ -537,7 +539,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
               // Connection check is informational and can be rerun from Overview.
             }
             state.setup.completed = true;
-            state.setup.step = 5;
+            state.setup.step = SETUP_STEPS;
             state.onboardingDismissed = true;
             saveSetupDraft(state.setup);
             ctx.setNotice(i18n.t("setup-applied", { generation: i18n.richNumber(response.generation) }));
@@ -559,29 +561,35 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       );
       planChildren.push(planBox);
     }
+    const networkMode = setupNetworkMode(draft);
+    const routingSummary =
+      draft.routingMode === "full" ? i18n.t("dashboard-vpn-full") : i18n.t("dashboard-vpn-split");
     stepBody.append(
       el("h2", { class: "card-title", id: "setup-step-review" }, [i18n.t("setup-step-review")]),
       el("p", { class: "intro" }, [i18n.t("setup-review-intro")]),
       el("h3", {}, [i18n.t("setup-review-summary")]),
       el("dl", { class: "kv-list" }, [
         el("dt", {}, [i18n.t("setup-display-name")]),
-        el("dd", {}, [draft.displayName]),
+        el("dd", { id: "setup-review-name" }, [draft.displayName]),
+        el("dt", {}, [i18n.t("setup-network-mode")]),
+        el("dd", { id: "setup-review-network-mode" }, [i18n.t(`setup-network-mode-${networkMode}`)]),
         el("dt", {}, [i18n.t("connect-preset-label")]),
         el("dd", {}, [i18n.t(`connect-preset-${draft.preset}`)]),
         el("dt", {}, [i18n.t("setup-storage-location")]),
         el("dd", {}, [draft.storageLocation]),
         el("dt", {}, [i18n.t("dashboard-vpn-title")]),
         el("dd", {}, [draft.vpnEnabled ? i18n.t("yes") : i18n.t("no")]),
+        el("dt", {}, [i18n.t("dashboard-vpn-routing-mode")]),
+        el("dd", {}, [routingSummary]),
       ]),
-      el("h3", {}, [i18n.t("setup-review-toml")]),
-      preview,
+      advanced,
       el("div", { class: "action-row" }, [planButton]),
       ...planChildren,
       el("div", { class: "action-row wizard-actions" }, [
         (() => {
-          const button = el("button", { type: "button", id: "setup-back-4", class: "secondary-button", ariaLabel: i18n.t("setup-back") }, [i18n.t("setup-back")]);
+          const button = el("button", { type: "button", id: "setup-back-3", class: "secondary-button", ariaLabel: i18n.t("setup-back") }, [i18n.t("setup-back")]);
           button.addEventListener("click", () => {
-            draft.step = 3;
+            draft.step = 2;
             state.setupPlan = null;
             persist(true);
           });

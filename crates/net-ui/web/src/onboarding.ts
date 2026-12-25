@@ -5,6 +5,7 @@
 
 export type SetupRoutingMode = "split" | "full";
 export type SetupDnsMode = "disabled" | "local-split" | "remote";
+export type SetupNetworkMode = "internet" | "lan" | "constrained";
 
 export interface SetupDraft {
   step: number;
@@ -37,8 +38,35 @@ export interface SetupDefaults {
 }
 
 export const SETUP_STORAGE_KEY = "quantlinks.ui.setup.wizard.v1";
-export const SETUP_STEPS = 5;
+export const SETUP_STEPS = 3;
 export const DEFAULT_SMART_LINK_RATE_BPS = 10_000_000_000;
+
+export function setupNetworkMode(draft: Pick<SetupDraft, "preset" | "natTraversal" | "peerDiscovery">): SetupNetworkMode {
+  if (draft.preset === "field" || draft.preset === "deep-space") return "constrained";
+  if (draft.preset === "lan-mesh" && !draft.natTraversal && !draft.peerDiscovery) return "lan";
+  return "internet";
+}
+
+export function applySetupNetworkMode(draft: SetupDraft, mode: SetupNetworkMode): void {
+  if (mode === "lan") {
+    draft.preset = "lan-mesh";
+    draft.natTraversal = false;
+    draft.peerDiscovery = false;
+    return;
+  }
+  if (mode === "constrained") {
+    draft.preset = "field";
+    draft.natTraversal = false;
+    draft.peerDiscovery = false;
+    return;
+  }
+  if (draft.preset === "field" || draft.preset === "deep-space" || draft.preset === "lan-mesh") {
+    draft.preset = "fast-transfer";
+  }
+  draft.natTraversal = true;
+  draft.peerDiscovery = true;
+}
+
 // Canonical keystore references created and unlocked by the daemon at startup
 // (node-daemon identity custody key ids `node` and `user`). The wizard never
 // generates key handles or touches key material in the renderer.

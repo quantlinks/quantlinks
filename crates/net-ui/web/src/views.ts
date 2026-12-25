@@ -680,6 +680,38 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
       // Invalid pending links are reported when the operator submits the form.
     }
   }
+  const addContactFromRaw = async (rawLink: string, rawName: string): Promise<void> => {
+    const parsed = parseContactLink(rawLink);
+    const enteredName = validateContactName(rawName, false);
+    const existing = state.contacts.find((contact) => contact.peer === parsed.peer);
+    if (!existing && state.contacts.length >= 4096) {
+      throw new Error(i18n.t("contact-limit"));
+    }
+    const petname = validateContactName(
+      enteredName ||
+        existing?.petname ||
+        parsed.claimedName ||
+        shortPeerIdentifier(parsed.peer),
+      true,
+    );
+    const response = await ctx.client.mutateContact(
+      "upsert",
+      parsed.peer,
+      petname,
+      parsed.claimedName,
+      workspaceIdempotencyKey("contact-upsert"),
+    );
+    state.contacts = contactsFromRecords(response.contacts);
+    if (parsed.endpoint.length > 0) {
+      state.contactEndpoints = saveContactEndpoint(
+        parsed.peer,
+        parsed.endpoint,
+        state.contactEndpoints,
+      );
+    }
+    state.pendingContactLink = "";
+    ctx.setNotice(existing ? i18n.t("contact-updated") : i18n.t("contact-added"));
+  };
   const addButton = el(
     "button",
     { type: "button", id: "contact-add-button", ariaLabel: i18n.t("contact-add-button") },
@@ -687,38 +719,58 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
   );
   addButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      const parsed = parseContactLink(linkInput.value);
-      const enteredName = validateContactName(nameInput.value, false);
-      const existing = state.contacts.find((contact) => contact.peer === parsed.peer);
-      if (!existing && state.contacts.length >= 4096) {
-        throw new Error(i18n.t("contact-limit"));
-      }
-      const petname = validateContactName(
-        enteredName ||
-          existing?.petname ||
-          parsed.claimedName ||
-          shortPeerIdentifier(parsed.peer),
-        true,
-      );
-      const response = await ctx.client.mutateContact(
-        "upsert",
-        parsed.peer,
-        petname,
-        parsed.claimedName,
-        workspaceIdempotencyKey("contact-upsert"),
-      );
-      state.contacts = contactsFromRecords(response.contacts);
-      if (parsed.endpoint.length > 0) {
-        state.contactEndpoints = saveContactEndpoint(
-          parsed.peer,
-          parsed.endpoint,
-          state.contactEndpoints,
-        );
-      }
-      state.pendingContactLink = "";
-      ctx.setNotice(existing ? i18n.t("contact-updated") : i18n.t("contact-added"));
+      await addContactFromRaw(linkInput.value, nameInput.value);
     });
   });
+  if (state.pendingContactLink.length > 0) {
+    try {
+      const pending = parseContactLink(state.pendingContactLink);
+      const accept = el(
+        "button",
+        { type: "button", id: "contact-accept-button", ariaLabel: i18n.t("pairing-accept-button") },
+        [i18n.t("pairing-accept-button")],
+      );
+      accept.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          await addContactFromRaw(state.pendingContactLink, pending.claimedName);
+        });
+      });
+      const dismiss = el(
+        "button",
+        {
+          type: "button",
+          id: "contact-dismiss-button",
+          class: "secondary-button",
+          ariaLabel: i18n.t("pairing-dismiss"),
+        },
+        [i18n.t("pairing-dismiss")],
+      );
+      dismiss.addEventListener("click", () => {
+        state.pendingContactLink = "";
+        ctx.setNotice(i18n.t("pairing-dismissed"));
+        ctx.rerender();
+      });
+      children.push(
+        el("section", { class: "pairing-banner", id: "pairing-accept", ariaLive: "polite" }, [
+          el("h3", {}, [i18n.t("pairing-accept-title")]),
+          el("p", { class: "explainer" }, [i18n.t("pairing-accept-intro")]),
+          definitionList([
+            [i18n.t("pairing-claimed-name"), pending.claimedName || "—"],
+            [i18n.t("pairing-peer"), shortPeerIdentifier(pending.peer)],
+            [
+              i18n.t("pairing-endpoint"),
+              pending.endpoint.length > 0
+                ? i18n.t("pairing-endpoint-present")
+                : i18n.t("pairing-endpoint-missing"),
+            ],
+          ]),
+          el("div", { class: "action-row" }, [accept, dismiss]),
+        ]),
+      );
+    } catch {
+      // Invalid pending links are reported by the deep-link handler or form submit.
+    }
+  }
   children.push(
     el("div", { class: "contact-add-form" }, [
       el("div", { class: "form-row" }, [

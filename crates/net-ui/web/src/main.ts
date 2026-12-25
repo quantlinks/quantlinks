@@ -49,6 +49,11 @@ function currentRoute(): { route: string; docAnchor: string | null } {
 }
 
 function render(): void {
+  const scrollState = new Map<string, { top: number; left: number }>();
+  for (const node of document.querySelectorAll<HTMLElement>("[data-scroll-key]")) {
+    const key = node.dataset["scrollKey"];
+    if (key) scrollState.set(key, { top: node.scrollTop, left: node.scrollLeft });
+  }
   const activeElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const activeId = activeElement?.id ?? "";
   const activeFocusKey = activeElement?.dataset["focusKey"] ?? "";
@@ -192,6 +197,13 @@ function render(): void {
 
   clear(rootNode);
   rootNode.append(skip, header, nav, notice, error, main, footer);
+  for (const node of rootNode.querySelectorAll<HTMLElement>("[data-scroll-key]")) {
+    const key = node.dataset["scrollKey"];
+    const previous = key ? scrollState.get(key) : null;
+    if (!previous) continue;
+    node.scrollTop = previous.top;
+    node.scrollLeft = previous.left;
+  }
 
   let restored = false;
   if (activeFocusKey) {

@@ -1776,6 +1776,114 @@ textarea {
   margin: 0.2rem 0;
 }
 
+
+/* Guided setup refinements */
+.wizard-subheading {
+  margin-block: 1.4rem 0.35rem;
+  padding-block-start: 0.9rem;
+  border-block-start: 1px solid var(--border);
+  font-size: 1.05rem;
+}
+
+.advanced-disclosure {
+  margin-block: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 0.5rem 0.65rem;
+}
+
+.advanced-disclosure summary {
+  cursor: pointer;
+  font-weight: 650;
+  min-block-size: 2rem;
+  display: flex;
+  align-items: center;
+}
+
+.advanced-disclosure summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.advanced-disclosure[open] summary {
+  margin-block-end: 0.45rem;
+}
+
+/* Dashboard status and diagnostic hints */
+.vpn-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.8rem;
+  padding: 0.55rem 0.65rem;
+  margin-block: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.vpn-applied-summary,
+.vpn-pending-note {
+  margin: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.vpn-pending-note {
+  color: var(--ink-muted);
+}
+
+.vpn-pending-note.pending {
+  color: var(--warn);
+  font-weight: 650;
+}
+
+.diagnostic-hint {
+  display: block;
+  margin-block-start: 0.2rem;
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+}
+
+.diagnostic-value {
+  font-weight: 600;
+}
+
+/* Pairing accept banner */
+.pairing-banner {
+  margin-block: 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--accent);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+
+.pairing-banner h3 {
+  margin-block-start: 0;
+  font-size: 1.02rem;
+}
+
+.pairing-banner .kv-list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.45rem 0.6rem;
+}
+
+.conversation-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.conversation-name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 760px) {
   .docs-layout {
     grid-template-columns: 1fr;

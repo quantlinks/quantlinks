@@ -15,19 +15,23 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#setup-user-key-handle")).toHaveText("keystore:user");
 
     await page.locator("#setup-next-1").click();
-    await expect(page.locator("#setup-step-storage")).toBeVisible();
+    await expect(page.locator("#setup-step-network")).toBeVisible();
     await expect(page.locator("#setup-storage-location")).toHaveValue(/store-forward$/);
+    await expect(page.locator("#setup-network-mode")).toHaveValue("internet");
     await expect(page.locator("#setup-preset")).toHaveValue("fast-transfer");
     await expect(page.locator("#setup-nat")).toBeChecked();
     await expect(page.locator("#setup-discovery")).toBeChecked();
-    await page.locator("#setup-next-2").click();
-
     await expect(page.locator("#setup-step-vpn")).toBeVisible();
     await page.locator("#setup-vpn-enabled").check();
     await page.locator("#setup-routing-mode").selectOption("full");
     await page.locator("#setup-dns-mode").selectOption("remote");
-    await page.locator("#setup-next-3").click();
+    await page.locator("#setup-next-2").click();
 
+    await expect(page.locator("#setup-step-review")).toBeVisible();
+    await expect(page.locator("#setup-review-network-mode")).toContainText("Online");
+    expect(await page.locator("#setup-advanced").evaluate((node) => (node instanceof HTMLDetailsElement ? node.open : null))).toBe(false);
+    await page.locator("#setup-advanced-summary").click();
+    await expect(page.locator("#setup-toml-preview")).toBeVisible();
     await expect(page.locator("#setup-toml-preview")).toContainText('display_name = "Studio node"');
     await expect(page.locator("#setup-toml-preview")).toContainText('split_tunnel = false');
     await expect(page.locator("#setup-toml-preview")).toContainText('dns_mode = "remote"');
@@ -63,10 +67,25 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await page.locator("#setup-display-name").fill("Valid node");
     await page.locator("#setup-next-1").click();
     await page.locator("#setup-next-2").click();
-    await page.locator("#setup-next-3").click();
     await page.locator("#setup-plan-button").click();
     await expect(page.locator("#error-region")).toContainText("plan rejected by policy");
     await expect(page.locator("#setup-plan-result")).toHaveCount(0);
+  });
+
+  test("network mode choices update preset and smart defaults without blocking edits", async ({ page }) => {
+    await openApp(page, { route: "setup" });
+    await page.locator("#setup-display-name").fill("Mode node");
+    await page.locator("#setup-next-1").click();
+    await page.locator("#setup-network-mode").selectOption("lan");
+    await expect(page.locator("#setup-preset")).toHaveValue("lan-mesh");
+    await expect(page.locator("#setup-nat")).not.toBeChecked();
+    await expect(page.locator("#setup-discovery")).not.toBeChecked();
+    await page.locator("#setup-network-mode").selectOption("constrained");
+    await expect(page.locator("#setup-preset")).toHaveValue("field");
+    await page.locator("#setup-network-mode").selectOption("internet");
+    await expect(page.locator("#setup-preset")).toHaveValue("fast-transfer");
+    await expect(page.locator("#setup-nat")).toBeChecked();
+    await expect(page.locator("#setup-discovery")).toBeChecked();
   });
 
   test("dashboard shows connection metrics, port/NAT diagnostics, and VPN plan/apply", async ({ page }) => {
@@ -78,12 +97,23 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#dashboard-rx")).not.toBeEmpty();
     await expect(page.locator("#dashboard-crypto-health")).toContainText("Post-quantum");
     await expect(page.locator("#port-status")).toContainText("0.0.0.0:9443");
+    await expect(page.locator("#port-status-hint")).toContainText("UDP messaging transport");
     await expect(page.locator("#nat-status")).toContainText("directly");
     await expect(page.locator("#reachability-status")).toContainText("No contacts yet");
+    await expect(page.locator(".vpn-status-strip")).toBeVisible();
+    await expect(page.locator("#vpn-pending-state")).toContainText("No pending VPN changes");
+
+    await expect(page.locator("#dashboard-throughput")).toContainText("Measuring");
+    await page.waitForTimeout(50);
+    await page.locator("#refresh-status").click();
+    await expect.poll(() => regionText(page, "#dashboard-throughput")).toContain("Sampled from daemon byte counters");
+    await expect(page.locator("#dashboard-tx")).toContainText(/Mb\/s/);
+    await expect(page.locator("#dashboard-rx")).toContainText(/Mb\/s/);
 
     await page.locator("#vpn-toggle").check();
     await page.locator("#vpn-routing-mode").selectOption("full");
     await page.locator("#vpn-dns-mode").selectOption("remote");
+    await expect(page.locator("#vpn-pending-state")).toContainText("Pending changes");
     await page.locator("#vpn-plan-button").click();
     await expect(page.locator("#vpn-plan-result")).toBeVisible();
     await expect(page.locator("#vpn-plan-result")).toContainText("vpn.enabled");
@@ -92,6 +122,9 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await page.locator("#vpn-apply-button").click();
     await expect.poll(() => regionText(page, "#notice-region")).toContain("VPN settings applied at generation");
     await expect(page.locator("#dashboard-vpn-state")).toContainText("VPN on");
+    await expect(page.locator("#vpn-pending-state")).toContainText("No pending VPN changes");
+    await expect(page.locator("#vpn-applied-state")).toContainText("VPN on");
+    await expect(page.locator("#vpn-applied-state")).toContainText("Full tunnel");
   });
 
   test("dashboard applies a selected contact endpoint as VPN exit node", async ({ page }) => {
@@ -161,6 +194,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect.poll(async () => regionText(page, ".chat-file-link")).toContain("notes.txt");
     await expect.poll(async () => regionText(page, ".chat-file-link")).toContain("hello shared file");
     await expect(page.locator(".chat-file-download")).toHaveAttribute("download", "notes.txt");
+    await expect(page.locator(".chat-shared-files")).toContainText("Transfer complete");
   });
 
   test("contact sharing includes a scannable QR code", async ({ page }) => {
@@ -199,5 +233,33 @@ test.describe("first-run gate and pairing deep links", () => {
       window.quantlinksHandleDeepLink?.("p2p://contact?peer=bad%20peer");
     });
     await expect(page.locator("#error-region")).toContainText("invalid or malformed");
+  });
+});
+
+test.describe("pairing accept banner", () => {
+  test("opening a pairing link shows a review banner with one-click add and dismiss", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    await page.evaluate(() => {
+      window.quantlinksHandleDeepLink?.(
+        "p2p://contact?peer=banner-peer&name=Banner%20Peer&endpoint=2e7c9a1b4d5e6f708192a3b4c5d6e7f8",
+      );
+    });
+    await expect(page.locator("#pairing-accept")).toBeVisible();
+    await expect(page.locator("#pairing-accept")).toContainText("Banner Peer");
+    await expect(page.locator("#pairing-accept")).toContainText("Included");
+    await expect(page.locator("#contact-accept-button")).toBeVisible();
+    await page.locator("#contact-dismiss-button").click();
+    await expect(page.locator("#pairing-accept")).toHaveCount(0);
+    await expect(page.locator("#notice-region")).toContainText("dismissed");
+
+    await page.evaluate(() => {
+      window.quantlinksHandleDeepLink?.(
+        "p2p://contact?peer=banner-peer&name=Banner%20Peer&endpoint=2e7c9a1b4d5e6f708192a3b4c5d6e7f8",
+      );
+    });
+    await page.locator("#contact-accept-button").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Contact added");
+    await expect(page.locator("#pairing-accept")).toHaveCount(0);
+    await expect(page.locator("#contact-list")).toContainText("Banner Peer");
   });
 });
