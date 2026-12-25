@@ -1,4 +1,7 @@
-/* quantlinks documentation — polished, self-contained docs theme. */
+/* quantlinks documentation — polished, self-contained docs theme.
+   Design tokens are aligned with USWDS 3.14.0 values and accessibility
+   guidance (CC0). Brand placement stays quantlinks-specific; no U.S.
+   government banner, identifier, or official-site affordances are implied. */
 :root {
   --ql-bg: #0b0f16;
   --ql-bg-soft: #0f141d;
@@ -14,7 +17,11 @@
   --ql-accent-2: #22d3ee;
   --ql-accent-strong: #14b8a6;
   --ql-accent-ink: #042f2e;
+  --ql-focus: #ffb35c;
   --ql-warning: #fde68a;
+  --ql-alert-bg: rgba(125, 180, 255, 0.1);
+  --ql-alert-border: rgba(125, 180, 255, 0.42);
+  --ql-alert-ink: #cfe4ff;
   --ql-code-bg: #0a1019;
   --ql-code-text: #dce7f5;
   --ql-header-bg: rgba(11, 15, 22, 0.86);
@@ -36,12 +43,16 @@
   --ql-border-strong: rgba(15, 23, 42, 0.2);
   --ql-text: #142033;
   --ql-text-soft: #334155;
-  --ql-muted: #64748b;
+  --ql-muted: #565c65;
   --ql-accent: #047857;
   --ql-accent-2: #0e7490;
   --ql-accent-strong: #065f46;
   --ql-accent-ink: #ffffff;
+  --ql-focus: #2491ff;
   --ql-warning: #92400e;
+  --ql-alert-bg: #e7f2f9;
+  --ql-alert-border: #005ea2;
+  --ql-alert-ink: #1a4480;
   --ql-code-bg: #0f172a;
   --ql-code-text: #e2e8f0;
   --ql-header-bg: rgba(255, 255, 255, 0.88);
@@ -59,12 +70,16 @@
     --ql-border-strong: rgba(15, 23, 42, 0.2);
     --ql-text: #142033;
     --ql-text-soft: #334155;
-    --ql-muted: #64748b;
+    --ql-muted: #565c65;
     --ql-accent: #047857;
     --ql-accent-2: #0e7490;
     --ql-accent-strong: #065f46;
     --ql-accent-ink: #ffffff;
+    --ql-focus: #2491ff;
     --ql-warning: #92400e;
+    --ql-alert-bg: #e7f2f9;
+    --ql-alert-border: #005ea2;
+    --ql-alert-ink: #1a4480;
     --ql-code-bg: #0f172a;
     --ql-code-text: #e2e8f0;
     --ql-header-bg: rgba(255, 255, 255, 0.88);
@@ -288,8 +303,9 @@ samp {
 .hero-card:focus-visible,
 .locale-card:focus-visible,
 .toc-link:focus-visible,
-.copy-button:focus-visible {
-  outline: 2px solid var(--ql-accent);
+.copy-button:focus-visible,
+.table-wrap:focus-visible {
+  outline: 3px solid var(--ql-focus);
   outline-offset: 2px;
 }
 
@@ -342,9 +358,14 @@ html[dir="rtl"] .search-icon {
 }
 
 .search-input:focus {
-  border-color: var(--ql-accent-strong);
+  border-color: var(--ql-focus);
   background: var(--ql-surface-2);
-  box-shadow: 0 0 0 3px rgba(103, 232, 180, 0.13);
+  box-shadow: 0 0 0 3px rgba(36, 145, 255, 0.24);
+}
+
+.search-input:focus-visible {
+  outline: 3px solid var(--ql-focus);
+  outline-offset: 1px;
 }
 
 .search-results {
@@ -385,7 +406,11 @@ html[dir="rtl"] .search-icon {
 .search-result:hover,
 .search-result:focus-visible {
   background: var(--ql-surface-2);
-  outline: none;
+}
+
+.search-result:focus-visible {
+  outline: 3px solid var(--ql-focus);
+  outline-offset: -2px;
 }
 
 .search-result-title {
@@ -557,6 +582,44 @@ html[dir="rtl"] .search-icon {
   min-width: 0;
 }
 
+.main:focus {
+  outline: none;
+}
+
+.site-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  margin: 0 0 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--ql-alert-border);
+  border-inline-start: 4px solid var(--ql-alert-border);
+  border-radius: 0.65rem;
+  background: var(--ql-alert-bg);
+  color: var(--ql-alert-ink);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.site-alert p {
+  margin: 0;
+}
+
+.site-alert-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.4rem;
+  block-size: 1.4rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--ql-alert-border);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 750;
+  line-height: 1;
+}
+
 .content-wrap {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(12rem, 15.5rem);
@@ -621,6 +684,7 @@ html[dir="rtl"] .search-icon {
 
 .article p,
 .article li {
+  max-inline-size: 75ch;
   color: var(--ql-text-soft);
 }
 
@@ -688,7 +752,7 @@ html[dir="rtl"] .article blockquote {
 
 .article .doc-figure figcaption {
   margin-block-start: 0.55rem;
-  color: var(--ql-text-muted);
+  color: var(--ql-muted);
   font-size: 0.8rem;
   text-align: center;
 }
@@ -719,7 +783,8 @@ html[dir="rtl"] .article blockquote {
   tab-size: 2;
 }
 
-.article pre code {
+.article pre code,
+:root[data-theme="light"] .article pre code {
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -786,6 +851,12 @@ html[dir="rtl"] .article blockquote {
   .tok-comment {
     font-style: normal;
   }
+}
+
+.article pre:focus-visible,
+.code-block pre:focus-visible {
+  outline: 3px solid var(--ql-focus);
+  outline-offset: 2px;
 }
 
 .code-block {
@@ -928,7 +999,8 @@ html[dir="rtl"] .article blockquote {
   background: var(--ql-surface);
 }
 
-.toc-link.is-active {
+.toc-link.is-active,
+.toc-link[aria-current="location"] {
   color: var(--ql-accent);
   font-weight: 650;
 }

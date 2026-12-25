@@ -37,7 +37,7 @@
   },
   "overrides": [
     {
-      "files": ["tests/**/*.ts"],
+      "files": ["tests/**/*.ts", "tests-docs/**/*.ts"],
       "rules": {
         "eslint/no-await-in-loop": "off"
       }

@@ -58,6 +58,8 @@
     "ui_theme": "Toggle color theme",
     "ui_search": "Search documentation",
     "ui_search_empty": "No matching pages.",
+    "ui_search_results": "Results: {count}",
+    "ui_table_scroll": "Scrollable table",
     "ui_toc": "On this page",
     "ui_copy": "Copy",
     "ui_copied": "Copied!",

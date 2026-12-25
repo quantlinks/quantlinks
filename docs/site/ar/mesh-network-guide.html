@@ -11,9 +11,9 @@
 <script defer src="../ar/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="mesh-network-guide" data-copy="نسخ" data-copied="تم النسخ!" data-search-empty="لا توجد صفحات مطابقة.">
+<body class="ql-docs" data-page="mesh-network-guide" data-copy="نسخ" data-copied="تم النسخ!" data-search-empty="لا توجد صفحات مطابقة." data-search-results="النتائج: {count}">
 <a class="skip" href="#content">انتقل إلى المحتوى</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="القائمة" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">البحث في الوثائق</label>
-        <input id="site-search" class="search-input" type="search" placeholder="البحث في الوثائق" aria-label="البحث في الوثائق" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="البحث في الوثائق" aria-label="البحث في الوثائق" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="تبديل سمة الألوان" title="تبديل سمة الألوان" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,8 +114,9 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>ترجمة آلية للواجهة؛ يبقى نص المقالات بالإنجليزية بانتظار المراجعة البشرية.</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Mesh network setup with RNode and KISS modems</h1>
 <p>This guide builds a small shared-channel LoRa mesh: two or three host machines, each running <code>netd</code> with one USB-serial RNode or KISS modem, discovering each other automatically and relaying encrypted messages through a middle node. It assumes you have read <a href="radio-hardware.html">radio-hardware.md</a> for board flashing and host serial permissions.</p>
@@ -125,7 +127,7 @@
 <li>All nodes must use the <strong>same frequency, bandwidth, spreading factor, coding rate, and sync/channel</strong> (for KISS firmware) and be within radio range of the relay node. One shared RF channel gives store-and-forward relay without a second modem.</li>
 </ul>
 <p>A three-node chain looks like:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-text">node A (desktop / end node)  &lt;-- RF --&gt;  node B (relay)  &lt;-- RF --&gt;  node C (end node)
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-text">node A (desktop / end node)  &lt;-- RF --&gt;  node B (relay)  &lt;-- RF --&gt;  node C (end node)
 </code></pre></div>
 <p>Node B has <code>routing.allow_relay = true</code>. Nodes A and C do not need static peer entries or a contact plan for a connected mesh: scoped announces populate the path table and discovered peers automatically start link setup. Contact plans remain for scheduled or disconnected DTN links.</p>
 <blockquote><p><strong>Hardware requirements:</strong> connect the live USB-serial modem through <code>[radio]</code>; one modem per node is attached by the daemon. <code>[[network.interfaces]]</code> entries declare additional scoped interfaces for the mesh registry but do not open a second USB-serial modem. Two-channel bridging with two boards on one host and Bluetooth/BLE or Meshtastic firmware are not supported.</p></blockquote>
@@ -140,14 +142,14 @@
 </li>
 <li>Install a release package (hardware serial is compiled in) or build from source with the hardware feature:</li>
 </ol>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">cargo</span> build <span class="tok-flag">-p</span> quantlinks-node-daemon <span class="tok-flag">--features</span> quantlinks-node-daemon/hardware
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">cargo</span> build <span class="tok-flag">-p</span> quantlinks-node-daemon <span class="tok-flag">--features</span> quantlinks-node-daemon/hardware
 </code></pre></div>
 <ol>
 <li>Attach the antenna before transmitting. Confirm your regional band and duty-cycle limits and keep TX power/bandwidth within the signed spectrum policy.</li>
 </ol>
 <h2 id="2-sign-a-spectrum-policy">2. Sign a spectrum policy</h2>
 <p>E0 radio operation requires a signed spectrum <code>PolicyBundle</code>. Use the offline signing helper on an issuer machine (keep the seed file offline; see <a href="policy.html">policy.md</a>):</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">quantlinks-policy-sign</span> keygen <span class="tok-flag">--out</span> issuer.key
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">quantlinks-policy-sign</span> keygen <span class="tok-flag">--out</span> issuer.key
 <span class="tok-command">chmod</span> <span class="tok-number">600</span> issuer.key
 <span class="tok-command">quantlinks-policy-sign</span> sign <span class="tok-flag">--reference</span> high-duty-cycle \
   <span class="tok-flag">--key</span> issuer.key <span class="tok-flag">--out</span> spectrum-policy.json
@@ -158,7 +160,7 @@
 <h2 id="3-per-node-configuration">3. Per-node configuration</h2>
 <p>Create <code>config.toml</code> under each node&#39;s state directory. The examples below use the Field preset and constrained-parcel routing, and match the common <code>us915</code> regional preset; substitute your region (<code>eu868</code>, <code>au915</code>, <code>as923</code>, <code>in865</code>, or <code>kr920</code>) or explicit values. The regional preset supplies defaults for unset radio fields; explicit fields override them.</p>
 <h3 id="node-a-end-node">Node A — end node</h3>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-toml"><span class="tok-property">version</span> <span class="tok-operator">=</span> <span class="tok-number">1</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-toml"><span class="tok-property">version</span> <span class="tok-operator">=</span> <span class="tok-number">1</span>
 
 <span class="tok-punctuation">[</span><span class="tok-property">node</span><span class="tok-punctuation">]</span>
 <span class="tok-property">role</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;desktop&quot;</span>
@@ -184,7 +186,7 @@
 </code></pre></div>
 <h3 id="node-b-relay">Node B — relay</h3>
 <p>Copy Node A&#39;s config and change:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">node</span><span class="tok-punctuation">]</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">node</span><span class="tok-punctuation">]</span>
 <span class="tok-property">role</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;desktop&quot;</span>
 <span class="tok-property">preset</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;field&quot;</span>
 <span class="tok-property">display_name</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;node-b&quot;</span>
@@ -199,7 +201,7 @@
 <p>For headless field nodes, replace the role with <code>field-relay</code> and use <code>netctl</code> instead of the web UI (field-relay does not expose the web admin surface).</p>
 <h2 id="4-start-the-nodes">4. Start the nodes</h2>
 <p>Start each node with the signed policy bundle; restart after any <code>[radio]</code> change:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> /var/lib/quantlinks/node-a \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> /var/lib/quantlinks/node-a \
   <span class="tok-flag">--policy-bundle</span> spectrum-policy.json
 <span class="tok-comment"># optional web admin for the UI steps:</span>
 <span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> /var/lib/quantlinks/node-a \
@@ -208,7 +210,7 @@
 <p>Repeat on B and C with their state directories. Use separate machines (or separate state directories and serial devices where supported).</p>
 <h2 id="5-verify-attachment-discovery-and-paths">5. Verify attachment, discovery, and paths</h2>
 <p>On each node:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop radio status
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop radio status
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop diagnostics <span class="tok-flag">--json</span>
 </code></pre></div>
 <p><code>radio status</code> reports <code>status: ok</code> and an attached state, with TX/RX frames and <code>daemon_radio_*</code> metrics when the modem is open. In the web UI, open <strong>Diagnostics</strong> and check:</p>
@@ -222,7 +224,7 @@
 <p>Peers are discovered through scoped announces; direct inbound frames teach the messaging runtime the peer&#39;s envelope. Wait for announce/link exchanges before sending; if no paths appear, see Troubleshooting below.</p>
 <h2 id="6-exchange-messages-and-test-relaying">6. Exchange messages and test relaying</h2>
 <p>From node A&#39;s UI <strong>Connect → Messages</strong>, or with <code>netctl</code> on A:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE_A&quot;</span> <span class="tok-flag">--role</span> desktop send-message \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE_A&quot;</span> <span class="tok-flag">--role</span> desktop send-message \
   <span class="tok-flag">--to</span> node-c <span class="tok-flag">--body</span> <span class="tok-string">&quot;hello from A via B&quot;</span> <span class="tok-flag">--expires-in</span> <span class="tok-number">3600</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE_A&quot;</span> <span class="tok-flag">--role</span> desktop messages <span class="tok-flag">--json</span>
 </code></pre></div>
@@ -241,7 +243,7 @@
 <li>KISS has no detect/configure handshake: attachment can succeed without any firmware identity report.</li>
 </ul>
 <h2 id="troubleshooting">Troubleshooting</h2>
-<div class="table-wrap"><table><thead><tr><th>Symptom</th><th>Checks</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="جدول قابل للتمرير" tabindex="0"><table><thead><tr><th scope="col">Symptom</th><th scope="col">Checks</th></tr></thead><tbody>
 <tr><td><code>radio: failed</code>, <code>serial device not found</code></td><td>Device path, cable, power; replug; confirm <code>/dev/cu.*</code>, <code>/dev/ttyACM*</code>, or <code>COMx</code>.</td></tr>
 <tr><td><code>serial port permission denied</code> or busy</td><td>Add user to <code>dialout</code>/<code>uucp</code>, fix ACLs, close serial monitors, stop ModemManager.</td></tr>
 <tr><td><code>RNode detect timed out</code></td><td>Confirm RNode firmware and baud; run <code>rnodeconf --info</code> while <code>netd</code> is stopped.</td></tr>
@@ -263,7 +265,7 @@
 </ul>
 
       </article>
-      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#topology-and-modem-choice">Topology and modem choice</a></li>
+      <nav class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#topology-and-modem-choice">Topology and modem choice</a></li>
 <li><a class="toc-link" href="#1-prerequisites-on-every-node">1. Prerequisites on every node</a></li>
 <li><a class="toc-link" href="#2-sign-a-spectrum-policy">2. Sign a spectrum policy</a></li>
 <li><a class="toc-link" href="#3-per-node-configuration">3. Per-node configuration</a></li>
@@ -276,7 +278,7 @@
 <li><a class="toc-link" href="#7-kiss-specific-checklist">7. KISS-specific checklist</a></li>
 <li><a class="toc-link" href="#troubleshooting">Troubleshooting</a></li>
 <li><a class="toc-link" href="#limits-and-security-notes">Limits and security notes</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -289,5 +291,6 @@
     <p class="translation-note">ترجمة آلية للواجهة؛ يبقى نص المقالات بالإنجليزية بانتظار المراجعة البشرية.</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -11,9 +11,9 @@
 <script defer src="../zh-CN/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="policy" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。">
+<body class="ql-docs" data-page="policy" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。" data-search-results="结果：{count}">
 <a class="skip" href="#content">跳到内容</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="菜单" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">搜索文档</label>
-        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="切换颜色主题" title="切换颜色主题" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,13 +114,14 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>机器生成的界面翻译；文章正文仍为英文，待人工审核。</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Policy bundles, presets, and envelope cutoffs</h1>
 <p>Licensed under CC BY 4.0. This page defines operating envelopes, wire-cost budgets, transcript pinning, intent presets, and the signed restrict-only <code>PolicyBundle</code> schema. See <a href="settings-reference.html">settings-reference.md</a> for configuration keys and <a href="constrained-guide.html">constrained-guide.md</a> for E0 spectrum/regulatory behavior.</p>
 <h2 id="envelopes">Envelopes</h2>
-<div class="table-wrap"><table><thead><tr><th>Envelope</th><th>Link rate</th><th>MTU</th><th>RTT</th><th>Transport</th><th>Key establishment</th><th>Discovery</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Envelope</th><th scope="col">Link rate</th><th scope="col">MTU</th><th scope="col">RTT</th><th scope="col">Transport</th><th scope="col">Key establishment</th><th scope="col">Discovery</th></tr></thead><tbody>
 <tr><td>E0 Constrained</td><td>5 bps–10 kbps</td><td>64–255 B</td><td>2–600 s</td><td>Parcel (store-and-forward)</td><td>PSK + off-air PQ bootstrap; symmetric ratchet on air</td><td>DODAG + on-demand path request</td></tr>
 <tr><td>E1 Narrowband</td><td>10 kbps–1 Mbps</td><td>255–1,200 B</td><td>0.2–5 s</td><td>Parcel + stream</td><td>Session ML-KEM-1024</td><td>DODAG / announce</td></tr>
 <tr><td>E2 Broadband</td><td>1–100 Mbps</td><td>1,200 B</td><td>20 ms–2 s</td><td>QUIC</td><td>Hybrid PQ</td><td>Announce + DHT</td></tr>
@@ -130,7 +132,7 @@
 <p><code>crates/net-envelope/budgets/baseline.json</code> is the committed baseline for E0 per-message and E3 per-flow byte declarations. The <code>check-wire-budgets</code> binary (and <code>./scripts/lint.sh policy</code>/asset gates) fails if any compiled declaration increases.</p>
 <p><code>NegotiatedTranscript</code> binds the selected envelope, suite, suite floor, allowed suites, and an explicit <code>SecurityState</code> (<code>FullyPostQuantum</code> or <code>ClassicalTransportPqEndToEnd</code>). <code>verify_against</code> rejects envelope/suite floors below policy or disallowed classical transport; there is no silent downgrade.</p>
 <h2 id="intent-presets">Intent presets</h2>
-<div class="table-wrap"><table><thead><tr><th>Preset</th><th>Default envelope</th><th>Default routing</th><th>Default media</th><th>Rejections</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Preset</th><th scope="col">Default envelope</th><th scope="col">Default routing</th><th scope="col">Default media</th><th scope="col">Rejections</th></tr></thead><tbody>
 <tr><td>Fast transfer</td><td>E3</td><td>A: Direct/QNT Multipath</td><td>None</td><td>non-direct profile, E0/E1, full-duplex media</td></tr>
 <tr><td>Private browse</td><td>E2</td><td>A: Direct/QNT Multipath</td><td>None</td><td>non-direct profile, E0/E1</td></tr>
 <tr><td>Anonymous</td><td>E2</td><td>C: Garlic mixnet</td><td>None</td><td>E3 or multi-gigabit rates, non-garlic profile, live video/full duplex</td></tr>
@@ -141,7 +143,7 @@
 <p>Each preset exposes a protection statement and exposure statement through <code>IntentPreset::protects()</code> and <code>IntentPreset::exposes()</code> and in the control plane.</p>
 <h2 id="policybundle-schema">PolicyBundle schema</h2>
 <p>A bundle is JSON matching <code>PolicyBundle</code> (<code>crates/net-policy/src/bundle.rs</code>, JSON Schema derived; unknown fields rejected). Version <code>1</code> and non-empty <code>bundle_id</code> are required; all sections/fields are optional. Maximum serialized bundle size accepted by <code>netd --policy-bundle</code> is 1,048,576 bytes.</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">json</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-json"><span class="tok-punctuation">{</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">json</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre tabindex="0"><code class="language-json"><span class="tok-punctuation">{</span>
   <span class="tok-property">&quot;version&quot;</span><span class="tok-punctuation">:</span> <span class="tok-number">1</span><span class="tok-punctuation">,</span>
   <span class="tok-property">&quot;bundle_id&quot;</span><span class="tok-punctuation">:</span> <span class="tok-string">&quot;reference-high-duty-cycle&quot;</span><span class="tok-punctuation">,</span>
   <span class="tok-property">&quot;constraint_class&quot;</span><span class="tok-punctuation">:</span> <span class="tok-string">&quot;high-duty-cycle&quot;</span><span class="tok-punctuation">,</span>
@@ -178,7 +180,7 @@
 <span class="tok-punctuation">}</span>
 </code></pre></div>
 <h3 id="field-descriptions-and-restrictions">Field descriptions and restrictions</h3>
-<div class="table-wrap"><table><thead><tr><th>Section</th><th>Field</th><th>Type / restriction</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Section</th><th scope="col">Field</th><th scope="col">Type / restriction</th></tr></thead><tbody>
 <tr><td>root</td><td><code>version</code></td><td>Must be <code>1</code>.</td></tr>
 <tr><td>root</td><td><code>bundle_id</code></td><td>Required non-empty string.</td></tr>
 <tr><td>root</td><td><code>constraint_class</code></td><td>Optional non-empty string; reference classes are <code>restricted-egress</code>, <code>high-duty-cycle</code>, <code>deep-space</code> (never country names).</td></tr>
@@ -212,7 +214,7 @@
 <p><code>EffectivePolicy</code> records each applied layer as a <code>ProvenanceEntry</code> and exposes <code>ExplainValue</code> outputs (<code>explain_suite_floor</code>, <code>explain_max_duty_cycle</code>). <code>netctl policy explain</code> and the Policy surface show effective values and the provenance chain. Signature verification, issuer DID checks, validation, and restriction-checks fail closed.</p>
 <h2 id="supplying-and-signing-bundles">Supplying and signing bundles</h2>
 <p>Use the offline <code>quantlinks-policy-sign</code> helper on an issuer machine to create and sign deployment bundles, then supply the signed JSON to <code>netd</code>:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-comment"># Create a software issuer seed file (mode 0600) - keep it offline</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-comment"># Create a software issuer seed file (mode 0600) - keep it offline</span>
 <span class="tok-command">quantlinks-policy-sign</span> keygen <span class="tok-flag">--out</span> issuer.key
 
 <span class="tok-comment"># Sign a built-in reference bundle or a custom PolicyBundle JSON file</span>
@@ -234,14 +236,14 @@
 <p><code>quantlinks-policy-sign</code> is strictly offline: it never contacts <code>netd</code>, opens sockets, or reads daemon state. <code>keygen</code> writes a 32-byte hex software seed file, not an HSM-backed key; production issuers should keep it offline or use <code>SignedPolicyBundle::sign</code> with their HSM/offline signer. Private keys never enter config, logs, or the daemon state directory. The signing helper rejects group/other-readable key files, enforces the 1 MiB bundle size cap, validates the bundle, and self-verifies before writing. For system configuration policy (allowed roles/presets/feature disables/bounds), use signed <code>ConfigPolicy</code> layers; see <a href="configuration-guide.html">configuration-guide.md</a>.</p>
 
       </article>
-      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#envelopes">Envelopes</a></li>
+      <nav class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#envelopes">Envelopes</a></li>
 <li><a class="toc-link" href="#wire-budgets-and-transcript-pinning">Wire budgets and transcript pinning</a></li>
 <li><a class="toc-link" href="#intent-presets">Intent presets</a></li>
 <li><a class="toc-link" href="#policybundle-schema">PolicyBundle schema</a></li>
 <li><a class="toc-link toc-link-sub" href="#field-descriptions-and-restrictions">Field descriptions and restrictions</a></li>
 <li><a class="toc-link" href="#layer-merge-and-provenance">Layer merge and provenance</a></li>
 <li><a class="toc-link" href="#supplying-and-signing-bundles">Supplying and signing bundles</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -254,5 +256,6 @@
     <p class="translation-note">机器生成的界面翻译；文章正文仍为英文，待人工审核。</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

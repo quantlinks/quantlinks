@@ -11,9 +11,9 @@
 <script defer src="../fr/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="release-engineering" data-copy="Copier" data-copied="Copié !" data-search-empty="Aucune page correspondante.">
+<body class="ql-docs" data-page="release-engineering" data-copy="Copier" data-copied="Copié !" data-search-empty="Aucune page correspondante." data-search-results="Résultats : {count}">
 <a class="skip" href="#content">Aller au contenu</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Rechercher dans la documentation</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="Changer le thème" title="Changer le thème" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,8 +114,9 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>Traduction d’interface générée automatiquement ; le texte des articles reste en anglais en attente de relecture humaine.</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Release engineering, reproducible builds, and supply chain</h1>
 <p>This document describes the quantlinks release pipeline: how installable artifacts are built for Linux, macOS, and Windows, how they are signed offline with CNSA 2.0 algorithms, how update manifests are produced for the updater, and how supply-chain evidence and documentation are generated.</p>
@@ -127,7 +129,7 @@
 <li>the frontend bundle built from <code>crates/net-ui/web/pnpm-lock.yaml</code> before packaging.</li>
 </ul>
 <p>It then compares SHA-384 digests of every produced binary and the embedded UI bundle (<code>app.js</code>, <code>app.css</code>, <code>index.html</code>, bundled fonts) and fails on any difference. Run it locally with:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">./scripts/release/verify-reproducible.sh</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">./scripts/release/verify-reproducible.sh</span>
 </code></pre></div>
 <p>The same script accepts <code>REPRO_PACKAGES</code> (for example <code>node-daemon netctl net-release</code>) and <code>SOURCE_DATE_EPOCH</code>. The release workflow uses the same flags for its Linux, macOS, and Windows matrix builds.</p>
 <h2 id="packaging-assets">Packaging assets</h2>
@@ -179,7 +181,7 @@
 <p>All lockfiles are monitored, not just the root workspace: the CI <code>deny</code> job, scheduled supply-chain review, and release guard run <code>scripts/verify/check-osv.sh</code>, which invokes OSV-Scanner recursively across the root <code>Cargo.lock</code>, <code>fuzz/Cargo.lock</code>, <code>property-tests/Cargo.lock</code>, <code>crates/net-ui/src-tauri/Cargo.lock</code>, and <code>crates/net-ui/web/pnpm-lock.yaml</code>. <code>cargo deny check advisories bans licenses sources</code> remains the workspace license/ban/source gate, and the semgrep job installs from the hash-pinned <code>.github/requirements/semgrep.txt</code> lockfile.</p>
 <p><code>osv-scanner.toml</code> is the reviewed exception register. Every ignored advisory must name the upstream chain, explain why it is not actionable, and carry an <code>effectiveUntil</code> date. When an exception expires, CI fails until the dependency is updated or the exception is renewed with fresh justification. New medium-or-higher severity vulnerabilities with an available fix should be patched promptly and must not remain unpatched for more than 60 days. Dependabot keeps lockfile coverage and advisory visibility without opening pull requests; dependency refreshes are reviewed and landed through the supply-chain review.</p>
 <p>Current exceptions (all informational RustSec advisories, not CVE advisories):</p>
-<div class="table-wrap"><table><thead><tr><th>Advisory</th><th>Upstream chain</th><th>Why it remains</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tableau défilant" tabindex="0"><table><thead><tr><th scope="col">Advisory</th><th scope="col">Upstream chain</th><th scope="col">Why it remains</th></tr></thead><tbody>
 <tr><td><code>RUSTSEC-2023-0089</code> (atomic-polyfill), <code>RUSTSEC-2026-0574</code>..<code>0582</code> (heapless 0.7.17 unsound APIs)</td><td><code>wasmtime 51</code> → <code>cranelift-codegen</code> → <code>postcard 1.2.0</code> → <code>heapless 0.7.17</code></td><td>postcard&#39;s only newer release is a 2.0 release candidate; revisit when stable postcard adopts heapless 0.9.4</td></tr>
 <tr><td><code>RUSTSEC-2026-0173</code> (proc-macro-error2)</td><td><code>hax-lib 0.3.7</code> macro stack in the pinned crypto-provider dependencies</td><td>no replacement in the pinned libcrux/hax line; revisit with the next pinned crypto-provider update</td></tr>
 <tr><td><code>RUSTSEC-2026-0215</code> (smallstr)</td><td><code>yrs 0.28.2</code> (latest release)</td><td>unmaintained advisory with no fixed upstream version</td></tr>
@@ -189,7 +191,7 @@
 <p><code>scripts/release/fork-rename.sh</code> exports a clean copy of the repository to a new directory and rewrites the product/bundle identifiers and unit/service names in packaging, Tauri config, and release docs without touching protocol identifiers or source-level crate names. This lets downstream forks produce installable builds under their own name while preserving upstream protocol compatibility and the AGPL-3.0-only/CC-BY-4.0 licence notices. Review the rewritten diff before publishing a fork&#39;s first release.</p>
 <h2 id="documentation-pipeline">Documentation pipeline</h2>
 <p><code>quantlinks-docs</code> (from <code>net-release</code>) builds the versioned, localized static site:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">cargo</span> run <span class="tok-flag">-p</span> quantlinks-net-release <span class="tok-flag">--bin</span> quantlinks-docs <span class="tok-flag">--</span> references <span class="tok-flag">--root</span> . <span class="tok-flag">--write</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">cargo</span> run <span class="tok-flag">-p</span> quantlinks-net-release <span class="tok-flag">--bin</span> quantlinks-docs <span class="tok-flag">--</span> references <span class="tok-flag">--root</span> . <span class="tok-flag">--write</span>
 <span class="tok-command">cargo</span> run <span class="tok-flag">-p</span> quantlinks-net-release <span class="tok-flag">--bin</span> quantlinks-docs <span class="tok-flag">--</span> build <span class="tok-flag">--root</span> . <span class="tok-flag">--output</span> docs/site <span class="tok-flag">--write</span>
 <span class="tok-command">cargo</span> run <span class="tok-flag">-p</span> quantlinks-net-release <span class="tok-flag">--bin</span> quantlinks-docs <span class="tok-flag">--</span> build <span class="tok-flag">--root</span> . <span class="tok-flag">--output</span> docs/site <span class="tok-flag">--check</span>
 </code></pre></div>
@@ -255,7 +257,7 @@
 </ul>
 
       </article>
-      <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#reproducible-builds">Reproducible builds</a></li>
+      <nav class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#reproducible-builds">Reproducible builds</a></li>
 <li><a class="toc-link" href="#packaging-assets">Packaging assets</a></li>
 <li><a class="toc-link toc-link-sub" href="#linux">Linux</a></li>
 <li><a class="toc-link toc-link-sub" href="#macos-universal-binaries">macOS universal binaries</a></li>
@@ -278,7 +280,7 @@
 <li><a class="toc-link toc-link-sub" href="#supply-chain-review-and-cargo-vet-equivalent">Supply-chain review and cargo-vet equivalent</a></li>
 <li><a class="toc-link toc-link-sub" href="#author-run-hardware-measurements">Author-run hardware measurements</a></li>
 <li><a class="toc-link" href="#ci-host-command-and-pages-delivery">CI, host-command, and Pages delivery</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -291,5 +293,6 @@
     <p class="translation-note">Traduction d’interface générée automatiquement ; le texte des articles reste en anglais en attente de relecture humaine.</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

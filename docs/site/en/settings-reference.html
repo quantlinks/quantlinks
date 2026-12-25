@@ -11,9 +11,9 @@
 <script defer src="../en/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="settings-reference" data-copy="Copy" data-copied="Copied!" data-search-empty="No matching pages.">
+<body class="ql-docs" data-page="settings-reference" data-copy="Copy" data-copied="Copied!" data-search-empty="No matching pages." data-search-results="Results: {count}">
 <a class="skip" href="#content">Skip to content</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Search documentation</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Search documentation" aria-label="Search documentation" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Search documentation" aria-label="Search documentation" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,7 +114,7 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
+  <main class="main" id="content" tabindex="-1">
     <div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Settings reference</h1>
@@ -128,18 +129,18 @@
 </ol>
 <p><code>&lt;state-dir&gt;/policy.json</code> is the optional signed system configuration policy. A patch may be partial TOML; unknown keys are rejected. Legacy v0 documents are migrated automatically (<code>crypto.min_suite</code> becomes <code>crypto.suite_floor</code>, <code>network.dht</code> becomes <code>network.enable_dht</code>). Configuration files are limited to 1,048,576 bytes. Each effective key carries ordered provenance from compiled defaults through system policy, user configuration, and session override.</p>
 <h2 id="top-level-fields">Top-level fields</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Description and restrictions</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Description and restrictions</th></tr></thead><tbody>
 <tr><td><code>version</code></td><td>integer</td><td><code>1</code></td><td>Must be <code>1</code>. v0 is migrated; other versions fail closed. Read-only in the UI.</td></tr>
 </tbody></table></div>
 <h2 id="node-node">Node (<code>[node]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>node.role</code></td><td>enum</td><td><code>desktop</code></td><td><code>desktop</code>, <code>headless-relay</code>, <code>field-relay</code>, <code>appliance</code>, <code>ci</code>. Role controls exposed surfaces, identity keys, and workloads.</td></tr>
 <tr><td><code>node.preset</code></td><td>enum</td><td><code>fast-transfer</code></td><td><code>fast-transfer</code>, <code>private-browse</code>, <code>anonymous</code>, <code>lan-mesh</code>, <code>field</code>, <code>deep-space</code>. Selects envelope, routing, media, and rejection rules.</td></tr>
 <tr><td><code>node.display_name</code></td><td>string or null</td><td><code>null</code></td><td>1–64 printable bytes, no control characters.</td></tr>
 <tr><td><code>node.link_rate_bps</code></td><td>integer or null</td><td><code>null</code></td><td>Optional measured link rate in bits/second; when set must be non-zero. Used for preset validation.</td></tr>
 </tbody></table></div>
 <h2 id="network-and-discovery-network">Network and discovery (<code>[network]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>network.listen_port</code></td><td>integer</td><td><code>4433</code></td><td>Local listen port <code>0–65535</code>; <code>0</code> requests an ephemeral port.</td></tr>
 <tr><td><code>network.max_peers</code></td><td>integer</td><td><code>64</code></td><td><code>1–4096</code> maximum connected peers. Policy may only reduce it.</td></tr>
 <tr><td><code>network.enable_dht</code></td><td>boolean</td><td><code>false</code></td><td>Enable Kademlia DHT discovery; DHT is an E2+ capability.</td></tr>
@@ -148,32 +149,32 @@
 <tr><td><code>network.interfaces</code></td><td>array of objects</td><td><code>[]</code></td><td>Up to 16 additional mesh interfaces (<code>name</code>, <code>kind</code> = <code>rnode</code>/<code>kiss</code>/<code>udp</code>/<code>quic</code>/<code>lan</code>/<code>relay</code>, <code>role</code> = <code>local</code>/<code>relay</code>/<code>uplink</code>, <code>enabled</code>, <code>mtu</code> 1–4096, optional serial <code>device</code>/<code>baud</code>). Entries are registry-only today; enabled additional interfaces are rejected by validation until a transport is wired.</td></tr>
 </tbody></table></div>
 <h2 id="local-dns-stub-dns">Local DNS stub (<code>[dns]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>dns.stub_enabled</code></td><td>boolean</td><td><code>false</code></td><td>Enable the local UDP DNS stub/forwarder. Changes are applied live.</td></tr>
 <tr><td><code>dns.stub_listen</code></td><td>string</td><td><code>127.0.0.1:5353</code></td><td>UDP listen address (<code>host:port</code> or <code>ip:port</code>), 3–255 bytes. Keep loopback by default.</td></tr>
 <tr><td><code>dns.upstream</code></td><td>string or null</td><td><code>null</code></td><td>Optional upstream UDP DNS resolver (<code>host:port</code> or <code>ip:port</code>), 3–255 bytes; <code>null</code> answers non-blocked queries locally or reports failure.</td></tr>
 </tbody></table></div>
 <h2 id="contribution-contribution">Contribution (<code>[contribution]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>contribution.upload_limit_kbps</code></td><td>integer</td><td><code>0</code></td><td>Outbound traffic limit in kilobits per second, <code>0</code>–<code>10,000,000</code> (<code>0</code> means unlimited).</td></tr>
 <tr><td><code>contribution.download_limit_kbps</code></td><td>integer</td><td><code>0</code></td><td>Inbound traffic limit in kilobits per second, <code>0</code>–<code>10,000,000</code> (<code>0</code> means unlimited).</td></tr>
 <tr><td><code>contribution.storage_limit_mib</code></td><td>integer</td><td><code>0</code></td><td>Storage offered to store-and-forward and peer storage in MiB, <code>0</code>–<code>1,048,576</code> (<code>0</code> disables contribution).</td></tr>
 </tbody></table></div>
 <h2 id="cryptography-crypto">Cryptography (<code>[crypto]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>crypto.suite_floor</code></td><td>integer</td><td><code>1</code></td><td>Minimum suite ID; must be non-zero. Policy may only raise it. Suite v1 is CNSA 2.0.</td></tr>
 <tr><td><code>crypto.require_post_quantum</code></td><td>boolean</td><td><code>true</code></td><td>Require post-quantum primitives; policy may enforce true.</td></tr>
 <tr><td><code>crypto.rotation_months</code></td><td>integer</td><td><code>12</code></td><td>Key rotation interval <code>1–120</code> months.</td></tr>
 </tbody></table></div>
 <h2 id="routing-routing">Routing (<code>[routing]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>routing.default_profile</code></td><td>enum</td><td><code>direct-multipath</code></td><td>One of <code>direct-multipath</code>, <code>compact-spanning-mesh</code>, <code>garlic-mixnet</code>, <code>constrained-parcel</code>. Must be permitted by policy and the configured allowed profiles.</td></tr>
 <tr><td><code>routing.allow_relay</code></td><td>boolean</td><td><code>false</code></td><td>Permit relay-assisted paths.</td></tr>
 <tr><td><code>routing.allow_garlic</code></td><td>boolean</td><td><code>false</code></td><td>Permit Profile C garlic mixnet paths. Requires <code>routing.allow_relay = true</code>.</td></tr>
 <tr><td><code>routing.max_hop_count</code></td><td>integer</td><td><code>4</code></td><td><code>1–32</code> maximum overlay hop count. Policy may only reduce it.</td></tr>
 </tbody></table></div>
 <h2 id="vpn-and-tunnels-vpn">VPN and tunnels (<code>[vpn]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>vpn.enabled</code></td><td>boolean</td><td><code>false</code></td><td>Enable VPN workload; unavailable on E0/field-relay roles.</td></tr>
 <tr><td><code>vpn.split_tunnel</code></td><td>boolean</td><td><code>false</code></td><td>Enable split tunneling where the platform capability is actually available (see <a href="networking-guide.html">networking-guide.md</a>).</td></tr>
 <tr><td><code>vpn.routes</code></td><td>array of strings</td><td><code>[]</code></td><td>CIDR-like <code>address/prefix</code> route entries, each 1–64 bytes with no control characters; host programming re-validates strict IPv4/IPv6 CIDRs before running OS commands.</td></tr>
@@ -182,27 +183,27 @@
 <tr><td><code>vpn.exit_node</code></td><td>string</td><td><code>&quot;&quot;</code></td><td>Preferred mesh endpoint identifier (32 lowercase hex characters) used as the VPN exit node. Empty lets the daemon choose; invalid values are rejected at validation and plan time.</td></tr>
 </tbody></table></div>
 <h2 id="media-media">Media (<code>[media]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>media.ptt_enabled</code></td><td>boolean</td><td><code>false</code></td><td>Enable push-to-talk half-duplex audio.</td></tr>
 <tr><td><code>media.video_enabled</code></td><td>boolean</td><td><code>false</code></td><td>Enable one-way live video (rejected at E0).</td></tr>
 <tr><td><code>media.max_video_fps</code></td><td>integer</td><td><code>2</code></td><td><code>1–5</code> maximum frames per second; policy may reduce.</td></tr>
 <tr><td><code>media.max_video_bitrate_bps</code></td><td>integer</td><td><code>500000</code></td><td><code>100000–2000000</code> (100 kbps–2 Mbps); policy may reduce.</td></tr>
 </tbody></table></div>
 <h2 id="plugins-plugins">Plugins (<code>[plugins]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>plugins.enabled</code></td><td>boolean</td><td><code>false</code></td><td>Enable plugin runtime; unavailable on E0/field-relay and headless-relay surfaces.</td></tr>
 <tr><td><code>plugins.max_memory_bytes</code></td><td>integer</td><td><code>16777216</code> (16 MiB)</td><td><code>1</code> byte–<code>1073741824</code> (1 GiB) hard cap.</td></tr>
 <tr><td><code>plugins.max_fuel</code></td><td>integer</td><td><code>10000000</code></td><td>Non-zero Wasmtime fuel limit per instance; hard cap in plugin limits is 10,000,000,000.</td></tr>
 <tr><td><code>plugins.max_disk_bytes</code></td><td>integer</td><td><code>67108864</code> (64 MiB)</td><td>Non-zero plugin disk quota.</td></tr>
 </tbody></table></div>
 <h2 id="resilience-and-contact-plans-resilience">Resilience and contact plans (<code>[resilience]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>resilience.deep_space_mode</code></td><td>boolean</td><td><code>false</code></td><td>Select asynchronous/contact-window operation and reject interactive assumptions.</td></tr>
 <tr><td><code>resilience.contact_plan_id</code></td><td>string or null</td><td><code>null</code></td><td>Optional active contact-plan identifier, 1–128 printable bytes with no control characters.</td></tr>
 <tr><td><code>resilience.max_rtt_ms</code></td><td>integer</td><td><code>2000</code></td><td>Maximum tolerated RTT <code>1–600000</code> ms.</td></tr>
 </tbody></table></div>
 <h2 id="radio-modem-radio">Radio modem (<code>[radio]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>radio.enabled</code></td><td>boolean</td><td><code>false</code></td><td>Enable the external USB-serial LoRa modem (RNode or KISS). Requires a signed spectrum policy bundle and a <code>ParcelE0</code> role; changing radio settings requires a <code>netd</code> restart.</td></tr>
 <tr><td><code>radio.kind</code></td><td>enum</td><td><code>rnode</code></td><td><code>rnode</code> (detect/configure handshake) or <code>kiss</code> (firmware-configured TNC; mirror modem parameters in <code>[radio]</code>).</td></tr>
 <tr><td><code>radio.region_preset</code></td><td>enum or null</td><td><code>null</code></td><td>Regional modem preset <code>us915</code>, <code>eu868</code>, <code>au915</code>, <code>as923</code>, <code>in865</code>, or <code>kr920</code>; supplies defaults for unset frequency/bandwidth/SF/CR/TX-power fields.</td></tr>
@@ -217,7 +218,7 @@
 </tbody></table></div>
 <p>See the <a href="radio-hardware.html">LoRa radio hardware guide</a> for board flashing and verification.</p>
 <h2 id="messaging-transport-messaging">Messaging transport (<code>[messaging]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>messaging.udp_bind</code></td><td>string or null</td><td><code>null</code></td><td>Optional UDP bind address (<code>ip:port</code> or resolvable <code>host:port</code>) for automatic live frame exchange. <code>null</code> disables UDP transport.</td></tr>
 <tr><td><code>messaging.udp_peers</code></td><td>array of strings</td><td><code>[]</code></td><td>UDP peer addresses (<code>host:port</code>) that receive outbound E0/E3 message frames. Inbound datagrams must authenticate through a mesh link session sealed to the configured peer endpoint; unauthenticated frames are rejected before inbox, relay, or peer-envelope learning.</td></tr>
 <tr><td><code>messaging.udp_peer_ids</code></td><td>array of strings</td><td><code>[]</code></td><td>Expected 32-hex-character mesh <code>EndpointId</code> for each <code>udp_peers</code> entry (same length). Required to authenticate UDP peers.</td></tr>
@@ -227,7 +228,7 @@
 </tbody></table></div>
 <p>With <code>udp_bind</code> set, the daemon starts a background transport worker that drains <code>TransmitMessages</code> frames automatically, establishes endpoint-pinned mesh link sessions to each configured <code>udp_peers</code>/<code>udp_peer_ids</code> pair, sends sealed frames, and calls <code>IngestMessageFrames</code> for reassembly, local delivery, and relay forwarding. Unauthenticated datagrams are rejected and counted. When <code>[radio]</code> is enabled and <code>bridge_radio = true</code>, E0 frames are also sent through the RNode/KISS modem and received wire frames are ingested automatically. Messaging transport settings require a <code>netd</code> restart; check the <code>frame-transport</code> diagnostics subsystem and <code>daemon_messaging_*</code> metrics.</p>
 <h2 id="telemetry-telemetry">Telemetry (<code>[telemetry]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Setting</th><th>Type</th><th>Default</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Setting</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Description</th></tr></thead><tbody>
 <tr><td><code>telemetry.ingest_enabled</code></td><td>boolean</td><td><code>false</code></td><td>Start the daemon-owned authenticated telemetry ingest worker; requires <code>ingest_admin_token_file</code> and a restart.</td></tr>
 <tr><td><code>telemetry.ingest_listen</code></td><td>string</td><td><code>127.0.0.1:4319</code></td><td>Ingest bind as an <code>ip:port</code> socket address; keep loopback/private behind TLS or an authenticated tunnel.</td></tr>
 <tr><td><code>telemetry.ingest_window_ms</code></td><td>integer</td><td><code>3600000</code></td><td>Public aggregation window in milliseconds (1 ms–24 h).</td></tr>
@@ -236,7 +237,7 @@
 <tr><td><code>telemetry.public_submit_url</code></td><td>string or null</td><td><code>null</code></td><td>Node-side public telemetry collector endpoint in HTTP <code>host:port</code> URL form used by the unlinkable submission client.</td></tr>
 </tbody></table></div>
 <h2 id="store-and-forward-store-forward">Store-and-forward (<code>[store_forward]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>store_forward.location</code></td><td>string or null</td><td><code>null</code></td><td>Storage directory for durable custody, contact-plan, ledger, and sneakernet state. <code>null</code> uses <code>&lt;state-dir&gt;/workloads/dtn</code>; relative paths resolve under <code>&lt;state-dir&gt;</code>; absolute paths are used as-is. 1–4096 printable bytes with no control characters.</td></tr>
 <tr><td><code>store_forward.max_bytes</code></td><td>integer</td><td><code>67108864</code> (64 MiB)</td><td>Maximum bytes held in durable store-and-forward custody. Range 1 byte–1 TiB. Tightening the quota evicts lowest-priority/oldest messages after live reconfiguration.</td></tr>
 <tr><td><code>store_forward.max_entries</code></td><td>integer</td><td><code>4096</code></td><td>Maximum queued store-and-forward messages. Range 1–1,000,000.</td></tr>
@@ -246,7 +247,7 @@
 </tbody></table></div>
 <p>Changes to <code>[store_forward]</code> apply live: quota/expiry updates take effect in the running DTN runtime, and a new location migrates queued custody, sneakernet bundles, contact-plan state, and the airtime ledger before switching. The Resilience surface shows these values with provenance; Diagnostics reports the active <code>store-forward</code> subsystem and metrics (<code>daemon_store_forward_bytes</code>, <code>daemon_store_forward_max_bytes</code>, <code>daemon_store_forward_entries</code>, <code>daemon_store_forward_message_expiry_secs</code>).</p>
 <h2 id="secrets-secrets">Secrets (<code>[secrets]</code>)</h2>
-<div class="table-wrap"><table><thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Allowed values / effect</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>secrets.node_key_handle</code></td><td>string or null</td><td><code>null</code></td><td>Optional <code>keystore:&lt;handle&gt;</code> reference, total length 10–128, pattern <code>^keystore:[A-Za-z0-9._-]{1,119}$</code>. Never raw key material.</td></tr>
 <tr><td><code>secrets.user_identity_handle</code></td><td>string or null</td><td><code>null</code></td><td>Optional user identity <code>keystore:&lt;handle&gt;</code> reference with the same syntax.</td></tr>
 </tbody></table></div>
@@ -274,7 +275,7 @@
 </ul>
 
       </article>
-      <aside class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul class="toc-list"><li><a class="toc-link" href="#where-settings-live">Where settings live</a></li>
+      <nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul class="toc-list"><li><a class="toc-link" href="#where-settings-live">Where settings live</a></li>
 <li><a class="toc-link" href="#top-level-fields">Top-level fields</a></li>
 <li><a class="toc-link" href="#node-node">Node ([node])</a></li>
 <li><a class="toc-link" href="#network-and-discovery-network">Network and discovery ([network])</a></li>
@@ -295,7 +296,7 @@
 <li><a class="toc-link" href="#signed-policy-bundle-settings">Signed policy bundle settings</a></li>
 <li><a class="toc-link" href="#ui-settings-behavior">UI settings behavior</a></li>
 <li><a class="toc-link" href="#service-and-platform-settings-not-in-toml">Service and platform settings not in TOML</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -308,5 +309,6 @@
     <p class="translation-note">Source language (English).</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

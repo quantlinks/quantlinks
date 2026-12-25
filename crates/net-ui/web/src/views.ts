@@ -140,12 +140,12 @@ function definitionList(rows: Array<[string, string | Node]>): HTMLDListElement 
   return dl;
 }
 
-function table(caption: string, headers: string[], rows: Array<Array<string | Node>>): HTMLTableElement {
+function table(caption: string, headers: string[], rows: Array<Array<string | Node>>): HTMLElement {
   const tableEl = el("table", { class: "data-table" });
   tableEl.append(el("caption", {}, [caption]));
   const thead = el("thead");
   const headRow = el("tr");
-  for (const header of headers) headRow.append(el("th", { role: "columnheader" }, [header]));
+  for (const header of headers) headRow.append(el("th", { scope: "col" }, [header]));
   thead.append(headRow);
   const tbody = el("tbody");
   for (const row of rows) {
@@ -154,7 +154,11 @@ function table(caption: string, headers: string[], rows: Array<Array<string | No
     tbody.append(tr);
   }
   tableEl.append(thead, tbody);
-  return tableEl;
+  return el(
+    "div",
+    { class: "table-scroll", role: "region", ariaLabel: caption, tabIndex: 0 },
+    [tableEl],
+  );
 }
 
 function emptyMessage(i18n: I18n, key = "no-data"): HTMLElement {

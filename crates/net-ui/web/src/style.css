@@ -1,7 +1,8 @@
 :root {
   color-scheme: light;
-  /* USWDS-inspired palette: high-contrast ink, federal blue primary, warm
-     focus ring, and quiet gray surfaces for dense operational screens. */
+  /* USWDS-aligned palette (USWDS 3.14.0 tokens, CC0): high-contrast base
+     ink, federal blue primary, warm focus ring, and quiet gray surfaces for
+     dense operational screens. Quantlinks-specific status tones sit on top. */
   --bg: #f0f0f0;
   --surface: #ffffff;
   --surface-2: #f5f5f5;
@@ -13,6 +14,7 @@
   --accent-ink: #ffffff;
   --accent-soft: #e7f2f9;
   --danger: #b50909;
+  --danger-ink: #ffffff;
   --danger-bg: #f8e4e4;
   --ok: #0f6b2f;
   --ok-bg: #e7f4ea;
@@ -38,6 +40,7 @@
     --accent-ink: #0b1a30;
     --accent-soft: #16283a;
     --danger: #ffb3bf;
+    --danger-ink: #1a0b0e;
     --danger-bg: #3a1620;
     --ok: #8fe0b5;
     --ok-bg: #143324;
@@ -290,11 +293,26 @@ body {
   overflow-wrap: anywhere;
 }
 
+.table-scroll {
+  max-inline-size: 100%;
+  margin-block-start: 0.45rem;
+  overflow-x: auto;
+  border-radius: var(--radius);
+}
+
+.table-scroll:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .data-table {
   inline-size: 100%;
   border-collapse: collapse;
-  margin-block-start: 0.45rem;
   font-size: 0.93rem;
+}
+
+.table-scroll .data-table {
+  margin-block-start: 0;
 }
 
 .data-table caption {
@@ -374,7 +392,7 @@ button:disabled {
 button.danger-button {
   border-color: var(--danger);
   background: var(--danger);
-  color: #fff;
+  color: var(--danger-ink);
 }
 
 input[type="checkbox"] {
@@ -1506,5 +1524,19 @@ a.inline-link:hover {
 
   .wizard-step-list {
     grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -11,9 +11,9 @@
 <script defer src="../es/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="configuration-guide" data-copy="Copiar" data-copied="¡Copiado!" data-search-empty="No hay páginas coincidentes.">
+<body class="ql-docs" data-page="configuration-guide" data-copy="Copiar" data-copied="¡Copiado!" data-search-empty="No hay páginas coincidentes." data-search-results="Resultados: {count}">
 <a class="skip" href="#content">Saltar al contenido</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="Menú" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Buscar en la documentación</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Buscar en la documentación" aria-label="Buscar en la documentación" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Buscar en la documentación" aria-label="Buscar en la documentación" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="Cambiar tema de color" title="Cambiar tema de color" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,8 +114,9 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>Traducción de interfaz generada automáticamente; el texto de los artículos permanece en inglés pendiente de revisión humana.</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Configuration guide</h1>
 <p>quantlinks uses layered declarative TOML configuration, signed restrict-only policy, deterministic provenance, and plan/apply diffs. The machine-generated <a href="config-reference.html">configuration reference</a> and <code>docs/config-schema.json</code> are authoritative for every field and constraint; the human-readable <a href="settings-reference.html">settings reference</a> explains each setting and its effect.</p>
@@ -129,7 +131,7 @@
 <p>Each effective key carries ordered provenance (<code>compiled_defaults</code>, <code>system_policy</code>, <code>user_configuration</code>, <code>session_override</code>). A missing optional file differs from a malformed file; malformed or oversized files fail closed. Unknown keys are rejected. Legacy v0 documents using <code>crypto.min_suite</code> and <code>network.dht</code> migrate to <code>crypto.suite_floor</code> and <code>network.enable_dht</code>.</p>
 <p><code>netctl config explain --json</code> prints effective values and complete provenance. <code>netctl config plan</code> produces typed diffs and implications without mutating state. Inspect <code>config-schema.json</code> for types, defaults, enums, ranges, and patterns.</p>
 <h2 id="minimal-configuration">Minimal configuration</h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-toml"><span class="tok-property">version</span> <span class="tok-operator">=</span> <span class="tok-number">1</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-toml"><span class="tok-property">version</span> <span class="tok-operator">=</span> <span class="tok-number">1</span>
 
 <span class="tok-punctuation">[</span><span class="tok-property">node</span><span class="tok-punctuation">]</span>
 <span class="tok-property">role</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;desktop&quot;</span>
@@ -168,7 +170,7 @@
 </code></pre></div>
 <p><code>vpn.routes</code> entries must be CIDR-like <code>address/prefix</code> strings; host route programming re-validates strict IPv4/IPv6 CIDRs before invoking platform commands (Linux <code>ip</code>, macOS/BSD <code>route</code>, Windows <code>New-NetRoute</code>/<code>Remove-NetRoute</code>) and fails closed on whitespace, control characters, malformed prefixes, or injection-like strings.</p>
 <p>Secret handles are references only:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">messaging</span><span class="tok-punctuation">]</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">messaging</span><span class="tok-punctuation">]</span>
 <span class="tok-property">udp_bind</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;127.0.0.1:9443&quot;</span>
 <span class="tok-property">udp_peers</span> <span class="tok-operator">=</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;127.0.0.1:9444&quot;</span><span class="tok-punctuation">]</span>
 <span class="tok-property">udp_peer_ids</span> <span class="tok-operator">=</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;0123456789abcdef0123456789abcdef&quot;</span><span class="tok-punctuation">]</span>
@@ -204,7 +206,7 @@
 </ul>
 <h2 id="planning-and-applying-changes">Planning and applying changes</h2>
 <p>Never edit live daemon state blindly. Stage a patch, review the plan, then apply with an expected generation and explicit confirmation:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config explain <span class="tok-flag">--json</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config explain <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config plan \
   <span class="tok-flag">--expected-generation</span> <span class="tok-number">0</span> <span class="tok-flag">--patch</span> desired.toml <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config apply \
@@ -223,7 +225,7 @@
 <p>Signed <code>PolicyBundle</code> files (JSON, version 1) cover spectrum, residency, features, distribution, locale, and <code>suite_floor</code>; see <a href="policy.html">policy.md</a> for schema and reference bundles. Supply one or more bundles with <code>netd --policy-bundle PATH</code> (repeatable) or a dedicated role binary; each file is bounded to 1,048,576 bytes, parsed strictly, and verified before merge. E0/field operation requires a signed spectrum policy with non-zero allowed duty cycle. Private signing keys stay offline/HSM; sign bundles with <code>SignedPolicyBundle::sign</code> and never place key material in config or logs.</p>
 <h2 id="updates-and-release-configuration">Updates and release configuration</h2>
 <p>Update channels (<code>stable</code>, <code>beta</code>, <code>nightly</code>) and trust roots are operator inputs:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> headless-relay <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> headless-relay <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> \
   <span class="tok-flag">--update-trust-root</span> dist/trust-root.json <span class="tok-flag">--update-channel</span> stable \
   <span class="tok-flag">--update-source</span> http://127.0.0.1:8080
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> headless-relay update plan \
@@ -243,7 +245,7 @@
 </ul>
 
       </article>
-      <aside class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#layers-and-file-locations">Layers and file locations</a></li>
+      <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#layers-and-file-locations">Layers and file locations</a></li>
 <li><a class="toc-link" href="#minimal-configuration">Minimal configuration</a></li>
 <li><a class="toc-link" href="#validation-rules">Validation rules</a></li>
 <li><a class="toc-link" href="#planning-and-applying-changes">Planning and applying changes</a></li>
@@ -251,7 +253,7 @@
 <li><a class="toc-link" href="#deployment-policy-bundles">Deployment policy bundles</a></li>
 <li><a class="toc-link" href="#updates-and-release-configuration">Updates and release configuration</a></li>
 <li><a class="toc-link" href="#verification-keys-and-files">Verification keys and files</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -264,5 +266,6 @@
     <p class="translation-note">Traducción de interfaz generada automáticamente; el texto de los artículos permanece en inglés pendiente de revisión humana.</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -58,6 +58,8 @@
     "ui_theme": "切换颜色主题",
     "ui_search": "搜索文档",
     "ui_search_empty": "没有匹配的页面。",
+    "ui_search_results": "结果：{count}",
+    "ui_table_scroll": "可滚动表格",
     "ui_toc": "本页内容",
     "ui_copy": "复制",
     "ui_copied": "已复制",

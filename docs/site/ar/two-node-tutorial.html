@@ -11,9 +11,9 @@
 <script defer src="../ar/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="two-node-tutorial" data-copy="نسخ" data-copied="تم النسخ!" data-search-empty="لا توجد صفحات مطابقة.">
+<body class="ql-docs" data-page="two-node-tutorial" data-copy="نسخ" data-copied="تم النسخ!" data-search-empty="لا توجد صفحات مطابقة." data-search-results="النتائج: {count}">
 <a class="skip" href="#content">انتقل إلى المحتوى</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="القائمة" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">البحث في الوثائق</label>
-        <input id="site-search" class="search-input" type="search" placeholder="البحث في الوثائق" aria-label="البحث في الوثائق" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="البحث في الوثائق" aria-label="البحث في الوثائق" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="تبديل سمة الألوان" title="تبديل سمة الألوان" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,39 +114,40 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>ترجمة آلية للواجهة؛ يبقى نص المقالات بالإنجليزية بانتظار المراجعة البشرية.</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Two-node walkthrough</h1>
 <p>This walkthrough gives you a quick, self-contained way to see quantlinks move a message between two local nodes without any network setup, accounts, or external services. It is intended as a first hands-on check after the <a href="quickstart.html">quick start</a>.</p>
 <p>For background on the app controls, see the <a href="app-guide.html">app guide</a>; for the underlying transport and envelope settings, see the <a href="configuration-guide.html">configuration guide</a> and <a href="networking-guide.html">networking guide</a>.</p>
 <h2 id="one-command-demo">One-command demo</h2>
 <p>Install a release package or build a production artifact with the platform packaging scripts first (see <a href="quickstart.html">quickstart.md</a>), then run the demo script:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">./scripts/demo/two-node-message.sh</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">./scripts/demo/two-node-message.sh</span>
 </code></pre></div>
 <p>The script uses installed <code>netd</code>/<code>netctl</code> commands from <code>PATH</code> or staged release binaries when present. You can also point it at a specific pair with <code>NETD_BIN</code> and <code>NETCTL_BIN</code> (for example from an unpacked release tarball). It creates two isolated temporary state directories, starts two <code>netd --role desktop</code> processes, sends a message from <code>alpha</code> to <code>beta</code>, hands the resulting transport frame to <code>beta</code>, prints the delivered message, and cleans up both processes and temporary files.</p>
 <h2 id="what-happens-under-the-hood">What happens under the hood</h2>
 <p>Each node has its own state directory and display name. The demo is equivalent to the following steps (using the source-checkout binaries directly).</p>
 <h3 id="1-create-two-state-directories">1. Create two state directories</h3>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-property">WORK</span><span class="tok-operator">=</span><span class="tok-string">&quot;$(mktemp -d)&quot;</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-property">WORK</span><span class="tok-operator">=</span><span class="tok-string">&quot;$(mktemp -d)&quot;</span>
 <span class="tok-command">mkdir</span> <span class="tok-flag">-p</span> <span class="tok-string">&quot;$WORK/alpha&quot;</span> <span class="tok-string">&quot;$WORK/beta&quot;</span>
 <span class="tok-command">printf</span> <span class="tok-string">&#39;[node]\ndisplay_name = &quot;alpha&quot;\n&#39;</span> <span class="tok-operator">&gt;</span> <span class="tok-string">&quot;$WORK/alpha/config.toml&quot;</span>
 <span class="tok-command">printf</span> <span class="tok-string">&#39;[node]\ndisplay_name = &quot;beta&quot;\n&#39;</span> <span class="tok-operator">&gt;</span> <span class="tok-string">&quot;$WORK/beta/config.toml&quot;</span>
 </code></pre></div>
 <h3 id="2-start-both-desktop-role-nodes">2. Start both desktop-role nodes</h3>
 <p>Each node writes a user-private session file (<code>netd-session.json</code>) into its state directory:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$WORK/alpha&quot;</span> <span class="tok-operator">&amp;</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$WORK/alpha&quot;</span> <span class="tok-operator">&amp;</span>
 <span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$WORK/beta&quot;</span> <span class="tok-operator">&amp;</span>
 </code></pre></div>
 <p>If you are using an unpacked archive, replace <code>netd</code> and <code>netctl</code> with the <code>bin/</code> paths from that archive (for example <code>/opt/quantlinks/bin/netd</code>).</p>
 <h3 id="3-queue-a-message-on-alpha-and-turn-it-into-transport-frames">3. Queue a message on alpha and turn it into transport frames</h3>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$WORK/alpha&quot;</span> <span class="tok-flag">--role</span> desktop \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$WORK/alpha&quot;</span> <span class="tok-flag">--role</span> desktop \
   <span class="tok-command">send-message</span> <span class="tok-flag">--to</span> beta <span class="tok-flag">--body</span> <span class="tok-string">&quot;hello from alpha&quot;</span> <span class="tok-flag">--expires-in</span> <span class="tok-number">3600</span> <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$WORK/alpha&quot;</span> <span class="tok-flag">--role</span> desktop \
   <span class="tok-command">transmit-messages</span> <span class="tok-flag">--max-frames</span> <span class="tok-number">64</span> <span class="tok-flag">--json</span> <span class="tok-operator">&gt;</span> <span class="tok-string">&quot;$WORK/transmit.json&quot;</span>
 </code></pre></div>
 <h3 id="4-deliver-the-frame-to-beta-and-inspect-its-inbox">4. Deliver the frame to beta and inspect its inbox</h3>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$WORK/beta&quot;</span> <span class="tok-flag">--role</span> desktop \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$WORK/beta&quot;</span> <span class="tok-flag">--role</span> desktop \
   <span class="tok-command">ingest-message-frames</span> <span class="tok-flag">--frames-json</span> <span class="tok-string">&quot;$(python3 -c &#39;import json,sys; print(json.dumps(json.load(open(sys.argv[1]))[&quot;</span>frames<span class="tok-string">&quot;]))&#39; &quot;</span><span class="tok-variable">$WORK</span>/transmit.json<span class="tok-string">&quot;)&quot;</span> <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$WORK/beta&quot;</span> <span class="tok-flag">--role</span> desktop messages <span class="tok-flag">--json</span>
 </code></pre></div>
@@ -154,7 +156,7 @@
 <p>The message uses the E3 direct-stream envelope in the desktop role. The <code>transmit-messages</code> and <code>ingest-message-frames</code> steps make the frame handoff explicit so the walkthrough works offline and without extra interface configuration. In normal use, the daemon&#39;s transport worker exchanges frames automatically when transport is configured.</p>
 <h2 id="try-it-in-the-control-plane">Try it in the control plane</h2>
 <p>Start either node with loopback web administration enabled:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$WORK/beta&quot;</span> \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$WORK/beta&quot;</span> \
   <span class="tok-flag">--web</span> <span class="tok-flag">--web-port</span> <span class="tok-number">9444</span>
 </code></pre></div>
 <p>Open the authenticated local URL as described in <a href="quickstart.html#2-start-a-local-node">Start a local node</a>, then open <strong>Connect</strong> to see the Messages card and the inbound message history. The session file is private to your user and its bearer token is a secret; use the <a href="quickstart.html#3-open-and-explore-the-control-plane">web-admin URL lookup</a> helper in the quick start rather than sharing or copying the file.</p>
@@ -169,7 +171,7 @@
 </ul>
 
       </article>
-      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#one-command-demo">One-command demo</a></li>
+      <nav class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#one-command-demo">One-command demo</a></li>
 <li><a class="toc-link" href="#what-happens-under-the-hood">What happens under the hood</a></li>
 <li><a class="toc-link toc-link-sub" href="#1-create-two-state-directories">1. Create two state directories</a></li>
 <li><a class="toc-link toc-link-sub" href="#2-start-both-desktop-role-nodes">2. Start both desktop-role nodes</a></li>
@@ -179,7 +181,7 @@
 <li><a class="toc-link" href="#try-it-in-the-control-plane">Try it in the control plane</a></li>
 <li><a class="toc-link" href="#enable-automatic-exchange-between-peers">Enable automatic exchange between peers</a></li>
 <li><a class="toc-link" href="#next-steps">Next steps</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -192,5 +194,6 @@
     <p class="translation-note">ترجمة آلية للواجهة؛ يبقى نص المقالات بالإنجليزية بانتظار المراجعة البشرية.</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -58,6 +58,8 @@
     "ui_theme": "تبديل سمة الألوان",
     "ui_search": "البحث في الوثائق",
     "ui_search_empty": "لا توجد صفحات مطابقة.",
+    "ui_search_results": "النتائج: {count}",
+    "ui_table_scroll": "جدول قابل للتمرير",
     "ui_toc": "في هذه الصفحة",
     "ui_copy": "نسخ",
     "ui_copied": "تم النسخ!",

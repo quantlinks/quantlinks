@@ -11,9 +11,9 @@
 <script defer src="../es/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="config-reference" data-copy="Copiar" data-copied="¡Copiado!" data-search-empty="No hay páginas coincidentes.">
+<body class="ql-docs" data-page="config-reference" data-copy="Copiar" data-copied="¡Copiado!" data-search-empty="No hay páginas coincidentes." data-search-results="Resultados: {count}">
 <a class="skip" href="#content">Saltar al contenido</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="Menú" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Buscar en la documentación</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Buscar en la documentación" aria-label="Buscar en la documentación" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Buscar en la documentación" aria-label="Buscar en la documentación" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="Cambiar tema de color" title="Cambiar tema de color" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,8 +114,9 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>Traducción de interfaz generada automáticamente; el texto de los artículos permanece en inglés pendiente de revisión humana.</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>quantlinks configuration reference</h1>
 <p>Generated from <code>ConfigDocument::json_schema()</code> (<code>crates/net-config</code>).</p>
@@ -122,7 +124,7 @@
 <p>Root type: <code>ConfigDocument</code>.</p>
 <p>Complete declarative configuration document.</p>
 <h2 id="top-level-fields">Top-level fields</h2>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>contribution</code></td><td><code>ContributionConfig</code></td><td>Bandwidth shaping and storage contribution preferences.</td><td></td><td><code>{&quot;download_limit_kbps&quot;:0,&quot;storage_limit_mib&quot;:0,&quot;upload_limit_kbps&quot;:0}</code></td></tr>
 <tr><td><code>crypto</code></td><td><code>CryptoConfig</code></td><td>Crypto settings.</td><td></td><td><code>{&quot;require_post_quantum&quot;:true,&quot;rotation_months&quot;:12,&quot;suite_floor&quot;:1}</code></td></tr>
 <tr><td><code>dns</code></td><td><code>DnsConfig</code></td><td>Local DNS stub and forwarding settings.</td><td></td><td><code>{&quot;stub_enabled&quot;:false,&quot;stub_listen&quot;:&quot;127.0.0.1:5353&quot;,&quot;upstream&quot;:null}</code></td></tr>
@@ -143,35 +145,35 @@
 <h2 id="defined-types">Defined types</h2>
 <h3 id="contributionconfig"><code>ContributionConfig</code></h3>
 <p>Bandwidth shaping and storage contribution preferences.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>download_limit_kbps</code></td><td><code>integer</code></td><td>Inbound traffic limit in kilobits per second (<code>0</code> means unlimited).</td><td>range 0-10000000</td><td><code>0</code></td></tr>
 <tr><td><code>storage_limit_mib</code></td><td><code>integer</code></td><td>Storage offered to store-and-forward and peer storage in MiB (<code>0</code> disables contribution).</td><td>range 0-1048576</td><td><code>0</code></td></tr>
 <tr><td><code>upload_limit_kbps</code></td><td><code>integer</code></td><td>Outbound traffic limit in kilobits per second (<code>0</code> means unlimited).</td><td>range 0-10000000</td><td><code>0</code></td></tr>
 </tbody></table></div>
 <h3 id="cryptoconfig"><code>CryptoConfig</code></h3>
 <p>Cryptography policy settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>require_post_quantum</code></td><td><code>boolean</code></td><td>Require post-quantum primitives.</td><td></td><td><code>true</code></td></tr>
 <tr><td><code>rotation_months</code></td><td><code>integer</code></td><td>Key rotation interval in months (1-120).</td><td>range 1-120</td><td><code>12</code></td></tr>
 <tr><td><code>suite_floor</code></td><td><code>integer</code></td><td>Minimum suite ID (non-zero; policy bundles may raise but never lower it).</td><td>range 1-65535</td><td><code>1</code></td></tr>
 </tbody></table></div>
 <h3 id="dnsconfig"><code>DnsConfig</code></h3>
 <p>Local DNS stub and forwarding behavior.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>stub_enabled</code></td><td><code>boolean</code></td><td>Enable the local UDP DNS stub/forwarder.</td><td></td><td><code>false</code></td></tr>
 <tr><td><code>stub_listen</code></td><td><code>string</code></td><td>Stub listen address (<code>host:port</code> or <code>ip:port</code>).</td><td>length 3-255</td><td><code>127.0.0.1:5353</code></td></tr>
 <tr><td><code>upstream</code></td><td><code>string</code> or <code>null</code></td><td>Optional upstream UDP DNS resolver (<code>host:port</code> or <code>ip:port</code>).</td><td>length 3-255</td><td><code>null</code></td></tr>
 </tbody></table></div>
 <h3 id="dnsmode"><code>DnsMode</code></h3>
 <p>DNS mode for VPN sessions.</p>
-<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Description</th></tr></thead><tbody>
 <tr><td><code>disabled</code></td><td>No tunnel DNS.</td></tr>
 <tr><td><code>local-split</code></td><td>Local split DNS only.</td></tr>
 <tr><td><code>remote</code></td><td>Remote tunnel DNS.</td></tr>
 </tbody></table></div>
 <h3 id="mediaconfig"><code>MediaConfig</code></h3>
 <p>Media workload settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>max_video_bitrate_bps</code></td><td><code>integer</code></td><td>Maximum video bitrate in bits per second (100,000-2,000,000).</td><td>range 100000-2000000</td><td><code>500000</code></td></tr>
 <tr><td><code>max_video_fps</code></td><td><code>integer</code></td><td>Maximum video frames per second (1-5).</td><td>range 1-5</td><td><code>2</code></td></tr>
 <tr><td><code>ptt_enabled</code></td><td><code>boolean</code></td><td>Enable push-to-talk voice.</td><td></td><td><code>false</code></td></tr>
@@ -179,7 +181,7 @@
 </tbody></table></div>
 <h3 id="meshinterfaceconfig"><code>MeshInterfaceConfig</code></h3>
 <p>One additional declared mesh interface.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>baud</code></td><td><code>integer</code></td><td>Optional serial baud rate for RNode/KISS interfaces.</td><td>minimum 1</td><td><code>115200</code></td></tr>
 <tr><td><code>device</code></td><td><code>string</code> or <code>null</code></td><td>Optional serial device path for RNode/KISS interfaces.</td><td>length 1-255</td><td><code>null</code></td></tr>
 <tr><td><code>enabled</code></td><td><code>boolean</code></td><td>Whether the interface is enabled.</td><td></td><td><code>true</code></td></tr>
@@ -190,7 +192,7 @@
 </tbody></table></div>
 <h3 id="meshinterfacekindconfig"><code>MeshInterfaceKindConfig</code></h3>
 <p>Supported mesh interface driver classes.</p>
-<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Description</th></tr></thead><tbody>
 <tr><td><code>rnode</code></td><td>External <code>RNode</code> serial modem.</td></tr>
 <tr><td><code>kiss</code></td><td>KISS TNC serial modem.</td></tr>
 <tr><td><code>udp</code></td><td>Direct UDP peer transport.</td></tr>
@@ -200,14 +202,14 @@
 </tbody></table></div>
 <h3 id="meshinterfaceroleconfig"><code>MeshInterfaceRoleConfig</code></h3>
 <p>Routing role for one mesh interface.</p>
-<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Description</th></tr></thead><tbody>
 <tr><td><code>local</code></td><td>Local segment only; never relay floods to another local segment.</td></tr>
 <tr><td><code>relay</code></td><td>Relay traffic for other mesh endpoints.</td></tr>
 <tr><td><code>uplink</code></td><td>Boundary/uplink toward another network segment.</td></tr>
 </tbody></table></div>
 <h3 id="messagingconfig"><code>MessagingConfig</code></h3>
 <p>Automatic live frame transport settings for cross-envelope messaging.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>bridge_radio</code></td><td><code>boolean</code></td><td>Automatically bridge live radio modem frames when <code>[radio]</code> is enabled.</td><td></td><td><code>true</code></td></tr>
 <tr><td><code>max_frames_per_poll</code></td><td><code>integer</code></td><td>Maximum outbound frames drained per poll pass (1-1,024).</td><td>range 1-1024</td><td><code>256</code></td></tr>
 <tr><td><code>poll_interval_ms</code></td><td><code>integer</code></td><td>Transport worker poll interval in milliseconds (1-5,000).</td><td>range 1-5000</td><td><code>20</code></td></tr>
@@ -217,7 +219,7 @@
 </tbody></table></div>
 <h3 id="networkconfig"><code>NetworkConfig</code></h3>
 <p>Network and discovery settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>allowed_routing_profiles</code></td><td><code>array</code></td><td>Allowed routing profiles (non-empty, unique).</td><td>at least 1 item(s); unique items; each item: one of: <code>direct-multipath</code>, <code>compact-spanning-mesh</code>, <code>garlic-mixnet</code>, <code>constrained-parcel</code></td><td><code>[&quot;direct-multipath&quot;]</code></td></tr>
 <tr><td><code>dht_bootstrap</code></td><td><code>array</code></td><td>DHT bootstrap endpoints (each 1-255 bytes, no control characters).</td><td>each item: length 1-255</td><td><code>[]</code></td></tr>
 <tr><td><code>enable_dht</code></td><td><code>boolean</code></td><td>Enable DHT discovery (E2+ only).</td><td></td><td><code>false</code></td></tr>
@@ -227,7 +229,7 @@
 </tbody></table></div>
 <h3 id="nodeconfig"><code>NodeConfig</code></h3>
 <p>Node identity and intent preset settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>display_name</code></td><td><code>string</code> or <code>null</code></td><td>Optional display name (1-64 printable bytes, no control characters).</td><td>length 1-64</td><td><code>null</code></td></tr>
 <tr><td><code>link_rate_bps</code></td><td><code>integer</code> or <code>null</code></td><td>Optional measured link rate in bits per second for preset validation (must be non-zero when set).</td><td>minimum 1</td><td><code>null</code></td></tr>
 <tr><td><code>preset</code></td><td><code>PresetName</code></td><td>Intent preset.</td><td>one of: <code>fast-transfer</code>, <code>private-browse</code>, <code>anonymous</code>, <code>lan-mesh</code>, <code>field</code>, <code>deep-space</code></td><td><code>fast-transfer</code></td></tr>
@@ -235,7 +237,7 @@
 </tbody></table></div>
 <h3 id="noderolename"><code>NodeRoleName</code></h3>
 <p>Node role name serialized in TOML.</p>
-<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Description</th></tr></thead><tbody>
 <tr><td><code>desktop</code></td><td>Workstation/personal node.</td></tr>
 <tr><td><code>headless-relay</code></td><td>Server/relay appliance.</td></tr>
 <tr><td><code>field-relay</code></td><td>E0 constrained-site relay.</td></tr>
@@ -244,7 +246,7 @@
 </tbody></table></div>
 <h3 id="pluginsconfig"><code>PluginsConfig</code></h3>
 <p>Plugin runtime settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>enabled</code></td><td><code>boolean</code></td><td>Enable plugin runtime (not available on E0/field-relay).</td><td></td><td><code>false</code></td></tr>
 <tr><td><code>max_disk_bytes</code></td><td><code>integer</code></td><td>Maximum plugin disk bytes (non-zero).</td><td>minimum 1</td><td><code>67108864</code></td></tr>
 <tr><td><code>max_fuel</code></td><td><code>integer</code></td><td>Maximum plugin fuel (non-zero).</td><td>minimum 1</td><td><code>10000000</code></td></tr>
@@ -252,7 +254,7 @@
 </tbody></table></div>
 <h3 id="presetname"><code>PresetName</code></h3>
 <p>Intent preset name serialized in TOML.</p>
-<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Description</th></tr></thead><tbody>
 <tr><td><code>fast-transfer</code></td><td>Fast transfer.</td></tr>
 <tr><td><code>private-browse</code></td><td>Private browse.</td></tr>
 <tr><td><code>anonymous</code></td><td>Anonymous.</td></tr>
@@ -262,7 +264,7 @@
 </tbody></table></div>
 <h3 id="radioconfig"><code>RadioConfig</code></h3>
 <p>External LoRa modem (USB serial <code>RNode</code> or KISS TNC) settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>bandwidth_khz</code></td><td><code>integer</code> or <code>null</code></td><td>Channel bandwidth in kHz (required when enabled).</td><td>range 1-65535</td><td><code>null</code></td></tr>
 <tr><td><code>baud</code></td><td><code>integer</code></td><td>Serial baud rate (non-zero).</td><td>minimum 1</td><td><code>115200</code></td></tr>
 <tr><td><code>coding_rate</code></td><td><code>integer</code> or <code>null</code></td><td>LoRa coding rate denominator (5-8 for 4/5-4/8).</td><td>range 5-8</td><td><code>null</code></td></tr>
@@ -277,13 +279,13 @@
 </tbody></table></div>
 <h3 id="radiokind"><code>RadioKind</code></h3>
 <p>Radio modem protocol kind.</p>
-<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Description</th></tr></thead><tbody>
 <tr><td><code>rnode</code></td><td><code>RNode</code> firmware serial protocol.</td></tr>
 <tr><td><code>kiss</code></td><td>KISS TNC serial protocol.</td></tr>
 </tbody></table></div>
 <h3 id="radioregionpreset"><code>RadioRegionPreset</code></h3>
 <p>Regional LoRa radio presets that supply modem parameters when explicit frequency/bandwidth/SF/CR/TX-power values are not set.</p>
-<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Description</th></tr></thead><tbody>
 <tr><td><code>us915</code></td><td>United States 902-928 <code>MHz</code> ISM band.</td></tr>
 <tr><td><code>eu868</code></td><td>Europe 863-870 <code>MHz</code> SRD band.</td></tr>
 <tr><td><code>au915</code></td><td>Australia/New Zealand 915-928 <code>MHz</code> band.</td></tr>
@@ -293,14 +295,14 @@
 </tbody></table></div>
 <h3 id="resilienceconfig"><code>ResilienceConfig</code></h3>
 <p>Resilience and contact-plan settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>contact_plan_id</code></td><td><code>string</code> or <code>null</code></td><td>Active contact-plan identifier (1-128 printable bytes, no control characters).</td><td>length 1-128</td><td><code>null</code></td></tr>
 <tr><td><code>deep_space_mode</code></td><td><code>boolean</code></td><td>Deep-space/blackout operation mode.</td><td></td><td><code>false</code></td></tr>
 <tr><td><code>max_rtt_ms</code></td><td><code>integer</code></td><td>Maximum tolerated RTT in milliseconds (1-600,000).</td><td>range 1-600000</td><td><code>2000</code></td></tr>
 </tbody></table></div>
 <h3 id="routingconfig"><code>RoutingConfig</code></h3>
 <p>Routing policy settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>allow_garlic</code></td><td><code>boolean</code></td><td>Permit garlic mixnet paths (requires <code>allow_relay = true</code>).</td><td></td><td><code>false</code></td></tr>
 <tr><td><code>allow_relay</code></td><td><code>boolean</code></td><td>Permit relay paths.</td><td></td><td><code>false</code></td></tr>
 <tr><td><code>default_profile</code></td><td><code>RoutingProfileName</code></td><td>Default routing profile.</td><td>one of: <code>direct-multipath</code>, <code>compact-spanning-mesh</code>, <code>garlic-mixnet</code>, <code>constrained-parcel</code></td><td><code>direct-multipath</code></td></tr>
@@ -308,7 +310,7 @@
 </tbody></table></div>
 <h3 id="routingprofilename"><code>RoutingProfileName</code></h3>
 <p>Routing profile name serialized in TOML.</p>
-<div class="table-wrap"><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Description</th></tr></thead><tbody>
 <tr><td><code>direct-multipath</code></td><td>Direct multipath (Profile A).</td></tr>
 <tr><td><code>compact-spanning-mesh</code></td><td>Compact spanning mesh (Profile B).</td></tr>
 <tr><td><code>garlic-mixnet</code></td><td>Garlic mixnet (Profile C).</td></tr>
@@ -318,13 +320,13 @@
 <p>Keystore handle reference (<code>keystore:&lt;handle&gt;</code>); config never carries key material.</p>
 <h3 id="secretsconfig"><code>SecretsConfig</code></h3>
 <p>Secret handle references (never key material).</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>node_key_handle</code></td><td><code>SecretRef</code> or <code>null</code></td><td>Node key keystore handle.</td><td>length 10-128; pattern <code>^keystore:[A-Za-z0-9._-]{1,119}$</code></td><td><code>null</code></td></tr>
 <tr><td><code>user_identity_handle</code></td><td><code>SecretRef</code> or <code>null</code></td><td>User identity key keystore handle.</td><td>length 10-128; pattern <code>^keystore:[A-Za-z0-9._-]{1,119}$</code></td><td><code>null</code></td></tr>
 </tbody></table></div>
 <h3 id="storeforwardconfig"><code>StoreForwardConfig</code></h3>
 <p>Store-and-forward custody location, quota, and message expiry settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>location</code></td><td><code>string</code> or <code>null</code></td><td>Optional store-and-forward storage directory. Relative paths resolve under <code>&lt;state-dir&gt;</code>; <code>null</code> uses <code>&lt;state-dir&gt;/workloads/dtn</code>.</td><td>length 1-4096</td><td><code>null</code></td></tr>
 <tr><td><code>max_bytes</code></td><td><code>integer</code></td><td>Maximum total bytes held in store-and-forward custody (1 B to 1 <code>TiB</code>).</td><td>range 1-1099511627776</td><td><code>67108864</code></td></tr>
 <tr><td><code>max_entries</code></td><td><code>integer</code></td><td>Maximum queued store-and-forward messages (1-1,000,000).</td><td>range 1-1000000</td><td><code>4096</code></td></tr>
@@ -334,7 +336,7 @@
 </tbody></table></div>
 <h3 id="telemetryconfig"><code>TelemetryConfig</code></h3>
 <p>Telemetry ingest and node-side public submission settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>ingest_admin_token_file</code></td><td><code>string</code> or <code>null</code></td><td>Optional file containing the 64-hex-character ingest admin token.</td><td>length 1-4096</td><td><code>null</code></td></tr>
 <tr><td><code>ingest_enabled</code></td><td><code>boolean</code></td><td>Start the daemon-owned authenticated public telemetry ingest service.</td><td></td><td><code>false</code></td></tr>
 <tr><td><code>ingest_listen</code></td><td><code>string</code></td><td>Ingest bind address (<code>ip:port</code> socket address); defaults to loopback.</td><td>length 3-255</td><td><code>127.0.0.1:4319</code></td></tr>
@@ -344,7 +346,7 @@
 </tbody></table></div>
 <h3 id="vpnconfig"><code>VpnConfig</code></h3>
 <p>VPN and tunnel settings.</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Constraints</th><th>Default</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Description</th><th scope="col">Constraints</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>dns_mode</code></td><td><code>DnsMode</code></td><td>DNS mode.</td><td>one of: <code>disabled</code>, <code>local-split</code>, <code>remote</code></td><td><code>disabled</code></td></tr>
 <tr><td><code>enabled</code></td><td><code>boolean</code></td><td>Enable VPN workload (not available on E0/field-relay).</td><td></td><td><code>false</code></td></tr>
 <tr><td><code>exit_node</code></td><td><code>string</code></td><td>Preferred mesh endpoint identifier (32 lowercase hex characters) to use as the VPN exit node. Empty lets the daemon choose.</td><td></td><td><code></code></td></tr>
@@ -366,7 +368,7 @@
 </ul>
 
       </article>
-      <aside class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#top-level-fields">Top-level fields</a></li>
+      <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#top-level-fields">Top-level fields</a></li>
 <li><a class="toc-link" href="#defined-types">Defined types</a></li>
 <li><a class="toc-link toc-link-sub" href="#contributionconfig">ContributionConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#cryptoconfig">CryptoConfig</a></li>
@@ -394,7 +396,7 @@
 <li><a class="toc-link toc-link-sub" href="#telemetryconfig">TelemetryConfig</a></li>
 <li><a class="toc-link toc-link-sub" href="#vpnconfig">VpnConfig</a></li>
 <li><a class="toc-link" href="#validation-and-cross-field-rules">Validation and cross-field rules</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -407,5 +409,6 @@
     <p class="translation-note">Traducción de interfaz generada automáticamente; el texto de los artículos permanece en inglés pendiente de revisión humana.</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -58,6 +58,8 @@
     "ui_theme": "Changer le thème",
     "ui_search": "Rechercher dans la documentation",
     "ui_search_empty": "Aucune page correspondante.",
+    "ui_search_results": "Résultats : {count}",
+    "ui_table_scroll": "Tableau défilant",
     "ui_toc": "Sur cette page",
     "ui_copy": "Copier",
     "ui_copied": "Copié !",

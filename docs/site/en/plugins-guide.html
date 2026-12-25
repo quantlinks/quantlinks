@@ -11,9 +11,9 @@
 <script defer src="../en/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="plugins-guide" data-copy="Copy" data-copied="Copied!" data-search-empty="No matching pages.">
+<body class="ql-docs" data-page="plugins-guide" data-copy="Copy" data-copied="Copied!" data-search-empty="No matching pages." data-search-results="Results: {count}">
 <a class="skip" href="#content">Skip to content</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Search documentation</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Search documentation" aria-label="Search documentation" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Search documentation" aria-label="Search documentation" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,13 +114,13 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
+  <main class="main" id="content" tabindex="-1">
     <div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Plugins guide</h1>
 <p><code>net-plugins</code> provides a sandboxed Wasmtime Component Model plugin host with signed manifests, attenuated capability tokens, resource accounting, local IPC, and lifecycle supervision. Plugins are disabled by default and are not available on E0/field-relay or headless-relay surfaces.</p>
 <h2 id="enabling-plugins">Enabling plugins</h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">plugins</span><span class="tok-punctuation">]</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre tabindex="0"><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">plugins</span><span class="tok-punctuation">]</span>
 <span class="tok-property">enabled</span> <span class="tok-operator">=</span> <span class="tok-keyword">true</span>
 <span class="tok-property">max_memory_bytes</span> <span class="tok-operator">=</span> <span class="tok-number">16777216</span>   <span class="tok-comment"># 16 MiB default, hard cap 1 GiB</span>
 <span class="tok-property">max_fuel</span> <span class="tok-operator">=</span> <span class="tok-number">10000000</span>           <span class="tok-comment"># fuel per instance, hard cap 10,000,000,000</span>
@@ -128,7 +129,7 @@
 <p>Enable through a staged plan on the Network surface or <code>netctl config plan</code> with <code>--expected-generation N</code> and one of <code>--desired TOML</code>, <code>--file PATH</code>, or <code>--patch PATH</code>, then <code>netctl --confirm config apply</code> with the same generation and desired/file/patch flags. Plugin runtime requires <code>Plugins</code> surface authority and the <code>plugin-host</code> workload (desktop roles; rejected on field-relay/headless-relay).</p>
 <h2 id="signed-plugin-manifests">Signed plugin manifests</h2>
 <p>Manifest schema version is <code>1</code>; serialized signed manifests are limited to 1 MiB. <code>PluginManifest</code> fields:</p>
-<div class="table-wrap"><table><thead><tr><th>Field</th><th>Meaning / restriction</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Meaning / restriction</th></tr></thead><tbody>
 <tr><td><code>schema_version</code></td><td>Must be <code>1</code>.</td></tr>
 <tr><td><code>plugin_id</code></td><td>Stable identifier, 1–64 valid characters.</td></tr>
 <tr><td><code>plugin_version</code></td><td>Valid semantic/version string.</td></tr>
@@ -155,13 +156,13 @@
 <p>Use <code>netctl plugins</code> or <code>netctl workloads --json</code> for workload status, and the Plugins surface for token scope, fuel, memory, and disk accounting. Missing accounting is shown as unavailable rather than fabricated. <code>netctl workload-action plugin-&lt;id&gt; start|stop|restart --confirm</code> performs supervised lifecycle actions where authorized. See <a href="programs.html">programs.md</a> for the CLI and <a href="limits.html">limits.md</a> for the consolidated numeric limits.</p>
 
       </article>
-      <aside class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul class="toc-list"><li><a class="toc-link" href="#enabling-plugins">Enabling plugins</a></li>
+      <nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul class="toc-list"><li><a class="toc-link" href="#enabling-plugins">Enabling plugins</a></li>
 <li><a class="toc-link" href="#signed-plugin-manifests">Signed plugin manifests</a></li>
 <li><a class="toc-link" href="#tokens-and-scopes">Tokens and scopes</a></li>
 <li><a class="toc-link" href="#sandbox-and-resource-limits">Sandbox and resource limits</a></li>
 <li><a class="toc-link" href="#ipc-and-lifecycle">IPC and lifecycle</a></li>
 <li><a class="toc-link" href="#inspecting-plugins">Inspecting plugins</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -174,5 +175,6 @@
     <p class="translation-note">Source language (English).</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>
