@@ -32,6 +32,7 @@ PREFLIGHT_COMMANDS = [
     ["python3", "scripts/verify/check-docs-links.py"],
     ["./scripts/lint.sh", "assets"],
     ["./scripts/verify/release-guard.sh"],
+    ["python3", "scripts/release/publish-crates.py", "--verify-isolated"],
 ]
 
 

@@ -279,6 +279,7 @@ def main() -> int:
             "id-token: write",
             "rust-lang/crates-io-auth-action@",
             "scripts/release/publish-crates.py",
+            "--verify-isolated",
             "CARGO_REGISTRY_TOKEN",
         ]:
             if needle not in text:

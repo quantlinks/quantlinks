@@ -30,6 +30,23 @@ def main() -> int:
     root = pathlib.Path(args.root).resolve() if args.root else pathlib.Path(__file__).resolve().parents[2]
     cut = load_module("quantlinks_cut_release", root / "scripts/release/cut-release.py")
     notes_module = load_module("quantlinks_release_notes", root / "scripts/release/generate-release-notes.py")
+    publish = load_module("quantlinks_publish_crates", root / "scripts/release/publish-crates.py")
+
+    require(
+        publish.is_transient_failure(
+            "error: failed to publish x\nstatus 429 Too Many Requests: rate limit"
+        ),
+        "publish-crates must retry rate-limit failures",
+    )
+    require(
+        not publish.is_transient_failure(
+            "error[E0433]: cannot find `select` in `tokio`\n"
+            "could not find `select` in `tokio`\n"
+            "error: could not compile `quantlinks-net-fastpath` (lib)\n"
+            "error: failed to verify package tarball"
+        ),
+        "publish-crates must not retry compile or package-verification failures",
+    )
 
     require(cut.parse_semver("0.1.0") == (0, 1, 0), "semver parse failed")
     require(cut.bump_version("0.1.0", "patch") == "0.1.1", "patch bump failed")
@@ -92,6 +109,11 @@ def main() -> int:
     require(len(groups["Breaking Changes"]) == 1 and len(groups["Other Changes"]) == 1, "release notes categories failed")
 
     cut_source = (root / "scripts/release/cut-release.py").read_text(encoding="utf-8")
+    require(
+        '["python3", "scripts/release/publish-crates.py", "--verify-isolated"]'
+        in cut_source,
+        "cut-release preflight must verify publishable crates build independently",
+    )
     install_step = '["pnpm", "install", "--frozen-lockfile"]'
     build_step = '["pnpm", "run", "build"]'
     lint_step = '["pnpm", "run", "lint"]'
