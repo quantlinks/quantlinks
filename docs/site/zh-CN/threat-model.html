@@ -22,12 +22,12 @@
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
       <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">跨平台后量子点对点网络与服务栈</span></span>
     </a>
-    <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">搜索文档</label>
-        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" aria-keyshortcuts="/ Control+K Meta+K" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <kbd class="search-shortcut" aria-hidden="true">/</kbd>
         <div id="search-results" class="search-results" hidden></div>
         <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
@@ -179,7 +179,7 @@
 <li><strong>CI/reproducibility drift:</strong> scheduled-only failures are now guarded by workflow preflight (local script references, pinned action SHAs, frontend prerequisite ordering, fuzz artifact retention, Pages configuration), release fuzz-bin compilation checks, and explicit missing-bundle errors/log capture in the reproducibility script.</li>
 <li><strong>Host command injection and Windows routes:</strong> route prefixes are validated as strict IPv4/IPv6 CIDRs before any OS command plan is built; whitespace, control characters, shell/PowerShell metacharacters, missing/oversized prefix lengths fail closed before spawning. Windows route add/remove uses documented PowerShell <code>New-NetRoute</code>/<code>Remove-NetRoute</code> plans; native Windows runner smoke remains required for SCM/driver/host behavior (not claimed verified on the macOS development host).</li>
 <li><strong>Keystore subprocess boundary:</strong> tests guard invalid identifier rejection and prohibit secret material in argv; OS keychain/DPAPI/NRPT runtime behavior still depends on native platform sessions and operator smoke validation.</li>
-<li><strong>Documentation delivery:</strong> README (alpha status), full user/operator/install/ CLI/config/troubleshooting set, and a polished searchable GitHub Pages site with theme switching, responsive navigation, section tables of contents, and code-copy controls are generated from the same checked docs sources; internal build-stage labels are excluded from product docs, and no docs claim is treated as an external audit or SLA.</li>
+<li><strong>Documentation delivery:</strong> README, full user/operator/install/ CLI/config/troubleshooting set, and a polished searchable GitHub Pages site with theme switching, responsive navigation, section tables of contents, and code-copy controls are generated from the same checked docs sources; internal build-stage labels are excluded from product docs, and no docs claim is treated as an external audit or SLA.</li>
 <li><strong>Dependency and docs UI regression coverage:</strong> the Tauri desktop stack pins patched GTK/GLib releases; <code>scripts/verify/check-lockfiles.py</code> enforces Dependabot coverage of every Cargo/pnpm lockfile, exact Tauri pins, and desktop advisory floors; the docs-site Playwright smoke verifies search navigation from nested pages, theme persistence, code copy, mobile navigation, and RTL/localized layouts in CI.</li>
 <li><strong>Release signing and evidence:</strong> macOS Developer ID credentials are imported into an ephemeral per-job keychain and removed in an <code>always()</code> step; partial credential configuration fails closed. <code>scripts/release/verify-release-evidence.py</code> checks checksums, SLSA provenance, CycloneDX SBOM structure, release metadata, and unsigned manifest digests before draft publication. Offline ML-DSA-87 + LMS/XMSS upgrade manifests remain operator-held; CI never gains private key custody.</li>
 </ul>

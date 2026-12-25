@@ -15,6 +15,10 @@ STATUS_RE = re.compile(
     r"(?i)(\*\*status:\*\*|\*\*implementation status:\*\*|status and exposure|implemented feature|not implemented|currently reports|are implemented and covered)"
 )
 STATUS_EXEMPT = {"docs/decisions", "docs/verification.md", "docs/threat-model.md", "docs/release-engineering.md", "docs/README.md"}
+PROJECT_NOTICE_RE = re.compile(
+    r"(?i)(\*\*prototype notice:\*\*|\*\*alpha notice:\*\*|\bprototype notice\b|\balpha notice\b|\bearly-alpha\b|\balpha software\b|\bin alpha testing\b|\bnot production-hardened\b|\bsecurity-audited\b)"
+)
+PROJECT_NOTICE_EXEMPT = {"docs/decisions"}
 INLINE_SCRIPT_RE = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>", re.I)
 DOC_PAGE_SLUG_RE = re.compile(r'slug:\s*"([^"]+)"')
 UNSAFE_DOM_SINKS = [
@@ -89,6 +93,10 @@ def main() -> int:
             for match in STATUS_RE.finditer(text):
                 line = text.count("\n", 0, match.start()) + 1
                 errors.append(f"{relative_text}:{line}: remove implementation-status phrasing {match.group(0)!r}")
+        if not any(relative_text == exempt or relative_text.startswith(exempt + "/") for exempt in PROJECT_NOTICE_EXEMPT):
+            for match in PROJECT_NOTICE_RE.finditer(text):
+                line = text.count("\n", 0, match.start()) + 1
+                errors.append(f"{relative_text}:{line}: remove project-status notice {match.group(0)!r}")
         for match in LINK_RE.finditer(text):
             target = local_target(match.group(1))
             if target is None:
@@ -169,6 +177,8 @@ def main() -> int:
             text = path.read_text(encoding="utf-8")
             if INLINE_SCRIPT_RE.search(text):
                 errors.append(f"{path.relative_to(root)}: generated pages must not use inline scripts")
+            if "alpha-pill" in text or re.search(r"(?i)prototype notice|alpha notice|early-alpha|alpha software", text):
+                errors.append(f"{path.relative_to(root)}: generated page contains removed project-status notice")
             for match in HREF_RE.finditer(text):
                 raw = match.group(1)
                 target = local_target(raw)

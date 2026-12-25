@@ -14,10 +14,9 @@ locations by platform, see the [quick start](quickstart.md).
 
 The renderer is unprivileged: it holds no identity keys, release keys, bearer
 tokens, or session chains. Every control describes its effect and points to the
-pinned in-app guide (`Docs`) for the exact authority and limits. quantlinks is
-alpha software without an independent external security review; review
-[threat-model.md](threat-model.md) and [limits.md](limits.md) before relying on
-it.
+pinned in-app guide (`Docs`) for the exact authority and limits. For security
+boundaries and residual risk see [threat-model.md](threat-model.md) and
+[limits.md](limits.md).
 
 ## Your first 10 minutes
 
@@ -47,29 +46,33 @@ check, or see [Troubleshooting](troubleshooting.md).
 
 ## Start a node the app can reach
 
-The control plane is a client, not the daemon. Start `netd` first with the
-state directory and role the app will use.
+The control plane is a client, not the daemon. Normally you do not need to
+start anything separately: on launch the desktop shell reuses a running node or
+starts its bundled `netd` as a personal desktop node under your user account.
+
+| Platform | Default desktop state directory |
+| --- | --- |
+| Linux | `$XDG_DATA_HOME/quantlinks` (defaults to `~/.local/share/quantlinks`) |
+| macOS | `~/Library/Application Support/quantlinks` |
+| Windows | `%LOCALAPPDATA%\quantlinks` |
 
 ### Desktop shell
 
-1. Start a node (the desktop shell defaults to `--role desktop` and
-   `--state-dir quantlinks-state`):
-
-   ```sh
-   netd --role desktop --state-dir "$HOME/.local/share/quantlinks"
-   ```
-
-2. Launch `Quantlinks.app` (macOS), the installed Start Menu shortcut
-   (Windows), or the Linux desktop entry. If the node uses a different state
-   directory or role, pass matching flags to the shell:
-
-   ```sh
-   quantlinks-desktop --state-dir "$HOME/.local/share/quantlinks" --role desktop
-   ```
+Launch `Quantlinks.app` (macOS), the installed Start Menu shortcut (Windows),
+or the Linux desktop entry. The first launch starts the personal node and opens
+guided setup; later launches reuse the running node.
 
 The shell resolves the local endpoint and session file from `--state-dir` and
-`--role`, or uses an explicit `--session-file`. It adds optional service probes
-with repeatable `--diagnostics-url NAME=http://host:port/path` and supports
+`--role`, or uses an explicit `--session-file`. Passing any of these flags
+disables automatic node startup; start `netd` first with matching values:
+
+```sh
+netd --role desktop --state-dir "$HOME/.local/share/quantlinks-custom"
+quantlinks-desktop --state-dir "$HOME/.local/share/quantlinks-custom" --role desktop
+```
+
+The shell adds optional service probes with repeatable
+`--diagnostics-url NAME=http://host:port/path` and supports
 `--diagnostics-smoke` for a headless check; `--help` and `--version` work
 without opening a window.
 
@@ -83,14 +86,18 @@ scheme. On macOS, install/launch registers the bundled LaunchDaemon through
 ### Loopback web admin
 
 Web administration is disabled unless `--web` is passed and binds loopback
-only:
+only. Quit the app, then start a node with `--web` for the state directory the
+app will use. This example uses the Linux default; substitute the path from the
+table above on other platforms:
 
 ```sh
 netd --role desktop --state-dir "$HOME/.local/share/quantlinks" \
   --web --web-port 9443
 ```
 
-Open the authenticated URL in a browser on the same machine:
+Alternatively use a dedicated directory and launch the app with matching
+`--state-dir` and `--role` flags. Open the authenticated URL in a browser on
+the same machine:
 
 ```text
 http://127.0.0.1:9443/#token=<bearer_token>
@@ -104,13 +111,39 @@ sessions; requests with missing or mismatched `Host`/`Origin`/token are
 rejected.
 
 Treat the launch URL and session file as secrets: never paste them into issues,
-chat, logs, or support bundles. The
-[quick start web-admin URL helper](quickstart.md#3-open-and-explore-the-control-plane)
-shows POSIX shell and PowerShell one-liners that read the user-private session
-file and print the authenticated loopback URL. Installed Linux packages can
-also run the daemon as the hardened `quantlinks-netd` service and use `netctl`
-from `/usr/bin`; macOS and Windows installers provide the native service and
-desktop launchers described in [install.md](install.md).
+chat, logs, or support bundles.
+
+#### Printing the web-admin URL
+
+To print the authenticated URL without copying the token by hand, run the
+snippet for your shell (replace `$STATE` with your state directory and adjust
+the port if needed).
+
+POSIX shell (macOS/Linux/WSL/Git Bash):
+
+```sh
+python3 - "$STATE/netd-session.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    token = json.load(handle)["bearer_token"]
+print(f"http://127.0.0.1:9443/#token={token}")
+PY
+```
+
+PowerShell:
+
+```powershell
+$token = (Get-Content "$STATE\netd-session.json" -Raw | ConvertFrom-Json).bearer_token
+"http://127.0.0.1:9443/#token=$token"
+```
+
+The printed URL contains the per-launch bearer token. Use it only in a local
+browser on the same machine; do not paste it into issues, chat, or logs.
+Installed Linux packages can also run the daemon as the hardened
+`quantlinks-netd` service and use `netctl` from `/usr/bin`; macOS and Windows
+installers provide the native service and desktop launchers described in
+[install.md](install.md). Those services are always-on relay nodes separate
+from the desktop app's personal node.
 
 ## Tour the window
 

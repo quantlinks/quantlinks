@@ -178,5 +178,4 @@ stack. Values marked configurable are in the
 
 Residual risks, non-claims, and attack-surface notes are in
 [threat-model.md](threat-model.md). Vulnerability reporting and disclosure
-policy are in the [security policy](../SECURITY.md). The project is alpha and has
-not undergone an independent external security review.
+policy are in the [security policy](../SECURITY.md).

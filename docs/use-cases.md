@@ -58,11 +58,8 @@ Capabilities are reviewed as effect previews on **Peers & Requests** or with
 [identity-guide.md](identity-guide.md) for custody, delegation, and admin
 sessions.
 
-## Shared current boundaries
+## Shared boundaries
 
-- quantlinks is alpha software without an independent external security
-  review. Treat the guides as engineering walkthroughs, not production
-  hardening claims.
 - The shared control plane exposes workload/status surfaces for Transfers,
   Sites, Media, and Plugins; it does not provide dedicated chat-room browsing,
   web browsing, VPN session setup, or media-capture screens beyond Messages

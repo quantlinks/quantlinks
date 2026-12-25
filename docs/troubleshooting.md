@@ -95,19 +95,20 @@ strings fail before any OS command runs.
 
 ## Control-plane UI issues
 
-- **Desktop shell shows no data / auth errors:** the shell derives its local
-  socket and session file from `--state-dir` and `--role` (defaults
-  `quantlinks-state` and `desktop`) unless `--session-file` is passed. Start
-  `netd` with matching `--state-dir`/`--role`, or launch the shell with the
-  same flags as the running daemon. Restarting `netd` issues a fresh per-launch
-  token and rewrites the session file; the shell re-reads it on each call.
+- **Desktop shell shows no data / auth errors:** normal launches reuse or start
+  a personal desktop node automatically in the per-user data directory.
+  Explicit `--state-dir`, `--role`, or `--session-file` flags disable automatic
+  startup and use the flags exactly as passed. Start `netd` with matching
+  `--state-dir`/`--role`, or launch the shell with the same flags as the running
+  daemon. Restarting `netd` issues a fresh per-launch token and rewrites the
+  session file; the shell re-reads it on each call.
 - **Web admin URL rejects the token:** web mode is disabled unless `--web` is
   passed, binds loopback only, and expects
   `http://127.0.0.1:<port>/#token=<bearer_token>` where the token is the
   `bearer_token` value from `<state-dir>/netd-session.json` (`0600`). Host and
   Origin must match the loopback origin, cookies are rejected, and the token is
   stripped from the address bar once consumed. The
-  [quick start](quickstart.md#3-open-and-explore-the-control-plane) has POSIX
+  [Using the app](app-guide.md#printing-the-web-admin-url) has POSIX
   and PowerShell snippets that print the authenticated URL from the session
   file. The installed desktop app and packaged services launch from the
   platform app entry/service manager; the development launcher mentioned in

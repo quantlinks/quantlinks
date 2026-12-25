@@ -319,7 +319,18 @@
       }
     });
     document.addEventListener("keydown", function (event) {
-      if (event.key === "/" && document.activeElement !== searchInput && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      var isSlash =
+        event.key === "/" &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey;
+      var isCommandK =
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        event.key &&
+        event.key.toLowerCase() === "k";
+      if ((isSlash || isCommandK) && document.activeElement !== searchInput) {
         var tag = document.activeElement && document.activeElement.tagName;
         if (tag !== "INPUT" && tag !== "TEXTAREA") {
           event.preventDefault();

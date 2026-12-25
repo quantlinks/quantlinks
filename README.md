@@ -24,49 +24,27 @@ capability, and transport substrate. The same system is designed to run from
 For everyone, everywhere. We welcome community participation and collaboration
 in the development of this project!
 
-> **Alpha notice:** quantlinks is in alpha testing and under active development. APIs, wire
-> behavior, packaging, and configuration may change between releases. The
-> architecture is published as the [whitepaper PDF](docs/quantlinks-whitepaper.pdf).
->
-> **Prototype notice:** This repository contains prototype code. It has not yet
-> undergone an independent external security review, and it must not be treated
-> as production-hardened or security-audited software.
+The architecture is published as the [whitepaper PDF](docs/quantlinks-whitepaper.pdf).
 
-## Install and run
+## Get the app
 
-Download the release artifact for your platform from the GitHub releases page
-and install it like any other system application:
+Download the release for your platform from the
+[releases page](https://github.com/quantlinks/quantlinks/releases) and install
+it like any other application:
 
 - **Linux:** install the `.deb` (`sudo dpkg -i quantlinks_*.deb`) or `.rpm`,
-  or unpack the tarball into `/opt/quantlinks`. The package installs `netd`,
-  `netctl`, `quantlinks-desktop`, role binaries, and hardened systemd units.
+  or unpack the tarball into `/opt/quantlinks`.
 - **macOS 13+:** open the `.dmg`, copy `Quantlinks.app` to `/Applications`, and
-  launch it from Applications. The app bundle includes the daemon, CLI, role
-  binaries, and LaunchDaemon registration helper.
-- **Windows:** run the NSIS installer
-  (`quantlinks-*-installer.exe`). It installs the desktop app, the
-  `quantlinks-netd` SCM service, `p2p://` link handling, `netctl`, role
-  binaries, and Wintun.
+  launch it from Applications.
+- **Windows:** run the NSIS installer (`quantlinks-*-installer.exe`).
 
-The desktop app connects to a node running with the same
-`--state-dir`/`--role`. Start the installed service (or a user node), then
-launch **Quantlinks**:
+On first launch the app starts a personal desktop node under your user account
+and opens the guided setup wizard. Follow along to enter a display name, review
+the fast-transfer defaults, and share a pairing link — no terminal or manual
+config editing is required. See the [quick start](docs/quickstart.md) and
+[using the app](docs/app-guide.md) guides.
 
-```sh
-# Linux service (installed package) or your user node
-sudo systemctl enable --now quantlinks-netd
-netd --role desktop --state-dir "$HOME/.local/share/quantlinks"
-quantlinks-desktop --state-dir "$HOME/.local/share/quantlinks" --role desktop
-```
-
-The browser-based loopback admin is available with `netd --web --web-port 9443`
-using the per-launch URL helper in the [quick start](docs/quickstart.md).
-Follow the built-in **Guided setup** wizard on first launch to create node key
-handles, pick 10 Gbps fiber/NAT/peer-discovery defaults, review the config
-plan, and share a QR pairing link — no terminal or manual config editing is
-required.
-
-To produce the same production packages from a source checkout, use the
+To produce the same installable packages from a source checkout, use the
 packaging scripts:
 
 ```sh
@@ -75,10 +53,9 @@ packaging scripts:
 pwsh ./packaging/windows/build-release.ps1 -WintunDllPath C:\path\to\wintun.dll -RequireInstaller
 ```
 
-See the [quick start](docs/quickstart.md) and [install guide](docs/install.md)
-for platform details and verification steps. The **Quick start** and **Using
-the app** guides target installed releases; contributors who want to build and
-run the current branch with isolated state can use the development workflow in
+See the [install guide](docs/install.md) for platform details and verification
+steps. Contributors who want to build and run the current branch with isolated
+state can use the development workflow in
 [CONTRIBUTING.md](CONTRIBUTING.md#prepare-your-environment) (`scripts/dev.sh`).
 
 Want to see two nodes exchange a message immediately with installed or release
@@ -101,7 +78,7 @@ happened and how to try the same flow in the control plane.
 **New here?**
 
 - **[Documentation site (GitHub Pages)](https://quantlinks.github.io/quantlinks/)** — searchable, localized, versioned docs.
-- **[Quick start](docs/quickstart.md)** — install, run from source, and verify a local node.
+- **[Quick start](docs/quickstart.md)** — install, open the app, and send a first message.
 - **[Two-node walkthrough](docs/two-node-tutorial.md)** — run two local nodes and deliver a first message.
 - **[Using the app](docs/app-guide.md)** — step-by-step desktop and web control-plane workflows.
 - **[Install and upgrade](docs/install.md)** — packages, platform integration, source builds, and reproducibility.
@@ -248,7 +225,7 @@ Reproducible desktop builds require the frontend bundle
 - **Windows installer:** binaries live under `%PROGRAMFILES%\quantlinks\`.
 
 Examples in the docs use bare command names once they are on your `PATH`; see
-the [quick start](docs/quickstart.md#where-the-commands-live) for platform
+the [install guide](docs/install.md#using-the-installed-app) for platform
 details.
 
 ## Development checks

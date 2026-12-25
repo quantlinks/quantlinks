@@ -198,5 +198,4 @@ relayed message test, see the [mesh network guide](mesh-network-guide.md).
 - BLE transport, Meshtastic protocol support, and flashing from the desktop UI
   are not included.
 - Live interactive media and TUN/plugin workloads remain rejected at E0.
-- This is alpha software without an independent security review; validate
-  behavior on your board before relying on it.
+- Validate behavior on your board before relying on it.

@@ -307,7 +307,7 @@ is on the repository's
 - **Keystore subprocess boundary:** tests guard invalid identifier rejection and
   prohibit secret material in argv; OS keychain/DPAPI/NRPT runtime behavior still
   depends on native platform sessions and operator smoke validation.
-- **Documentation delivery:** README (alpha status), full user/operator/install/
+- **Documentation delivery:** README, full user/operator/install/
   CLI/config/troubleshooting set, and a polished searchable GitHub Pages site
   with theme switching, responsive navigation, section tables of contents, and
   code-copy controls are generated from the same checked docs sources; internal

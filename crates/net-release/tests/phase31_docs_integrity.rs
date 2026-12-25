@@ -71,9 +71,12 @@ fn docs_links_and_locale_review_ledger_are_valid() {
     assert!(page.contains("../site.js"));
     let home = std::fs::read_to_string(root.join("docs/site/en/index.html")).unwrap();
     assert!(home.contains("class=\"hero\""));
-    assert!(home.contains("class=\"alpha-pill\""));
+    assert!(home.contains("class=\"hero-mark\""));
+    assert!(!home.contains("class=\"alpha-pill\""));
     let root_index = std::fs::read_to_string(root.join("docs/site/index.html")).unwrap();
     assert!(root_index.contains("class=\"locale-grid\""));
+    assert!(!root_index.contains("alpha-pill"));
     let readme = std::fs::read_to_string(root.join("README.md")).unwrap();
-    assert!(readme.contains("alpha testing"));
+    assert!(readme.contains("## Get the app"));
+    assert!(!readme.contains("alpha testing"));
 }

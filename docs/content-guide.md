@@ -75,12 +75,13 @@ headless-relay or field-relay).
 - Delivery receipts record monotonic acknowledgements without requiring a
   presence state.
 
-Current alpha boundary: `net-sync` provides the room/log/projection and workload
+Current scope: `net-sync` provides the room/log/projection and workload
 plumbing exposed through API events and the `sync-room` workload. The shared
 control plane reports workload status and event counters; end-user chat
 composition and room browsing use the library/API and workload state rather
-than a dedicated screen. Check the [feature catalog](features.md) for status. Attachment/object sizes follow the
-limits in [limits.md](limits.md).
+than a dedicated screen. Check the [feature catalog](features.md) for current
+availability. Attachment/object sizes follow the limits in
+[limits.md](limits.md).
 
 ## Voice and video media
 

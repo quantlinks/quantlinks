@@ -10,7 +10,8 @@
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -47,12 +48,101 @@ struct ShellConfig {
     session_file: Option<PathBuf>,
     /// Optional local service diagnostics probe URLs (`name=url`).
     diagnostic_urls: Vec<(String, String)>,
+    /// Start a bundled personal node when no endpoint overrides were passed.
+    auto_start: bool,
+}
+
+/// Resolves the per-user desktop state directory from platform environment values.
+fn desktop_state_dir_from_env(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(base) = env("LOCALAPPDATA").filter(|value| !value.is_empty()) {
+            return Some(PathBuf::from(base).join("quantlinks"));
+        }
+        if let Some(base) = env("USERPROFILE").filter(|value| !value.is_empty()) {
+            return Some(
+                PathBuf::from(base)
+                    .join("AppData")
+                    .join("Local")
+                    .join("quantlinks"),
+            );
+        }
+        None
+    }
+    #[cfg(target_os = "macos")]
+    {
+        env("HOME").filter(|value| !value.is_empty()).map(|home| {
+            PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("quantlinks")
+        })
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Some(base) = env("XDG_DATA_HOME").filter(|value| !value.is_empty()) {
+            return Some(PathBuf::from(base).join("quantlinks"));
+        }
+        env("HOME").filter(|value| !value.is_empty()).map(|home| {
+            PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("quantlinks")
+        })
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        drop(env);
+        None
+    }
+}
+
+/// Returns the per-user state directory for the desktop personal node.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the desktop shell needs the platform per-user data directory; this is app state placement, not layered node configuration"
+)]
+fn default_desktop_state_dir() -> PathBuf {
+    desktop_state_dir_from_env(|key| std::env::var_os(key))
+        .unwrap_or_else(|| PathBuf::from("quantlinks-state"))
+}
+
+/// Owns a bundled `netd` child started by the desktop shell.
+#[derive(Debug)]
+struct PersonalNode {
+    /// Child process handle when this shell started the node.
+    child: Option<Child>,
+}
+
+impl PersonalNode {
+    /// Creates a handle for a pre-existing or explicitly configured node.
+    const fn existing() -> Self {
+        Self { child: None }
+    }
+
+    /// Terminates only the child process that this shell started.
+    fn terminate(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            if let Err(error) = child.kill() {
+                eprintln!("quantlinks-desktop: could not stop personal node: {error}");
+            }
+            if let Err(error) = child.wait() {
+                eprintln!("quantlinks-desktop: could not reap personal node: {error}");
+            }
+        }
+    }
+}
+
+impl Drop for PersonalNode {
+    fn drop(&mut self) {
+        self.terminate();
+    }
 }
 
 impl ShellConfig {
     fn from_process_args() -> Self {
-        let mut state_dir = PathBuf::from("quantlinks-state");
-        let mut role = String::from("desktop");
+        let mut state_dir = None;
+        let mut role = None;
         let mut session_file = None;
         let mut diagnostic_urls = Vec::new();
         let mut args = std::env::args().skip(1);
@@ -60,12 +150,12 @@ impl ShellConfig {
             match arg.as_str() {
                 "--state-dir" => {
                     if let Some(value) = args.next() {
-                        state_dir = PathBuf::from(value);
+                        state_dir = Some(PathBuf::from(value));
                     }
                 }
                 "--role" => {
                     if let Some(value) = args.next() {
-                        role = value;
+                        role = Some(value);
                     }
                 }
                 "--session-file" => {
@@ -85,11 +175,13 @@ impl ShellConfig {
                 _ => {}
             }
         }
+        let auto_start = state_dir.is_none() && role.is_none() && session_file.is_none();
         Self {
-            state_dir,
-            role,
+            state_dir: state_dir.unwrap_or_else(default_desktop_state_dir),
+            role: role.unwrap_or_else(|| String::from("desktop")),
             session_file,
             diagnostic_urls,
+            auto_start,
         }
     }
 
@@ -98,6 +190,131 @@ impl ShellConfig {
             .clone()
             .unwrap_or_else(|| self.state_dir.join("netd-session.json"))
     }
+}
+
+/// Returns the sibling `netd` binary path when packaged next to the shell.
+fn sibling_netd_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let parent = exe.parent()?;
+    let candidate = parent.join(format!("netd{}", std::env::consts::EXE_SUFFIX));
+    candidate.is_file().then_some(candidate)
+}
+
+/// Returns true when an existing node at the configured endpoint answers.
+fn existing_node_is_live(config: &ShellConfig) -> bool {
+    let Ok(credentials) = netctl::SessionCredentials::load(&config.credentials_path()) else {
+        return false;
+    };
+    let endpoint = LocalEndpoint::for_state_dir(&config.state_dir, &config.role);
+    let client = LocalApiClient::new(endpoint, credentials);
+    match client.get_node_status() {
+        Ok(_) => true,
+        Err(error) if error.kind == CliErrorKind::Connection => false,
+        Err(error) if error.kind == CliErrorKind::Credentials => false,
+        // A live node that rejected this session must not be replaced by a
+        // second node in the same state directory.
+        Err(_) => true,
+    }
+}
+
+/// Opens the personal-node log file under the state directory.
+fn open_personal_node_log(state_dir: &Path) -> Option<std::fs::File> {
+    let log_path = state_dir.join("netd.log");
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(log_path).ok()
+}
+
+/// Starts a bundled desktop-role `netd` when no live personal node exists.
+fn ensure_personal_node(config: &ShellConfig) -> (PersonalNode, Option<String>) {
+    if !config.auto_start || existing_node_is_live(config) {
+        return (PersonalNode::existing(), None);
+    }
+    let Some(netd) = sibling_netd_path() else {
+        return (
+            PersonalNode::existing(),
+            Some(String::from(
+                "no running node was found and the bundled netd binary is missing; start netd manually or reinstall the app",
+            )),
+        );
+    };
+    if let Err(error) = std::fs::create_dir_all(&config.state_dir) {
+        return (
+            PersonalNode::existing(),
+            Some(format!(
+                "cannot create personal node state directory {}: {error}",
+                config.state_dir.display()
+            )),
+        );
+    }
+    let log = open_personal_node_log(&config.state_dir);
+    let mut command = Command::new(&netd);
+    command
+        .arg("--role")
+        .arg(&config.role)
+        .arg("--state-dir")
+        .arg(&config.state_dir)
+        .stdin(Stdio::null());
+    match log.as_ref().and_then(|file| file.try_clone().ok()) {
+        Some(stderr) => {
+            if let Some(stdout) = log {
+                command.stdout(Stdio::from(stdout));
+            }
+            command.stderr(Stdio::from(stderr));
+        }
+        None => {
+            command.stdout(Stdio::null()).stderr(Stdio::null());
+        }
+    }
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            return (
+                PersonalNode::existing(),
+                Some(format!(
+                    "could not start personal node {}: {error}",
+                    netd.display()
+                )),
+            );
+        }
+    };
+    let endpoint = LocalEndpoint::for_state_dir(&config.state_dir, &config.role);
+    for _attempt in 0..120_u16 {
+        if let Ok(Some(status)) = child.try_wait() {
+            return (
+                PersonalNode::existing(),
+                Some(format!(
+                    "personal node exited during startup ({status}); see {}/netd.log",
+                    config.state_dir.display()
+                )),
+            );
+        }
+        if let Ok(credentials) = netctl::SessionCredentials::load(&config.credentials_path()) {
+            let client = LocalApiClient::new(endpoint.clone(), credentials);
+            if client.get_node_status().is_ok() {
+                return (PersonalNode { child: Some(child) }, None);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if let Err(error) = child.kill() {
+        eprintln!("quantlinks-desktop: could not stop slow personal node: {error}");
+    }
+    if let Err(error) = child.wait() {
+        eprintln!("quantlinks-desktop: could not reap slow personal node: {error}");
+    }
+    (
+        PersonalNode::existing(),
+        Some(format!(
+            "personal node did not become ready within 12 seconds; see {}/netd.log",
+            config.state_dir.display()
+        )),
+    )
 }
 
 /// Cached local API client with the credential file modification time.
@@ -114,6 +331,7 @@ struct CachedSession {
 struct ShellBackend {
     config: ShellConfig,
     session: Mutex<Option<CachedSession>>,
+    startup_note: Option<String>,
 }
 
 impl ShellBackend {
@@ -121,7 +339,13 @@ impl ShellBackend {
         Self {
             config,
             session: Mutex::new(None),
+            startup_note: None,
         }
+    }
+
+    fn with_startup_note(mut self, startup_note: Option<String>) -> Self {
+        self.startup_note = startup_note;
+        self
     }
 
     fn session_mtime(&self) -> Option<SystemTime> {
@@ -620,6 +844,7 @@ fn shell_info(backend: &ShellBackend) -> serde_json::Value {
         "role": backend.config.role,
         "session_file": backend.config.credentials_path().display().to_string(),
         "diagnostic_probe_count": backend.config.diagnostic_urls.len(),
+        "startup_note": backend.startup_note,
     })
 }
 
@@ -895,10 +1120,10 @@ fn main() {
         return;
     }
     let config = ShellConfig::from_process_args();
-    let backend = Arc::new(ShellBackend::new(config));
     #[cfg(target_os = "macos")]
     register_launch_daemon();
     if std::env::args().any(|arg| arg == "--diagnostics-smoke") {
+        let backend = Arc::new(ShellBackend::new(config));
         let daemon = dispatch_backend_call(backend.as_ref(), "diagnostics", &serde_json::json!({}));
         let probes = dispatch_backend_call(
             backend.as_ref(),
@@ -927,7 +1152,13 @@ fn main() {
         return;
     }
 
-    tauri::Builder::default()
+    let (mut personal_node, startup_note) = ensure_personal_node(&config);
+    if let Some(note) = &startup_note {
+        eprintln!("quantlinks-desktop: {note}");
+    }
+    let backend = Arc::new(ShellBackend::new(config).with_startup_note(startup_note));
+
+    let app = tauri::Builder::default()
         .manage(Arc::clone(&backend))
         .manage(Arc::new(Mutex::new(TrayConnection {
             state: String::from("relay"),
@@ -984,6 +1215,66 @@ fn main() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("failed to run quantlinks desktop shell");
+        .build(tauri::generate_context!())
+        .expect("failed to build quantlinks desktop shell");
+    app.run(move |_app_handle, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            personal_node.terminate();
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::desktop_state_dir_from_env;
+    use std::ffi::OsString;
+    use std::path::PathBuf;
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn desktop_state_dir_prefers_xdg_then_home() {
+        let xdg = desktop_state_dir_from_env(|key| match key {
+            "XDG_DATA_HOME" => Some(OsString::from("/tmp/xdg")),
+            "HOME" => Some(OsString::from("/home/user")),
+            _ => None,
+        });
+        assert_eq!(xdg, Some(PathBuf::from("/tmp/xdg/quantlinks")));
+        let home = desktop_state_dir_from_env(|key| match key {
+            "HOME" => Some(OsString::from("/home/user")),
+            _ => None,
+        });
+        assert_eq!(
+            home,
+            Some(PathBuf::from("/home/user/.local/share/quantlinks"))
+        );
+        assert_eq!(desktop_state_dir_from_env(|_| None), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn desktop_state_dir_uses_application_support() {
+        let dir = desktop_state_dir_from_env(|key| match key {
+            "HOME" => Some(OsString::from("/Users/user")),
+            _ => None,
+        });
+        assert_eq!(
+            dir,
+            Some(PathBuf::from(
+                "/Users/user/Library/Application Support/quantlinks"
+            ))
+        );
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn desktop_state_dir_prefers_local_app_data() {
+        let dir = desktop_state_dir_from_env(|key| match key {
+            "LOCALAPPDATA" => Some(OsString::from(r"C:\Users\user\AppData\Local")),
+            _ => None,
+        });
+        assert_eq!(
+            dir,
+            Some(PathBuf::from(r"C:\Users\user\AppData\Local").join("quantlinks"))
+        );
+    }
 }

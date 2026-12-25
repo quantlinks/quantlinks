@@ -16,7 +16,7 @@ use crate::error::ReleaseError;
 pub const DOCS_SITE_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 76] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 71] = [
     "site_title",
     "site_tagline",
     "skip_content",
@@ -84,12 +84,7 @@ pub const REQUIRED_SITE_STRINGS: [&str; 76] = [
     "ui_toc",
     "ui_copy",
     "ui_copied",
-    "ui_alpha",
     "ui_repository",
-    "hero_quickstart",
-    "hero_install",
-    "hero_user_guide",
-    "hero_cli_reference",
     "footer_version",
     "footer_human_translation",
     "footer_machine_translation",
@@ -1192,7 +1187,6 @@ pub fn build_docs_site(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, Release
 <main class="root-shell" id="content" tabindex="-1">
   <section class="root-hero">
     <img class="root-logo" src="assets/logo.svg" alt="quantlinks" width="88" height="88">
-    <div><span class="alpha-pill">Alpha</span></div>
     <h1>quantlinks</h1>
     <p class="root-tagline">Post-quantum peer-to-peer network and service stack. Choose a language to read the documentation.</p>
     <a class="btn btn-primary" href="en/index.html">English documentation</a>
@@ -1574,50 +1568,11 @@ fn render_home_hero(
 ) -> String {
     let site_title = localized(strings, "site_title", "quantlinks documentation");
     let tagline = localized(strings, "site_tagline", "");
-    let alpha = localized(strings, "ui_alpha", "Alpha");
     let quickstart = localized(strings, "page-quickstart", "Quick start");
     let install = localized(strings, "page-install", "Install");
-    let user_guide = localized(strings, "page-user-guide", "User guide");
-    let cli_reference = localized(strings, "page-cli-reference", "CLI reference");
     let repository = localized(strings, "ui_repository", "Repository");
-    let cards = [
-        (
-            "quickstart",
-            "01",
-            quickstart,
-            localized(strings, "hero_quickstart", ""),
-        ),
-        (
-            "install",
-            "02",
-            install,
-            localized(strings, "hero_install", ""),
-        ),
-        (
-            "user-guide",
-            "03",
-            user_guide,
-            localized(strings, "hero_user_guide", ""),
-        ),
-        (
-            "cli-reference",
-            "04",
-            cli_reference,
-            localized(strings, "hero_cli_reference", ""),
-        ),
-    ];
-    let mut card_html = String::new();
-    for (slug, index, title, description) in cards {
-        card_html.push_str(&format!(
-            "<a class=\"hero-card\" href=\"{href}\"><span class=\"card-index\">{index}</span><span class=\"card-title\">{title}</span><span class=\"card-desc\">{description}</span></a>\n",
-            href = escape_html(&page_href(root_prefix, locale_id, slug)),
-            index = escape_html(index),
-            title = escape_html(title),
-            description = escape_html(description),
-        ));
-    }
     format!(
-        "<section class=\"hero\">\n<div class=\"hero-mark\"><img src=\"{prefix}assets/logo.svg\" alt=\"\" width=\"72\" height=\"72\"></div>\n<div class=\"hero-kicker\"><span class=\"alpha-pill\">{alpha}</span></div>\n<h1>{site_title}</h1>\n<p class=\"hero-lede\">{tagline}</p>\n<div class=\"hero-actions\"><a class=\"btn btn-primary\" href=\"{quick_href}\">{quickstart}</a><a class=\"btn\" href=\"{install_href}\">{install}</a><a class=\"btn\" href=\"https://github.com/quantlinks/quantlinks\">{repository}</a></div>\n<div class=\"hero-grid\">\n{cards}</div>\n</section>\n",
+        "<section class=\"hero\">\n<div class=\"hero-mark\"><img src=\"{prefix}assets/logo.svg\" alt=\"\" width=\"64\" height=\"64\"></div>\n<h1>{site_title}</h1>\n<p class=\"hero-lede\">{tagline}</p>\n<div class=\"hero-actions\"><a class=\"btn btn-primary\" href=\"{quick_href}\">{quickstart}</a><a class=\"btn\" href=\"{install_href}\">{install}</a><a class=\"btn btn-quiet\" href=\"https://github.com/quantlinks/quantlinks\">{repository}</a></div>\n</section>\n",
         prefix = escape_html(root_prefix),
         site_title = escape_html(site_title),
         tagline = escape_html(tagline),
@@ -1626,8 +1581,6 @@ fn render_home_hero(
         install_href = escape_html(&page_href(root_prefix, locale_id, "install")),
         install = escape_html(install),
         repository = escape_html(repository),
-        cards = card_html,
-        alpha = escape_html(alpha),
     )
 }
 
@@ -1656,7 +1609,6 @@ fn render_page(
     let toc_label = localized(strings, "ui_toc", "On this page");
     let copy_label = localized(strings, "ui_copy", "Copy");
     let copied_label = localized(strings, "ui_copied", "Copied!");
-    let alpha = localized(strings, "ui_alpha", "Alpha");
     let repository = localized(strings, "ui_repository", "Repository");
     let home_href = page_href(root_prefix, locale_id, "home");
 
@@ -1799,12 +1751,12 @@ fn render_page(
       <img class="brand-logo" src="{prefix}assets/logo.svg" alt="" width="38" height="38">
       <span class="brand-copy"><span class="brand-title">{site_title}</span><span class="brand-tagline">{tagline}</span></span>
     </a>
-    <span class="alpha-pill">{alpha}</span>
     <div class="header-actions">
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">{search_label}</label>
-        <input id="site-search" class="search-input" type="search" placeholder="{search_label}" aria-label="{search_label}" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="{search_label}" aria-label="{search_label}" aria-keyshortcuts="/ Control+K Meta+K" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <kbd class="search-shortcut" aria-hidden="true">/</kbd>
         <div id="search-results" class="search-results" hidden></div>
         <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
@@ -1869,7 +1821,6 @@ fn render_page(
         skip = escape_html(skip),
         menu = escape_html(menu),
         home_href = escape_html(&home_href),
-        alpha = escape_html(alpha),
         search_label = escape_html(search),
         theme = escape_html(theme),
         repository = escape_html(repository),
@@ -2266,7 +2217,7 @@ fn render_markdown(markdown: &str, copy_label: &str, table_label: &str) -> Rende
             continue;
         }
         if trimmed.starts_with('>') {
-            let mut quote = String::new();
+            let mut quote_lines: Vec<String> = Vec::new();
             while let Some(quote_line) = lines.get(index) {
                 let quote_trimmed = quote_line.trim();
                 let Some(rest) = quote_trimmed.strip_prefix('>') else {
@@ -2274,17 +2225,22 @@ fn render_markdown(markdown: &str, copy_label: &str, table_label: &str) -> Rende
                 };
                 let rest = rest.trim();
                 if !rest.is_empty() {
-                    if !quote.is_empty() {
-                        quote.push(' ');
-                    }
-                    quote.push_str(rest);
+                    quote_lines.push(String::from(rest));
                 }
                 index = index.saturating_add(1);
             }
-            out.push_str(&format!(
-                "<blockquote><p>{}</p></blockquote>\n",
-                inline_markdown(&quote)
-            ));
+            if let Some((kind, label, body)) = callout_parts(&quote_lines) {
+                out.push_str(&format!(
+                    "<aside class=\"callout callout-{kind}\" role=\"note\"><p class=\"callout-title\">{label}</p><p>{}</p></aside>\n",
+                    inline_markdown(&body)
+                ));
+            } else {
+                let quote = quote_lines.join(" ");
+                out.push_str(&format!(
+                    "<blockquote><p>{}</p></blockquote>\n",
+                    inline_markdown(&quote)
+                ));
+            }
             continue;
         }
         if trimmed.starts_with('|')
@@ -2353,6 +2309,29 @@ fn render_markdown(markdown: &str, copy_label: &str, table_label: &str) -> Rende
         out.push_str(&format!("<p>{}</p>\n", inline_markdown(&paragraph)));
     }
     RenderedMarkdown { html: out, toc }
+}
+
+/// Parses a `> [!NOTE]`-style callout block into kind, label, and body text.
+fn callout_parts(lines: &[String]) -> Option<(&'static str, &'static str, String)> {
+    let first = lines.first()?;
+    let rest = first.strip_prefix("[!")?;
+    let close = rest.find(']')?;
+    let (kind, label) = match rest[..close].trim().to_ascii_lowercase().as_str() {
+        "note" => ("note", "Note"),
+        "tip" => ("tip", "Tip"),
+        "warning" => ("warning", "Warning"),
+        "important" => ("important", "Important"),
+        _ => return None,
+    };
+    let mut parts = Vec::new();
+    let tail = rest[close + 1..].trim();
+    if !tail.is_empty() {
+        parts.push(String::from(tail));
+    }
+    for line in &lines[1..] {
+        parts.push(line.clone());
+    }
+    Some((kind, label, parts.join(" ")))
 }
 
 fn leading_spaces(line: &str) -> usize {
@@ -2762,6 +2741,19 @@ mod tests {
         assert!(html.contains("<span class=\"tok-comment\"># &lt;tag&gt;</span>"));
         let plain = markdown_to_html("```text\n<tag> & value\n```\n");
         assert!(plain.contains("<code class=\"language-text\">&lt;tag&gt; &amp; value\n</code>"));
+    }
+
+    #[test]
+    fn callouts_render_as_notices_while_plain_blockquotes_remain_quotes() {
+        let html = markdown_to_html("> [!NOTE]\n> Start the app and follow setup.\n");
+        assert!(html.contains("<aside class=\"callout callout-note\" role=\"note\">"));
+        assert!(html.contains("<p class=\"callout-title\">Note</p>"));
+        assert!(html.contains("<p>Start the app and follow setup.</p>"));
+        let warning = markdown_to_html("> [!WARNING] Check the radio policy.\n");
+        assert!(warning.contains("callout-warning"));
+        assert!(warning.contains("Check the radio policy."));
+        let quote = markdown_to_html("> Plain quote stays a blockquote.\n");
+        assert!(quote.contains("<blockquote><p>Plain quote stays a blockquote.</p></blockquote>"));
     }
 
     #[test]

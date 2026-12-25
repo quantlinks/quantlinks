@@ -22,12 +22,12 @@
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
       <span class="brand-copy"><span class="brand-title">وثائق quantlinks</span><span class="brand-tagline">حزمة شبكة وخدمات ند-للند لاحقة الكم ومتعددة المنصات</span></span>
     </a>
-    <span class="alpha-pill">ألفا</span>
     <div class="header-actions">
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">البحث في الوثائق</label>
-        <input id="site-search" class="search-input" type="search" placeholder="البحث في الوثائق" aria-label="البحث في الوثائق" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="البحث في الوثائق" aria-label="البحث في الوثائق" aria-keyshortcuts="/ Control+K Meta+K" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <kbd class="search-shortcut" aria-hidden="true">/</kbd>
         <div id="search-results" class="search-results" hidden></div>
         <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
@@ -140,7 +140,7 @@
 <span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks&quot;</span> \
   <span class="tok-flag">--web</span> <span class="tok-flag">--web-port</span> <span class="tok-number">9443</span>
 </code></pre></div>
-<p>The web admin binds loopback only, is disabled by default, and writes a user-private session file (<code>netd-session.json</code>) containing the per-launch bearer token and scoped admin/read-only chains. Open <code>http://127.0.0.1:9443/#token=&lt;bearer_token&gt;</code> with the token from that file (the <a href="quickstart.html#3-open-and-explore-the-control-plane">quick start</a> has copy-paste POSIX and PowerShell snippets that print the authenticated URL); the token is consumed from the URL fragment into memory and stripped from the address bar. The renderer never holds keys or tokens; all calls use the local <code>net-api</code> boundary with Host/Origin/token checks and no cookie sessions. Installed desktop and service packages launch through the platform app entry or service manager (systemd, LaunchDaemon/<code>SMAppService</code>, or the Windows SCM service); print the loopback web-admin URL from the user-private session file with the helper in the <a href="quickstart.html#3-open-and-explore-the-control-plane">quick start</a>.</p>
+<p>The web admin binds loopback only, is disabled by default, and writes a user-private session file (<code>netd-session.json</code>) containing the per-launch bearer token and scoped admin/read-only chains. Open <code>http://127.0.0.1:9443/#token=&lt;bearer_token&gt;</code> with the token from that file (the <a href="app-guide.html#printing-the-web-admin-url">Using the app</a> guide has copy-paste POSIX and PowerShell snippets that print the authenticated URL); the token is consumed from the URL fragment into memory and stripped from the address bar. The renderer never holds keys or tokens; all calls use the local <code>net-api</code> boundary with Host/Origin/token checks and no cookie sessions. Installed desktop and service packages launch through the platform app entry or service manager (systemd, LaunchDaemon/<code>SMAppService</code>, or the Windows SCM service); print the loopback web-admin URL from the user-private session file with the helper in the <a href="app-guide.html#printing-the-web-admin-url">Using the app</a> guide.</p>
 <p>For a self-contained two-node example, see the <a href="two-node-tutorial.html">two-node walkthrough</a>.</p>
 <h2 id="what-you-can-do-from-the-control-plane">What you can do from the control plane</h2>
 <ul>

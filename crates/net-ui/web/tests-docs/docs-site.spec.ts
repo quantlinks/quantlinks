@@ -71,9 +71,13 @@ test.describe("localized docs site", () => {
 
     await page.goto("/en/index.html");
     await expect(page.locator(".hero")).toBeVisible();
+    await expect(page.locator(".hero-mark")).toBeVisible();
     await expect(page.locator(".brand-title")).toContainText("quantlinks documentation");
-    await expect(page.locator(".alpha-pill").first()).toContainText("Alpha");
+    await expect(page.locator(".alpha-pill")).toHaveCount(0);
     await expect(page.locator(".toc-link").first()).toBeVisible();
+    await page.locator(".hero h1").click();
+    await page.keyboard.press("/");
+    await expect(page.locator("#site-search")).toBeFocused();
 
     await page.fill("#site-search", "policy");
     const result = page.locator(".search-result").first();
@@ -84,6 +88,7 @@ test.describe("localized docs site", () => {
     await expect(page.locator("h1")).toContainText("Policy bundles");
 
     await page.goto("/en/quickstart.html");
+    await expect(page.locator(".callout").first()).toBeVisible();
     const copyButton = page.locator("[data-copy-button]").first();
     await copyButton.click();
     await expect(copyButton.locator(".copy-label")).toHaveText("Copied!");

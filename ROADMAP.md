@@ -2,16 +2,17 @@
 
 This roadmap describes what the quantlinks project intends to work on over the
 next year and what it explicitly does not intend to do. It is a volunteer-run
-project at alpha stage; priorities may shift as testing, security review, and
-community feedback uncover issues. Detailed design authority remains with the
-architecture whitepaper and the ADRs in [docs/decisions/](docs/decisions/).
+project under active development; priorities may shift as testing, security
+review, and community feedback uncover issues. Detailed design authority
+remains with the architecture whitepaper and the ADRs in
+[docs/decisions/](docs/decisions/).
 
 ## Goals
 
-1. **Move from alpha toward a reviewable beta.** Stabilise the wire protocol
-   and public APIs where the whitepaper already defines them, close the
-   highest-risk items in [docs/threat-model.md](docs/threat-model.md), and keep
-   compatibility and upgrade notes in each release.
+1. **Reach release-ready stability.** Stabilise the wire protocol and public
+   APIs where the whitepaper already defines them, close the highest-risk items
+   in [docs/threat-model.md](docs/threat-model.md), and keep compatibility and
+   upgrade notes in each release.
 2. **Strengthen verification evidence.** Expand fuzzing, property tests, Kani
    harnesses, Miri/sanitizer coverage, and deterministic simulations on the
    security-sensitive boundaries; keep the verification matrix in
@@ -33,7 +34,7 @@ architecture whitepaper and the ADRs in [docs/decisions/](docs/decisions/).
    release/access continuity so the project is not dependent on one person.
 7. **Prepare for independent security review.** Maintain the threat model,
    internal attack-surface audits, and evidence needed for an external review
-   when resources allow; do not describe the prototype as externally audited
+   when resources allow; do not describe the project as externally audited
    until that review has happened.
 
 ## Non-goals
@@ -43,7 +44,7 @@ architecture whitepaper and the ADRs in [docs/decisions/](docs/decisions/).
   AGPL-3.0-only as described in [GOVERNANCE.md](GOVERNANCE.md).
 - No lawful-intercept backdoor or content-inspection facility.
 - No claim of production-hardened status, formal security certification, or a
-  service-level guarantee while the project is alpha and unreviewed.
+  service-level guarantee before an independent review is complete.
 - No cover-traffic, anonymity, or metadata-resistance guarantee beyond the
   limits documented in the whitepaper and [docs/limits.md](docs/limits.md).
 - No classical-only cryptography fallback on the wire that undermines the

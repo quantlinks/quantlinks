@@ -12,8 +12,8 @@ underlying transport and envelope settings, see the
 ## One-command demo
 
 Install a release package or build a production artifact with the platform
-packaging scripts first (see [quickstart.md](quickstart.md)), then run the demo
-script:
+packaging scripts first (see [install.md](install.md#build-from-source)), then
+run the demo script:
 
 ```sh
 ./scripts/demo/two-node-message.sh
@@ -90,12 +90,12 @@ netd --role desktop --state-dir "$WORK/beta" \
   --web --web-port 9444
 ```
 
-Open the authenticated local URL as described in
-[Start a local node](quickstart.md#2-start-a-local-node), then open **Connect**
-to see the Messages card and the inbound message history. The session file is
-private to your user and its bearer token is a secret; use the
-[web-admin URL lookup](quickstart.md#3-open-and-explore-the-control-plane)
-helper in the quick start rather than sharing or copying the file.
+Open the authenticated local URL as described in the
+[loopback web-admin guide](app-guide.md#loopback-web-admin), then open
+**Connect** to see the Messages card and the inbound message history. The
+session file is private to your user and its bearer token is a secret; use the
+[web-admin URL lookup](app-guide.md#printing-the-web-admin-url)
+helper rather than sharing or copying the file.
 
 ## Enable automatic exchange between peers
 
@@ -109,7 +109,7 @@ and message workflow. For constrained or field deployments, see the
 
 ## Next steps
 
-- [Quick start](quickstart.md) — install, run, and verify a local node
+- [Quick start](quickstart.md) — install, open the app, and send a first message
 - [Using the app](app-guide.md) — walk through every control-plane workflow
 - [CLI reference](cli-reference.md) — commands, flags, and exit codes
 - [Troubleshooting](troubleshooting.md) — diagnostics and common failures

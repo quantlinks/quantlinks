@@ -246,5 +246,5 @@ expiry/quota behavior.
 - One live `[radio]` modem per node and shared-channel topology only; no BLE,
   Meshtastic, two-channel bridge, or flashing from the UI.
 - Live interactive media and TUN/plugin workloads remain rejected at E0.
-- This is alpha software without an independent security review; validate
-  behavior on your boards and against local regulations before relying on it.
+- Validate behavior on your boards and against local regulations before
+  relying on it.

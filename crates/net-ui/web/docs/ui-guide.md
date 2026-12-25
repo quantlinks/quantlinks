@@ -331,7 +331,12 @@ its tooltip summarizes connection plus host CPU/memory; system notifications
 fire for degraded/blocked transitions and emergency stop completion; `p2p://`
 links are registered to the shell. The shell accepts `--state-dir`, `--role`,
 `--session-file`, repeatable `--diagnostics-url NAME=URL`, and
-`--diagnostics-smoke`.
+`--diagnostics-smoke`. With no state flags it uses the per-user data directory
+(`~/.local/share/quantlinks` on Linux, `~/Library/Application Support/quantlinks`
+on macOS, `%LOCALAPPDATA%\quantlinks` on Windows), reuses a reachable node
+there, and otherwise starts a bundled `netd --role desktop` for that directory.
+Passing `--state-dir`, `--role`, or `--session-file` disables automatic startup
+and connects only to the node you started.
 
 ## In-app documentation {#docs}
 

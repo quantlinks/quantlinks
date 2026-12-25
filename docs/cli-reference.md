@@ -180,7 +180,7 @@ netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
   Open `http://127.0.0.1:N/#token=<bearer_token>` using the user-private
   `<state-dir>/netd-session.json` token; the fragment token is consumed into
   memory and stripped from the URL. The
-  [quick start](quickstart.md#3-open-and-explore-the-control-plane) includes
+  [Using the app](app-guide.md#printing-the-web-admin-url) includes
   POSIX and PowerShell snippets that print the authenticated URL from the
   session file. See [app-guide.md](app-guide.md) for the UI walkthrough. The
   installed Linux package starts `netd` through the hardened

@@ -22,12 +22,12 @@
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
       <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</span></span>
     </a>
-    <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Rechercher dans la documentation</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" aria-keyshortcuts="/ Control+K Meta+K" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <kbd class="search-shortcut" aria-hidden="true">/</kbd>
         <div id="search-results" class="search-results" hidden></div>
         <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
@@ -128,7 +128,7 @@
 <li><code>quantlinks-whitepaper.pdf</code> — typeset, human-readable architecture whitepaper (the primary specification). Built from <code>whitepaper/quantlinks-whitepaper.typ</code>.</li>
 <li><code>whitepaper/</code> — editable Typst source and build script for the whitepaper.</li>
 <li><code>decisions/</code> — Architecture Decision Records (ADRs).</li>
-<li><code>quickstart.md</code> — first-run quick start for desktop, CLI, and headless nodes.</li>
+<li><code>quickstart.md</code> — first-run quick start for the desktop app and first message.</li>
 <li><code>two-node-tutorial.md</code> — self-contained two-node walkthrough for a first message.</li>
 <li><code>app-guide.md</code> — task-oriented walkthrough of the desktop/web control plane and every app workflow.</li>
 <li><code>install.md</code> — platform installation, service setup, upgrades, and source builds.</li>
@@ -179,6 +179,7 @@
 <li>Treat the whitepaper as the source of truth; keep section numbering and references stable when editing.</li>
 <li>ADRs record decisions that affect architecture, licensing, or governance.</li>
 <li>Operational runbooks live in <code>docs/runbooks/</code> and are built into the localized static site.</li>
+<li>Use <code>&gt; [!NOTE]</code>, <code>&gt; [!TIP]</code>, <code>&gt; [!WARNING]</code>, and <code>&gt; [!IMPORTANT]</code> callouts sparingly for prerequisites and safety notes.</li>
 </ul>
 <h2 id="building-the-localized-docs-site">Building the localized docs site</h2>
 <p>Requires the pinned Rust toolchain:</p>
