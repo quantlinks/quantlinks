@@ -27,13 +27,21 @@ s.close()
 PY
 )}"
 work="$(mktemp -d "${TMPDIR:-/tmp}/quantlinks-live-e2e.XXXXXX")"
+artifacts_dir="${QUANTLINKS_LIVE_E2E_ARTIFACTS:-}"
 pid=""
 cleanup() {
+  local rc=$?
+  trap - EXIT
+  if [[ "$rc" -ne 0 && -n "$artifacts_dir" && -f "$work/netd.log" ]]; then
+    mkdir -p "$artifacts_dir" || true
+    cp "$work/netd.log" "$artifacts_dir/live-e2e-netd.log" || true
+  fi
   if [[ -n "$pid" ]]; then
     kill "$pid" >/dev/null 2>&1 || true
     wait "$pid" 2>/dev/null || true
   fi
-  rm -rf "$work"
+  rm -rf "$work" || true
+  exit "$rc"
 }
 trap cleanup EXIT
 
