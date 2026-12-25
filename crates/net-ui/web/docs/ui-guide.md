@@ -16,9 +16,9 @@ A **Connection dashboard** summarizes connection state, active peers, live
 latency, Tx/Rx throughput, encryption health, tunnel attachment, and quick VPN
 controls (overlay toggle, split vs. full tunnel, DNS mode, route list, and the
 kill-switch/firewall block) plus port, NAT, and reachability diagnostics. The
-exit-node preference is shown disabled until exit-node routing is available in
-the daemon. Dashboard metrics refresh automatically while the window is
-visible and idle. VPN changes are staged as a plan and require explicit
+exit-node preference selects a contact with a known mesh endpoint (or Auto to
+let the daemon choose) and is applied through the same plan/confirmation flow.
+Dashboard metrics refresh automatically while the window is visible and idle. VPN changes are staged as a plan and require explicit
 confirmation before apply. The **setup guide** shows up to four first-run
 steps derived from live state:
 confirm role/preset, run a connection check, add a contact, and send a first
@@ -47,8 +47,9 @@ daemon-managed keystore references (`keystore:node` and `keystore:user`) that
 the daemon resolves; the wizard never creates keys and raw private keys never
 enter the renderer or configuration. The storage step records the store-and-
 forward path; the VPN step selects overlay enablement, split or full tunnel,
-DNS mode, and kill switch. Exit-node routing is not yet available in the
-daemon, so that control is shown disabled. The review step previews the
+DNS mode, kill switch, and (when contacts have mesh endpoints) an exit-node
+preference. The exit node is stored as `vpn.exit_node` and goes through plan
+and apply like every other VPN setting. The review step previews the
 generated TOML patch, requests a config plan, shows the typed diff, and requires
 the confirmation checkbox before applying. On success it saves a non-secret
 "Guided setup" connection profile, runs the read-only connection check, and
@@ -72,8 +73,11 @@ The Connect surface also includes a modern Messages view with grouped
 date/sender messages, timestamps, daemon-reported delivery states, a draft
 indicator, conversation shortcuts for contacts, reply quoting, and searchable
 history. Drag and drop files onto the drop zone (or use **Attach files**) to
-share them as `p2p://share` links with progress bars and inline image/text
-previews; ready attachments can be sent with the next message. Enter a
+transfer them to the contact's mesh endpoint; ready attachments are sent with
+the next message as `p2p://file` links with progress bars, inline image/text
+previews on the receiving node, and download links. Contacts added from a
+pairing link or QR code carry the mesh endpoint needed for file transfer.
+Enter a
 destination and message body, optionally an expiry override in seconds (`0`
 uses `[store_forward] message_expiry_secs`), and select **Send message**. The daemon automatically selects E0 store-and-forward parcels for
 constrained/5 kbps links or a direct E1–E3 stream for broadband links, learns

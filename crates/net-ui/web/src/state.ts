@@ -39,6 +39,7 @@ import {
   type Contact,
   type SavedProfile,
   contactsFromRecords,
+  loadContactEndpoints,
   loadSetupDismissed,
   profilesFromRecords,
   saveSetupDismissed,
@@ -88,10 +89,18 @@ export interface ChatAttachment {
   size: number;
   mime: string;
   progress: number;
-  state: "reading" | "ready" | "error";
+  state: "reading" | "ready" | "sending" | "sent" | "error";
   shareLink: string;
+  resourceId: string;
+  contentHex: string;
   previewUrl: string;
   textPreview: string;
+  error: string;
+}
+
+export interface ResourcePreview {
+  state: "loading" | "ready" | "error";
+  base64: string;
   error: string;
 }
 
@@ -138,6 +147,8 @@ export interface AppState {
   supportBundlePath: string;
   supportBundleReviewed: boolean;
   contacts: Contact[];
+  contactEndpoints: Record<string, string>;
+  resourcePreviews: Record<string, ResourcePreview>;
   profiles: SavedProfile[];
   shareLinks: WorkspaceShareLinkRecord[];
   syncFolders: WorkspaceSyncFolderRecord[];
@@ -236,6 +247,8 @@ export function createState(): AppState {
     supportBundleReviewed: false,
     supportBundlePath: "",
     contacts: [],
+    contactEndpoints: loadContactEndpoints(),
+    resourcePreviews: {},
     profiles: [],
     shareLinks: [],
     syncFolders: [],
@@ -369,6 +382,8 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
         state.vpnDnsMode =
           dnsMode === "remote" ? "remote" : dnsMode === "local-split" ? "local-split" : "disabled";
       }
+      const exitNode = vpnEntry("vpn.exit_node");
+      if (exitNode !== null) state.vpnExitNode = exitNode;
       state.vpnKillSwitch = state.killSwitch;
     }
     if (!state.setupHydrated) {
@@ -385,8 +400,13 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
           preset: state.status?.preset || "fast-transfer",
           vpnEnabled: vpnEntry("vpn.enabled") === "true",
           routingMode: "split",
-          exitNode: "",
-          dnsMode: "disabled",
+          exitNode: vpnEntry("vpn.exit_node") ?? "",
+          dnsMode:
+            vpnEntry("vpn.dns_mode") === "remote"
+              ? "remote"
+              : vpnEntry("vpn.dns_mode") === "local-split"
+                ? "local-split"
+                : "disabled",
           killSwitch: state.killSwitch,
         });
         state.onboardingDismissed = false;

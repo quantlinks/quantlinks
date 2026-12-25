@@ -84,6 +84,8 @@ pub struct VpnPatch {
     pub dns_mode: Option<DnsMode>,
     /// Kill switch.
     pub kill_switch: Option<bool>,
+    /// Preferred exit-node mesh endpoint id.
+    pub exit_node: Option<String>,
 }
 
 /// Media patch.
@@ -411,6 +413,10 @@ impl ConfigPatch {
             if let Some(kill_switch) = vpn.kill_switch {
                 document.vpn.kill_switch = kill_switch;
                 touched.push(String::from("vpn.kill_switch"));
+            }
+            if let Some(exit_node) = &vpn.exit_node {
+                document.vpn.exit_node = exit_node.trim().to_ascii_lowercase();
+                touched.push(String::from("vpn.exit_node"));
             }
         }
         if let Some(media) = &self.media {

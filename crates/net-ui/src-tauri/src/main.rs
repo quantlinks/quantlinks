@@ -22,9 +22,10 @@ use net_api::{
     ListWorkloadsResponse, LogTailResponse, MessageFrame, MutateContactResponse,
     MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, ReadShareLinkResponse,
     RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
-    SetConnectivityPausedResponse, SupportAgentBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, TelemetryConsentInfo, TransmitMessagesResponse,
-    UpdateDnsBlocklistResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
+    TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use net_local_ipc::LocalEndpoint;
 use net_ui::{DiagnosticProbe, WebApiBackend, dispatch_backend_call};
@@ -384,6 +385,14 @@ impl WebApiBackend for ShellBackend {
     )]
     fn read_share_link(&self, id: &str, max_bytes: u64) -> Result<ReadShareLinkResponse, String> {
         self.call(|client| client.read_share_link(id, max_bytes))
+    }
+
+    fn start_resource_transfer(
+        &self,
+        destination_hex: &str,
+        content: &[u8],
+    ) -> Result<StartResourceTransferResponse, String> {
+        self.call(|client| client.start_resource_transfer(destination_hex, content))
     }
 
     fn install_plugin(

@@ -41,6 +41,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect.poll(() => regionText(page, "#notice-region")).toContain("Setup applied at generation");
     await expect(page.locator("#setup-step-body")).toContainText("Your identity, storage, network, and VPN preferences are saved");
     await expect(page.locator("#setup-invite-link")).toHaveValue(/^p2p:\/\/contact\?peer=lunar-ops/);
+    await expect(page.locator("#setup-invite-link")).toHaveValue(/endpoint=2e7c9a1b4d5e6f708192a3b4c5d6e7f8/);
     await expect(page.locator("#setup-invite-qr")).toBeVisible();
     await expect(page.locator("#setup-invite-qr")).toHaveAttribute("role", "img");
     await expect(page.locator("#setup-open-chat")).toHaveAttribute("href", "#/connect");
@@ -93,6 +94,29 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#dashboard-vpn-state")).toContainText("VPN on");
   });
 
+  test("dashboard applies a selected contact endpoint as VPN exit node", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    await page.evaluate(() => {
+      window.quantlinksHandleDeepLink?.(
+        "p2p://contact?peer=exit-peer&name=Exit%20Peer&endpoint=2e7c9a1b4d5e6f708192a3b4c5d6e7f8",
+      );
+    });
+    await expect(page).toHaveURL(/#\/peers-requests$/);
+    await page.locator("#contact-add-button").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Contact added");
+    await page.evaluate(() => {
+      window.location.hash = "#/overview";
+    });
+    await expect(page.locator("#vpn-exit-node")).toBeVisible();
+    await page.locator("#vpn-toggle").check();
+    await page.locator("#vpn-exit-node").selectOption("2e7c9a1b4d5e6f708192a3b4c5d6e7f8");
+    await page.locator("#vpn-plan-button").click();
+    await expect(page.locator("#vpn-plan-result")).toContainText("vpn.exit_node");
+    await page.locator("#vpn-confirm").check();
+    await page.locator("#vpn-apply-button").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("VPN settings applied");
+  });
+
   test("chat groups messages, searches history, replies, and shares files with inline preview", async ({ page }) => {
     await openApp(page, { route: "connect" });
     await expect(page.locator(".chat-message")).toHaveCount(1);
@@ -122,14 +146,21 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
       buffer: Buffer.from("hello shared file"),
     });
     await expect(page.locator(".chat-attachment")).toContainText("notes.txt");
-    await expect.poll(async () => regionText(page, ".chat-attachment")).toContain("p2p://share/share-");
+    await expect(page.locator(".chat-attachment")).toContainText("Ready to send");
     await expect(page.locator(".chat-attachment-preview")).toContainText("hello shared file");
     await page.locator("#messages-destination").fill("moon");
     await page.locator("#messages-body").fill("file attached");
     await page.locator("#messages-send").click();
+    await expect(page.locator("#error-region")).toContainText("no mesh endpoint");
+    await page.locator("#messages-destination").fill("2e7c9a1b4d5e6f708192a3b4c5d6e7f8");
+    await page.locator("#messages-send").click();
     await expect.poll(() => regionText(page, "#notice-region")).toContain("Message msg-002 queued");
     await expect(page.locator(".chat-shared-files")).toContainText("notes.txt");
+    await expect(page.locator(".chat-shared-files")).toContainText("p2p://file/");
     await expect(page.locator("#chat-attachment-tray")).toHaveCount(0);
+    await expect.poll(async () => regionText(page, ".chat-file-link")).toContain("notes.txt");
+    await expect.poll(async () => regionText(page, ".chat-file-link")).toContain("hello shared file");
+    await expect(page.locator(".chat-file-download")).toHaveAttribute("download", "notes.txt");
   });
 
   test("contact sharing includes a scannable QR code", async ({ page }) => {

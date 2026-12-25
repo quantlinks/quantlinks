@@ -910,6 +910,11 @@
           "description": "Enable VPN workload (not available on E0/field-relay).",
           "type": "boolean"
         },
+        "exit_node": {
+          "default": "",
+          "description": "Preferred mesh endpoint identifier (32 lowercase hex characters) to use\nas the VPN exit node. Empty lets the daemon choose.",
+          "type": "string"
+        },
         "kill_switch": {
           "default": false,
           "description": "Enable kill switch (bound to tunnel liveness).",
@@ -1102,6 +1107,7 @@
       "default": {
         "dns_mode": "disabled",
         "enabled": false,
+        "exit_node": "",
         "kill_switch": false,
         "routes": [],
         "split_tunnel": false

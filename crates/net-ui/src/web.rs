@@ -20,16 +20,17 @@ use net_api::{
     ListWorkloadsResponse, LogTailResponse, MessageFrame, MutateContactResponse,
     MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, ReadShareLinkResponse,
     RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
-    SetConnectivityPausedResponse, SupportAgentBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, TelemetryConsentInfo, TransmitMessagesResponse,
-    UpdateDnsBlocklistResponse, UpdatePlanResponse, WriteSupportBundleResponse,
+    SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
+    TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
+    WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
 
 use crate::bundle::{find_asset, security_headers_static};
 
 /// Maximum accepted HTTP request size.
-pub const MAX_HTTP_REQUEST_BYTES: usize = 1_048_576;
+pub const MAX_HTTP_REQUEST_BYTES: usize = 12 * 1024 * 1024;
 
 /// Parsed HTTP request.
 #[non_exhaustive]
@@ -491,6 +492,20 @@ pub trait WebApiBackend: Send + Sync {
     ///
     /// Returns an API error description.
     fn read_share_link(&self, id: &str, max_bytes: u64) -> Result<ReadShareLinkResponse, String>;
+    /// Starts an outbound constrained resource transfer.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn start_resource_transfer(
+        &self,
+        _destination_hex: &str,
+        _content: &[u8],
+    ) -> Result<StartResourceTransferResponse, String> {
+        Err(String::from(
+            "resource transfers are not supported by this backend",
+        ))
+    }
     /// Installs and starts a signed plugin from host-local files.
     ///
     /// # Errors
@@ -776,6 +791,37 @@ impl<A: WebAuthorizer, B: WebApiBackend> WebHandler<A, B> {
     }
 }
 
+/// Decodes a bounded hex-encoded resource payload from a JSON request.
+///
+/// # Errors
+///
+/// Returns a validation error for odd-length or non-hex input.
+fn decode_hex_bytes(text: &str) -> Result<Vec<u8>, String> {
+    let trimmed = text.trim();
+    if !trimmed.len().is_multiple_of(2) {
+        return Err(String::from("content_hex must have even length"));
+    }
+    let bytes = trimmed.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for &pair in bytes.as_chunks::<2>().0 {
+        let [high_byte, low_byte] = pair;
+        let high = hex_nibble(high_byte)?;
+        let low = hex_nibble(low_byte)?;
+        out.push((high << 4) | low);
+    }
+    Ok(out)
+}
+
+/// Converts one ASCII hex digit into its nibble value.
+fn hex_nibble(byte: u8) -> Result<u8, String> {
+    match byte {
+        b'0'..=b'9' => Ok(byte - b'0'),
+        b'a'..=b'f' => Ok(byte - b'a' + 10),
+        b'A'..=b'F' => Ok(byte - b'A' + 10),
+        _ => Err(String::from("content_hex contains a non-hex character")),
+    }
+}
+
 /// Dispatches a validated JSON API method call to a backend. Shared by the
 /// loopback web bridge and the Tauri shell's narrow `net_api_call` command.
 ///
@@ -854,6 +900,12 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             let id = required_str(params, "id")?;
             let max_bytes = params.get("max_bytes").and_then(Value::as_u64).unwrap_or(0);
             to_value(&backend.read_share_link(&id, max_bytes)?)?
+        }
+        "start_resource_transfer" => {
+            let destination_hex = required_str(params, "destination_hex")?;
+            let content_hex = required_str(params, "content_hex")?;
+            let content = decode_hex_bytes(&content_hex)?;
+            to_value(&backend.start_resource_transfer(&destination_hex, &content)?)?
         }
         "install_plugin" => {
             let manifest_path = required_str(params, "manifest_path")?;

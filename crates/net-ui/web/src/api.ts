@@ -11,6 +11,13 @@ export interface NodeStatus {
   suite_state: string;
   contact_window_active: boolean;
   policy_provenance: PolicyProvenanceEvent[];
+  local_endpoint_hex: string;
+}
+
+export interface StartResourceTransferResponse {
+  resource_id: string;
+  destination: string;
+  bytes: number;
 }
 
 export interface PolicyProvenanceEvent {
@@ -608,6 +615,10 @@ export interface UpdateDnsBlocklistResponse {
 
 export interface NetApiClient {
   readShareLink(id: string, maxBytes?: number): Promise<ReadShareLinkResponse>;
+  startResourceTransfer(
+    destinationHex: string,
+    contentHex: string,
+  ): Promise<StartResourceTransferResponse>;
   installPlugin(
     manifestPath: string,
     wasmPath: string,
@@ -796,6 +807,11 @@ function clientFromCall(call: ApiCall): NetApiClient {
   return {
     readShareLink: (id, maxBytes = 0) =>
       call("read_share_link", { id, max_bytes: maxBytes }),
+    startResourceTransfer: (destinationHex, contentHex) =>
+      call("start_resource_transfer", {
+        destination_hex: destinationHex,
+        content_hex: contentHex,
+      }),
     installPlugin: (manifestPath, wasmPath, tokenChainHex, idempotencyKey) =>
       call("install_plugin", {
         manifest_path: manifestPath,

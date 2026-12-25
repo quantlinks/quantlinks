@@ -332,6 +332,7 @@ impl WebApiBackend for MockBackend {
             suite_id: 1,
             suite_state: String::from("active"),
             contact_window_active: true,
+            local_endpoint_hex: String::new(),
             policy_provenance: vec![PolicyProvenanceEvent {
                 key: String::from("policy.bundle"),
                 value: String::from("baseline"),

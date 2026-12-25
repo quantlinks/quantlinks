@@ -10,7 +10,7 @@
     reason = "messaging coordinates bounded durable custody, frame framing, and reassembly quotas validated at boundaries"
 )]
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -47,6 +47,14 @@ const MAX_REASSEMBLY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_PEER_ENVELOPES: usize = 256;
 /// Learned peer envelope lifetime before expiry (24 hours).
 const PEER_ENVELOPE_TTL_MS: u64 = 24 * 60 * 60 * 1_000;
+/// Reserved control-message prefix for delivery/read receipts.
+///
+/// User bodies that begin with NUL are rejected, so a receipt can never be
+/// confused with a user message while remaining a normal authenticated
+/// envelope message on the wire.
+const RECEIPT_PREFIX: &[u8] = b"\x00QLRECEIPT1\n";
+/// Receipts are best-effort and expire quickly.
+const RECEIPT_TTL_SECS: u64 = 3_600;
 
 /// Composite key matching the reassembler's partial-message identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -87,6 +95,9 @@ struct StoredMessaging {
     peer_envelopes: BTreeMap<String, String>,
     /// Per-message sent fragment progress.
     sent_fragments: BTreeMap<String, u32>,
+    /// Inbound message ids for which a read receipt was already queued.
+    #[serde(default)]
+    read_receipts: BTreeSet<String>,
 }
 
 impl Default for StoredMessaging {
@@ -96,6 +107,7 @@ impl Default for StoredMessaging {
             messages: Vec::new(),
             peer_envelopes: BTreeMap::new(),
             sent_fragments: BTreeMap::new(),
+            read_receipts: BTreeSet::new(),
         }
     }
 }
@@ -116,6 +128,8 @@ pub struct MessagingRuntime {
     peer_envelope_seen: BTreeMap<String, u64>,
     /// Per-message sent fragment progress.
     sent_fragments: BTreeMap<String, u32>,
+    /// Inbound message ids for which a read receipt was already queued.
+    read_receipts: BTreeSet<String>,
     /// Bounded E0 fragment reassembler.
     reassembler: E0Reassembler,
     /// Fragment source/destination metadata keyed by fragment metadata.
@@ -157,6 +171,7 @@ impl MessagingRuntime {
             peer_envelopes: BTreeMap::new(),
             peer_envelope_seen: BTreeMap::new(),
             sent_fragments: BTreeMap::new(),
+            read_receipts: BTreeSet::new(),
             reassembler,
             pending_fragments: BTreeMap::new(),
             persist_path,
@@ -263,6 +278,7 @@ impl MessagingRuntime {
             }
         }
         self.sent_fragments = stored.sent_fragments;
+        self.read_receipts = stored.read_receipts;
         Ok(())
     }
 
@@ -284,6 +300,7 @@ impl MessagingRuntime {
             messages: self.messages.clone(),
             peer_envelopes: self.peer_envelopes.clone(),
             sent_fragments: self.sent_fragments.clone(),
+            read_receipts: self.read_receipts.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&stored)
             .map_err(|error| DaemonError::Io(error.to_string()))?;
@@ -334,6 +351,11 @@ impl MessagingRuntime {
         if body.is_empty() || body.len() > MAX_LIVE_MESSAGE_BODY_BYTES {
             return Err(DaemonError::InvalidConfig(String::from(
                 "message body must be 1-65536 bytes",
+            )));
+        }
+        if body.starts_with('\0') {
+            return Err(DaemonError::InvalidConfig(String::from(
+                "message body must not start with a reserved control prefix",
             )));
         }
         if destination_name == self.local_id {
@@ -449,23 +471,188 @@ impl MessagingRuntime {
     }
 
     /// Builds a list-messages response using the provided store snapshot fields.
-    #[must_use]
+    ///
+    /// Listing the inbox is the client's acknowledgement that inbound messages
+    /// were presented, so each newly listed inbound message queues one read
+    /// receipt back to its source. Internal receipt control records are never
+    /// exposed in the response.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "inbox listing carries store snapshot fields plus the receipt clock and DTN runtime"
+    )]
     pub fn list_messages(
-        &self,
+        &mut self,
+        now_ms: u64,
+        dtn: &mut Option<DtnRuntime>,
         custody_entries: u32,
         store_location: &Path,
         store_bytes: u64,
         store_max_bytes: u64,
         store_expiry_secs: u64,
-    ) -> ListMessagesResponse {
-        ListMessagesResponse {
+    ) -> Result<ListMessagesResponse, DaemonError> {
+        let pending_reads: Vec<(String, String)> = self
+            .messages
+            .iter()
+            .filter(|record| {
+                record.direction == "inbound" && !self.read_receipts.contains(&record.id)
+            })
+            .map(|record| (record.id.clone(), record.source.clone()))
+            .collect();
+        for (id, source) in pending_reads {
+            if self
+                .enqueue_receipt(b'R', &id, &source, now_ms, dtn)
+                .is_ok()
+            {
+                let _inserted = self.read_receipts.insert(id);
+                self.dirty = true;
+            }
+        }
+        self.persist_if_dirty()?;
+        Ok(ListMessagesResponse {
             local_id: self.local_id.clone(),
-            messages: self.messages.clone(),
+            messages: self
+                .messages
+                .iter()
+                .filter(|record| record.direction != "receipt")
+                .cloned()
+                .collect(),
             custody_entries,
             store_forward_location: store_location.display().to_string(),
             store_forward_bytes: store_bytes,
             store_forward_max_bytes: store_max_bytes,
             store_forward_message_expiry_secs: store_expiry_secs,
+        })
+    }
+
+    /// Queues one internal delivery (`D`) or read (`R`) receipt message.
+    fn enqueue_receipt(
+        &mut self,
+        kind: u8,
+        target_id: &str,
+        destination: &str,
+        now_ms: u64,
+        dtn: &mut Option<DtnRuntime>,
+    ) -> Result<(), DaemonError> {
+        if destination.is_empty() || destination.len() > 256 || destination == self.local_id {
+            return Err(DaemonError::InvalidConfig(String::from(
+                "invalid receipt destination",
+            )));
+        }
+        let body = format!(
+            "{}{}:{}\n",
+            String::from_utf8_lossy(RECEIPT_PREFIX),
+            char::from(kind),
+            target_id
+        );
+        let duplicate = self.messages.iter().any(|record| {
+            record.direction == "receipt"
+                && record.body == body
+                && matches!(record.status.as_str(), "queued" | "transmitting")
+        });
+        if duplicate {
+            return Ok(());
+        }
+        let outgoing_e0 = self.auto_e0
+            || self
+                .peer_envelopes
+                .get(destination)
+                .is_some_and(|envelope| envelope == "e0");
+        let envelope = if outgoing_e0 { "e0" } else { "e3" };
+        let now_secs = now_ms.div_ceil(1_000);
+        let message = EnvelopeMessage::with_ttl(
+            self.local_id.clone(),
+            destination,
+            TaiTime::new(now_secs),
+            RECEIPT_TTL_SECS,
+            BundlePriority::Normal,
+            body.as_bytes().to_vec(),
+        )?;
+        let id = message_id_hex(message.id);
+        let expires_ms = message.expiry.secs().saturating_mul(1_000);
+        let fragments = if outgoing_e0 {
+            let runtime = dtn.as_mut().ok_or_else(|| {
+                DaemonError::Operation(String::from(
+                    "E0 store-and-forward runtime is not configured",
+                ))
+            })?;
+            let (count, _bytes) = runtime.enqueue_message(
+                &message,
+                handle_for(&self.local_id)?,
+                handle_for(destination)?,
+                now_ms,
+            )?;
+            u32::try_from(count).unwrap_or(u32::MAX)
+        } else {
+            let _encoded_len = message.encode()?.len();
+            1_u32
+        };
+        self.push_record(MessageRecord {
+            id,
+            direction: String::from("receipt"),
+            source: self.local_id.clone(),
+            destination: destination.to_string(),
+            body,
+            envelope: envelope.to_string(),
+            status: String::from("queued"),
+            fragments,
+            created_ms: now_ms,
+            expires_ms,
+        });
+        Ok(())
+    }
+
+    /// Applies one inbound receipt control message to outbound records.
+    fn apply_receipt(&mut self, source: &str, destination: &str, body: &[u8]) {
+        if destination != self.local_id {
+            return;
+        }
+        let Some(rest) = body.strip_prefix(RECEIPT_PREFIX) else {
+            return;
+        };
+        let Ok(text) = core::str::from_utf8(rest) else {
+            return;
+        };
+        let Some(line) = text.lines().next() else {
+            return;
+        };
+        let Some((kind, target)) = line.split_once(':') else {
+            return;
+        };
+        if target.is_empty()
+            || target.len() > 64
+            || !target.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
+            return;
+        }
+        for record in &mut self.messages {
+            if record.direction != "outbound" || record.id != target || record.destination != source
+            {
+                continue;
+            }
+            if matches!(record.status.as_str(), "expired" | "failed") {
+                continue;
+            }
+            let next = match kind {
+                "D" => {
+                    if matches!(record.status.as_str(), "read" | "delivered") {
+                        None
+                    } else {
+                        Some("delivered")
+                    }
+                }
+                "R" => {
+                    if record.status == "read" {
+                        None
+                    } else {
+                        Some("read")
+                    }
+                }
+                _ => None,
+            };
+            if let Some(status) = next {
+                record.status = String::from(status);
+                self.dirty = true;
+            }
         }
     }
 
@@ -768,6 +955,10 @@ impl MessagingRuntime {
         }
         let created_ms = message.creation.secs().saturating_mul(1_000);
         let expires_ms = message.expiry.secs().saturating_mul(1_000);
+        if message.body.starts_with(RECEIPT_PREFIX) {
+            self.apply_receipt(&source, &destination, &message.body);
+            return Ok(IngestOutcome::Accepted);
+        }
         let body = String::from_utf8(message.body.clone())
             .map_err(|_| String::from("message body is not UTF-8"))?;
         self.learn_peer_envelope(&source, &inbound_envelope, now_ms);
@@ -778,9 +969,9 @@ impl MessagingRuntime {
                 .any(|record| record.id == id && record.direction == "inbound")
             {
                 self.push_record(MessageRecord {
-                    id,
+                    id: id.clone(),
                     direction: String::from("inbound"),
-                    source,
+                    source: source.clone(),
                     destination,
                     body,
                     envelope: inbound_envelope,
@@ -789,6 +980,10 @@ impl MessagingRuntime {
                     created_ms,
                     expires_ms,
                 });
+                if let Err(_error) = self.enqueue_receipt(b'D', &id, &source, now_ms, dtn) {
+                    // Delivery still succeeds; the receipt is best-effort and
+                    // will not block inbound message custody.
+                }
             }
             return Ok(IngestOutcome::Received);
         }
@@ -909,6 +1104,10 @@ impl MessagingRuntime {
 
     /// Pushes one bounded record, pruning oldest rows when full.
     fn push_record(&mut self, record: MessageRecord) {
+        if record.direction == "receipt" {
+            self.messages
+                .retain(|entry| !(entry.direction == "receipt" && entry.status == "transmitted"));
+        }
         if self.messages.len() >= MAX_MESSAGE_RECORDS {
             let excess = self
                 .messages
@@ -1139,6 +1338,7 @@ mod tests {
             messages: Vec::new(),
             peer_envelopes: BTreeMap::from([(String::from("field-peer"), String::from("e0"))]),
             sent_fragments: BTreeMap::new(),
+            read_receipts: BTreeSet::new(),
         };
         fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
         let mut runtime = MessagingRuntime::open("desktop", Some(path), false).unwrap();
@@ -1149,5 +1349,47 @@ mod tests {
             Some("e0")
         );
         let _cleanup_removed = fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn delivery_and_read_receipts_advance_outbound_status() {
+        let mut alice = MessagingRuntime::open("alice", None, false).unwrap();
+        let mut bob = MessagingRuntime::open("bob", None, false).unwrap();
+        let sent = alice
+            .send_message("bob", "hello bob", 0, 1_000, &mut None)
+            .unwrap();
+        assert_eq!(sent.status, "queued");
+        let frames = alice
+            .transmit_messages(2_000, 16, &mut None)
+            .unwrap()
+            .frames;
+        assert_eq!(frames.len(), 1);
+        let outcome = bob.ingest_frames(&frames, 3_000, &mut None).unwrap();
+        assert_eq!(outcome.received, 1);
+        let bob_listing = bob
+            .list_messages(3_100, &mut None, 0, Path::new("<memory>"), 0, 0, 0)
+            .unwrap();
+        assert_eq!(bob_listing.messages.len(), 1);
+        assert_eq!(bob_listing.messages[0].body, "hello bob");
+        let bob_frames = bob.transmit_messages(3_200, 16, &mut None).unwrap().frames;
+        assert!(bob_frames.len() >= 2, "expected delivery and read receipts");
+        let _ignored = alice.ingest_frames(&bob_frames, 3_300, &mut None).unwrap();
+        let alice_listing = alice
+            .list_messages(3_400, &mut None, 0, Path::new("<memory>"), 0, 0, 0)
+            .unwrap();
+        let sent_record = alice_listing
+            .messages
+            .iter()
+            .find(|entry| entry.id == sent.message_id)
+            .unwrap();
+        assert_eq!(sent_record.status, "read");
+        // Receipt control records never surface as user messages.
+        assert!(
+            alice_listing
+                .messages
+                .iter()
+                .all(|entry| !entry.body.starts_with('\0'))
+        );
+        let rejected = alice.send_message("bob", "\0QLRECEIPT1\nD:00", 0, 3_500, &mut None);
+        assert!(rejected.is_err());
     }
 }

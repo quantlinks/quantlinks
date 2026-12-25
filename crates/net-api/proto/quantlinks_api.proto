@@ -90,6 +90,7 @@ message NodeStatus {
   string suite_state = 10;
   bool contact_window_active = 11;
   repeated PolicyProvenanceEvent policy_provenance = 12;
+  string local_endpoint_hex = 13;
 }
 
 message SubscribeRequest {

@@ -647,6 +647,7 @@ fn plan_apply_diff_covers_routing_vpn_risks_and_generation_mismatch() {
         routes: Some(vec![String::from("10.0.0.0/8")]),
         dns_mode: Some(DnsMode::LocalSplit),
         kill_switch: Some(true),
+        exit_node: None,
     });
     desired_patch.crypto = Some(CryptoPatch {
         suite_floor: Some(2),
@@ -743,4 +744,18 @@ fn plan_apply_diff_covers_routing_vpn_risks_and_generation_mismatch() {
     assert_eq!(no_change.predicted_airtime_cost.extra_airtime_ms_per_day, 0);
     assert!(!no_change.blast_radius.restart_required);
     assert_eq!(no_change.next_generation, 8);
+}
+
+#[test]
+fn vpn_exit_node_requires_a_bounded_mesh_endpoint() {
+    let mut document = ConfigDocument::defaults();
+    document.vpn.enabled = true;
+    document.vpn.exit_node = String::from("2e7c9a1b4d5e6f708192a3b4c5d6e7f8");
+    document.validate().unwrap();
+
+    document.vpn.exit_node = String::from("not-an-endpoint");
+    assert!(document.validate().is_err());
+
+    document.vpn.exit_node = String::from("2E7C9A1B4D5E6F708192A3B4C5D6E7F8");
+    assert!(document.validate().is_err());
 }

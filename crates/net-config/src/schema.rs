@@ -412,6 +412,9 @@ pub struct VpnConfig {
     pub dns_mode: DnsMode,
     /// Enable kill switch (bound to tunnel liveness).
     pub kill_switch: bool,
+    /// Preferred mesh endpoint identifier (32 lowercase hex characters) to use
+    /// as the VPN exit node. Empty lets the daemon choose.
+    pub exit_node: String,
 }
 
 impl Default for VpnConfig {
@@ -422,6 +425,7 @@ impl Default for VpnConfig {
             routes: Vec::new(),
             dns_mode: DnsMode::Disabled,
             kill_switch: false,
+            exit_node: String::new(),
         }
     }
 }
@@ -1119,6 +1123,18 @@ impl ConfigDocument {
                     "vpn.routes entries must be CIDR-like prefixes".into(),
                 ));
             }
+        }
+        if !self.vpn.exit_node.is_empty()
+            && (self.vpn.exit_node.len() != 32
+                || !self
+                    .vpn
+                    .exit_node
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
+        {
+            return Err(ConfigError::InvalidValue(
+                "vpn.exit_node must be a 32-character lowercase hex mesh endpoint or empty".into(),
+            ));
         }
         if !(1..=5).contains(&self.media.max_video_fps) {
             return Err(ConfigError::InvalidValue(

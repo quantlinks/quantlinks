@@ -212,6 +212,9 @@ export function buildSetupToml(draft: SetupDraft): string {
     `dns_mode = ${tomlString(draft.dnsMode)}`,
     `kill_switch = ${draft.killSwitch ? "true" : "false"}`,
   );
+  if (draft.vpnEnabled && draft.exitNode.length > 0 && /^[0-9a-f]{32}$/.test(draft.exitNode)) {
+    lines.push(`exit_node = ${tomlString(draft.exitNode)}`);
+  }
   if (draft.vpnEnabled && draft.routingMode === "full") {
     lines.push('routes = ["0.0.0.0/0", "::/0"]');
   }

@@ -323,12 +323,11 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
     exitSelect.append(el("option", { value: "" }, [i18n.t("dashboard-vpn-exit-auto")]));
     for (const contact of state.contacts) {
       if (contact.blocked) continue;
-      exitSelect.append(el("option", { value: contact.peer }, [contact.petname || contact.peer]));
+      const endpoint = state.contactEndpoints[contact.peer];
+      if (!endpoint) continue;
+      exitSelect.append(el("option", { value: endpoint }, [contact.petname || contact.peer]));
     }
     exitSelect.value = draft.exitNode;
-    // Exit-node routing is not part of the configuration schema yet; keep the
-    // control disabled rather than implying the choice is applied.
-    exitSelect.disabled = true;
     exitSelect.addEventListener("change", () => {
       draft.exitNode = exitSelect.value;
       saveSetupDraft(draft);
@@ -580,7 +579,10 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
     );
   } else {
     const localId = state.messages?.local_id.trim() ?? "";
-    const invite = localId.length > 0 ? buildContactLink(localId, localId) : null;
+    const invite =
+      localId.length > 0
+        ? buildContactLink(localId, localId, state.status?.local_endpoint_hex ?? "")
+        : null;
     const inviteWrap = el("div", { class: "setup-invite" });
     if (invite) {
       const input = el("input", {
