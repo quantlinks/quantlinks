@@ -11,9 +11,9 @@
 <script defer src="../fr/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="programs" data-copy="Copier" data-copied="Copié !" data-search-empty="Aucune page correspondante.">
+<body class="ql-docs" data-page="programs" data-copy="Copier" data-copied="Copié !" data-search-empty="Aucune page correspondante." data-search-results="Résultats : {count}">
 <a class="skip" href="#content">Aller au contenu</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Rechercher dans la documentation</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="Changer le thème" title="Changer le thème" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,14 +114,15 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>Traduction d’interface générée automatiquement ; le texte des articles reste en anglais en attente de relecture humaine.</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Programs and tooling</h1>
 <p>This page lists the programs and workspace tooling, their purpose, defaults, and important restrictions. Exact flag syntax is also summarized in <a href="cli-reference.html">cli-reference.md</a>.</p>
 <h2 id="netd"><code>netd</code></h2>
 <p>Privileged daemon and the single owner of identity keys, TUN devices, sockets, routing policy, journals, and update slots.</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-punctuation">[</span><span class="tok-flag">--headless</span><span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--web</span> <span class="tok-flag">--web-port</span> N<span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--role</span> ROLE<span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--state-dir</span> DIR<span class="tok-punctuation">]</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-punctuation">[</span><span class="tok-flag">--headless</span><span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--web</span> <span class="tok-flag">--web-port</span> N<span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--role</span> ROLE<span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--state-dir</span> DIR<span class="tok-punctuation">]</span>
      <span class="tok-punctuation">[</span><span class="tok-flag">--socket</span> NAME<span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--session-file</span> PATH<span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--once</span><span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--doctor</span> <span class="tok-punctuation">[</span><span class="tok-flag">--repair</span><span class="tok-punctuation">]</span><span class="tok-punctuation">]</span>
      <span class="tok-punctuation">[</span><span class="tok-flag">--time-unix</span> SECS<span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--otlp-endpoint</span> URL<span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--policy-bundle</span> PATH<span class="tok-punctuation">]</span>...
      <span class="tok-punctuation">[</span><span class="tok-flag">--update-trust-root</span> PATH<span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--update-channel</span> stable<span class="tok-operator">|</span><span class="tok-command">beta</span><span class="tok-operator">|</span><span class="tok-command">nightly</span><span class="tok-punctuation">]</span>
@@ -146,7 +148,7 @@
 </ul>
 <h2 id="dedicated-role-binaries">Dedicated role binaries</h2>
 <p>All accept <code>--state-dir DIR</code> (default <code>quantlinks-role-state</code>), <code>--socket NAME</code>, <code>--session-file PATH</code>, <code>--web-port N</code>, <code>--gateway-port N</code>, <code>--policy-bundle PATH</code> (repeatable), <code>--otlp-endpoint URL</code>, <code>--time-unix SECS</code>, <code>--update-trust-root PATH</code>, <code>--update-channel CHANNEL</code>, <code>--update-source URL</code>, <code>--smoke</code> (alias <code>--check</code>), and <code>--help</code>.</p>
-<div class="table-wrap"><table><thead><tr><th>Binary</th><th>Role</th><th>Notes</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tableau défilant" tabindex="0"><table><thead><tr><th scope="col">Binary</th><th scope="col">Role</th><th scope="col">Notes</th></tr></thead><tbody>
 <tr><td><code>quantlinks-transport</code></td><td>Transport peer (<code>headless-relay</code>)</td><td>Peer transport smoke/start</td></tr>
 <tr><td><code>quantlinks-relay</code></td><td>Relay/forwarding (<code>headless-relay</code>)</td><td>NAT traversal/forwarding role</td></tr>
 <tr><td><code>quantlinks-gateway</code></td><td>Gateway/web admin (<code>desktop</code>)</td><td>Binds HTTP/3 gateway (default UDP 9443) and desktop surfaces</td></tr>
@@ -160,7 +162,7 @@
 <p><code>--smoke</code> runs a bounded zero-account readiness check and exits. Role service assets are listed in <a href="roles.html">roles.md</a>.</p>
 <h2 id="quantlinks-policy-sign"><code>quantlinks-policy-sign</code></h2>
 <p>Offline deployment policy signing/verification helper (<code>net-policy</code>):</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-text">quantlinks-policy-sign keygen --out PATH [--force]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-policy-sign keygen --out PATH [--force]
 quantlinks-policy-sign sign --input POLICY.json --key KEYFILE [--out SIGNED.json] [--force]
 quantlinks-policy-sign sign --reference NAME --key KEYFILE [--out SIGNED.json] [--force]
 quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
@@ -168,7 +170,7 @@ quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
 <p>Reference bundles are <code>restricted-egress</code>, <code>high-duty-cycle</code>, and <code>deep-space</code>. The tool is offline only: no daemon connection, sockets, telemetry, or state-dir access. Key files are 32-byte hex seed files (mode <code>0600</code> on Unix); seed material is never printed. This is software key custody, not HSM-backed signing; production issuers may use <code>SignedPolicyBundle::sign</code> with an offline or HSM signer.</p>
 <h2 id="net-release"><code>net-release</code></h2>
 <p>Release tooling for reproducible manifests and verification. It accepts only public keys; private signing keys stay offline/HSM.</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">net-release</span> sbom <span class="tok-punctuation">[</span><span class="tok-flag">--output</span> PATH<span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--metadata</span> PATH<span class="tok-punctuation">]</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">net-release</span> sbom <span class="tok-punctuation">[</span><span class="tok-flag">--output</span> PATH<span class="tok-punctuation">]</span> <span class="tok-punctuation">[</span><span class="tok-flag">--metadata</span> PATH<span class="tok-punctuation">]</span>
 <span class="tok-command">net-release</span> manifest <span class="tok-flag">--artifact</span> PATH <span class="tok-flag">--sbom</span> PATH <span class="tok-flag">--release-id</span> ID \
   <span class="tok-flag">--counter</span> N <span class="tok-flag">--channel</span> CHANNEL <span class="tok-flag">--output</span> PATH
 <span class="tok-command">net-release</span> signing-bytes <span class="tok-flag">--manifest</span> PATH <span class="tok-flag">--output</span> PATH
@@ -183,12 +185,12 @@ quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
 <p>Channels are <code>stable</code>, <code>beta</code>, and <code>nightly</code>. Verification rejects tampered manifests/artifacts, wrong channels, rollback counters, digest/SBOM mismatches, and stateful signature failures. See <a href="update-signing.html">update-signing.md</a> and <a href="release-engineering.html">release-engineering.md</a>.</p>
 <h2 id="quantlinks-docs"><code>quantlinks-docs</code></h2>
 <p>Documentation pipeline and validation:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">quantlinks-docs</span> references <span class="tok-flag">--root</span> PATH <span class="tok-punctuation">[</span><span class="tok-flag">--write</span><span class="tok-operator">|</span><span class="tok-flag">--check</span><span class="tok-punctuation">]</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">quantlinks-docs</span> references <span class="tok-flag">--root</span> PATH <span class="tok-punctuation">[</span><span class="tok-flag">--write</span><span class="tok-operator">|</span><span class="tok-flag">--check</span><span class="tok-punctuation">]</span>
 <span class="tok-command">quantlinks-docs</span> build <span class="tok-flag">--root</span> PATH <span class="tok-flag">--output</span> PATH <span class="tok-punctuation">[</span><span class="tok-flag">--write</span><span class="tok-operator">|</span><span class="tok-flag">--check</span><span class="tok-punctuation">]</span>
 </code></pre></div>
 <p>It generates <code>docs/api-reference.md</code>, <code>docs/config-reference.md</code>, and <code>docs/config-schema.json</code>; validates locales, policy classes, runbooks, and in-app documentation anchors; and builds the localized static site.</p>
 <h2 id="quantlinks-verify"><code>quantlinks-verify</code></h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">quantlinks-verify</span> conformance <span class="tok-punctuation">[</span><span class="tok-flag">--vectors</span> DIR<span class="tok-punctuation">]</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">quantlinks-verify</span> conformance <span class="tok-punctuation">[</span><span class="tok-flag">--vectors</span> DIR<span class="tok-punctuation">]</span>
 </code></pre></div>
 <p>Validates published v1 role and v2 service-boundary vectors and prints a JSON report. Default vector directory is <code>docs/vectors</code>; mismatches exit non-zero. This is workspace verification tooling: the binary and <code>docs/vectors</code> are not installed by release packages. From a source checkout run it with <code>cargo run --locked -p quantlinks-net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors</code>.</p>
 <h2 id="quantlinks-desktop"><code>quantlinks-desktop</code></h2>
@@ -220,7 +222,7 @@ quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
 </ul>
 
       </article>
-      <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#netd">netd</a></li>
+      <nav class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#netd">netd</a></li>
 <li><a class="toc-link" href="#netctl">netctl</a></li>
 <li><a class="toc-link" href="#dedicated-role-binaries">Dedicated role binaries</a></li>
 <li><a class="toc-link" href="#quantlinks-policy-sign">quantlinks-policy-sign</a></li>
@@ -231,7 +233,7 @@ quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
 <li><a class="toc-link" href="#production-packaging-and-verification-scripts">Production packaging and verification scripts</a></li>
 <li><a class="toc-link" href="#contributor-scripts">Contributor scripts</a></li>
 <li><a class="toc-link" href="#tooling-restrictions">Tooling restrictions</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -244,5 +246,6 @@ quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
     <p class="translation-note">Traduction d’interface générée automatiquement ; le texte des articles reste en anglais en attente de relecture humaine.</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

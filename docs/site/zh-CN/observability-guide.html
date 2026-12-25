@@ -11,9 +11,9 @@
 <script defer src="../zh-CN/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="observability-guide" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。">
+<body class="ql-docs" data-page="observability-guide" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。" data-search-results="结果：{count}">
 <a class="skip" href="#content">跳到内容</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="菜单" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">搜索文档</label>
-        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="切换颜色主题" title="切换颜色主题" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,8 +114,9 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>机器生成的界面翻译；文章正文仍为英文，待人工审核。</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Observability and diagnostics</h1>
 <p>This guide covers logging, qlog, metrics, opt-in OTLP export, the reference collector, authenticated public telemetry ingest, telemetry consent, the private support inbox, diagnostics snapshots, support bundles, doctor repair, and failure recovery. Telemetry is disabled by default and never required for core use.</p>
@@ -124,7 +126,7 @@
 <li>Enable export explicitly with <code>netd --otlp-endpoint http://host:port/...</code> (or <code>ObservabilityConfig</code> in code). The pipeline records structured redacted logs and metrics and exports OTLP/HTTP JSON with bounded request sizes.</li>
 <li>The reference collector is opt-in:</li>
 </ul>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">quantlinks-telemetry-collector</span> <span class="tok-flag">--listen</span> 127.0.0.1:4318 <span class="tok-flag">--smoke</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">quantlinks-telemetry-collector</span> <span class="tok-flag">--listen</span> 127.0.0.1:4318 <span class="tok-flag">--smoke</span>
 </code></pre></div>
 <p>It enforces header/body bounds (<code>--max-body-bytes</code>), defensively redacts received payloads, and never enables telemetry by itself. On systemd installs the unit only starts when <code>/etc/quantlinks/telemetry-enabled</code> exists. Both reference services expose <code>/healthz</code> and <code>/metrics</code>.</p>
 <h3 id="encrypted-support-packages">Encrypted support packages</h3>
@@ -174,7 +176,7 @@
 </ul>
 <h3 id="authenticated-public-telemetry-ingest-service">Authenticated public telemetry ingest service</h3>
 <p><code>quantlinks-telemetry-ingest</code> exposes the collector over bounded HTTP/1.1:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">quantlinks-telemetry-ingest</span> <span class="tok-flag">--listen</span> 127.0.0.1:4319 \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">quantlinks-telemetry-ingest</span> <span class="tok-flag">--listen</span> 127.0.0.1:4319 \
   <span class="tok-flag">--window-ms</span> <span class="tok-number">3600000</span> <span class="tok-flag">--threshold</span> <span class="tok-number">2</span> <span class="tok-flag">--admin-token-file</span> /path/to/admin-token.hex
 </code></pre></div>
 <ul>
@@ -267,7 +269,7 @@
 <p>qlog retention/rotation and redaction soak tests, embedded diagnostics updates, and system-integration smoke tests (including live loopback web and stale-state restart behavior) run in local and scheduled gates. See <a href="verification.html">verification.md</a> and <a href="threat-model.html">threat-model.md</a>.</p>
 
       </article>
-      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#telemetry-and-otlp-export">Telemetry and OTLP export</a></li>
+      <nav class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#telemetry-and-otlp-export">Telemetry and OTLP export</a></li>
 <li><a class="toc-link toc-link-sub" href="#encrypted-support-packages">Encrypted support packages</a></li>
 <li><a class="toc-link toc-link-sub" href="#signed-support-inbox-transport-messages">Signed support inbox transport messages</a></li>
 <li><a class="toc-link toc-link-sub" href="#support-bundle-package-admission-and-storage">Support bundle package admission and storage</a></li>
@@ -285,7 +287,7 @@
 <li><a class="toc-link" href="#doctor-journals-and-crash-recovery">Doctor, journals, and crash recovery</a></li>
 <li><a class="toc-link" href="#emergency-stop">Emergency stop</a></li>
 <li><a class="toc-link" href="#verification-evidence">Verification evidence</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -298,5 +300,6 @@
     <p class="translation-note">机器生成的界面翻译；文章正文仍为英文，待人工审核。</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

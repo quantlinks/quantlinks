@@ -36,6 +36,38 @@ test.describe("accessibility", () => {
     });
   }
 
+  test("axe audit passes in dark color scheme", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    for (const route of ROUTES) {
+      await openApp(page, { route });
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .analyze();
+      expect(
+        results.violations.map((violation) => ({
+          id: violation.id,
+          impact: violation.impact,
+          nodes: violation.nodes.map((node) => node.target.join(" ")),
+        })),
+        `${route} dark color scheme`,
+      ).toEqual([]);
+    }
+  });
+
+  test("wizard hints are described and completed steps are announced", async ({ page }) => {
+    await openApp(page, { route: "setup" });
+    await expect(page.locator("#setup-display-name")).toHaveAttribute(
+      "aria-describedby",
+      "setup-display-name-hint",
+    );
+    await expect(page.locator("#setup-display-name-hint")).toBeVisible();
+    await page.locator("#setup-display-name").fill("Accessible node");
+    await page.locator("#setup-next-1").click();
+    await expect(page.locator("#setup-nat")).toHaveAttribute("aria-describedby", "setup-nat-hint");
+    const completed = page.locator(".wizard-step-item.done").first();
+    await expect(completed.locator(".visually-hidden")).toContainText("Done");
+  });
+
   test("keyboard skip link and controls have accessible names", async ({ page }) => {
     await openApp(page);
     const firstFocusable = await page.evaluate(() => {

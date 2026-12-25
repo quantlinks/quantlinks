@@ -11,9 +11,9 @@
 <script defer src="../es/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="roles" data-copy="Copiar" data-copied="¡Copiado!" data-search-empty="No hay páginas coincidentes.">
+<body class="ql-docs" data-page="roles" data-copy="Copiar" data-copied="¡Copiado!" data-search-empty="No hay páginas coincidentes." data-search-results="Resultados: {count}">
 <a class="skip" href="#content">Saltar al contenido</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="Menú" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Buscar en la documentación</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Buscar en la documentación" aria-label="Buscar en la documentación" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Buscar en la documentación" aria-label="Buscar en la documentación" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="Cambiar tema de color" title="Cambiar tema de color" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,13 +114,14 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>Traducción de interfaz generada automáticamente; el texto de los artículos permanece en inglés pendiente de revisión humana.</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Node roles and self-hostable network roles</h1>
 <h2 id="node-roles-and-surface-matrix">Node roles and surface matrix</h2>
 <p><code>netd</code> advertises one role and exposes only the authority and surfaces valid for that role. Requests for disallowed surfaces or workloads fail closed.</p>
-<div class="table-wrap"><table><thead><tr><th>Role</th><th>Purpose</th><th>Identity keys</th><th>Local API / Web admin</th><th>TUN VPN</th><th>Plugins</th><th>Site backend</th><th>Media</th><th>Relay</th><th>E0 parcel</th><th>Broadband</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Role</th><th scope="col">Purpose</th><th scope="col">Identity keys</th><th scope="col">Local API / Web admin</th><th scope="col">TUN VPN</th><th scope="col">Plugins</th><th scope="col">Site backend</th><th scope="col">Media</th><th scope="col">Relay</th><th scope="col">E0 parcel</th><th scope="col">Broadband</th></tr></thead><tbody>
 <tr><td><code>desktop</code></td><td>Workstation / personal node</td><td>Node + user identity</td><td>Yes / Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
 <tr><td><code>headless-relay</code></td><td>Server or relay appliance</td><td>Node only</td><td>Yes / Yes</td><td>Yes</td><td>No</td><td>No</td><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
 <tr><td><code>appliance</code></td><td>Fixed-function managed node</td><td>Node only</td><td>Yes / Yes</td><td>Yes</td><td>No</td><td>No</td><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
@@ -159,7 +161,7 @@
 </ul>
 <h2 id="runnable-role-entrypoints-and-service-assets">Runnable role entrypoints and service assets</h2>
 <p>Every self-hostable role ships a dedicated entrypoint and a service or helper asset. <code>./scripts/lint.sh assets</code> validates units/Tauri/installer assets, and <code>./scripts/lint.sh rust</code> runs zero-account role smoke tests.</p>
-<div class="table-wrap"><table><thead><tr><th>Role</th><th>Entrypoint</th><th>Service / helper asset</th><th>Smoke command</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Role</th><th scope="col">Entrypoint</th><th scope="col">Service / helper asset</th><th scope="col">Smoke command</th></tr></thead><tbody>
 <tr><td>Transport node</td><td><code>quantlinks-transport</code></td><td><code>packaging/systemd/quantlinks-transport.service</code></td><td><code>quantlinks-transport --smoke</code></td></tr>
 <tr><td>Relay / forwarding</td><td><code>quantlinks-relay</code></td><td><code>packaging/systemd/quantlinks-relay.service</code></td><td><code>quantlinks-relay --smoke</code></td></tr>
 <tr><td>Gateway / web admin</td><td><code>quantlinks-gateway</code></td><td><code>packaging/systemd/quantlinks-gateway.service</code></td><td><code>quantlinks-gateway --smoke</code></td></tr>
@@ -177,12 +179,12 @@
 <p>Every self-hostable role also has adversarial and conformance coverage: role wire decoders are fuzzed (including <code>noq-proto</code> packet/UDP mutation), property/formal gates cover E0/DTN/air/policy/auth/update state machines, and <code>docs/vectors/services-v2.json</code> publishes CC BY 4.0 live-service boundary vectors for gateway HTTP/3 headers, QUIC 0-RTT/control-auth, ceremony, DTN custody/replay, media bundles, updates, and plugin resources. Reference update server and telemetry collector paths remain local/opt-in with no vendor account, and hardware energy/timing runs are explicit author-run measurements rather than universal thresholds. See <a href="verification.html">verification.md</a>, <a href="limits.html">limits.md</a>, and <a href="threat-model.html">threat-model.md</a>.</p>
 
       </article>
-      <aside class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#node-roles-and-surface-matrix">Node roles and surface matrix</a></li>
+      <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#node-roles-and-surface-matrix">Node roles and surface matrix</a></li>
 <li><a class="toc-link" href="#self-hostable-network-roles">Self-hostable network roles</a></li>
 <li><a class="toc-link" href="#commons-invariants">Commons invariants</a></li>
 <li><a class="toc-link" href="#runnable-role-entrypoints-and-service-assets">Runnable role entrypoints and service assets</a></li>
 <li><a class="toc-link" href="#verification-and-conformance-coverage">Verification and conformance coverage</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -195,5 +197,6 @@
     <p class="translation-note">Traducción de interfaz generada automáticamente; el texto de los artículos permanece en inglés pendiente de revisión humana.</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -11,9 +11,9 @@
 <script defer src="../ar/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="cli-reference" data-copy="نسخ" data-copied="تم النسخ!" data-search-empty="لا توجد صفحات مطابقة.">
+<body class="ql-docs" data-page="cli-reference" data-copy="نسخ" data-copied="تم النسخ!" data-search-empty="لا توجد صفحات مطابقة." data-search-results="النتائج: {count}">
 <a class="skip" href="#content">انتقل إلى المحتوى</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="القائمة" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">البحث في الوثائق</label>
-        <input id="site-search" class="search-input" type="search" placeholder="البحث في الوثائق" aria-label="البحث في الوثائق" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="البحث في الوثائق" aria-label="البحث في الوثائق" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="تبديل سمة الألوان" title="تبديل سمة الألوان" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,14 +114,15 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>ترجمة آلية للواجهة؛ يبقى نص المقالات بالإنجليزية بانتظار المراجعة البشرية.</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>CLI reference</h1>
 <p>This page summarizes every shipped command-line entrypoint. <code>netd --help</code>, <code>netctl help</code>, and <code>&lt;command&gt; --help</code> are authoritative for a given build. See <a href="programs.html">programs.md</a> for per-program purpose and restrictions.</p>
 <h2 id="netctl"><code>netctl</code></h2>
 <p>Thin unprivileged client over the local <code>net-api</code> socket/Named Pipe. Global options may appear before or after the command:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-text">netctl [GLOBAL OPTIONS] &lt;COMMAND&gt; [OPTIONS]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-text">netctl [GLOBAL OPTIONS] &lt;COMMAND&gt; [OPTIONS]
 
 --socket NAME            local socket/Named Pipe endpoint
 --session-file PATH      user-only netd session credential file
@@ -132,7 +134,7 @@
 </code></pre></div>
 <p>Connection/session defaults are derived from <code>--state-dir</code> and <code>--role</code>; the default session file is <code>&lt;state-dir&gt;/netd-session.json</code> and the default role is <code>headless-relay</code>. Exit codes: <code>1</code> internal, <code>2</code> usage/confirmation, <code>3</code> connection or credentials, <code>4</code> API error, <code>5</code> authorization.</p>
 <h3 id="commands">Commands</h3>
-<div class="table-wrap"><table><thead><tr><th>Command</th><th>Flags / arguments</th><th>Confirmation</th><th>Purpose</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="جدول قابل للتمرير" tabindex="0"><table><thead><tr><th scope="col">Command</th><th scope="col">Flags / arguments</th><th scope="col">Confirmation</th><th scope="col">Purpose</th></tr></thead><tbody>
 <tr><td><code>status</code></td><td>—</td><td>—</td><td>Node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, policy provenance</td></tr>
 <tr><td><code>config explain</code></td><td>—</td><td>—</td><td>Effective configuration keys with full provenance chain</td></tr>
 <tr><td><code>config plan</code></td><td><code>--expected-generation N</code>, one of <code>--desired TOML</code> or <code>--file PATH</code> (<code>--patch PATH</code> alias); optional <code>--idempotency-key</code> rejected</td><td>—</td><td>Typed diff, blast radius, airtime, torn-down sessions/tunnels, envelope/suite/contact implications</td></tr>
@@ -182,7 +184,7 @@
 <p>Direct control-plane commands also include <code>workspace</code> (<code>contact</code>, <code>profile save|delete</code>, <code>pause|resume</code>, <code>sync-exchange</code>, <code>read-link</code>, <code>extras</code>), <code>dns status|update</code>, <code>plugins install</code>, <code>support-inbox share|submit</code>, <code>enqueue-delegation</code>, <code>resource-transfer</code>, and <code>fastpath-rendezvous</code>; see <code>netctl help</code> and <code>crates/netctl/src/command.rs</code> for their exact flags.</p>
 <p>Mutation safety: <code>config apply</code>, <code>update apply</code>, <code>support-bundle write</code>, <code>workload-action</code>, <code>emergency-stop</code>, <code>doctor --repair</code>, <code>revoke-delegation</code>, and <code>telemetry grant</code> require <code>--confirm</code> or <code>--yes</code>. Raw tokens, session chains, and keys are never displayed.</p>
 <h3 id="examples">Examples</h3>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop status <span class="tok-flag">--json</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop status <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config explain <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config plan \
   <span class="tok-flag">--expected-generation</span> <span class="tok-number">0</span> <span class="tok-flag">--patch</span> change.toml <span class="tok-flag">--json</span>
@@ -243,14 +245,14 @@
   <span class="tok-flag">--candidate</span> 127.0.0.1:4444 <span class="tok-flag">--relay</span> 127.0.0.1:4444 <span class="tok-flag">--json</span>
 </code></pre></div>
 <h2 id="quantlinks-policy-sign"><code>quantlinks-policy-sign</code></h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-text">quantlinks-policy-sign keygen --out PATH [--force]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-policy-sign keygen --out PATH [--force]
 quantlinks-policy-sign sign --input POLICY.json --key KEYFILE [--out SIGNED.json] [--force]
 quantlinks-policy-sign sign --reference NAME --key KEYFILE [--out SIGNED.json] [--force]
 quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
 </code></pre></div>
 <p>Offline spectrum/deployment policy signer. Run on an issuer machine, never through <code>netd</code>; key files are 32-byte hex seeds with mode <code>0600</code> on Unix. See <a href="policy.html">policy.md</a>.</p>
 <h2 id="netd"><code>netd</code></h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-text">netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-text">netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR]
      [--socket NAME] [--session-file PATH] [--once]
      [--doctor [--repair]] [--time-unix SECS] [--otlp-endpoint URL]
      [--policy-bundle PATH]... [--update-trust-root PATH]
@@ -271,7 +273,7 @@ quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
 </ul>
 <h2 id="dedicated-role-entrypoints">Dedicated role entrypoints</h2>
 <p>All accept <code>--state-dir DIR</code> (default <code>quantlinks-role-state</code>), <code>--socket NAME</code>, <code>--session-file PATH</code>, <code>--web-port N</code>, <code>--gateway-port N</code>, <code>--policy-bundle PATH</code> (repeatable), <code>--otlp-endpoint URL</code>, <code>--time-unix SECS</code>, <code>--update-trust-root PATH</code>, <code>--update-channel stable|beta|nightly</code>, <code>--update-source URL</code>, <code>--smoke</code> (alias <code>--check</code>), and <code>--help</code>. <code>--gateway-port</code> defaults to <code>9443</code> (UDP).</p>
-<div class="table-wrap"><table><thead><tr><th>Binary</th><th>Node role</th><th>Service asset</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="جدول قابل للتمرير" tabindex="0"><table><thead><tr><th scope="col">Binary</th><th scope="col">Node role</th><th scope="col">Service asset</th></tr></thead><tbody>
 <tr><td><code>quantlinks-transport</code></td><td><code>headless-relay</code> (peer transport)</td><td><code>packaging/systemd/quantlinks-transport.service</code></td></tr>
 <tr><td><code>quantlinks-relay</code></td><td><code>headless-relay</code> (relay/forwarding)</td><td><code>packaging/systemd/quantlinks-relay.service</code></td></tr>
 <tr><td><code>quantlinks-gateway</code></td><td><code>desktop</code> (gateway + web admin)</td><td><code>packaging/systemd/quantlinks-gateway.service</code></td></tr>
@@ -283,7 +285,7 @@ quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
 </tbody></table></div>
 <p><code>--smoke</code> performs a bounded zero-account readiness check and prints JSON. Field relay / E0 operation requires a signed spectrum policy bundle to transmit. Identity tooling never prints private key material.</p>
 <h2 id="net-release"><code>net-release</code></h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-text">net-release sbom [--output PATH] [--metadata PATH]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-text">net-release sbom [--output PATH] [--metadata PATH]
 net-release manifest --artifact PATH --sbom PATH --release-id ID \
   --counter N --channel CHANNEL --output PATH
 net-release signing-bytes --manifest PATH --output PATH
@@ -297,26 +299,26 @@ net-release trust-root --ml-dsa-key-hex-file PATH \
 </code></pre></div>
 <p>Channels: <code>stable</code>, <code>beta</code>, <code>nightly</code>. No private key material is accepted or generated; one-time stateful signing indexes stay offline/in an HSM. See <a href="update-signing.html">update-signing.md</a> and <a href="release-engineering.html">release-engineering.md</a>.</p>
 <h2 id="quantlinks-docs"><code>quantlinks-docs</code></h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-text">quantlinks-docs references --root PATH [--write|--check]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-docs references --root PATH [--write|--check]
 quantlinks-docs build --root PATH --output PATH [--write|--check]
 </code></pre></div>
 <p>Generates/validates API/config references and builds or checks the localized static docs site. Choose either <code>--write</code> or <code>--check</code>.</p>
 <h2 id="quantlinks-verify"><code>quantlinks-verify</code></h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-text">quantlinks-verify conformance [--vectors DIR]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-verify conformance [--vectors DIR]
 </code></pre></div>
 <p>Validates published v1 role and v2 service-boundary vectors (default <code>docs/vectors</code>) and prints a JSON report; mismatches exit non-zero.</p>
 <h2 id="quantlinks-update-server"><code>quantlinks-update-server</code></h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-text">quantlinks-update-server [--root DIR] [--listen ADDR:PORT] [--once] [--smoke] [--help]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-update-server [--root DIR] [--listen ADDR:PORT] [--once] [--smoke] [--help]
 </code></pre></div>
 <p>Defaults: root <code>dist/update</code>, listen <code>127.0.0.1:8080</code>. Serves regular files under root only; requires an operator TLS reverse proxy for public HTTPS; no signing keys. Exposes <code>/healthz</code> and <code>/metrics</code>.</p>
 <h2 id="quantlinks-telemetry-collector"><code>quantlinks-telemetry-collector</code></h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-text">quantlinks-telemetry-collector [--listen ADDR:PORT] [--max-body-bytes N]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-telemetry-collector [--listen ADDR:PORT] [--max-body-bytes N]
   [--once] [--smoke] [--help]
 </code></pre></div>
 <p>Defaults: listen <code>127.0.0.1:4318</code>, body limit 1 MiB. Accepts opt-in OTLP/HTTP JSON, defensively redacts payloads, and never enables telemetry itself. Exposes <code>/healthz</code> and <code>/metrics</code>.</p>
 <h2 id="quantlinks-telemetry-ingest"><code>quantlinks-telemetry-ingest</code></h2>
 <p>Authenticated public telemetry collector over bounded HTTP/1.1:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre><code class="language-text">quantlinks-telemetry-ingest --listen 127.0.0.1:4319 [--window-ms N]
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-telemetry-ingest --listen 127.0.0.1:4319 [--window-ms N]
   [--threshold N] [--admin-token-file PATH] [--help]
 </code></pre></div>
 <p>Serves <code>GET /healthz</code>, <code>POST /v1/telemetry/submissions</code> (signed <code>TelemetrySubmission</code> JSON), <code>GET /v1/telemetry/public/{window_start_ms}</code> (threshold-suppressed aggregate), and admin <code>POST /v1/admin/enroll</code> / <code>/revoke</code> guarded by <code>x-quantlinks-admin-token</code> matching the 32-byte hex token file. Requests/bodies are bounded; default bind is loopback. The admin token is an interim owner capability: expose ingest only behind an authenticated tunnel until unlinkable rotating enrollment credentials ship. See <a href="observability-guide.html">observability-guide.md</a>.</p>
@@ -333,7 +335,7 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
 </ul>
 
       </article>
-      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#netctl">netctl</a></li>
+      <nav class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#netctl">netctl</a></li>
 <li><a class="toc-link toc-link-sub" href="#commands">Commands</a></li>
 <li><a class="toc-link toc-link-sub" href="#examples">Examples</a></li>
 <li><a class="toc-link" href="#quantlinks-policy-sign">quantlinks-policy-sign</a></li>
@@ -346,7 +348,7 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
 <li><a class="toc-link" href="#quantlinks-telemetry-collector">quantlinks-telemetry-collector</a></li>
 <li><a class="toc-link" href="#quantlinks-telemetry-ingest">quantlinks-telemetry-ingest</a></li>
 <li><a class="toc-link" href="#desktop-and-packaging-helpers">Desktop and packaging helpers</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -359,5 +361,6 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
     <p class="translation-note">ترجمة آلية للواجهة؛ يبقى نص المقالات بالإنجليزية بانتظار المراجعة البشرية.</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

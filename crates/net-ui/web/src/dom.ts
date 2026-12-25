@@ -17,6 +17,8 @@ export interface ElementOptions {
   role?: string;
   ariaLabel?: string;
   ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
+  ariaErrorMessage?: string;
   ariaHidden?: boolean;
   ariaLive?: "off" | "polite" | "assertive";
   ariaCurrent?: "page" | "step" | "location" | "date" | "time" | "true" | "false";
@@ -24,6 +26,7 @@ export interface ElementOptions {
   ariaControls?: string;
   ariaRequired?: boolean;
   ariaInvalid?: boolean;
+  scope?: "col" | "row" | "colgroup" | "rowgroup";
   tabIndex?: number;
   data?: Record<string, string>;
   dir?: "ltr" | "rtl" | "auto";
@@ -73,6 +76,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   if (options.role) node.setAttribute("role", options.role);
   if (options.ariaLabel) node.setAttribute("aria-label", options.ariaLabel);
   if (options.ariaLabelledBy) node.setAttribute("aria-labelledby", options.ariaLabelledBy);
+  if (options.ariaDescribedBy) node.setAttribute("aria-describedby", options.ariaDescribedBy);
+  if (options.ariaErrorMessage) node.setAttribute("aria-errormessage", options.ariaErrorMessage);
   if (options.ariaHidden !== undefined) node.setAttribute("aria-hidden", String(options.ariaHidden));
   if (options.ariaLive) node.setAttribute("aria-live", options.ariaLive);
   if (options.tabIndex !== undefined) node.tabIndex = options.tabIndex;
@@ -86,6 +91,9 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   }
   if (options.ariaInvalid !== undefined) {
     node.setAttribute("aria-invalid", String(options.ariaInvalid));
+  }
+  if (options.scope && node instanceof HTMLTableCellElement) {
+    node.setAttribute("scope", options.scope);
   }
   if (options.dir) node.dir = options.dir;
   if (options.lang) node.lang = options.lang;

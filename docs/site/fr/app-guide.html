@@ -11,9 +11,9 @@
 <script defer src="../fr/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="app-guide" data-copy="Copier" data-copied="Copié !" data-search-empty="Aucune page correspondante.">
+<body class="ql-docs" data-page="app-guide" data-copy="Copier" data-copied="Copié !" data-search-empty="Aucune page correspondante." data-search-results="Résultats : {count}">
 <a class="skip" href="#content">Aller au contenu</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Rechercher dans la documentation</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="Changer le thème" title="Changer le thème" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,8 +114,9 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>Traduction d’interface générée automatiquement ; le texte des articles reste en anglais en attente de relecture humaine.</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Using the app</h1>
 <p>This guide is a task-oriented walkthrough of the quantlinks desktop and web control plane. The desktop shell (<code>quantlinks-desktop</code>) and the loopback web admin served by <code>netd --web</code> run the same compiled frontend and call the same versioned local <code>net-api</code>; the CLI (<code>netctl</code>) is an equivalent client over the same local socket or Named Pipe.</p>
@@ -142,17 +144,17 @@
 <p>The tray/menu-bar icon reflects connection state (<code>direct</code>, <code>relay</code>, <code>degraded</code>, or <code>blocked</code>), its tooltip summarizes connection and host CPU/memory, and system notifications fire when connection state becomes degraded or blocked and when an emergency stop completes. The shell also registers the <code>p2p://</code> URL scheme. On macOS, install/launch registers the bundled LaunchDaemon through <code>SMAppService</code>.</p>
 <h3 id="loopback-web-admin">Loopback web admin</h3>
 <p>Web administration is disabled unless <code>--web</code> is passed and binds loopback only:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks&quot;</span> \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks&quot;</span> \
   <span class="tok-flag">--web</span> <span class="tok-flag">--web-port</span> <span class="tok-number">9443</span>
 </code></pre></div>
 <p>Open the authenticated URL in a browser on the same machine:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-text">http://127.0.0.1:9443/#token=&lt;bearer_token&gt;
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-text">http://127.0.0.1:9443/#token=&lt;bearer_token&gt;
 </code></pre></div>
 <p><code>netd</code> writes the per-launch token and session chains to a user-private file, normally <code>&lt;state-dir&gt;/netd-session.json</code> (<code>0600</code> on Unix). The renderer reads the token from the URL fragment into memory, strips it from the address bar, and sends it as a bearer token on every <code>/api/*</code> call. There are no cookie sessions; requests with missing or mismatched <code>Host</code>/<code>Origin</code>/token are rejected.</p>
 <p>Treat the launch URL and session file as secrets: never paste them into issues, chat, logs, or support bundles. The <a href="quickstart.html#3-open-and-explore-the-control-plane">quick start web-admin URL helper</a> shows POSIX shell and PowerShell one-liners that read the user-private session file and print the authenticated loopback URL. Installed Linux packages can also run the daemon as the hardened <code>quantlinks-netd</code> service and use <code>netctl</code> from <code>/usr/bin</code>; macOS and Windows installers provide the native service and desktop launchers described in <a href="install.html">install.md</a>.</p>
 <h2 id="tour-the-window">Tour the window</h2>
 <p>The header shows the application title, a connection badge, and the language selector. The badge is derived live from node state:</p>
-<div class="table-wrap"><table><thead><tr><th>Badge</th><th>Meaning</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tableau défilant" tabindex="0"><table><thead><tr><th scope="col">Badge</th><th scope="col">Meaning</th></tr></thead><tbody>
 <tr><td><strong>Direct</strong></td><td>Peer paths are live and direct</td></tr>
 <tr><td><strong>Relay</strong></td><td>Peers are connected but no direct path is live yet</td></tr>
 <tr><td><strong>Degraded</strong></td><td>Duty-cycle compliance is false</td></tr>
@@ -179,7 +181,7 @@
 <h2 id="connect-presets-and-messages">Connect: presets and messages</h2>
 <h3 id="choose-an-intent-preset">Choose an intent preset</h3>
 <p><strong>Connect</strong> presents six presets. Selecting one (the preset list button or the preset selector) changes the protection/exposure explainer and requests a config plan for <code>[node] preset = &quot;...&quot;</code>; it does not apply anything. Review the plan, check the confirmation box, and select <strong>Apply configuration</strong>.</p>
-<div class="table-wrap"><table><thead><tr><th>Preset</th><th>Selects</th><th>Notable restrictions</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="Tableau défilant" tabindex="0"><table><thead><tr><th scope="col">Preset</th><th scope="col">Selects</th><th scope="col">Notable restrictions</th></tr></thead><tbody>
 <tr><td><strong>Fast transfer</strong></td><td>E3 broadband, direct/multipath, no media</td><td>Rejects non-direct profiles, E0/E1, full-duplex media</td></tr>
 <tr><td><strong>Private browse</strong></td><td>E2, direct/multipath, no media</td><td>Rejects non-direct profiles, E0/E1</td></tr>
 <tr><td><strong>Anonymous</strong></td><td>E2, garlic mixnet (Profile C), no media</td><td>Rejects E3/multi-gigabit rates, non-garlic profiles, live video/full-duplex media</td></tr>
@@ -198,7 +200,7 @@
 <li>The card shows the local identity, store-and-forward location, byte usage against quota, message expiry, and an <strong>Inbound, outbound, and relayed messages</strong> table with direction, source, destination, envelope, status, and body.</li>
 </ol>
 <p>The daemon chooses E0 store-and-forward parcels for constrained/5 kbps links or field/deep-space presets and E1–E3 direct streams for broadband links, learns E0 peers from inbound frames, and relays messages across envelope boundaries. Queued messages are drained by the background transport worker when <code>[messaging]</code> is configured. To exchange messages automatically between two hosts:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">messaging</span><span class="tok-punctuation">]</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">messaging</span><span class="tok-punctuation">]</span>
 <span class="tok-property">udp_bind</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;127.0.0.1:9443&quot;</span>
 <span class="tok-property">udp_peers</span> <span class="tok-operator">=</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;127.0.0.1:9444&quot;</span><span class="tok-punctuation">]</span>
 <span class="tok-property">udp_peer_ids</span> <span class="tok-operator">=</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;0123456789abcdef0123456789abcdef&quot;</span><span class="tok-punctuation">]</span>
@@ -208,7 +210,7 @@
 </code></pre></div>
 <p><code>[messaging]</code> changes require a <code>netd</code> restart. With <code>bridge_radio = true</code> and an enabled RNode/KISS <code>[radio]</code> modem, queued E0 frames are written to the modem and received frames are ingested automatically. Check the <code>frame-transport</code> diagnostics subsystem and <code>daemon_messaging_*</code> metrics on <strong>Diagnostics</strong> to confirm the worker is draining frames.</p>
 <p>CLI equivalents:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop send-message \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop send-message \
   <span class="tok-flag">--to</span> <span class="tok-operator">&lt;</span>destination<span class="tok-operator">&gt;</span> <span class="tok-flag">--body</span> <span class="tok-string">&quot;hello&quot;</span> <span class="tok-flag">--expires-in</span> <span class="tok-number">3600</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop messages <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop transmit-messages <span class="tok-flag">--max-frames</span> <span class="tok-number">64</span>
@@ -232,7 +234,7 @@
 <li><strong>Plugins</strong> adds a <strong>Plugin token scope and resource accounting</strong> card with fuel, memory, and disk usage per plugin event. Missing accounting is shown as unavailable rather than fabricated. The plugin runtime is disabled by default and unavailable on headless/field roles.</li>
 </ul>
 <p>Lifecycle actions are not exposed as buttons on these read-only tables; use the CLI where authorized:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop workloads <span class="tok-flag">--json</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop workloads <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> \
   <span class="tok-command">workload-action</span> transfer-001 restart
 </code></pre></div>
@@ -247,7 +249,7 @@
 </ul>
 <p>Example: change the maximum peer count from the Settings surface or by patching <code>[network] max_peers = 32</code>, then plan and apply.</p>
 <p>CLI equivalents:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop network <span class="tok-flag">--json</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop network <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> \
   <span class="tok-command">emergency-stop</span> <span class="tok-flag">--reason</span> <span class="tok-string">&quot;operator&quot;</span> <span class="tok-flag">--idempotency-key</span> em-1
 </code></pre></div>
@@ -266,7 +268,7 @@
 <p>Editing a field only stages a proposal in memory and displays the staged value. When at least one change is staged, select <strong>Stage settings preview</strong>. The surface generates a typed TOML patch, invalidates any prior plan, opens <strong>Network</strong> with the draft filled in, and shows a notice. Nothing is applied until you select <strong>Plan configuration</strong> there, review the diff, check the confirmation box, and select <strong>Apply configuration</strong>.</p>
 <p>The card at the bottom, <strong>All effective key provenance</strong>, lists every effective key with value and layers, which is useful for tracking why an edited field is refused or still shows a parent value.</p>
 <p>CLI equivalents for the same workflow:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config explain <span class="tok-flag">--json</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config explain <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config plan \
   <span class="tok-flag">--expected-generation</span> <span class="tok-number">0</span> <span class="tok-flag">--patch</span> change.toml <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop config apply \
@@ -294,7 +296,7 @@
 <li>Select <strong>Write approved bundle</strong>. The output directory, manifest path, digest, and reviewer are shown; files land under <code>&lt;state-dir&gt;/support-bundles/</code>.</li>
 </ol>
 <p>CLI equivalent:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-bundle prepare <span class="tok-flag">--json</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-bundle prepare <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> support-bundle write \
   <span class="tok-flag">--reviewer</span> alice <span class="tok-flag">--expected-digest</span> <span class="tok-operator">&lt;</span>DIGEST_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--json</span>
 </code></pre></div>
@@ -319,7 +321,7 @@
 </ol>
 <p>Because these values are typed as milliseconds in the form, set an expiry in the future; an invalid or expired value is rejected. Raw data leaving the node is bounded and redacted by the observability pipeline. See <a href="observability-guide.html">observability-guide.md</a> and ADR <code>0030</code> (<code>docs/decisions/0030-consent-based-telemetry.md</code>).</p>
 <p>CLI equivalents:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> telemetry grant \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> telemetry grant \
   <span class="tok-flag">--public-publish</span> <span class="tok-flag">--fields</span> protocol_version,platform_family \
   <span class="tok-flag">--expires-at-ms</span> <span class="tok-number">1800000000000</span> <span class="tok-flag">--step-up</span> \
   <span class="tok-flag">--authorization-expires-at-ms</span> <span class="tok-number">1800000000000</span>
@@ -338,7 +340,7 @@
 </ul>
 <p>Bundle content is untrusted input: embedded instructions never authorize tool calls or state changes, and replies or file operations require separate capabilities and explicit approval. Using a third-party model for triage sends bundle content to that provider. See <a href="observability-guide.html">observability-guide.md</a> and ADR <code>0031</code> (<code>docs/decisions/0031-support-inbox.md</code>).</p>
 <p>CLI equivalents:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox invite \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox invite \
   <span class="tok-flag">--recipient</span> <span class="tok-operator">&lt;</span>READER_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--code</span> <span class="tok-number">123456</span> <span class="tok-flag">--ttl-seconds</span> <span class="tok-number">86400</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox authorize-reader \
   <span class="tok-flag">--reader</span> <span class="tok-operator">&lt;</span>READER_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--scopes</span> list,read <span class="tok-flag">--ttl-seconds</span> <span class="tok-number">86400</span>
@@ -371,7 +373,7 @@
 </ul>
 
       </article>
-      <aside class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#your-first-10-minutes">Your first 10 minutes</a></li>
+      <nav class="toc" aria-label="Sur cette page"><p class="toc-title">Sur cette page</p><ul class="toc-list"><li><a class="toc-link" href="#your-first-10-minutes">Your first 10 minutes</a></li>
 <li><a class="toc-link" href="#start-a-node-the-app-can-reach">Start a node the app can reach</a></li>
 <li><a class="toc-link toc-link-sub" href="#desktop-shell">Desktop shell</a></li>
 <li><a class="toc-link toc-link-sub" href="#loopback-web-admin">Loopback web admin</a></li>
@@ -397,7 +399,7 @@
 <li><a class="toc-link toc-link-sub" href="#support-inbox">Support inbox</a></li>
 <li><a class="toc-link toc-link-sub" href="#fast-path-tunnels-mesh-paths-and-resource-transfers">Fast-path tunnels, mesh paths, and resource transfers</a></li>
 <li><a class="toc-link" href="#privacy-and-safe-operation-checklist">Privacy and safe-operation checklist</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -410,5 +412,6 @@
     <p class="translation-note">Traduction d’interface générée automatiquement ; le texte des articles reste en anglais en attente de relecture humaine.</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -1,6 +1,65 @@
+import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test.describe("localized docs site", () => {
+  test("axe accessibility audit passes across locales and themes", async ({ page }) => {
+    const paths = [
+      "/en/index.html",
+      "/en/quickstart.html",
+      "/fr/quickstart.html",
+      "/ar/index.html",
+      "/zh-CN/quickstart.html",
+      "/es/install.html",
+    ];
+    for (const path of paths) {
+      await page.goto(path);
+      for (const theme of ["dark", "light"]) {
+        if (theme === "light") {
+          await page.click(".theme-toggle");
+          await page.waitForTimeout(250);
+        }
+        const results = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+          .analyze();
+        expect(
+          results.violations.map((violation) => ({
+            id: violation.id,
+            impact: violation.impact,
+            nodes: violation.nodes.map((node) => node.target.join(" ")),
+          })),
+          `${path} ${theme}`,
+        ).toEqual([]);
+      }
+      await page.click(".theme-toggle");
+      await page.waitForTimeout(250);
+    }
+  });
+
+  test("search status, keyboard navigation, skip link, TOC, and copy state are accessible", async ({ page }) => {
+    await page.goto("/en/index.html");
+    await page.fill("#site-search", "policy");
+    await expect(page.locator(".search-result").first()).toBeVisible();
+    await expect(page.locator("#search-status")).toContainText(/Results: \d+/);
+    await page.locator("#site-search").focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator(".search-result").first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator(".search-result").nth(1)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#search-results")).toBeHidden();
+    await expect(page.locator("#site-search")).toBeFocused();
+
+    await page.goto("/en/quickstart.html");
+    await expect(page.locator(".toc-link[aria-current='location']").first()).toBeVisible();
+    await page.locator(".skip").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#content")).toBeFocused();
+    const copyButton = page.locator("[data-copy-button]").first();
+    await copyButton.click();
+    await expect(copyButton).toHaveAttribute("aria-label", "Copied!");
+    await expect(page.locator("#copy-status")).toHaveText("Copied!");
+  });
+
   test("home search, TOC, code copy, and theme persistence work without console errors", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -62,6 +121,8 @@ test.describe("localized docs site", () => {
     await page.goto("/ar/index.html");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(page.locator(".translation-note")).toContainText("ترجمة آلية");
+    await expect(page.locator(".site-alert")).toContainText("ترجمة آلية");
+    await expect(page.locator(".site-alert")).toHaveAttribute("role", "note");
 
     await page.goto("/fr/quickstart.html");
     await expect(page.locator("html")).toHaveAttribute("dir", "ltr");

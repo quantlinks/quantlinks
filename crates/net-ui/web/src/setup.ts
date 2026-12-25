@@ -52,16 +52,20 @@ function wizardSteps(i18n: ViewContext["i18n"], current: number, completed: bool
     const number = index + 1;
     const isCurrent = number === current;
     const isDone = completed || number < current;
+    const children: Array<Node | string> = [
+      el("span", { class: "wizard-step-number", ariaHidden: true }, [isDone ? "✓" : String(number)]),
+      el("span", { class: "wizard-step-label" }, [i18n.t(key)]),
+    ];
+    if (isDone) {
+      children.push(el("span", { class: "visually-hidden" }, [` (${i18n.t("setup-done")})`]));
+    }
     const item = el(
       "li",
       {
         class: isCurrent ? "wizard-step-item current" : isDone ? "wizard-step-item done" : "wizard-step-item",
         ...(isCurrent ? { ariaCurrent: "step" as const } : {}),
       },
-      [
-        el("span", { class: "wizard-step-number", ariaHidden: true }, [isDone ? "✓" : String(number)]),
-        el("span", { class: "wizard-step-label" }, [i18n.t(key)]),
-      ],
+      children,
     );
     list.append(item);
   });
@@ -79,7 +83,11 @@ function field(
     el("label", { class: "field-label", for: id }, [i18n.t(labelKey)]),
     control,
   ];
-  if (hintKey) children.push(el("p", { class: "explainer" }, [i18n.t(hintKey)]));
+  if (hintKey) {
+    const hintId = `${id}-hint`;
+    control.setAttribute("aria-describedby", hintId);
+    children.push(el("p", { class: "explainer", id: hintId }, [i18n.t(hintKey)]));
+  }
   return el("div", { class: "form-row setup-field" }, children);
 }
 
@@ -223,6 +231,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       type: "checkbox",
       name: "nat_traversal",
       ariaLabel: i18n.t("setup-nat"),
+      ariaDescribedBy: "setup-nat-hint",
     });
     natToggle.checked = draft.natTraversal;
     natToggle.addEventListener("change", () => {
@@ -234,6 +243,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       type: "checkbox",
       name: "peer_discovery",
       ariaLabel: i18n.t("setup-discovery"),
+      ariaDescribedBy: "setup-discovery-hint",
     });
     discoveryToggle.checked = draft.peerDiscovery;
     discoveryToggle.addEventListener("change", () => {
@@ -254,12 +264,12 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       el("div", { class: "form-row switch-row" }, [
         natToggle,
         el("label", { class: "field-label", for: "setup-nat" }, [i18n.t("setup-nat")]),
-        el("span", { class: "explainer" }, [i18n.t("setup-nat-hint")]),
+        el("span", { class: "explainer", id: "setup-nat-hint" }, [i18n.t("setup-nat-hint")]),
       ]),
       el("div", { class: "form-row switch-row" }, [
         discoveryToggle,
         el("label", { class: "field-label", for: "setup-discovery" }, [i18n.t("setup-discovery")]),
-        el("span", { class: "explainer" }, [i18n.t("setup-discovery-hint")]),
+        el("span", { class: "explainer", id: "setup-discovery-hint" }, [i18n.t("setup-discovery-hint")]),
       ]),
       el("div", { class: "action-row wizard-actions" }, [
         (() => {
@@ -295,6 +305,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       type: "checkbox",
       name: "vpn_enabled",
       ariaLabel: i18n.t("dashboard-vpn-enable"),
+      ariaDescribedBy: "setup-vpn-enabled-hint",
     });
     vpnToggle.checked = draft.vpnEnabled;
     vpnToggle.addEventListener("change", () => {
@@ -352,6 +363,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       type: "checkbox",
       name: "vpn_kill_switch",
       ariaLabel: i18n.t("dashboard-vpn-kill-switch"),
+      ariaDescribedBy: "setup-kill-switch-hint",
     });
     killSwitch.checked = draft.killSwitch;
     killSwitch.addEventListener("change", () => {
@@ -364,7 +376,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       el("div", { class: "form-row switch-row" }, [
         vpnToggle,
         el("label", { class: "field-label", for: "setup-vpn-enabled" }, [i18n.t("dashboard-vpn-enable")]),
-        el("span", { class: "explainer" }, [i18n.t("dashboard-vpn-enable-hint")]),
+        el("span", { class: "explainer", id: "setup-vpn-enabled-hint" }, [i18n.t("dashboard-vpn-enable-hint")]),
       ]),
       field(i18n, "setup-routing-mode", "dashboard-vpn-routing-mode", routingSelect, "setup-routing-hint"),
       field(i18n, "setup-exit-node", "dashboard-vpn-exit-node", exitSelect, "dashboard-vpn-exit-note"),
@@ -372,7 +384,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       el("div", { class: "form-row switch-row" }, [
         killSwitch,
         el("label", { class: "field-label", for: "setup-kill-switch" }, [i18n.t("dashboard-vpn-kill-switch")]),
-        el("span", { class: "explainer" }, [i18n.t("dashboard-vpn-firewall-note")]),
+        el("span", { class: "explainer", id: "setup-kill-switch-hint" }, [i18n.t("dashboard-vpn-firewall-note")]),
       ]),
       el("div", { class: "action-row wizard-actions" }, [
         (() => {

@@ -11,9 +11,9 @@
 <script defer src="../zh-CN/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="release-process" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。">
+<body class="ql-docs" data-page="release-process" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。" data-search-results="结果：{count}">
 <a class="skip" href="#content">跳到内容</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="菜单" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">搜索文档</label>
-        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="切换颜色主题" title="切换颜色主题" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,14 +114,15 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>机器生成的界面翻译；文章正文仍为英文，待人工审核。</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Release process</h1>
 <p>This document describes how maintainers cut and publish quantlinks releases. Releases are created from <strong>Actions → Cut release</strong> or, as a fallback, with <code>scripts/release/cut-release.py</code> locally.</p>
 <h2 id="overview">Overview</h2>
 <p>Cutting a release bumps the synchronized version, regenerates generated documentation and the frontend bundle, commits <code>chore(release): vX.Y.Z</code>, and pushes an annotated <code>vX.Y.Z</code> tag. Pushing the tag triggers the Release workflow:</p>
-<div class="table-wrap"><table><thead><tr><th>Workflow</th><th>Purpose</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Workflow</th><th scope="col">Purpose</th></tr></thead><tbody>
 <tr><td><code>.github/workflows/cut-release.yml</code></td><td>Manual <code>workflow_dispatch</code> on <code>main</code>: previews/auto-detects the bump, runs release preflight, prepares the version commit/tag, and pushes with the protected <code>RELEASE_CUT_TOKEN</code></td></tr>
 <tr><td><code>.github/workflows/release.yml</code></td><td>Validates the exact semver tag, creates a <strong>draft</strong> GitHub release with grouped release notes, builds Linux/macOS/Windows artifacts, generates SBOM/SLSA evidence, checksums, and a Sigstore signature over <code>SHA384SUMS</code>, attaches everything to the draft, and leaves publication to a maintainer</td></tr>
 <tr><td><code>.github/workflows/publish.yml</code></td><td>Release published: validates crate packaging with <code>cargo publish --dry-run --locked -p quantlinks-net-crypto</code>, then publishes workspace crates to crates.io in dependency order using Trusted Publishing OIDC with a token fallback</td></tr>
@@ -184,7 +186,7 @@
 </ol>
 <h2 id="local-fallback">Local fallback</h2>
 <p>When Actions is unavailable, run the same tooling locally from a clean <code>main</code> checkout:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">python3</span> scripts/release/cut-release.py <span class="tok-flag">--preflight-only</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">python3</span> scripts/release/cut-release.py <span class="tok-flag">--preflight-only</span>
 <span class="tok-command">python3</span> scripts/release/cut-release.py <span class="tok-flag">--bump</span> auto <span class="tok-flag">--dry-run</span>
 <span class="tok-command">python3</span> scripts/release/cut-release.py <span class="tok-flag">--bump</span> patch <span class="tok-flag">--prepare-only</span> <span class="tok-flag">--yes</span>
 <span class="tok-command">python3</span> scripts/release/cut-release.py <span class="tok-flag">--push-only</span>
@@ -239,7 +241,7 @@
 </ul>
 
       </article>
-      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#overview">Overview</a></li>
+      <nav class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#overview">Overview</a></li>
 <li><a class="toc-link" href="#prerequisites">Prerequisites</a></li>
 <li><a class="toc-link" href="#recommended-cut-from-github-actions">Recommended: cut from GitHub Actions</a></li>
 <li><a class="toc-link" href="#local-fallback">Local fallback</a></li>
@@ -247,7 +249,7 @@
 <li><a class="toc-link" href="#draft-release-verification">Draft release verification</a></li>
 <li><a class="toc-link" href="#signing-and-platform-notes">Signing and platform notes</a></li>
 <li><a class="toc-link" href="#monitoring">Monitoring</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -260,5 +262,6 @@
     <p class="translation-note">机器生成的界面翻译；文章正文仍为英文，待人工审核。</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

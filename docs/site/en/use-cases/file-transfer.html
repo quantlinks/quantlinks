@@ -11,9 +11,9 @@
 <script defer src="../../en/search-index.js"></script>
 <script defer src="../../site.js"></script>
 </head>
-<body class="ql-docs" data-page="use-cases/file-transfer" data-copy="Copy" data-copied="Copied!" data-search-empty="No matching pages.">
+<body class="ql-docs" data-page="use-cases/file-transfer" data-copy="Copy" data-copied="Copied!" data-search-empty="No matching pages." data-search-results="Results: {count}">
 <a class="skip" href="#content">Skip to content</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="Menu" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Search documentation</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Search documentation" aria-label="Search documentation" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Search documentation" aria-label="Search documentation" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,7 +114,7 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
+  <main class="main" id="content" tabindex="-1">
     <div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Direct file transfer</h1>
@@ -132,7 +133,7 @@
 <li>Use a <code>BlobTicket</code> (an attenuated pq-UCAN <code>BlobRead</code> invocation bound to session, lease, time confidence, root hash, and byte range) to authorize a peer to fetch a specific root/range without exposing broader storage.</li>
 </ol>
 <p>CLI equivalents:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop transfers <span class="tok-flag">--json</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop transfers <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop workloads <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> \
   <span class="tok-command">workload-action</span> transfer-001 restart
@@ -140,7 +141,7 @@
 <p>Quotas account across <code>.data</code>, <code>.outboard</code>, and <code>.bitfield</code> files. Global and per-workload quotas, pinning by owner, deterministic LRU eviction, and GC are enforced; run <code>netctl doctor</code> before changing host storage if a transfer fails for quota or missing-file reasons. See <a href="../content-guide.html">content-guide.md</a>.</p>
 <h2 id="constrained-resource-transfers">Constrained resource transfers</h2>
 <p>On a radio or E0 path, use constrained chunked resources instead of QUIC:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop resource-transfer \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop resource-transfer \
   <span class="tok-flag">--to</span> <span class="tok-operator">&lt;</span>ENDPOINT_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--data</span> <span class="tok-string">&quot;resource bytes&quot;</span> <span class="tok-flag">--json</span>
 </code></pre></div>
 <p>The transfer appears as chunked progress under <strong>Resource transfers</strong> in <strong>Diagnostics</strong> and in the <code>resource</code>/<code>mesh</code> subsystem rows. Bulk traffic yields to messages and control frames in the per-neighbour priority queues.</p>
@@ -153,11 +154,11 @@
 </ul>
 
       </article>
-      <aside class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul class="toc-list"><li><a class="toc-link" href="#send-a-file-from-chat">Send a file from chat</a></li>
+      <nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul class="toc-list"><li><a class="toc-link" href="#send-a-file-from-chat">Send a file from chat</a></li>
 <li><a class="toc-link" href="#broadband-transfers">Broadband transfers</a></li>
 <li><a class="toc-link" href="#constrained-resource-transfers">Constrained resource transfers</a></li>
 <li><a class="toc-link" href="#limits-and-notes">Limits and notes</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -170,5 +171,6 @@
     <p class="translation-note">Source language (English).</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

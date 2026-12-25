@@ -58,6 +58,8 @@
     "ui_theme": "Cambiar tema de color",
     "ui_search": "Buscar en la documentación",
     "ui_search_empty": "No hay páginas coincidentes.",
+    "ui_search_results": "Resultados: {count}",
+    "ui_table_scroll": "Tabla desplazable",
     "ui_toc": "En esta página",
     "ui_copy": "Copiar",
     "ui_copied": "¡Copiado!",

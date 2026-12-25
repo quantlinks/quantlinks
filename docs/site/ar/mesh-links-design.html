@@ -11,9 +11,9 @@
 <script defer src="../ar/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="mesh-links-design" data-copy="نسخ" data-copied="تم النسخ!" data-search-empty="لا توجد صفحات مطابقة.">
+<body class="ql-docs" data-page="mesh-links-design" data-copy="نسخ" data-copied="تم النسخ!" data-search-empty="لا توجد صفحات مطابقة." data-search-results="النتائج: {count}">
 <a class="skip" href="#content">انتقل إلى المحتوى</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="القائمة" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">البحث في الوثائق</label>
-        <input id="site-search" class="search-input" type="search" placeholder="البحث في الوثائق" aria-label="البحث في الوثائق" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="البحث في الوثائق" aria-label="البحث في الوثائق" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="تبديل سمة الألوان" title="تبديل سمة الألوان" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,8 +114,9 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>ترجمة آلية للواجهة؛ يبقى نص المقالات بالإنجليزية بانتظار المراجعة البشرية.</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Identity-native mesh, fast links, telemetry, and support sharing</h1>
 <p>This document describes the design of quantlinks&#39; identity-native mesh links, fast-path tunnels, consent-based telemetry, and private support sharing. The decisions are recorded in ADRs <a href="https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0029-identity-native-mesh-links.md">0029</a> through <a href="https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0032-schema-driven-control-plane.md">0032</a>. See <a href="app-guide.html">Using the app</a> for user workflows and <a href="runbooks/telemetry-collector.html">runbooks</a> for collector and support-sharing operations.</p>
@@ -178,7 +180,7 @@
 <p>Full ML-DSA-87 keys and signatures do not fit in one LoRa announce. Announces are therefore discovery hints only. Before any data is accepted, peers establish an authenticated ML-KEM session through a multi-frame exchange and then use symmetric ratchets. Nodes paired by the existing off-air ceremony keep the zero-asymmetric-on-air E0 mode. This preserves post-quantum security while keeping announcements small.</p>
 <h3 id="links-resources-and-path-capabilities">Links, resources, and path capabilities</h3>
 <p>One <code>Link</code> API exposes request/response, reliable streams, and datagrams. Capabilities come from the selected path:</p>
-<div class="table-wrap"><table><thead><tr><th>Path</th><th>Messages</th><th>Resources/files</th><th>Streams</th><th>TUN/media</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="جدول قابل للتمرير" tabindex="0"><table><thead><tr><th scope="col">Path</th><th scope="col">Messages</th><th scope="col">Resources/files</th><th scope="col">Streams</th><th scope="col">TUN/media</th></tr></thead><tbody>
 <tr><td>E0 radio</td><td>Store-and-forward parcels</td><td>Chunked, resumable, FEC; small bundles only</td><td>No</td><td>Refused</td></tr>
 <tr><td>E1 narrowband</td><td>Direct or queued</td><td>Reliable chunked resource</td><td>Small streams</td><td>Refused</td></tr>
 <tr><td>E2/E3 IP</td><td>Direct</td><td>QUIC streams, resumable</td><td>Yes</td><td>Yes via QUIC datagrams</td></tr>
@@ -196,7 +198,7 @@
 <p>Relays forward ciphertext only. Direct paths are always preferred; relay fallback exists for reachability, not as the default data path. The DHT is an optional discovery source later, not a prerequisite for first use.</p>
 <h2 id="telemetry-and-privacy">Telemetry and privacy</h2>
 <p>Telemetry egress is opt-in. Local diagnostics needed to operate a node stay on the device and are controllable from the UI.</p>
-<div class="table-wrap"><table><thead><tr><th>Category</th><th>Default</th><th>Who can read it</th><th>Protection</th></tr></thead><tbody>
+<div class="table-wrap" role="region" aria-label="جدول قابل للتمرير" tabindex="0"><table><thead><tr><th scope="col">Category</th><th scope="col">Default</th><th scope="col">Who can read it</th><th scope="col">Protection</th></tr></thead><tbody>
 <tr><td>Local diagnostics</td><td>On-device</td><td>Local operator</td><td>Loopback/IPC and per-launch token</td></tr>
 <tr><td>Private export</td><td>Off</td><td>Configured collector/operator</td><td>Mutual node/collector authentication, scoped expiring capability, signed batches</td></tr>
 <tr><td>Public telemetry</td><td>Off, separate dataset</td><td>Anyone, by design</td><td>Authenticated submission, unauthenticated public read</td></tr>
@@ -257,7 +259,7 @@
 </ul>
 
       </article>
-      <aside class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#goal">Goal</a></li>
+      <nav class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#goal">Goal</a></li>
 <li><a class="toc-link" href="#non-goals">Non-goals</a></li>
 <li><a class="toc-link" href="#capabilities-and-boundaries">Capabilities and boundaries</a></li>
 <li><a class="toc-link" href="#architecture">Architecture</a></li>
@@ -272,7 +274,7 @@
 <li><a class="toc-link" href="#speed-requirements">Speed requirements</a></li>
 <li><a class="toc-link" href="#step-0-affected-only-ci">Step 0: affected-only CI</a></li>
 <li><a class="toc-link" href="#acceptance-scenarios">Acceptance scenarios</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -285,5 +287,6 @@
     <p class="translation-note">ترجمة آلية للواجهة؛ يبقى نص المقالات بالإنجليزية بانتظار المراجعة البشرية.</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

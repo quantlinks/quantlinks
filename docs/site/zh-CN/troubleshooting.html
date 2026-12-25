@@ -11,9 +11,9 @@
 <script defer src="../zh-CN/search-index.js"></script>
 <script defer src="../site.js"></script>
 </head>
-<body class="ql-docs" data-page="troubleshooting" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。">
+<body class="ql-docs" data-page="troubleshooting" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。" data-search-results="结果：{count}">
 <a class="skip" href="#content">跳到内容</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="菜单" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -27,8 +27,9 @@
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">搜索文档</label>
-        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="切换颜色主题" title="切换颜色主题" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -113,13 +114,14 @@
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="content-wrap">
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>机器生成的界面翻译；文章正文仍为英文，待人工审核。</p></div>
+<div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Troubleshooting</h1>
 <p>Start with read-only diagnostics before changing host state. See <a href="cli-reference.html">cli-reference.md</a> for exact flags and <a href="observability-guide.html">observability-guide.md</a> for telemetry/support workflow. For getting started, see the <a href="quickstart.html">quick start</a> and the <a href="two-node-tutorial.html">two-node walkthrough</a>. Questions and bug reports are welcome through the repository issue chooser (<a href="https://github.com/quantlinks/quantlinks/issues/new/choose">https://github.com/quantlinks/quantlinks/issues/new/choose</a>); report security issues privately as described in <a href="security.html">SECURITY.md</a>.</p>
 <h2 id="first-line-diagnostics">First-line diagnostics</h2>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--help</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--help</span>
 <span class="tok-command">netctl</span> help
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop status <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop doctor <span class="tok-flag">--json</span>
@@ -141,11 +143,11 @@
 </ul>
 <h2 id="host-route-resolver-or-firewall-problems">Host route, resolver, or firewall problems</h2>
 <p><code>netd</code> journals intended host state before applying and reconciles on start. Inspect first:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--doctor</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--doctor</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> headless-relay doctor <span class="tok-flag">--json</span>
 </code></pre></div>
 <p>Then repair only after review:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--doctor</span> <span class="tok-flag">--repair</span>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--doctor</span> <span class="tok-flag">--repair</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> headless-relay doctor <span class="tok-flag">--repair</span> <span class="tok-flag">--confirm</span>
 </code></pre></div>
 <p>Follow <a href="runbooks/orphaned-route-recovery.html">runbooks/orphaned-route-recovery.md</a>. On Linux the service needs <code>CAP_NET_ADMIN</code> (not full root); on Windows verify the architecture-matched <code>wintun.dll</code> and <code>quantlinks-netd</code> SCM service; on macOS use the LaunchDaemon through <code>SMAppService</code>. Route prefixes must be valid IPv4/IPv6 CIDRs; malformed, whitespace, control-character, or injection-like strings fail before any OS command runs.</p>
@@ -172,7 +174,7 @@
 </ul>
 <h2 id="conformance-or-release-verification-fails">Conformance or release verification fails</h2>
 <p>From a source checkout (the verifier and vectors are not installed with release packages):</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre><code class="language-sh"><span class="tok-command">cargo</span> run <span class="tok-flag">--locked</span> <span class="tok-flag">-p</span> quantlinks-net-verification <span class="tok-flag">--bin</span> quantlinks-verify <span class="tok-flag">--</span> \
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">cargo</span> run <span class="tok-flag">--locked</span> <span class="tok-flag">-p</span> quantlinks-net-verification <span class="tok-flag">--bin</span> quantlinks-verify <span class="tok-flag">--</span> \
   <span class="tok-command">conformance</span> <span class="tok-flag">--vectors</span> docs/vectors
 <span class="tok-command">./scripts/verify/supply-chain-review.sh</span>
 <span class="tok-command">./scripts/lint.sh</span> all
@@ -215,7 +217,7 @@
 </ul>
 
       </article>
-      <aside class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#first-line-diagnostics">First-line diagnostics</a></li>
+      <nav class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#first-line-diagnostics">First-line diagnostics</a></li>
 <li><a class="toc-link" href="#daemon-does-not-start-or-clients-get-auth-errors">Daemon does not start or clients get auth errors</a></li>
 <li><a class="toc-link" href="#host-route-resolver-or-firewall-problems">Host route, resolver, or firewall problems</a></li>
 <li><a class="toc-link" href="#policy-or-config-apply-fails">Policy or config apply fails</a></li>
@@ -225,7 +227,7 @@
 <li><a class="toc-link" href="#telemetry-and-privacy">Telemetry and privacy</a></li>
 <li><a class="toc-link" href="#platform-packaging-issues">Platform packaging issues</a></li>
 <li><a class="toc-link" href="#radio-modem-troubleshooting">Radio modem troubleshooting</a></li>
-</ul></aside>
+</ul></nav>
     </div>
   </main>
 </div>
@@ -238,5 +240,6 @@
     <p class="translation-note">机器生成的界面翻译；文章正文仍为英文，待人工审核。</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>

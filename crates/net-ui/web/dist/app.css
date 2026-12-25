@@ -1137,8 +1137,9 @@
 }
 :root {
   color-scheme: light;
-  /* USWDS-inspired palette: high-contrast ink, federal blue primary, warm
-     focus ring, and quiet gray surfaces for dense operational screens. */
+  /* USWDS-aligned palette (USWDS 3.14.0 tokens, CC0): high-contrast base
+     ink, federal blue primary, warm focus ring, and quiet gray surfaces for
+     dense operational screens. Quantlinks-specific status tones sit on top. */
   --bg: #f0f0f0;
   --surface: #ffffff;
   --surface-2: #f5f5f5;
@@ -1427,11 +1428,26 @@ body {
   overflow-wrap: anywhere;
 }
 
+.table-scroll {
+  max-inline-size: 100%;
+  margin-block-start: 0.45rem;
+  overflow-x: auto;
+  border-radius: var(--radius);
+}
+
+.table-scroll:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .data-table {
   inline-size: 100%;
   border-collapse: collapse;
-  margin-block-start: 0.45rem;
   font-size: 0.93rem;
+}
+
+.table-scroll .data-table {
+  margin-block-start: 0;
 }
 
 .data-table caption {
@@ -2643,5 +2659,19 @@ a.inline-link:hover {
 
   .wizard-step-list {
     grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -16,7 +16,7 @@ use crate::error::ReleaseError;
 pub const DOCS_SITE_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 74] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 76] = [
     "site_title",
     "site_tagline",
     "skip_content",
@@ -79,6 +79,8 @@ pub const REQUIRED_SITE_STRINGS: [&str; 74] = [
     "ui_theme",
     "ui_search",
     "ui_search_empty",
+    "ui_search_results",
+    "ui_table_scroll",
     "ui_toc",
     "ui_copy",
     "ui_copied",
@@ -1173,7 +1175,7 @@ pub fn build_docs_site(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, Release
         }
     }
     let root_html = format!(
-        r#"<!doctype html>
+        r##"<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -1186,7 +1188,8 @@ pub fn build_docs_site(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, Release
 <script defer src="site.js"></script>
 </head>
 <body class="ql-root">
-<main class="root-shell">
+<a class="skip" href="#content">Skip to content</a>
+<main class="root-shell" id="content" tabindex="-1">
   <section class="root-hero">
     <img class="root-logo" src="assets/logo.svg" alt="quantlinks" width="88" height="88">
     <div><span class="alpha-pill">Alpha</span></div>
@@ -1202,7 +1205,7 @@ pub fn build_docs_site(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, Release
 </main>
 </body>
 </html>
-"#
+"##
     );
     let _root = files.insert(String::from("index.html"), root_html.into_bytes());
 
@@ -1648,6 +1651,8 @@ fn render_page(
     let theme = localized(strings, "ui_theme", "Toggle color theme");
     let search = localized(strings, "ui_search", "Search documentation");
     let search_empty = localized(strings, "ui_search_empty", "No matching pages.");
+    let search_results = localized(strings, "ui_search_results", "Results: {count}");
+    let table_scroll = localized(strings, "ui_table_scroll", "Scrollable table");
     let toc_label = localized(strings, "ui_toc", "On this page");
     let copy_label = localized(strings, "ui_copy", "Copy");
     let copied_label = localized(strings, "ui_copied", "Copied!");
@@ -1725,7 +1730,7 @@ fn render_page(
     } else {
         markdown.to_string()
     };
-    let rendered = render_markdown(&markdown_body, copy_label);
+    let rendered = render_markdown(&markdown_body, copy_label, table_scroll);
     let linked = rewrite_site_links(&rendered.html, current);
     let body = rewrite_site_assets(&linked, root_prefix);
     let mut toc_items = String::new();
@@ -1746,7 +1751,7 @@ fn render_page(
         String::new()
     } else {
         format!(
-            "<aside class=\"toc\" aria-label=\"{label}\"><p class=\"toc-title\">{label}</p><ul class=\"toc-list\">{toc_items}</ul></aside>",
+            "<nav class=\"toc\" aria-label=\"{label}\"><p class=\"toc-title\">{label}</p><ul class=\"toc-list\">{toc_items}</ul></nav>",
             label = escape_html(toc_label),
         )
     };
@@ -1757,6 +1762,14 @@ fn render_page(
     };
     let hero = if current.slug == "home" {
         render_home_hero(locale_id, root_prefix, strings)
+    } else {
+        String::new()
+    };
+    let machine_alert = if locale.locale != "en" && locale.machine_generated {
+        format!(
+            "<div class=\"site-alert\" role=\"note\"><span class=\"site-alert-icon\" aria-hidden=\"true\">i</span><p>{}</p></div>\n",
+            escape_html(translation_notice)
+        )
     } else {
         String::new()
     };
@@ -1775,9 +1788,9 @@ fn render_page(
 <script defer src="{search_script}"></script>
 <script defer src="{prefix}site.js"></script>
 </head>
-<body class="ql-docs" data-page="{page_slug}" data-copy="{copy_label}" data-copied="{copied_label}" data-search-empty="{search_empty}">
+<body class="ql-docs" data-page="{page_slug}" data-copy="{copy_label}" data-copied="{copied_label}" data-search-empty="{search_empty}" data-search-results="{search_results}">
 <a class="skip" href="#content">{skip}</a>
-<header class="site-header">
+<header class="site-header" role="banner">
   <div class="header-inner">
     <button class="icon-btn nav-toggle" type="button" aria-label="{menu}" aria-controls="site-sidebar" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
@@ -1791,8 +1804,9 @@ fn render_page(
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">{search_label}</label>
-        <input id="site-search" class="search-input" type="search" placeholder="{search_label}" aria-label="{search_label}" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="{search_label}" aria-label="{search_label}" aria-controls="search-results" autocomplete="off" spellcheck="false">
         <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
       <button class="icon-btn theme-toggle" type="button" aria-label="{theme}" title="{theme}" aria-pressed="false">
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
@@ -1817,8 +1831,8 @@ fn render_page(
       </nav>
     </div>
   </aside>
-  <main class="main" id="content">
-    <div class="{content_class}">
+  <main class="main" id="content" tabindex="-1">
+    {machine_alert}<div class="{content_class}">
       <article class="article" lang="en" dir="ltr">
 {hero}{body}
       </article>
@@ -1835,6 +1849,7 @@ fn render_page(
     <p class="translation-note">{translation_notice}</p>
   </div>
 </footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
 </body>
 </html>
 "##,
@@ -1850,6 +1865,7 @@ fn render_page(
         copy_label = escape_html(copy_label),
         copied_label = escape_html(copied_label),
         search_empty = escape_html(search_empty),
+        search_results = escape_html(search_results),
         skip = escape_html(skip),
         menu = escape_html(menu),
         home_href = escape_html(&home_href),
@@ -1862,6 +1878,7 @@ fn render_page(
         language_label = escape_html(language_label),
         languages = languages,
         content_class = content_class,
+        machine_alert = machine_alert,
         hero = hero,
         body = body,
         toc_aside = toc_aside,
@@ -2136,7 +2153,7 @@ fn rewrite_doc_link(value: &str, current: &DocPageSpec) -> Option<String> {
 /// Renders a practical safe subset of Markdown into HTML.
 #[must_use]
 pub fn markdown_to_html(markdown: &str) -> String {
-    render_markdown(markdown, "Copy").html
+    render_markdown(markdown, "Copy", "Scrollable table").html
 }
 
 /// One table-of-contents entry extracted while rendering Markdown.
@@ -2166,7 +2183,7 @@ enum ListKind {
     Ordered,
 }
 
-fn render_markdown(markdown: &str, copy_label: &str) -> RenderedMarkdown {
+fn render_markdown(markdown: &str, copy_label: &str, table_label: &str) -> RenderedMarkdown {
     let lines: Vec<&str> = markdown.lines().collect();
     let mut out = String::new();
     let mut toc = Vec::new();
@@ -2202,7 +2219,7 @@ fn render_markdown(markdown: &str, copy_label: &str) -> RenderedMarkdown {
             out.push_str(&escape_html(copy_label));
             out.push_str("\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z\"/></svg><span class=\"copy-label\">");
             out.push_str(&escape_html(copy_label));
-            out.push_str("</span></button></div><pre><code");
+            out.push_str("</span></button></div><pre tabindex=\"0\"><code");
             if !language.is_empty() {
                 out.push_str(" class=\"language-");
                 out.push_str(&escape_html(language));
@@ -2276,9 +2293,15 @@ fn render_markdown(markdown: &str, copy_label: &str) -> RenderedMarkdown {
                 .is_some_and(|next| next.contains("---"))
         {
             let headers = split_table_row(trimmed);
-            out.push_str("<div class=\"table-wrap\"><table><thead><tr>");
+            out.push_str(&format!(
+                "<div class=\"table-wrap\" role=\"region\" aria-label=\"{}\" tabindex=\"0\"><table><thead><tr>",
+                escape_html(table_label)
+            ));
             for header in headers {
-                out.push_str(&format!("<th>{}</th>", inline_markdown(&header)));
+                out.push_str(&format!(
+                    "<th scope=\"col\">{}</th>",
+                    inline_markdown(&header)
+                ));
             }
             out.push_str("</tr></thead><tbody>\n");
             let mut cursor = index.saturating_add(2);
@@ -2704,7 +2727,11 @@ mod tests {
         assert!(html.contains("<h2 id=\"overview\">Overview</h2>"));
         assert!(!html.contains("{#overview}"));
 
-        let rendered = render_markdown("## Network and plan/apply {#network}\n", "Copy");
+        let rendered = render_markdown(
+            "## Network and plan/apply {#network}\n",
+            "Copy",
+            "Scrollable table",
+        );
         let entry = rendered
             .toc
             .first()
