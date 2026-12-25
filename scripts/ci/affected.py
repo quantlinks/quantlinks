@@ -101,7 +101,16 @@ PRIVILEGED_CRATES = {"quantlinks-net-transport-io", "quantlinks-net-resolver", "
 VERIFICATION_CRATES = {"quantlinks-net-verification", "quantlinks-net-policy", "quantlinks-net-envelope", "quantlinks-net-air", "quantlinks-net-constrained", "quantlinks-net-dtn", "quantlinks-net-transport-proto", "quantlinks-net-crypto", "quantlinks-net-obs", "quantlinks-net-transport-io", "quantlinks-net-vpn", "quantlinks-net-air-iface"}
 SYSTEM_INTEGRATION_CRATES = {"quantlinks-node-daemon", "quantlinks-net-supervisor", "quantlinks-net-api", "quantlinks-netctl", "quantlinks-net-release", "quantlinks-net-verification", "quantlinks-net-ui"}
 DOCS_PREFIXES = ("docs/",)
-DOCS_FILES = {"README.md", "SECURITY.md", "CONTRIBUTING.md", "GOVERNANCE.md", "CODE_OF_CONDUCT.md"}
+DOCS_FILES = {
+    "README.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
+    "GOVERNANCE.md",
+    "CODE_OF_CONDUCT.md",
+    "SUPPORT.md",
+    "MAINTAINERS.md",
+    "ROADMAP.md",
+}
 UI_PREFIXES = ("crates/net-ui/web/", "crates/net-ui/src/")
 UI_FILES = {"crates/net-ui/Cargo.toml", "crates/net-ui/build.rs"}
 DESKTOP_PREFIXES = ("crates/net-ui/src-tauri/", "crates/net-ui/web/", "packaging/desktop/")

@@ -9,10 +9,21 @@ import sys
 
 
 ARCHIVE_SUFFIXES = (".tar.gz", ".zip", ".deb", ".rpm", ".dmg", ".exe", ".msi", ".pkg")
-UPLOAD_FILES = ("SHA384SUMS", "sbom.cdx.json", "provenance.json", "cargo-deny.txt")
+UPLOAD_FILES = (
+    "SHA384SUMS",
+    "SHA384SUMS.sigstore.json",
+    "sbom.cdx.json",
+    "provenance.json",
+    "cargo-deny.txt",
+)
 UPLOAD_ARTIFACT_SUFFIXES = ARCHIVE_SUFFIXES + (".unsigned-manifest.json", ".sha384")
 UPLOAD_PLATFORM_DIRS = ("release-linux", "release-macos", "release-windows")
-EXCLUDED_FROM_HASH_LISTS = {"provenance.json", "SHA384SUMS", "cargo-deny.txt"}
+EXCLUDED_FROM_HASH_LISTS = {
+    "provenance.json",
+    "SHA384SUMS",
+    "SHA384SUMS.sigstore.json",
+    "cargo-deny.txt",
+}
 
 
 def fail(errors: list[str], message: str) -> None:
@@ -93,6 +104,24 @@ def verify(evidence_dir: pathlib.Path, release_id: str, channel: str) -> list[st
             fail(errors, f"missing or empty required evidence file: {required}")
     if errors:
         return errors
+
+    signature_path = evidence_dir / "SHA384SUMS.sigstore.json"
+    if signature_path.is_file():
+        try:
+            bundle = json.loads(signature_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            fail(errors, f"invalid SHA384SUMS.sigstore.json: {error}")
+            bundle = {}
+        if not isinstance(bundle, dict):
+            fail(errors, "SHA384SUMS.sigstore.json must be a JSON object")
+        else:
+            media_type = bundle.get("mediaType")
+            if not isinstance(media_type, str) or "sigstore.bundle" not in media_type:
+                fail(errors, "SHA384SUMS.sigstore.json is missing a Sigstore bundle mediaType")
+            if not isinstance(bundle.get("verificationMaterial"), dict):
+                fail(errors, "SHA384SUMS.sigstore.json is missing verificationMaterial")
+            if not isinstance(bundle.get("messageSignature"), dict):
+                fail(errors, "SHA384SUMS.sigstore.json is missing messageSignature")
 
     try:
         sbom = json.loads((evidence_dir / "sbom.cdx.json").read_text(encoding="utf-8"))

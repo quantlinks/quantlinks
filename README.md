@@ -17,8 +17,9 @@ capability, and transport substrate. The same system is designed to run from
 > spare time. There is no company or paid staff behind it. Response times on
 > issues and pull requests depend on volunteer availability, and every
 > contribution helps: bug reports, testing on real radios, translations, docs,
-> and code. See [CONTRIBUTING.md](CONTRIBUTING.md) or say hello by opening an
-> issue through [SUPPORT.md](SUPPORT.md).
+> and code. See [CONTRIBUTING.md](CONTRIBUTING.md), ask questions in
+> [GitHub Discussions](https://github.com/quantlinks/quantlinks/discussions),
+> or check [SUPPORT.md](SUPPORT.md).
 
 For everyone, everywhere. We welcome community participation and collaboration
 in the development of this project!
@@ -110,7 +111,7 @@ happened and how to try the same flow in the control plane.
 - [Conformance vectors](docs/vectors/) — published CC BY 4.0 role conformance vectors.
 - [Release process](docs/release-process.md) and [release engineering](docs/release-engineering.md) — cutting releases, reproducible builds, signing, and supply chain.
 - [Update signing](docs/update-signing.md) — offline/HSM release signing and monotonic update policy.
-- [Governance](GOVERNANCE.md), [contributing](CONTRIBUTING.md), [support](SUPPORT.md), and [trademark](TRADEMARK.md).
+- [Governance](GOVERNANCE.md), [maintainers](MAINTAINERS.md), [roadmap](ROADMAP.md), [contributing](CONTRIBUTING.md), [support](SUPPORT.md), and [trademark](TRADEMARK.md).
 
 ## Design goals
 
@@ -293,7 +294,8 @@ cargo run --locked -p quantlinks-net-release --bin quantlinks-docs -- build --ro
 
 ## Getting help and contributing
 
-- Questions, usage problems, and documentation issues: see [SUPPORT.md](SUPPORT.md).
+- Questions, usage problems, and design discussions: see
+  [SUPPORT.md](SUPPORT.md) or [GitHub Discussions](https://github.com/quantlinks/quantlinks/discussions).
 - Bugs and feature requests: use the [issue templates](.github/ISSUE_TEMPLATE/).
 - Security vulnerabilities: report privately through the [security policy](SECURITY.md).
 - Contributions: follow [CONTRIBUTING.md](CONTRIBUTING.md); commits require a

@@ -189,6 +189,108 @@ measurements on named hosts/boards with no universal SLA; ML-DSA-87 timing
 variance under bursty field load and real radio energy-per-delivered-byte still
 require target-hardware measurement before any field claim.
 
+## Security requirements and assurance case
+
+This section states the security requirements the project holds itself to and
+the argument that the current implementation meets them. It is the project's
+assurance case for its declared scope; it is not a claim of external audit or
+of production readiness.
+
+### Trust boundaries
+
+- **Local node boundary:** the privileged `netd` daemon owns identity keys,
+  network sockets, TUN devices, and policy; CLI, desktop/web UI, and plugins
+  are unprivileged clients behind the versioned local API. Same-user local
+  processes are inside the local trust boundary; peer credentials, per-launch
+  bearer tokens, loopback binding, Host/Origin checks, and strict CSP limit
+  exposure.
+- **Peer and relay boundary:** peers, relays, gateways, bootstrap/DHT nodes,
+  and update/telemetry servers are untrusted. Messages and control frames are
+  validated against bounded wire budgets before allocation; relays forward
+  identity-bound encrypted envelopes without gaining content access.
+- **Plugin boundary:** user-contributed services run inside the Wasmtime
+  component sandbox with deny-by-default WIT capabilities, resource limits,
+  signed manifests, and no ambient host authority.
+- **Radio/physical boundary:** broadband, mesh, and constrained/DTN links are
+  untrusted transport; E0/E1 frames carry signed and ratcheted payloads and
+  fail closed on policy, replay, or duty-cycle violations.
+- **Supply-chain boundary:** external crates, lockfiles, CI workflows, release
+  artifacts, and update manifests are untrusted until verified by locked
+  resolution, `cargo-deny` bans/sources/licenses, OSV scanning, reproducible
+  builds, checksums/SBOM/SLSA provenance, Sigstore checksums, and the offline
+  ML-DSA-87 + LMS/XMSS update signature.
+
+### Security requirements and controls
+
+- **Cryptography:** only publicly published, reviewed algorithms from the
+  Suite v1 / CNSA 2.0 registry are enabled by default (ML-KEM-1024,
+  ML-DSA-87, AES-256-GCM, SHA-384/SHA-512; stateful LMS/XMSS for offline
+  release manifests). Cryptographic primitives are called through
+  `net-crypto` and vetted providers rather than reimplemented; all required
+  functionality is FLOSS. Default key lengths meet or exceed NIST minimums
+  through 2030. Broken or weak algorithms (MD5, SHA-1, RC4, DES, classical-only
+  key exchange/signature crates) are excluded by `deny.toml` and semgrep
+  policy, and no such fallback is enabled on the wire. Key and nonce
+  generation use cryptographically secure randomness from the OS/provider RNG,
+  never a predictable generator. E2/E3 and mesh sessions use ephemeral
+  ML-KEM-based key establishment for forward secrecy; long-term identity keys
+  do not derive session content keys. Security mechanisms remain agile through
+  the suite registry, versioned protocol profiles, and documented credential
+  rotation/recovery procedures in
+  [identity-guide.md](identity-guide.md) and
+  [runbooks/identity-rotation.md](runbooks/identity-rotation.md).
+- **Network communication:** network transports use mutually authenticated
+  QUIC/TLS 1.3 via the pinned `noq` and `rustls`/`aws-lc-rs` stack with
+  certificate verification enabled by default and no plaintext or obsolete TLS
+  fallback; see [networking-guide.md](networking-guide.md). Distribution and
+  update channels use HTTPS or SSH; checksums are covered by signatures rather
+  than fetched over unauthenticated HTTP.
+- **Input validation and fail-closed policy:** untrusted wire/API/plugin/file
+  inputs are length-bounded and rejected on schema, signature, policy, replay,
+  or quota violations before side effects. Parsers for transport, API, sync,
+  auth, blobs, constrained air frames, update manifests, and plugin boundaries
+  have fuzz targets; state machines and cryptographic primitives have
+  property/KAT coverage. Invalid configuration, missing spectrum policy,
+  expired or replayed update counters, and unauthorized role surfaces fail
+  closed.
+- **Hardening:** memory-safe Rust is the default, with `unsafe` restricted to
+  reviewed platform crates and every block requiring a `SAFETY` comment.
+  ASan/LSan, TSan, Miri, Kani, and deterministic system-integration/soak gates
+  cover the unsafe and concurrency-prone boundaries. Local HTTP surfaces use
+  strict CSP and loopback/Host/Origin checks; host services use least
+  privilege, systemd sandboxing, and stable capability boundaries. Secrets and
+  keys are excluded from logs, support bundles, UI storage, and CI artifacts.
+- **Vulnerability management and release integrity:** private vulnerability
+  reporting and coordinated disclosure follow [SECURITY.md](../SECURITY.md).
+  All lockfiles are checked by OSV-Scanner with an expiring exception register
+  and by `cargo-deny`; see
+  [release-engineering.md](release-engineering.md#dependency-and-vulnerability-policy).
+  Releases are built reproducibly with SBOM, SLSA provenance, SHA-384
+  checksums, a Sigstore signature over `SHA384SUMS`, and offline
+  ML-DSA-87 + LMS/XMSS update manifests; see
+  [release-process.md](release-process.md) and [update-signing.md](update-signing.md).
+
+### Assurance argument and open gaps
+
+The design applies defence in depth: least authority, deny-by-default
+capabilities, fail-closed parsing/policy, end-to-end encryption independent of
+relays/gateways, isolated unsafe code, and verified releases. Continuous
+verification evidence (tests, fuzzing, property tests, Kani, sanitizers/Miri,
+conformance vectors, reproducible builds, and supply-chain gates) is tracked in
+[verification.md](verification.md). Known limitations and residual risks are
+listed throughout this document and in [limits.md](limits.md); they are part
+of the assurance argument, not exceptions to it.
+
+Open gaps are explicit: the project has **not** undergone an independent
+external security review; the primary maintainer is currently a single point
+of continuity (see the repository's
+[MAINTAINERS.md](https://github.com/quantlinks/quantlinks/blob/main/MAINTAINERS.md));
+some upstream providers and dependencies have no fixed release for known
+informational advisories; and hardware energy/timing and field-radio behavior
+remain author-measured rather than universally validated. Closing these gaps
+is on the repository's
+[roadmap](https://github.com/quantlinks/quantlinks/blob/main/ROADMAP.md).
+
 ## Operational hardening
 
 - **CI/reproducibility drift:** scheduled-only failures are now guarded by

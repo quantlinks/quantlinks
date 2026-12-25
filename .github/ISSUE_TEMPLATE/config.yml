@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Questions and design discussions
+    url: https://github.com/quantlinks/quantlinks/discussions
+    about: Ask usage questions, propose designs, and discuss ideas in GitHub Discussions.
   - name: Documentation and quick start
     url: https://quantlinks.github.io/quantlinks/
     about: Search the documentation, quick start, guides, and troubleshooting pages.

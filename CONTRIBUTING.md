@@ -126,6 +126,24 @@ force full mode; workflow changes select the shell/verification and
 node-daemon-dependent lanes. See `scripts/ci/affected.py` and
 `docs/release-engineering.md#ci-host-command-and-pages-delivery`.
 
+## Coding standards
+
+The repository uses these style and lint definitions, and CI enforces them:
+
+- Rust: `rustfmt.toml`, `clippy.toml`, workspace lints in `Cargo.toml`
+  (strict clippy and rustc lints are errors; crates inherit workspace lints),
+  and `cargo fmt --check` / `cargo clippy` through `./scripts/lint.sh rust-lint`.
+- Repository policy: ast-grep rules (`sgconfig.yml`, `rules/`), semgrep rules
+  (`semgrep/rules.yml`), typos (`typos.toml`), shellcheck for scripts, and
+  gitleaks for secrets.
+- Frontend: strict TypeScript, Oxlint (`crates/net-ui/web/.oxlintrc.json`),
+  and pnpm workspace settings in `crates/net-ui/web/package.json`.
+- Formatting and line endings: `.editorconfig` plus LF normalization in
+  `.gitattributes`.
+
+Follow the surrounding code style, keep changes focused, and run the relevant
+gates before pushing.
+
 ## Code requirements
 
 - Strict clippy and rustc lints are errors. Crates must inherit workspace lints
@@ -140,6 +158,26 @@ node-daemon-dependent lanes. See `scripts/ci/affected.py` and
   crates elsewhere or add non-CNSA/Suite v1 algorithms or crates.
 - Secret material never appears in configuration, logs, tests, or commits.
 - Sign off your commits.
+
+## Testing policy
+
+Major new functionality MUST add or update automated tests for the new
+behaviour in the appropriate test suite (unit, integration, property, Kani,
+fuzz target, UI, or conformance), and bug fixes should include a regression
+test where practical. Run the relevant tests with `cargo test --locked` or the
+matching `./scripts/lint.sh` gate (for example `rust-tests`, `ui`,
+`verification`, or `policy`); see [docs/verification.md](docs/verification.md)
+for the full verification matrix and how to run it. Documentation-only changes
+should still pass `./scripts/lint.sh docs` and the policy checks.
+
+## Good first tasks
+
+Small, well-scoped contributions are welcome. Look for issues labelled
+`good first issue` or `help wanted`, or propose a focused improvement in
+[GitHub Discussions](https://github.com/quantlinks/quantlinks/discussions):
+documentation fixes, translation review, additional tests or fuzz seeds,
+accessibility checks, and platform installation testing are all useful. Read
+[ROADMAP.md](ROADMAP.md) for current priorities and non-goals.
 
 ## Documentation
 

@@ -88,11 +88,24 @@ def main() -> int:
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
         (evidence_dir / "sbom.cdx.json").write_bytes(sbom_bytes)
         (evidence_dir / "cargo-deny.txt").write_text("advisories ok\n", encoding="utf-8")
+        sigstore_bundle = {
+            "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+            "verificationMaterial": {},
+            "messageSignature": {"messageDigest": {"algorithm": "SHA2_256", "digest": "00"}},
+        }
+        signature_path = evidence_dir / "SHA384SUMS.sigstore.json"
+        signature_path.write_text(json.dumps(sigstore_bundle), encoding="utf-8")
         hashed_files = sorted(
             path.relative_to(evidence_dir).as_posix()
             for path in evidence_dir.rglob("*")
             if path.is_file()
-            and path.relative_to(evidence_dir).as_posix() not in {"provenance.json", "SHA384SUMS", "cargo-deny.txt"}
+            and path.relative_to(evidence_dir).as_posix()
+            not in {
+                "provenance.json",
+                "SHA384SUMS",
+                "SHA384SUMS.sigstore.json",
+                "cargo-deny.txt",
+            }
         )
         subjects = []
         checksum_lines = []
@@ -118,6 +131,7 @@ def main() -> int:
         require(evidence.verify(evidence_dir, "v0.2.0", "stable") == [], "valid evidence fixture should verify")
         expected_upload_names = sorted([
             "SHA384SUMS",
+            "SHA384SUMS.sigstore.json",
             "sbom.cdx.json",
             "provenance.json",
             "cargo-deny.txt",
@@ -147,6 +161,9 @@ def main() -> int:
         broken_path.write_text(broken, encoding="utf-8")
         require(bool(evidence.verify(evidence_dir, "v0.2.0", "stable")), "corrupt checksum should fail")
         broken_path.write_text("\n".join(checksum_lines) + "\n", encoding="utf-8")
+        signature_path.write_text("not json\n", encoding="utf-8")
+        require(bool(evidence.verify(evidence_dir, "v0.2.0", "stable")), "malformed Sigstore bundle should fail")
+        signature_path.write_text(json.dumps(sigstore_bundle), encoding="utf-8")
         manifest_path.unlink()
         require(bool(evidence.verify(evidence_dir, "v0.2.0", "stable")), "missing manifest should fail")
 
@@ -161,6 +178,10 @@ def main() -> int:
         "--upload-list",
         "release-upload-files.txt",
         "MACOS_SIGNING_ENABLED",
+        "sigstore/cosign-installer@",
+        "cosign sign-blob",
+        "SHA384SUMS.sigstore.json",
+        "id-token: write",
     ]:
         require(needle in workflow, f"release.yml missing {needle}")
     process_doc = (root / "docs/release-process.md").read_text(encoding="utf-8")
@@ -169,6 +190,9 @@ def main() -> int:
         "MACOS_CERTIFICATE_PASSWORD",
         "verify-release-evidence.py",
         "ephemeral keychain",
+        "cosign verify-blob",
+        "SHA384SUMS.sigstore.json",
+        "immutable release",
     ]:
         require(needle in process_doc, f"docs/release-process.md missing {needle}")
     print("release-signing: macOS credential validation, evidence verification, and workflow checks passed")

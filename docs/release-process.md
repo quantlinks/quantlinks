@@ -13,7 +13,8 @@ pushes an annotated `vX.Y.Z` tag. Pushing the tag triggers the Release workflow:
 | Workflow | Purpose |
 | --- | --- |
 | `.github/workflows/cut-release.yml` | Manual `workflow_dispatch` on `main`: previews/auto-detects the bump, runs release preflight, prepares the version commit/tag, and pushes with the protected `RELEASE_CUT_TOKEN` |
-| `.github/workflows/release.yml` | Validates the exact semver tag, creates a **draft** GitHub release with grouped release notes, builds Linux/macOS/Windows artifacts, generates SBOM/SLSA evidence and checksums, attaches everything to the draft, and leaves publication to a maintainer |
+| `.github/workflows/release.yml` | Validates the exact semver tag, creates a **draft** GitHub release with grouped release notes, builds Linux/macOS/Windows artifacts, generates SBOM/SLSA evidence, checksums, and a Sigstore signature over `SHA384SUMS`, attaches everything to the draft, and leaves publication to a maintainer |
+| `.github/workflows/publish.yml` | Release published: validates crate packaging with `cargo publish --dry-run --locked -p quantlinks-net-crypto`, then publishes workspace crates to crates.io in dependency order using Trusted Publishing OIDC with a token fallback |
 | `.github/workflows/pages.yml` | Redeploys the localized documentation site on `main` updates, including the release version-bump commit |
 
 The Release workflow never publishes a release automatically. A maintainer
@@ -49,6 +50,9 @@ ML-DSA-87 + LMS/XMSS manifest signing, and clicks **Publish release**.
   tags and drafts cannot be retagged. The `release-cut` environment allows only
   `main`; the `release` environment allows `main` (manual test builds) and
   `v*` tags (official releases).
+- Repository settings: enable immutable releases (Settings → Releases →
+  immutable releases) so published release assets and tags cannot be changed.
+  The draft is still assembled and reviewed normally before publication.
 - Local fallback prerequisites: Git, Rust (pinned toolchain), Node.js/pnpm, Python
   3, `cargo-deny`, and `node_modules` in `crates/net-ui/web`.
 
@@ -145,15 +149,18 @@ this output as the draft release body.
 Before publishing, confirm:
 
 - [ ] The draft tag is exact `vX.Y.Z` (not `untagged-*`) and matches the crate
-      version.
+      version, and immutable releases are enabled for the repository.
 - [ ] The `authorize-release`, `guard`, `build-*`, `supply-chain`,
       `prepare-release`, and `attach-release-assets` jobs are green.
 - [ ] Linux, macOS, and Windows artifacts are attached and smoke checks passed
       in the workflow.
-- [ ] `SHA384SUMS`, `sbom.cdx.json`, `provenance.json`, `cargo-deny.txt`, and
-      at least one `*.unsigned-manifest.json` are attached; the Release workflow
-      runs `scripts/release/verify-release-evidence.py` and fails closed on
-      checksum, provenance, SBOM, channel/release-id, or manifest mismatches.
+- [ ] `SHA384SUMS`, `SHA384SUMS.sigstore.json`, `sbom.cdx.json`,
+      `provenance.json`, `cargo-deny.txt`, and at least one
+      `*.unsigned-manifest.json` are attached; the Release workflow runs
+      `scripts/release/verify-release-evidence.py` and fails closed on checksum,
+      provenance, SBOM, channel/release-id, or manifest mismatches.
+- [ ] `SHA384SUMS` verifies with the attached Sigstore bundle and the expected
+      release-workflow identity (see the verification command below).
 - [ ] If macOS signing credentials are configured, the signed/notarized
       container is attached and the keychain cleanup step succeeded.
 - [ ] Offline-signed production manifests replace/attach beside the unsigned
@@ -180,6 +187,22 @@ were not attached.
 - **Offline update manifests:** production manifests are signed offline with
   ML-DSA-87 plus stateful LMS/XMSS as described in `docs/update-signing.md`.
   CI generates unsigned templates only.
+- **Sigstore release signature:** `attach-release-assets` signs `SHA384SUMS`
+  with keyless Sigstore/cosign using the job's GitHub Actions OIDC identity and
+  attaches `SHA384SUMS.sigstore.json`. Verify the checksum file before trusting
+  any artifact:
+
+  ```sh
+  cosign verify-blob --bundle SHA384SUMS.sigstore.json \
+    --certificate-identity "https://github.com/quantlinks/quantlinks/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
+    --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+    SHA384SUMS
+  sha384sum --check SHA384SUMS   # Linux; use shasum -a 384 --check on macOS
+  ```
+
+  This signature covers the SHA-384 digests of every release asset. Enable
+  immutable releases in the repository settings so a published release cannot
+  be rewritten after verification.
 - **Release evidence verification:** `scripts/release/verify-release-evidence.py`
   verifies `SHA384SUMS`, SLSA provenance subjects/digests, CycloneDX 1.5 SBOM
   structure, release-id/channel metadata, and unsigned manifest templates

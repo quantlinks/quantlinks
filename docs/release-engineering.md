@@ -175,11 +175,13 @@ all evidence to the draft for manual review and publication.
   provenance for the emitted subjects, and cargo-deny/licence audit output;
   uploads unsigned manifest templates (per target artifact) ready for offline
   HSM signing.
-- **publish**: tag-gated release job uploads the collected artifacts,
-  checksums, SBOM, provenance, and unsigned manifest templates to the GitHub
-  release for the selected channel. Production signing remains offline/HSM
-  gated: the operator completes the offline signing steps above and attaches
-  the resulting signed manifest before rolling out through the updater. CI holds
+- **publish**: tag-gated release job verifies the evidence, signs
+  `SHA384SUMS` with keyless Sigstore/cosign under the release job's OIDC
+  identity, and uploads the artifacts, checksums, `SHA384SUMS.sigstore.json`,
+  SBOM, provenance, and unsigned manifest templates to the GitHub release for
+  the selected channel. Production manifest signing remains offline/HSM gated:
+  the operator completes the offline signing steps above and attaches the
+  resulting signed manifest before rolling out through the updater. CI holds
   no release private keys.
 
 ## Supply-chain artifacts
@@ -191,6 +193,11 @@ Every release run emits:
 - `SHA384SUMS` — SHA-384 digests of every published artifact and metadata file;
 - `provenance.json` — SLSA v1 provenance with subjects/digests, builder
   identity, invocation, and source commit;
+- `SHA384SUMS.sigstore.json` — keyless Sigstore/cosign bundle over
+  `SHA384SUMS`, created by the draft-attach job and verified with
+  `cosign verify-blob` using the release workflow identity and
+  `https://token.actions.githubusercontent.com` issuer as documented in
+  `docs/release-process.md`;
 - `cargo-deny.txt` — advisories/bans/licenses/sources audit output;
 - audit metadata embedded in compiled binaries via `cargo auditable build`
   (verified by checking for the `.dep-v0` section on ELF artifacts).
@@ -198,6 +205,35 @@ Every release run emits:
 `scripts/release/generate-provenance.py` emits the provenance JSON and
 `SHA384SUMS`; it is deterministic given the commit, channel, release id, and
 artifact files.
+
+## Dependency and vulnerability policy
+
+All lockfiles are monitored, not just the root workspace: the CI `deny` job,
+scheduled supply-chain review, and release guard run
+`scripts/verify/check-osv.sh`, which invokes OSV-Scanner recursively across the
+root `Cargo.lock`, `fuzz/Cargo.lock`, `property-tests/Cargo.lock`,
+`crates/net-ui/src-tauri/Cargo.lock`, and `crates/net-ui/web/pnpm-lock.yaml`.
+`cargo deny check advisories bans licenses sources` remains the workspace
+license/ban/source gate, and the semgrep job installs from the hash-pinned
+`.github/requirements/semgrep.txt` lockfile.
+
+`osv-scanner.toml` is the reviewed exception register. Every ignored advisory
+must name the upstream chain, explain why it is not actionable, and carry an
+`effectiveUntil` date. When an exception expires, CI fails until the dependency
+is updated or the exception is renewed with fresh justification. New
+medium-or-higher severity vulnerabilities with an available fix should be
+patched promptly and must not remain unpatched for more than 60 days. Dependabot
+keeps lockfile coverage and advisory visibility without opening pull requests;
+dependency refreshes are reviewed and landed through the supply-chain review.
+
+Current exceptions (all informational RustSec advisories, not CVE advisories):
+
+| Advisory | Upstream chain | Why it remains |
+| --- | --- | --- |
+| `RUSTSEC-2023-0089` (atomic-polyfill), `RUSTSEC-2026-0574`..`0582` (heapless 0.7.17 unsound APIs) | `wasmtime 51` → `cranelift-codegen` → `postcard 1.2.0` → `heapless 0.7.17` | postcard's only newer release is a 2.0 release candidate; revisit when stable postcard adopts heapless 0.9.4 |
+| `RUSTSEC-2026-0173` (proc-macro-error2) | `hax-lib 0.3.7` macro stack in the pinned crypto-provider dependencies | no replacement in the pinned libcrux/hax line; revisit with the next pinned crypto-provider update |
+| `RUSTSEC-2026-0215` (smallstr) | `yrs 0.28.2` (latest release) | unmaintained advisory with no fixed upstream version |
+| `RUSTSEC-2026-0370`..`0372` (zvariant, zbus_names, zvariant_derive) | Tauri desktop notification/single-instance plugins → `zbus 5.19.0` | latest plugin releases still use the zbus 5 line; revisit when they move to zbus 6 |
 
 ## Fork-and-rename
 

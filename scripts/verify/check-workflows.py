@@ -117,6 +117,11 @@ def main() -> int:
             errors.append("ci.yml ui job must run the docs-site Playwright smoke (pnpm run test:docs)")
         if not any(line.strip() == "run: pnpm run test" for line in ui.splitlines()):
             errors.append("ci.yml ui job must run the Playwright UI test suite (pnpm run test)")
+        semgrep = jobs.get("semgrep", "")
+        if "--require-hashes" not in semgrep or ".github/requirements/semgrep.txt" not in semgrep:
+            errors.append("ci.yml semgrep job must install from the hash-pinned requirements file")
+        if "semgrep==" in semgrep:
+            errors.append("ci.yml semgrep job must not install semgrep directly from a version pin")
         changes = jobs.get("changes", "")
         if 'git show "$PR_BASE:scripts/ci/affected.py" > scripts/ci/affected.py' not in changes:
             errors.append(
@@ -280,6 +285,7 @@ def main() -> int:
             "rust-lang/crates-io-auth-action@",
             "scripts/release/publish-crates.py",
             "--verify-isolated",
+            "cargo publish --dry-run --locked -p quantlinks-net-crypto",
             "CARGO_REGISTRY_TOKEN",
         ]:
             if needle not in text:
@@ -336,6 +342,24 @@ def main() -> int:
         errors.append("ci-required must depend on the release-guard job")
     if "./scripts/verify/release-guard.sh" not in ci_jobs.get("release-guard", ""):
         errors.append("ci.yml release-guard job must run ./scripts/verify/release-guard.sh")
+
+    scorecard = workflow_dir / "scorecard.yml"
+    if not scorecard.is_file():
+        errors.append("missing scorecard.yml")
+    else:
+        text = scorecard.read_text(encoding="utf-8")
+        for needle in [
+            "ossf/scorecard-action@",
+            "scripts/ci/filter-scorecard-sarif.py",
+            "github/codeql-action/upload-sarif@",
+            "publish_results: false",
+            "schedule:",
+            "workflow_dispatch:",
+        ]:
+            if needle not in text:
+                errors.append(f"scorecard.yml missing required setting/step: {needle}")
+        if "pull_request:" in text:
+            errors.append("scorecard.yml must not run on pull_request")
 
     if errors:
         for error in errors:
