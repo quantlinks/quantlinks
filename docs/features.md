@@ -15,7 +15,7 @@ whitepaper (`docs/quantlinks-whitepaper.pdf`).
 
 | I want to… | Open in the app | What you need | Good to know | Learn more |
 | --- | --- | --- | --- | --- |
-| Chat with a peer | **Connect** | A contact's pairing link and at least one path or relay | Messages use store-and-forward when no direct path exists; each message expires according to your store-and-forward settings | [Using the app](app-guide.md#messages), [Content guidance](content-guide.md) |
+| Chat with a peer | **Connect** | A contact's pairing link and at least one path or relay | Messages use store-and-forward when no direct path exists; each message expires according to your store-and-forward settings | [Using the app](app-guide.md#send-and-read-messages), [Content guidance](content-guide.md) |
 | Share a file | **Connect**, **Transfers** | A peer contact and available storage quota | Large files use chunked, resumable transfer; progress and failures appear in **Transfers** and **Diagnostics** | [File transfer use case](use-cases/file-transfer.md) |
 | Turn on the VPN | **Overview** (VPN controls), **Network** | Desktop role and a platform TUN driver | Split tunneling depends on the host platform; VPN is unavailable on E0/field-relay roles | [Private group VPN](use-cases/private-group-vpn.md), [Networking guide](networking-guide.md) |
 | Host a site | **Sites** | Desktop role and the site gateway | Sites are content-addressed and readable through `p2p://` links; not served on E0/field-relay roles | [Decentralized web](use-cases/decentralized-web.md) |

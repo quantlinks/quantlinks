@@ -328,13 +328,18 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
     ariaLabel: i18n.t("dashboard-vpn-exit-node"),
   });
   exitSelect.append(el("option", { value: "" }, [i18n.t("dashboard-vpn-exit-auto")]));
+  let hasConfiguredExit = state.vpnExitNode.length === 0;
   for (const contact of state.contacts) {
     if (contact.blocked) continue;
     const endpoint = state.contactEndpoints[contact.peer];
     if (!endpoint) continue;
+    if (endpoint === state.vpnExitNode) hasConfiguredExit = true;
     exitSelect.append(
       el("option", { value: endpoint }, [contactLabel(state.contacts, contact.peer)]),
     );
+  }
+  if (!hasConfiguredExit) {
+    exitSelect.append(el("option", { value: state.vpnExitNode }, [state.vpnExitNode]));
   }
   exitSelect.value = state.vpnExitNode;
   const dnsSelect = el("select", {

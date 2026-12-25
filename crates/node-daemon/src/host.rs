@@ -24,6 +24,7 @@ pub struct NetworkIntent {
     /// Whether the VPN kill-switch firewall should be active.
     pub firewall_enabled: bool,
     /// Preferred VPN exit-node mesh endpoint (empty lets the daemon choose).
+    #[serde(default)]
     pub exit_node: String,
 }
 
@@ -75,6 +76,7 @@ pub struct HostNetworkSnapshot {
     /// Firewall kill-switch state.
     pub firewall_enabled: bool,
     /// Preferred VPN exit-node mesh endpoint observed from the last apply.
+    #[serde(default)]
     pub exit_node: String,
     /// Active transfer count.
     pub active_transfers: usize,

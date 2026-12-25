@@ -340,6 +340,19 @@ impl Drop for FrameTransportRuntime {
     }
 }
 
+/// Returns whether at least one outbound transport path can accept frames.
+///
+/// An unready sibling must not block a ready UDP peer or attached radio path,
+/// while a completely unavailable transport must leave messages queued so the
+/// durable messaging/DTN state is not advanced before any delivery.
+const fn outbound_transport_ready(
+    has_udp_socket: bool,
+    has_ready_peer: bool,
+    radio_ready: bool,
+) -> bool {
+    (has_udp_socket && has_ready_peer) || radio_ready
+}
+
 /// Main background worker loop: drain outbound frames, transmit over UDP or
 /// radio, receive/decode inbound frames, and ingest them into the messaging
 /// runtime for reassembly, local delivery, and relay forwarding.
@@ -463,6 +476,7 @@ fn transport_worker(
                         },
                         Err(_error) => {
                             tx_error_delta = tx_error_delta.saturating_add(1);
+                            queue.push_front(encoded);
                             break;
                         }
                     }
@@ -472,12 +486,26 @@ fn transport_worker(
                 }
             }
         }
-        let outbound = {
+        let has_ready_peer = socket.is_some()
+            && peers.iter().any(|peer| {
+                mesh_links
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner())
+                    .has_session(peer.endpoint)
+            });
+        let radio_ready = bridge_radio
+            && services
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .transport_radio_attached();
+        let outbound = if outbound_transport_ready(socket.is_some(), has_ready_peer, radio_ready) {
             let mut guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
             match guard.transmit_messages(now_ms, max_frames) {
                 Ok(response) => response.frames,
                 Err(_error) => Vec::new(),
             }
+        } else {
+            Vec::new()
         };
         for frame in &outbound {
             let Ok(encoded) = encode_frame_wire(frame) else {
@@ -510,9 +538,21 @@ fn transport_worker(
                                 tx_bytes = tx_bytes
                                     .saturating_add(u64::try_from(written).unwrap_or(u64::MAX));
                             }
-                            Err(_error) => tx_error_delta = tx_error_delta.saturating_add(1),
+                            Err(_error) => {
+                                tx_error_delta = tx_error_delta.saturating_add(1);
+                                let queue = pending_frames.entry(peer.endpoint).or_default();
+                                if queue.len() < 64 {
+                                    queue.push_front(encoded.clone());
+                                }
+                            }
                         },
-                        Err(_error) => tx_error_delta = tx_error_delta.saturating_add(1),
+                        Err(_error) => {
+                            tx_error_delta = tx_error_delta.saturating_add(1);
+                            let queue = pending_frames.entry(peer.endpoint).or_default();
+                            if queue.len() < 64 {
+                                queue.push_front(encoded.clone());
+                            }
+                        }
                     }
                 }
             }
@@ -1087,6 +1127,15 @@ mod tests {
     use crate::mesh_link::MeshLinkRuntime;
 
     use super::*;
+
+    #[test]
+    fn outbound_transport_gating_keeps_other_paths_and_messages_safe() {
+        assert!(!outbound_transport_ready(false, false, false));
+        assert!(!outbound_transport_ready(true, false, false));
+        assert!(!outbound_transport_ready(false, true, false));
+        assert!(outbound_transport_ready(true, true, false));
+        assert!(outbound_transport_ready(false, false, true));
+    }
 
     #[test]
     fn frame_wire_roundtrips_and_rejects_malformed_frames() {

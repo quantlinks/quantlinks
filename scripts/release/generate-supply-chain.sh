@@ -24,7 +24,40 @@ if [[ ! -d "$artifact_dir" ]]; then
 fi
 rm -rf "$output_dir"
 mkdir -p "$output_dir"
-cp -R "$artifact_dir/." "$output_dir/"
+
+# Flatten the artifact staging tree to the exact release asset set that GitHub
+# attaches. `gh release upload` uses basenames, so checksums and provenance
+# must also describe basenames and must exclude nested internal payload files.
+python3 - "$artifact_dir" "$output_dir" <<'PY'
+import pathlib
+import shutil
+import sys
+
+artifact_dir = pathlib.Path(sys.argv[1])
+output_dir = pathlib.Path(sys.argv[2])
+archive_suffixes = (".tar.gz", ".zip", ".deb", ".rpm", ".dmg", ".exe", ".msi", ".pkg")
+upload_suffixes = archive_suffixes + (".unsigned-manifest.json", ".sha384")
+source_roots = [
+    artifact_dir / name
+    for name in ("release-linux", "release-macos", "release-windows")
+    if (artifact_dir / name).is_dir()
+]
+if not source_roots:
+    source_roots = [artifact_dir]
+seen: set[str] = set()
+copied = 0
+for root in source_roots:
+    for path in sorted(root.iterdir()):
+        if not path.is_file() or not path.name.endswith(upload_suffixes):
+            continue
+        if path.name in seen:
+            raise SystemExit(f"duplicate flattened release asset name: {path.name}")
+        seen.add(path.name)
+        shutil.copy2(path, output_dir / path.name)
+        copied += 1
+if copied == 0:
+    raise SystemExit("no uploadable release artifacts found to flatten")
+PY
 
 net_release=(cargo run --quiet -p quantlinks-net-release --bin net-release --)
 "${net_release[@]}" sbom --output "$output_dir/sbom.cdx.json" >/dev/null

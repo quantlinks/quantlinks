@@ -134,6 +134,11 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator("#profile-save-button").click();
     await expect.poll(() => regionText(page, "#error-region")).toContain("cannot contain secrets");
 
+    await page.locator("#network-draft-toml").fill("[\"\\u0073ecrets\"]\nkey = \"nope\"\n");
+    await page.locator("#profile-name").fill("Bad escaped profile");
+    await page.locator("#profile-save-button").click();
+    await expect.poll(() => regionText(page, "#error-region")).toContain("cannot contain secrets");
+
     await page.locator("#network-draft-toml").fill('default_profile = "direct-multipath"\n');
     await page.locator("#profile-delete-0").click();
     await expect(page.locator("#notice-region")).toContainText(/deleted/i);
@@ -250,6 +255,18 @@ test("plugin install flow requires confirmation and lists installed plugins", as
   await expect.poll(() => regionText(page, "#notice-region")).toContain("Plugin file-bot installed");
   await expect(card).toContainText("file-bot");
   await expect(card).toContainText("running");
+});
+
+test("startup load failures show friendly localized errors", async ({ page }) => {
+  await page.route("**/api/status", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: false, error: "TypeError: Failed to fetch" }),
+    });
+  });
+  await openApp(page, { route: "overview" });
+  await expect(page.locator("#error-region")).toContainText("Cannot reach the local quantlinks daemon");
 });
 
 test("DNS policy still loads when node status fails", async ({ page }) => {

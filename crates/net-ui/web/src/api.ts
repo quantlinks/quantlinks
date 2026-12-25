@@ -12,6 +12,7 @@ export interface NodeStatus {
   contact_window_active: boolean;
   policy_provenance: PolicyProvenanceEvent[];
   local_endpoint_hex: string;
+  event_epoch?: number;
 }
 
 export interface StartResourceTransferResponse {

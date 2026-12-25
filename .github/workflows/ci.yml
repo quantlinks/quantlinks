@@ -49,18 +49,19 @@ jobs:
           fetch-depth: 0
       - name: Install pinned Rust toolchain
         run: rustup show
-      - name: Use trusted affected-CI selector from PR base
+      - name: Restore trusted affected-CI scripts from PR base
         if: github.event_name == 'pull_request'
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          # The selector resolves the repo root from its own path, so the
-          # trusted copy must live at scripts/ci/ inside the checkout.
-          git show "$PR_BASE:scripts/ci/affected.py" > scripts/ci/affected.py
-          git show "$PR_BASE:scripts/ci/test_affected.py" > scripts/ci/test_affected.py
+          # Replace the entire directory so PR-added tests or sibling modules
+          # cannot execute before lane selection.
+          rm -rf scripts/ci
+          mkdir -p scripts/ci
+          git archive "$PR_BASE" scripts/ci | tar -x -C .
       - name: Test affected-CI selector
-        run: python3 -m unittest discover -s scripts/ci -p 'test_*.py' -v
+        run: python3 -I -m unittest discover -s scripts/ci -p 'test_*.py' -v
       - name: Select affected lanes
         id: select
         env:
@@ -77,7 +78,7 @@ jobs:
           else
             args+=(--base "$PR_BASE" --head "$PR_HEAD")
           fi
-          python3 scripts/ci/affected.py "${args[@]}" --github-output "$GITHUB_OUTPUT" --summary-file "$GITHUB_STEP_SUMMARY"
+          python3 -I scripts/ci/affected.py "${args[@]}" --github-output "$GITHUB_OUTPUT" --summary-file "$GITHUB_STEP_SUMMARY"
 
   rust-lint:
     name: rust lint, docs, platform (${{ matrix.os }})

@@ -131,9 +131,9 @@ PE machine type for `netd.exe` and `wintun.dll` before installing.
 - Optional build features: `quantlinks-net-air-iface/hardware` (live serial radio) and
   `quantlinks-node-daemon/hardware` (release packages enable live USB-serial RNode/KISS
   radio attachment); see the [LoRa radio hardware guide](radio-hardware.md),
-  `net-transport-io/compio` (Linux io_uring), `net-vpn/split-tunnel`,
+  `quantlinks-net-transport-io/compio` (Linux io_uring), `quantlinks-net-vpn/split-tunnel`,
   `quantlinks-net-vpn/wintun-embed`, and secondary crypto provider features
-  (`net-crypto/providers-libcrux`, `providers-rustcrypto`). Default builds stay
+  (`quantlinks-net-crypto/providers-libcrux`, `providers-rustcrypto`). Default builds stay
   strict CNSA 2.0 Suite v1.
 
 ## Build from source
@@ -183,7 +183,7 @@ pwsh ./packaging/windows/build-release.ps1 -WintunDllPath C:\path\to\wintun.dll 
 Reproducibility check:
 
 ```sh
-REPRO_PACKAGES="netctl net-release node-daemon net-obs" ./scripts/release/verify-reproducible.sh
+REPRO_PACKAGES="quantlinks-netctl quantlinks-net-release quantlinks-node-daemon quantlinks-net-obs" ./scripts/release/verify-reproducible.sh
 ```
 
 The script requires `crates/net-ui/web/dist/index.html` because the desktop

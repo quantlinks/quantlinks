@@ -446,9 +446,9 @@ jobs:
           test -s release/release-evidence/provenance.json
           test -s release/release-evidence/SHA384SUMS
           test -s release/release-evidence/cargo-deny.txt
-          compgen -G "release/release-evidence/release-linux/*.tar.gz" >/dev/null
-          compgen -G "release/release-evidence/release-macos/*.zip" >/dev/null
-          compgen -G "release/release-evidence/release-windows/*" >/dev/null
+          compgen -G "release/release-evidence/quantlinks-linux-*.tar.gz" >/dev/null
+          compgen -G "release/release-evidence/quantlinks-macos-*.zip" >/dev/null
+          compgen -G "release/release-evidence/quantlinks-windows-*-installer.exe" >/dev/null
           python3 scripts/release/verify-release-evidence.py \
             --evidence-dir release/release-evidence \
             --release-id "${RELEASE_ID}" \

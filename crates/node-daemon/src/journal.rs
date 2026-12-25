@@ -358,3 +358,38 @@ impl Doctor {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::missing_docs_in_private_items,
+        reason = "journal compatibility tests use temporary files and explicit assertions"
+    )]
+
+    use super::{FileJournal, JournalStore};
+    use alloc::string::String;
+
+    #[test]
+    fn legacy_journal_without_exit_node_deserializes() {
+        let dir =
+            std::env::temp_dir().join(format!("quantlinks-legacy-journal-{}", std::process::id()));
+        let _removed = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("network-journal.json");
+        std::fs::write(
+            &path,
+            r#"{"generation":7,"intent":{"routes":[],"resolver":"disabled","firewall_enabled":false}}"#,
+        )
+        .unwrap();
+        let entry = FileJournal::new(&path)
+            .read()
+            .expect("legacy journal must remain readable")
+            .expect("journal entry");
+        assert_eq!(entry.generation, 7);
+        assert_eq!(entry.intent.exit_node, String::new());
+        assert_eq!(entry.intent.routes.len(), 0);
+        let _cleanup = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -1,4 +1,4 @@
-# 0031 — Selective USWDS alignment for the desktop UI and docs site
+# 0035 — Selective USWDS alignment for the desktop UI and docs site
 
 - **Status:** accepted
 - **Date:** 2026-12-25

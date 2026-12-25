@@ -1279,6 +1279,7 @@ fn sample_status() -> NodeStatus {
         suite_state: String::from("active"),
         contact_window_active: false,
         local_endpoint_hex: String::new(),
+        event_epoch: 1,
         policy_provenance: vec![PolicyProvenanceEvent {
             key: String::from("crypto.suite_floor"),
             value: String::from("1"),

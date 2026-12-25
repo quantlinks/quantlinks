@@ -34,6 +34,7 @@ const status = {
   suite_state: "active",
   contact_window_active: true,
   local_endpoint_hex: "2e7c9a1b4d5e6f708192a3b4c5d6e7f8",
+  event_epoch: 1,
   policy_provenance: [
     {
       key: "policy.bundle",

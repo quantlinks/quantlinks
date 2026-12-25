@@ -1,4 +1,4 @@
-import type { MessageRecord } from "./api";
+import type { MessageRecord, SendMessageResponse } from "./api";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import type { I18n } from "./i18n";
@@ -92,8 +92,13 @@ function statusTone(status: string): string {
 
 function splitReply(body: string, knownReply: string | undefined): { reply: string; text: string } {
   if (knownReply) {
+    const normalized = knownReply.replace(/^>\s?/gm, "").trim();
+    const quoted = `> ${normalized.replace(/\n/g, "\n> ")}`;
+    if (body.startsWith(quoted)) {
+      return { reply: normalized, text: body.slice(quoted.length).trimStart() };
+    }
     const stripped = body.startsWith(knownReply) ? body.slice(knownReply.length).trimStart() : body;
-    return { reply: knownReply.replace(/^>\s?/gm, "").trim(), text: stripped };
+    return { reply: normalized, text: stripped };
   }
   if (!body.startsWith("> ")) return { reply: "", text: body };
   const lines = body.split("\n");
@@ -211,6 +216,26 @@ function attachmentCard(
         attachment.error || i18n.t("chat-upload-failed"),
       ]),
     );
+    if (attachment.contentHex.length > 0) {
+      const retry = el(
+        "button",
+        {
+          type: "button",
+          class: "secondary-button",
+          id: `chat-attachment-retry-${attachment.id}`,
+          ariaLabel: i18n.t("chat-file-preview-retry"),
+        },
+        [i18n.t("chat-file-preview-retry")],
+      );
+      retry.addEventListener("click", () => {
+        attachment.state = "ready";
+        attachment.error = "";
+        attachment.progress = 0;
+        state.error = "";
+        ctx.rerender();
+      });
+      card.append(retry);
+    }
   }
   if (removable) {
     const remove = el(
@@ -929,17 +954,34 @@ export function renderChat(ctx: ViewContext): HTMLElement {
         for (const attachment of readyAttachments) {
           attachment.state = "sending";
           attachment.progress = 0;
+          attachment.error = "";
         }
         if (readyAttachments.length > 0) ctx.rerender();
         await Promise.all(
           readyAttachments.map(async (attachment) => {
-            const transfer = await client.startResourceTransfer(endpoint, attachment.contentHex);
-            attachment.resourceId = transfer.resource_id;
-            attachment.shareLink = `p2p://file/${transfer.resource_id}?name=${encodeURIComponent(attachment.name)}&mime=${encodeURIComponent(attachment.mime)}`;
-            attachment.progress = 0;
-            attachment.state = "sent";
+            if (attachment.resourceId.length > 0 && attachment.shareLink.length > 0) return;
+            try {
+              const transfer = await client.startResourceTransfer(endpoint, attachment.contentHex);
+              attachment.resourceId = transfer.resource_id;
+              attachment.shareLink = `p2p://file/${transfer.resource_id}?name=${encodeURIComponent(attachment.name)}&mime=${encodeURIComponent(attachment.mime)}`;
+              attachment.progress = 0;
+            } catch (error) {
+              attachment.state = "error";
+              attachment.progress = 0;
+              attachment.error = friendlyErrorMessage(
+                error instanceof Error ? error.message : String(error),
+                i18n,
+              );
+            }
           }),
         );
+        const failedAttachments = readyAttachments.filter((attachment) => attachment.state === "error");
+        if (failedAttachments.length > 0) {
+          for (const attachment of readyAttachments) {
+            if (attachment.state === "sending") attachment.state = "ready";
+          }
+          throw new Error(failedAttachments[0]?.error || i18n.t("chat-upload-failed"));
+        }
         const expires = Number.parseInt(state.messageDraftExpiry || "0", 10);
         const replying = state.messageReplyToId;
         let replyExcerpt = "";
@@ -958,13 +1000,22 @@ export function renderChat(ctx: ViewContext): HTMLElement {
           lines.push(`${attachment.name}: ${attachment.shareLink}`);
         }
         const outgoing = lines.join("\n");
-        const response = await client.sendMessage(
-          target,
-          outgoing,
-          Number.isFinite(expires) && expires > 0 ? expires : 0,
-        );
+        let response: SendMessageResponse;
+        try {
+          response = await client.sendMessage(
+            target,
+            outgoing,
+            Number.isFinite(expires) && expires > 0 ? expires : 0,
+          );
+        } catch (error) {
+          for (const attachment of readyAttachments) {
+            if (attachment.state === "sending") attachment.state = "ready";
+          }
+          throw error;
+        }
         if (replyExcerpt.length > 0) state.messageReplies[response.message_id] = replyExcerpt;
         for (const attachment of readyAttachments) {
+          attachment.state = "sent";
           state.sharedFiles.push(attachment);
         }
         state.attachments = state.attachments.filter((item) => !readyAttachments.includes(item));

@@ -202,10 +202,10 @@ impl CommandResolverBackend {
 
     /// Removes the quantlinks NRPT rule and its backup marker.
     fn remove_rule(&mut self) -> Result<(), ResolverError> {
-        // Missing rules are a successful cleanup; Windows PowerShell otherwise
-        // exits non-zero when `Remove-DnsClientNrptRule` matches nothing.
+        // Missing rules are a successful cleanup; genuine query/removal errors
+        // must propagate so recovery never deletes the backup marker on failure.
         self.run_nrpt_command(
-            "Remove-DnsClientNrptRule -Name 'quantlinks' -Force -ErrorAction SilentlyContinue; exit 0",
+            "$ErrorActionPreference = 'Stop'; try { $rules = @(Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction Stop) } catch { if ($_.CategoryInfo.Category -eq 'ObjectNotFound' -or $_.FullyQualifiedErrorId -like 'CmdletizationQuery_NotFound*') { $rules = @() } else { throw } }; foreach ($rule in $rules) { Remove-DnsClientNrptRule -Name $rule.Name -Force -ErrorAction Stop }",
         )?;
         remove_backup(&self.backup_path)
     }
@@ -226,9 +226,9 @@ impl CommandResolverBackend {
             String::from("-NonInteractive"),
             String::from("-Command"),
             String::from(
-                // `Get-DnsClientNrptRule` exits non-zero when no rule matches,
-                // which is the normal unarmed state on a fresh host.
-                "Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Comment; exit 0",
+                // Missing rules are a normal unarmed state; genuine query
+                // failures must surface as an error instead of Disabled.
+                "$ErrorActionPreference = 'Stop'; try { $rule = Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction Stop | Select-Object -First 1 } catch { if ($_.CategoryInfo.Category -eq 'ObjectNotFound' -or $_.FullyQualifiedErrorId -like 'CmdletizationQuery_NotFound*') { exit 0 } else { throw } }; if ($null -ne $rule) { $rule.Comment }",
             ),
         ];
         let query = self
@@ -521,8 +521,10 @@ mod tests {
         assert_eq!(program, "powershell.exe");
         let script = args.last().expect("PowerShell script");
         assert!(
-            script.contains("Get-DnsClientNrptRule") && script.ends_with("; exit 0"),
-            "Windows NRPT query must treat a no-match result as an empty successful query: {script}"
+            script.contains("Get-DnsClientNrptRule")
+                && script.contains("-ErrorAction Stop")
+                && !script.contains("; exit 0"),
+            "Windows NRPT query must only treat ObjectNotFound as empty and fail on other errors: {script}"
         );
     }
 
@@ -560,7 +562,25 @@ mod tests {
         let commands = recorded.lock().unwrap();
         let (_, args) = commands.first().expect("remove command");
         let script = args.last().expect("PowerShell script");
-        assert!(script.contains("Remove-DnsClientNrptRule") && script.ends_with("; exit 0"));
+        assert!(
+            script.contains("Remove-DnsClientNrptRule")
+                && script.contains("-ErrorAction Stop")
+                && !script.contains("SilentlyContinue"),
+            "Windows NRPT removal must not mask genuine command failures: {script}"
+        );
+    }
+
+    #[test]
+    fn nrpt_remove_rule_propagates_failure_without_removing_backup() {
+        let runner = ScriptedRunner {
+            run_result: Some(Err(String::from("access denied"))),
+            ..ScriptedRunner::default()
+        };
+        let mut backend = backend(runner);
+        assert!(
+            backend.remove_rule().is_err(),
+            "Windows NRPT removal failure must propagate"
+        );
     }
 
     #[cfg(windows)]

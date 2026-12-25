@@ -49,6 +49,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#setup-invite-qr")).toBeVisible();
     await expect(page.locator("#setup-invite-qr")).toHaveAttribute("role", "img");
     await expect(page.locator("#setup-open-chat")).toHaveAttribute("href", "#/connect");
+    expect(await page.evaluate(() => localStorage.getItem("quantlinks.ui.setup.dismissed.v1"))).toBe("true");
   });
 
   test("wizard validates display name and reports clear loading/error states", async ({ page }) => {
@@ -84,6 +85,13 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#setup-preset")).toHaveValue("field");
     await page.locator("#setup-network-mode").selectOption("internet");
     await expect(page.locator("#setup-preset")).toHaveValue("fast-transfer");
+    await expect(page.locator("#setup-nat")).toBeChecked();
+    await expect(page.locator("#setup-discovery")).toBeChecked();
+    await page.locator("#setup-preset").selectOption("lan-mesh");
+    await expect(page.locator("#setup-nat")).not.toBeChecked();
+    await expect(page.locator("#setup-discovery")).not.toBeChecked();
+    await expect(page.locator("#setup-network-mode")).toHaveValue("lan");
+    await page.locator("#setup-preset").selectOption("fast-transfer");
     await expect(page.locator("#setup-nat")).toBeChecked();
     await expect(page.locator("#setup-discovery")).toBeChecked();
   });
@@ -172,6 +180,8 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect.poll(() => regionText(page, "#notice-region")).toContain("Message msg-002 queued");
     await expect(page.locator("#messages-body")).toHaveValue("");
     await expect(page.locator(".chat-message").last()).toContainText("You → moon");
+    const replyText = await page.locator(".chat-message").last().innerText();
+    expect(replyText.split("hello from the moon").length - 1).toBe(1);
 
     await page.locator("#chat-file-input").setInputFiles({
       name: "notes.txt",
@@ -195,6 +205,41 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect.poll(async () => regionText(page, ".chat-file-link")).toContain("hello shared file");
     await expect(page.locator(".chat-file-download")).toHaveAttribute("download", "notes.txt");
     await expect(page.locator(".chat-shared-files")).toContainText("Transfer complete");
+  });
+
+  test("failed file transfer keeps the attachment retryable", async ({ page }) => {
+    await openApp(page, { route: "connect" });
+    let failTransfer = true;
+    await page.route("**/api/start_resource_transfer", async (route) => {
+      if (failTransfer) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ok: false, error: "transfer rejected" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.locator("#chat-file-input").setInputFiles({
+      name: "retry.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("retry me"),
+    });
+    await expect(page.locator(".chat-attachment")).toContainText("retry.txt");
+    await page.locator("#messages-destination").fill("2e7c9a1b4d5e6f708192a3b4c5d6e7f8");
+    await page.locator("#messages-body").fill("with attachment");
+    await page.locator("#messages-send").click();
+    await expect.poll(() => regionText(page, "#error-region")).toContain("transfer rejected");
+    await expect(page.locator(".chat-attachment.error")).toContainText("retry.txt");
+    await expect(page.locator("[id^=chat-attachment-retry-]")).toBeVisible();
+    await page.locator("[id^=chat-attachment-retry-]").click();
+    await expect(page.locator(".chat-attachment")).toContainText("Ready to send");
+    failTransfer = false;
+    await page.locator("#messages-send").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Message msg-002 queued");
+    await expect(page.locator(".chat-shared-files")).toContainText("retry.txt");
+    await expect(page.locator("#chat-attachment-tray")).toHaveCount(0);
   });
 
   test("contact sharing includes a scannable QR code", async ({ page }) => {
@@ -233,6 +278,31 @@ test.describe("first-run gate and pairing deep links", () => {
       window.quantlinksHandleDeepLink?.("p2p://contact?peer=bad%20peer");
     });
     await expect(page.locator("#error-region")).toContainText("invalid or malformed");
+  });
+
+  test("upgraded users who dismissed onboarding stay dismissed", async ({ page }) => {
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem("quantlinks.ui.setup.dismissed.v1", "true");
+        localStorage.removeItem("quantlinks.ui.setup.wizard.v1");
+      } catch {
+        // Storage is optional in hardened browser profiles.
+      }
+    });
+    await openApp(page, { route: "overview" });
+    await expect(page).not.toHaveURL(/#\/setup$/);
+    await expect(page.locator(".setup-card")).toHaveCount(0);
+    await expect(page.locator("#setup-show")).toBeVisible();
+  });
+
+  test("share deep links keep a pending share preview", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    await page.evaluate(() => {
+      window.quantlinksHandleDeepLink?.("p2p://share/share-1");
+    });
+    await expect(page).toHaveURL(/#\/connect$/);
+    await expect(page.locator("#pending-share-id")).toHaveText("p2p://share/share-1");
+    await expect(page.locator("#pending-share-preview")).toBeVisible();
   });
 });
 

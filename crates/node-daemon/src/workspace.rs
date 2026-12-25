@@ -131,7 +131,38 @@ pub fn validate_profile_name(name: &str) -> Result<String, DaemonError> {
     Ok(collapsed)
 }
 
-/// Normalizes a TOML dotted key/table segment list, stripping quotes.
+/// Decodes one TOML basic-string escape sequence.
+fn decode_toml_escape(chars: &mut core::str::Chars<'_>) -> Option<char> {
+    let decoded = match chars.next()? {
+        'b' => '\u{0008}',
+        't' => '\t',
+        'n' => '\n',
+        'f' => '\u{000c}',
+        'r' => '\r',
+        '"' => '"',
+        '\\' => '\\',
+        'u' => read_toml_unicode_escape(chars, 4)?,
+        'U' => read_toml_unicode_escape(chars, 8)?,
+        _ => return None,
+    };
+    Some(decoded)
+}
+
+/// Reads a fixed-width TOML unicode escape hex scalar value.
+fn read_toml_unicode_escape(chars: &mut core::str::Chars<'_>, digits: usize) -> Option<char> {
+    let mut value = 0_u32;
+    for _ in 0..digits {
+        let digit = chars.next()?.to_digit(16)?;
+        value = value.checked_mul(16)?.checked_add(digit)?;
+    }
+    if (0xd800..=0xdfff).contains(&value) {
+        return None;
+    }
+    char::from_u32(value)
+}
+
+/// Normalizes a TOML dotted key/table segment list, decoding quoted key
+/// escapes so normalized checks match what a TOML parser sees.
 fn normalize_toml_key(raw: &str) -> Option<String> {
     let mut parts = Vec::new();
     let mut current = String::new();
@@ -142,8 +173,15 @@ fn normalize_toml_key(raw: &str) -> Option<String> {
             if ch == active {
                 quote = None;
             } else if ch == '\\' && active == '"' {
-                current.push(chars.next()?);
+                let decoded = decode_toml_escape(&mut chars)?;
+                if decoded.is_control() {
+                    return None;
+                }
+                current.push(decoded);
             } else {
+                if ch.is_control() {
+                    return None;
+                }
                 current.push(ch);
             }
             continue;
@@ -157,6 +195,7 @@ fn normalize_toml_key(raw: &str) -> Option<String> {
                 parts.push(core::mem::take(&mut current));
             }
             other if other.is_whitespace() => {}
+            other if other.is_control() => return None,
             other => current.push(other),
         }
     }
@@ -690,6 +729,11 @@ mod tests {
         assert!(validate_profile_toml("[\"secrets\"]\nkey = \"x\"\n").is_err());
         assert!(validate_profile_toml("[node]\n\"role\" = \"ci\"\n").is_err());
         assert!(validate_profile_toml("node.\"role\" = \"ci\"\n").is_err());
+        assert!(validate_profile_toml("[\"\\u0073ecrets\"]\nkey = \"x\"\n").is_err());
+        assert!(validate_profile_toml("[node]\n\"\\u0072\\u006fle\" = \"ci\"\n").is_err());
+        assert!(validate_profile_toml("[node]\n\"\\U00000072ole\" = \"ci\"\n").is_err());
+        assert!(validate_profile_toml("[vpn]\n\"\\u0065nabled\" = true\n").is_ok());
+        assert!(validate_profile_toml("[vpn]\n\"\\q\" = true\n").is_err());
         assert!(validate_profile_toml("[vpn]\n\"enabled\" = true\n").is_ok());
         assert!(validate_profile_toml("not toml").is_err());
         store.save(&dir).expect("persist");

@@ -936,7 +936,6 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
       );
       removeButton.addEventListener("click", () => {
         void runAction(ctx, async () => {
-          state.contactEndpoints = removeContactEndpoint(contact.peer, state.contactEndpoints);
           const response = await ctx.client.mutateContact(
             "remove",
             contact.peer,
@@ -944,6 +943,7 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
             "",
             workspaceIdempotencyKey("contact-remove"),
           );
+          state.contactEndpoints = removeContactEndpoint(contact.peer, state.contactEndpoints);
           state.contacts = contactsFromRecords(response.contacts);
           ctx.setNotice(i18n.t("contact-removed"));
         });
@@ -1371,6 +1371,37 @@ function renderConnect(ctx: ViewContext): HTMLElement {
     );
   }
   section.append(card(i18n.t("connect-presets-card"), [list]));
+  const label = el("code", { class: "share-link-value", id: "pending-share-id" }, [
+    `p2p://share/${state.pendingShareId}`,
+  ]);
+  const preview = el(
+    "button",
+    {
+      type: "button",
+      id: "pending-share-preview",
+      ariaLabel: i18n.t("share-preview"),
+    },
+    [i18n.t("share-preview")],
+  );
+  preview.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const response = await client.readShareLink(state.pendingShareId);
+      ctx.setNotice(
+        i18n.t("share-preview-notice", {
+          id: response.id,
+          size: i18n.richNumber(response.size_bytes),
+          digest: response.digest_hex.slice(0, 12),
+        }),
+      );
+    });
+  });
+  section.append(
+    card(i18n.t("share-links-title"), [
+      el("p", { class: "explainer" }, [i18n.t("deep-link-share-loaded", { id: state.pendingShareId })]),
+      label,
+      el("div", { class: "action-row" }, [preview]),
+    ], "card pending-share-card"),
+  );
   section.append(renderConnectivityPauseCard(ctx));
   section.append(renderMessages(ctx));
   if (state.plan && state.planSource === "connect") {

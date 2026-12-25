@@ -279,7 +279,23 @@ impl MessagingRuntime {
         }
         self.sent_fragments = stored.sent_fragments;
         self.read_receipts = stored.read_receipts;
+        self.prune_read_receipts();
         Ok(())
+    }
+
+    /// Removes read receipts whose message records are no longer retained.
+    fn prune_read_receipts(&mut self) {
+        let retained: BTreeSet<&str> = self
+            .messages
+            .iter()
+            .map(|record| record.id.as_str())
+            .collect();
+        let before = self.read_receipts.len();
+        self.read_receipts
+            .retain(|id| retained.contains(id.as_str()));
+        if self.read_receipts.len() != before {
+            self.dirty = true;
+        }
     }
 
     /// Persists bounded message state atomically when a path is configured.
@@ -1116,6 +1132,7 @@ impl MessagingRuntime {
             self.messages.drain(0..excess);
         }
         self.messages.push(record);
+        self.prune_read_receipts();
         self.dirty = true;
     }
 }
@@ -1391,5 +1408,36 @@ mod tests {
         );
         let rejected = alice.send_message("bob", "\0QLRECEIPT1\nD:00", 0, 3_500, &mut None);
         assert!(rejected.is_err());
+    }
+
+    #[test]
+    fn read_receipts_are_pruned_with_the_message_window() {
+        let mut runtime = MessagingRuntime::open("desktop", None, false).unwrap();
+        let total = MAX_MESSAGE_RECORDS + 32;
+        for index in 0..total {
+            let id = format!("message-{index}");
+            let _inserted = runtime.read_receipts.insert(id.clone());
+            runtime.push_record(MessageRecord {
+                id,
+                direction: String::from("inbound"),
+                source: String::from("peer"),
+                destination: String::from("desktop"),
+                body: String::from("body"),
+                envelope: String::from("e3"),
+                status: String::from("received"),
+                fragments: 1,
+                created_ms: 1_000,
+                expires_ms: 100_000,
+            });
+        }
+        assert_eq!(runtime.messages.len(), MAX_MESSAGE_RECORDS);
+        assert_eq!(runtime.read_receipts.len(), MAX_MESSAGE_RECORDS);
+        assert!(
+            runtime
+                .read_receipts
+                .iter()
+                .all(|id| runtime.messages.iter().any(|record| &record.id == id)),
+            "read_receipts must not retain ids whose message records were pruned"
+        );
     }
 }

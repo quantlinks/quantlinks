@@ -265,7 +265,11 @@ function handleDeepLink(raw: string): void {
   if (host === "share") {
     const id = url.pathname.replace(/^\/+/, "").trim();
     if (id.length > 0) {
-      window.location.hash = `#/connect`;
+      state.pendingShareId = id;
+      if (window.location.hash !== "#/connect") {
+        window.location.hash = "#/connect";
+      }
+      state.error = "";
       state.notice = i18n.t("deep-link-share-loaded", { id });
       render();
     }
@@ -309,6 +313,9 @@ async function boot(): Promise<void> {
   render();
   try {
     await loadState(client, state);
+    if (state.error) {
+      state.error = friendlyErrorMessage(state.error, i18n);
+    }
   } catch (error) {
     if (!state.error) {
       state.error = friendlyErrorMessage(
