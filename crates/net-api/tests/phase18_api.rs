@@ -299,6 +299,7 @@ impl ApiStateSource for MockState {
             suite_id: 1,
             suite_state: String::from("active"),
             contact_window_active: false,
+            local_endpoint_hex: String::new(),
             policy_provenance: vec![PolicyProvenanceEvent {
                 key: String::from("network.max_peers"),
                 value: String::from("16"),
@@ -624,6 +625,7 @@ fn proto_schema_docs_and_json_transcoding() {
         suite_id: 1,
         suite_state: String::from("active"),
         contact_window_active: true,
+        local_endpoint_hex: String::new(),
         policy_provenance: vec![PolicyProvenanceEvent {
             key: String::from("crypto.suite_floor"),
             value: String::from("2"),

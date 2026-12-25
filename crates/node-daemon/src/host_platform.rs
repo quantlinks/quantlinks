@@ -780,6 +780,8 @@ pub struct PlatformHostNetwork {
     resolver: DnsMode,
     /// Whether kill-switch firewall state is active.
     firewall_enabled: bool,
+    /// Preferred VPN exit-node mesh endpoint from the last apply.
+    exit_node: String,
     /// Active transfers (runtime hook state).
     active_transfers: usize,
     /// Active tunnel ids (runtime hook state).
@@ -823,6 +825,7 @@ impl PlatformHostNetwork {
             routes: BTreeSet::new(),
             resolver: DnsMode::Disabled,
             firewall_enabled: false,
+            exit_node: String::new(),
             active_transfers: 0,
             tunnels: BTreeSet::new(),
             announced: false,
@@ -875,6 +878,7 @@ impl HostNetwork for PlatformHostNetwork {
         }
         self.set_resolver(intent.resolver)?;
         self.set_firewall(intent.firewall_enabled)?;
+        self.exit_node.clone_from(&intent.exit_node);
         Ok(())
     }
 
@@ -913,6 +917,7 @@ impl HostNetwork for PlatformHostNetwork {
             routes,
             resolver,
             firewall_enabled,
+            exit_node: self.exit_node.clone(),
             active_transfers: self.active_transfers,
             tunnels: self.tunnels.iter().cloned().collect(),
             announced: self.announced,

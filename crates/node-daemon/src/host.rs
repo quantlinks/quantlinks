@@ -23,6 +23,8 @@ pub struct NetworkIntent {
     pub resolver: DnsMode,
     /// Whether the VPN kill-switch firewall should be active.
     pub firewall_enabled: bool,
+    /// Preferred VPN exit-node mesh endpoint (empty lets the daemon choose).
+    pub exit_node: String,
 }
 
 impl NetworkIntent {
@@ -37,12 +39,14 @@ impl NetworkIntent {
                 routes,
                 resolver: document.vpn.dns_mode,
                 firewall_enabled: document.vpn.kill_switch,
+                exit_node: document.vpn.exit_node.clone(),
             }
         } else {
             Self {
                 routes: Vec::new(),
                 resolver: DnsMode::Disabled,
                 firewall_enabled: false,
+                exit_node: String::new(),
             }
         }
     }
@@ -54,6 +58,7 @@ impl NetworkIntent {
             routes: Vec::new(),
             resolver: DnsMode::Disabled,
             firewall_enabled: false,
+            exit_node: String::new(),
         }
     }
 }
@@ -69,6 +74,8 @@ pub struct HostNetworkSnapshot {
     pub resolver: DnsMode,
     /// Firewall kill-switch state.
     pub firewall_enabled: bool,
+    /// Preferred VPN exit-node mesh endpoint observed from the last apply.
+    pub exit_node: String,
     /// Active transfer count.
     pub active_transfers: usize,
     /// Active tunnel identifiers.
@@ -86,6 +93,7 @@ impl HostNetworkSnapshot {
         self.routes == intent.routes
             && self.resolver == intent.resolver
             && self.firewall_enabled == intent.firewall_enabled
+            && self.exit_node == intent.exit_node
     }
 }
 
@@ -173,6 +181,8 @@ struct MockHostInner {
     resolver: DnsMode,
     /// Firewall state.
     firewall_enabled: bool,
+    /// Preferred VPN exit-node mesh endpoint.
+    exit_node: String,
     /// Active transfers.
     active_transfers: usize,
     /// Active tunnels.
@@ -191,6 +201,7 @@ impl Default for MockHostInner {
             routes: BTreeSet::new(),
             resolver: DnsMode::Disabled,
             firewall_enabled: false,
+            exit_node: String::new(),
             active_transfers: 0,
             tunnels: BTreeSet::new(),
             announced: false,
@@ -274,6 +285,7 @@ impl HostNetwork for MockHostNetwork {
         inner.routes = intent.routes.iter().cloned().collect();
         inner.resolver = intent.resolver;
         inner.firewall_enabled = intent.firewall_enabled;
+        inner.exit_node.clone_from(&intent.exit_node);
         inner.calls.push(String::from("apply_network_state"));
         Ok(())
     }
@@ -287,6 +299,7 @@ impl HostNetwork for MockHostNetwork {
             routes: inner.routes.iter().cloned().collect(),
             resolver: inner.resolver,
             firewall_enabled: inner.firewall_enabled,
+            exit_node: inner.exit_node.clone(),
             active_transfers: inner.active_transfers,
             tunnels: inner.tunnels.iter().cloned().collect(),
             announced: inner.announced,

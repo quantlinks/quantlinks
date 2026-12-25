@@ -17,13 +17,14 @@ use std::time::{Duration, SystemTime};
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, DeleteProfileResponse,
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
-    GetDnsPolicyResponse, GetWorkspaceResponse, InstallPluginResponse, ReadShareLinkResponse, IngestMessageFramesResponse, LeakTestResponse, ListDelegationsResponse,
-    ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogTailResponse,
-    MessageFrame, MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus,
-    OperationHandle, RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
-    SetConnectivityPausedResponse,
-    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
-    TelemetryConsentInfo, TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
+    GetDnsPolicyResponse, GetWorkspaceResponse, IngestMessageFramesResponse, InstallPluginResponse,
+    LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
+    ListWorkloadsResponse, LogTailResponse, MessageFrame, MutateContactResponse,
+    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, ReadShareLinkResponse,
+    RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
+    SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
+    TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
     WriteSupportBundleResponse,
 };
 use net_local_ipc::LocalEndpoint;
@@ -175,7 +176,9 @@ impl ShellBackend {
                 // mutation must not be replayed.
                 self.invalidate_session();
                 match self.client() {
-                    Ok(refreshed) => operation(refreshed.as_ref()).map_err(|error| error.to_string()),
+                    Ok(refreshed) => {
+                        operation(refreshed.as_ref()).map_err(|error| error.to_string())
+                    }
                     Err(_) => Err(first.to_string()),
                 }
             }
@@ -226,7 +229,8 @@ impl WebApiBackend for ShellBackend {
         artifact_url: &str,
         idempotency_key: &str,
     ) -> Result<ApplyUpdateResponse, String> {
-        self.call(|client| client.apply_update(
+        self.call(|client| {
+            client.apply_update(
                 signed_manifest_json,
                 manifest_url,
                 if artifact_path.is_empty() {
@@ -236,7 +240,8 @@ impl WebApiBackend for ShellBackend {
                 },
                 artifact_url,
                 idempotency_key,
-            ))
+            )
+        })
     }
 
     fn diagnostics(&self) -> Result<DiagnosticsSnapshot, String> {
@@ -253,7 +258,9 @@ impl WebApiBackend for ShellBackend {
         expected_digest_hex: &str,
         idempotency_key: &str,
     ) -> Result<WriteSupportBundleResponse, String> {
-        self.call(|client| client.write_support_bundle(reviewer, expected_digest_hex, idempotency_key))
+        self.call(|client| {
+            client.write_support_bundle(reviewer, expected_digest_hex, idempotency_key)
+        })
     }
 
     fn grant_telemetry_consent(
@@ -265,14 +272,16 @@ impl WebApiBackend for ShellBackend {
         owner_step_up: bool,
         authorization_expires_at_ms: u64,
     ) -> Result<TelemetryConsentInfo, String> {
-        self.call(|client| client.grant_telemetry_consent(
+        self.call(|client| {
+            client.grant_telemetry_consent(
                 private_export,
                 public_publish,
                 public_fields,
                 expires_at_ms,
                 owner_step_up,
                 authorization_expires_at_ms,
-            ))
+            )
+        })
     }
 
     fn revoke_telemetry_consent(&self) -> Result<TelemetryConsentInfo, String> {
@@ -297,7 +306,9 @@ impl WebApiBackend for ShellBackend {
         verification_code: u32,
         ttl_seconds: u64,
     ) -> Result<SupportInboxActionResponse, String> {
-        self.call(|client| client.create_support_invite(recipient_hex, verification_code, ttl_seconds))
+        self.call(|client| {
+            client.create_support_invite(recipient_hex, verification_code, ttl_seconds)
+        })
     }
 
     fn authorize_support_reader(
@@ -374,6 +385,14 @@ impl WebApiBackend for ShellBackend {
     )]
     fn read_share_link(&self, id: &str, max_bytes: u64) -> Result<ReadShareLinkResponse, String> {
         self.call(|client| client.read_share_link(id, max_bytes))
+    }
+
+    fn start_resource_transfer(
+        &self,
+        destination_hex: &str,
+        content: &[u8],
+    ) -> Result<StartResourceTransferResponse, String> {
+        self.call(|client| client.start_resource_transfer(destination_hex, content))
     }
 
     fn install_plugin(
@@ -826,6 +845,30 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
+/// Shows the main window and hands one validated `p2p://` link to the renderer.
+///
+/// The URL crosses the IPC boundary as a JSON string literal and is only ever
+/// emitted for the registered `p2p` scheme; the renderer re-validates it before
+/// exposing any pairing or share action.
+fn deliver_deep_link(app: &tauri::AppHandle, url: &str) {
+    if !url.starts_with("p2p://") {
+        return;
+    }
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let _shown = window.show();
+    let _focused = window.set_focus();
+    if let Ok(encoded) = serde_json::to_string(url) {
+        let script = format!(
+            "window.quantlinksHandleDeepLink && window.quantlinksHandleDeepLink({encoded});"
+        );
+        if let Err(error) = window.eval(&script) {
+            eprintln!("failed to deliver deep link to renderer: {error}");
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn register_launch_daemon() {
     let Ok(exe) = std::env::current_exe() else {
@@ -891,8 +934,13 @@ fn main() {
             status: None,
             has_live_path: false,
         })))
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             show_main_window(app);
+            for argument in argv {
+                if argument.starts_with("p2p://") {
+                    deliver_deep_link(app, &argument);
+                }
+            }
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
@@ -924,10 +972,14 @@ fn main() {
                 .build(app)?;
 
             let handle = app.handle().clone();
-            app.listen("deep-link://new-url", move |_event| {
-                if let Some(window) = handle.get_webview_window("main") {
-                    let _shown = window.show();
-                    let _focused = window.set_focus();
+            app.listen("deep-link://new-url", move |event| {
+                let urls: Vec<String> = serde_json::from_str(event.payload()).unwrap_or_default();
+                if urls.is_empty() {
+                    show_main_window(&handle);
+                    return;
+                }
+                for url in urls {
+                    deliver_deep_link(&handle, &url);
                 }
             });
             Ok(())

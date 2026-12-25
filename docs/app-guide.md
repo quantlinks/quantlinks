@@ -19,6 +19,32 @@ alpha software without an independent external security review; review
 [threat-model.md](threat-model.md) and [limits.md](limits.md) before relying on
 it.
 
+## Your first 10 minutes
+
+New to quantlinks? Follow these five steps in order. None of them require a
+terminal once the app is installed.
+
+1. **Install and open the app.** See the [quick start](quickstart.md) for the
+   package for your platform.
+2. **Complete guided setup.** On a fresh state directory the setup wizard opens
+   automatically. Pick a display name, accept or adjust the fast-transfer
+   defaults, choose whether to enable the VPN, review the plan, and confirm
+   **Apply configuration**.
+3. **Check that you are connected.** **Overview** shows the live connection
+   badge (Direct, Relay, Degraded, or Blocked), peer count, latency, and
+   throughput.
+4. **Add a peer.** Open **Peers & Requests**, share your pairing link or QR
+   code, then paste the link you receive into **Add a contact** and select
+   **Add contact**. Opening a `p2p://contact` link fills in the form for you.
+5. **Send a message and a file.** Open **Connect**, enter your contact and a
+   message, then select **Send message**. Drop a file onto the drop zone; the
+   file is transferred to the contact's mesh endpoint and your message includes
+   a previewable, downloadable file link. Contacts added from a pairing link or
+   QR code carry the endpoint automatically.
+
+If a step does not work, open **Diagnostics** and run the read-only connection
+check, or see [Troubleshooting](troubleshooting.md).
+
 ## Start a node the app can reach
 
 The control plane is a client, not the daemon. Start `netd` first with the
@@ -190,11 +216,17 @@ why; re-run the plan after changing inputs. See
 
 ### Send and read messages
 
-The **Messages** view on **Connect** supports grouped messages, timestamps,
-delivery/read indicators, presence and typing status, replies, searchable
-history, and drag-and-drop file sharing with progress bars and inline previews
-for images/text. Files become `p2p://share` links that can be sent in the next
-message. It also sends a message without manually choosing an envelope. For a self-contained local example, see the
+![Messages view with conversation list, composer, and shared files](assets/screenshots/messages.png "Messages and file sharing")
+
+The **Messages** view on **Connect** groups messages by day and sender, shows
+timestamps and the negotiated delivery state (queued, transmitted, relay queued,
+received, delivered, read, or expired), a draft indicator while you type, reply
+quoting, and searchable history. Drag a file onto the drop zone to transfer it
+to the contact's mesh endpoint with a progress bar; the message carries a
+`p2p://file` link that loads an inline preview (images/text) or a download on
+the receiving node. The daemon returns delivery and read receipts over the
+messaging envelope when the recipient delivers or lists the message. It also
+sends a message without manually choosing an envelope. For a self-contained local example, see the
 [two-node walkthrough](two-node-tutorial.md):
 
 1. Enter a **Destination** (the peer's local identity or display name learned
@@ -244,6 +276,8 @@ netctl --state-dir "$STATE" --role desktop ingest-message-frames \
 
 ## Peers & Requests: capability delegations
 
+![Peers and Requests with pairing link, QR code, contact form, and delegation inbox](assets/screenshots/peers-requests.png "Peers and Requests")
+
 **Peers & Requests** shows the peer summary (active peers and connection state)
 and the **Pending delegation inbox**. Each pending card presents an effect
 preview rather than a token: what the requester may do (for example read files,
@@ -259,6 +293,14 @@ CLI equivalents: `netctl requests --json` and
 `netctl --confirm revoke-delegation <ID>`.
 
 ## Workloads: Transfers, Sites, Media, Plugins
+
+![Transfers surface listing supervised transfer workloads](assets/screenshots/transfers.png "Transfers")
+
+![Sites surface with site workloads and alias provenance](assets/screenshots/sites.png "Sites")
+
+![Media surface with media workloads and session events](assets/screenshots/media.png "Media")
+
+![Plugins surface with token scope and resource accounting](assets/screenshots/plugins.png "Plugins")
 
 The **Transfers**, **Sites**, **Media**, and **Plugins** surfaces are filtered
 views of supervised workloads. Each table shows identifier, kind, lifecycle
@@ -286,6 +328,8 @@ See [content-guide.md](content-guide.md) and [plugins-guide.md](plugins-guide.md
 for transfer, site, media, and plugin behavior and limits.
 
 ## Network: tuning, kill switch, and emergency stop
+
+![Network surface with VPN controls, provenance, and emergency stop](assets/screenshots/network-vpn.png "Network and VPN")
 
 **Network** shows effective `network.*`, `routing.*`, `resolver.*`, and `vpn.*`
 keys with their provenance chain, followed by three controls:
@@ -319,6 +363,10 @@ netctl --state-dir "$STATE" --role desktop --confirm \
 
 ## Policy, Resilience, and radio
 
+![Policy surface with effective envelopes, wire budgets, and provenance](assets/screenshots/policy.png "Policy")
+
+![Resilience surface with contact window and store-and-forward controls](assets/screenshots/resilience.png "Resilience")
+
 - **Policy** is read-only: it reports the active suite id/state and policy
   provenance for effective bundled constraints, plus any `policy.*` keys in the
   effective configuration. Child policy layers may only restrict parent layers,
@@ -341,6 +389,8 @@ netctl --state-dir "$STATE" --role desktop --confirm \
 To change those settings from the UI, use the Settings workflow below.
 
 ## Settings: schema-driven proposals with provenance
+
+![Settings surface generated from the configuration schema](assets/screenshots/settings.png "Settings")
 
 **Settings** renders every leaf configuration field from the generated JSON
 Schema with its description, compiled default, constraints, effective value,
@@ -371,6 +421,8 @@ netctl --state-dir "$STATE" --role desktop config apply \
 ```
 
 ## Diagnostics and maintenance
+
+![Diagnostics surface with service health, probes, and recovery tools](assets/screenshots/diagnostics.png "Diagnostics")
 
 **Diagnostics** aggregates service health, logs, probes, operator safety
 actions, telemetry controls, and support workflow. Cards appear in this order:
@@ -511,13 +563,13 @@ netctl --state-dir "$STATE" --role desktop telemetry revoke
 
 When the daemon hosts the authenticated public telemetry collector, the
 **Telemetry ingest** card shows whether ingest is running, its listen address,
-aggregation window and threshold, and request/accepted/rejected counters. It
-is a status view; enable the worker with `[telemetry]` configuration (listen
-address, window, threshold, admin token file, and optional public-submit URL)
-and restart `netd`, or run the standalone ingest binary. `netctl telemetry
-ingest-status` prints the same status. Rotating unlinkable credential
-enrollment and node-side public submission are implemented; deploy ingest on
-loopback/private networks behind TLS or an authenticated proxy. See
+aggregation window and threshold, and request/accepted/rejected counters. To
+turn it on, set `[telemetry]` (listen address, window, threshold, admin token
+file, and optional public-submit URL) and restart `netd`, or run the
+standalone ingest binary. `netctl telemetry ingest-status` prints the same
+information. Rotating unlinkable credential enrollment and node-side public
+submission are available; deploy ingest on loopback or a private network
+behind TLS or an authenticated proxy. See
 [observability-guide.md](observability-guide.md) and the
 [telemetry collector runbook](runbooks/telemetry-collector.md).
 

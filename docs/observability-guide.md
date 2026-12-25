@@ -6,16 +6,6 @@ private support inbox, diagnostics snapshots, support bundles, doctor repair,
 and failure recovery. Telemetry is disabled by default and never required for
 core use.
 
-> **Status:** the consent-gated telemetry controls, authenticated collector
-> core, bounded HTTP ingest service, rotating unlinkable enrollment/submission,
-> node-side public-submission client, bounded export queue with purge-on-revoke,
-> support-inbox controls, sender-side share and submission flows, agent-read
-> envelope, support-bundle list/read APIs, and collector/support-sharing
-> runbooks described below are implemented and covered by tests. The reference
-> OTLP collector is loopback-only and separate from the authenticated ingest
-> service; deploy ingest on loopback/private networks behind TLS. See
-> [Using the app](app-guide.md#diagnostics-and-maintenance) for the exact UI
-> workflow and confirmations.
 
 ## Telemetry and OTLP export
 

@@ -11,6 +11,13 @@ export interface NodeStatus {
   suite_state: string;
   contact_window_active: boolean;
   policy_provenance: PolicyProvenanceEvent[];
+  local_endpoint_hex: string;
+}
+
+export interface StartResourceTransferResponse {
+  resource_id: string;
+  destination: string;
+  bytes: number;
 }
 
 export interface PolicyProvenanceEvent {
@@ -608,6 +615,10 @@ export interface UpdateDnsBlocklistResponse {
 
 export interface NetApiClient {
   readShareLink(id: string, maxBytes?: number): Promise<ReadShareLinkResponse>;
+  startResourceTransfer(
+    destinationHex: string,
+    contentHex: string,
+  ): Promise<StartResourceTransferResponse>;
   installPlugin(
     manifestPath: string,
     wasmPath: string,
@@ -766,14 +777,23 @@ declare global {
 type ApiCall = <T>(method: string, params?: Record<string, unknown>) => Promise<T>;
 
 let launchToken: string | null = null;
+let explicitLaunchRoute = false;
 
 export function consumeLaunchToken(): void {
   const hash = window.location.hash;
   if (!hash.startsWith("#token=")) return;
   const params = new URLSearchParams(hash.slice(1));
   launchToken = params.get("token");
-  const next = params.get("route") ?? "/overview";
+  const route = params.get("route");
+  explicitLaunchRoute = route !== null;
+  const next = route ?? "/overview";
   window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/${next.replace(/^\/+/, "")}`);
+}
+
+// True when the process launch explicitly named a route (deep link, redirect,
+// test harness), so the first-run gate must not override it.
+export function launchRouteWasRequested(): boolean {
+  return explicitLaunchRoute;
 }
 
 export function createClient(): NetApiClient {
@@ -787,6 +807,11 @@ function clientFromCall(call: ApiCall): NetApiClient {
   return {
     readShareLink: (id, maxBytes = 0) =>
       call("read_share_link", { id, max_bytes: maxBytes }),
+    startResourceTransfer: (destinationHex, contentHex) =>
+      call("start_resource_transfer", {
+        destination_hex: destinationHex,
+        content_hex: contentHex,
+      }),
     installPlugin: (manifestPath, wasmPath, tokenChainHex, idempotencyKey) =>
       call("install_plugin", {
         manifest_path: manifestPath,

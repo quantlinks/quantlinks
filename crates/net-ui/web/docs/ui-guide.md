@@ -14,9 +14,11 @@ reloads live state from the local API.
 
 A **Connection dashboard** summarizes connection state, active peers, live
 latency, Tx/Rx throughput, encryption health, tunnel attachment, and quick VPN
-controls (overlay toggle, split vs. full tunnel, exit-node preference, DNS mode,
-route list, and the kill-switch/firewall block) plus port, NAT, and
-reachability diagnostics. VPN changes are staged as a plan and require explicit
+controls (overlay toggle, split vs. full tunnel, DNS mode, route list, and the
+kill-switch/firewall block) plus port, NAT, and reachability diagnostics. The
+exit-node preference selects a contact with a known mesh endpoint (or Auto to
+let the daemon choose) and is applied through the same plan/confirmation flow.
+Dashboard metrics refresh automatically while the window is visible and idle. VPN changes are staged as a plan and require explicit
 confirmation before apply. The **setup guide** shows up to four first-run
 steps derived from live state:
 confirm role/preset, run a connection check, add a contact, and send a first
@@ -40,11 +42,14 @@ storage and network, VPN and protection, review and connect, and completion.
 It uses smart defaults tuned for 10 Gbps fiber (fast-transfer preset, automatic
 NAT traversal via relay-assisted paths, and peer discovery) while keeping every
 value editable. The identity step shows the daemon-reported local identity and
-encryption suite, lets you choose a display name, and generates fresh
-`keystore:` handles for the node key and user identity; raw private keys never
+encryption suite, lets you choose a display name, and shows the canonical
+daemon-managed keystore references (`keystore:node` and `keystore:user`) that
+the daemon resolves; the wizard never creates keys and raw private keys never
 enter the renderer or configuration. The storage step records the store-and-
 forward path; the VPN step selects overlay enablement, split or full tunnel,
-exit-node preference, DNS mode, and kill switch. The review step previews the
+DNS mode, kill switch, and (when contacts have mesh endpoints) an exit-node
+preference. The exit node is stored as `vpn.exit_node` and goes through plan
+and apply like every other VPN setting. The review step previews the
 generated TOML patch, requests a config plan, shows the typed diff, and requires
 the confirmation checkbox before applying. On success it saves a non-secret
 "Guided setup" connection profile, runs the read-only connection check, and
@@ -65,11 +70,14 @@ the operator checks **I reviewed the plan and confirm applying it.** and selects
 an idempotency key.
 
 The Connect surface also includes a modern Messages view with grouped
-date/sender messages, timestamps, delivery/read indicators, presence and typing
-status, conversation shortcuts for contacts, reply quoting, and searchable
+date/sender messages, timestamps, daemon-reported delivery states, a draft
+indicator, conversation shortcuts for contacts, reply quoting, and searchable
 history. Drag and drop files onto the drop zone (or use **Attach files**) to
-share them as `p2p://share` links with progress bars and inline image/text
-previews; ready attachments can be sent with the next message. Enter a
+transfer them to the contact's mesh endpoint; ready attachments are sent with
+the next message as `p2p://file` links with progress bars, inline image/text
+previews on the receiving node, and download links. Contacts added from a
+pairing link or QR code carry the mesh endpoint needed for file transfer.
+Enter a
 destination and message body, optionally an expiry override in seconds (`0`
 uses `[store_forward] message_expiry_secs`), and select **Send message**. The daemon automatically selects E0 store-and-forward parcels for
 constrained/5 kbps links or a direct E1–E3 stream for broadband links, learns
@@ -91,8 +99,9 @@ subsystem and `daemon_messaging_*` metrics).
 The **People** card keeps a local address book of peer identifiers and
 friendly names in this client's storage. You can share a `p2p://contact` link
 containing your local endpoint identifier and name (with a scannable QR code for
-one-click pairing), add a contact from a link
-or raw identifier, compare a SHA-512-derived safety number, mark a contact
+one-click pairing), or open a pairing link directly (the desktop shell forwards
+`p2p://` deep links into the app) to prefill the contact form, and add a
+contact from a link or raw identifier, compare a SHA-512-derived safety number, mark a contact
 verified/unverified, block/unblock locally, remove it, or jump to Messages with
 the destination prefilled. Contact links are unverified hints and grant no
 capabilities; safety-number verification is a local reminder only. Blocking

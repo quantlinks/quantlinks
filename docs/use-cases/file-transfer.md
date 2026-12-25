@@ -7,6 +7,17 @@ peers on unavailable or corrupt chunks.
 
 ![Transfers workload surface](../assets/screenshots/transfers.png "Transfers workload surface")
 
+## Send a file from chat
+
+1. Open **Peers & Requests** and add the recipient from their pairing link or
+   QR code so their mesh endpoint is known.
+2. Open **Connect**, choose the contact as the destination, and drop a file on
+   the attachment area (or select **Attach files**).
+3. Write an optional message and select **Send message**. The file is sent as a
+   verified, resumable resource transfer to the contact's mesh endpoint; the
+   message includes a `p2p://file` link that the recipient can preview or
+   download from the chat view.
+
 ## Broadband transfers
 
 1. Open **Transfers** to see supervised transfer workloads, lifecycle state,
@@ -55,6 +66,6 @@ to messages and control frames in the per-neighbour priority queues.
   before the work starts; the UI never starts bulk work that exceeds the
   airtime budget.
 - The shared control plane's Transfers table is read-only; lifecycle actions
-  use `netctl workload-action` where authorized.
-- The control plane does not yet expose a drag-and-drop file picker; use the
-  CLI/workload/blob interfaces described in [content-guide.md](../content-guide.md).
+  use `netctl workload-action` where authorized. Chat file sharing accepts files
+  up to 4 MiB per message, and the daemon retains the most recent
+  completed received payloads in memory for preview/download.

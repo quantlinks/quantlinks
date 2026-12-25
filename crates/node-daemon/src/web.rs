@@ -26,8 +26,9 @@ use net_api::{
     PlanUpdateRequest, PrepareSupportBundleRequest, ReadShareLinkRequest,
     ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
     RevokeTelemetryConsentRequest, SaveProfileRequest, SendMessageRequest,
-    SetConnectivityPausedRequest, SubscribeRequest, TransmitMessagesRequest,
-    UpdateDnsBlocklistRequest, WorkloadActionRequest, WriteSupportBundleRequest,
+    SetConnectivityPausedRequest, StartResourceTransferRequest, SubscribeRequest,
+    TransmitMessagesRequest, UpdateDnsBlocklistRequest, WorkloadActionRequest,
+    WriteSupportBundleRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
@@ -691,6 +692,20 @@ impl WebApiBackend for NodeWebBackend {
                 session_chain: self.read_chain(),
                 id: String::from(id),
                 max_bytes,
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn start_resource_transfer(
+        &self,
+        destination_hex: &str,
+        content: &[u8],
+    ) -> Result<net_api::StartResourceTransferResponse, String> {
+        self.api
+            .start_resource_transfer(StartResourceTransferRequest {
+                session_chain: self.admin_chain(),
+                destination_hex: String::from(destination_hex),
+                content: content.to_vec(),
             })
             .map_err(|error| error.to_string())
     }

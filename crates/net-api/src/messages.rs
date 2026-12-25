@@ -182,6 +182,10 @@ pub struct NodeStatus {
     /// Policy provenance summary.
     #[prost(message, repeated, tag = "12")]
     pub policy_provenance: Vec<PolicyProvenanceEvent>,
+    /// Local mesh endpoint identifier in lowercase hex, derived from the node
+    /// identity public key. Empty when no local endpoint is configured.
+    #[prost(string, tag = "13")]
+    pub local_endpoint_hex: String,
 }
 
 /// Subscribe request.
@@ -1850,7 +1854,8 @@ pub struct MessageRecord {
     /// Envelope used for the message (`e0`..`e3`).
     #[prost(string, tag = "6")]
     pub envelope: String,
-    /// Current status (`queued`, `transmitted`, `received`, `relay_queued`, `expired`).
+    /// Current status (`queued`, `transmitted`, `received`, `relay_queued`,
+    /// `delivered`, `read`, `expired`).
     #[prost(string, tag = "7")]
     pub status: String,
     /// Fragment count.

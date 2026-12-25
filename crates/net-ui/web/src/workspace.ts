@@ -20,11 +20,14 @@ export interface SavedProfile {
 export interface ParsedContactLink {
   peer: string;
   claimedName: string;
+  endpoint: string;
 }
 
 export const CONTACTS_STORAGE_KEY = "quantlinks.ui.contacts.v1";
 export const PROFILES_STORAGE_KEY = "quantlinks.ui.profiles.v1";
 export const ONBOARDING_STORAGE_KEY = "quantlinks.ui.setup.dismissed.v1";
+export const CONTACT_ENDPOINTS_STORAGE_KEY = "quantlinks.ui.contact-endpoints.v1";
+export const MESH_ENDPOINT_PATTERN = /^[0-9a-f]{32}$/;
 
 export const MAX_CONTACTS = 4096;
 export const MAX_PROFILES = 32;
@@ -212,18 +215,23 @@ export function parseContactLink(input: string): ParsedContactLink {
     }
     const peer = url.searchParams.get("peer") ?? url.searchParams.get("did") ?? "";
     const claimedName = url.searchParams.get("name") ?? "";
+    const rawEndpoint = (url.searchParams.get("endpoint") ?? "").trim().toLowerCase();
+    if (rawEndpoint.length > 0 && !MESH_ENDPOINT_PATTERN.test(rawEndpoint)) {
+      throw new Error("validation-contact-endpoint");
+    }
     return {
       peer: validatePeerIdentifier(peer),
       claimedName: validateContactName(claimedName, false),
+      endpoint: rawEndpoint,
     };
   }
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     throw new Error("validation-contact-link");
   }
-  return { peer: validatePeerIdentifier(trimmed), claimedName: "" };
+  return { peer: validatePeerIdentifier(trimmed), claimedName: "", endpoint: "" };
 }
 
-export function buildContactLink(peer: string, displayName: string): string | null {
+export function buildContactLink(peer: string, displayName: string, endpoint = ""): string | null {
   let validatedPeer: string;
   try {
     validatedPeer = validatePeerIdentifier(peer);
@@ -236,7 +244,63 @@ export function buildContactLink(peer: string, displayName: string): string | nu
   if (name.length > 0 && name.length <= 64 && !hasControlCharacters(name)) {
     params.set("name", name);
   }
+  const normalizedEndpoint = endpoint.trim().toLowerCase();
+  if (MESH_ENDPOINT_PATTERN.test(normalizedEndpoint)) {
+    params.set("endpoint", normalizedEndpoint);
+  }
   return `p2p://contact?${params.toString()}`;
+}
+
+export function loadContactEndpoints(): Record<string, string> {
+  const raw = readStorage(CONTACT_ENDPOINTS_STORAGE_KEY);
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return {};
+    const out: Record<string, string> = {};
+    let count = 0;
+    for (const [peer, endpoint] of Object.entries(parsed)) {
+      if (count >= 4096) break;
+      if (typeof endpoint !== "string") continue;
+      const normalized = endpoint.trim().toLowerCase();
+      if (!MESH_ENDPOINT_PATTERN.test(normalized)) continue;
+      let validPeer: string;
+      try {
+        validPeer = validatePeerIdentifier(peer);
+      } catch {
+        continue;
+      }
+      out[validPeer] = normalized;
+      count += 1;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function saveContactEndpoint(peer: string, endpoint: string, existing: Record<string, string>): Record<string, string> {
+  const normalized = endpoint.trim().toLowerCase();
+  if (!MESH_ENDPOINT_PATTERN.test(normalized)) return existing;
+  const next = { ...existing, [peer]: normalized };
+  try {
+    window.localStorage.setItem(CONTACT_ENDPOINTS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Storage can be unavailable; the endpoint remains usable for this session.
+  }
+  return next;
+}
+
+export function removeContactEndpoint(peer: string, existing: Record<string, string>): Record<string, string> {
+  if (!(peer in existing)) return existing;
+  const next = { ...existing };
+  delete next[peer];
+  try {
+    window.localStorage.setItem(CONTACT_ENDPOINTS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Storage can be unavailable; the removal still applies this session.
+  }
+  return next;
 }
 
 export function contactFromRecord(record: WorkspaceContactRecord): Contact | null {

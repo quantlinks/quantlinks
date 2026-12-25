@@ -123,6 +123,9 @@ export function buildVpnToml(state: ViewContext["state"]): string {
     .split(/[\n,]+/)
     .map((route) => route.trim())
     .filter((route) => route.length > 0);
+  if (state.vpnExitNode.length > 0 && /^[0-9a-f]{32}$/.test(state.vpnExitNode)) {
+    lines.push(`exit_node = ${JSON.stringify(state.vpnExitNode)}`);
+  }
   if (routes.length > 0) {
     lines.push(`routes = [${routes.map((route) => JSON.stringify(route)).join(", ")}]`);
   }
@@ -301,8 +304,10 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
   exitSelect.append(el("option", { value: "" }, [i18n.t("dashboard-vpn-exit-auto")]));
   for (const contact of state.contacts) {
     if (contact.blocked) continue;
+    const endpoint = state.contactEndpoints[contact.peer];
+    if (!endpoint) continue;
     exitSelect.append(
-      el("option", { value: contact.peer }, [contactLabel(state.contacts, contact.peer)]),
+      el("option", { value: endpoint }, [contactLabel(state.contacts, contact.peer)]),
     );
   }
   exitSelect.value = state.vpnExitNode;

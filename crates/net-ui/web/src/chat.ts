@@ -2,27 +2,34 @@ import type { MessageRecord } from "./api";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import type { I18n } from "./i18n";
-import type { AppState, ChatAttachment } from "./state";
+import type { AppState, ChatAttachment, ResourcePreview } from "./state";
 import { loadState } from "./state";
-import { contactLabel, workspaceIdempotencyKey } from "./workspace";
+import { contactLabel } from "./workspace";
 import type { ViewContext } from "./views";
 
 const MAX_INLINE_PREVIEW_BYTES = 512 * 1024;
-const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 const MAX_ATTACHMENTS = 8;
 
+// Only protocol-supported states are labelled. The daemon reports queued,
+// transmitted, relay_queued, received, and expired; there is no end-to-end
+// read-receipt message in the wire protocol, so none is claimed here.
 function statusLabel(i18n: I18n, status: string): string {
   switch (status.toLowerCase()) {
     case "queued":
       return i18n.t("chat-status-queued");
-    case "sent":
-      return i18n.t("chat-status-sent");
+    case "transmitted":
+      return i18n.t("chat-status-transmitted");
+    case "relay_queued":
+      return i18n.t("chat-status-relay-queued");
+    case "received":
+      return i18n.t("chat-status-received");
     case "delivered":
       return i18n.t("chat-status-delivered");
     case "read":
       return i18n.t("chat-status-read");
-    case "received":
-      return i18n.t("chat-status-received");
+    case "expired":
+      return i18n.t("chat-status-expired");
     case "failed":
       return i18n.t("chat-status-failed");
     default:
@@ -34,13 +41,17 @@ function statusGlyph(status: string): string {
   switch (status.toLowerCase()) {
     case "queued":
       return "◷";
-    case "sent":
-      return "✓";
+    case "transmitted":
+      return "↑";
+    case "relay_queued":
+      return "↻";
+    case "received":
+      return "↓";
     case "delivered":
     case "read":
       return "✓✓";
-    case "received":
-      return "↓";
+    case "expired":
+      return "⌛";
     case "failed":
       return "!";
     default:
@@ -51,9 +62,10 @@ function statusGlyph(status: string): string {
 function statusTone(status: string): string {
   switch (status.toLowerCase()) {
     case "failed":
+    case "expired":
       return "status-failed";
-    case "read":
     case "delivered":
+    case "read":
     case "received":
       return "status-delivered";
     default:
@@ -107,23 +119,48 @@ function attachmentCard(
     card.append(el("pre", { class: "chat-attachment-preview" }, [attachment.textPreview]));
   }
   if (attachment.state !== "error") {
+    const transfer = (state.diagnostics?.resource_transfers ?? []).find(
+      (row) => row.resource_id === attachment.resourceId,
+    );
+    let percent = attachment.progress;
+    if (attachment.state === "sent") {
+      if (transfer && transfer.total_bytes > 0) {
+        percent = Math.min(100, Math.round((transfer.bytes_received / transfer.total_bytes) * 100));
+      } else {
+        percent = attachment.resourceId.length > 0 ? Math.max(percent, 0) : 100;
+      }
+    } else if (attachment.state === "ready") {
+      percent = 100;
+    }
     const progress = el("progress", {
       id: `chat-progress-${attachment.id}`,
       class: "chat-progress",
       ariaLabel: i18n.t("chat-upload-progress", { name: attachment.name }),
     });
     progress.max = 100;
-    progress.value = attachment.state === "ready" ? 100 : attachment.progress;
+    progress.value = percent;
     card.append(progress);
-    if (attachment.state === "reading") {
+    if (attachment.state === "reading" || attachment.state === "sending") {
       card.append(
         el("span", { class: "explainer", id: `chat-progress-label-${attachment.id}` }, [
-          i18n.t("chat-uploading", { progress: i18n.richNumber(Math.round(attachment.progress)) }),
+          i18n.t("chat-uploading", { progress: i18n.richNumber(Math.round(percent)) }),
+        ]),
+      );
+    } else if (attachment.state === "sent") {
+      card.append(
+        el("span", { class: "explainer", id: `chat-progress-label-${attachment.id}` }, [
+          i18n.t("chat-transfer-progress", { progress: i18n.richNumber(Math.round(percent)) }),
+        ]),
+      );
+    } else {
+      card.append(
+        el("span", { class: "explainer", id: `chat-progress-label-${attachment.id}` }, [
+          i18n.t("chat-file-ready"),
         ]),
       );
     }
   }
-  if (attachment.state === "ready") {
+  if (attachment.state === "sent" && attachment.shareLink.length > 0) {
     const linkLine = el("code", { class: "chat-share-link", id: `chat-share-link-${attachment.id}` }, [
       attachment.shareLink,
     ]);
@@ -146,7 +183,7 @@ function attachmentCard(
       })();
     });
     card.append(el("div", { class: "action-row" }, [copy]));
-  } else {
+  } else if (attachment.state === "error") {
     card.append(
       el("p", { class: "chat-attachment-error", role: "alert" }, [
         attachment.error || i18n.t("chat-upload-failed"),
@@ -184,11 +221,10 @@ function fileKind(mime: string, name: string): "image" | "text" | "other" {
   return "other";
 }
 
-function readFileWithProgress(
+function readFileBytesWithProgress(
   file: File,
-  asDataUrl: boolean,
   onProgress: (percent: number) => void,
-): Promise<string> {
+): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.addEventListener("progress", (event) => {
@@ -196,22 +232,168 @@ function readFileWithProgress(
         onProgress(Math.min(99, (event.loaded / event.total) * 100));
       }
     });
-    reader.addEventListener("error", () => reject(new Error(i18nReaderError())));
+    reader.addEventListener("error", () => reject(new Error("reader-failed")));
     reader.addEventListener("load", () => {
-      if (typeof reader.result === "string") resolve(reader.result);
-      else reject(new Error(i18nReaderError()));
+      if (reader.result instanceof ArrayBuffer) resolve(new Uint8Array(reader.result));
+      else reject(new Error("reader-failed"));
     });
-    if (asDataUrl) reader.readAsDataURL(file);
-    else reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   });
 }
 
-function i18nReaderError(): string {
-  return "reader-failed";
+function bytesToHex(bytes: Uint8Array): string {
+  let out = "";
+  for (const byte of bytes) out += byte.toString(16).padStart(2, "0");
+  return out;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    const slice = bytes.subarray(offset, offset + chunk);
+    let piece = "";
+    for (const byte of slice) piece += String.fromCharCode(byte);
+    binary += piece;
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+function parseFileLink(raw: string): { id: string; name: string; mime: string } | null {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol.toLowerCase() !== "p2p:" || url.hostname.toLowerCase() !== "file") return null;
+  const id = url.pathname.replace(/^\/+/, "");
+  if (!/^[A-Za-z0-9._-]{1,128}$/.test(id)) return null;
+  let rawName = "";
+  for (const ch of (url.searchParams.get("name") ?? "").trim()) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code >= 0x20 && code !== 0x7f) rawName += ch;
+  }
+  const name = rawName.length > 0 ? rawName.slice(0, 160) : id;
+  const rawMime = (url.searchParams.get("mime") ?? "").trim().toLowerCase();
+  const mime = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(rawMime) ? rawMime : "application/octet-stream";
+  return { id, name, mime };
+}
+
+function safeImagePreviewMime(mime: string): boolean {
+  return ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(mime);
+}
+
+function safeTextPreview(meta: { mime: string; name: string }): boolean {
+  return (
+    meta.mime.startsWith("text/") ||
+    /\.(txt|md|json|toml|yaml|yml|csv|log|ts|rs|js)$/i.test(meta.name)
+  );
+}
+
+function ensureResourcePreview(
+  ctx: ViewContext,
+  meta: { id: string; name: string; mime: string },
+): ResourcePreview {
+  const existing = ctx.state.resourcePreviews[meta.id];
+  if (existing) return existing;
+  const pending: ResourcePreview = { state: "loading", base64: "", error: "" };
+  ctx.state.resourcePreviews[meta.id] = pending;
+  void (async () => {
+    try {
+      const response = await ctx.client.readShareLink(meta.id, 8 * 1024 * 1024);
+      ctx.state.resourcePreviews[meta.id] = {
+        state: "ready",
+        base64: response.content,
+        error: "",
+      };
+    } catch (error) {
+      ctx.state.resourcePreviews[meta.id] = {
+        state: "error",
+        base64: "",
+        error: friendlyErrorMessage(error instanceof Error ? error.message : String(error), ctx.i18n),
+      };
+    }
+    ctx.rerender();
+  })();
+  return pending;
+}
+
+function renderFileLink(
+  ctx: ViewContext,
+  meta: { id: string; name: string; mime: string },
+): HTMLElement {
+  const { i18n, state } = ctx;
+  const preview = state.resourcePreviews[meta.id] ?? ensureResourcePreview(ctx, meta);
+  const card = el("span", {
+    class: "chat-file-link",
+    id: `chat-file-${meta.id}`,
+    role: "group",
+    ariaLabel: i18n.t("chat-file-link-label", { name: meta.name }),
+  });
+  const header = el("span", { class: "chat-file-link-header" }, [
+    el("strong", { class: "chat-file-link-name" }, [meta.name]),
+    el("span", { class: "chat-file-link-mime" }, [meta.mime]),
+  ]);
+  card.append(header);
+  if (preview.state === "loading") {
+    card.append(el("span", { class: "explainer" }, [i18n.t("chat-file-preview-loading")]));
+    return card;
+  }
+  if (preview.state === "error") {
+    card.append(
+      el("span", { class: "chat-attachment-error", role: "alert" }, [
+        preview.error || i18n.t("chat-file-preview-failed"),
+      ]),
+    );
+    const retry = el(
+      "button",
+      { type: "button", class: "secondary-button", ariaLabel: i18n.t("chat-file-preview-retry") },
+      [i18n.t("chat-file-preview-retry")],
+    );
+    retry.addEventListener("click", () => {
+      delete state.resourcePreviews[meta.id];
+      ctx.rerender();
+    });
+    card.append(retry);
+    return card;
+  }
+  if (safeImagePreviewMime(meta.mime)) {
+    const image = el("img", {
+      class: "chat-attachment-image",
+      alt: i18n.t("chat-image-alt", { name: meta.name }),
+    });
+    image.src = `data:${meta.mime};base64,${preview.base64}`;
+    card.append(image);
+  } else if (safeTextPreview(meta)) {
+    try {
+      const text = new TextDecoder().decode(base64ToBytes(preview.base64).slice(0, 4096));
+      card.append(el("pre", { class: "chat-attachment-preview" }, [text]));
+    } catch {
+      card.append(el("span", { class: "explainer" }, [i18n.t("chat-file-preview-unavailable")]));
+    }
+  } else {
+    card.append(el("span", { class: "explainer" }, [i18n.t("chat-file-preview-unavailable")]));
+  }
+  const download = el("a", {
+    class: "secondary-button chat-file-download",
+    ariaLabel: i18n.t("chat-file-download", { name: meta.name }),
+  }, [i18n.t("chat-file-download", { name: meta.name })]);
+  download.href = `data:${meta.mime};base64,${preview.base64}`;
+  download.download = meta.name;
+  card.append(download);
+  return card;
 }
 
 async function processFile(ctx: ViewContext, file: File): Promise<void> {
-  const { i18n, state, client } = ctx;
+  const { i18n, state } = ctx;
   if (state.attachments.length >= MAX_ATTACHMENTS) {
     ctx.setError(i18n.t("chat-attachment-limit"));
     ctx.rerender();
@@ -225,6 +407,8 @@ async function processFile(ctx: ViewContext, file: File): Promise<void> {
     progress: 0,
     state: "reading",
     shareLink: "",
+    resourceId: "",
+    contentHex: "",
     previewUrl: "",
     textPreview: "",
     error: "",
@@ -238,7 +422,6 @@ async function processFile(ctx: ViewContext, file: File): Promise<void> {
   }
   ctx.rerender();
   try {
-    const kind = fileKind(attachment.mime, attachment.name);
     const setProgress = (percent: number): void => {
       attachment.progress = percent;
       const progress = document.getElementById(`chat-progress-${attachment.id}`);
@@ -250,29 +433,16 @@ async function processFile(ctx: ViewContext, file: File): Promise<void> {
         });
       }
     };
-    if ((kind === "image" || kind === "text") && file.size <= MAX_INLINE_PREVIEW_BYTES) {
-      const data = await readFileWithProgress(file, kind === "image", setProgress);
-      if (kind === "image") {
-        attachment.previewUrl = data;
-      } else {
-        attachment.textPreview = data.slice(0, 4096);
-      }
+    const bytes = await readFileBytesWithProgress(file, setProgress);
+    attachment.contentHex = bytesToHex(bytes);
+    const kind = fileKind(attachment.mime, attachment.name);
+    if (file.size <= MAX_INLINE_PREVIEW_BYTES && kind === "image") {
+      attachment.previewUrl = `data:${attachment.mime};base64,${bytesToBase64(bytes)}`;
+    } else if (file.size <= MAX_INLINE_PREVIEW_BYTES && kind === "text") {
+      attachment.textPreview = new TextDecoder()
+        .decode(bytes.slice(0, 4096))
+        .slice(0, 4096);
     }
-    setProgress(85);
-    const response = await client.mutateWorkspaceExtras({
-      action: "share_create",
-      kind: "file",
-      target: attachment.name,
-      label: attachment.name,
-      idempotency_key: workspaceIdempotencyKey("chat-share"),
-    });
-    state.shareLinks = response.share_links;
-    const link = response.share_links
-      .slice()
-      .reverse()
-      .find((item) => item.kind === "file" && item.target === attachment.name);
-    if (!link) throw new Error(i18n.t("chat-share-failed"));
-    attachment.shareLink = `p2p://share/${link.id}`;
     attachment.progress = 100;
     attachment.state = "ready";
     ctx.setNotice(i18n.t("chat-file-shared", { name: attachment.name }));
@@ -320,14 +490,18 @@ function renderMessage(
     article.append(el("blockquote", { class: "chat-reply-quote" }, [reply]));
   }
   const bodyParagraph = el("p", { class: "chat-message-body" });
-  const shareRegex = /p2p:\/\/share\/[A-Za-z0-9._-]+/g;
+  const shareRegex = /p2p:\/\/(?:file\/[A-Za-z0-9._-]+(?:\?[^\s]*)?|share\/[A-Za-z0-9._-]+)/g;
   let cursor = 0;
   let match = shareRegex.exec(text);
   while (match !== null) {
     const before = text.slice(cursor, match.index);
     if (before.length > 0) bodyParagraph.append(document.createTextNode(before));
-    const link = el("code", { class: "chat-inline-link" }, [match[0]]);
-    bodyParagraph.append(link);
+    const fileMeta = parseFileLink(match[0]);
+    if (fileMeta) {
+      bodyParagraph.append(renderFileLink(ctx, fileMeta));
+    } else {
+      bodyParagraph.append(el("code", { class: "chat-inline-link" }, [match[0]]));
+    }
     cursor = match.index + match[0].length;
     match = shareRegex.exec(text);
   }
@@ -493,13 +667,21 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     );
   } else {
     let currentDay = "";
+    let previousKey = "";
+    let previousCreated = 0;
     for (const message of rows) {
       const day = i18n.dateOnly(message.created_ms);
       if (day !== currentDay) {
         currentDay = day;
-        chatLog.append(el("h3", { class: "chat-date-separator" }, [day]));
+        previousKey = "";
       }
-      chatLog.append(renderMessage(ctx, message));
+      const senderKey = `${message.direction}:${message.direction === "outbound" ? message.destination : message.source}`;
+      const grouped = senderKey === previousKey && message.created_ms - previousCreated <= 300_000;
+      const messageEl = renderMessage(ctx, message);
+      if (grouped) messageEl.classList.add("chat-grouped");
+      previousKey = senderKey;
+      previousCreated = message.created_ms;
+      chatLog.append(messageEl);
     }
   }
   chatLayout.append(chatLog);
@@ -687,6 +869,26 @@ export function renderChat(ctx: ViewContext): HTMLElement {
         if (recipient?.blocked) {
           throw new Error(i18n.t("contact-blocked-send"));
         }
+        const endpoint = /^[0-9a-f]{32}$/.test(target)
+          ? target
+          : (state.contactEndpoints[target] ?? "");
+        if (readyAttachments.length > 0 && endpoint.length === 0) {
+          throw new Error(i18n.t("chat-file-endpoint-missing"));
+        }
+        for (const attachment of readyAttachments) {
+          attachment.state = "sending";
+          attachment.progress = 0;
+        }
+        if (readyAttachments.length > 0) ctx.rerender();
+        await Promise.all(
+          readyAttachments.map(async (attachment) => {
+            const transfer = await client.startResourceTransfer(endpoint, attachment.contentHex);
+            attachment.resourceId = transfer.resource_id;
+            attachment.shareLink = `p2p://file/${transfer.resource_id}?name=${encodeURIComponent(attachment.name)}&mime=${encodeURIComponent(attachment.mime)}`;
+            attachment.progress = 0;
+            attachment.state = "sent";
+          }),
+        );
         const expires = Number.parseInt(state.messageDraftExpiry || "0", 10);
         const replying = state.messageReplyToId;
         let replyExcerpt = "";
@@ -714,7 +916,7 @@ export function renderChat(ctx: ViewContext): HTMLElement {
         for (const attachment of readyAttachments) {
           state.sharedFiles.push(attachment);
         }
-        state.attachments = [];
+        state.attachments = state.attachments.filter((item) => !readyAttachments.includes(item));
         state.messageDraftBody = "";
         state.messageReplyToId = "";
         state.notice = i18n.t("messages-sent", {

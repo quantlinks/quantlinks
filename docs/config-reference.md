@@ -27,7 +27,7 @@ Complete declarative configuration document.
 | `store_forward` | `StoreForwardConfig` | Store-and-forward location, storage quota, and message expiry settings. |  | `{"location":null,"max_bytes":67108864,"max_entries":4096,"max_sneakernet_bundles":64,"max_sneakernet_bytes":4194304,"message_expiry_secs":2592000}` |
 | `telemetry` | `TelemetryConfig` | Telemetry ingest and node-side submission settings. |  | `{"ingest_admin_token_file":null,"ingest_enabled":false,"ingest_listen":"127.0.0.1:4319","ingest_threshold":2,"ingest_window_ms":3600000,"public_submit_url":null}` |
 | `version` | `integer` | Schema version (must be `1`). | must be `1`; minimum 0 | `1` |
-| `vpn` | `VpnConfig` | VPN settings. |  | `{"dns_mode":"disabled","enabled":false,"kill_switch":false,"routes":[],"split_tunnel":false}` |
+| `vpn` | `VpnConfig` | VPN settings. |  | `{"dns_mode":"disabled","enabled":false,"exit_node":"","kill_switch":false,"routes":[],"split_tunnel":false}` |
 
 ## Defined types
 
@@ -312,6 +312,7 @@ VPN and tunnel settings.
 | --- | --- | --- | --- | --- |
 | `dns_mode` | `DnsMode` | DNS mode. | one of: `disabled`, `local-split`, `remote` | `disabled` |
 | `enabled` | `boolean` | Enable VPN workload (not available on E0/field-relay). |  | `false` |
+| `exit_node` | `string` | Preferred mesh endpoint identifier (32 lowercase hex characters) to use as the VPN exit node. Empty lets the daemon choose. |  | `` |
 | `kill_switch` | `boolean` | Enable kill switch (bound to tunnel liveness). |  | `false` |
 | `routes` | `array` | VPN route prefixes (each CIDR-like `address/prefix`, 1-64 bytes, no control characters). | each item: length 1-64 | `[]` |
 | `split_tunnel` | `boolean` | Enable split tunneling (platform capability-dependent). |  | `false` |

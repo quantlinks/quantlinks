@@ -2407,6 +2407,16 @@ a.inline-link:hover {
   overflow-wrap: anywhere;
 }
 
+.chat-message.chat-grouped {
+  margin-top: -8px;
+  padding-top: 4px;
+}
+
+.chat-message.chat-grouped .chat-message-header .chat-sender {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
 .chat-message.chat-outbound {
   align-self: flex-end;
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));

@@ -21,10 +21,10 @@ in-app documentation, whitepaper, and localized static site.
 - `cli-reference.md` — `netctl`, `netd`, role binaries, and tooling flags.
 - `configuration-guide.md` — layered config, policy bundles, provenance, and plan/apply.
 - `settings-reference.md` — every setting with defaults, allowed values, restrictions, and UI behavior.
-- `features.md` — implemented feature catalog, exposure, and restrictions.
+- `features.md` — user-facing capability catalog, app entry points, requirements, and limits.
 - `programs.md` — every binary/script, purpose, defaults, and restrictions.
 - `networking-guide.md` — envelopes, transport, routing profiles, resolver, VPN, and kill switch.
-- `mesh-links-design.md` — identity-native mesh, fast-link, consent-based telemetry, web control, and private support-sharing design and implemented scope.
+- `mesh-links-design.md` — identity-native mesh, fast-link, consent-based telemetry, web control, and private support-sharing design.
 - `content-guide.md` — blobs/transfers, `p2p://` sites, CRDT sync, and media.
 - `plugins-guide.md` — plugin manifests, tokens, sandbox, limits, and IPC.
 - `constrained-guide.md` — E0 radio framing, airtime/regulatory, custody, DTN, and resilience.

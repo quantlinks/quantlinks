@@ -474,7 +474,7 @@ metadata-only form and never enforces flaky wall-clock thresholds. See
   Linux Tauri dependency installation and frontend ordering.
 - `fuzz-smoke.sh` additionally checks release-profile compilation of all fuzz
   binaries so fuzz-only dependency/lint differences fail PR CI.
-- Windows host route programming is implemented through validated PowerShell
+- Windows host route programming runs through validated PowerShell
   `New-NetRoute`/`Remove-NetRoute` command plans; Linux/macOS/BSD plans are
   validated and unit-tested, and injection-like route strings fail before spawn.
 - `scripts/verify/upstream-upgrade-plan.py` emits an executable upgrade plan for

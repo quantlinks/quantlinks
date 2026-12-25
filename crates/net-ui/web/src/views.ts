@@ -31,6 +31,8 @@ import {
   contactsFromRecords,
   parseContactLink,
   profilesFromRecords,
+  removeContactEndpoint,
+  saveContactEndpoint,
   saveSetupDismissed,
   shortPeerIdentifier,
   validateContactName,
@@ -606,7 +608,10 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
     el("p", { class: "intro" }, [i18n.t("people-intro")]),
   ];
 
-  const link = localId.length > 0 ? buildContactLink(localId, localId) : null;
+  const link =
+    localId.length > 0
+      ? buildContactLink(localId, localId, state.status?.local_endpoint_hex ?? "")
+      : null;
   if (link) {
     const linkInput = el("input", {
       id: "contact-link-value",
@@ -655,12 +660,22 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
     ariaLabel: i18n.t("contact-add-link-label"),
   });
   linkInput.setAttribute("placeholder", i18n.t("contact-add-link-placeholder"));
+  if (state.pendingContactLink.length > 0) {
+    linkInput.value = state.pendingContactLink;
+  }
   const nameInput = el("input", {
     id: "contact-add-petname",
     type: "text",
     ariaLabel: i18n.t("contact-add-petname-label"),
   });
   nameInput.setAttribute("placeholder", i18n.t("contact-add-petname-placeholder"));
+  if (state.pendingContactLink.length > 0) {
+    try {
+      nameInput.value = parseContactLink(state.pendingContactLink).claimedName;
+    } catch {
+      // Invalid pending links are reported when the operator submits the form.
+    }
+  }
   const addButton = el(
     "button",
     { type: "button", id: "contact-add-button", ariaLabel: i18n.t("contact-add-button") },
@@ -689,6 +704,14 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
         workspaceIdempotencyKey("contact-upsert"),
       );
       state.contacts = contactsFromRecords(response.contacts);
+      if (parsed.endpoint.length > 0) {
+        state.contactEndpoints = saveContactEndpoint(
+          parsed.peer,
+          parsed.endpoint,
+          state.contactEndpoints,
+        );
+      }
+      state.pendingContactLink = "";
       ctx.setNotice(existing ? i18n.t("contact-updated") : i18n.t("contact-added"));
     });
   });
@@ -857,6 +880,7 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
       );
       removeButton.addEventListener("click", () => {
         void runAction(ctx, async () => {
+          state.contactEndpoints = removeContactEndpoint(contact.peer, state.contactEndpoints);
           const response = await ctx.client.mutateContact(
             "remove",
             contact.peer,

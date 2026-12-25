@@ -10,9 +10,8 @@ bundle handling.
 
 The identity-native mesh, consent-based telemetry, and private support-sharing
 slices specified in [mesh-links-design.md](mesh-links-design.md) and ADRs
-0029–0032 are implemented and covered by Rust tests, CLI/API, and system
-integration: mesh link handshake/sessions with retransmission and pending
-timeouts, daemon mesh routing/forwarding, multi-interface configuration and
+0029–0032 are exercised by Rust tests, CLI/API, and system integration: mesh
+link handshake/sessions with retransmission and pending timeouts, daemon mesh routing/forwarding, multi-interface configuration and
 regional presets, automatic discovery/link setup, role-scoped per-neighbour
 priority queues, periodic scoped announces, airtime-gated radio transmission,
 radio/frame-transport shutdown coordination, constrained resumable resource
@@ -110,13 +109,13 @@ the verification evidence and residual risk for each:
   ratcheted per directional key with replay/gap rejection, and the daemon
   routes bounded `Link` frames through its mesh binding and `MeshLinkRuntime`.
   Handshake retransmission, pending timeouts, periodic scoped announces, and
-  role-scoped flood filtering are implemented, and automatic radio sends now
-  pass through the signed regulatory profile and persisted airtime ledger;
+  role-scoped flood filtering are in place, and automatic radio sends pass
+  through the signed regulatory profile and persisted airtime ledger;
   emergency stop stops the frame-transport and radio workers. Handshake/chunk
   and forwarding tests cover malformed, replayed, and out-of-order inputs.
   Resource frames are sealed through established link sessions instead of raw
   `Link` payloads; multi-interface configuration, regional presets, automatic
-  link setup, and role-scoped per-neighbour priority queues are implemented.
+  link setup, and role-scoped per-neighbour priority queues are active.
   Residual risk: live radio hardware behavior is validated by author-run board
   measurements rather than universal CI hardware; static UDP messaging peers
   authenticate through endpoint-pinned mesh link sessions, and unauthenticated
@@ -143,7 +142,7 @@ the verification evidence and residual risk for each:
   (`enroll_unlinkable`/`sign_with_credential`), bounded `CollectorHttpClient`
   enrollment/submission, daemon `[telemetry]` config/CLI lifecycle, node-side
   public submission client, and a bounded export queue that purges on revoke
-  are implemented. Residual risk: the HTTP ingest listener is plain HTTP and
+  are in place. Residual risk: the HTTP ingest listener is plain HTTP and
   must be deployed on loopback/private networks behind TLS or an authenticated
   proxy; local development OTLP remains loopback-only. Operator steps are in
   [runbooks/telemetry-collector.md](runbooks/telemetry-collector.md).

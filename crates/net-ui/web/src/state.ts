@@ -39,8 +39,10 @@ import {
   type Contact,
   type SavedProfile,
   contactsFromRecords,
+  loadContactEndpoints,
   loadSetupDismissed,
   profilesFromRecords,
+  saveSetupDismissed,
 } from "./workspace";
 
 export interface DelegationRequest {
@@ -87,10 +89,18 @@ export interface ChatAttachment {
   size: number;
   mime: string;
   progress: number;
-  state: "reading" | "ready" | "error";
+  state: "reading" | "ready" | "sending" | "sent" | "error";
   shareLink: string;
+  resourceId: string;
+  contentHex: string;
   previewUrl: string;
   textPreview: string;
+  error: string;
+}
+
+export interface ResourcePreview {
+  state: "loading" | "ready" | "error";
+  base64: string;
   error: string;
 }
 
@@ -137,6 +147,8 @@ export interface AppState {
   supportBundlePath: string;
   supportBundleReviewed: boolean;
   contacts: Contact[];
+  contactEndpoints: Record<string, string>;
+  resourcePreviews: Record<string, ResourcePreview>;
   profiles: SavedProfile[];
   shareLinks: WorkspaceShareLinkRecord[];
   syncFolders: WorkspaceSyncFolderRecord[];
@@ -169,6 +181,7 @@ export interface AppState {
   messageSearch: string;
   messageReplyToId: string;
   messageReplies: Record<string, string>;
+  pendingContactLink: string;
   attachments: ChatAttachment[];
   sharedFiles: ChatAttachment[];
   notice: string;
@@ -234,6 +247,8 @@ export function createState(): AppState {
     supportBundleReviewed: false,
     supportBundlePath: "",
     contacts: [],
+    contactEndpoints: loadContactEndpoints(),
+    resourcePreviews: {},
     profiles: [],
     shareLinks: [],
     syncFolders: [],
@@ -249,6 +264,7 @@ export function createState(): AppState {
     onboardingDismissed: loadSetupDismissed(),
     setup: loadSetupDraft(defaultSetupDraft({
       displayName: "",
+      stateDir: "",
       storageLocation: "",
       preset: "fast-transfer",
       vpnEnabled: false,
@@ -275,6 +291,7 @@ export function createState(): AppState {
     messageSearch: "",
     messageReplyToId: "",
     messageReplies: {},
+    pendingContactLink: "",
     attachments: [],
     sharedFiles: [],
     notice: "",
@@ -365,28 +382,46 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
         state.vpnDnsMode =
           dnsMode === "remote" ? "remote" : dnsMode === "local-split" ? "local-split" : "disabled";
       }
+      const exitNode = vpnEntry("vpn.exit_node");
+      if (exitNode !== null) state.vpnExitNode = exitNode;
       state.vpnKillSwitch = state.killSwitch;
     }
     if (!state.setupHydrated) {
-      if (!hasSavedSetupDraft()) {
-        const stateDir = state.diagnostics.service?.state_dir ?? state.shellDiagnostics?.state_dir ?? "";
-        state.setup.storageLocation =
-          stateDir.length > 0 ? `${stateDir.replace(/\/+$/, "")}/store-forward` : "store-forward";
-        state.setup.displayName =
-          state.messages?.local_id.trim() || state.status?.role || "quantlinks-node";
-        state.setup.preset = state.status?.preset || state.setup.preset;
-        state.setup.vpnEnabled = vpnEntry("vpn.enabled") === "true";
-        state.setup.killSwitch = state.killSwitch;
+      const stateDir = state.diagnostics.service?.state_dir ?? state.shellDiagnostics?.state_dir ?? "";
+      const saved = hasSavedSetupDraft();
+      const belongsToOtherState =
+        saved && state.setup.stateDir.length > 0 && stateDir.length > 0 && state.setup.stateDir !== stateDir;
+      if (!saved || belongsToOtherState) {
+        state.setup = defaultSetupDraft({
+          displayName: state.messages?.local_id.trim() || state.status?.role || "quantlinks-node",
+          stateDir,
+          storageLocation:
+            stateDir.length > 0 ? `${stateDir.replace(/\/+$/, "")}/store-forward` : "store-forward",
+          preset: state.status?.preset || "fast-transfer",
+          vpnEnabled: vpnEntry("vpn.enabled") === "true",
+          routingMode: "split",
+          exitNode: vpnEntry("vpn.exit_node") ?? "",
+          dnsMode:
+            vpnEntry("vpn.dns_mode") === "remote"
+              ? "remote"
+              : vpnEntry("vpn.dns_mode") === "local-split"
+                ? "local-split"
+                : "disabled",
+          killSwitch: state.killSwitch,
+        });
+        state.onboardingDismissed = false;
+        saveSetupDismissed(false);
         saveSetupDraft(state.setup);
       } else {
+        if (state.setup.stateDir.length === 0) state.setup.stateDir = stateDir;
         if (!state.setup.storageLocation) {
-          const stateDir = state.diagnostics.service?.state_dir ?? state.shellDiagnostics?.state_dir ?? "";
           state.setup.storageLocation =
             stateDir.length > 0 ? `${stateDir.replace(/\/+$/, "")}/store-forward` : "store-forward";
         }
         if (!state.setup.displayName) {
           state.setup.displayName = state.messages?.local_id.trim() || "quantlinks-node";
         }
+        saveSetupDraft(state.setup);
       }
       state.setupHydrated = true;
     }
@@ -408,6 +443,60 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (failures.length > 0) {
     const errorMessages = new Set(failures.map((failure) => String(failure.reason)));
     state.error = Array.from(errorMessages).join("; ");
+  }
+}
+
+let liveRefreshInFlight = false;
+
+function lastEventSequence(events: ApiEvent[]): number {
+  let max = 0;
+  for (const event of events) {
+    if (event.sequence > max) max = event.sequence;
+  }
+  return max;
+}
+
+// Lightweight background refresh used by the UI's live mode. It only updates
+// daemon-owned state (status, messages, diagnostics, and new events) and leaves
+// every local draft/search/focus field untouched.
+export async function refreshLiveState(client: NetApiClient, state: AppState): Promise<boolean> {
+  if (liveRefreshInFlight) return false;
+  liveRefreshInFlight = true;
+  try {
+    const after = lastEventSequence(state.events);
+    const [status, messages, diagnostics, events] = await Promise.allSettled([
+      client.getNodeStatus(),
+      client.listMessages(),
+      client.diagnostics(),
+      client.subscribe(after),
+    ]);
+    let changed = false;
+    if (status.status === "fulfilled" && JSON.stringify(status.value) !== JSON.stringify(state.status)) {
+      state.status = status.value;
+      changed = true;
+    }
+    if (messages.status === "fulfilled" && JSON.stringify(messages.value) !== JSON.stringify(state.messages)) {
+      state.messages = messages.value;
+      changed = true;
+    }
+    if (
+      diagnostics.status === "fulfilled" &&
+      JSON.stringify(diagnostics.value) !== JSON.stringify(state.diagnostics)
+    ) {
+      state.diagnostics = diagnostics.value;
+      changed = true;
+    }
+    if (events.status === "fulfilled" && events.value.length > 0) {
+      const known = new Set(state.events.map((event) => event.sequence));
+      const fresh = events.value.filter((event) => !known.has(event.sequence));
+      if (fresh.length > 0) {
+        state.events = [...state.events, ...fresh].sort((left, right) => left.sequence - right.sequence).slice(-2000);
+        changed = true;
+      }
+    }
+    return changed;
+  } finally {
+    liveRefreshInFlight = false;
   }
 }
 

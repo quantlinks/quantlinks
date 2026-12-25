@@ -78,7 +78,7 @@ pub const MAX_RETAINED_LOG_LINES: usize = 4_096;
 /// Maximum retained push events in daemon memory.
 const MAX_RETAINED_EVENTS: usize = 1_024;
 /// Maximum bytes returned for one share-link read.
-const MAX_SHARE_READ_BYTES: u64 = 1_048_576;
+const MAX_SHARE_READ_BYTES: u64 = 8 * 1024 * 1024;
 /// Host metrics cache lifetime for diagnostics requests.
 const HOST_METRICS_TTL: Duration = Duration::from_secs(1);
 
@@ -3013,12 +3013,16 @@ impl ApiStateSource for DaemonState {
         })
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "share-link reads cover share descriptors and completed resource payloads with shared limits"
+    )]
     fn read_share_link(
         &self,
         id: &str,
         max_bytes: u64,
     ) -> Result<net_api::ReadShareLinkResponse, ApiError> {
-        let link = {
+        let maybe_link = {
             let extras = self.extras.lock().map_err(|_| {
                 ApiError::from(DaemonError::Operation(String::from(
                     "workspace extras lock poisoned",
@@ -3029,9 +3033,47 @@ impl ApiStateSource for DaemonState {
                 .iter()
                 .find(|entry| entry.id == id)
                 .cloned()
-                .ok_or_else(|| {
-                    ApiError::from(DaemonError::Operation(String::from("share link not found")))
-                })?
+        };
+        let limit_u64 = if max_bytes == 0 {
+            MAX_SHARE_READ_BYTES
+        } else {
+            max_bytes.min(MAX_SHARE_READ_BYTES)
+        };
+        let Some(link) = maybe_link else {
+            // Completed inbound resource transfers are readable through the
+            // same read-only media path so a received file can be previewed or
+            // downloaded without exposing a daemon-local filesystem path.
+            let resource_content = {
+                let resources = self.resources.lock().map_err(|_| {
+                    ApiError::from(DaemonError::Operation(String::from(
+                        "resource runtime lock poisoned",
+                    )))
+                })?;
+                resources.completed_payload(id).map(<[u8]>::to_vec)
+            };
+            let Some(content) = resource_content else {
+                return Err(ApiError::from(DaemonError::Operation(String::from(
+                    "share link or completed resource transfer not found",
+                ))));
+            };
+            if u64::try_from(content.len()).unwrap_or(u64::MAX) > limit_u64 {
+                return Err(ApiError::from(DaemonError::Operation(String::from(
+                    "completed resource exceeds read limit",
+                ))));
+            }
+            let digest = net_crypto::hash::sha512(&content).map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from("share digest failed")))
+            })?;
+            let short_id: String = id.chars().take(12).collect();
+            return Ok(net_api::ReadShareLinkResponse {
+                id: id.to_string(),
+                kind: String::from("resource"),
+                target: id.to_string(),
+                label: format!("received-{short_id}"),
+                size_bytes: u64::try_from(content.len()).unwrap_or(u64::MAX),
+                digest_hex: hex_bytes(&digest),
+                content,
+            });
         };
         let clock_ms = self.lock().map_err(ApiError::from)?.clock_ms;
         if link.expires_at_ms != 0 && link.expires_at_ms <= clock_ms {
@@ -3039,11 +3081,6 @@ impl ApiStateSource for DaemonState {
                 "share link has expired",
             ))));
         }
-        let limit_u64 = if max_bytes == 0 {
-            MAX_SHARE_READ_BYTES
-        } else {
-            max_bytes.min(MAX_SHARE_READ_BYTES)
-        };
         let limit = usize::try_from(limit_u64).unwrap_or(usize::MAX);
         let content = match link.kind.as_str() {
             "file" => {
@@ -3596,6 +3633,12 @@ impl ApiStateSource for DaemonState {
             },
         );
         let queue_depth = u32::try_from(service_snapshot.dtn_entries).unwrap_or(u32::MAX);
+        let local_endpoint_hex = self
+            .mesh
+            .lock()
+            .ok()
+            .and_then(|mesh| mesh.local_endpoint())
+            .map_or_else(String::new, |endpoint| endpoint.to_string());
         Ok(NodeStatus {
             role,
             envelope,
@@ -3609,6 +3652,7 @@ impl ApiStateSource for DaemonState {
             suite_state: String::from("active"),
             contact_window_active: config_contact_plan_active || contact_plan_active,
             policy_provenance,
+            local_endpoint_hex,
         })
     }
 
@@ -4680,7 +4724,11 @@ impl ApiStateSource for DaemonState {
     }
 
     fn list_messages(&self) -> Result<ListMessagesResponse, ApiError> {
-        self.with_services(|services| services.list_messages())
+        let now_ms = {
+            let inner = self.lock().map_err(ApiError::from)?;
+            inner.clock_ms.max(inner.virtual_ms)
+        };
+        self.with_services(|services| services.list_messages(now_ms))
             .map_err(ApiError::from)
     }
 
@@ -4760,6 +4808,7 @@ fn persist_stopped_network_intent(inner: &mut DaemonInner) -> Result<(), DaemonE
     stopped.vpn.routes.clear();
     stopped.vpn.dns_mode = net_config::DnsMode::Disabled;
     stopped.vpn.kill_switch = false;
+    stopped.vpn.exit_node.clear();
     let entry = JournaledNetworkState {
         generation: inner.generation,
         intent: NetworkIntent::empty(),

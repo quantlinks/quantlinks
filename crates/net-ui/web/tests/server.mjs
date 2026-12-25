@@ -33,6 +33,7 @@ const status = {
   suite_id: 1,
   suite_state: "active",
   contact_window_active: true,
+  local_endpoint_hex: "2e7c9a1b4d5e6f708192a3b4c5d6e7f8",
   policy_provenance: [
     {
       key: "policy.bundle",
@@ -46,6 +47,9 @@ const status = {
     },
   ],
 };
+
+const resources = new Map();
+let nextResource = 1;
 
 const explain = {
   entries: [
@@ -520,16 +524,51 @@ function handleApi(req, res) {
         const workspace = workspaceFor(req);
         const id = String(params.id ?? "");
         const link = workspace.share_links.find((entry) => entry.id === id);
-        if (!link) throw new Error("share link not found");
+        if (link) {
+          result = {
+            id: link.id,
+            kind: link.kind,
+            target: link.target,
+            label: link.label,
+            size_bytes: 5,
+            digest_hex: "abc123",
+            content: "aGVsbG8=",
+          };
+          break;
+        }
+        const resource = resources.get(id);
+        if (!resource) throw new Error("share link or completed resource transfer not found");
         result = {
-          id: link.id,
-          kind: link.kind,
-          target: link.target,
-          label: link.label,
-          size_bytes: 5,
-          digest_hex: "abc123",
-          content: "aGVsbG8=",
+          id,
+          kind: "resource",
+          target: id,
+          label: `received-${id.slice(0, 12)}`,
+          size_bytes: resource.bytes,
+          digest_hex: "resource-digest",
+          content: resource.contentBase64,
         };
+        break;
+      }
+      case "start_resource_transfer": {
+        const destination = String(params.destination_hex ?? "").trim();
+        if (!/^[0-9a-f]{32}$/.test(destination)) {
+          throw new Error("destination_hex must be a 32-character mesh endpoint id");
+        }
+        const hex = String(params.content_hex ?? "");
+        if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) {
+          throw new Error("content_hex must be even-length hex");
+        }
+        const bytes = Buffer.from(hex, "hex");
+        const id = nextResource.toString(16).padStart(32, "0");
+        nextResource += 1;
+        resources.set(id, {
+          id,
+          destination,
+          bytes: bytes.length,
+          contentBase64: bytes.toString("base64"),
+          state: "complete",
+        });
+        result = { resource_id: id, destination, bytes: bytes.length };
         break;
       }
       case "install_plugin": {
@@ -767,6 +806,15 @@ function handleApi(req, res) {
           ],
           resource_transfers: [
             { resource_id: "res-001", direction: "inbound", state: "transferring", chunks_received: 6, chunks_total: 16, bytes_received: 98304, total_bytes: 262144 },
+            ...Array.from(resources.values()).map((entry) => ({
+              resource_id: entry.id,
+              direction: "outgoing",
+              state: entry.state,
+              chunks_received: Math.max(1, Math.ceil(entry.bytes / 128)),
+              chunks_total: Math.max(1, Math.ceil(entry.bytes / 128)),
+              bytes_received: entry.bytes,
+              total_bytes: entry.bytes,
+            })),
           ],
           fast_path_sessions: [
             { session_id: "fp-001", path: "direct", remote: "198.51.100.20:4433", tun_attached: true, tun_mtu: 1380, datagrams_to_quic: 128, datagrams_from_quic: 145 },

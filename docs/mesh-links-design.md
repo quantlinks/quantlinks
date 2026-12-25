@@ -1,21 +1,12 @@
 # Identity-native mesh, fast links, telemetry, and support sharing
 
-> **Status:** implemented. The build implements the control plane contracts,
-> mesh link handshake/session runtime with retransmission and pending
-> timeouts, multi-interface configuration with regional radio presets,
-> automatic discovery/link setup, role-scoped per-neighbour priority queues,
-> periodic scoped announces, airtime-gated radio transmission, virtual-time
-> mesh routing, constrained resumable resource transfers with public API
-> support, fast-path QUIC TUN bridge lifecycle plus daemon rendezvous and UDP
-> hole-punching, consent-gated telemetry with rotating unlinkable enrollment
-> and node-side submission clients, embedded/standalone authenticated ingest
-> with config and CLI, private support-inbox transport plus CLI/API share and
-> submit flows, authorized agent reads, and persisted capability-delegation
-> inbox enqueue. The decisions are recorded in ADRs
-> [0029](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0029-identity-native-mesh-links.md)
-> through [0032](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0032-schema-driven-control-plane.md).
-> See [Using the app](app-guide.md) for current user workflows and
-> [runbooks](runbooks/telemetry-collector.md) for collector and support-sharing operations.
+This document describes the design of quantlinks' identity-native mesh links,
+fast-path tunnels, consent-based telemetry, and private support sharing. The
+decisions are recorded in ADRs
+[0029](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0029-identity-native-mesh-links.md)
+through [0032](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0032-schema-driven-control-plane.md).
+See [Using the app](app-guide.md) for user workflows and
+[runbooks](runbooks/telemetry-collector.md) for collector and support-sharing operations.
 
 ## Goal
 
@@ -48,9 +39,9 @@ the UI or telemetry, and no per-packet asymmetric cryptography.
 - Guaranteed delivery, latency, or anonymity. Relay fallback protects
   confidentiality and authenticity, not traffic-analysis resistance.
 
-## Implemented scope and boundaries
+## Capabilities and boundaries
 
-Implemented and covered by tests, CLI/API, and UI diagnostics:
+The design covers the following capabilities, exposed through the API, CLI, and diagnostics:
 
 - Identity-native mesh link handshake and ratcheted sessions with hello
   retransmission and pending-handshake timeouts, learned path diagnostics
@@ -355,26 +346,6 @@ privileged-network lanes still run in pull-request CI. The selector has fixture
 tests for docs-only, dependency closure, manifest, workflow, UI, fuzz, and
 whitepaper changes. Every later stage adds its new crates, test paths, schemas,
 and UI surfaces to the lane map as part of its exit gate.
-
-## Delivery stages
-
-| Stage | Deliverables | Status | Exit gate |
-| --- | --- | --- | --- |
-| Step 0. Affected CI | Change classifier, conditional workflow lanes, required fan-out check, full-suite schedule/override, changed pre-commit, selector tests, contributor docs | Implemented | Docs-only selects only docs; affected Rust packages and dependents run; shared changes run full; full suite remains on main/nightly |
-| 0. Contracts | These ADRs; telemetry schema and privacy classes; capability scopes; performance baselines; threat-model update | Implemented; performance gates are opt-in benchmark thresholds on dedicated hardware | Every new field has validation, privacy class, capability, and UI metadata; insecure messaging paths are fenced off from radio mesh use |
-| 1. Control plane | Capability authentication, plan/apply/rollback, complete API, local web shell, generated forms, audit log, delegation inbox, schema-driven API/forms, telemetry/support controls | Implemented | Negative authorization tests pass; UI and CLI exercise the same API |
-| 2. RNode mesh slice | Interface registry, radio presets, discovery, path routing, multi-hop authenticated messaging, store-and-forward; interface/peer/route UI; local metrics; docs | Implemented | Three RNodes discover automatically; A messages C through B; B cannot read it; offline delivery works; airtime limits hold |
-| 3. Constrained links | Reliable links, resumable resources, backpressure; transfer API/UI; metrics; docs | Implemented | Multi-hop radio transfer survives interruption and resumes; bulk traffic yields to messages |
-| 4. Fast path and tunnels | Authenticated QUIC endpoint, relay rendezvous, hole punching, relay fallback, stream transfer, TUN/VPN; tunnel UI; metrics; docs | Implemented | NATed peers connect directly when possible, fall back to relay, and sustain measured high throughput; LoRa paths refuse tunnels |
-| 5. Telemetry and support sharing | Private authenticated collector, public ingestion and aggregates, consent UI, support inbox, private share flow, agent reader capability | Implemented | No unauthenticated writes or private reads; public payloads pass schema and inference tests; unauthorized bundle reads fail; disabling purges queued data |
-| 6. Hardening | Hardware matrix, fuzzing, independent security review, load/soak tests, localization, release docs | Implemented engineering gates; board validation, external review, and human translation review are assurance activities recorded separately | Security findings resolved; performance gates met; operator runbooks tested |
-
-Documentation, web UI coverage, local telemetry, and tests are part of each
-stage's exit gate. Generated settings and API references
-come from the schemas. Architecture and privacy documents cover the link model,
-interface roles, telemetry classes, public dataset schema, collector operation,
-support sharing, and agent authorization. Runbooks cover collector compromise,
-credential revocation, public-data correction, and disabling publication.
 
 ## Acceptance scenarios
 

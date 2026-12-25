@@ -1037,6 +1037,39 @@ pub fn validate_docs_assets(root: &Path) -> Result<(), ReleaseError> {
         }
     }
 
+    let docs_root = root.join("docs");
+    match walk_files(&docs_root) {
+        Ok(entries) => {
+            for relative in entries {
+                if !relative.ends_with(".md") {
+                    continue;
+                }
+                let path = docs_root.join(&relative);
+                let Ok(text) = fs::read_to_string(&path) else {
+                    continue;
+                };
+                for line in text.lines() {
+                    let Some(image) = parse_image_line(line.trim()) else {
+                        continue;
+                    };
+                    let src = image.src.trim();
+                    if src.starts_with("http://")
+                        || src.starts_with("https://")
+                        || src.starts_with("data:")
+                    {
+                        continue;
+                    }
+                    let target = src.split('#').next().unwrap_or(src);
+                    let resolved = path.parent().unwrap_or(&docs_root).join(target);
+                    if !resolved.is_file() {
+                        errors.push(format!("docs/{relative} references missing image {src}"));
+                    }
+                }
+            }
+        }
+        Err(error) => errors.push(format!("cannot scan docs images: {error}")),
+    }
+
     let ui_guide = net_ui::UI_GUIDE_MARKDOWN;
     if let Err(error) = net_ui::validate_sections(ui_guide) {
         errors.push(format!("in-app docs pinning failed: {error}"));
@@ -1353,12 +1386,9 @@ const NAV_GROUPS: [(&str, &[&str]); 6] = [
         &[
             "home",
             "quickstart",
-            "two-node-tutorial",
             "app-guide",
             "install",
-            "features",
-            "user-guide",
-            "operator-guide",
+            "two-node-tutorial",
         ],
     ),
     (
@@ -1378,36 +1408,30 @@ const NAV_GROUPS: [(&str, &[&str]); 6] = [
     (
         "nav_guides",
         &[
-            "ui-guide",
-            "programs",
-            "identity-guide",
+            "user-guide",
+            "features",
+            "settings-reference",
             "networking-guide",
-            "mesh-links-design",
+            "identity-guide",
             "content-guide",
             "plugins-guide",
             "constrained-guide",
             "radio-hardware",
             "observability-guide",
-            "settings-reference",
-            "cli-reference",
-            "configuration-guide",
             "troubleshooting",
+            "policy",
+            "limits",
+            "roles",
         ],
     ),
     (
         "nav_reference",
         &[
-            "api-reference",
+            "cli-reference",
+            "configuration-guide",
             "config-reference",
-            "roles",
-            "policy",
-            "limits",
-            "security",
-            "threat-model",
-            "verification",
-            "update-signing",
-            "release-engineering",
-            "release-process",
+            "api-reference",
+            "ui-guide",
         ],
     ),
     (
@@ -1421,7 +1445,21 @@ const NAV_GROUPS: [(&str, &[&str]); 6] = [
             "runbooks/support-sharing",
         ],
     ),
-    ("nav_documentation", &["documentation-guide"]),
+    (
+        "nav_documentation",
+        &[
+            "operator-guide",
+            "programs",
+            "verification",
+            "threat-model",
+            "security",
+            "update-signing",
+            "release-engineering",
+            "release-process",
+            "mesh-links-design",
+            "documentation-guide",
+        ],
+    ),
 ];
 
 fn localized<'a>(strings: &'a BTreeMap<String, String>, key: &str, fallback: &'a str) -> &'a str {

@@ -448,7 +448,7 @@ Fields: `changed`: `bool`, `share_links`: `repeated WorkspaceShareLink`, `sync_f
 
 ### `NodeStatus`
 
-Fields: `role`: `string`, `envelope`: `string`, `preset`: `string`, `generation`: `uint64`, `active_peers`: `uint32`, `queue_depth`: `uint32`, `airtime_utilization_permille`: `uint32`, `duty_cycle_compliant`: `bool`, `suite_id`: `uint32`, `suite_state`: `string`, `contact_window_active`: `bool`, `policy_provenance`: `repeated PolicyProvenanceEvent`.
+Fields: `role`: `string`, `envelope`: `string`, `preset`: `string`, `generation`: `uint64`, `active_peers`: `uint32`, `queue_depth`: `uint32`, `airtime_utilization_permille`: `uint32`, `duty_cycle_compliant`: `bool`, `suite_id`: `uint32`, `suite_state`: `string`, `contact_window_active`: `bool`, `policy_provenance`: `repeated PolicyProvenanceEvent`, `local_endpoint_hex`: `string`.
 
 ### `OperationHandle`
 

@@ -46,12 +46,12 @@ Network Extension entitlement/notarization); Windows requires the
 architecture-matched Wintun DLL (split tunneling needs a signed WFP callout).
 Unsupported split-tunnel builds report `Unavailable`.
 
-## Current workflow boundary
+## What is available today
 
-The low-level path pieces are implemented and covered by tests: TUN platform
-abstraction, VpnDatagram transport and MTU clamp, prefix authorization,
-route isolation, kill switch, journal restore, leak probe, fast-path QUIC/TUN
-bridge, and a CLI rendezvous primitive:
+The building blocks are the TUN platform abstraction, VpnDatagram transport
+and MTU clamp, prefix authorization, route isolation, kill switch, journal
+restore, leak probe, fast-path QUIC/TUN bridge, and a CLI rendezvous
+primitive:
 
 ```sh
 netctl --state-dir "$STATE" --role desktop fastpath-rendezvous begin \
@@ -59,10 +59,9 @@ netctl --state-dir "$STATE" --role desktop fastpath-rendezvous begin \
 netctl --state-dir "$STATE" --role desktop leak-test --json
 ```
 
-There is **not yet** a turnkey user-facing two-site VPN setup flow: group
-creation/invites, `vpn/forward` issuance, and session start/TUN attachment are
-not exposed as one CLI/UI workflow. Until that control-plane workflow lands
-(tracked hardening work), treat this guide as configuration and diagnostics
-for the implemented primitives, not a click-through site-to-site installer.
-VPN/TUN workloads are rejected on E0 and field-relay roles. See
+This guide covers configuration and diagnostics for those building blocks;
+it is not a click-through site-to-site installer, and group creation/invites,
+`vpn/forward` issuance, and session start/TUN attachment do not yet have a
+single CLI/UI workflow. VPN/TUN workloads are rejected on E0 and field-relay
+roles. See
 [networking-guide.md](../networking-guide.md#vpn-routes-and-kill-switch).

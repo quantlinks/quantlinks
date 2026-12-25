@@ -32,7 +32,7 @@ stack. Values marked configurable are in the
   parcel-budgeted media notes are accepted at E0.
 - Profile C requires E2+, disables 0-RTT, DHT persistence, LAN announce,
   targeted DHT announce, and flat flooding. No cover traffic, mixing, or
-  padding schedule is implemented; global passive-observer resistance and
+  padding schedule is applied; global passive-observer resistance and
   latency/throughput SLAs are not claimed.
 - F2F darknet authorizes only explicit trusted DIDs; trust between friends is
   out of scope for anonymity guarantees.

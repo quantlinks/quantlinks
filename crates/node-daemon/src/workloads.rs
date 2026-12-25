@@ -1271,7 +1271,7 @@ impl WorkloadServices {
     /// # Errors
     ///
     /// Returns storage or lock errors.
-    pub fn list_messages(&self) -> Result<ListMessagesResponse, DaemonError> {
+    pub fn list_messages(&mut self, now_ms: u64) -> Result<ListMessagesResponse, DaemonError> {
         let accounting = self.dtn.as_ref().and_then(|dtn| dtn.accounting().ok());
         let location = self.dtn.as_ref().map_or_else(
             || PathBuf::from("<in-memory>"),
@@ -1289,9 +1289,15 @@ impl WorkloadServices {
         let expiry_secs = self.dtn.as_ref().map_or(30 * 24 * 60 * 60, |dtn| {
             dtn.message_expiry_ms().div_ceil(1_000)
         });
-        Ok(self
-            .messaging
-            .list_messages(entries, &location, bytes, max_bytes, expiry_secs))
+        self.messaging.list_messages(
+            now_ms,
+            &mut self.dtn,
+            entries,
+            &location,
+            bytes,
+            max_bytes,
+            expiry_secs,
+        )
     }
 
     /// Drains due outbound/relay messages into transport frames.

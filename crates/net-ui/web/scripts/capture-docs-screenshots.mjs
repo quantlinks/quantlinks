@@ -52,11 +52,14 @@ const SHOTS = [
   { route: "media", name: "media.png" },
   { route: "plugins", name: "plugins.png" },
   { route: "network", name: "network-vpn.png" },
+  { route: "policy", name: "policy.png" },
   { route: "resilience", name: "resilience.png" },
+  { route: "diagnostics", name: "diagnostics.png" },
   { route: "diagnostics", name: "diagnostics-radio.png", card: "External radio modem" },
   { route: "diagnostics", name: "diagnostics-mesh.png", card: "Mesh paths" },
   { route: "diagnostics", name: "diagnostics-resource-transfer.png", card: "Resource transfers" },
   { route: "diagnostics", name: "diagnostics-tunnels.png", card: "Fast-path tunnels" },
+  { route: "settings", name: "settings.png" },
 ];
 
 const port = await freePort();

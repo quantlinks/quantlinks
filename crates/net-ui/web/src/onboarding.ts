@@ -9,6 +9,7 @@ export type SetupDnsMode = "disabled" | "local-split" | "remote";
 export interface SetupDraft {
   step: number;
   displayName: string;
+  stateDir: string;
   nodeKeyHandle: string;
   userKeyHandle: string;
   storageLocation: string;
@@ -25,6 +26,7 @@ export interface SetupDraft {
 
 export interface SetupDefaults {
   displayName: string;
+  stateDir: string;
   storageLocation: string;
   preset: string;
   vpnEnabled: boolean;
@@ -37,8 +39,11 @@ export interface SetupDefaults {
 export const SETUP_STORAGE_KEY = "quantlinks.ui.setup.wizard.v1";
 export const SETUP_STEPS = 5;
 export const DEFAULT_SMART_LINK_RATE_BPS = 10_000_000_000;
-export const DEFAULT_NODE_KEY_HANDLE = "keystore:node-identity";
-export const DEFAULT_USER_KEY_HANDLE = "keystore:user-identity";
+// Canonical keystore references created and unlocked by the daemon at startup
+// (node-daemon identity custody key ids `node` and `user`). The wizard never
+// generates key handles or touches key material in the renderer.
+export const DEFAULT_NODE_KEY_HANDLE = "keystore:node";
+export const DEFAULT_USER_KEY_HANDLE = "keystore:user";
 
 function readStorage(key: string): string | null {
   try {
@@ -75,6 +80,7 @@ export function defaultSetupDraft(defaults: SetupDefaults): SetupDraft {
   return {
     step: 1,
     displayName: cleanText(defaults.displayName, 64),
+    stateDir: cleanText(defaults.stateDir, 4096),
     nodeKeyHandle: DEFAULT_NODE_KEY_HANDLE,
     userKeyHandle: DEFAULT_USER_KEY_HANDLE,
     storageLocation: defaults.storageLocation,
@@ -114,6 +120,7 @@ export function loadSetupDraft(fallback: SetupDefaults): SetupDraft {
     return {
       step,
       displayName: cleanText(parsed["displayName"], 64),
+      stateDir: cleanText(parsed["stateDir"], 4096),
       nodeKeyHandle: cleanText(parsed["nodeKeyHandle"], 128) || base.nodeKeyHandle,
       userKeyHandle: cleanText(parsed["userKeyHandle"], 128) || base.userKeyHandle,
       storageLocation: cleanText(parsed["storageLocation"], 4096) || base.storageLocation,
@@ -140,20 +147,6 @@ export function resetSetupDraft(defaults: SetupDefaults): SetupDraft {
   const next = defaultSetupDraft(defaults);
   saveSetupDraft(next);
   return next;
-}
-
-export function generateKeyHandle(kind: "node" | "user"): string {
-  const bytes = new Uint8Array(12);
-  if (typeof globalThis.crypto.getRandomValues === "function") {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    for (let index = 0; index < bytes.length; index += 1) {
-      bytes[index] = Math.floor(Math.random() * 256);
-    }
-  }
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
-  return `keystore:${kind}-${hex}`;
 }
 
 function tomlString(value: string): string {
@@ -219,6 +212,9 @@ export function buildSetupToml(draft: SetupDraft): string {
     `dns_mode = ${tomlString(draft.dnsMode)}`,
     `kill_switch = ${draft.killSwitch ? "true" : "false"}`,
   );
+  if (draft.vpnEnabled && draft.exitNode.length > 0 && /^[0-9a-f]{32}$/.test(draft.exitNode)) {
+    lines.push(`exit_node = ${tomlString(draft.exitNode)}`);
+  }
   if (draft.vpnEnabled && draft.routingMode === "full") {
     lines.push('routes = ["0.0.0.0/0", "::/0"]');
   }

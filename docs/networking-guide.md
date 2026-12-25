@@ -4,16 +4,6 @@ This guide describes how quantlinks selects envelopes, transports packets over
 broadband and constrained paths, discovers peers, resolves names, and manages
 VPN tunnels and fail-closed network safety.
 
-> **Implementation status:** the identity-native mesh link handshake/sessions
-> with hello retransmission and pending timeouts, learned mesh path table,
-> multi-interface configuration with regional radio presets, automatic
-> discovery/link setup, role-scoped per-neighbour priority queues, periodic
-> scoped announces, airtime-gated radio transmission, radio/frame-transport
-> shutdown coordination, constrained resumable resource transfers and public
-> transfer API/CLI, cooperative fast-path QUIC TUN bridge, and daemon NAT
-> rendezvous/UDP hole-punching/relay fallback described below are implemented
-> and covered by tests, CLI/API, and UI diagnostics cards. The architecture is
-> described in [mesh-links-design.md](mesh-links-design.md).
 
 ## Authenticated mesh link sessions
 
@@ -256,6 +246,10 @@ DIDs.
 - Route isolation rejects default-route overrides/clearing, non-tunnel routes,
   and prefixes outside allowed overlay ranges. Only tunnel/overlay routes may
   be installed; the host default route is preserved.
+- `vpn.exit_node` selects the mesh endpoint (32 lowercase hex characters) used
+  as the VPN exit node. The value is validated with the rest of the VPN
+  configuration, carried in the host network intent and crash-recovery journal,
+  and shown in configuration provenance. An empty value lets the daemon choose.
 - Kill switch semantics: when enabled and tunnel liveness is up, only tunnel,
   overlay, and loopback traffic is allowed; when down/degraded, only loopback
   is allowed; when disabled, traffic is permitted. State is snapshotted in the
