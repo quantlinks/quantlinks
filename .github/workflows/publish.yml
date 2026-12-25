@@ -27,6 +27,8 @@ jobs:
         run: python3 scripts/release/publish-crates.py --check-only --tag "${GITHUB_REF_NAME}"
       - name: Build workspace
         run: cargo check --locked --workspace
+      - name: Verify publishable crates build independently
+        run: python3 scripts/release/publish-crates.py --verify-isolated
       # Trusted Publishing OIDC is used when configured for the crate. New
       # crates cannot configure Trusted Publishing before their first publish,
       # so the environment-scoped CARGO_REGISTRY_TOKEN is the fallback.

@@ -8,8 +8,10 @@ published versions are skipped, and transient crates.io index propagation or
 rate-limit failures are retried.
 
 Use ``--check-only`` to validate the tag/version match and print the publish
-order without network access or credentials. Use ``--dry-run`` to run
-``cargo publish --dry-run`` for the selected crates.
+order without network access or credentials. Use ``--verify-isolated`` to
+check that each publishable crate builds when selected on its own, which
+catches missing dependency features that workspace feature unification hides.
+Use ``--dry-run`` to run ``cargo publish --dry-run`` for the selected crates.
 """
 
 from __future__ import annotations
@@ -115,6 +117,50 @@ def check_versions(packages: dict[str, dict], tag: str | None) -> str | None:
     return version
 
 
+def is_transient_failure(output: str) -> bool:
+    """Return whether cargo publish output describes a retryable failure.
+
+    Compile and package-verification failures are deterministic, so they must
+    not be retried even if a diagnostic happens to contain generic wording
+    such as "could not find".
+    """
+    if "could not compile" in output or "failed to verify package tarball" in output:
+        return False
+    return any(
+        marker in output
+        for marker in (
+            "429",
+            "rate limit",
+            "too many requests",
+            "failed to select a version",
+            "no matching package named",
+            "failed to get",
+            "spurious network error",
+            "http 500",
+            "http 502",
+            "http 503",
+            "http 504",
+        )
+    )
+
+
+def verify_isolated_packages(order: list[str]) -> bool:
+    """Check each publishable crate builds without workspace feature unification."""
+    for name in order:
+        result = run(["cargo", "check", "--locked", "-p", name], check=False)
+        if result.returncode != 0:
+            if result.stdout:
+                sys.stdout.write(result.stdout)
+            if result.stderr:
+                sys.stderr.write(result.stderr)
+            print(
+                f"publish-crates: {name} does not build independently",
+                file=sys.stderr,
+            )
+            return False
+    return True
+
+
 def cargo_publish(name: str, version: str, *, dry_run: bool) -> None:
     if not dry_run and version_exists(name, version):
         print(f"publish-crates: skip {name} {version} (already published)")
@@ -146,24 +192,7 @@ def cargo_publish(name: str, version: str, *, dry_run: bool) -> None:
         if "already uploaded" in output or "already exists" in output:
             print(f"publish-crates: {name} {version} already exists")
             return
-        transient = any(
-            marker in output
-            for marker in (
-                "429",
-                "rate limit",
-                "too many requests",
-                "failed to select a version",
-                "no matching package named",
-                "could not find",
-                "failed to get",
-                "spurious network error",
-                "http 500",
-                "http 502",
-                "http 503",
-                "http 504",
-            )
-        )
-        if not transient:
+        if not is_transient_failure(output):
             raise SystemExit(f"publish-crates: failed to publish {name}")
 
     raise SystemExit(f"publish-crates: exhausted retries publishing {name}")
@@ -179,6 +208,11 @@ def main() -> int:
         "--check-only",
         action="store_true",
         help="validate versions and print the publish order without publishing",
+    )
+    parser.add_argument(
+        "--verify-isolated",
+        action="store_true",
+        help="check that each publishable crate builds when selected on its own",
     )
     parser.add_argument(
         "--dry-run",
@@ -200,7 +234,11 @@ def main() -> int:
     for index, name in enumerate(order, start=1):
         print(f"publish-crates: {index:2d}. {name}")
 
-    if args.check_only:
+    if args.verify_isolated:
+        if not verify_isolated_packages(order):
+            return 1
+        print(f"publish-crates: verified {len(order)} crates build independently")
+    if args.check_only or args.verify_isolated:
         return 0
     if not args.dry_run and not os.environ.get("CARGO_REGISTRY_TOKEN"):
         print(
