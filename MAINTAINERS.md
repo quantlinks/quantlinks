@@ -63,8 +63,7 @@ Continuity measures maintained now:
   workflow.
 - The project will add a second trusted maintainer with organization-owner
   access, 2FA, and release review/environment access; until that access is in
-  place, the OpenSSF Best Practices `access_continuity` and `bus_factor`
-  criteria remain open.
+  place, continuity and bus factor remain open.
 
 Recovery actions for a maintainer handoff:
 
