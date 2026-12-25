@@ -556,14 +556,7 @@ jobs:
       - name: Advisories, licenses, bans, sources
         run: ./scripts/lint.sh deny
       - name: Install pinned osv-scanner
-        run: |
-          set -euo pipefail
-          version=2.8.1
-          base="https://github.com/google/osv-scanner/releases/download/v${version}"
-          curl -sSfL -o /tmp/osv-scanner "${base}/osv-scanner_linux_amd64"
-          curl -sSfL -o /tmp/osv-scanner_SHA256SUMS "${base}/osv-scanner_SHA256SUMS"
-          (cd /tmp && grep "osv-scanner_linux_amd64$" osv-scanner_SHA256SUMS | sha256sum -c -)
-          sudo install -m 0755 /tmp/osv-scanner /usr/local/bin/osv-scanner
+        run: sudo ./scripts/verify/install-osv-scanner.sh /usr/local/bin
       - name: OSV dependency scan across all lockfiles
         run: ./scripts/verify/check-osv.sh
 

@@ -61,6 +61,8 @@ def main() -> int:
                 errors.append(f"{path.name}: action is not pinned to a full commit SHA: {action}")
         for forbidden in re.finditer(r"(?<![\w-])npm\s+(?:ci|install|run|test)\b|(?<![\w-])npx\s", text):
             errors.append(f"{path.name}: npm commands are forbidden after pnpm migration: {forbidden.group(0).strip()}")
+        if "check-osv.sh" in text and "install-osv-scanner.sh" not in text:
+            errors.append(f"{path.name}: OSV scans must install via scripts/verify/install-osv-scanner.sh")
         if "actions/setup-node@" in text:
             if "pnpm/action-setup@" not in text:
                 errors.append(f"{path.name}: workflows using setup-node must install pnpm via pnpm/action-setup")

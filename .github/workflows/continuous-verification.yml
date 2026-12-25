@@ -221,14 +221,7 @@ jobs:
         with:
           tool: cargo-deny@0.22.3
       - name: Install pinned osv-scanner
-        run: |
-          set -euo pipefail
-          version=2.8.1
-          base="https://github.com/google/osv-scanner/releases/download/v${version}"
-          curl -sSfL -o /tmp/osv-scanner "${base}/osv-scanner_linux_amd64"
-          curl -sSfL -o /tmp/osv-scanner_SHA256SUMS "${base}/osv-scanner_SHA256SUMS"
-          (cd /tmp && grep "osv-scanner_linux_amd64$" osv-scanner_SHA256SUMS | sha256sum -c -)
-          sudo install -m 0755 /tmp/osv-scanner /usr/local/bin/osv-scanner
+        run: sudo ./scripts/verify/install-osv-scanner.sh /usr/local/bin
       - name: Run supply-chain review and advisory/license/ban diff
         run: ./scripts/verify/supply-chain-review.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
