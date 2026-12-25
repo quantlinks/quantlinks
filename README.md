@@ -33,29 +33,59 @@ in the development of this project!
 > undergone an independent external security review, and it must not be treated
 > as production-hardened or security-audited software.
 
-## Try it now
+## Install and run
 
-From a fresh clone, build the workspace and open a local desktop-role node with
-isolated state under `.dev/`:
+Download the release artifact for your platform from the GitHub releases page
+and install it like any other system application:
+
+- **Linux:** install the `.deb` (`sudo dpkg -i quantlinks_*.deb`) or `.rpm`,
+  or unpack the tarball into `/opt/quantlinks`. The package installs `netd`,
+  `netctl`, `quantlinks-desktop`, role binaries, and hardened systemd units.
+- **macOS 13+:** open the `.dmg`, copy `Quantlinks.app` to `/Applications`, and
+  launch it from Applications. The app bundle includes the daemon, CLI, role
+  binaries, and LaunchDaemon registration helper.
+- **Windows:** run the NSIS installer
+  (`quantlinks-*-installer.exe`). It installs the desktop app, the
+  `quantlinks-netd` SCM service, `p2p://` link handling, `netctl`, role
+  binaries, and Wintun.
+
+The desktop app connects to a node running with the same
+`--state-dir`/`--role`. Start the installed service (or a user node), then
+launch **Quantlinks**:
 
 ```sh
-git clone https://github.com/quantlinks/quantlinks.git
-cd quantlinks
-./scripts/dev.sh
+# Linux service (installed package) or your user node
+sudo systemctl enable --now quantlinks-netd
+netd --role desktop --state-dir "$HOME/.local/share/quantlinks"
+quantlinks-desktop --state-dir "$HOME/.local/share/quantlinks" --role desktop
 ```
 
-`./scripts/dev.sh` builds the shared frontend and workspace binaries, starts
-`netd --role desktop --web`, prints the authenticated loopback URL, and opens
-it in your default browser. Prerequisites are Rust via `rustup` (pinned in
-`rust-toolchain.toml`), Node.js 24 + pnpm, Python 3, and bash (macOS/Linux, or
-WSL/Git Bash on Windows). Check them with
-`./scripts/check-dev-tools.sh --core`; see [CONTRIBUTING.md](CONTRIBUTING.md#prepare-your-environment)
-for the full contributor setup.
+The browser-based loopback admin is available with `netd --web --web-port 9443`
+using the per-launch URL helper in the [quick start](docs/quickstart.md).
+Follow the built-in **Guided setup** wizard on first launch to create node key
+handles, pick 10 Gbps fiber/NAT/peer-discovery defaults, review the config
+plan, and share a QR pairing link — no terminal or manual config editing is
+required.
 
-Want to see two nodes exchange a message immediately?
+To produce the same production packages from a source checkout, use the
+packaging scripts:
 
 ```sh
-./scripts/dev.sh build
+./packaging/linux/build-release.sh        # Linux tarball + .deb/.rpm
+./packaging/macos/build-universal.sh      # Quantlinks.app + .dmg/.zip
+pwsh ./packaging/windows/build-release.ps1 -WintunDllPath C:\path\to\wintun.dll -RequireInstaller
+```
+
+See the [quick start](docs/quickstart.md) and [install guide](docs/install.md)
+for platform details and verification steps. The **Quick start** and **Using
+the app** guides target installed releases; contributors who want to build and
+run the current branch with isolated state can use the development workflow in
+[CONTRIBUTING.md](CONTRIBUTING.md#prepare-your-environment) (`scripts/dev.sh`).
+
+Want to see two nodes exchange a message immediately with installed or release
+binaries?
+
+```sh
 ./scripts/demo/two-node-message.sh
 ```
 
@@ -188,31 +218,19 @@ cd crates/net-ui/web && pnpm install --frozen-lockfile && pnpm run build && pnpm
 ./scripts/lint.sh
 ```
 
-For day-to-day development, `./scripts/dev.sh` wraps the frontend and
-workspace builds, isolated `.dev/` state, authenticated web launch URL, and
-cleanup:
+Production packaging scripts build the same artifacts documented in the
+[install guide](docs/install.md):
 
 ```sh
-./scripts/dev.sh                        # build everything, run netd desktop web, open browser
-./scripts/dev.sh build                  # frontend + all workspace binaries (debug)
-./scripts/dev.sh build --release        # optimized binaries
-./scripts/dev.sh build --desktop        # also build the Tauri desktop shell
-./scripts/dev.sh run --no-build -- --once
-./scripts/dev.sh stop                   # stop a dev web netd and clear stale lock/socket
-./scripts/dev.sh desktop                # build and run the Tauri desktop shell
-./scripts/dev.sh clean --dry-run        # preview generated/test artifacts to remove
-./scripts/dev.sh clean                  # remove .dev/, test output, fuzz corpus, caches
-./scripts/dev.sh clean --all            # also remove target/, node_modules/, generated outputs
+./packaging/linux/build-release.sh       # Linux tarball + .deb/.rpm when tools exist
+./packaging/macos/build-universal.sh     # macOS universal app + .dmg/.zip
+pwsh ./packaging/windows/build-release.ps1 -WintunDllPath C:\path\to\wintun.dll -RequireInstaller
+./scripts/release/smoke-package.sh dist/linux
 ```
 
-With no command, `dev.sh` builds the frontend and every workspace binary, prints
-the absolute `netd` path, runs `netd --role desktop --web --web-port 9443
---state-dir .dev/state-desktop`, prints the authenticated per-launch web URL
-with its `#token=...` fragment, and opens it in the default browser. Use
-`--no-open` to print only; Ctrl-C or `./scripts/dev.sh stop` exits. `run`
-accepts `--role`, `--web-port`, `--no-web`, `--state-dir`, or netd flags after
-`--`. `clean` only removes known generated/local paths and prints the remaining
-git status so untracked source changes are never deleted implicitly.
+Contributor-only development builds and isolated local state are covered in
+[CONTRIBUTING.md](CONTRIBUTING.md#prepare-your-environment); `scripts/dev.sh`
+is a development helper and is not part of the installed production workflow.
 
 Reproducible desktop builds require the frontend bundle
 (`crates/net-ui/web/dist/index.html`) first; build it with
@@ -221,9 +239,11 @@ Reproducible desktop builds require the frontend bundle
 
 ### Command locations
 
-- **Source checkout:** binaries are written under `target/debug/` (for
-  example `./target/debug/netd` and `./target/debug/netctl`) or `target/release/`
-  with `--release`; `scripts/dev.sh` handles these paths for you.
+- **Staged release build:** packaging scripts write installable artifacts and
+  binaries under `dist/` (for example `dist/linux/bin/netd`,
+  `dist/linux/bin/netctl`, and `dist/macos/Quantlinks.app`).
+- **Unpacked archive:** use the `bin/` directory inside the archive (for
+  example `tar -xzf quantlinks-*.tar.gz` then `/opt/quantlinks/bin/netd`).
 - **Linux package:** binaries are installed under `/usr/bin`.
 - **macOS app:** binaries live inside `Quantlinks.app/Contents/MacOS/`.
 - **Windows installer:** binaries live under `%PROGRAMFILES%\quantlinks\`.

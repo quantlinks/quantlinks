@@ -28,6 +28,14 @@ import type {
 import type { ConnectionCheckResult } from "./health";
 import { setTomlKillSwitch } from "./settings";
 import {
+  type SetupDraft,
+  type SetupDnsMode,
+  defaultSetupDraft,
+  hasSavedSetupDraft,
+  loadSetupDraft,
+  saveSetupDraft,
+} from "./onboarding";
+import {
   type Contact,
   type SavedProfile,
   contactsFromRecords,
@@ -71,6 +79,19 @@ export interface SupportInboxDraft {
   readerScopes: string;
   readerTtlHours: string;
   bundleId: string;
+}
+
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  size: number;
+  mime: string;
+  progress: number;
+  state: "reading" | "ready" | "error";
+  shareLink: string;
+  previewUrl: string;
+  textPreview: string;
+  error: string;
 }
 
 export interface AppState {
@@ -129,6 +150,27 @@ export interface AppState {
   connectivityReason: string;
   connectionCheck: ConnectionCheckResult | null;
   onboardingDismissed: boolean;
+  setup: SetupDraft;
+  setupPlan: ConfigPlanResponse | null;
+  setupPlannedToml: string;
+  setupBusy: boolean;
+  setupHydrated: boolean;
+  dashboardPlan: ConfigPlanResponse | null;
+  dashboardPlannedToml: string;
+  dashboardBusy: boolean;
+  dashboardConfirmed: boolean;
+  vpnDraftDirty: boolean;
+  vpnEnabled: boolean;
+  vpnSplitTunnel: boolean;
+  vpnExitNode: string;
+  vpnDnsMode: SetupDnsMode;
+  vpnKillSwitch: boolean;
+  vpnRoutesText: string;
+  messageSearch: string;
+  messageReplyToId: string;
+  messageReplies: Record<string, string>;
+  attachments: ChatAttachment[];
+  sharedFiles: ChatAttachment[];
   notice: string;
   error: string;
 }
@@ -205,6 +247,36 @@ export function createState(): AppState {
     connectivityReason: "",
     connectionCheck: null,
     onboardingDismissed: loadSetupDismissed(),
+    setup: loadSetupDraft(defaultSetupDraft({
+      displayName: "",
+      storageLocation: "",
+      preset: "fast-transfer",
+      vpnEnabled: false,
+      routingMode: "split",
+      exitNode: "",
+      dnsMode: "disabled",
+      killSwitch: true,
+    })),
+    setupPlan: null,
+    setupPlannedToml: "",
+    setupBusy: false,
+    setupHydrated: false,
+    dashboardPlan: null,
+    dashboardPlannedToml: "",
+    dashboardBusy: false,
+    dashboardConfirmed: false,
+    vpnDraftDirty: false,
+    vpnEnabled: false,
+    vpnSplitTunnel: false,
+    vpnExitNode: "",
+    vpnDnsMode: "disabled",
+    vpnKillSwitch: true,
+    vpnRoutesText: "",
+    messageSearch: "",
+    messageReplyToId: "",
+    messageReplies: {},
+    attachments: [],
+    sharedFiles: [],
     notice: "",
     error: "",
   };
@@ -279,6 +351,48 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     state.connectivityReason = workspace.value.connectivity?.reason ?? "";
   } else {
     state.error = String(workspace.reason);
+  }
+  if (state.diagnostics && state.explain) {
+    const vpnEntry = (key: string): string | null =>
+      state.explain?.entries.find((entry) => entry.key === key)?.value ?? null;
+    if (!state.vpnDraftDirty) {
+      const enabledEntry = vpnEntry("vpn.enabled");
+      if (enabledEntry !== null) state.vpnEnabled = enabledEntry === "true";
+      const splitEntry = vpnEntry("vpn.split_tunnel");
+      if (splitEntry !== null) state.vpnSplitTunnel = splitEntry === "true";
+      const dnsMode = vpnEntry("vpn.dns_mode");
+      if (dnsMode !== null) {
+        state.vpnDnsMode =
+          dnsMode === "remote" ? "remote" : dnsMode === "local-split" ? "local-split" : "disabled";
+      }
+      state.vpnKillSwitch = state.killSwitch;
+    }
+    if (!state.setupHydrated) {
+      if (!hasSavedSetupDraft()) {
+        const stateDir = state.diagnostics.service?.state_dir ?? state.shellDiagnostics?.state_dir ?? "";
+        state.setup.storageLocation =
+          stateDir.length > 0 ? `${stateDir.replace(/\/+$/, "")}/store-forward` : "store-forward";
+        state.setup.displayName =
+          state.messages?.local_id.trim() || state.status?.role || "quantlinks-node";
+        state.setup.preset = state.status?.preset || state.setup.preset;
+        state.setup.vpnEnabled = vpnEntry("vpn.enabled") === "true";
+        state.setup.killSwitch = state.killSwitch;
+        saveSetupDraft(state.setup);
+      } else {
+        if (!state.setup.storageLocation) {
+          const stateDir = state.diagnostics.service?.state_dir ?? state.shellDiagnostics?.state_dir ?? "";
+          state.setup.storageLocation =
+            stateDir.length > 0 ? `${stateDir.replace(/\/+$/, "")}/store-forward` : "store-forward";
+        }
+        if (!state.setup.displayName) {
+          state.setup.displayName = state.messages?.local_id.trim() || "quantlinks-node";
+        }
+      }
+      state.setupHydrated = true;
+    }
+    if (!state.vpnRoutesText) {
+      state.vpnRoutesText = vpnEntry("vpn.routes") ?? "";
+    }
   }
   if (!hasStagedKillSwitch) {
     if (derivedKillSwitch !== null) {

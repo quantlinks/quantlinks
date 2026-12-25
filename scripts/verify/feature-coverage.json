@@ -1111,6 +1111,27 @@
         }
       ]
     },
+    "setup": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"setup\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
     "connect": {
       "tiers": [
         "live-e2e"

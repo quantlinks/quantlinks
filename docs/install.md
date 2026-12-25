@@ -34,9 +34,13 @@ netd --role desktop --state-dir "$HOME/.local/share/quantlinks"
 quantlinks-desktop --state-dir "$HOME/.local/share/quantlinks" --role desktop
 ```
 
-The desktop app can also reach an installed service if it has access to that
-service's local socket and user-private session file; pass the matching
-`--state-dir`/`--role` or `--session-file`. For remote or admin web access, add
+On first launch, open **Setup** in the control plane and complete the guided
+wizard: it selects the node key handles, 10 Gbps fiber/NAT/discovery defaults,
+storage path, VPN mode, reviews the plan, and offers a QR pairing link. No
+manual config file edit is required. The desktop app can also reach an
+installed service if it has access to that service's local socket and
+user-private session file; pass the matching `--state-dir`/`--role` or
+`--session-file`. For remote or admin web access, add
 `--web --web-port 9443` to a user-run `netd` and open the authenticated
 loopback URL described in [Using the app](app-guide.md). See
 [quickstart.md](quickstart.md) for a minimal first run and
@@ -130,7 +134,7 @@ Prerequisites:
 
 - Rust toolchain pinned by `rust-toolchain.toml` (`rustup show` installs it).
 - Node.js 24 + pnpm for the shared frontend/Tauri desktop bundle.
-- Python 3 and bash for `scripts/dev.sh` and the local helper scripts
+- Python 3 and bash for the packaging scripts and local helper scripts
   (macOS/Linux; Windows contributors can use WSL or Git Bash for the scripts).
 - Linux Tauri deps: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
   `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`; optional
@@ -177,20 +181,13 @@ REPRO_PACKAGES="netctl net-release node-daemon net-obs" ./scripts/release/verify
 The script requires `crates/net-ui/web/dist/index.html` because the desktop
 binary embeds the frontend bundle. Build the frontend first.
 
-For day-to-day development from the current branch, `scripts/dev.sh` wraps the
-frontend/workspace/desktop builds, isolated `.dev/` runtime state, authenticated
-web launch URL, stop/cleanup controls, and cleanup. The simplest first run from
-a fresh clone is `./scripts/dev.sh`; it requires the core prerequisites above:
-
-```sh
-./scripts/dev.sh                   # build everything, run netd desktop web, open authenticated URL
-./scripts/dev.sh build
-./scripts/dev.sh run
-./scripts/dev.sh stop
-./scripts/dev.sh desktop
-./scripts/dev.sh clean --dry-run
-./scripts/dev.sh clean --all
-```
+Production artifacts are built with the platform packaging scripts above;
+those same scripts embed the frontend, signed service assets, role binaries,
+and documentation site, and are the supported way to produce installable
+packages from source. Contributor-only incremental builds and isolated local
+state use `scripts/dev.sh`; see
+[CONTRIBUTING.md](https://github.com/quantlinks/quantlinks/blob/main/CONTRIBUTING.md#prepare-your-environment). The development
+helper is intentionally not part of the installed production workflow.
 
 ## Verify release artifacts
 

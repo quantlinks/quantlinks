@@ -1,0 +1,142 @@
+import { expect, test, type Page } from "@playwright/test";
+import { openApp, stripIsolation } from "./helpers";
+
+async function regionText(page: Page, selector: string): Promise<string> {
+  return stripIsolation(await page.locator(selector).innerText());
+}
+
+test.describe("guided onboarding, dashboard, and modern chat", () => {
+  test("first-run wizard applies smart defaults, shows plan, and shares a QR pairing link", async ({ page }) => {
+    await openApp(page, { route: "setup" });
+    await expect(page.locator("#surface-heading")).toContainText("Guided setup");
+    await expect(page.locator("#setup-local-id")).toContainText("lunar-ops");
+    await page.locator("#setup-display-name").fill("Studio node");
+    await page.locator("#setup-generate-keys").click();
+    await expect(page.locator("#setup-node-key-handle")).toHaveValue(/^keystore:node-[0-9a-f]{24}$/);
+    await expect(page.locator("#notice-region")).toContainText(/Fresh key handles generated/i);
+
+    await page.locator("#setup-next-1").click();
+    await expect(page.locator("#setup-step-storage")).toBeVisible();
+    await expect(page.locator("#setup-storage-location")).toHaveValue(/store-forward$/);
+    await expect(page.locator("#setup-preset")).toHaveValue("fast-transfer");
+    await expect(page.locator("#setup-nat")).toBeChecked();
+    await expect(page.locator("#setup-discovery")).toBeChecked();
+    await page.locator("#setup-next-2").click();
+
+    await expect(page.locator("#setup-step-vpn")).toBeVisible();
+    await page.locator("#setup-vpn-enabled").check();
+    await page.locator("#setup-routing-mode").selectOption("full");
+    await page.locator("#setup-dns-mode").selectOption("remote");
+    await page.locator("#setup-next-3").click();
+
+    await expect(page.locator("#setup-toml-preview")).toContainText('display_name = "Studio node"');
+    await expect(page.locator("#setup-toml-preview")).toContainText('split_tunnel = false');
+    await expect(page.locator("#setup-toml-preview")).toContainText('dns_mode = "remote"');
+    await expect(page.locator("#setup-toml-preview")).toContainText("enable_dht = true");
+    await page.locator("#setup-plan-button").click();
+    await expect(page.locator("#setup-plan-result")).toContainText(/Generation/i);
+    await expect(page.locator("#setup-plan-result")).toContainText("node.display_name");
+    await expect(page.locator("#setup-apply")).toBeDisabled();
+    await page.locator("#setup-confirm").check();
+    await page.locator("#setup-apply").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Setup applied at generation");
+    await expect(page.locator("#setup-step-body")).toContainText("Your identity, storage, network, and VPN preferences are saved");
+    await expect(page.locator("#setup-invite-link")).toHaveValue(/^p2p:\/\/contact\?peer=lunar-ops/);
+    await expect(page.locator("#setup-invite-qr")).toBeVisible();
+    await expect(page.locator("#setup-invite-qr")).toHaveAttribute("role", "img");
+    await expect(page.locator("#setup-open-chat")).toHaveAttribute("href", "#/connect");
+  });
+
+  test("wizard validates display name and reports clear loading/error states", async ({ page }) => {
+    await page.route("**/api/plan_config", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: false, error: "plan rejected by policy" }),
+      });
+    });
+    await openApp(page, { route: "setup" });
+    await page.locator("#setup-display-name").fill("");
+    await page.locator("#setup-next-1").click();
+    await expect(page.locator("#error-region")).toContainText(/display name/i);
+
+    await page.locator("#setup-display-name").fill("Valid node");
+    await page.locator("#setup-next-1").click();
+    await page.locator("#setup-next-2").click();
+    await page.locator("#setup-next-3").click();
+    await page.locator("#setup-plan-button").click();
+    await expect(page.locator("#error-region")).toContainText("plan rejected by policy");
+    await expect(page.locator("#setup-plan-result")).toHaveCount(0);
+  });
+
+  test("dashboard shows connection metrics, port/NAT diagnostics, and VPN plan/apply", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    await expect(page.locator("#dashboard-connection")).toContainText("Direct");
+    await expect(page.locator("#dashboard-peers")).toContainText("3");
+    await expect(page.locator("#dashboard-latency")).toContainText(/ms/);
+    await expect(page.locator("#dashboard-tx")).not.toBeEmpty();
+    await expect(page.locator("#dashboard-rx")).not.toBeEmpty();
+    await expect(page.locator("#dashboard-crypto-health")).toContainText("Post-quantum");
+    await expect(page.locator("#port-status")).toContainText("0.0.0.0:9443");
+    await expect(page.locator("#nat-status")).toContainText("directly");
+    await expect(page.locator("#reachability-status")).toContainText("No contacts yet");
+
+    await page.locator("#vpn-toggle").check();
+    await page.locator("#vpn-routing-mode").selectOption("full");
+    await page.locator("#vpn-dns-mode").selectOption("remote");
+    await page.locator("#vpn-plan-button").click();
+    await expect(page.locator("#vpn-plan-result")).toBeVisible();
+    await expect(page.locator("#vpn-plan-result")).toContainText("vpn.enabled");
+    await expect(page.locator("#vpn-apply-button")).toBeDisabled();
+    await page.locator("#vpn-confirm").check();
+    await page.locator("#vpn-apply-button").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("VPN settings applied at generation");
+    await expect(page.locator("#dashboard-vpn-state")).toContainText("VPN on");
+  });
+
+  test("chat groups messages, searches history, replies, and shares files with inline preview", async ({ page }) => {
+    await openApp(page, { route: "connect" });
+    await expect(page.locator(".chat-message")).toHaveCount(1);
+    await expect(page.locator(".chat-message")).toContainText("hello from the moon");
+    await expect(page.locator("#message-status-msg-001")).toContainText("Received");
+    await expect.poll(() => regionText(page, "#chat-presence")).toContain("3 peers online");
+    await expect(page.locator("#chat-conversations")).toBeVisible();
+
+    await page.locator("#messages-search").fill("no-such-text");
+    await expect(page.locator("#chat-empty")).toContainText("No messages match");
+    await page.locator("#messages-search-clear").click();
+    await expect(page.locator(".chat-message")).toHaveCount(1);
+
+    await page.locator("#message-reply-msg-001").click();
+    await expect(page.locator("#messages-reply-banner")).toContainText("hello from the moon");
+    await page.locator("#messages-destination").fill("moon");
+    await page.locator("#messages-body").fill("reply body");
+    await expect(page.locator("#chat-typing")).toContainText("You are typing");
+    await page.locator("#messages-send").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Message msg-002 queued");
+    await expect(page.locator("#messages-body")).toHaveValue("");
+
+    await page.locator("#chat-file-input").setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("hello shared file"),
+    });
+    await expect(page.locator(".chat-attachment")).toContainText("notes.txt");
+    await expect.poll(async () => regionText(page, ".chat-attachment")).toContain("p2p://share/share-");
+    await expect(page.locator(".chat-attachment-preview")).toContainText("hello shared file");
+    await page.locator("#messages-destination").fill("moon");
+    await page.locator("#messages-body").fill("file attached");
+    await page.locator("#messages-send").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Message msg-002 queued");
+    await expect(page.locator(".chat-shared-files")).toContainText("notes.txt");
+    await expect(page.locator("#chat-attachment-tray")).toHaveCount(0);
+  });
+
+  test("contact sharing includes a scannable QR code", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    await expect(page.locator("#contact-link-qr")).toBeVisible();
+    await expect(page.locator("#contact-link-qr")).toHaveAttribute("role", "img");
+    const modules = await page.locator("#contact-link-qr path").getAttribute("d");
+    expect(modules?.length ?? 0).toBeGreaterThan(100);
+  });
+});

@@ -193,11 +193,18 @@ quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
 <p>Validates published v1 role and v2 service-boundary vectors and prints a JSON report. Default vector directory is <code>docs/vectors</code>; mismatches exit non-zero. This is workspace verification tooling: the binary and <code>docs/vectors</code> are not installed by release packages. From a source checkout run it with <code>cargo run --locked -p quantlinks-net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors</code>.</p>
 <h2 id="quantlinks-desktop"><code>quantlinks-desktop</code></h2>
 <p>Tauri v2 desktop shell embedding the shared frontend. It accepts <code>--state-dir</code>, <code>--role</code> (default <code>desktop</code>), <code>--session-file</code>, repeatable <code>--diagnostics-url name=http://host:port/path</code> for optional service probes, and <code>--diagnostics-smoke</code> for a headless diagnostics check. It registers <code>p2p://</code> links, tray connection-state icons and tooltips, and system notifications; the renderer holds no keys or tokens. The shell&#39;s only data bridge is the local <code>netctl</code> API client. Start <code>netd</code> with a matching <code>--state-dir</code>/<code>--role</code> (or point at its <code>--session-file</code>) before launching the shell; the default shell endpoint is <code>--role desktop --state-dir quantlinks-state</code>. See <a href="app-guide.html">app-guide.md</a> for day-to-day UI use.</p>
-<h2 id="development-release-and-verification-scripts">Development, release, and verification scripts</h2>
+<h2 id="production-packaging-and-verification-scripts">Production packaging and verification scripts</h2>
 <ul>
-<li><code>scripts/dev.sh</code> — build/run current branch with isolated <code>.dev/</code> state; commands <code>build</code>, <code>run</code>, <code>desktop</code>, <code>stop</code>, <code>clean</code> (<code>--dry-run</code>, <code>--all</code>); default builds frontend + workspace and launches desktop web with an authenticated browser URL.</li>
+<li><code>packaging/linux/build-release.sh</code> — build the reproducible Linux tarball, <code>.deb</code>, and <code>.rpm</code> production packages with service units and docs.</li>
+<li><code>packaging/macos/build-universal.sh</code> — build the universal <code>Quantlinks.app</code>, <code>.dmg</code>, and <code>.zip</code> release artifacts.</li>
+<li><code>packaging/windows/build-release.ps1</code> — build the Windows MSVC payload and NSIS installer with Wintun validation.</li>
+<li><code>scripts/release/build-desktop.sh</code>, <code>scripts/release/smoke-package.sh</code>, <code>scripts/release/verify-reproducible.sh</code> — release desktop build, package smoke checks, and reproducibility verification.</li>
+<li><code>scripts/demo/two-node-message.sh</code> — run the self-contained two-node message walkthrough against installed or staged release binaries (<code>NETD_BIN</code>/<code>NETCTL_BIN</code> override).</li>
+</ul>
+<h2 id="contributor-scripts">Contributor scripts</h2>
+<ul>
+<li><code>scripts/dev.sh</code> — contributor-only helper to build/run the current branch with isolated <code>.dev/</code> state; commands <code>build</code>, <code>run</code>, <code>desktop</code>, <code>stop</code>, <code>clean</code> (<code>--dry-run</code>, <code>--all</code>).</li>
 <li><code>scripts/check-dev-tools.sh</code> — check local development prerequisites with install hints (<code>--core</code>, <code>--lint</code>, <code>--all</code>, <code>--quiet</code>).</li>
-<li><code>scripts/demo/two-node-message.sh</code> — run the self-contained two-node message walkthrough against the built debug binaries.</li>
 <li><code>scripts/lint.sh</code> — gates <code>all</code>, <code>rust</code>, <code>ast-grep</code>, <code>semgrep</code>, <code>deny</code>, <code>typos</code>, <code>secrets</code>, <code>assets</code>, <code>whitepaper</code>, <code>docs</code>, <code>policy</code>, <code>kani</code>, <code>ui</code>, <code>shell</code>, <code>live-e2e</code>.</li>
 <li><code>scripts/install-hooks.sh</code>, <code>scripts/check-dco.sh</code> — repository hooks and DCO sign-off checks.</li>
 <li><code>scripts/release/</code> — release packaging, reproducible verification, desktop build, notarization, provenance/supply-chain generation, evidence and smoke checks, fork-rename export, and release cutting.</li>
@@ -221,7 +228,8 @@ quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
 <li><a class="toc-link" href="#quantlinks-docs">quantlinks-docs</a></li>
 <li><a class="toc-link" href="#quantlinks-verify">quantlinks-verify</a></li>
 <li><a class="toc-link" href="#quantlinks-desktop">quantlinks-desktop</a></li>
-<li><a class="toc-link" href="#development-release-and-verification-scripts">Development, release, and verification scripts</a></li>
+<li><a class="toc-link" href="#production-packaging-and-verification-scripts">Production packaging and verification scripts</a></li>
+<li><a class="toc-link" href="#contributor-scripts">Contributor scripts</a></li>
 <li><a class="toc-link" href="#tooling-restrictions">Tooling restrictions</a></li>
 </ul></aside>
     </div>

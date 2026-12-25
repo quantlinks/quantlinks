@@ -1,5 +1,10 @@
 import type { ApplyConfigResponse, ConfigPlanResponse, NetApiClient, WorkloadStatus } from "./api";
 import { runConnectionCheck } from "./health";
+import { renderChat } from "./chat";
+import { renderDashboard } from "./dashboard";
+import { renderQrSvg } from "./qr";
+import { renderSetupWizard } from "./setup";
+import { friendlyErrorMessage } from "./errors";
 import { el } from "./dom";
 import type { I18n } from "./i18n";
 import { parseDocSections, renderMarkdownBody } from "./markdown";
@@ -47,6 +52,7 @@ export interface ViewContext {
 
 export const SURFACES: Array<{ route: string; navKey: string; titleKey: string; anchor: string }> = [
   { route: "overview", navKey: "nav-overview", titleKey: "overview-title", anchor: "overview" },
+  { route: "setup", navKey: "nav-setup", titleKey: "setup-wizard-title", anchor: "setup" },
   { route: "connect", navKey: "nav-connect", titleKey: "connect-title", anchor: "connect" },
   {
     route: "peers-requests",
@@ -78,6 +84,7 @@ export const SURFACES: Array<{ route: string; navKey: string; titleKey: string; 
 
 export const DOC_ANCHORS = [
   "overview",
+  "setup",
   "connect",
   "delegation",
   "workloads",
@@ -307,7 +314,11 @@ async function runAction(
     ctx.rerender();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    ctx.setError(message.startsWith("validation-") ? ctx.i18n.t(message) : message);
+    ctx.setError(
+      message.startsWith("validation-")
+        ? ctx.i18n.t(message)
+        : friendlyErrorMessage(message, ctx.i18n),
+    );
     ctx.rerender();
   }
 }
@@ -320,6 +331,8 @@ export function renderSurface(
   switch (route) {
     case "overview":
       return renderOverview(ctx);
+    case "setup":
+      return renderSetupWizard(ctx);
     case "connect":
       return renderConnect(ctx);
     case "peers-requests":
@@ -446,6 +459,16 @@ function renderSetupCard(ctx: ViewContext): HTMLElement {
     ctx.setNotice(i18n.t("setup-dismissed"));
     ctx.rerender();
   });
+  const openWizard = el(
+    "a",
+    {
+      class: "button-link",
+      href: "#/setup",
+      id: "setup-open-wizard",
+      ariaLabel: i18n.t("setup-open-wizard"),
+    },
+    [i18n.t("setup-open-wizard")],
+  );
   return card(
     i18n.t("setup-title"),
     [
@@ -453,7 +476,7 @@ function renderSetupCard(ctx: ViewContext): HTMLElement {
         i18n.t("setup-progress", { completed, total: steps.length }),
       ]),
       list,
-      el("div", { class: "action-row" }, [dismiss]),
+      el("div", { class: "action-row" }, [openWizard, dismiss]),
     ],
     "card setup-card",
   );
@@ -610,6 +633,15 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
         ]),
         linkInput,
         el("div", { class: "action-row" }, [copy]),
+        (() => {
+          try {
+            const qr = renderQrSvg(link, i18n.t("contact-link-qr-alt"), 148);
+            qr.id = "contact-link-qr";
+            return el("div", { class: "qr-frame" }, [qr]);
+          } catch {
+            return el("p", { class: "explainer" }, [i18n.t("contact-link-qr-unavailable")]);
+          }
+        })(),
         el("p", { class: "explainer" }, [i18n.t("people-link-explainer")]),
       ]),
     );
@@ -989,6 +1021,7 @@ function renderOverview(ctx: ViewContext): HTMLElement {
   if (!state.onboardingDismissed) {
     section.append(renderSetupCard(ctx));
   }
+  section.append(renderDashboard(ctx));
 
   const status = state.status;
   if (status) {
@@ -1107,150 +1140,7 @@ function renderOverview(ctx: ViewContext): HTMLElement {
 }
 
 function renderMessages(ctx: ViewContext): HTMLElement {
-  const { i18n, state, client } = ctx;
-  const messages = state.messages;
-  const cardEl = card(i18n.t("messages-card"), []);
-  cardEl.append(el("p", { class: "intro" }, [i18n.t("messages-intro")]));
-  if (messages) {
-    cardEl.append(
-      definitionList([
-        [i18n.t("messages-local-id"), messages.local_id],
-        [i18n.t("messages-store-location"), messages.store_forward_location || "—"],
-        [
-          i18n.t("messages-store-usage"),
-          `${i18n.bytes(messages.store_forward_bytes)} / ${i18n.bytes(messages.store_forward_max_bytes)}`,
-        ],
-        [
-          i18n.t("messages-expiry"),`${i18n.richNumber(messages.store_forward_message_expiry_secs)} s`,
-        ],
-      ]),
-    );
-  }
-  const destinationId = "messages-destination";
-  const bodyId = "messages-body";
-  const expiryId = "messages-expiry";
-  const destination = el("input", {
-    id: destinationId,
-    name: "destination",
-    type: "text",
-    ariaLabel: i18n.t("messages-destination-label"),
-    value: state.messageDraftDestination,
-  });
-  const body = el("textarea", {
-    id: bodyId,
-    name: "body",
-    ariaLabel: i18n.t("messages-body-label"),
-  });
-  body.rows = 3;
-  body.value = state.messageDraftBody;
-  const expiry = el("input", {
-    id: expiryId,
-    name: "expires_in_secs",
-    type: "number",
-    ariaLabel: i18n.t("messages-expiry-label"),
-    value: state.messageDraftExpiry,
-  });
-  expiry.min = "0";
-  destination.addEventListener("input", () => {
-    state.messageDraftDestination = destination.value;
-  });
-  destination.setAttribute("list", "messages-contact-options");
-  body.addEventListener("input", () => {
-    state.messageDraftBody = body.value;
-  });
-  expiry.addEventListener("input", () => {
-    state.messageDraftExpiry = expiry.value;
-  });
-  const send = el(
-    "button",
-    {
-      type: "button",
-      id: "messages-send",
-      ariaLabel: i18n.t("messages-send"),
-      data: { helpAnchor: "connect" },
-    },
-    [i18n.t("messages-send")],
-  );
-  send.addEventListener("click", () => {
-    void runAction(ctx, async () => {
-      const target = state.messageDraftDestination.trim();
-      if (!target || !state.messageDraftBody) {
-        throw new Error(i18n.t("messages-required"));
-      }
-      const recipient = state.contacts.find((contact) => contact.peer === target);
-      if (recipient?.blocked) {
-        throw new Error(i18n.t("contact-blocked-send"));
-      }
-      const expires = Number.parseInt(state.messageDraftExpiry || "0", 10);
-      const response = await client.sendMessage(
-        target,
-        state.messageDraftBody,
-        Number.isFinite(expires) && expires > 0 ? expires : 0,
-      );
-      state.messageDraftBody = "";
-      state.notice = i18n.t("messages-sent", {
-        id: response.message_id,
-        envelope: response.envelope,
-      });
-      await loadState(client, state);
-    });
-  });
-  const contactOptions = el("datalist", { id: "messages-contact-options" });
-  for (const contact of state.contacts) {
-    if (contact.blocked) continue;
-    contactOptions.append(
-      el("option", { value: contact.peer }, [contactLabel(state.contacts, contact.peer)]),
-    );
-  }
-  cardEl.append(
-    contactOptions,
-    el("div", { class: "form-row" }, [
-      el("label", { class: "field-label", for: destinationId }, [i18n.t("messages-destination-label")]),
-      destination,
-    ]),
-    el("div", { class: "form-row" }, [
-      el("label", { class: "field-label", for: bodyId }, [i18n.t("messages-body-label")]),
-      body,
-    ]),
-    el("div", { class: "form-row" }, [
-      el("label", { class: "field-label", for: expiryId }, [i18n.t("messages-expiry-label")]),
-      expiry,
-    ]),
-    el("div", { class: "action-row" }, [send, helpLink(i18n, "messages-send", "connect")]),
-  );
-  const blockedPeers = new Set(
-    state.contacts.filter((contact) => contact.blocked).map((contact) => contact.peer),
-  );
-  const rows = (messages?.messages ?? [])
-    .slice()
-    .reverse()
-    .filter(
-      (message) => !blockedPeers.has(message.source) && !blockedPeers.has(message.destination),
-    );
-  cardEl.append(
-    rows.length === 0
-      ? emptyMessage(i18n, "messages-empty")
-      : table(
-          i18n.t("messages-caption"),
-          [
-            i18n.t("messages-direction"),
-            i18n.t("messages-source"),
-            i18n.t("messages-destination"),
-            i18n.t("messages-envelope"),
-            i18n.t("messages-status"),
-            i18n.t("messages-body"),
-          ],
-          rows.map((message) => [
-            message.direction,
-            contactLabel(state.contacts, message.source),
-            contactLabel(state.contacts, message.destination),
-            message.envelope,
-            message.status,
-            message.body,
-          ]),
-        ),
-  );
-  return cardEl;
+  return renderChat(ctx);
 }
 
 function renderConnectivityPauseCard(ctx: ViewContext): HTMLElement {

@@ -11,18 +11,21 @@ underlying transport and envelope settings, see the
 
 ## One-command demo
 
-From a source checkout, build once and run the demo script:
+Install a release package or build a production artifact with the platform
+packaging scripts first (see [quickstart.md](quickstart.md)), then run the demo
+script:
 
 ```sh
-./scripts/dev.sh build
 ./scripts/demo/two-node-message.sh
 ```
 
-The script creates two isolated temporary state directories, starts two
+The script uses installed `netd`/`netctl` commands from `PATH` or staged
+release binaries when present. You can also point it at a specific pair with
+`NETD_BIN` and `NETCTL_BIN` (for example from an unpacked release tarball).
+It creates two isolated temporary state directories, starts two
 `netd --role desktop` processes, sends a message from `alpha` to `beta`, hands
 the resulting transport frame to `beta`, prints the delivered message, and
-cleans up both processes and temporary files. It uses the built binaries under
-`target/debug/`; run `./scripts/dev.sh build` first if they are missing.
+cleans up both processes and temporary files.
 
 ## What happens under the hood
 
@@ -44,25 +47,28 @@ Each node writes a user-private session file (`netd-session.json`) into its
 state directory:
 
 ```sh
-./target/debug/netd --role desktop --state-dir "$WORK/alpha" &
-./target/debug/netd --role desktop --state-dir "$WORK/beta" &
+netd --role desktop --state-dir "$WORK/alpha" &
+netd --role desktop --state-dir "$WORK/beta" &
 ```
+
+If you are using an unpacked archive, replace `netd` and `netctl` with the
+`bin/` paths from that archive (for example `/opt/quantlinks/bin/netd`).
 
 ### 3. Queue a message on alpha and turn it into transport frames
 
 ```sh
-./target/debug/netctl --state-dir "$WORK/alpha" --role desktop \
+netctl --state-dir "$WORK/alpha" --role desktop \
   send-message --to beta --body "hello from alpha" --expires-in 3600 --json
-./target/debug/netctl --state-dir "$WORK/alpha" --role desktop \
+netctl --state-dir "$WORK/alpha" --role desktop \
   transmit-messages --max-frames 64 --json > "$WORK/transmit.json"
 ```
 
 ### 4. Deliver the frame to beta and inspect its inbox
 
 ```sh
-./target/debug/netctl --state-dir "$WORK/beta" --role desktop \
+netctl --state-dir "$WORK/beta" --role desktop \
   ingest-message-frames --frames-json "$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["frames"]))' "$WORK/transmit.json")" --json
-./target/debug/netctl --state-dir "$WORK/beta" --role desktop messages --json
+netctl --state-dir "$WORK/beta" --role desktop messages --json
 ```
 
 ### 5. Stop the nodes and remove the temporary directory
@@ -80,7 +86,7 @@ automatically when transport is configured.
 Start either node with loopback web administration enabled:
 
 ```sh
-./target/debug/netd --role desktop --state-dir "$WORK/beta" \
+netd --role desktop --state-dir "$WORK/beta" \
   --web --web-port 9444
 ```
 

@@ -45,6 +45,21 @@ The repository hooks and the full local lint suite also use `gitleaks`,
 (for the whitepaper check). Optional verification lanes use Kani 0.68.0 and
 nightly Rust for fuzz/sanitizers/Miri, and Playwright browsers for UI/tests.
 
+Developer launcher commands (isolated state under `.dev/`; not part of the
+installed production workflow):
+
+```sh
+./scripts/dev.sh                        # build, run netd desktop web, open authenticated URL
+./scripts/dev.sh build                  # frontend + all workspace binaries
+./scripts/dev.sh build --release        # optimized binaries
+./scripts/dev.sh build --desktop        # also build the Tauri desktop shell
+./scripts/dev.sh run                    # foreground netd with loopback web admin
+./scripts/dev.sh desktop                # build and run the Tauri shell
+./scripts/dev.sh stop                   # stop dev web netd and clear stale files
+./scripts/dev.sh clean --dry-run        # preview generated/test artifacts
+./scripts/dev.sh clean --all            # remove targets, node_modules, generated outputs
+```
+
 Check your toolchain and get install hints for anything missing:
 
 ```sh

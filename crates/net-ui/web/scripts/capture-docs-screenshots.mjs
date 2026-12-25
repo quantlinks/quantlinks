@@ -42,6 +42,8 @@ async function waitForServer(url) {
 
 const SHOTS = [
   { route: "overview", name: "overview.png" },
+  { route: "overview", name: "dashboard.png", card: "Connection dashboard" },
+  { route: "setup", name: "setup.png" },
   { route: "connect", name: "connect.png" },
   { route: "connect", name: "messages.png", card: "Messages" },
   { route: "peers-requests", name: "peers-requests.png" },

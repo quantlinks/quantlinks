@@ -17,6 +17,7 @@ const ROLE = process.env["QUANTLINKS_LIVE_ROLE"] ?? "desktop";
 
 const LIVE_ROUTES = [
   "overview",
+  "setup",
   "connect",
   "peers-requests",
   "transfers",

@@ -181,9 +181,10 @@ The repository gates cover the shipped surfaces end to end:
 
 ## Local test cleanup
 
-Local test and integration runs leave ignored artifacts under the repository
-(for example Playwright reports, `target/system-integration*`, and auxiliary
-integration build directories). Preview and remove them with:
+Contributor test and integration runs leave ignored artifacts under the
+repository (for example Playwright reports, `target/system-integration*`, and
+auxiliary integration build directories). Preview and remove them with the
+contributor cleanup helper:
 
 ```sh
 ./scripts/dev.sh clean --dry-run   # list what would be deleted

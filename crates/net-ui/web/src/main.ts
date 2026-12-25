@@ -1,6 +1,7 @@
 import { consumeLaunchToken, createClient } from "./api";
 import { clear, el } from "./dom";
 import { I18n, isSupportedLocale } from "./i18n";
+import { friendlyErrorMessage } from "./errors";
 import { createState, derivedConnectionKind, loadState } from "./state";
 import { SURFACES, ensureSurfaceHelpAnchor, renderSurface, type ViewContext } from "./views";
 import { BUILD_VERSION, SUPPORTED_LOCALES } from "../.generated/content";
@@ -226,7 +227,10 @@ async function boot(): Promise<void> {
     await loadState(client, state);
   } catch (error) {
     if (!state.error) {
-      state.error = error instanceof Error ? error.message : String(error);
+      state.error = friendlyErrorMessage(
+        error instanceof Error ? error.message : String(error),
+        i18n,
+      );
     }
   }
   loaded = true;

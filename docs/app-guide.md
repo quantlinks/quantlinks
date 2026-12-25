@@ -81,17 +81,10 @@ Treat the launch URL and session file as secrets: never paste them into issues,
 chat, logs, or support bundles. The
 [quick start web-admin URL helper](quickstart.md#3-open-and-explore-the-control-plane)
 shows POSIX shell and PowerShell one-liners that read the user-private session
-file and print the authenticated loopback URL. For local development,
-`scripts/dev.sh` starts
-`netd --role desktop --web --web-port 9443 --state-dir .dev/state-desktop`,
-prints the authenticated URL, and opens it in the default browser:
-
-```sh
-./scripts/dev.sh                   # build frontend + workspace and open the web UI
-./scripts/dev.sh run --no-build -- --no-open
-./scripts/dev.sh desktop           # build and run the Tauri shell
-./scripts/dev.sh stop              # stop the dev web netd and clear stale lock/socket
-```
+file and print the authenticated loopback URL. Installed Linux packages can
+also run the daemon as the hardened `quantlinks-netd` service and use `netctl`
+from `/usr/bin`; macOS and Windows installers provide the native service and
+desktop launchers described in [install.md](install.md).
 
 ## Tour the window
 
@@ -138,9 +131,31 @@ the latest operation handle is shown under **Latest operation** on the Network
 surface. Configuration plans and applies are appended to the hash-chained
 `<state-dir>/control-audit.json`.
 
+## Guided setup
+
+![quantlinks Guided setup wizard](assets/screenshots/setup.png "Guided setup")
+
+On first launch, select **Start guided setup** (or open **Setup** directly).
+The five-step wizard walks through node identity (display name and fresh
+`keystore:` key handles), storage path, network mode and smart defaults for
+10 Gbps fiber, automatic NAT traversal, and peer discovery, VPN routing/DNS/
+kill-switch choices, and a review step showing the generated TOML patch and
+typed plan diff. After checking the confirmation box and selecting **Apply and
+connect**, the wizard saves a non-secret profile, runs the read-only connection
+check, and displays your `p2p://contact` pairing link with a QR code plus
+one-click links to chat, contacts, and the dashboard. No terminal or manual
+config editing is required. Draft progress resumes after closing the window.
+
 ## Overview
 
-**Overview** is the home status surface. It shows role, active preset,
+![quantlinks Connection dashboard](assets/screenshots/dashboard.png "Connection dashboard")
+
+**Overview** is the home status surface. A **Connection dashboard** shows
+connection state, active peers, live latency, Tx/Rx throughput, encryption
+health, tunnel attachment, and quick VPN controls (overlay toggle, split/full
+tunnel, exit-node preference, DNS mode, routes, and kill switch) with port,
+NAT, and peer-reachability diagnostics. VPN changes are planned and require
+confirmation before apply. It shows role, active preset,
 configuration generation, envelope, derived connection state, active peer
 count, transmit queue depth, airtime utilization, suite id/state, contact
 window state, duty-cycle compliance, and policy provenance layers. Active peer
@@ -175,8 +190,11 @@ why; re-run the plan after changing inputs. See
 
 ### Send and read messages
 
-The **Messages** card on **Connect** sends a message without manually choosing
-an envelope. For a self-contained local example, see the
+The **Messages** view on **Connect** supports grouped messages, timestamps,
+delivery/read indicators, presence and typing status, replies, searchable
+history, and drag-and-drop file sharing with progress bars and inline previews
+for images/text. Files become `p2p://share` links that can be sent in the next
+message. It also sends a message without manually choosing an envelope. For a self-contained local example, see the
 [two-node walkthrough](two-node-tutorial.md):
 
 1. Enter a **Destination** (the peer's local identity or display name learned

@@ -73,6 +73,18 @@ export class I18n {
     return formatter.format(new Date(epochMs));
   }
 
+  dateOnly(epochMs: number): string {
+    const key = "dateonly";
+    let formatter = this.dateFormats.get(key);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat(this.intlLocale(), {
+        dateStyle: "medium",
+      });
+      this.dateFormats.set(key, formatter);
+    }
+    return formatter.format(new Date(epochMs));
+  }
+
   relativeTime(epochMs: number, nowMs: number): string {
     const deltaSeconds = Math.round((epochMs - nowMs) / 1000);
     const abs = Math.abs(deltaSeconds);

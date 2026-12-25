@@ -175,16 +175,28 @@ data bridge is the local `netctl` API client. Start `netd` with a matching
 shell; the default shell endpoint is `--role desktop --state-dir
 quantlinks-state`. See [app-guide.md](app-guide.md) for day-to-day UI use.
 
-## Development, release, and verification scripts
+## Production packaging and verification scripts
 
-- `scripts/dev.sh` — build/run current branch with isolated `.dev/` state;
-  commands `build`, `run`, `desktop`, `stop`, `clean` (`--dry-run`, `--all`);
-  default builds frontend + workspace and launches desktop web with an
-  authenticated browser URL.
+- `packaging/linux/build-release.sh` — build the reproducible Linux tarball,
+  `.deb`, and `.rpm` production packages with service units and docs.
+- `packaging/macos/build-universal.sh` — build the universal
+  `Quantlinks.app`, `.dmg`, and `.zip` release artifacts.
+- `packaging/windows/build-release.ps1` — build the Windows MSVC payload and
+  NSIS installer with Wintun validation.
+- `scripts/release/build-desktop.sh`, `scripts/release/smoke-package.sh`,
+  `scripts/release/verify-reproducible.sh` — release desktop build, package
+  smoke checks, and reproducibility verification.
+- `scripts/demo/two-node-message.sh` — run the self-contained two-node message
+  walkthrough against installed or staged release binaries
+  (`NETD_BIN`/`NETCTL_BIN` override).
+
+## Contributor scripts
+
+- `scripts/dev.sh` — contributor-only helper to build/run the current branch
+  with isolated `.dev/` state; commands `build`, `run`, `desktop`, `stop`,
+  `clean` (`--dry-run`, `--all`).
 - `scripts/check-dev-tools.sh` — check local development prerequisites with
   install hints (`--core`, `--lint`, `--all`, `--quiet`).
-- `scripts/demo/two-node-message.sh` — run the self-contained two-node message
-  walkthrough against the built debug binaries.
 - `scripts/lint.sh` — gates `all`, `rust`, `ast-grep`, `semgrep`, `deny`,
   `typos`, `secrets`, `assets`, `whitepaper`, `docs`, `policy`, `kani`, `ui`,
   `shell`, `live-e2e`.

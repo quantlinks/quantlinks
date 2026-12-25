@@ -47,29 +47,36 @@ copy-paste POSIX and PowerShell snippets that print the authenticated URL);
 the token is consumed from the URL fragment into memory and stripped from the
 address bar. The renderer never holds keys or tokens; all calls use the local
 `net-api` boundary with Host/Origin/token checks and no cookie sessions.
-`scripts/dev.sh` launches the development build, prints the authenticated URL,
-and opens it in the default browser.
+Installed desktop and service packages launch through the platform app entry
+or service manager (systemd, LaunchDaemon/`SMAppService`, or the Windows SCM
+service); print the loopback web-admin URL from the user-private session file
+with the helper in the [quick start](quickstart.md#3-open-and-explore-the-control-plane).
 
 For a self-contained two-node example, see the
 [two-node walkthrough](two-node-tutorial.md).
 
 ## What you can do from the control plane
 
-- **Overview:** read role, active preset, configuration generation, envelope,
-  connection state, peers, queue depth, airtime utilization, suite state,
-  contact window, duty-cycle compliance, per-path paths/RTT, policy provenance;
-  **Refresh** reloads live state. A dismissible first-run setup guide tracks
-  role confirmation, a read-only **Check connection** run, adding a contact,
-  and sending a message. The **Privacy and sharing summary** links to existing
+- **Setup:** five-step guided first-run wizard for node identity/key handles,
+  storage path, network mode, VPN controls, plan review, and QR pairing link.
+- **Overview:** read the live connection dashboard (connection state, peers,
+  latency, Tx/Rx throughput, encryption/tunnel health), quick VPN controls with
+  plan/confirm/apply, port/NAT/reachability diagnostics, role/preset/
+  generation/envelope/queue/airtime/suite/contact-window/duty-cycle/provenance,
+  and per-path RTT; **Refresh** reloads live state. A dismissible setup guide
+  tracks role confirmation, a read-only **Check connection** run, adding a
+  contact, and sending a message. The **Privacy and sharing summary** links to existing
   controls for telemetry, the VPN kill switch, routing profile, DHT, resolver,
   and support sharing without changing any setting.
 - **Connect:** choose Fast transfer, Private browse, Anonymous, LAN mesh,
   Field, or Deep space after reviewing its protection and exposure statement.
   Selecting a preset plans a typed change; apply requires diff review and
-  explicit confirmation. The **Messages** composer sends cross-envelope
-  messages automatically (E0 store-and-forward parcels or E1–E3 direct
-  streams), shows the local identity, store-forward usage/location/expiry, and
-  the inbound/outbound/relayed history. Transport exchange is configured under
+  explicit confirmation. The **Messages** view sends cross-envelope messages
+  automatically (E0 store-and-forward parcels or E1–E3 direct streams), shows
+  the local identity and store-forward usage/location/expiry, and groups
+  history with timestamps, delivery/read status, replies, search, presence/
+  typing status, and drag-and-drop file sharing with progress bars and inline
+  image/text previews. Transport exchange is configured under
   `[messaging]` / `[store_forward]` in Settings (daemon restart required for
   messaging transport changes).
 - **Peers & Requests:** maintain a local address book in **People**, share a

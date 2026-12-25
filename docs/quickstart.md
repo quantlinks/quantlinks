@@ -1,7 +1,7 @@
 # Quick start
 
 This guide gets you from a clean machine to a running quantlinks node using a
-source checkout or prebuilt release artifacts. quantlinks is a prototype: do not
+prebuilt release artifact or a production package built from source. quantlinks is a prototype: do not
 use it for production secrets or as a security-audited service. See the
 [security policy](../SECURITY.md) and [threat model](threat-model.md).
 
@@ -9,40 +9,43 @@ use it for production secrets or as a security-audited service. See the
 
 | I want to... | Start here |
 | --- | --- |
-| Try it immediately from a fresh clone | Follow [Try it from a source checkout](#try-it-from-a-source-checkout) below |
-| Try the desktop/web control plane from an installed package | Read [Using the app](app-guide.md), then install the release package or build and use `scripts/dev.sh` |
+| Try the desktop/web control plane from an installed package | Install the release artifact below, then follow [Using the app](app-guide.md) |
+| Build production packages from source | Follow [Build a production artifact from source](#build-a-production-artifact-from-source) below |
 | Manage a node from a terminal | Install the package and use `netctl` after `netd` starts |
 | Run a headless relay or field node | Follow the [headless section](#4-try-a-headless-or-constrained-node) below |
 | Walk through two local nodes exchanging a message | Read the [two-node tutorial](two-node-tutorial.md) |
 | Build from source | See [install.md](install.md) for prerequisites and reproducible builds |
 | Understand every feature/program | See [features.md](features.md), [programs.md](programs.md), and [settings-reference.md](settings-reference.md) |
 
-## Try it from a source checkout
+## Build a production artifact from source
 
-From a fresh clone, the fastest path is the development launcher. It builds the
-shared frontend and workspace binaries, starts a desktop-role node with isolated
-state under `.dev/`, prints the authenticated loopback URL, and opens it in your
-default browser:
+If a prebuilt artifact is not available for your platform, build the production
+package with the platform packaging script (these are the supported release
+entry points; they embed the frontend, daemon, CLI, desktop shell, role
+binaries, service units, and documentation site):
 
 ```sh
 git clone https://github.com/quantlinks/quantlinks.git
 cd quantlinks
-./scripts/dev.sh
+
+# Linux: tarball, .deb, and .rpm (when packaging tools are installed)
+./packaging/linux/build-release.sh
+
+# macOS: Quantlinks.app, .dmg, and .zip
+./packaging/macos/build-universal.sh
+
+# Windows (PowerShell): NSIS installer and zip payload
+pwsh ./packaging/windows/build-release.ps1 -WintunDllPath C:\path\to\wintun.dll -RequireInstaller
 ```
 
-Prerequisites for `./scripts/dev.sh` are Rust via `rustup` (the pinned toolchain
-is in `rust-toolchain.toml`), Node.js 24 + pnpm, Python 3, and bash (macOS/Linux,
-or WSL/Git Bash on Windows). Check your environment with:
-
-```sh
-./scripts/check-dev-tools.sh --core
-```
-
-Press Ctrl-C to stop the node, or run `./scripts/dev.sh stop` from another
-terminal to clear the development state. Use `./scripts/dev.sh build` if you
-only want the compiled binaries under `target/debug/`. See
-[install.md](install.md#build-from-source) for the full build and test commands,
-and the repository `CONTRIBUTING.md` for contributor tooling.
+Install the resulting package with the platform commands in
+[install.md](install.md#using-the-installed-app) or the section below. Build
+prerequisites are Rust via `rustup`, Node.js 24 + pnpm, Python 3, bash, and the
+Tauri platform libraries listed in
+[install.md](install.md#build-from-source). Contributor-only incremental builds
+and the isolated `scripts/dev.sh` workflow are documented in
+[CONTRIBUTING.md](https://github.com/quantlinks/quantlinks/blob/main/CONTRIBUTING.md#prepare-your-environment) and are not
+needed to install or run quantlinks.
 
 ## Where the commands live
 
@@ -51,16 +54,16 @@ The examples below use command names such as `netd`, `netctl`, and
 
 | Source | Commands and binaries |
 | --- | --- |
-| Source checkout | `./target/debug/netd`, `./target/debug/netctl`, and the other workspace binaries after `./scripts/dev.sh build` (or use `./scripts/dev.sh`, which handles these paths) |
+| Staged production build | `dist/linux/bin/` or the `bin/` directory in the release archive (`dist/linux/bin/netd`, `dist/linux/bin/netctl`, `dist/linux/bin/quantlinks-desktop`) |
 | Linux package (`.deb` / `.rpm` / tarball) | `/usr/bin/netd`, `/usr/bin/netctl`, `/usr/bin/quantlinks-desktop`, and role binaries on `PATH` |
 | macOS app | Inside `/Applications/Quantlinks.app/Contents/MacOS/` (for example `netd`, `netctl`, and `quantlinks-desktop`); add that directory to `PATH` or use full paths |
 | Windows installer | `%PROGRAMFILES%\quantlinks\netd.exe`, `netctl.exe`, `quantlinks-desktop.exe`, and role binaries; use full paths or add the directory to `PATH` for the current shell |
 
-For example, in a source checkout:
+For example, from an unpacked release tarball:
 
 ```sh
-./target/debug/netd --help
-./target/debug/netctl help
+./quantlinks/bin/netd --help
+./quantlinks/bin/netctl help
 ```
 
 On Windows PowerShell, a session-only `PATH` update for the installer looks
@@ -136,9 +139,8 @@ netctl --state-dir "$STATE" --role desktop doctor --json
   `http://127.0.0.1:9443/#token=<bearer_token>` where the token is the
   `bearer_token` value from the user-private `<state-dir>/netd-session.json`.
   The token is consumed from the URL fragment into memory and stripped from the
-  address bar; never share the URL or session file. For development,
-  `./scripts/dev.sh` prints and opens this authenticated URL automatically. To
-  print the URL from the session file with a copy-paste command, see
+  address bar; never share the URL or session file. To print the URL from the
+  session file with a copy-paste command, see
   [Printing the web-admin URL](#printing-the-web-admin-url) below.
 
 - **UI surfaces:** Overview, Connect, Peers & Requests, Transfers, Sites,
@@ -153,8 +155,8 @@ netctl --state-dir "$STATE" --role desktop doctor --json
   `resilience explain`, `diagnostics`, `messages`, and `events` are good first
   checks.
 - **Guided demo:** follow the [two-node tutorial](two-node-tutorial.md) or run
-  `./scripts/demo/two-node-message.sh` from a source checkout to watch two local
-  nodes exchange a message.
+  `./scripts/demo/two-node-message.sh` with installed or staged release binaries
+  to watch two local nodes exchange a message.
 - **Telemetry:** disabled by default. No account, vendor endpoint, or outbound
   telemetry is required; opt-in OTLP export is explicit (`--otlp-endpoint`),
   and private export or public publication requires an owner-scoped step-up
