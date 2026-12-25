@@ -11,18 +11,21 @@ const MAX_INLINE_PREVIEW_BYTES = 512 * 1024;
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const MAX_ATTACHMENTS = 8;
 
+// Only protocol-supported states are labelled. The daemon reports queued,
+// transmitted, relay_queued, received, and expired; there is no end-to-end
+// read-receipt message in the wire protocol, so none is claimed here.
 function statusLabel(i18n: I18n, status: string): string {
   switch (status.toLowerCase()) {
     case "queued":
       return i18n.t("chat-status-queued");
-    case "sent":
-      return i18n.t("chat-status-sent");
-    case "delivered":
-      return i18n.t("chat-status-delivered");
-    case "read":
-      return i18n.t("chat-status-read");
+    case "transmitted":
+      return i18n.t("chat-status-transmitted");
+    case "relay_queued":
+      return i18n.t("chat-status-relay-queued");
     case "received":
       return i18n.t("chat-status-received");
+    case "expired":
+      return i18n.t("chat-status-expired");
     case "failed":
       return i18n.t("chat-status-failed");
     default:
@@ -34,13 +37,14 @@ function statusGlyph(status: string): string {
   switch (status.toLowerCase()) {
     case "queued":
       return "◷";
-    case "sent":
-      return "✓";
-    case "delivered":
-    case "read":
-      return "✓✓";
+    case "transmitted":
+      return "↑";
+    case "relay_queued":
+      return "↻";
     case "received":
       return "↓";
+    case "expired":
+      return "⌛";
     case "failed":
       return "!";
     default:
@@ -51,9 +55,8 @@ function statusGlyph(status: string): string {
 function statusTone(status: string): string {
   switch (status.toLowerCase()) {
     case "failed":
+    case "expired":
       return "status-failed";
-    case "read":
-    case "delivered":
     case "received":
       return "status-delivered";
     default:
@@ -493,13 +496,21 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     );
   } else {
     let currentDay = "";
+    let previousKey = "";
+    let previousCreated = 0;
     for (const message of rows) {
       const day = i18n.dateOnly(message.created_ms);
       if (day !== currentDay) {
         currentDay = day;
-        chatLog.append(el("h3", { class: "chat-date-separator" }, [day]));
+        previousKey = "";
       }
-      chatLog.append(renderMessage(ctx, message));
+      const senderKey = `${message.direction}:${message.direction === "outbound" ? message.destination : message.source}`;
+      const grouped = senderKey === previousKey && message.created_ms - previousCreated <= 300_000;
+      const messageEl = renderMessage(ctx, message);
+      if (grouped) messageEl.classList.add("chat-grouped");
+      previousKey = senderKey;
+      previousCreated = message.created_ms;
+      chatLog.append(messageEl);
     }
   }
   chatLayout.append(chatLog);

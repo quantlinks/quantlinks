@@ -655,12 +655,22 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
     ariaLabel: i18n.t("contact-add-link-label"),
   });
   linkInput.setAttribute("placeholder", i18n.t("contact-add-link-placeholder"));
+  if (state.pendingContactLink.length > 0) {
+    linkInput.value = state.pendingContactLink;
+  }
   const nameInput = el("input", {
     id: "contact-add-petname",
     type: "text",
     ariaLabel: i18n.t("contact-add-petname-label"),
   });
   nameInput.setAttribute("placeholder", i18n.t("contact-add-petname-placeholder"));
+  if (state.pendingContactLink.length > 0) {
+    try {
+      nameInput.value = parseContactLink(state.pendingContactLink).claimedName;
+    } catch {
+      // Invalid pending links are reported when the operator submits the form.
+    }
+  }
   const addButton = el(
     "button",
     { type: "button", id: "contact-add-button", ariaLabel: i18n.t("contact-add-button") },
@@ -689,6 +699,7 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
         workspaceIdempotencyKey("contact-upsert"),
       );
       state.contacts = contactsFromRecords(response.contacts);
+      state.pendingContactLink = "";
       ctx.setNotice(existing ? i18n.t("contact-updated") : i18n.t("contact-added"));
     });
   });

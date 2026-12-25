@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openApp, stripIsolation } from "./helpers";
+import { BASE_URL, E2E_TOKEN, openApp, stripIsolation } from "./helpers";
 
 async function regionText(page: Page, selector: string): Promise<string> {
   return stripIsolation(await page.locator(selector).innerText());
@@ -11,9 +11,8 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#surface-heading")).toContainText("Guided setup");
     await expect(page.locator("#setup-local-id")).toContainText("lunar-ops");
     await page.locator("#setup-display-name").fill("Studio node");
-    await page.locator("#setup-generate-keys").click();
-    await expect(page.locator("#setup-node-key-handle")).toHaveValue(/^keystore:node-[0-9a-f]{24}$/);
-    await expect(page.locator("#notice-region")).toContainText(/Fresh key handles generated/i);
+    await expect(page.locator("#setup-node-key-handle")).toHaveText("keystore:node");
+    await expect(page.locator("#setup-user-key-handle")).toHaveText("keystore:user");
 
     await page.locator("#setup-next-1").click();
     await expect(page.locator("#setup-step-storage")).toBeVisible();
@@ -111,7 +110,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#messages-reply-banner")).toContainText("hello from the moon");
     await page.locator("#messages-destination").fill("moon");
     await page.locator("#messages-body").fill("reply body");
-    await expect(page.locator("#chat-typing")).toContainText("You are typing");
+    await expect(page.locator("#chat-typing")).toContainText("Drafting a message");
     await page.locator("#messages-send").click();
     await expect.poll(() => regionText(page, "#notice-region")).toContain("Message msg-002 queued");
     await expect(page.locator("#messages-body")).toHaveValue("");
@@ -139,5 +138,35 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#contact-link-qr")).toHaveAttribute("role", "img");
     const modules = await page.locator("#contact-link-qr path").getAttribute("d");
     expect(modules?.length ?? 0).toBeGreaterThan(100);
+  });
+});
+
+test.describe("first-run gate and pairing deep links", () => {
+  test("fresh launch without an explicit route opens the guided setup wizard", async ({ page }) => {
+    await page.goto(`${BASE_URL}/?locale=en#token=${E2E_TOKEN}`, { waitUntil: "networkidle" });
+    await expect(page.locator("#surface-heading")).toContainText("Guided setup");
+    await expect(page).toHaveURL(/#\/setup$/);
+  });
+
+  test("opening a pairing link prefills the contact form in one step", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    await page.evaluate(() => {
+      window.quantlinksHandleDeepLink?.("p2p://contact?peer=deep-peer&name=Deep%20Peer");
+    });
+    await expect(page).toHaveURL(/#\/peers-requests$/);
+    await expect(page.locator("#contact-add-input")).toHaveValue("p2p://contact?peer=deep-peer&name=Deep%20Peer");
+    await expect(page.locator("#contact-add-petname")).toHaveValue("Deep Peer");
+    await expect(page.locator("#notice-region")).toContainText("Pairing link loaded");
+    await page.locator("#contact-add-button").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Contact added");
+    await expect(page.locator("#contact-list")).toContainText("Deep Peer");
+  });
+
+  test("malformed pairing links show a clear error", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    await page.evaluate(() => {
+      window.quantlinksHandleDeepLink?.("p2p://contact?peer=bad%20peer");
+    });
+    await expect(page.locator("#error-region")).toContainText("invalid or malformed");
   });
 });

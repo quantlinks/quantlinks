@@ -2,9 +2,10 @@ import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import { runConnectionCheck } from "./health";
 import {
+  DEFAULT_NODE_KEY_HANDLE,
+  DEFAULT_USER_KEY_HANDLE,
   SETUP_STEPS,
   buildSetupToml,
-  generateKeyHandle,
   profileTomlFromSetup,
   resetSetupDraft,
   saveSetupDraft,
@@ -12,7 +13,7 @@ import {
   type SetupDefaults,
 } from "./onboarding";
 import { renderQrSvg } from "./qr";
-import { PRESETS, loadState } from "./state";
+import { PRESETS, derivedConnectionKind, loadState } from "./state";
 import { buildContactLink, workspaceIdempotencyKey } from "./workspace";
 import type { ViewContext } from "./views";
 
@@ -21,6 +22,7 @@ function setupDefaults(ctx: ViewContext): SetupDefaults {
   const stateDir = state.diagnostics?.service?.state_dir ?? state.shellDiagnostics?.state_dir ?? "";
   return {
     displayName: state.messages?.local_id.trim() ?? "",
+    stateDir,
     storageLocation: stateDir.length > 0 ? `${stateDir.replace(/\/+$/, "")}/store-forward` : "store-forward",
     preset: state.status?.preset ?? "fast-transfer",
     vpnEnabled: state.vpnEnabled,
@@ -128,40 +130,8 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       draft.displayName = nameInput.value;
       saveSetupDraft(draft);
     });
-    const nodeKeyInput = el("input", {
-      id: "setup-node-key-handle",
-      type: "text",
-      name: "node_key_handle",
-      ariaLabel: i18n.t("setup-node-key-handle"),
-      value: draft.nodeKeyHandle,
-    });
-    nodeKeyInput.addEventListener("input", () => {
-      draft.nodeKeyHandle = nodeKeyInput.value.trim();
-      saveSetupDraft(draft);
-    });
-    const userKeyInput = el("input", {
-      id: "setup-user-key-handle",
-      type: "text",
-      name: "user_key_handle",
-      ariaLabel: i18n.t("setup-user-key-handle"),
-      value: draft.userKeyHandle,
-    });
-    userKeyInput.addEventListener("input", () => {
-      draft.userKeyHandle = userKeyInput.value.trim();
-      saveSetupDraft(draft);
-    });
-    const generate = el(
-      "button",
-      { type: "button", id: "setup-generate-keys", ariaLabel: i18n.t("setup-generate-keys") },
-      [i18n.t("setup-generate-keys")],
-    );
-    generate.addEventListener("click", () => {
-      draft.nodeKeyHandle = generateKeyHandle("node");
-      draft.userKeyHandle = generateKeyHandle("user");
-      saveSetupDraft(draft);
-      ctx.setNotice(i18n.t("setup-keys-generated"));
-      ctx.rerender();
-    });
+    const nodeKeyDisplay = el("code", { id: "setup-node-key-handle" }, [draft.nodeKeyHandle]);
+    const userKeyDisplay = el("code", { id: "setup-user-key-handle" }, [draft.userKeyHandle]);
     const suiteOk =
       state.status !== null &&
       (state.status.suite_state.toLowerCase() === "active" || state.status.suite_state.toLowerCase() === "ok");
@@ -184,9 +154,14 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
         ]),
       ]),
       field(i18n, "setup-display-name", "setup-display-name", nameInput, "setup-display-name-hint"),
-      field(i18n, "setup-node-key-handle", "setup-node-key-handle", nodeKeyInput, "setup-key-handle-hint"),
-      field(i18n, "setup-user-key-handle", "setup-user-key-handle", userKeyInput, "setup-key-handle-hint"),
-      el("div", { class: "action-row" }, [generate]),
+      el("div", { class: "form-row setup-field" }, [
+        el("span", { class: "field-label" }, [i18n.t("setup-node-key-handle")]),
+        nodeKeyDisplay,
+      ]),
+      el("div", { class: "form-row setup-field" }, [
+        el("span", { class: "field-label" }, [i18n.t("setup-user-key-handle")]),
+        userKeyDisplay,
+      ]),
       el("p", { class: "explainer" }, [i18n.t("setup-key-custody-note")]),
       el("div", { class: "action-row wizard-actions" }, [
         (() => {
@@ -197,8 +172,8 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
           }, [i18n.t("setup-next")]);
           button.addEventListener("click", () => {
             draft.displayName = nameInput.value.trim();
-            draft.nodeKeyHandle = nodeKeyInput.value.trim();
-            draft.userKeyHandle = userKeyInput.value.trim();
+            draft.nodeKeyHandle = DEFAULT_NODE_KEY_HANDLE;
+            draft.userKeyHandle = DEFAULT_USER_KEY_HANDLE;
             const problem = validateSetupDraft(draft);
             if (problem) {
               ctx.setError(i18n.t(problem));
@@ -351,6 +326,9 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       exitSelect.append(el("option", { value: contact.peer }, [contact.petname || contact.peer]));
     }
     exitSelect.value = draft.exitNode;
+    // Exit-node routing is not part of the configuration schema yet; keep the
+    // control disabled rather than implying the choice is applied.
+    exitSelect.disabled = true;
     exitSelect.addEventListener("change", () => {
       draft.exitNode = exitSelect.value;
       saveSetupDraft(draft);
@@ -642,9 +620,10 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
     } else {
       inviteWrap.append(el("p", { class: "empty" }, [i18n.t("people-link-unavailable")]));
     }
+    const connection = derivedConnectionKind(state);
     const metrics = state.status
       ? [
-          [i18n.t("overview-connection"), i18n.t(`connection-${state.status.active_peers > 0 ? "direct" : "blocked"}`)],
+          [i18n.t("overview-connection"), i18n.t(`connection-${connection}`)],
           [i18n.t("overview-peers"), i18n.t("active-peers", { count: state.status.active_peers })],
           [i18n.t("messages-local-id"), localId || "—"],
         ]

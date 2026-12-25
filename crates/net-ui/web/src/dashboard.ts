@@ -306,6 +306,9 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
     );
   }
   exitSelect.value = state.vpnExitNode;
+  // There is no exit-node routing field in the configuration schema yet, so
+  // the control is shown disabled rather than pretending a choice is applied.
+  exitSelect.disabled = true;
   const dnsSelect = el("select", {
     id: "vpn-dns-mode",
     name: "vpn_dns_mode",

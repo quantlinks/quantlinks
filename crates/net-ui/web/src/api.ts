@@ -766,14 +766,23 @@ declare global {
 type ApiCall = <T>(method: string, params?: Record<string, unknown>) => Promise<T>;
 
 let launchToken: string | null = null;
+let explicitLaunchRoute = false;
 
 export function consumeLaunchToken(): void {
   const hash = window.location.hash;
   if (!hash.startsWith("#token=")) return;
   const params = new URLSearchParams(hash.slice(1));
   launchToken = params.get("token");
-  const next = params.get("route") ?? "/overview";
+  const route = params.get("route");
+  explicitLaunchRoute = route !== null;
+  const next = route ?? "/overview";
   window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/${next.replace(/^\/+/, "")}`);
+}
+
+// True when the process launch explicitly named a route (deep link, redirect,
+// test harness), so the first-run gate must not override it.
+export function launchRouteWasRequested(): boolean {
+  return explicitLaunchRoute;
 }
 
 export function createClient(): NetApiClient {

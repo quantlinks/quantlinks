@@ -1,8 +1,9 @@
-import { consumeLaunchToken, createClient } from "./api";
+import { consumeLaunchToken, createClient, launchRouteWasRequested } from "./api";
 import { clear, el } from "./dom";
 import { I18n, isSupportedLocale } from "./i18n";
 import { friendlyErrorMessage } from "./errors";
-import { createState, derivedConnectionKind, loadState } from "./state";
+import { createState, derivedConnectionKind, loadState, refreshLiveState } from "./state";
+import { parseContactLink } from "./workspace";
 import { SURFACES, ensureSurfaceHelpAnchor, renderSurface, type ViewContext } from "./views";
 import { BUILD_VERSION, SUPPORTED_LOCALES } from "../.generated/content";
 
@@ -221,6 +222,77 @@ function render(): void {
 
 window.addEventListener("hashchange", () => render());
 
+function handleDeepLink(raw: string): void {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return;
+  }
+  if (url.protocol.toLowerCase() !== "p2p:") return;
+  const host = url.hostname.toLowerCase();
+  if (host === "contact") {
+    try {
+      parseContactLink(trimmed);
+    } catch {
+      state.error = i18n.t("deep-link-invalid-contact");
+      render();
+      return;
+    }
+    state.pendingContactLink = trimmed;
+    if (window.location.hash !== "#/peers-requests") {
+      window.location.hash = "#/peers-requests";
+    }
+    state.error = "";
+    state.notice = i18n.t("deep-link-contact-loaded");
+    render();
+    return;
+  }
+  if (host === "share") {
+    const id = url.pathname.replace(/^\/+/, "").trim();
+    if (id.length > 0) {
+      window.location.hash = `#/connect`;
+      state.notice = i18n.t("deep-link-share-loaded", { id });
+      render();
+    }
+    return;
+  }
+}
+
+declare global {
+  interface Window {
+    quantlinksHandleDeepLink?: (url: string) => void;
+  }
+}
+
+window.quantlinksHandleDeepLink = handleDeepLink;
+
+function isEditableFocus(): boolean {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) return false;
+  if (active.isContentEditable) return true;
+  return active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT";
+}
+
+let liveTimer: number | null = null;
+function startLiveRefresh(): void {
+  if (liveTimer !== null) return;
+  liveTimer = window.setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    if (state.setupBusy || state.dashboardBusy || isEditableFocus()) return;
+    void (async () => {
+      try {
+        const changed = await refreshLiveState(client, state);
+        if (changed && !isEditableFocus()) render();
+      } catch {
+        // Background refresh is best-effort; explicit actions surface errors.
+      }
+    })();
+  }, 5000);
+}
+
 async function boot(): Promise<void> {
   render();
   try {
@@ -234,7 +306,23 @@ async function boot(): Promise<void> {
     }
   }
   loaded = true;
+  const pairParam = new URLSearchParams(window.location.search).get("pair");
+  if (pairParam) {
+    handleDeepLink(pairParam);
+  } else {
+    const currentHash = window.location.hash.replace(/^#\/?/, "");
+    const firstRun =
+      !launchRouteWasRequested() &&
+      (currentHash === "" || currentHash === "overview") &&
+      !state.setup.completed &&
+      !state.onboardingDismissed;
+    if (firstRun) {
+      loaded = true;
+      window.location.hash = "#/setup";
+    }
+  }
   render();
+  startLiveRefresh();
 }
 
 void boot();
