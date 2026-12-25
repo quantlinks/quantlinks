@@ -22,12 +22,12 @@
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
       <span class="brand-copy"><span class="brand-title">quantlinks documentation</span><span class="brand-tagline">A cross-platform, post-quantum peer-to-peer network and service stack</span></span>
     </a>
-    <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Search documentation</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Search documentation" aria-label="Search documentation" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Search documentation" aria-label="Search documentation" aria-keyshortcuts="/ Control+K Meta+K" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <kbd class="search-shortcut" aria-hidden="true">/</kbd>
         <div id="search-results" class="search-results" hidden></div>
         <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
@@ -261,7 +261,7 @@ quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
 <li>Defaults: <code>--role headless-relay</code>, <code>--state-dir quantlinks-state</code>, web mode disabled, web port <code>9443</code>, update channel <code>stable</code>.</li>
 <li><code>--role</code>: <code>desktop</code>, <code>headless-relay</code>, <code>field-relay</code>, <code>appliance</code>, <code>ci</code>.</li>
 <li><code>--policy-bundle PATH</code> is repeatable and verifies/merges signed deployment policy bundles (including signed spectrum policy for field/E0 operation). Files must be regular JSON bundles ≤1,048,576 bytes with valid signatures.</li>
-<li><code>--web --web-port N</code>: explicit loopback web admin opt-in on <code>127.0.0.1:N</code>. Open <code>http://127.0.0.1:N/#token=&lt;bearer_token&gt;</code> using the user-private <code>&lt;state-dir&gt;/netd-session.json</code> token; the fragment token is consumed into memory and stripped from the URL. The <a href="quickstart.html#3-open-and-explore-the-control-plane">quick start</a> includes POSIX and PowerShell snippets that print the authenticated URL from the session file. See <a href="app-guide.html">app-guide.md</a> for the UI walkthrough. The installed Linux package starts <code>netd</code> through the hardened <code>quantlinks-netd</code> systemd unit; macOS and Windows use the LaunchDaemon and <code>quantlinks-netd</code> SCM service installed with their packages.</li>
+<li><code>--web --web-port N</code>: explicit loopback web admin opt-in on <code>127.0.0.1:N</code>. Open <code>http://127.0.0.1:N/#token=&lt;bearer_token&gt;</code> using the user-private <code>&lt;state-dir&gt;/netd-session.json</code> token; the fragment token is consumed into memory and stripped from the URL. The <a href="app-guide.html#printing-the-web-admin-url">Using the app</a> includes POSIX and PowerShell snippets that print the authenticated URL from the session file. See <a href="app-guide.html">app-guide.md</a> for the UI walkthrough. The installed Linux package starts <code>netd</code> through the hardened <code>quantlinks-netd</code> systemd unit; macOS and Windows use the LaunchDaemon and <code>quantlinks-netd</code> SCM service installed with their packages.</li>
 <li><code>--doctor [--repair]</code>: inspect or repair journaled host-network state; repair mutates host state only after review and requires <code>--confirm</code> through <code>netctl doctor --repair</code>.</li>
 <li><code>--session-file PATH</code>: override the user-private credential output path (default <code>&lt;state-dir&gt;/netd-session.json</code>).</li>
 <li><code>--otlp-endpoint URL</code>: opt-in OTLP/HTTP export; disabled when omitted.</li>

@@ -110,13 +110,13 @@ See [Node roles](roles.md), [Operator guide](operator-guide.md),
 
 ## Guardrails and limits
 
-- The project is alpha software and has not undergone an independent external
-  security review. Treat every feature as engineering evidence, not a
-  certification.
+- Capabilities are bounded by [Limits and restrictions](limits.md) and the
+  [threat model](threat-model.md); treat every feature description as
+  engineering evidence rather than certification.
 - Profile C (garlic routing) has documented anonymity and latency residuals and
   does not claim cover traffic or resistance to a global passive observer.
-- Mobile apps, full-duplex real-time conversation at deep-space latency, and
-  production hardening are not provided.
+- Mobile apps and full-duplex real-time conversation at deep-space latency are
+  not provided.
 - See [Limits and restrictions](limits.md) for numeric caps and fail-closed
   behavior, the [threat model](threat-model.md) for residual risk, and the
   [security policy](../SECURITY.md) for reporting.

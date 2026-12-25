@@ -1,6 +1,7 @@
 # Getting help with quantlinks
 
-quantlinks is an early-alpha project. Documentation is the fastest way to get
+quantlinks is a volunteer-run open-source project under active development.
+Documentation is the fastest way to get
 unstuck, [GitHub Discussions](https://github.com/quantlinks/quantlinks/discussions)
 is the place to ask usage questions or discuss designs, and the issue tracker
 is the place to report a bug or request a concrete feature.
@@ -9,16 +10,16 @@ is the place to report a bug or request a concrete feature.
 
 - **[Documentation site](https://quantlinks.github.io/quantlinks/)** — searchable
   and localized documentation.
-- **[Quick start](docs/quickstart.md)** — run a node from a source checkout,
-  check command locations by platform, and verify your setup.
+- **[Quick start](docs/quickstart.md)** — install the app, complete guided
+  setup, and send a first message.
 - **[Two-node walkthrough](docs/two-node-tutorial.md)** — run two local nodes
   and deliver a first message in a few commands.
 - **[Using the app](docs/app-guide.md)** — task-oriented desktop and web
   control-plane walkthrough.
 - **[Troubleshooting](docs/troubleshooting.md)** — diagnostics, common startup
   and auth problems, and how to inspect host state safely.
-- **[Limits and restrictions](docs/limits.md)** — what the prototype does not
-  yet support.
+- **[Limits and restrictions](docs/limits.md)** — what quantlinks does not yet
+  support.
 
 ## Ask a question or report a problem
 

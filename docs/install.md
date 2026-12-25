@@ -4,13 +4,8 @@ quantlinks ships reproducible source code and platform artifacts for Linux,
 macOS, and Windows. Check the release evidence (`SBOM`, provenance, and
 signature verification instructions in `release-engineering.md` and
 `update-signing.md`) before deploying an artifact to an untrusted machine.
-
-> Prototype notice: builds are not production-hardened or independently
-> security-audited. Verify release signatures and review
-> [threat-model.md](threat-model.md), [limits.md](limits.md), and the
-> [security policy](../SECURITY.md). For an overview of every program and
-> feature see [programs.md](programs.md), [features.md](features.md), and
-> [settings-reference.md](settings-reference.md).
+Verify release signatures and review [threat-model.md](threat-model.md),
+[limits.md](limits.md), and the [security policy](../SECURITY.md).
 
 ## Supported platforms
 
@@ -22,29 +17,41 @@ signature verification instructions in `release-engineering.md` and
 
 ## Using the installed app
 
-The installed services and the desktop shell use explicit state directories and
-roles. The packaged service units run `headless-relay` under a service account
-(`/var/lib/quantlinks` on Linux); the desktop shell defaults to `--role desktop`
-and `--state-dir quantlinks-state`. To use the full desktop control plane with
-your own node, run `netd` as your user with a matching state directory and role,
-then launch the shell with the same flags:
+The desktop app runs as your user and starts a personal desktop node
+automatically on launch. It keeps node state in your per-user data directory:
+
+| Platform | Default desktop state directory |
+| --- | --- |
+| Linux | `$XDG_DATA_HOME/quantlinks` (defaults to `~/.local/share/quantlinks`) |
+| macOS | `~/Library/Application Support/quantlinks` |
+| Windows | `%LOCALAPPDATA%\quantlinks` |
+
+On first launch, complete the guided wizard in **Setup**: it selects the node
+key handles, 10 Gbps fiber/NAT/discovery defaults, storage path, and VPN mode,
+reviews the plan, and offers a QR pairing link. No manual config file edit is
+required. The shell reuses a running node in that state directory and starts a
+bundled `netd` only when none is reachable.
+
+To point the app at a different node, start `netd` with explicit flags and
+launch the shell with the same values:
 
 ```sh
-netd --role desktop --state-dir "$HOME/.local/share/quantlinks"
-quantlinks-desktop --state-dir "$HOME/.local/share/quantlinks" --role desktop
+netd --role desktop --state-dir "$HOME/.local/share/quantlinks-custom"
+quantlinks-desktop --state-dir "$HOME/.local/share/quantlinks-custom" --role desktop
 ```
 
-On first launch, open **Setup** in the control plane and complete the guided
-wizard: it selects the node key handles, 10 Gbps fiber/NAT/discovery defaults,
-storage path, VPN mode, reviews the plan, and offers a QR pairing link. No
-manual config file edit is required. The desktop app can also reach an
-installed service if it has access to that service's local socket and
-user-private session file; pass the matching `--state-dir`/`--role` or
-`--session-file`. For remote or admin web access, add
-`--web --web-port 9443` to a user-run `netd` and open the authenticated
-loopback URL described in [Using the app](app-guide.md). See
-[quickstart.md](quickstart.md) for a minimal first run and
+Passing `--state-dir`, `--role`, or `--session-file` disables automatic node
+startup; the shell connects only to the node you started. For remote or admin
+web access, add `--web --web-port 9443` to a user-run `netd` and open the
+authenticated loopback URL described in [Using the app](app-guide.md). See
+[quickstart.md](quickstart.md) for the shortest first-run path and
 [operator-guide.md](operator-guide.md) for service-account operation.
+
+The packaged service units run `headless-relay` under a service account
+(`/var/lib/quantlinks` on Linux, `/Library/Application Support/quantlinks/state`
+on macOS, and `%PROGRAMFILES%\quantlinks\state` on Windows). They are separate
+from the desktop app's personal node and are optional for always-on servers and
+relays.
 
 ## Linux packages
 
@@ -58,8 +65,9 @@ tar -xzf quantlinks-linux-x86_64-unknown-linux-gnu.tar.gz -C /opt/quantlinks
 
 The package installs binaries under `/usr/bin`, systemd units under
 `/lib/systemd/system`, desktop/MIME assets under `/usr/share`, docs/licenses
-under `/usr/share/quantlinks`, and enables the hardened
-`quantlinks-netd.service` for `headless-relay` with `CAP_NET_ADMIN` only.
+under `/usr/share/quantlinks`, and a hardened `quantlinks-netd.service` for
+`headless-relay` with `CAP_NET_ADMIN` only. The desktop app does not require
+this service; it starts its own user-scoped personal node.
 
 ```sh
 sudo systemctl daemon-reload

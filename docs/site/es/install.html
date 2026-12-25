@@ -22,12 +22,12 @@
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
       <span class="brand-copy"><span class="brand-title">documentación de quantlinks</span><span class="brand-tagline">Una pila de red y servicios entre pares postcuántica multiplataforma</span></span>
     </a>
-    <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Buscar en la documentación</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Buscar en la documentación" aria-label="Buscar en la documentación" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Buscar en la documentación" aria-label="Buscar en la documentación" aria-keyshortcuts="/ Control+K Meta+K" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <kbd class="search-shortcut" aria-hidden="true">/</kbd>
         <div id="search-results" class="search-results" hidden></div>
         <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
@@ -119,8 +119,7 @@
 <div class="content-wrap">
       <article class="article" lang="en" dir="ltr">
 <h1>Install and upgrade</h1>
-<p>quantlinks ships reproducible source code and platform artifacts for Linux, macOS, and Windows. Check the release evidence (<code>SBOM</code>, provenance, and signature verification instructions in <code>release-engineering.md</code> and <code>update-signing.md</code>) before deploying an artifact to an untrusted machine.</p>
-<blockquote><p>Prototype notice: builds are not production-hardened or independently security-audited. Verify release signatures and review <a href="threat-model.html">threat-model.md</a>, <a href="limits.html">limits.md</a>, and the <a href="security.html">security policy</a>. For an overview of every program and feature see <a href="programs.html">programs.md</a>, <a href="features.html">features.md</a>, and <a href="settings-reference.html">settings-reference.md</a>.</p></blockquote>
+<p>quantlinks ships reproducible source code and platform artifacts for Linux, macOS, and Windows. Check the release evidence (<code>SBOM</code>, provenance, and signature verification instructions in <code>release-engineering.md</code> and <code>update-signing.md</code>) before deploying an artifact to an untrusted machine. Verify release signatures and review <a href="threat-model.html">threat-model.md</a>, <a href="limits.html">limits.md</a>, and the <a href="security.html">security policy</a>.</p>
 <h2 id="supported-platforms">Supported platforms</h2>
 <div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Platform</th><th scope="col">Release artifacts</th><th scope="col">Service / desktop integration</th></tr></thead><tbody>
 <tr><td>Linux x86_64</td><td><code>.deb</code>, <code>.rpm</code> (when <code>rpmbuild</code> is available), <code>.tar.gz</code></td><td>systemd units + <code>quantlinks.desktop</code> + <code>p2p://</code> MIME handler</td></tr>
@@ -128,11 +127,19 @@
 <tr><td>Windows x86_64/arm64 MSVC</td><td>NSIS installer (<code>.exe</code>) + zip payload</td><td>SCM <code>quantlinks-netd</code> service, Wintun DLL, shortcuts, <code>p2p://</code> protocol</td></tr>
 </tbody></table></div>
 <h2 id="using-the-installed-app">Using the installed app</h2>
-<p>The installed services and the desktop shell use explicit state directories and roles. The packaged service units run <code>headless-relay</code> under a service account (<code>/var/lib/quantlinks</code> on Linux); the desktop shell defaults to <code>--role desktop</code> and <code>--state-dir quantlinks-state</code>. To use the full desktop control plane with your own node, run <code>netd</code> as your user with a matching state directory and role, then launch the shell with the same flags:</p>
-<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks&quot;</span>
-<span class="tok-command">quantlinks-desktop</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks&quot;</span> <span class="tok-flag">--role</span> desktop
+<p>The desktop app runs as your user and starts a personal desktop node automatically on launch. It keeps node state in your per-user data directory:</p>
+<div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Platform</th><th scope="col">Default desktop state directory</th></tr></thead><tbody>
+<tr><td>Linux</td><td><code>$XDG_DATA_HOME/quantlinks</code> (defaults to <code>~/.local/share/quantlinks</code>)</td></tr>
+<tr><td>macOS</td><td><code>~/Library/Application Support/quantlinks</code></td></tr>
+<tr><td>Windows</td><td><code>%LOCALAPPDATA%\quantlinks</code></td></tr>
+</tbody></table></div>
+<p>On first launch, complete the guided wizard in <strong>Setup</strong>: it selects the node key handles, 10 Gbps fiber/NAT/discovery defaults, storage path, and VPN mode, reviews the plan, and offers a QR pairing link. No manual config file edit is required. The shell reuses a running node in that state directory and starts a bundled <code>netd</code> only when none is reachable.</p>
+<p>To point the app at a different node, start <code>netd</code> with explicit flags and launch the shell with the same values:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks-custom&quot;</span>
+<span class="tok-command">quantlinks-desktop</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks-custom&quot;</span> <span class="tok-flag">--role</span> desktop
 </code></pre></div>
-<p>On first launch, open <strong>Setup</strong> in the control plane and complete the guided wizard: it selects the node key handles, 10 Gbps fiber/NAT/discovery defaults, storage path, VPN mode, reviews the plan, and offers a QR pairing link. No manual config file edit is required. The desktop app can also reach an installed service if it has access to that service&#39;s local socket and user-private session file; pass the matching <code>--state-dir</code>/<code>--role</code> or <code>--session-file</code>. For remote or admin web access, add <code>--web --web-port 9443</code> to a user-run <code>netd</code> and open the authenticated loopback URL described in <a href="app-guide.html">Using the app</a>. See <a href="quickstart.html">quickstart.md</a> for a minimal first run and <a href="operator-guide.html">operator-guide.md</a> for service-account operation.</p>
+<p>Passing <code>--state-dir</code>, <code>--role</code>, or <code>--session-file</code> disables automatic node startup; the shell connects only to the node you started. For remote or admin web access, add <code>--web --web-port 9443</code> to a user-run <code>netd</code> and open the authenticated loopback URL described in <a href="app-guide.html">Using the app</a>. See <a href="quickstart.html">quickstart.md</a> for the shortest first-run path and <a href="operator-guide.html">operator-guide.md</a> for service-account operation.</p>
+<p>The packaged service units run <code>headless-relay</code> under a service account (<code>/var/lib/quantlinks</code> on Linux, <code>/Library/Application Support/quantlinks/state</code> on macOS, and <code>%PROGRAMFILES%\quantlinks\state</code> on Windows). They are separate from the desktop app&#39;s personal node and are optional for always-on servers and relays.</p>
 <h2 id="linux-packages">Linux packages</h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">sudo</span> dpkg <span class="tok-flag">-i</span> quantlinks_*.deb
 <span class="tok-comment"># or</span>
@@ -140,7 +147,7 @@
 <span class="tok-comment"># or unpack the portable tarball</span>
 <span class="tok-command">tar</span> <span class="tok-flag">-xzf</span> quantlinks-linux-x86_64-unknown-linux-gnu.tar.gz <span class="tok-flag">-C</span> /opt/quantlinks
 </code></pre></div>
-<p>The package installs binaries under <code>/usr/bin</code>, systemd units under <code>/lib/systemd/system</code>, desktop/MIME assets under <code>/usr/share</code>, docs/licenses under <code>/usr/share/quantlinks</code>, and enables the hardened <code>quantlinks-netd.service</code> for <code>headless-relay</code> with <code>CAP_NET_ADMIN</code> only.</p>
+<p>The package installs binaries under <code>/usr/bin</code>, systemd units under <code>/lib/systemd/system</code>, desktop/MIME assets under <code>/usr/share</code>, docs/licenses under <code>/usr/share/quantlinks</code>, and a hardened <code>quantlinks-netd.service</code> for <code>headless-relay</code> with <code>CAP_NET_ADMIN</code> only. The desktop app does not require this service; it starts its own user-scoped personal node.</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">sudo</span> systemctl daemon-reload
 <span class="tok-command">sudo</span> systemctl enable <span class="tok-flag">--now</span> quantlinks-netd
 <span class="tok-command">systemctl</span> status quantlinks-netd

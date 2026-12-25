@@ -42,7 +42,7 @@ The web admin binds loopback only, is disabled by default, and writes a
 user-private session file (`netd-session.json`) containing the per-launch
 bearer token and scoped admin/read-only chains. Open
 `http://127.0.0.1:9443/#token=<bearer_token>` with the token from that file
-(the [quick start](quickstart.md#3-open-and-explore-the-control-plane) has
+(the [Using the app](app-guide.md#printing-the-web-admin-url) guide has
 copy-paste POSIX and PowerShell snippets that print the authenticated URL);
 the token is consumed from the URL fragment into memory and stripped from the
 address bar. The renderer never holds keys or tokens; all calls use the local
@@ -50,7 +50,7 @@ address bar. The renderer never holds keys or tokens; all calls use the local
 Installed desktop and service packages launch through the platform app entry
 or service manager (systemd, LaunchDaemon/`SMAppService`, or the Windows SCM
 service); print the loopback web-admin URL from the user-private session file
-with the helper in the [quick start](quickstart.md#3-open-and-explore-the-control-plane).
+with the helper in the [Using the app](app-guide.md#printing-the-web-admin-url) guide.
 
 For a self-contained two-node example, see the
 [two-node walkthrough](two-node-tutorial.md).

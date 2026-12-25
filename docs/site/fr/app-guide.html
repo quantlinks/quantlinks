@@ -22,12 +22,12 @@
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
       <span class="brand-copy"><span class="brand-title">documentation quantlinks</span><span class="brand-tagline">Une pile réseau et de services pair-à-pair post-quantique multiplateforme</span></span>
     </a>
-    <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">Rechercher dans la documentation</label>
-        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="Rechercher dans la documentation" aria-label="Rechercher dans la documentation" aria-keyshortcuts="/ Control+K Meta+K" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <kbd class="search-shortcut" aria-hidden="true">/</kbd>
         <div id="search-results" class="search-results" hidden></div>
         <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
@@ -122,7 +122,7 @@
 <p>This guide is a task-oriented walkthrough of the quantlinks desktop and web control plane. The desktop shell (<code>quantlinks-desktop</code>) and the loopback web admin served by <code>netd --web</code> run the same compiled frontend and call the same versioned local <code>net-api</code>; the CLI (<code>netctl</code>) is an equivalent client over the same local socket or Named Pipe.</p>
 <p>For a quick two-node first-message demo without any transport configuration, see the <a href="two-node-tutorial.html">two-node walkthrough</a>. For install and command locations by platform, see the <a href="quickstart.html">quick start</a>.</p>
 <figure class="doc-figure"><img src="../assets/screenshots/connect.png" alt="quantlinks Connect surface with intent presets and the Messages card" loading="lazy" decoding="async"><figcaption>Connect presets and Messages</figcaption></figure>
-<p>The renderer is unprivileged: it holds no identity keys, release keys, bearer tokens, or session chains. Every control describes its effect and points to the pinned in-app guide (<code>Docs</code>) for the exact authority and limits. quantlinks is alpha software without an independent external security review; review <a href="threat-model.html">threat-model.md</a> and <a href="limits.html">limits.md</a> before relying on it.</p>
+<p>The renderer is unprivileged: it holds no identity keys, release keys, bearer tokens, or session chains. Every control describes its effect and points to the pinned in-app guide (<code>Docs</code>) for the exact authority and limits. For security boundaries and residual risk see <a href="threat-model.html">threat-model.md</a> and <a href="limits.html">limits.md</a>.</p>
 <h2 id="your-first-10-minutes">Your first 10 minutes</h2>
 <p>New to quantlinks? Follow these five steps in order. None of them require a terminal once the app is installed.</p>
 <ol>
@@ -134,24 +134,45 @@
 </ol>
 <p>If a step does not work, open <strong>Diagnostics</strong> and run the read-only connection check, or see <a href="troubleshooting.html">Troubleshooting</a>.</p>
 <h2 id="start-a-node-the-app-can-reach">Start a node the app can reach</h2>
-<p>The control plane is a client, not the daemon. Start <code>netd</code> first with the state directory and role the app will use.</p>
+<p>The control plane is a client, not the daemon. Normally you do not need to start anything separately: on launch the desktop shell reuses a running node or starts its bundled <code>netd</code> as a personal desktop node under your user account.</p>
+<div class="table-wrap" role="region" aria-label="Tableau défilant" tabindex="0"><table><thead><tr><th scope="col">Platform</th><th scope="col">Default desktop state directory</th></tr></thead><tbody>
+<tr><td>Linux</td><td><code>$XDG_DATA_HOME/quantlinks</code> (defaults to <code>~/.local/share/quantlinks</code>)</td></tr>
+<tr><td>macOS</td><td><code>~/Library/Application Support/quantlinks</code></td></tr>
+<tr><td>Windows</td><td><code>%LOCALAPPDATA%\quantlinks</code></td></tr>
+</tbody></table></div>
 <h3 id="desktop-shell">Desktop shell</h3>
-<ol>
-<li>Start a node (the desktop shell defaults to <code>--role desktop</code> and <code>--state-dir quantlinks-state</code>): <code></code><code>sh netd --role desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; </code><code></code></li>
-<li>Launch <code>Quantlinks.app</code> (macOS), the installed Start Menu shortcut (Windows), or the Linux desktop entry. If the node uses a different state directory or role, pass matching flags to the shell: <code></code><code>sh quantlinks-desktop --state-dir &quot;$HOME/.local/share/quantlinks&quot; --role desktop </code><code></code></li>
-</ol>
-<p>The shell resolves the local endpoint and session file from <code>--state-dir</code> and <code>--role</code>, or uses an explicit <code>--session-file</code>. It adds optional service probes with repeatable <code>--diagnostics-url NAME=http://host:port/path</code> and supports <code>--diagnostics-smoke</code> for a headless check; <code>--help</code> and <code>--version</code> work without opening a window.</p>
+<p>Launch <code>Quantlinks.app</code> (macOS), the installed Start Menu shortcut (Windows), or the Linux desktop entry. The first launch starts the personal node and opens guided setup; later launches reuse the running node.</p>
+<p>The shell resolves the local endpoint and session file from <code>--state-dir</code> and <code>--role</code>, or uses an explicit <code>--session-file</code>. Passing any of these flags disables automatic node startup; start <code>netd</code> first with matching values:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks-custom&quot;</span>
+<span class="tok-command">quantlinks-desktop</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks-custom&quot;</span> <span class="tok-flag">--role</span> desktop
+</code></pre></div>
+<p>The shell adds optional service probes with repeatable <code>--diagnostics-url NAME=http://host:port/path</code> and supports <code>--diagnostics-smoke</code> for a headless check; <code>--help</code> and <code>--version</code> work without opening a window.</p>
 <p>The tray/menu-bar icon reflects connection state (<code>direct</code>, <code>relay</code>, <code>degraded</code>, or <code>blocked</code>), its tooltip summarizes connection and host CPU/memory, and system notifications fire when connection state becomes degraded or blocked and when an emergency stop completes. The shell also registers the <code>p2p://</code> URL scheme. On macOS, install/launch registers the bundled LaunchDaemon through <code>SMAppService</code>.</p>
 <h3 id="loopback-web-admin">Loopback web admin</h3>
-<p>Web administration is disabled unless <code>--web</code> is passed and binds loopback only:</p>
+<p>Web administration is disabled unless <code>--web</code> is passed and binds loopback only. Quit the app, then start a node with <code>--web</code> for the state directory the app will use. This example uses the Linux default; substitute the path from the table above on other platforms:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netd</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$HOME/.local/share/quantlinks&quot;</span> \
   <span class="tok-flag">--web</span> <span class="tok-flag">--web-port</span> <span class="tok-number">9443</span>
 </code></pre></div>
-<p>Open the authenticated URL in a browser on the same machine:</p>
+<p>Alternatively use a dedicated directory and launch the app with matching <code>--state-dir</code> and <code>--role</code> flags. Open the authenticated URL in a browser on the same machine:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-text">http://127.0.0.1:9443/#token=&lt;bearer_token&gt;
 </code></pre></div>
 <p><code>netd</code> writes the per-launch token and session chains to a user-private file, normally <code>&lt;state-dir&gt;/netd-session.json</code> (<code>0600</code> on Unix). The renderer reads the token from the URL fragment into memory, strips it from the address bar, and sends it as a bearer token on every <code>/api/*</code> call. There are no cookie sessions; requests with missing or mismatched <code>Host</code>/<code>Origin</code>/token are rejected.</p>
-<p>Treat the launch URL and session file as secrets: never paste them into issues, chat, logs, or support bundles. The <a href="quickstart.html#3-open-and-explore-the-control-plane">quick start web-admin URL helper</a> shows POSIX shell and PowerShell one-liners that read the user-private session file and print the authenticated loopback URL. Installed Linux packages can also run the daemon as the hardened <code>quantlinks-netd</code> service and use <code>netctl</code> from <code>/usr/bin</code>; macOS and Windows installers provide the native service and desktop launchers described in <a href="install.html">install.md</a>.</p>
+<p>Treat the launch URL and session file as secrets: never paste them into issues, chat, logs, or support bundles.</p>
+<h4 id="printing-the-web-admin-url">Printing the web-admin URL</h4>
+<p>To print the authenticated URL without copying the token by hand, run the snippet for your shell (replace <code>$STATE</code> with your state directory and adjust the port if needed).</p>
+<p>POSIX shell (macOS/Linux/WSL/Git Bash):</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">python3</span> - <span class="tok-string">&quot;$STATE/netd-session.json&quot;</span> <span class="tok-operator">&lt;&lt;</span><span class="tok-string">&#39;PY&#39;</span>
+<span class="tok-string">import json, sys</span>
+<span class="tok-string">with open(sys.argv[1], encoding=&quot;utf-8&quot;) as handle:</span>
+<span class="tok-string">    token = json.load(handle)[&quot;bearer_token&quot;]</span>
+<span class="tok-string">print(f&quot;http://127.0.0.1:9443/#token={token}&quot;)</span>
+<span class="tok-string">PY</span>
+</code></pre></div>
+<p>PowerShell:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">powershell</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-powershell"><span class="tok-variable">$token</span> <span class="tok-operator">=</span> <span class="tok-punctuation">(</span><span class="tok-command">Get-Content</span> <span class="tok-string">&quot;$STATE\netd-session.json&quot;</span> <span class="tok-flag">-Raw</span> <span class="tok-operator">|</span> <span class="tok-command">ConvertFrom-Json</span><span class="tok-punctuation">)</span>.bearer_token
+<span class="tok-string">&quot;http://127.0.0.1:9443/#token=$token&quot;</span>
+</code></pre></div>
+<p>The printed URL contains the per-launch bearer token. Use it only in a local browser on the same machine; do not paste it into issues, chat, or logs. Installed Linux packages can also run the daemon as the hardened <code>quantlinks-netd</code> service and use <code>netctl</code> from <code>/usr/bin</code>; macOS and Windows installers provide the native service and desktop launchers described in <a href="install.html">install.md</a>. Those services are always-on relay nodes separate from the desktop app&#39;s personal node.</p>
 <h2 id="tour-the-window">Tour the window</h2>
 <p>The header shows the application title, a connection badge, and the language selector. The badge is derived live from node state:</p>
 <div class="table-wrap" role="region" aria-label="Tableau défilant" tabindex="0"><table><thead><tr><th scope="col">Badge</th><th scope="col">Meaning</th></tr></thead><tbody>

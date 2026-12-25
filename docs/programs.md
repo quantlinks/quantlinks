@@ -170,10 +170,14 @@ Tauri v2 desktop shell embedding the shared frontend. It accepts `--state-dir`,
 `--diagnostics-smoke` for a headless diagnostics check.
 It registers `p2p://` links, tray connection-state icons and tooltips, and
 system notifications; the renderer holds no keys or tokens. The shell's only
-data bridge is the local `netctl` API client. Start `netd` with a matching
-`--state-dir`/`--role` (or point at its `--session-file`) before launching the
-shell; the default shell endpoint is `--role desktop --state-dir
-quantlinks-state`. See [app-guide.md](app-guide.md) for day-to-day UI use.
+data bridge is the local `netctl` API client. With no state flags it uses the
+per-user data directory (`~/.local/share/quantlinks` on Linux,
+`~/Library/Application Support/quantlinks` on macOS, `%LOCALAPPDATA%\quantlinks`
+on Windows), reuses a reachable node, and otherwise starts the sibling
+`netd --role desktop` for that directory until the shell exits. Explicit
+`--state-dir`/`--role`/`--session-file` flags disable automatic startup and
+connect only to the node you started. See [app-guide.md](app-guide.md) for
+day-to-day UI use.
 
 ## Production packaging and verification scripts
 

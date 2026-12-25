@@ -12,7 +12,7 @@ in-app documentation, whitepaper, and localized static site.
   (the primary specification). Built from `whitepaper/quantlinks-whitepaper.typ`.
 - `whitepaper/` — editable Typst source and build script for the whitepaper.
 - `decisions/` — Architecture Decision Records (ADRs).
-- `quickstart.md` — first-run quick start for desktop, CLI, and headless nodes.
+- `quickstart.md` — first-run quick start for the desktop app and first message.
 - `two-node-tutorial.md` — self-contained two-node walkthrough for a first message.
 - `app-guide.md` — task-oriented walkthrough of the desktop/web control plane and every app workflow.
 - `install.md` — platform installation, service setup, upgrades, and source builds.
@@ -74,6 +74,8 @@ rendered pages, and commit both source and PDF together.
   references stable when editing.
 - ADRs record decisions that affect architecture, licensing, or governance.
 - Operational runbooks live in `docs/runbooks/` and are built into the localized static site.
+- Use `> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`, and `> [!IMPORTANT]` callouts
+  sparingly for prerequisites and safety notes.
 
 ## Building the localized docs site
 

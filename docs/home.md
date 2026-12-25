@@ -8,6 +8,22 @@ store-and-forward links.
 
 ![quantlinks desktop and web control plane overview](assets/screenshots/overview.png "quantlinks control plane overview")
 
+## Get running in four steps
+
+1. **Install and open Quantlinks.** Download the package for your platform from
+   the [releases page](https://github.com/quantlinks/quantlinks/releases) and
+   install it like any other app. See [Install](install.md) for details.
+2. **Finish guided setup.** On first launch the app starts its personal node
+   and opens the Setup wizard. Pick a display name, review the plan, and select
+   **Apply configuration**.
+3. **Add a peer.** Open **Peers & Requests** and share your pairing link or QR
+   code; add the link you receive as a contact.
+4. **Send a message or file.** Open **Connect**, write a message, and drop a
+   file onto the drop zone.
+
+Continue with the [Quick start](quickstart.md) or
+[Using the app](app-guide.md#your-first-10-minutes).
+
 ## Start here
 
 | I want to… | Go to |
@@ -17,7 +33,7 @@ store-and-forward links.
 | Share a file | [Direct file transfer](use-cases/file-transfer.md) |
 | Turn on the VPN and DNS protection | [Private and group VPNs](use-cases/private-group-vpn.md) |
 | Host a site or browse `p2p://` content | [Decentralized web](use-cases/decentralized-web.md) |
-| Run a headless relay or radio node | [Quick start](quickstart.md#4-try-a-headless-or-constrained-node) → [Operator guide](operator-guide.md) |
+| Run a headless relay or radio node | [Operator guide](operator-guide.md) → [Node roles](roles.md) |
 | Connect LoRa radios into a mesh | [Mesh network with RNodes and KISS modems](mesh-network-guide.md) |
 | Fix a problem or read diagnostics | [Troubleshooting](troubleshooting.md) → [Diagnostics guide](observability-guide.md) |
 
@@ -51,7 +67,3 @@ store-and-forward links.
   [Release process](release-process.md), [Update signing](update-signing.md),
   and [Design notes](mesh-links-design.md).
 - [Security policy](../SECURITY.md) and [threat model](threat-model.md).
-
-> **Prototype notice:** quantlinks is early-alpha software. It has not
-> undergone an independent external security review and must not be treated as
-> production-hardened or security-audited.

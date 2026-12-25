@@ -22,12 +22,12 @@
       <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
       <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">跨平台后量子点对点网络与服务栈</span></span>
     </a>
-    <span class="alpha-pill">Alpha</span>
     <div class="header-actions">
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
         <label class="sr-only" for="site-search">搜索文档</label>
-        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" aria-keyshortcuts="/ Control+K Meta+K" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <kbd class="search-shortcut" aria-hidden="true">/</kbd>
         <div id="search-results" class="search-results" hidden></div>
         <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
       </div>
@@ -194,7 +194,7 @@ quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
 </code></pre></div>
 <p>Validates published v1 role and v2 service-boundary vectors and prints a JSON report. Default vector directory is <code>docs/vectors</code>; mismatches exit non-zero. This is workspace verification tooling: the binary and <code>docs/vectors</code> are not installed by release packages. From a source checkout run it with <code>cargo run --locked -p quantlinks-net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors</code>.</p>
 <h2 id="quantlinks-desktop"><code>quantlinks-desktop</code></h2>
-<p>Tauri v2 desktop shell embedding the shared frontend. It accepts <code>--state-dir</code>, <code>--role</code> (default <code>desktop</code>), <code>--session-file</code>, repeatable <code>--diagnostics-url name=http://host:port/path</code> for optional service probes, and <code>--diagnostics-smoke</code> for a headless diagnostics check. It registers <code>p2p://</code> links, tray connection-state icons and tooltips, and system notifications; the renderer holds no keys or tokens. The shell&#39;s only data bridge is the local <code>netctl</code> API client. Start <code>netd</code> with a matching <code>--state-dir</code>/<code>--role</code> (or point at its <code>--session-file</code>) before launching the shell; the default shell endpoint is <code>--role desktop --state-dir quantlinks-state</code>. See <a href="app-guide.html">app-guide.md</a> for day-to-day UI use.</p>
+<p>Tauri v2 desktop shell embedding the shared frontend. It accepts <code>--state-dir</code>, <code>--role</code> (default <code>desktop</code>), <code>--session-file</code>, repeatable <code>--diagnostics-url name=http://host:port/path</code> for optional service probes, and <code>--diagnostics-smoke</code> for a headless diagnostics check. It registers <code>p2p://</code> links, tray connection-state icons and tooltips, and system notifications; the renderer holds no keys or tokens. The shell&#39;s only data bridge is the local <code>netctl</code> API client. With no state flags it uses the per-user data directory (<code>~/.local/share/quantlinks</code> on Linux, <code>~/Library/Application Support/quantlinks</code> on macOS, <code>%LOCALAPPDATA%\quantlinks</code> on Windows), reuses a reachable node, and otherwise starts the sibling <code>netd --role desktop</code> for that directory until the shell exits. Explicit <code>--state-dir</code>/<code>--role</code>/<code>--session-file</code> flags disable automatic startup and connect only to the node you started. See <a href="app-guide.html">app-guide.md</a> for day-to-day UI use.</p>
 <h2 id="production-packaging-and-verification-scripts">Production packaging and verification scripts</h2>
 <ul>
 <li><code>packaging/linux/build-release.sh</code> — build the reproducible Linux tarball, <code>.deb</code>, and <code>.rpm</code> production packages with service units and docs.</li>

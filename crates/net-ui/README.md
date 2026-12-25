@@ -44,8 +44,12 @@ repeatable `--diagnostics-url NAME=URL`, and `--diagnostics-smoke`. It resolves
 the local endpoint and session file for the matching state directory/role (or
 explicit session file), updates tray connection icons/tooltips and host
 diagnostics, sends notifications for degraded/blocked transitions and
-emergency-stop completion, and registers `p2p://` links. Start `netd` with a
-matching `--state-dir`/`--role` before launching the shell; see
+emergency-stop completion, and registers `p2p://` links. With no state flags it
+uses the per-user data directory (`~/.local/share/quantlinks` on Linux,
+`~/Library/Application Support/quantlinks` on macOS, `%LOCALAPPDATA%\quantlinks`
+on Windows), reuses a reachable node there, and otherwise launches the sibling
+`netd --role desktop` for that directory until the shell exits. Explicit
+`--state-dir`/`--role`/`--session-file` flags disable automatic startup; see
 `docs/app-guide.md` for the full desktop/web walkthrough.
 
 ## Localization and accessibility
