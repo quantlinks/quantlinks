@@ -84,7 +84,7 @@ def main() -> int:
         for match in PHASE_RE.finditer(text):
             line = text.count("\n", 0, match.start()) + 1
             errors.append(f"{path.relative_to(root)}:{line}: remove build-phase reference {match.group(0)!r}")
-        relative_text = str(path.relative_to(root))
+        relative_text = path.relative_to(root).as_posix()
         if not any(relative_text == exempt or relative_text.startswith(exempt + "/") for exempt in STATUS_EXEMPT):
             for match in STATUS_RE.finditer(text):
                 line = text.count("\n", 0, match.start()) + 1
