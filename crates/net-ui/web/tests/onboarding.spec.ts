@@ -115,6 +115,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await page.locator("#messages-send").click();
     await expect.poll(() => regionText(page, "#notice-region")).toContain("Message msg-002 queued");
     await expect(page.locator("#messages-body")).toHaveValue("");
+    await expect(page.locator(".chat-message").last()).toContainText("You → moon");
 
     await page.locator("#chat-file-input").setInputFiles({
       name: "notes.txt",

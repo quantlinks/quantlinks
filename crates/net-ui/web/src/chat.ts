@@ -300,7 +300,7 @@ function renderMessage(
   const { i18n, state } = ctx;
   const outbound = message.direction === "outbound";
   const sender = outbound
-    ? i18n.t("chat-you")
+    ? `${i18n.t("chat-you")} → ${contactLabel(state.contacts, message.destination) || i18n.t("chat-your-peer")}`
     : contactLabel(state.contacts, message.source || message.destination);
   const { reply, text } = splitReply(message.body, state.messageReplies[message.id]);
   const status = statusLabel(i18n, message.status);
