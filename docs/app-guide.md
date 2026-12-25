@@ -37,8 +37,10 @@ terminal once the app is installed.
    code, then paste the link you receive into **Add a contact** and select
    **Add contact**. Opening a `p2p://contact` link fills in the form for you.
 5. **Send a message and a file.** Open **Connect**, enter your contact and a
-   message, then select **Send message**. Drag a file onto the drop zone to
-   create a share link you can send with your next message.
+   message, then select **Send message**. Drop a file onto the drop zone; the
+   file is transferred to the contact's mesh endpoint and your message includes
+   a previewable, downloadable file link. Contacts added from a pairing link or
+   QR code carry the endpoint automatically.
 
 If a step does not work, open **Diagnostics** and run the read-only connection
 check, or see [Troubleshooting](troubleshooting.md).
@@ -217,11 +219,14 @@ why; re-run the plan after changing inputs. See
 ![Messages view with conversation list, composer, and shared files](assets/screenshots/messages.png "Messages and file sharing")
 
 The **Messages** view on **Connect** groups messages by day and sender, shows
-timestamps and the daemon-reported delivery state (queued, transmitted, relay
-queued, received, or expired), a draft indicator while you type, reply
-quoting, searchable history, and drag-and-drop file sharing with progress bars
-and inline previews for images/text. Files become `p2p://share` links that can be sent in the next
-message. It also sends a message without manually choosing an envelope. For a self-contained local example, see the
+timestamps and the negotiated delivery state (queued, transmitted, relay queued,
+received, delivered, read, or expired), a draft indicator while you type, reply
+quoting, and searchable history. Drag a file onto the drop zone to transfer it
+to the contact's mesh endpoint with a progress bar; the message carries a
+`p2p://file` link that loads an inline preview (images/text) or a download on
+the receiving node. The daemon returns delivery and read receipts over the
+messaging envelope when the recipient delivers or lists the message. It also
+sends a message without manually choosing an envelope. For a self-contained local example, see the
 [two-node walkthrough](two-node-tutorial.md):
 
 1. Enter a **Destination** (the peer's local identity or display name learned

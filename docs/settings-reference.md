@@ -89,6 +89,7 @@ defaults through system policy, user configuration, and session override.
 | `vpn.routes` | array of strings | `[]` | CIDR-like `address/prefix` route entries, each 1–64 bytes with no control characters; host programming re-validates strict IPv4/IPv6 CIDRs before running OS commands. |
 | `vpn.dns_mode` | enum | `disabled` | `disabled`, `local-split`, or `remote`. |
 | `vpn.kill_switch` | boolean | `false` | Enable tunnel-liveness-bound kill switch. In the control-plane profile, kill-switch policy defaults on and blocks non-tunnel traffic while the tunnel is up and all non-loopback traffic while down/degraded. |
+| `vpn.exit_node` | string | `""` | Preferred mesh endpoint identifier (32 lowercase hex characters) used as the VPN exit node. Empty lets the daemon choose; invalid values are rejected at validation and plan time. |
 
 ## Media (`[media]`)
 

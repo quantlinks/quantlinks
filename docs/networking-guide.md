@@ -246,6 +246,10 @@ DIDs.
 - Route isolation rejects default-route overrides/clearing, non-tunnel routes,
   and prefixes outside allowed overlay ranges. Only tunnel/overlay routes may
   be installed; the host default route is preserved.
+- `vpn.exit_node` selects the mesh endpoint (32 lowercase hex characters) used
+  as the VPN exit node. The value is validated with the rest of the VPN
+  configuration, carried in the host network intent and crash-recovery journal,
+  and shown in configuration provenance. An empty value lets the daemon choose.
 - Kill switch semantics: when enabled and tunnel liveness is up, only tunnel,
   overlay, and loopback traffic is allowed; when down/degraded, only loopback
   is allowed; when disabled, traffic is permitted. State is snapshotted in the

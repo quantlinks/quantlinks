@@ -119,6 +119,12 @@
 <h1>Direct file transfer</h1>
 <p>quantlinks transfers content as verified blobs: fixed 16 KiB chunks are grouped into 256 KiB groups, verified with SHA-384 Merkle hashes, and stored under the blob root hash. Transfers resume from saved bitfields and fail over between peers on unavailable or corrupt chunks.</p>
 <figure class="doc-figure"><img src="../../assets/screenshots/transfers.png" alt="Transfers workload surface" loading="lazy" decoding="async"><figcaption>Transfers workload surface</figcaption></figure>
+<h2 id="send-a-file-from-chat">Send a file from chat</h2>
+<ol>
+<li>Open <strong>Peers &amp; Requests</strong> and add the recipient from their pairing link or QR code so their mesh endpoint is known.</li>
+<li>Open <strong>Connect</strong>, choose the contact as the destination, and drop a file on the attachment area (or select <strong>Attach files</strong>).</li>
+<li>Write an optional message and select <strong>Send message</strong>. The file is sent as a verified, resumable resource transfer to the contact&#39;s mesh endpoint; the message includes a <code>p2p://file</code> link that the recipient can preview or download from the chat view.</li>
+</ol>
 <h2 id="broadband-transfers">Broadband transfers</h2>
 <ol>
 <li>Open <strong>Transfers</strong> to see supervised transfer workloads, lifecycle state, terminal failure cause, and restart count.</li>
@@ -143,12 +149,12 @@
 <ul>
 <li>Site/object transfer limits are enforced by the blob and resource layers: chunk-aligned ranges, bounded compression manifests, and E0 parcel budgets.</li>
 <li>Overnight/huge transfers over E0 are planned with delivery estimates shown before the work starts; the UI never starts bulk work that exceeds the airtime budget.</li>
-<li>The shared control plane&#39;s Transfers table is read-only; lifecycle actions use <code>netctl workload-action</code> where authorized.</li>
-<li>The control plane does not yet expose a drag-and-drop file picker; use the CLI/workload/blob interfaces described in <a href="../content-guide.html">content-guide.md</a>.</li>
+<li>The shared control plane&#39;s Transfers table is read-only; lifecycle actions use <code>netctl workload-action</code> where authorized. Chat file sharing accepts files up to 4 MiB per message, and the daemon retains the most recent completed received payloads in memory for preview/download.</li>
 </ul>
 
       </article>
-      <aside class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul class="toc-list"><li><a class="toc-link" href="#broadband-transfers">Broadband transfers</a></li>
+      <aside class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul class="toc-list"><li><a class="toc-link" href="#send-a-file-from-chat">Send a file from chat</a></li>
+<li><a class="toc-link" href="#broadband-transfers">Broadband transfers</a></li>
 <li><a class="toc-link" href="#constrained-resource-transfers">Constrained resource transfers</a></li>
 <li><a class="toc-link" href="#limits-and-notes">Limits and notes</a></li>
 </ul></aside>
