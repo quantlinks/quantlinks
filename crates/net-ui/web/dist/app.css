@@ -1151,6 +1151,7 @@
   --accent-ink: #ffffff;
   --accent-soft: #e7f2f9;
   --danger: #b50909;
+  --danger-ink: #ffffff;
   --danger-bg: #f8e4e4;
   --ok: #0f6b2f;
   --ok-bg: #e7f4ea;
@@ -1176,6 +1177,7 @@
     --accent-ink: #0b1a30;
     --accent-soft: #16283a;
     --danger: #ffb3bf;
+    --danger-ink: #1a0b0e;
     --danger-bg: #3a1620;
     --ok: #8fe0b5;
     --ok-bg: #143324;
@@ -1527,7 +1529,7 @@ button:disabled {
 button.danger-button {
   border-color: var(--danger);
   background: var(--danger);
-  color: #fff;
+  color: var(--danger-ink);
 }
 
 input[type="checkbox"] {

@@ -36,9 +36,9 @@ test.describe("accessibility", () => {
     });
   }
 
-  test("axe audit passes in dark color scheme", async ({ page }) => {
-    await page.emulateMedia({ colorScheme: "dark" });
-    for (const route of ROUTES) {
+  for (const route of ROUTES) {
+    test(`axe audit passes on ${route} in dark color scheme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: "dark" });
       await openApp(page, { route });
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
@@ -51,8 +51,8 @@ test.describe("accessibility", () => {
         })),
         `${route} dark color scheme`,
       ).toEqual([]);
-    }
-  });
+    });
+  }
 
   test("wizard hints are described and completed steps are announced", async ({ page }) => {
     await openApp(page, { route: "setup" });
