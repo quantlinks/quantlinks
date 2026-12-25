@@ -353,7 +353,7 @@ fn fast_path_rendezvous_probes_direct_candidate_and_falls_back_to_relay() {
     let applied = api
         .apply_fast_path_rendezvous(ApplyFastPathRendezvousRequest {
             session_chain: admin,
-            session_id_hex: begin.session_id_hex,
+            session_id_hex: begin.session_id_hex.clone(),
             peer_message_hex: hex(&answer.encode().unwrap()),
             confirm_candidate: String::new(),
             local_bind: local_bind.to_string(),
@@ -364,7 +364,28 @@ fn fast_path_rendezvous_probes_direct_candidate_and_falls_back_to_relay() {
     assert_eq!(*seen.lock().unwrap(), 21);
     assert_eq!(applied.selected_path, "direct", "{applied:?}");
     assert!(applied.direct_confirmed);
-    assert!(applied.relay_available);
+    assert!(!applied.relay_available);
+    let allocated = RendezvousMessage::new(
+        offer.session,
+        RendezvousKind::RelayAllocated,
+        vec![],
+        Some("127.0.0.1:4444".parse::<SocketAddr>().unwrap()),
+        "",
+    )
+    .unwrap();
+    let relayed = api
+        .apply_fast_path_rendezvous(ApplyFastPathRendezvousRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            session_id_hex: begin.session_id_hex,
+            peer_message_hex: hex(&allocated.encode().unwrap()),
+            confirm_candidate: String::new(),
+            local_bind: local_bind.to_string(),
+            probe_timeout_ms: 1,
+        })
+        .unwrap();
+    assert_eq!(relayed.selected_path, "direct", "{relayed:?}");
+    assert!(relayed.direct_confirmed);
+    assert!(relayed.relay_available);
     let _removed = std::fs::remove_dir_all(&dir);
 }
 

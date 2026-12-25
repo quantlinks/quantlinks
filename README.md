@@ -12,6 +12,17 @@ real-time/asynchronous voice and video over a single post-quantum identity,
 capability, and transport substrate. The same system is designed to run from
 10 Gbps fiber down to 5 bps LoRa, HF, or optical links.
 
+> **100% volunteer-run project.** quantlinks is designed, coded, tested,
+> translated, documented, and supported entirely by unpaid volunteers in their
+> spare time. There is no company or paid staff behind it. Response times on
+> issues and pull requests depend on volunteer availability, and every
+> contribution helps: bug reports, testing on real radios, translations, docs,
+> and code. See [CONTRIBUTING.md](CONTRIBUTING.md) or say hello by opening an
+> issue through [SUPPORT.md](SUPPORT.md).
+
+For everyone, everywhere. We welcome community participation and collaboration
+in the development of this project!
+
 > **Status:** alpha testing; implementation is under active development in
 > this repository. APIs, wire behavior, packaging, and configuration may change
 > between releases. The architecture is published as the

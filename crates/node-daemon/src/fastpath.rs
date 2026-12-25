@@ -24,10 +24,11 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 use std::net::UdpSocket;
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use net_fastpath::{
-    AuthHandshake, FastPathPath, FastPathTunBridge, FastPathTunStats, RendezvousExchange,
-    SessionId, choose_fast_path,
+    AuthHandshake, DEFAULT_RENDEZVOUS_TTL_MS, FastPathPath, FastPathTunBridge, FastPathTunStats,
+    RendezvousExchange, SessionId, choose_fast_path, sanitize_candidates,
 };
 use net_transport_io::LiveConnection;
 use net_vpn::{TunDevice, VpnError};
@@ -222,13 +223,21 @@ impl FastPathRuntime {
         local_candidates: Vec<SocketAddr>,
         relay: Option<SocketAddr>,
     ) -> Result<net_fastpath::RendezvousMessage, DaemonError> {
+        let now_ms = now_ms();
+        self.prune_expired_exchanges(now_ms);
         if self.exchanges.len() >= MAX_FASTPATH_SESSIONS {
             return Err(DaemonError::Operation(String::from(
                 "fast-path rendezvous limit reached",
             )));
         }
-        let exchange = RendezvousExchange::new(session, local_candidates, relay)
-            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let exchange = RendezvousExchange::new_with_expiry(
+            session,
+            local_candidates,
+            relay,
+            now_ms,
+            DEFAULT_RENDEZVOUS_TTL_MS,
+        )
+        .map_err(|error| DaemonError::Operation(error.to_string()))?;
         let offer = exchange
             .offer()
             .map_err(|error| DaemonError::Operation(error.to_string()))?;
@@ -242,13 +251,26 @@ impl FastPathRuntime {
         session: [u8; 16],
         message_bytes: &[u8],
     ) -> Result<FastPathPath, DaemonError> {
+        self.handle_rendezvous_with_policy(session, message_bytes, true)
+    }
+
+    /// Applies one encoded rendezvous message with a loopback policy for
+    /// peer-supplied addresses.
+    pub fn handle_rendezvous_with_policy(
+        &mut self,
+        session: [u8; 16],
+        message_bytes: &[u8],
+        allow_loopback: bool,
+    ) -> Result<FastPathPath, DaemonError> {
+        let now_ms = now_ms();
+        self.prune_expired_exchanges(now_ms);
         let message = net_fastpath::RendezvousMessage::decode(message_bytes)
             .map_err(|error| DaemonError::Operation(error.to_string()))?;
         let exchange = self.exchanges.get_mut(&session).ok_or_else(|| {
             DaemonError::Operation(String::from("unknown fast-path rendezvous session"))
         })?;
         exchange
-            .handle(&message)
+            .handle_at(&message, now_ms, allow_loopback)
             .map_err(|error| DaemonError::Operation(error.to_string()))
     }
 
@@ -258,10 +280,19 @@ impl FastPathRuntime {
         session: [u8; 16],
         candidate: SocketAddr,
     ) -> Result<bool, DaemonError> {
+        let now_ms = now_ms();
+        self.prune_expired_exchanges(now_ms);
         let exchange = self.exchanges.get_mut(&session).ok_or_else(|| {
             DaemonError::Operation(String::from("unknown fast-path rendezvous session"))
         })?;
         Ok(exchange.confirm_direct(candidate))
+    }
+
+    /// Drops expired rendezvous exchanges so stale candidate lists cannot be
+    /// probed or confirmed later.
+    fn prune_expired_exchanges(&mut self, now_ms: u64) {
+        self.exchanges
+            .retain(|_, exchange| !exchange.expire_if_due(now_ms));
     }
 
     /// Returns the selected path for a pending rendezvous exchange.
@@ -281,7 +312,8 @@ impl FastPathRuntime {
 
     /// Returns a cloned pending rendezvous exchange for status inspection.
     #[must_use]
-    pub fn rendezvous_exchange(&self, session: [u8; 16]) -> Option<RendezvousExchange> {
+    pub fn rendezvous_exchange(&mut self, session: [u8; 16]) -> Option<RendezvousExchange> {
+        self.prune_expired_exchanges(now_ms());
         self.exchanges.get(&session).cloned()
     }
 
@@ -534,7 +566,9 @@ pub fn punch_udp_candidate(
     candidates: &[SocketAddr],
     timeout: Duration,
 ) -> Result<Option<SocketAddr>, DaemonError> {
-    if candidates.is_empty() {
+    let allow_loopback = local_bind.ip().is_loopback();
+    let safe_candidates = sanitize_candidates(candidates, allow_loopback);
+    if safe_candidates.is_empty() {
         return Ok(None);
     }
     let socket = UdpSocket::bind(local_bind).map_err(|error| {
@@ -545,7 +579,7 @@ pub fn punch_udp_candidate(
     probe.extend_from_slice(b"QFPR");
     probe.push(1);
     probe.extend_from_slice(&session);
-    for candidate in candidates {
+    for candidate in &safe_candidates {
         let _sent = socket.send_to(&probe, candidate);
     }
     let deadline = std::time::Instant::now() + timeout;
@@ -579,6 +613,14 @@ pub fn punch_udp_candidate(
         }
     }
     Ok(None)
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| {
+            u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 fn vpn_error(error: VpnError) -> DaemonError {
@@ -848,6 +890,35 @@ mod tests {
         assert_eq!(rows[0].datagrams_from_quic, 1);
         let _signal = done_tx.send(());
         server_task.await.unwrap();
+    }
+
+    #[test]
+    fn expired_rendezvous_exchanges_are_pruned_before_use() {
+        let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)), 4444);
+        let mut runtime = FastPathRuntime::new();
+        let offer = runtime
+            .begin_rendezvous([5; 16], vec![local], None)
+            .unwrap();
+        let expired =
+            RendezvousExchange::new_with_expiry([5; 16], vec![local], None, 0, 1).unwrap();
+        let _replaced = runtime.exchanges.insert([5; 16], expired);
+        assert!(
+            runtime
+                .handle_rendezvous([5; 16], &offer.encode().unwrap())
+                .is_err()
+        );
+        assert!(runtime.rendezvous_exchange([5; 16]).is_none());
+        let unsafe_candidate = SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), 4444);
+        assert_eq!(
+            punch_udp_candidate(
+                SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+                [7; 16],
+                &[unsafe_candidate],
+                Duration::from_millis(50)
+            )
+            .unwrap(),
+            None
+        );
     }
 
     #[test]

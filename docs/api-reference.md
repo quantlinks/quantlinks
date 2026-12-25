@@ -55,7 +55,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `ShareSupportBundle` | `session:config` | `ShareSupportBundleRequest` | `SupportShareInfo` | Verify a signed support inbox invite, seal and sign a reviewed bundle for private sharing, and return the signed transport message and verification code. |
 | `SubmitSupportSubmission` | `session:config` | `SubmitSupportSubmissionRequest` | `SupportSubmissionInfo` | Verify a signed support transport submission and admit its one-time encrypted bundle into the local support inbox. |
 | `StartResourceTransfer` | `session:config` | `StartResourceTransferRequest` | `StartResourceTransferResponse` | Start an outbound constrained resumable resource transfer to a mesh endpoint. |
-| `BeginFastPathRendezvous` | `session:config` | `BeginFastPathRendezvousRequest` | `FastPathRendezvousInfo` | Begin a direct-versus-relay fast-path rendezvous exchange and return the signed offer message. |
+| `BeginFastPathRendezvous` | `session:config` | `BeginFastPathRendezvousRequest` | `FastPathRendezvousInfo` | Begin a direct-versus-relay fast-path rendezvous exchange and return the encoded offer message. |
 | `ApplyFastPathRendezvous` | `session:config` | `ApplyFastPathRendezvousRequest` | `FastPathRendezvousInfo` | Apply a peer rendezvous answer, attempt optional direct UDP hole-punch confirmation, and select direct or relay path. |
 
 ## Control actions

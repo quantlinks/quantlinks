@@ -490,7 +490,7 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         idempotency_key: false,
         audit: false,
         ui_surface: "diagnostics",
-        summary: "Begin a direct-versus-relay fast-path rendezvous exchange and return the signed offer message.",
+        summary: "Begin a direct-versus-relay fast-path rendezvous exchange and return the encoded offer message.",
     },
     ActionDescriptor {
         rpc: "ApplyFastPathRendezvous",

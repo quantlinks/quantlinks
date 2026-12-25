@@ -4482,7 +4482,7 @@ impl ApiStateSource for DaemonState {
             offer_message_hex: hex_bytes(&encoded),
             selected_path: path,
             direct_confirmed: false,
-            relay_available: relay_addr.is_some(),
+            relay_available: false,
         })
     }
 
@@ -4523,6 +4523,7 @@ impl ApiStateSource for DaemonState {
                     })?,
             )
         };
+        let allow_loopback = bind.is_some_and(|address| address.ip().is_loopback());
         let candidates = {
             let mut runtime = self.fastpath.lock().map_err(|_| {
                 ApiError::from(DaemonError::Operation(String::from(
@@ -4530,7 +4531,7 @@ impl ApiStateSource for DaemonState {
                 )))
             })?;
             let _path = runtime
-                .handle_rendezvous(session_id, peer_message)
+                .handle_rendezvous_with_policy(session_id, peer_message, allow_loopback)
                 .map_err(ApiError::from)?;
             bind.map(|_| runtime.rendezvous_peer_candidates(session_id))
         };
