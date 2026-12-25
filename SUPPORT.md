@@ -1,8 +1,9 @@
 # Getting help with quantlinks
 
 quantlinks is an early-alpha project. Documentation is the fastest way to get
-unstuck, and the issue tracker is the best place to ask a usage question or
-report a problem.
+unstuck, [GitHub Discussions](https://github.com/quantlinks/quantlinks/discussions)
+is the place to ask usage questions or discuss designs, and the issue tracker
+is the place to report a bug or request a concrete feature.
 
 ## Read first
 
@@ -21,7 +22,11 @@ report a problem.
 
 ## Ask a question or report a problem
 
-Open an issue through the
+Use [GitHub Discussions](https://github.com/quantlinks/quantlinks/discussions)
+for usage questions, troubleshooting help, design ideas, and general
+community discussion. Discussions are searchable and can be linked by URL.
+
+Report reproducible bugs and concrete feature requests through the
 [issue chooser](https://github.com/quantlinks/quantlinks/issues/new/choose).
 It includes templates for bug reports, feature/design proposals, and usage or
 documentation questions. Helpful reports include:

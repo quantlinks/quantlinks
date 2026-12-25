@@ -68,6 +68,10 @@ jobs:
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: cargo-deny@0.22.3
+      - name: Install pinned osv-scanner
+        run: sudo ./scripts/verify/install-osv-scanner.sh /usr/local/bin
+      - name: OSV dependency scan across all lockfiles
+        run: ./scripts/verify/check-osv.sh
       - name: Release guard (licences, locales, assets, release tests)
         run: ./scripts/verify/release-guard.sh
 
@@ -425,6 +429,7 @@ jobs:
     environment: release
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -444,6 +449,26 @@ jobs:
           compgen -G "release/release-evidence/release-linux/*.tar.gz" >/dev/null
           compgen -G "release/release-evidence/release-macos/*.zip" >/dev/null
           compgen -G "release/release-evidence/release-windows/*" >/dev/null
+          python3 scripts/release/verify-release-evidence.py \
+            --evidence-dir release/release-evidence \
+            --release-id "${RELEASE_ID}" \
+            --channel "${CHANNEL}"
+      - name: Install pinned cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: "v3.1.7"
+      - name: Sign release checksums with Sigstore
+        run: |
+          set -euo pipefail
+          cosign sign-blob --yes \
+            --bundle release/release-evidence/SHA384SUMS.sigstore.json \
+            release/release-evidence/SHA384SUMS
+          test -s release/release-evidence/SHA384SUMS.sigstore.json
+      - name: Select release upload files
+        env:
+          CHANNEL: ${{ inputs.channel || 'stable' }}
+          RELEASE_ID: ${{ github.ref_name }}
+        run: |
           python3 scripts/release/verify-release-evidence.py \
             --evidence-dir release/release-evidence \
             --release-id "${RELEASE_ID}" \
@@ -472,7 +497,7 @@ jobs:
             exit 1
           fi
           ASSETS="$(gh release view "${TAG}" --json assets --jq '.assets[].name')"
-          for required in SHA384SUMS sbom.cdx.json provenance.json cargo-deny.txt; do
+          for required in SHA384SUMS SHA384SUMS.sigstore.json sbom.cdx.json provenance.json cargo-deny.txt; do
             if ! grep -qx "${required}" <<<"${ASSETS}"; then
               echo "::error::Draft release missing asset ${required}."
               exit 1

@@ -164,9 +164,12 @@ The repository gates cover the shipped surfaces end to end:
   default CI wall-clock threshold. See `docs/measurements/README.md`.
 - **Security/supply-chain closure:** live attack surfaces are audited in
   `docs/threat-model.md`; `scripts/verify/supply-chain-review.sh`
-  records advisory/license/ban/source checks and pinned upstream diffs;
-  `docs/supply-chain-pins.json` and the upgrade checklist cover noq, wasmtime,
-  libcrux, Typst, and Kani, with a documented cargo-vet equivalent.
+  records advisory/license/ban/source checks, the recursive OSV scan across
+  every Cargo and pnpm lockfile (`scripts/verify/check-osv.sh` with the
+  expiring exception register in `osv-scanner.toml`), and pinned upstream
+  diffs; `docs/supply-chain-pins.json` and the upgrade checklist cover noq,
+  wasmtime, libcrux, Typst, and Kani, with a documented cargo-vet equivalent.
+  CI also runs an OpenSSF Scorecard workflow and a hash-pinned semgrep install.
 - **Soak, abuse, and chaos coverage:** bounded tests cover daemon journal
   restart/recovery, A/B file-slot upgrade/rollback/restart, handle rotation/
   recovery, replay windows, and plugin resource quota abuse. The isolated

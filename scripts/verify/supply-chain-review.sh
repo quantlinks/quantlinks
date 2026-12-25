@@ -18,6 +18,15 @@ else
   echo "error: cargo-deny is required for supply-chain review" >&2
   exit 1
 fi
+if command -v osv-scanner >/dev/null 2>&1; then
+  ./scripts/verify/check-osv.sh > "$out/osv-scanner.txt" 2>&1 || {
+    cat "$out/osv-scanner.txt"
+    exit 1
+  }
+else
+  echo "error: osv-scanner is required for supply-chain review" >&2
+  exit 1
+fi
 baseline="${SUPPLY_CHAIN_BASELINE:-}"
 if [[ -n "$baseline" && ! -f "$baseline" ]]; then
   echo "supply-chain-review: baseline artifact not found ($baseline); recording undiffed output"

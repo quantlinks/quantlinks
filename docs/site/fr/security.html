@@ -119,12 +119,15 @@
 <h1>Security policy</h1>
 <h2 id="reporting-a-vulnerability">Reporting a vulnerability</h2>
 <p>Report vulnerabilities through GitHub&#39;s private vulnerability reporting: <a href="https://github.com/quantlinks/quantlinks/security/advisories/new">https://github.com/quantlinks/quantlinks/security/advisories/new</a></p>
-<p>Do not open public issues, discussions, or pull requests for vulnerabilities until a fix has been released. Do not include private keys, tokens, or plaintext user data in reports.</p>
+<p>If GitHub&#39;s private vulnerability reporting form is unavailable, open a minimal public issue asking a maintainer to establish a private channel without disclosing vulnerability details. Do not open public issues, discussions, or pull requests containing vulnerability details until a fix has been released. Do not include private keys, tokens, or plaintext user data in reports.</p>
 <h2 id="disclosure-policy">Disclosure policy</h2>
 <ul>
 <li>We aim to acknowledge reports within <strong>3 business days</strong>.</li>
 <li>We will confirm or reject the report within <strong>10 business days</strong> and keep reporters updated as work progresses.</li>
 <li>We coordinate disclosure with the reporter and target a public advisory within <strong>90 days</strong> of confirmation, sooner once a fix is available.</li>
+<li>We prioritise fixes by severity. Critical vulnerabilities and vulnerabilities with publicly known exploits are fixed as rapidly as possible; publicly known medium-or-higher severity vulnerabilities with an available fix are not intentionally left unpatched beyond 60 days.</li>
+<li>With the reporter&#39;s permission, we credit reporters in advisories and release notes. Reporters who request anonymity are not named.</li>
+<li>Security fixes are identified in release notes, including any assigned CVE or advisory identifier when available.</li>
 <li>There is no private &quot;security partner&quot; tier and no group that receives fixes before everyone else. Advisories are public and all users receive fixes at the same time.</li>
 <li>We do not operate a bug bounty program at this time.</li>
 </ul>
@@ -142,10 +145,12 @@
 <p>The project is in architecture and early implementation stage. Security fixes are provided for the latest released version and the <code>main</code> branch.</p>
 <h2 id="related-security-documentation">Related security documentation</h2>
 <ul>
-<li><a href="threat-model.html">Threat model</a> — residual risks and non-claims</li>
+<li><a href="threat-model.html">Threat model and assurance case</a> — residual risks, security requirements, trust boundaries, and non-claims</li>
 <li><a href="limits.html">Limits and restrictions</a> — hard limits, cutoffs, and non-goals</li>
 <li><a href="observability-guide.html">Observability and diagnostics</a> — redaction, support bundles, and emergency stop</li>
 <li><a href="verification.html">Verification</a> — continuous verification gates</li>
+<li><a href="release-engineering.html">Release engineering</a> — dependency and vulnerability policy, reproducible builds, SBOM, provenance, and release signing</li>
+<li><a href="https://github.com/quantlinks/quantlinks/blob/main/MAINTAINERS.md">Maintainers</a> — roles, access continuity, and 2FA rules</li>
 </ul>
 
       </article>

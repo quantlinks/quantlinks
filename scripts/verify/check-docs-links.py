@@ -64,6 +64,8 @@ def main() -> int:
         root / "SECURITY.md",
         root / "GOVERNANCE.md",
         root / "SUPPORT.md",
+        root / "MAINTAINERS.md",
+        root / "ROADMAP.md",
     ]
     markdown_files.extend(sorted((root / "crates").glob("*/README.md")))
     for path in sorted((root / "docs").rglob("*.md")):

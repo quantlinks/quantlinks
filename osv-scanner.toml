@@ -1,0 +1,82 @@
+# OSV-Scanner policy for all quantlinks lockfiles.
+#
+# Every ignore entry is an informational RustSec advisory (unmaintained or
+# unsound API), not a CVE with an available fix in the current dependency
+# graph. See docs/release-engineering.md#dependency-and-vulnerability-policy
+# for the upstream chains and review policy. Entries expire so an exception
+# cannot silently become permanent; add a new justified entry when revisiting.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2023-0089"
+reason = "atomic-polyfill (unmaintained) comes from heapless 0.7.17 via wasmtime 51 -> cranelift-codegen -> postcard 1.2.0; no newer stable postcard yet."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0574"
+reason = "heapless 0.7.17 unsound API advisory; build-time dependency via wasmtime 51 -> cranelift-codegen -> postcard 1.2.0; fixed only in 0.9.4 and postcard has not adopted it."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0575"
+reason = "heapless 0.7.17 unsound API advisory; build-time dependency via wasmtime 51 -> cranelift-codegen -> postcard 1.2.0; fixed only in 0.9.4 and postcard has not adopted it."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0576"
+reason = "heapless 0.7.17 unsound API advisory; build-time dependency via wasmtime 51 -> cranelift-codegen -> postcard 1.2.0; fixed only in 0.9.4 and postcard has not adopted it."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0577"
+reason = "heapless 0.7.17 unsound API advisory; build-time dependency via wasmtime 51 -> cranelift-codegen -> postcard 1.2.0; fixed only in 0.9.4 and postcard has not adopted it."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0578"
+reason = "heapless 0.7.17 unsound API advisory; build-time dependency via wasmtime 51 -> cranelift-codegen -> postcard 1.2.0; fixed only in 0.9.4 and postcard has not adopted it."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0579"
+reason = "heapless 0.7.17 unsound API advisory; build-time dependency via wasmtime 51 -> cranelift-codegen -> postcard 1.2.0; fixed only in 0.9.4 and postcard has not adopted it."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0580"
+reason = "heapless 0.7.17 unsound API advisory; build-time dependency via wasmtime 51 -> cranelift-codegen -> postcard 1.2.0; fixed only in 0.9.4 and postcard has not adopted it."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0581"
+reason = "heapless 0.7.17 unsound API advisory; build-time dependency via wasmtime 51 -> cranelift-codegen -> postcard 1.2.0; fixed only in 0.9.4 and postcard has not adopted it."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0582"
+reason = "heapless 0.7.17 unsound API advisory; build-time dependency via wasmtime 51 -> cranelift-codegen -> postcard 1.2.0; fixed only in 0.9.4 and postcard has not adopted it."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0173"
+reason = "proc-macro-error2 (unmaintained) comes from hax-lib 0.3.7 in the pinned crypto-provider macro stack; no replacement release in the pinned libcrux/hax line."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0215"
+reason = "smallstr (unmaintained) comes from yrs 0.28.2, which is the latest release and still depends on it."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+reason = "zvariant 5.x (unmaintained) comes from Tauri desktop plugin stack via zbus 5.19.0; latest tauri-plugin-notification/single-instance still use zbus 5."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+reason = "zbus_names 4.x (unmaintained) comes from Tauri desktop plugin stack via zbus 5.19.0; latest plugins still use zbus 5."
+effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+reason = "zvariant_derive 5.x (unmaintained) comes from Tauri desktop plugin stack via zbus 5.19.0; latest plugins still use zbus 5."
+effectiveUntil = "2027-06-30T00:00:00Z"

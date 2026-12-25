@@ -162,7 +162,7 @@
 <li><strong>guard</strong>: runs the dependency/licence/deny gate (<code>scripts/lint.sh deny</code>) and verifies that release locale/policy assets are complete; a missing launch-locale string, missing runbook/policy asset, or disallowed dependency (for example <code>ring</code>, classical-only TLS, or a banned crypto crate) fails the workflow before any artifact can publish.</li>
 <li><strong>build matrix</strong>: builds Linux x86_64 (default tokio path; the optional Linux-only compio <code>io_uring</code> feature is compiled and tested in the workspace Rust gate), macOS universal, and Windows MSVC packages using the reproducible scripts above; installs cargo-auditable for the release binaries so dependency metadata is embedded in an ELF/Mach-O/PE auditable section; runs package smoke tests against the produced binaries (including a clean Ubuntu container on Linux) and validates the service assets.</li>
 <li><strong>supply-chain</strong>: generates CycloneDX SBOMs, SHA-384 checksums, SLSA v1 provenance for the emitted subjects, and cargo-deny/licence audit output; uploads unsigned manifest templates (per target artifact) ready for offline HSM signing.</li>
-<li><strong>publish</strong>: tag-gated release job uploads the collected artifacts, checksums, SBOM, provenance, and unsigned manifest templates to the GitHub release for the selected channel. Production signing remains offline/HSM gated: the operator completes the offline signing steps above and attaches the resulting signed manifest before rolling out through the updater. CI holds no release private keys.</li>
+<li><strong>publish</strong>: tag-gated release job verifies the evidence, signs <code>SHA384SUMS</code> with keyless Sigstore/cosign under the release job&#39;s OIDC identity, and uploads the artifacts, checksums, <code>SHA384SUMS.sigstore.json</code>, SBOM, provenance, and unsigned manifest templates to the GitHub release for the selected channel. Production manifest signing remains offline/HSM gated: the operator completes the offline signing steps above and attaches the resulting signed manifest before rolling out through the updater. CI holds no release private keys.</li>
 </ul>
 <h2 id="supply-chain-artifacts">Supply-chain artifacts</h2>
 <p>Every release run emits:</p>
@@ -170,10 +170,21 @@
 <li><code>sbom.cdx.json</code> — deterministic CycloneDX 1.5 SBOM generated from <code>cargo metadata --locked</code>, with component names, versions, and licenses;</li>
 <li><code>SHA384SUMS</code> — SHA-384 digests of every published artifact and metadata file;</li>
 <li><code>provenance.json</code> — SLSA v1 provenance with subjects/digests, builder identity, invocation, and source commit;</li>
+<li><code>SHA384SUMS.sigstore.json</code> — keyless Sigstore/cosign bundle over <code>SHA384SUMS</code>, created by the draft-attach job and verified with <code>cosign verify-blob</code> using the release workflow identity and <code>https://token.actions.githubusercontent.com</code> issuer as documented in <code>docs/release-process.md</code>;</li>
 <li><code>cargo-deny.txt</code> — advisories/bans/licenses/sources audit output;</li>
 <li>audit metadata embedded in compiled binaries via <code>cargo auditable build</code> (verified by checking for the <code>.dep-v0</code> section on ELF artifacts).</li>
 </ul>
 <p><code>scripts/release/generate-provenance.py</code> emits the provenance JSON and <code>SHA384SUMS</code>; it is deterministic given the commit, channel, release id, and artifact files.</p>
+<h2 id="dependency-and-vulnerability-policy">Dependency and vulnerability policy</h2>
+<p>All lockfiles are monitored, not just the root workspace: the CI <code>deny</code> job, scheduled supply-chain review, and release guard run <code>scripts/verify/check-osv.sh</code>, which invokes OSV-Scanner recursively across the root <code>Cargo.lock</code>, <code>fuzz/Cargo.lock</code>, <code>property-tests/Cargo.lock</code>, <code>crates/net-ui/src-tauri/Cargo.lock</code>, and <code>crates/net-ui/web/pnpm-lock.yaml</code>. <code>cargo deny check advisories bans licenses sources</code> remains the workspace license/ban/source gate, and the semgrep job installs from the hash-pinned <code>.github/requirements/semgrep.txt</code> lockfile.</p>
+<p><code>osv-scanner.toml</code> is the reviewed exception register. Every ignored advisory must name the upstream chain, explain why it is not actionable, and carry an <code>effectiveUntil</code> date. When an exception expires, CI fails until the dependency is updated or the exception is renewed with fresh justification. New medium-or-higher severity vulnerabilities with an available fix should be patched promptly and must not remain unpatched for more than 60 days. Dependabot keeps lockfile coverage and advisory visibility without opening pull requests; dependency refreshes are reviewed and landed through the supply-chain review.</p>
+<p>Current exceptions (all informational RustSec advisories, not CVE advisories):</p>
+<div class="table-wrap"><table><thead><tr><th>Advisory</th><th>Upstream chain</th><th>Why it remains</th></tr></thead><tbody>
+<tr><td><code>RUSTSEC-2023-0089</code> (atomic-polyfill), <code>RUSTSEC-2026-0574</code>..<code>0582</code> (heapless 0.7.17 unsound APIs)</td><td><code>wasmtime 51</code> → <code>cranelift-codegen</code> → <code>postcard 1.2.0</code> → <code>heapless 0.7.17</code></td><td>postcard&#39;s only newer release is a 2.0 release candidate; revisit when stable postcard adopts heapless 0.9.4</td></tr>
+<tr><td><code>RUSTSEC-2026-0173</code> (proc-macro-error2)</td><td><code>hax-lib 0.3.7</code> macro stack in the pinned crypto-provider dependencies</td><td>no replacement in the pinned libcrux/hax line; revisit with the next pinned crypto-provider update</td></tr>
+<tr><td><code>RUSTSEC-2026-0215</code> (smallstr)</td><td><code>yrs 0.28.2</code> (latest release)</td><td>unmaintained advisory with no fixed upstream version</td></tr>
+<tr><td><code>RUSTSEC-2026-0370</code>..<code>0372</code> (zvariant, zbus_names, zvariant_derive)</td><td>Tauri desktop notification/single-instance plugins → <code>zbus 5.19.0</code></td><td>latest plugin releases still use the zbus 5 line; revisit when they move to zbus 6</td></tr>
+</tbody></table></div>
 <h2 id="fork-and-rename">Fork-and-rename</h2>
 <p><code>scripts/release/fork-rename.sh</code> exports a clean copy of the repository to a new directory and rewrites the product/bundle identifiers and unit/service names in packaging, Tauri config, and release docs without touching protocol identifiers or source-level crate names. This lets downstream forks produce installable builds under their own name while preserving upstream protocol compatibility and the AGPL-3.0-only/CC-BY-4.0 licence notices. Review the rewritten diff before publishing a fork&#39;s first release.</p>
 <h2 id="documentation-pipeline">Documentation pipeline</h2>
@@ -252,6 +263,7 @@
 <li><a class="toc-link" href="#cnsa-2-0-release-signing-and-verification">CNSA 2.0 release signing and verification</a></li>
 <li><a class="toc-link" href="#release-channels-and-publishing-workflow">Release channels and publishing workflow</a></li>
 <li><a class="toc-link" href="#supply-chain-artifacts">Supply-chain artifacts</a></li>
+<li><a class="toc-link" href="#dependency-and-vulnerability-policy">Dependency and vulnerability policy</a></li>
 <li><a class="toc-link" href="#fork-and-rename">Fork-and-rename</a></li>
 <li><a class="toc-link" href="#documentation-pipeline">Documentation pipeline</a></li>
 <li><a class="toc-link" href="#desktop-installers-and-role-distribution">Desktop, installers, and role distribution</a></li>
