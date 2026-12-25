@@ -17,6 +17,28 @@ use it for production secrets or as a security-audited service. See the
 | Build from source | See [install.md](install.md) for prerequisites and reproducible builds |
 | Understand every feature/program | See [features.md](features.md), [programs.md](programs.md), and [settings-reference.md](settings-reference.md) |
 
+## Try the desktop app first
+
+If a release package is available for your platform, this is the shortest path
+to a working node. You do not need a terminal.
+
+1. Install the package using the [install guide](install.md), then open
+   **Quantlinks**.
+2. The guided setup wizard opens on first launch. Enter a display name, keep
+   or adjust the fast-transfer defaults, choose whether to enable the VPN, and
+   review the configuration plan.
+3. Confirm **Apply configuration**. **Overview** then shows connection state,
+   peer count, latency, throughput, encryption health, and VPN controls.
+4. Open **Peers & Requests**, copy your pairing link or QR code, and send it to
+   the person you want to connect with.
+5. Open **Connect**, enter their contact address, and send a message. Drag a
+   file onto the drop zone to share it.
+
+![Guided setup wizard](assets/screenshots/setup.png "Guided setup")
+
+Continue with [Using the app](app-guide.md) for every workflow, or use the
+command-line path below to run a node without the desktop shell.
+
 ## Build a production artifact from source
 
 If a prebuilt artifact is not available for your platform, build the production
@@ -262,7 +284,7 @@ recovered automatically on restart; a live daemon still blocks duplicates.
 
 - [two-node-tutorial.md](two-node-tutorial.md) — run two local nodes and exchange a first message
 - [app-guide.md](app-guide.md) — step-by-step walkthrough of every app workflow and control
-- [features.md](features.md) — implemented features and exposure
+- [features.md](features.md) — what you can do and where to find it
 - [programs.md](programs.md) — all binaries, defaults, and scripts
 - [user-guide.md](user-guide.md) — UI, CLI, and day-to-day usage
 - [operator-guide.md](operator-guide.md) — services, updates, recovery

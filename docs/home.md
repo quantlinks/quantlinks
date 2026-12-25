@@ -1,98 +1,56 @@
 # quantlinks documentation
 
 quantlinks is a cross-platform, post-quantum peer-to-peer network and service
-stack in Rust. It unifies encrypted chat, direct file transfer, decentralized
-web hosting, private and group VPNs, sandboxed services, and real-time or
-asynchronous voice and video over one post-quantum identity, capability, and
-transport substrate.
-
-The same system is designed to run from broadband and fiber links down to
-constrained 5 bps radio, optical, and store-and-forward links. Every path,
-workload, capability, and policy decision is explicit about its envelope,
-routing profile, wire cost, and authority.
+stack in Rust. You use one identity to chat, share files, host sites, run a
+private VPN, offer sandboxed services, and make voice or video calls over
+whatever links are available — from fiber and Wi-Fi down to slow radio and
+store-and-forward links.
 
 ![quantlinks desktop and web control plane overview](assets/screenshots/overview.png "quantlinks control plane overview")
 
-## Use cases
-
-- **[Use-case guides](use-cases.md):** goal-oriented walkthroughs for encrypted
-  chat, direct file transfer, decentralized web hosting and browsing, private
-  and group VPNs, sandboxed services, voice/video, and constrained/DTN links.
-- **[Mesh network setup with RNode and KISS modems](mesh-network-guide.md):**
-  sign a spectrum policy, configure two or three nodes on a shared LoRa channel,
-  verify discovery, and relay messages.
-
 ## Start here
 
-- **[Quick start](quickstart.md):** install, run a local node from a source
-  checkout, and verify setup on Linux, macOS, or Windows.
-- **[Two-node walkthrough](two-node-tutorial.md):** run two local nodes and
-  exchange a first message in a few commands.
-- **[Using the app](app-guide.md):** step-by-step desktop and web workflows for
-  connect presets, messages, delegations, workloads, network, diagnostics,
-  telemetry consent, support sharing, and updates.
-- **[Install and upgrade](install.md):** packages, platform integration, source
-  builds, and reproducibility prerequisites.
-- **[Troubleshooting](troubleshooting.md):** diagnostics, common startup and
-  auth failures, and how to get help.
+| I want to… | Go to |
+| --- | --- |
+| Install the app and get online | [Quick start](quickstart.md) → [Using the app](app-guide.md#your-first-10-minutes) |
+| Add a peer and send a message | [Encrypted chat](use-cases/encrypted-chat.md) |
+| Share a file | [Direct file transfer](use-cases/file-transfer.md) |
+| Turn on the VPN and DNS protection | [Private and group VPNs](use-cases/private-group-vpn.md) |
+| Host a site or browse `p2p://` content | [Decentralized web](use-cases/decentralized-web.md) |
+| Run a headless relay or radio node | [Quick start](quickstart.md#4-try-a-headless-or-constrained-node) → [Operator guide](operator-guide.md) |
+| Connect LoRa radios into a mesh | [Mesh network with RNodes and KISS modems](mesh-network-guide.md) |
+| Fix a problem or read diagnostics | [Troubleshooting](troubleshooting.md) → [Diagnostics guide](observability-guide.md) |
 
 ## Explore the stack
 
-- **[Feature catalog](features.md):** every implemented feature area, where it
-  is exposed, and its restrictions.
-- **[Programs and tooling](programs.md):** `netd`, `netctl`, role binaries,
-  release/verification tools, and development scripts.
-- **[User guide](user-guide.md):** start a node, use the shared UI and CLI, and
-  review capabilities and plan/apply safety.
-- **[Operator guide](operator-guide.md):** roles, services, state layout,
-  updates, telemetry, recovery, and emergency stop.
-- **[Settings reference](settings-reference.md):** every configuration field
-  with defaults, allowed values, validation, and UI behavior.
-- **[Networking, routing, and VPNs](networking-guide.md):** envelopes,
-  transport, overlay profiles, resolver, VPN, and leak protection.
-- **[Content, sync, and media](content-guide.md):** verified blobs, `p2p://`
-  sites, CRDT rooms, and voice/video media.
-- **[Plugins](plugins-guide.md):** signed manifests, tokens, sandboxing,
-  resource limits, and IPC.
-- **[LoRa radio hardware](radio-hardware.md):** flash RNode or compatible KISS
-  firmware on Heltec/RAK boards and connect them over USB serial.
-- **[Mesh network setup](mesh-network-guide.md):** build a multi-node RNode/KISS
-  mesh, sign a spectrum policy, and verify paths and relaying.
-- **[Constrained operation](constrained-guide.md):** E0 radio drivers, airtime,
-  custody, DTN contact plans, and resilience.
-- **[Identity and capabilities](identity-guide.md):** keys, custody, recovery,
-  pq-UCAN delegation, and admin sessions.
-- **[Observability and diagnostics](observability-guide.md):** qlog, metrics,
-  OTLP telemetry, support bundles, doctor, and emergency stop.
-- **[Limits and restrictions](limits.md):** hard limits, cutoffs, and explicit
-  non-goals in one place.
+- **Everyday use:** [Using the app](app-guide.md) walks through guided setup,
+  the dashboard, messages and file sharing, pairing, VPN controls, workloads,
+  settings, and diagnostics. [User guide](user-guide.md) covers roles, CLI
+  workflows, and privacy defaults.
+- **What it can do:** [Capabilities](features.md) lists features, where to
+  find them in the app, requirements, and limits.
+- **Use cases:** [Use cases](use-cases.md) has step-by-step guides for chat,
+  file transfer, sites, VPNs, sandboxed services, and voice/video.
+- **Network and security:** [Networking, routing, and VPNs](networking-guide.md),
+  [Identity and capabilities](identity-guide.md), [Policy and envelopes](policy.md),
+  and [Limits and restrictions](limits.md).
+- **Configuration:** [Settings reference](settings-reference.md),
+  [Configuration guide](configuration-guide.md), and
+  [CLI reference](cli-reference.md).
+- **Operations:** [Node roles](roles.md), [Operator guide](operator-guide.md),
+  [Observability and diagnostics](observability-guide.md), and
+  [Troubleshooting](troubleshooting.md).
+- **Radio and constrained links:** [LoRa radio hardware](radio-hardware.md),
+  [Constrained and delay-tolerant operation](constrained-guide.md), and
+  [Mesh network setup](mesh-network-guide.md).
 
-## Quick paths
+## For maintainers
 
-- [Quick start](quickstart.md) — install, run a local node, and verify setup.
-- [Two-node walkthrough](two-node-tutorial.md) — start two local nodes and deliver a message.
-- [Using the app](app-guide.md) — step-by-step walkthrough of every control-plane workflow and control label.
-- [Install and upgrade](install.md) — packages, platform integration, source
-  builds, and reproducibility prerequisites.
-- [User guide](user-guide.md) — UI summary, CLI workflows, and privacy defaults.
-- [CLI reference](cli-reference.md) — commands, flags, defaults, and exit codes.
-- [Configuration guide](configuration-guide.md) — layered TOML, policy, and
-  plan/apply semantics.
-- [Policy and envelopes](policy.md) — cutoffs, wire budgets, presets, and
-  `PolicyBundle` schema.
-- [In-app control-plane guide](../crates/net-ui/web/docs/ui-guide.md) — every UI surface and control.
-- [Troubleshooting](troubleshooting.md) — diagnostics and common failures.
-
-## Security and limitations
-
-- **[Security policy](../SECURITY.md)** — private vulnerability reporting,
-  disclosure timelines, and scope boundaries.
-- **[Threat model](threat-model.md)** — residual risks, non-claims, Profile C
-  privacy caveats, operational hardening, and retention coverage.
-- **[Limits and restrictions](limits.md)** — numeric caps and fail-closed
-  restrictions.
-- **[Verification](verification.md)** — continuous verification gates,
-  conformance vectors, and hardware measurement caveats.
+- [Programs and tooling](programs.md), [API reference](api-reference.md),
+  [Verification](verification.md), [Release engineering](release-engineering.md),
+  [Release process](release-process.md), [Update signing](update-signing.md),
+  and [Design notes](mesh-links-design.md).
+- [Security policy](../SECURITY.md) and [threat model](threat-model.md).
 
 > **Prototype notice:** quantlinks is early-alpha software. It has not
 > undergone an independent external security review and must not be treated as

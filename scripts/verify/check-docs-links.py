@@ -11,6 +11,10 @@ LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 IMAGE_RE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
 HREF_RE = re.compile(r'(?:href|src)="([^"]+)"')
 PHASE_RE = re.compile(r"(?i)\bphases?\b")
+STATUS_RE = re.compile(
+    r"(?i)(\*\*status:\*\*|\*\*implementation status:\*\*|status and exposure|implemented feature|not implemented|currently reports|are implemented and covered)"
+)
+STATUS_EXEMPT = {"docs/decisions", "docs/verification.md", "docs/threat-model.md", "docs/release-engineering.md", "docs/README.md"}
 INLINE_SCRIPT_RE = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>", re.I)
 DOC_PAGE_SLUG_RE = re.compile(r'slug:\s*"([^"]+)"')
 UNSAFE_DOM_SINKS = [
@@ -80,6 +84,11 @@ def main() -> int:
         for match in PHASE_RE.finditer(text):
             line = text.count("\n", 0, match.start()) + 1
             errors.append(f"{path.relative_to(root)}:{line}: remove build-phase reference {match.group(0)!r}")
+        relative_text = str(path.relative_to(root))
+        if not any(relative_text == exempt or relative_text.startswith(exempt + "/") for exempt in STATUS_EXEMPT):
+            for match in STATUS_RE.finditer(text):
+                line = text.count("\n", 0, match.start()) + 1
+                errors.append(f"{relative_text}:{line}: remove implementation-status phrasing {match.group(0)!r}")
         for match in LINK_RE.finditer(text):
             target = local_target(match.group(1))
             if target is None:

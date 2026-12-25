@@ -29,11 +29,11 @@ entries or a contact plan for a connected mesh: scoped announces populate the
 path table and discovered peers automatically start link setup. Contact plans
 remain for scheduled or disconnected DTN links.
 
-> **Current hardware boundary:** the live USB-serial modem path is `[radio]`;
-> one modem per node is attached by the daemon. `[[network.interfaces]]`
-> entries declare additional scoped interfaces for the mesh registry but do
-> not open a second USB-serial modem. Two-channel bridging with two boards on
-> one host is not implemented. Bluetooth/BLE and Meshtastic firmware are not
+> **Hardware requirements:** connect the live USB-serial modem through
+> `[radio]`; one modem per node is attached by the daemon.
+> `[[network.interfaces]]` entries declare additional scoped interfaces for the
+> mesh registry but do not open a second USB-serial modem. Two-channel bridging
+> with two boards on one host and Bluetooth/BLE or Meshtastic firmware are not
 > supported.
 
 ## 1. Prerequisites on every node

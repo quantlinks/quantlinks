@@ -24,10 +24,9 @@ capability, and transport substrate. The same system is designed to run from
 For everyone, everywhere. We welcome community participation and collaboration
 in the development of this project!
 
-> **Status:** alpha testing; implementation is under active development in
-> this repository. APIs, wire behavior, packaging, and configuration may change
-> between releases. The architecture is published as the
-> [whitepaper PDF](docs/quantlinks-whitepaper.pdf).
+> **Alpha notice:** quantlinks is in alpha testing and under active development. APIs, wire
+> behavior, packaging, and configuration may change between releases. The
+> architecture is published as the [whitepaper PDF](docs/quantlinks-whitepaper.pdf).
 >
 > **Prototype notice:** This repository contains prototype code. It has not yet
 > undergone an independent external security review, and it must not be treated
@@ -122,7 +121,7 @@ happened and how to try the same flow in the control plane.
 - [LoRa radio hardware](docs/radio-hardware.md) — flash RNode/KISS firmware and configure boards.
 - [Identity and capabilities](docs/identity-guide.md) — custody, suite lifecycle, pq-UCAN capabilities, and sessions.
 - [Observability and diagnostics](docs/observability-guide.md) — telemetry, diagnostics, support bundles, and emergency stop.
-- [Feature catalog](docs/features.md) — implemented features, exposure, and restrictions.
+- [Capabilities](docs/features.md) — what you can do, where to find it, and requirements.
 - [Programs and tooling](docs/programs.md) — binaries, defaults, and scripts.
 - [Roles](docs/roles.md) — node roles and self-hostable network roles.
 - [Policy and envelopes](docs/policy.md) — envelope cutoffs, wire budgets, and policy schema.
