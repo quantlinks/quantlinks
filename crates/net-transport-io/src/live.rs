@@ -375,6 +375,23 @@ impl LiveConnection {
         self.inner.max_datagram_size()
     }
 
+    /// Exports TLS keying material unique to this live QUIC connection.
+    ///
+    /// # Errors
+    ///
+    /// Returns a transport error if the handshake is incomplete or the exporter
+    /// rejects the requested label/context.
+    pub fn export_keying_material(
+        &self,
+        output: &mut [u8],
+        label: &[u8],
+        context: &[u8],
+    ) -> Result<(), IoError> {
+        self.inner
+            .export_keying_material(output, label, context)
+            .map_err(|_| IoError::Unsupported("TLS exporter unavailable"))
+    }
+
     /// Opens a bidirectional QUIC stream.
     ///
     /// # Errors

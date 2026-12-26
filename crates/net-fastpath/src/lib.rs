@@ -38,7 +38,8 @@ pub mod rendezvous;
 pub mod tun;
 
 pub use auth::{
-    AUTH_DOMAIN, AuthTranscript, FastPathError, SessionId, sign_transcript, verify_transcript,
+    AUTH_DOMAIN, AuthTranscript, CHANNEL_BINDING_BYTES, CHANNEL_BINDING_LABEL, FastPathError,
+    SessionId, sign_transcript, verify_transcript,
 };
 pub use live::{
     AuthHandshake, accept_authenticated, dial_authenticated, read_authenticated_datagram,
