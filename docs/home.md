@@ -6,12 +6,12 @@ private VPN, offer sandboxed services, and make voice or video calls over
 whatever links are available — from fiber and Wi-Fi down to slow radio and
 store-and-forward links.
 
-![quantlinks desktop and web control plane overview](assets/screenshots/overview.png "quantlinks control plane overview")
-
 > [!TIP]
 > See [How quantlinks compares](comparison.md) for a competitor chart and
 > features matrix against mesh VPNs, privacy overlays, P2P app stacks, and
 > post-quantum tunnels.
+
+![quantlinks desktop and web control plane overview](assets/screenshots/overview.png "quantlinks control plane overview")
 
 ## Get running in four steps
 
