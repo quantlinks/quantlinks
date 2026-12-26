@@ -330,6 +330,16 @@ fn remove_stale_unix_socket(path: &str) -> Result<(), LocalIpcError> {
     }
 }
 
+/// Serializes Unix socket binds that temporarily change the process umask.
+#[cfg(all(
+    unix,
+    not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
+))]
+fn unix_bind_lock() -> &'static std::sync::Mutex<()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    &LOCK
+}
+
 /// User-scoped local listener using Unix domain sockets or Named Pipes.
 pub struct LocalListener {
     /// Underlying interprocess listener.
@@ -361,7 +371,7 @@ impl LocalListener {
         #[cfg(unix)]
         remove_stale_unix_socket(endpoint.name())?;
         let base_options = ListenerOptions::new().name(name);
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))]
         let options = {
             use interprocess::os::unix::local_socket::ListenerOptionsExt;
             base_options.mode(0o600)
@@ -377,22 +387,33 @@ impl LocalListener {
                 .map_err(|error| LocalIpcError::Io(error.to_string()))?;
             base_options.security_descriptor(descriptor)
         };
-        #[cfg(all(unix, not(target_os = "linux")))]
+        #[cfg(all(
+            unix,
+            not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
+        ))]
         let options = base_options;
-        let inner = options
-            .create_sync()
-            .map_err(|error| LocalIpcError::Io(error.to_string()))?;
-        #[cfg(all(unix, not(target_os = "linux")))]
+        #[cfg(all(
+            unix,
+            not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
+        ))]
+        let bind_guard = unix_bind_lock()
+            .lock()
+            .map_err(|_| LocalIpcError::Io(String::from("socket bind lock poisoned")))?;
+        #[cfg(all(
+            unix,
+            not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
+        ))]
+        let previous_umask = rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o177));
+        let bind_result = options.create_sync();
+        #[cfg(all(
+            unix,
+            not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
+        ))]
         {
-            use std::os::unix::fs::PermissionsExt;
-            if let Ok(metadata) = std::fs::metadata(endpoint.name()) {
-                let mut permissions = metadata.permissions();
-                permissions.set_mode(0o600);
-                if let Err(error) = std::fs::set_permissions(endpoint.name(), permissions) {
-                    return Err(LocalIpcError::Io(error.to_string()));
-                }
-            }
+            let _restored = rustix::process::umask(previous_umask);
+            drop(bind_guard);
         }
+        let inner = bind_result.map_err(|error| LocalIpcError::Io(error.to_string()))?;
         Ok(Self { inner, endpoint })
     }
 

@@ -13,6 +13,7 @@ use core::fmt;
 use std::process::Command;
 
 use net_config::DnsMode;
+use net_vpn::VpnPrefix;
 
 use crate::error::DaemonError;
 use crate::host::{HostNetwork, HostNetworkSnapshot, NetworkIntent};
@@ -153,6 +154,7 @@ fn validate_route_prefix(route: &str) -> Result<(RouteFamily, String), DaemonErr
                 "IPv4 route prefix length out of range: {trimmed}"
             )));
         }
+        reject_default_route(trimmed)?;
         return Ok((RouteFamily::V4, format!("{address}/{length}")));
     }
     if address.parse::<core::net::Ipv6Addr>().is_ok() {
@@ -164,11 +166,25 @@ fn validate_route_prefix(route: &str) -> Result<(RouteFamily, String), DaemonErr
                 "IPv6 route prefix length out of range: {trimmed}"
             )));
         }
+        reject_default_route(trimmed)?;
         return Ok((RouteFamily::V6, format!("{address}/{length}")));
     }
     Err(DaemonError::Io(format!(
         "route prefix {trimmed} is not a valid IPv4/IPv6 CIDR"
     )))
+}
+
+/// Rejects IPv4/IPv6 default routes before host programming.
+fn reject_default_route(route: &str) -> Result<(), DaemonError> {
+    match VpnPrefix::parse(route) {
+        Ok(prefix) if prefix.is_default_route() => Err(DaemonError::Io(format!(
+            "VPN default routes are not allowed: {route}"
+        ))),
+        Ok(_) => Ok(()),
+        Err(_) => Err(DaemonError::Io(format!(
+            "route prefix {route} is not a valid IPv4/IPv6 CIDR"
+        ))),
+    }
 }
 
 /// Parses one route prefix into canonical `network/prefix-length` text.
@@ -1089,6 +1105,9 @@ mod tests {
             "10.0.0.0/8' -Command 'x",
             "10.0.0.0/8\n",
             "10.0.0.0/8 extra",
+            "0.0.0.0/0",
+            "::/0",
+            "1.2.3.4/0",
         ] {
             assert!(
                 validate_route_prefix(invalid).is_err(),

@@ -332,7 +332,8 @@ impl SupportInbox {
         expires_at_ms: u64,
         now_ms: u64,
     ) -> Result<SupportInvite, SupportError> {
-        if expires_at_ms <= now_ms || self.invites.len() >= MAX_INVITES {
+        self.prune_inactive(now_ms);
+        if expires_at_ms <= now_ms || self.active_invite_count(now_ms) >= MAX_INVITES {
             return Err(SupportError::InvalidField);
         }
         let invite = SupportInvite {
@@ -374,7 +375,12 @@ impl SupportInbox {
         expires_at_ms: u64,
         now_ms: u64,
     ) -> Result<ReaderCapability, SupportError> {
-        if scopes.is_empty() || expires_at_ms <= now_ms || self.readers.len() >= MAX_READERS {
+        self.prune_inactive(now_ms);
+        let replacing = self.readers.contains_key(&reader);
+        if scopes.is_empty()
+            || expires_at_ms <= now_ms
+            || (!replacing && self.active_reader_count(now_ms) >= MAX_READERS)
+        {
             return Err(SupportError::InvalidField);
         }
         let capability = ReaderCapability {
@@ -429,6 +435,8 @@ impl SupportInbox {
         grant: SupportBundleGrant,
         now_ms: u64,
     ) -> Result<SupportId, SupportError> {
+        self.prune_inactive(now_ms);
+        let active_bundles = self.active_bundle_count(now_ms);
         let Some(invite) = self.invites.get_mut(&invite_id) else {
             return Err(SupportError::InvalidInvite);
         };
@@ -441,7 +449,7 @@ impl SupportInbox {
             || now_ms >= grant.expires_at_ms
             || grant.package_size == 0
             || grant.package_size > self.max_bundle_bytes
-            || self.bundles.len() >= MAX_BUNDLES
+            || active_bundles >= MAX_BUNDLES
             || self.bundles.contains_key(&grant.bundle_id)
         {
             return Err(SupportError::InvalidGrant);
@@ -564,6 +572,62 @@ impl SupportInbox {
         if let Some(bundle) = self.bundles.get_mut(&bundle_id) {
             bundle.revoked = true;
         }
+    }
+
+    /// Drops expired, used, and revoked inbox records.
+    fn prune_inactive(&mut self, now_ms: u64) {
+        self.invites
+            .retain(|_, invite| !invite.used && !invite.revoked && now_ms < invite.expires_at_ms);
+        self.readers
+            .retain(|_, reader| !reader.revoked && now_ms < reader.expires_at_ms);
+        let active_grants: BTreeSet<SupportId> = self
+            .grants
+            .iter()
+            .filter(|(_, grant)| !grant.revoked && now_ms < grant.expires_at_ms)
+            .map(|(id, _)| *id)
+            .collect();
+        self.bundles.retain(|_, bundle| {
+            !(bundle.revoked || (bundle.one_time && bundle.read_by.is_some()))
+                && active_grants.contains(&bundle.grant_id)
+        });
+        let live_grants: BTreeSet<SupportId> = self
+            .bundles
+            .values()
+            .map(|bundle| bundle.grant_id)
+            .collect();
+        self.grants.retain(|id, grant| {
+            live_grants.contains(id) && !grant.revoked && now_ms < grant.expires_at_ms
+        });
+    }
+
+    /// Counts invites that are still usable.
+    fn active_invite_count(&self, now_ms: u64) -> usize {
+        self.invites
+            .values()
+            .filter(|invite| !invite.used && !invite.revoked && now_ms < invite.expires_at_ms)
+            .count()
+    }
+
+    /// Counts reader capabilities that are still usable.
+    fn active_reader_count(&self, now_ms: u64) -> usize {
+        self.readers
+            .values()
+            .filter(|reader| !reader.revoked && now_ms < reader.expires_at_ms)
+            .count()
+    }
+
+    /// Counts bundles that still occupy inbox capacity.
+    fn active_bundle_count(&self, now_ms: u64) -> usize {
+        self.bundles
+            .values()
+            .filter(|bundle| {
+                !(bundle.revoked || (bundle.one_time && bundle.read_by.is_some()))
+                    && self
+                        .grants
+                        .get(&bundle.grant_id)
+                        .is_none_or(|grant| !grant.revoked && now_ms < grant.expires_at_ms)
+            })
+            .count()
     }
 }
 
@@ -710,6 +774,38 @@ mod tests {
             .unwrap();
         inbox.revoke_bundle(bundle_id);
         assert!(inbox.read_bundle(reader, bundle_id, 300).is_err());
+    }
+
+    #[test]
+    fn capacity_counts_only_active_records_and_allows_reader_replace() {
+        let inbox_id = id(1);
+        let mut inbox = SupportInbox::new(inbox_id, 1_000_000).unwrap();
+        for index in 0..MAX_READERS {
+            let reader = SupportId::from_bytes([u8::try_from(index).unwrap(); ID_BYTES]);
+            inbox
+                .authorize_reader(reader, scopes(&[SupportScope::Read]), 1_000, 100)
+                .unwrap();
+        }
+        let replacement = SupportId::from_bytes([0; ID_BYTES]);
+        inbox
+            .authorize_reader(
+                replacement,
+                scopes(&[SupportScope::List, SupportScope::Read]),
+                5_000,
+                200,
+            )
+            .unwrap();
+        inbox
+            .authorize_reader(id(90), scopes(&[SupportScope::Read]), 5_000, 1_000)
+            .unwrap();
+        assert_eq!(inbox.summary(1_000).authorized_readers, 2);
+
+        for index in 0..MAX_INVITES {
+            let invite_id = SupportId::from_bytes([u8::try_from(index + 1).unwrap(); ID_BYTES]);
+            inbox.create_invite(invite_id, id(2), 1, 500, 100).unwrap();
+        }
+        inbox.create_invite(id(200), id(2), 1, 5_000, 500).unwrap();
+        assert_eq!(inbox.summary(500).active_invites, 1);
     }
 }
 

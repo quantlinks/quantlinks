@@ -245,14 +245,9 @@ impl SupportRuntime {
                 })?;
             }
             let temp = path.with_extension("tmp");
-            fs::write(&temp, bytes).map_err(|error| {
+            write_owner_only_file(&temp, bytes).map_err(|error| {
                 DaemonError::Journal(format!("cannot write support package: {error}"))
             })?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _permissions = fs::set_permissions(&temp, fs::Permissions::from_mode(0o600));
-            }
             if fs::rename(&temp, &path).is_err() {
                 let _removed = fs::remove_file(&path);
                 fs::rename(&temp, &path).map_err(|error| {
@@ -332,14 +327,9 @@ impl SupportRuntime {
             DaemonError::Journal(format!("cannot encode support inbox: {error}"))
         })?;
         let temp = path.with_extension("tmp");
-        fs::write(&temp, &bytes).map_err(|error| {
+        write_owner_only_file(&temp, &bytes).map_err(|error| {
             DaemonError::Journal(format!("cannot write support inbox: {error}"))
         })?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _permissions = fs::set_permissions(&temp, fs::Permissions::from_mode(0o600));
-        }
         if fs::rename(&temp, path).is_err() {
             let _removed = fs::remove_file(path);
             fs::rename(&temp, path).map_err(|error| {
@@ -348,6 +338,22 @@ impl SupportRuntime {
         }
         Ok(())
     }
+}
+
+/// Writes support state with owner-only creation permissions.
+fn write_owner_only_file(path: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
+    use std::io::Write as _;
+    let mut options = fs::OpenOptions::new();
+    let _flags = options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let _mode = options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    Ok(())
 }
 
 fn derive_inbox_id(state_dir: Option<&Path>) -> SupportId {
@@ -464,7 +470,8 @@ mod tests {
         let agent = random_id();
         let invite_id = random_id();
         let bundle_id = random_id();
-        let sender_id = random_id();
+        let sender_key = identity_from_seed(&[7_u8; 32]).unwrap();
+        let sender_id = SupportId::from_identity_public_key(sender_key.public_key().as_bytes());
         let grant_id = random_id();
         let mut scopes = BTreeSet::new();
         scopes.insert(SupportScope::List);
@@ -475,7 +482,6 @@ mod tests {
         runtime
             .create_invite(invite_id, agent, 123_456, 100_000, 100)
             .unwrap();
-        let sender_key = identity_from_seed(&[7_u8; 32]).unwrap();
         let recipient_kem = AwsLcProvider::new().kem_generate(&Suite::V1).unwrap();
         let package = SupportPackage::seal(
             &sender_key,

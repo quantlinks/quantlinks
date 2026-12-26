@@ -245,10 +245,11 @@ fn anti_rollback_replay_delta_and_health_rollback_with_mock_slots() {
         })
     ));
 
-    // Delta manifest counter 2 must target the installed base hash and verify
-    // against the full target release hash.
+    // Unreconstructed delta payloads must fail closed until full-release
+    // reconstruction and target_full_release_hash verification exist.
     let delta_payload = b"delta-from-one-to-two".to_vec();
-    let full_two_hash = sha384(b"full-release-two");
+    let full_two = b"full-release-two".to_vec();
+    let full_two_hash = sha384(&full_two);
     let delta_manifest = ReleaseManifest::new_delta(
         "v2.0.0",
         2,
@@ -260,16 +261,28 @@ fn anti_rollback_replay_delta_and_health_rollback_with_mock_slots() {
     )
     .unwrap();
     let signed_delta = signed_xmss_manifest(delta_manifest, &ml_key, &mut xmss_key);
-    let delta_plan = engine.plan(&signed_delta).unwrap();
-    assert_eq!(delta_plan.action, UpdateAction::Delta);
-    let delta_outcome = engine.apply(&signed_delta, &delta_payload).unwrap();
+    assert!(matches!(
+        engine.plan(&signed_delta),
+        Err(UpdateError::DeltaMismatch(_))
+    ));
+    assert!(matches!(
+        engine.apply(&signed_delta, &delta_payload),
+        Err(UpdateError::DeltaMismatch(_))
+    ));
+    assert_eq!(engine.stored_counter().unwrap(), 1);
+
+    let manifest_two =
+        ReleaseManifest::new_full("v2.0.0", 2, UpdateChannel::Stable, sha384(&full_two), None)
+            .unwrap();
+    let signed_two = signed_xmss_manifest(manifest_two, &ml_key, &mut xmss_key);
+    let full_two_outcome = engine.apply(&signed_two, &full_two).unwrap();
     let ApplyOutcome::Activated {
         slot,
         release,
         previous,
-    } = delta_outcome
+    } = full_two_outcome
     else {
-        panic!("expected delta activation");
+        panic!("expected full activation");
     };
     assert_eq!(slot, SlotId::A);
     assert_eq!(release.counter, 2);
@@ -280,7 +293,7 @@ fn anti_rollback_replay_delta_and_health_rollback_with_mock_slots() {
     );
     assert_eq!(engine.stored_counter().unwrap(), 2);
 
-    // Wrong delta base is rejected at plan time.
+    // Wrong delta base is still rejected at plan time.
     let bad_base_manifest = ReleaseManifest::new_delta(
         "v2.1.0",
         3,
@@ -330,7 +343,7 @@ fn anti_rollback_replay_delta_and_health_rollback_with_mock_slots() {
         "v2.0.0",
         2,
         full_two_hash,
-        sha384(&delta_payload),
+        sha384(&full_two),
     ));
     let mut failing_engine = UpdateEngine::new(
         root,

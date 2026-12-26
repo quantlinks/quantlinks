@@ -202,14 +202,9 @@ impl TelemetryRuntime {
             DaemonError::Journal(format!("cannot encode telemetry credential: {error}"))
         })?;
         let temp = path.with_extension("tmp");
-        fs::write(&temp, &bytes).map_err(|error| {
+        write_owner_only_file(&temp, &bytes).map_err(|error| {
             DaemonError::Journal(format!("cannot write telemetry credential: {error}"))
         })?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _permissions = fs::set_permissions(&temp, fs::Permissions::from_mode(0o600));
-        }
         if fs::rename(&temp, path).is_err() {
             let _removed = fs::remove_file(path);
             fs::rename(&temp, path).map_err(|error| {
@@ -347,14 +342,9 @@ impl TelemetryRuntime {
             DaemonError::Journal(format!("cannot encode telemetry consent: {error}"))
         })?;
         let temp = path.with_extension("tmp");
-        fs::write(&temp, &bytes).map_err(|error| {
+        write_owner_only_file(&temp, &bytes).map_err(|error| {
             DaemonError::Journal(format!("cannot write telemetry consent: {error}"))
         })?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _permissions = fs::set_permissions(&temp, fs::Permissions::from_mode(0o600));
-        }
         if fs::rename(&temp, path).is_err() {
             let _removed = fs::remove_file(path);
             fs::rename(&temp, path).map_err(|error| {
@@ -363,6 +353,22 @@ impl TelemetryRuntime {
         }
         Ok(())
     }
+}
+
+/// Writes telemetry secrets with owner-only creation permissions.
+fn write_owner_only_file(path: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
+    use std::io::Write as _;
+    let mut options = fs::OpenOptions::new();
+    let _flags = options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let _mode = options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    Ok(())
 }
 
 #[derive(Debug, Serialize, Deserialize)]

@@ -82,6 +82,9 @@ pub const WORKLOAD_TUN_VPN: &str = "tun-vpn";
 /// Writes a file atomically with owner-only permissions.
 fn write_private_file(path: &Path, bytes: &[u8], mode: u32) -> Result<(), DaemonError> {
     debug_assert!(mode <= 0o777);
+    let mut temp_name = path.as_os_str().to_os_string();
+    temp_name.push(".tmp");
+    let temp = PathBuf::from(temp_name);
     let mut options = fs::OpenOptions::new();
     let _flags = options.write(true).create(true).truncate(true);
     #[cfg(unix)]
@@ -90,17 +93,17 @@ fn write_private_file(path: &Path, bytes: &[u8], mode: u32) -> Result<(), Daemon
         let _mode = options.mode(mode);
     }
     let mut file = options
-        .open(path)
+        .open(&temp)
         .map_err(|_| DaemonError::Io(String::from("cannot store gateway state file")))?;
     file.write_all(bytes)
         .map_err(|_| DaemonError::Io(String::from("cannot write gateway state file")))?;
     file.sync_all()
         .map_err(|_| DaemonError::Io(String::from("cannot sync gateway state file")))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(mode))
-            .map_err(|_| DaemonError::Io(String::from("cannot secure gateway state file")))?;
+    drop(file);
+    if fs::rename(&temp, path).is_err() {
+        let _removed = fs::remove_file(path);
+        fs::rename(&temp, path)
+            .map_err(|_| DaemonError::Io(String::from("cannot replace gateway state file")))?;
     }
     Ok(())
 }
@@ -2229,21 +2232,22 @@ impl WorkloadServices {
     ///
     /// # Errors
     ///
-    /// Returns role or state-directory errors; invalid individual installs are skipped.
+    /// Returns role or state-directory errors. Invalid individual installs are
+    /// skipped and reported in the returned plugin ids.
     pub fn load_installed_plugins(
         &mut self,
         role: NodeRole,
         envelope: Envelope,
         time: &TimeConfidence,
         revocations: &RevocationState,
-    ) -> Result<usize, DaemonError> {
+    ) -> Result<(usize, Vec<String>), DaemonError> {
         self.require_surface(Surface::Plugins)?;
         let Some(root) = self.state_dir.clone() else {
-            return Ok(0);
+            return Ok((0, Vec::new()));
         };
         let plugins_root = root.join("plugins");
         let Ok(entries) = fs::read_dir(&plugins_root) else {
-            return Ok(0);
+            return Ok((0, Vec::new()));
         };
         let mut dirs: Vec<PathBuf> = entries
             .filter_map(Result::ok)
@@ -2252,22 +2256,31 @@ impl WorkloadServices {
             .collect();
         dirs.sort();
         let mut loaded = 0_usize;
+        let mut skipped = Vec::new();
         for dir in dirs {
+            let plugin_label = dir.file_name().map_or_else(
+                || String::from("unknown"),
+                |name| name.to_string_lossy().into_owned(),
+            );
             let manifest_path = dir.join("manifest.json");
             let wasm_path = dir.join("Component.wasm");
             let token_path = dir.join("token.bin");
             let Ok(manifest) = SignedPluginManifest::load_file(&manifest_path) else {
+                skipped.push(plugin_label);
                 continue;
             };
             let Ok(delegations) = Self::read_token_chain_file(&token_path) else {
+                skipped.push(plugin_label);
                 continue;
             };
             let Ok(token) = BoundPluginToken::bind(&manifest, delegations) else {
+                skipped.push(plugin_label);
                 continue;
             };
             let Ok(plugin_id) =
                 self.load_plugin_files(&manifest_path, &wasm_path, token, role, envelope)
             else {
+                skipped.push(plugin_label);
                 continue;
             };
             if self
@@ -2275,9 +2288,11 @@ impl WorkloadServices {
                 .is_ok()
             {
                 loaded = loaded.saturating_add(1);
+            } else {
+                skipped.push(plugin_id);
             }
         }
-        Ok(loaded)
+        Ok((loaded, skipped))
     }
 
     /// Returns health/status rows for all loaded plugins.

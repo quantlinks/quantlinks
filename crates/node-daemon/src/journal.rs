@@ -242,7 +242,11 @@ fn detect_orphans(before: &HostNetworkSnapshot, desired: &NetworkIntent) -> Vec<
 /// Single-instance lock guarding one `netd` per state directory.
 #[derive(Debug)]
 pub struct InstanceLock {
-    /// Lock file path.
+    /// Lock file path retained so Drop does not unlink the inode.
+    #[allow(
+        dead_code,
+        reason = "path is retained so Drop can leave the lock file inode in place"
+    )]
     path: PathBuf,
     /// Held lock file handle.
     _file: File,
@@ -292,10 +296,8 @@ impl InstanceLock {
 
 impl Drop for InstanceLock {
     fn drop(&mut self) {
-        match fs::remove_file(&self.path) {
-            Ok(()) => {}
-            Err(_error) => {}
-        }
+        // Keep the lock path in place so a racing process cannot create a new
+        // inode and acquire an independent flock on the same directory.
     }
 }
 

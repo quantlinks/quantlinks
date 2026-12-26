@@ -1123,6 +1123,11 @@ impl ConfigDocument {
                     "vpn.routes entries must be CIDR-like prefixes".into(),
                 ));
             }
+            if vpn_route_is_default(route) {
+                return Err(ConfigError::InvalidValue(
+                    "vpn.routes must not include a default route".into(),
+                ));
+            }
         }
         if !self.vpn.exit_node.is_empty()
             && (self.vpn.exit_node.len() != 32
@@ -1364,6 +1369,14 @@ impl ConfigDocument {
         request.validate()?;
         Ok(request)
     }
+}
+
+/// Returns whether a VPN route uses prefix length 0.
+fn vpn_route_is_default(route: &str) -> bool {
+    let Some((_, prefix)) = route.rsplit_once('/') else {
+        return false;
+    };
+    prefix.parse::<u8>().is_ok_and(|length| length == 0)
 }
 
 /// Validates a secret reference is a keystore handle and not raw material.

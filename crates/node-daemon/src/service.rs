@@ -31,7 +31,7 @@ use net_api::{
     SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse,
     UpdatePlanResponse, WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleResponse,
 };
-use net_auth::{RevocationState, TimeConfidence};
+use net_auth::{RevocationBundle, RevocationState, TimeConfidence};
 use net_config::{
     ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
     ConfigPlan, ConfigPlanner, ConfigResolver, DnsConfig, MessagingConfig, StoreForwardConfig,
@@ -81,6 +81,12 @@ const MAX_RETAINED_EVENTS: usize = 1_024;
 const MAX_SHARE_READ_BYTES: u64 = 8 * 1024 * 1024;
 /// Host metrics cache lifetime for diagnostics requests.
 const HOST_METRICS_TTL: Duration = Duration::from_secs(1);
+/// Durable emergency-stop latch file name.
+const EMERGENCY_STOP_FILE_NAME: &str = "emergency-stop.json";
+/// Durable plugin revocation bundle file name.
+const REVOCATION_BUNDLE_FILE_NAME: &str = "revocation-bundle.bin";
+/// Durable pinned support-owner identity keys.
+const SUPPORT_OWNERS_FILE_NAME: &str = "support-owners.json";
 
 /// Daemon state shared between API, local socket, and lifecycle controllers.
 #[derive(Clone)]
@@ -141,6 +147,10 @@ pub struct DaemonState {
     dns_blocklist: Arc<Mutex<net_resolver::Blocklist>>,
     /// Live local DNS stub/forwarder worker.
     dns_stub: Arc<Mutex<Option<DnsStubRuntime>>>,
+    /// Node plugin/token revocation state restored from durable storage.
+    revocations: Arc<Mutex<RevocationState>>,
+    /// Pinned support-inbox owner identity public keys.
+    support_owners: Arc<Mutex<BTreeSet<Vec<u8>>>>,
 }
 
 /// Cached host metric samples with collection timestamp.
@@ -276,15 +286,18 @@ impl DaemonState {
         opened_services.configure_radio(&document.radio)?;
         let (local_id, auto_e0, relay_enabled) = messaging_settings(&document, role);
         opened_services.configure_messaging(local_id, auto_e0, relay_enabled)?;
-        if document.plugins.enabled {
+        let clock_secs = clock_ms.checked_div(1_000).unwrap_or(0);
+        let time = TimeConfidence::new(clock_secs, 250)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let revocations = load_revocation_state(state_dir, &time)?;
+        let skipped_plugins = if document.plugins.enabled {
             let envelope = document.node.preset.to_intent_preset().default_envelope();
-            let clock_secs = clock_ms.checked_div(1_000).unwrap_or(0);
-            let time = TimeConfidence::new(clock_secs, 250)
-                .map_err(|error| DaemonError::Operation(error.to_string()))?;
-            let revocations = RevocationState::new();
-            let _loaded =
+            let (_loaded, skipped) =
                 opened_services.load_installed_plugins(role, envelope, &time, &revocations)?;
-        }
+            skipped
+        } else {
+            Vec::new()
+        };
         let services = Arc::new(Mutex::new(opened_services));
         let messaging_config = document.messaging.clone();
         let radio_enabled = document.radio.enabled;
@@ -298,7 +311,8 @@ impl DaemonState {
         )));
         let connectivity_store =
             state_dir.map_or_else(ConnectivityStore::default, ConnectivityStore::open);
-        let paused_at_boot = connectivity_store.is_paused();
+        let emergency_latched_at_boot = emergency_stop_latched_on_disk(state_dir);
+        let paused_at_boot = connectivity_store.is_paused() || emergency_latched_at_boot;
         let transport = if paused_at_boot {
             None
         } else {
@@ -427,6 +441,8 @@ impl DaemonState {
             dns_policy,
             dns_blocklist,
             dns_stub: Arc::new(Mutex::new(dns_stub)),
+            revocations: Arc::new(Mutex::new(revocations)),
+            support_owners: Arc::new(Mutex::new(load_support_owners(state_dir))),
         };
         {
             let mut guard = state.lock()?;
@@ -443,6 +459,20 @@ impl DaemonState {
                     "connectivity paused on startup; transport and sessions disabled",
                 );
             }
+            if emergency_latched_at_boot {
+                push_log(
+                    &mut guard,
+                    "warn",
+                    "emergency stop latch restored; connectivity remains stopped",
+                );
+            }
+            for plugin_id in &skipped_plugins {
+                push_log(
+                    &mut guard,
+                    "warn",
+                    &format!("skipped installed plugin {plugin_id} during boot reload"),
+                );
+            }
             notify(
                 &mut guard,
                 &ObservabilityEvent::Started {
@@ -451,8 +481,11 @@ impl DaemonState {
                 },
             );
         }
+        if emergency_latched_at_boot {
+            state.restore_emergency_stop_latch()?;
+        }
         let telemetry_config = state.lock()?.config.telemetry.clone();
-        if telemetry_config.ingest_enabled {
+        if telemetry_config.ingest_enabled && !emergency_latched_at_boot {
             let listen = telemetry_config.ingest_listen.parse().map_err(|error| {
                 DaemonError::InvalidConfig(format!("telemetry.ingest_listen is invalid: {error}"))
             })?;
@@ -566,12 +599,62 @@ impl DaemonState {
         Ok(())
     }
 
+    /// Returns whether the durable emergency-stop latch is active.
+    fn emergency_stop_is_latched(&self) -> Result<bool, DaemonError> {
+        if emergency_stop_latched_on_disk(self.state_dir.as_deref()) {
+            return Ok(true);
+        }
+        let inner = self.lock()?;
+        Ok(inner.supervisor.is_emergency_stopped())
+    }
+
+    /// Rejects mutating operations while emergency stop remains latched.
+    fn require_emergency_stop_cleared(&self) -> Result<(), DaemonError> {
+        if self.emergency_stop_is_latched()? {
+            return Err(DaemonError::Supervisor(String::from(
+                "emergency stop is latched",
+            )));
+        }
+        Ok(())
+    }
+
+    /// Re-applies the emergency-stop runtime state after a restart.
+    fn restore_emergency_stop_latch(&self) -> Result<(), DaemonError> {
+        self.stop_transport_worker()?;
+        self.stop_dns_stub();
+        self.stop_telemetry_ingest()?;
+        let mut guard = self.lock()?;
+        if let Ok(mut services) = self.services.lock() {
+            services.emergency_stop();
+        }
+        let inner = &mut *guard;
+        if !inner.supervisor.is_emergency_stopped() {
+            let DaemonInner {
+                supervisor, host, ..
+            } = inner;
+            let mut hooks = HostEmergencyHooks {
+                host: host.as_mut(),
+            };
+            let _report = supervisor.emergency_stop(&mut hooks);
+        }
+        Ok(())
+    }
+
+    /// Persists the emergency-stop latch when a state directory is configured.
+    fn persist_emergency_stop_latch(&self, reason: &str, now_ms: u64) -> Result<(), DaemonError> {
+        let Some(dir) = &self.state_dir else {
+            return Ok(());
+        };
+        persist_emergency_stop_latch(dir, reason, now_ms)
+    }
+
     /// Persists online connectivity intent; requires a configured state directory.
     ///
     /// # Errors
     ///
     /// Returns state-directory, lock, or persistence errors.
     pub fn resume_connectivity(&self) -> Result<(), DaemonError> {
+        self.require_emergency_stop_cleared()?;
         let dir = self.state_dir.as_ref().ok_or_else(|| {
             DaemonError::Operation(String::from("state directory is not configured"))
         })?;
@@ -915,6 +998,7 @@ impl DaemonState {
         artifact_path: &str,
         artifact_url: &str,
     ) -> Result<ApplyUpdateResponse, DaemonError> {
+        self.require_emergency_stop_cleared()?;
         let signed = resolve_signed_manifest(
             signed_manifest_json,
             manifest_url,
@@ -2252,6 +2336,11 @@ impl DaemonState {
         };
         let bundle_id = random_id()?;
         let grant_id = random_id()?;
+        self.require_known_support_owner(&signed_invite.signer_identity_key)?;
+        let _kem =
+            net_crypto::KemPublicKey::from_bytes(recipient_kem_public_key).map_err(|_| {
+                DaemonError::Operation(String::from("recipient kem public key is invalid"))
+            })?;
         let sender =
             net_support::SupportId::from_identity_public_key(identity.public_key().as_bytes());
         let (submission, wire) = net_support::prepare_share_submission(
@@ -2302,6 +2391,13 @@ impl DaemonState {
         let grant = submission
             .verify(effective_now)
             .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        if net_support::SupportId::from_identity_public_key(&submission.grant.signer_identity_key)
+            != grant.sender
+        {
+            return Err(DaemonError::Operation(String::from(
+                "support grant sender does not match signer identity",
+            )));
+        }
         let id = self.support_submit_submission(
             *submission.invite_id.as_bytes(),
             submission.clone(),
@@ -2401,6 +2497,7 @@ impl DaemonState {
         threshold: u32,
         config: net_telemetry_collector::CollectorServiceConfig,
     ) -> Result<crate::telemetry_ingest::TelemetryIngestStatus, DaemonError> {
+        self.require_emergency_stop_cleared()?;
         let mut slot = self
             .telemetry_ingest
             .lock()
@@ -2680,6 +2777,148 @@ impl DaemonState {
     #[must_use]
     pub fn services(&self) -> Arc<Mutex<WorkloadServices>> {
         Arc::clone(&self.services)
+    }
+
+    /// Applies a signed revocation bundle and persists it for plugin checks.
+    ///
+    /// # Errors
+    ///
+    /// Returns verification, time, lock, or persistence errors.
+    pub fn apply_revocation_bundle(
+        &self,
+        bundle: &RevocationBundle,
+        trusted_issuer: &net_auth::DidKey,
+    ) -> Result<(), DaemonError> {
+        let clock_ms = self.lock()?.clock_ms;
+        let clock_secs = clock_ms.checked_div(1_000).unwrap_or(0);
+        let time = TimeConfidence::new(clock_secs, 250)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        {
+            let mut revocations = self
+                .revocations
+                .lock()
+                .map_err(|_| DaemonError::Operation(String::from("revocation lock poisoned")))?;
+            revocations
+                .apply_bundle(bundle, trusted_issuer, &time)
+                .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        }
+        persist_revocation_bundle(self.state_dir.as_deref(), bundle)
+    }
+
+    /// Starts a loaded plugin using the node's current revocation state.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, token, wasm, lifecycle, or lock errors.
+    pub fn start_plugin(&self, plugin_id: &str) -> Result<(), DaemonError> {
+        let (role, envelope, clock_ms) = {
+            let inner = self.lock()?;
+            (
+                inner.role,
+                inner
+                    .config
+                    .node
+                    .preset
+                    .to_intent_preset()
+                    .default_envelope(),
+                inner.clock_ms,
+            )
+        };
+        let clock_secs = clock_ms.checked_div(1_000).unwrap_or(0);
+        let time = TimeConfidence::new(clock_secs, 250)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let revocations = self
+            .revocations
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("revocation lock poisoned")))?
+            .clone();
+        self.with_services(|services| {
+            services.start_plugin(plugin_id, role, envelope, &time, &revocations)
+        })
+    }
+
+    /// Rechecks plugin authorization against current revocations and calls the guest entry.
+    ///
+    /// # Errors
+    ///
+    /// Returns role, lifecycle, fuel, guest, or lock errors.
+    pub fn call_plugin_entry(
+        &self,
+        plugin_id: &str,
+        request: &str,
+    ) -> Result<Result<String, String>, DaemonError> {
+        let clock_ms = self.lock()?.clock_ms;
+        let clock_secs = clock_ms.checked_div(1_000).unwrap_or(0);
+        let time = TimeConfidence::new(clock_secs, 250)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let revocations = self
+            .revocations
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("revocation lock poisoned")))?
+            .clone();
+        self.with_services(|services| {
+            services.call_plugin_entry(plugin_id, request, &time, &revocations)
+        })
+    }
+
+    /// Pins a support-inbox owner identity public key for later share verification.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, lock, or persistence errors.
+    pub fn pin_support_owner_identity(&self, public_key: &[u8]) -> Result<(), DaemonError> {
+        if public_key.is_empty() {
+            return Err(DaemonError::Operation(String::from(
+                "support owner identity key is required",
+            )));
+        }
+        let mut owners = self
+            .support_owners
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support owner lock poisoned")))?;
+        owners.insert(public_key.to_vec());
+        persist_support_owners(self.state_dir.as_deref(), &owners)
+    }
+
+    /// Requires the invite signer to be the local identity or a pinned owner.
+    fn require_known_support_owner(&self, signer_identity_key: &[u8]) -> Result<(), DaemonError> {
+        if let Ok(identity) = self.mesh_link_identity.lock()
+            && identity
+                .as_ref()
+                .is_some_and(|key| key.public_key().as_bytes() == signer_identity_key)
+        {
+            return Ok(());
+        }
+        let owners = self
+            .support_owners
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("support owner lock poisoned")))?;
+        if owners
+            .iter()
+            .any(|known| known.as_slice() == signer_identity_key)
+        {
+            return Ok(());
+        }
+        Err(DaemonError::Operation(String::from(
+            "support invite signer is not a pinned owner identity",
+        )))
+    }
+
+    /// Clears the durable emergency-stop latch after an explicit operator action.
+    ///
+    /// # Errors
+    ///
+    /// Returns persistence errors. The in-process supervisor remains stopped
+    /// until restart.
+    pub fn clear_emergency_stop_latch(&self) -> Result<(), DaemonError> {
+        let Some(dir) = &self.state_dir else {
+            return Ok(());
+        };
+        match std::fs::remove_file(dir.join(EMERGENCY_STOP_FILE_NAME)) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(DaemonError::Io(error.to_string())),
+        }
     }
 
     /// Runs a closure against the live workload services.
@@ -3158,7 +3397,15 @@ impl ApiStateSource for DaemonState {
         }
         let clock_secs = clock_ms.checked_div(1_000).unwrap_or(0);
         let time = TimeConfidence::new(clock_secs, 250).map_err(ApiError::from)?;
-        let revocations = RevocationState::new();
+        let revocations = self
+            .revocations
+            .lock()
+            .map_err(|_| {
+                ApiError::from(DaemonError::Operation(String::from(
+                    "revocation lock poisoned",
+                )))
+            })?
+            .clone();
         let plugin_id = self
             .with_services(|services| {
                 services.install_plugin_files(
@@ -3591,6 +3838,8 @@ impl ApiStateSource for DaemonState {
             self.pause_connectivity(reason, effective_now_ms)
                 .map_err(ApiError::from)?;
         } else {
+            self.require_emergency_stop_cleared()
+                .map_err(ApiError::from)?;
             self.resume_connectivity().map_err(ApiError::from)?;
         }
         Ok(net_api::SetConnectivityPausedResponse {
@@ -4011,9 +4260,29 @@ impl ApiStateSource for DaemonState {
     }
 
     fn emergency_stop(&self, reason: &str) -> Result<EmergencyStopResponse, ApiError> {
+        let now_ms = self
+            .lock()
+            .map_or(0, |inner| inner.clock_ms.max(inner.virtual_ms));
+        self.persist_emergency_stop_latch(reason, now_ms)
+            .map_err(ApiError::from)?;
+        if self.state_dir.is_some() {
+            let pause_reason = if reason.is_empty() {
+                "emergency stop"
+            } else {
+                reason
+            };
+            if pause_reason.len() <= crate::connectivity::MAX_PAUSE_REASON_BYTES
+                && !pause_reason.chars().any(|ch| ch < ' ' || ch == '\u{7f}')
+            {
+                let _paused = self.pause_connectivity(pause_reason, now_ms);
+            } else {
+                let _paused = self.pause_connectivity("emergency stop", now_ms);
+            }
+        }
         let stopped_fast_paths = self.stop_all_fast_path_sessions().map_err(ApiError::from)?;
         self.stop_transport_worker().map_err(ApiError::from)?;
         self.stop_dns_stub();
+        self.stop_telemetry_ingest().map_err(ApiError::from)?;
         let mut guard = self.lock().map_err(ApiError::from)?;
         if let Ok(mut services) = self.services.lock() {
             services.emergency_stop();
@@ -4706,6 +4975,8 @@ impl ApiStateSource for DaemonState {
         body: &str,
         expires_in_secs: u64,
     ) -> Result<SendMessageResponse, ApiError> {
+        self.require_emergency_stop_cleared()
+            .map_err(ApiError::from)?;
         let now_ms = {
             let inner = self.lock().map_err(ApiError::from)?;
             inner.clock_ms.max(inner.virtual_ms)
@@ -4743,6 +5014,8 @@ impl ApiStateSource for DaemonState {
         now_ms: u64,
         max_frames: u32,
     ) -> Result<TransmitMessagesResponse, ApiError> {
+        self.require_emergency_stop_cleared()
+            .map_err(ApiError::from)?;
         let now = if now_ms == 0 {
             let inner = self.lock().map_err(ApiError::from)?;
             inner.clock_ms.max(inner.virtual_ms)
@@ -4758,6 +5031,8 @@ impl ApiStateSource for DaemonState {
         frames: &[MessageFrame],
         now_ms: u64,
     ) -> Result<IngestMessageFramesResponse, ApiError> {
+        self.require_emergency_stop_cleared()
+            .map_err(ApiError::from)?;
         let now = if now_ms == 0 {
             let inner = self.lock().map_err(ApiError::from)?;
             inner.clock_ms.max(inner.virtual_ms)
@@ -4804,6 +5079,153 @@ fn messaging_settings(document: &ConfigDocument, role: NodeRole) -> (String, boo
             .link_rate_bps
             .is_some_and(|rate| rate < 10_000);
     (local_id, auto_e0, document.routing.allow_relay)
+}
+
+/// Returns whether a durable emergency-stop latch is present.
+fn emergency_stop_latched_on_disk(state_dir: Option<&std::path::Path>) -> bool {
+    let Some(dir) = state_dir else {
+        return false;
+    };
+    let path = dir.join(EMERGENCY_STOP_FILE_NAME);
+    match std::fs::read(&path) {
+        Ok(bytes) if bytes.len() <= 4096 => {
+            serde_json::from_slice::<EmergencyStopLatch>(&bytes).map_or(true, |latch| latch.latched)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Ok(_) | Err(_) => true,
+    }
+}
+
+/// Durable emergency-stop latch record.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct EmergencyStopLatch {
+    /// Whether emergency stop is currently latched.
+    latched: bool,
+    /// Operator-supplied stop reason.
+    reason: String,
+    /// Latch timestamp in milliseconds.
+    since_ms: u64,
+}
+
+/// Writes the durable emergency-stop latch.
+fn persist_emergency_stop_latch(
+    state_dir: &std::path::Path,
+    reason: &str,
+    now_ms: u64,
+) -> Result<(), DaemonError> {
+    let latch = EmergencyStopLatch {
+        latched: true,
+        reason: reason.to_string(),
+        since_ms: now_ms,
+    };
+    let bytes = serde_json::to_vec(&latch).map_err(|error| {
+        DaemonError::Journal(format!("cannot encode emergency-stop latch: {error}"))
+    })?;
+    write_owner_only_atomic(&state_dir.join(EMERGENCY_STOP_FILE_NAME), &bytes)
+}
+
+/// Loads persisted plugin revocation state, or an empty state when absent.
+fn load_revocation_state(
+    state_dir: Option<&std::path::Path>,
+    time: &TimeConfidence,
+) -> Result<RevocationState, DaemonError> {
+    let mut state = RevocationState::new();
+    let Some(dir) = state_dir else {
+        return Ok(state);
+    };
+    let path = dir.join(REVOCATION_BUNDLE_FILE_NAME);
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(state),
+        Err(error) => {
+            return Err(DaemonError::Journal(format!(
+                "cannot read revocation bundle: {error}"
+            )));
+        }
+    };
+    let bundle = RevocationBundle::decode(&bytes)
+        .map_err(|error| DaemonError::Journal(error.to_string()))?;
+    bundle
+        .verify()
+        .map_err(|error| DaemonError::Journal(error.to_string()))?;
+    state
+        .apply_bundle(&bundle, bundle.issuer(), time)
+        .map_err(|error| DaemonError::Journal(error.to_string()))?;
+    Ok(state)
+}
+
+/// Persists the latest accepted revocation bundle.
+fn persist_revocation_bundle(
+    state_dir: Option<&std::path::Path>,
+    bundle: &RevocationBundle,
+) -> Result<(), DaemonError> {
+    let Some(dir) = state_dir else {
+        return Ok(());
+    };
+    let bytes = bundle
+        .encode()
+        .map_err(|error| DaemonError::Journal(error.to_string()))?;
+    write_owner_only_atomic(&dir.join(REVOCATION_BUNDLE_FILE_NAME), &bytes)
+}
+
+/// Loads pinned support-owner identity keys.
+fn load_support_owners(state_dir: Option<&std::path::Path>) -> BTreeSet<Vec<u8>> {
+    let Some(dir) = state_dir else {
+        return BTreeSet::new();
+    };
+    let Ok(bytes) = std::fs::read(dir.join(SUPPORT_OWNERS_FILE_NAME)) else {
+        return BTreeSet::new();
+    };
+    serde_json::from_slice::<Vec<String>>(&bytes)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|hex| decode_hex_bytes(&hex).ok())
+        .collect()
+}
+
+/// Persists pinned support-owner identity keys.
+fn persist_support_owners(
+    state_dir: Option<&std::path::Path>,
+    owners: &BTreeSet<Vec<u8>>,
+) -> Result<(), DaemonError> {
+    let Some(dir) = state_dir else {
+        return Ok(());
+    };
+    let encoded: Vec<String> = owners.iter().map(|key| hex_bytes(key)).collect();
+    let bytes = serde_json::to_vec(&encoded).map_err(|error| {
+        DaemonError::Journal(format!("cannot encode support owner pins: {error}"))
+    })?;
+    write_owner_only_atomic(&dir.join(SUPPORT_OWNERS_FILE_NAME), &bytes)
+}
+
+/// Atomically writes a file with owner-only creation permissions.
+fn write_owner_only_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<(), DaemonError> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| DaemonError::Io(error.to_string()))?;
+    }
+    let temp = path.with_extension("tmp");
+    {
+        use std::io::Write as _;
+        let mut options = std::fs::OpenOptions::new();
+        let _flags = options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            let _mode = options.mode(0o600);
+        }
+        let mut file = options
+            .open(&temp)
+            .map_err(|error| DaemonError::Io(error.to_string()))?;
+        file.write_all(bytes)
+            .map_err(|error| DaemonError::Io(error.to_string()))?;
+        file.sync_all()
+            .map_err(|error| DaemonError::Io(error.to_string()))?;
+    }
+    if std::fs::rename(&temp, path).is_err() {
+        let _removed = std::fs::remove_file(path);
+        std::fs::rename(&temp, path).map_err(|error| DaemonError::Io(error.to_string()))?;
+    }
+    Ok(())
 }
 
 /// Persists the post-stop empty network intent and disables VPN in memory.

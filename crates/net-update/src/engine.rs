@@ -180,26 +180,12 @@ impl UpdateEngine {
             });
         }
         let current_release = self.slots.active_release()?;
-        let action = if let Some(delta) = &manifest.delta {
-            let Some(active) = &current_release else {
-                return Err(UpdateError::DeltaMismatch(String::from(
-                    "delta update requires an active full release",
-                )));
-            };
-            if active.full_release_hash != delta.base_full_release_hash {
-                return Err(UpdateError::DeltaMismatch(String::from(
-                    "delta base hash does not match active release",
-                )));
-            }
-            if delta.target_full_release_hash != manifest.full_release_hash {
-                return Err(UpdateError::DeltaMismatch(String::from(
-                    "delta target hash does not match manifest full-release hash",
-                )));
-            }
-            UpdateAction::Delta
-        } else {
-            UpdateAction::Full
-        };
+        if manifest.delta.is_some() {
+            return Err(UpdateError::DeltaMismatch(String::from(
+                "delta updates require full-release reconstruction and target_full_release_hash verification",
+            )));
+        }
+        let action = UpdateAction::Full;
         let mut diff = Vec::new();
         if let Some(active) = &current_release {
             if active.release_id != manifest.release_id {
@@ -312,28 +298,21 @@ impl UpdateEngine {
     }
 }
 
-/// Verifies artifact bytes against full or delta digests.
+/// Verifies artifact bytes against the signed full-release digest.
 fn verify_artifact(manifest: &ReleaseManifest, artifact: &[u8]) -> Result<(), UpdateError> {
+    if manifest.delta.is_some() {
+        return Err(UpdateError::DeltaMismatch(String::from(
+            "delta updates require full-release reconstruction and target_full_release_hash verification",
+        )));
+    }
     let digest = net_crypto::hash::sha384(artifact)
         .map_err(|_error| UpdateError::ArtifactMismatch(String::from("artifact digest failed")))?;
-    if let Some(delta) = &manifest.delta {
-        if digest.as_slice() != delta.delta_sha384.as_slice() {
-            return Err(UpdateError::ArtifactMismatch(String::from(
-                "delta payload digest does not match manifest delta_sha384",
-            )));
-        }
-        if manifest.artifact_sha384 != delta.delta_sha384 {
-            return Err(UpdateError::DeltaMismatch(String::from(
-                "manifest artifact digest must match delta digest for delta updates",
-            )));
-        }
+    if digest.as_slice() == manifest.artifact_sha384.as_slice() {
         Ok(())
-    } else if digest.as_slice() != manifest.artifact_sha384.as_slice() {
+    } else {
         Err(UpdateError::ArtifactMismatch(String::from(
             "artifact digest does not match manifest artifact_sha384",
         )))
-    } else {
-        Ok(())
     }
 }
 
