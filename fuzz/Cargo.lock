@@ -2337,11 +2337,11 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-air-iface"
-version = "1.2.2"
+version = "1.3.0"
 
 [[package]]
 name = "quantlinks-net-api"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "http",
  "http-body",
@@ -2357,7 +2357,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-auth"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "bs58",
  "quantlinks-net-crypto",
@@ -2365,7 +2365,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-blobs"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "brotli",
  "quantlinks-net-auth",
@@ -2377,7 +2377,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-config"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "quantlinks-net-auth",
  "quantlinks-net-crypto",
@@ -2390,7 +2390,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-constrained"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "quantlinks-net-crypto",
  "quantlinks-net-envelope",
@@ -2399,7 +2399,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-crypto"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "aws-lc-rs",
  "hbs-lms",
@@ -2439,7 +2439,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-dtn"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "quantlinks-net-auth",
  "quantlinks-net-constrained",
@@ -2451,7 +2451,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-envelope"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "quantlinks-net-crypto",
  "serde",
@@ -2460,7 +2460,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-media"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "quantlinks-net-constrained",
  "quantlinks-net-crypto",
@@ -2469,7 +2469,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-overlay"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "quantlinks-net-auth",
  "quantlinks-net-crypto",
@@ -2479,7 +2479,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-plugins"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "http",
  "http-body",
@@ -2504,7 +2504,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-policy"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "quantlinks-net-auth",
  "quantlinks-net-crypto",
@@ -2516,7 +2516,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-resolver"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "quantlinks-net-auth",
  "quantlinks-net-envelope",
@@ -2524,7 +2524,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-sync"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "automerge",
  "loro",
@@ -2539,7 +2539,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-transport-proto"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "noq-proto",
  "quantlinks-net-auth",
@@ -2550,7 +2550,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-update"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "quantlinks-net-crypto",
  "serde",
@@ -2559,7 +2559,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-vpn"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "libc",
  "quantlinks-net-auth",
@@ -2572,7 +2572,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-web"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "bytes",
  "h3",
