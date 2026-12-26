@@ -546,7 +546,8 @@ impl SplitDnsResolver {
     ///
     /// # Errors
     ///
-    /// Returns [`ResolverError::E0AirForbidden`] on E0, [`ResolverError::NoUpstream`]
+    /// Returns [`ResolverError::E0AirForbidden`] on E0, [`ResolverError::Blocked`]
+    /// when the canonical name is blocklisted, [`ResolverError::NoUpstream`]
     /// when no explicit upstream is configured, or config/name errors.
     pub fn plan_query(
         &self,
@@ -571,6 +572,9 @@ impl SplitDnsResolver {
                 peer,
                 record: record.clone(),
             });
+        }
+        if self.blocklist.is_blocked(&canonical) {
+            return Err(ResolverError::Blocked);
         }
         match self.plan_upstream(&canonical, tunnel_id)? {
             UpstreamPlan::Scoped {

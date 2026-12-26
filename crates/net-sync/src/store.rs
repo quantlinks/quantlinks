@@ -43,6 +43,8 @@ const RECORD_KIND_EVENT: u8 = 1;
 const RECORD_KIND_RECEIPT: u8 = 2;
 /// Journal record kind for a document snapshot mutation.
 const RECORD_KIND_DOCUMENT: u8 = 3;
+/// Journal record kind for a document snapshot bound to the verified log head.
+const RECORD_KIND_DOCUMENT_BOUND: u8 = 4;
 /// Fixed journal record header: magic, kind, payload length.
 const RECORD_HEADER_BYTES: usize = 9;
 /// Checksum trailer length for each journal record.
@@ -232,7 +234,14 @@ enum JournalRecord {
     /// Signed delivery receipt.
     Receipt(DeliveryReceipt),
     /// Full document snapshot mutation (document add or delta merge).
-    Document(DocumentSnapshot),
+    Document {
+        /// Snapshot payload.
+        snapshot: DocumentSnapshot,
+        /// Verified log length this snapshot was bound to, when present.
+        event_count: Option<u64>,
+        /// Verified log head hash this snapshot was bound to, when present.
+        head_hash: Option<[u8; 48]>,
+    },
 }
 
 /// Decoded persisted room state.
@@ -620,10 +629,21 @@ impl PersistentSyncRoom {
         self.append_record(RECORD_KIND_RECEIPT, &payload)
     }
 
-    /// Appends one document snapshot mutation record to the journal.
+    /// Appends one document snapshot mutation record bound to the verified log.
     fn append_document_snapshot(&mut self, snapshot: &DocumentSnapshot) -> Result<(), SyncError> {
-        let payload = snapshot.encode()?;
-        self.append_record(RECORD_KIND_DOCUMENT, &payload)
+        let mut payload = Vec::new();
+        let event_count = u64::try_from(self.room.log().events().len())
+            .map_err(|_| SyncError::InvalidEncoding("event count overflow"))?;
+        put_u64(&mut payload, event_count);
+        match self.room.log().head_hash() {
+            Some(head) => {
+                put_u8(&mut payload, 1);
+                put_hash(&mut payload, &head);
+            }
+            None => put_u8(&mut payload, 0),
+        }
+        put_bytes(&mut payload, &snapshot.encode()?)?;
+        self.append_record(RECORD_KIND_DOCUMENT_BOUND, &payload)
     }
 
     /// Appends a framed, checksummed record and periodically checkpoints.
@@ -817,7 +837,31 @@ fn decode_records(rest: &[u8]) -> Result<(Vec<JournalRecord>, usize), SyncError>
         let record = match kind {
             RECORD_KIND_EVENT => JournalRecord::Event(SignedEvent::decode(payload)?),
             RECORD_KIND_RECEIPT => JournalRecord::Receipt(DeliveryReceipt::decode(payload)?),
-            RECORD_KIND_DOCUMENT => JournalRecord::Document(DocumentSnapshot::decode(payload)?),
+            RECORD_KIND_DOCUMENT => JournalRecord::Document {
+                snapshot: DocumentSnapshot::decode(payload)?,
+                event_count: None,
+                head_hash: None,
+            },
+            RECORD_KIND_DOCUMENT_BOUND => {
+                let mut reader = SyncReader::new(payload);
+                let event_count = reader.u64()?;
+                let head_hash = match reader.u8()? {
+                    0 => None,
+                    1 => Some(reader.hash()?),
+                    _ => {
+                        return Err(SyncError::InvalidEncoding(
+                            "invalid document journal head flag",
+                        ));
+                    }
+                };
+                let snapshot_bytes = reader.bytes()?;
+                reader.finish()?;
+                JournalRecord::Document {
+                    snapshot: DocumentSnapshot::decode(&snapshot_bytes)?,
+                    event_count: Some(event_count),
+                    head_hash,
+                }
+            }
             _ => return Err(SyncError::InvalidEncoding("unknown sync room record kind")),
         };
         records.push(record);
@@ -1168,8 +1212,21 @@ fn decode_room_v2(bytes: &[u8]) -> Result<DecodedRoom, SyncError> {
                 let _recorded = room.record_receipt(&receipt)?;
                 receipts.push(receipt);
             }
-            JournalRecord::Document(snapshot) => {
-                room.restore_verified_document(&snapshot)?;
+            JournalRecord::Document {
+                snapshot,
+                event_count,
+                head_hash,
+            } => {
+                if let Some(bound_count) = event_count {
+                    let current_count = u64::try_from(room.log().events().len())
+                        .map_err(|_| SyncError::InvalidEncoding("event count overflow"))?;
+                    if bound_count != current_count || head_hash != room.log().head_hash() {
+                        return Err(SyncError::SnapshotInvalid(
+                            "journal document is not bound to the verified log head",
+                        ));
+                    }
+                }
+                room.apply_journal_document(&snapshot)?;
             }
         }
     }
@@ -1272,4 +1329,78 @@ fn decode_room_v1(bytes: &[u8]) -> Result<DecodedRoom, SyncError> {
         valid_len: bytes.len(),
         legacy_v1: true,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        reason = "store journal tests assert deterministic persistence fixtures"
+    )]
+
+    use super::*;
+    use crate::crdt::{DocumentType, SyncDocumentOp};
+    use net_crypto::identity_from_seed;
+
+    #[test]
+    fn journal_document_cannot_override_verified_log_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bound.bin");
+        let author = identity_from_seed(&[51_u8; 32]).unwrap();
+        let mut room = PersistentSyncRoom::open(&path, "bound-room", 51).unwrap();
+        room.add_document("doc", DocumentType::Structured).unwrap();
+        room.apply_local_op(
+            "doc",
+            SyncDocumentOp::InsertText {
+                index: 0,
+                text: String::from("hello"),
+            },
+            &author,
+        )
+        .unwrap();
+        assert_eq!(room.document_text("doc").unwrap(), "hello");
+        let event_count = u64::try_from(room.events().len()).unwrap();
+        let head = room.room().log().head_hash();
+
+        let empty_path = dir.path().join("empty.bin");
+        let mut empty = PersistentSyncRoom::open(&empty_path, "empty-room", 52).unwrap();
+        empty.add_document("doc", DocumentType::Structured).unwrap();
+        let (snapshots, _) = empty.checkpoint(&author).unwrap();
+        let snapshot = snapshots.into_iter().next().unwrap();
+
+        let mut unbound = Vec::new();
+        put_u64(&mut unbound, event_count.saturating_add(1));
+        match head {
+            Some(hash) => {
+                put_u8(&mut unbound, 1);
+                put_hash(&mut unbound, &hash);
+            }
+            None => put_u8(&mut unbound, 0),
+        }
+        put_bytes(&mut unbound, &snapshot.encode().unwrap()).unwrap();
+        let bad_record = encode_record(RECORD_KIND_DOCUMENT_BOUND, &unbound).unwrap();
+        let mut bytes = fs::read(&path).unwrap();
+        bytes.extend_from_slice(&bad_record);
+        fs::write(&path, &bytes).unwrap();
+        assert!(PersistentSyncRoom::open(&path, "bound-room", 53).is_err());
+
+        let mut bound = Vec::new();
+        put_u64(&mut bound, event_count);
+        match head {
+            Some(hash) => {
+                put_u8(&mut bound, 1);
+                put_hash(&mut bound, &hash);
+            }
+            None => put_u8(&mut bound, 0),
+        }
+        put_bytes(&mut bound, &snapshot.encode().unwrap()).unwrap();
+        let good_record = encode_record(RECORD_KIND_DOCUMENT_BOUND, &bound).unwrap();
+        let mut restored = fs::read(&path).unwrap();
+        restored.truncate(restored.len().saturating_sub(bad_record.len()));
+        restored.extend_from_slice(&good_record);
+        fs::write(&path, restored).unwrap();
+        let reopened = PersistentSyncRoom::open(&path, "bound-room", 54).unwrap();
+        assert_eq!(reopened.document_text("doc").unwrap(), "hello");
+    }
 }

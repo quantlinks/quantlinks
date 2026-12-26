@@ -137,6 +137,15 @@ impl SyncDocument {
         self.backend.apply_delta(delta)
     }
 
+    /// Merges a backend snapshot into the current document without replacing it.
+    ///
+    /// # Errors
+    ///
+    /// Returns decoding or backend errors.
+    pub(crate) fn merge_snapshot(&mut self, snapshot: &[u8]) -> Result<(), SyncError> {
+        self.backend.import_snapshot(snapshot)
+    }
+
     /// Returns the converged document text.
     ///
     /// # Errors
@@ -646,6 +655,49 @@ impl SyncRoom {
         }
         let _previous = self.documents.insert(snapshot.document_id.clone(), doc);
         Ok(())
+    }
+
+    /// Applies a journaled document snapshot without dropping verified log state.
+    ///
+    /// Missing documents are restored. Existing documents merge the snapshot so
+    /// signed operations already applied from the log cannot be rolled back.
+    ///
+    /// # Errors
+    ///
+    /// Returns backend decoding or state-vector mismatch errors.
+    pub(crate) fn apply_journal_document(
+        &mut self,
+        snapshot: &DocumentSnapshot,
+    ) -> Result<(), SyncError> {
+        if !self.documents.contains_key(&snapshot.document_id) {
+            return self.restore_verified_document(snapshot);
+        }
+        {
+            let mut decoded = SyncDocument::from_snapshot(
+                &snapshot.document_id,
+                snapshot.document_type,
+                snapshot.backend_kind,
+                &snapshot.snapshot,
+            )?;
+            let state_vector = decoded.state_vector()?;
+            if state_vector != snapshot.state_vector {
+                return Err(SyncError::SnapshotInvalid(
+                    "document state vector differs from snapshot record",
+                ));
+            }
+        }
+        let doc = self
+            .documents
+            .get_mut(&snapshot.document_id)
+            .ok_or(SyncError::InvalidConfig("document not found"))?;
+        if doc.document_type() != snapshot.document_type
+            || doc.backend_kind() != snapshot.backend_kind
+        {
+            return Err(SyncError::SnapshotInvalid(
+                "journal document type differs from live document",
+            ));
+        }
+        doc.merge_snapshot(&snapshot.snapshot)
     }
 
     /// Returns a document's current converged text.

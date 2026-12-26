@@ -455,6 +455,11 @@ mod tests {
             router.route(looped, local, InterfaceId(1), 100),
             vec![RouteAction::Drop(DropReason::LocalSourceLoop)]
         );
+        let local_path_response = packet(PacketKind::PathResponse, local, id(2), 8, 3);
+        assert_eq!(
+            router.route(local_path_response, local, InterfaceId(0), 101),
+            vec![RouteAction::Drop(DropReason::LocalSourceLoop)]
+        );
         assert!(
             MeshPacket::new(
                 PacketKind::Data,

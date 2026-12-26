@@ -853,7 +853,7 @@ impl MeshRuntime {
                     next_hop,
                     packet: forwarded_packet,
                 } => {
-                    if let Ok(encoded) = forwarded_packet.encode() {
+                    if let Ok(encoded) = encode_mesh_radio_frame(local, &forwarded_packet) {
                         self.counters.forwarded = self.counters.forwarded.saturating_add(1);
                         dispatch.transmissions.push(MeshTransmission {
                             interface,
@@ -866,20 +866,30 @@ impl MeshRuntime {
                     }
                 }
                 RouteAction::Flood(flood_packet) => {
-                    if let Ok(encoded) = flood_packet.encode() {
-                        let ingress_role = self
+                    if let Ok(encoded) = encode_mesh_radio_frame(local, &flood_packet) {
+                        let ingress_iface = self
                             .registry
                             .interfaces()
                             .iter()
-                            .find(|interface| interface.id == ingress)
-                            .map(|interface| interface.role);
+                            .find(|interface| interface.id == ingress);
+                        let ingress_role = ingress_iface.map(|interface| interface.role);
+                        let radio_ingress = ingress_iface.is_some_and(|interface| {
+                            matches!(
+                                interface.kind,
+                                MeshInterfaceKind::Rnode | MeshInterfaceKind::Kiss
+                            )
+                        });
                         for interface in self.registry.interfaces() {
-                            if !interface.enabled || interface.id == ingress {
+                            if !interface.enabled {
+                                continue;
+                            }
+                            if interface.id == ingress && !radio_ingress {
                                 continue;
                             }
                             // Scoped discovery/forwarding: a local segment must
                             // not relay floods back onto another local segment.
-                            if ingress_role == Some(MeshInterfaceRole::Local)
+                            if interface.id != ingress
+                                && ingress_role == Some(MeshInterfaceRole::Local)
                                 && interface.role == MeshInterfaceRole::Local
                             {
                                 continue;
@@ -928,44 +938,31 @@ impl MeshRuntime {
         ) else {
             return;
         };
-        let Some(response_actions) = self
+        let Some((interface, next_hop)) = self
             .router
-            .as_mut()
-            .map(|mesh_router| mesh_router.route(response, local, InterfaceId(0), now_ms))
+            .as_ref()
+            .and_then(|router| router.paths().lookup(destination, now_ms))
+            .map(|route| (route.interface, route.next_hop))
         else {
             return;
         };
-        for action in response_actions {
-            match action {
-                RouteAction::Forward {
-                    interface, packet, ..
-                } => {
-                    if let Ok(encoded) = packet.encode() {
-                        dispatch.transmissions.push(MeshTransmission {
-                            interface,
-                            next_hop: Some(destination),
-                            flood: false,
-                            bytes: encoded,
-                        });
-                    }
-                }
-                RouteAction::Flood(packet) => {
-                    if let Ok(encoded) = packet.encode() {
-                        for interface in self.registry.interfaces() {
-                            if interface.enabled {
-                                dispatch.transmissions.push(MeshTransmission {
-                                    interface: interface.id,
-                                    next_hop: None,
-                                    flood: true,
-                                    bytes: encoded.clone(),
-                                });
-                            }
-                        }
-                    }
-                }
-                RouteAction::Deliver(_) | RouteAction::Drop(_) => {}
-            }
+        if !self
+            .registry
+            .interfaces()
+            .iter()
+            .any(|entry| entry.enabled && entry.id == interface)
+        {
+            return;
         }
+        let Ok(encoded) = encode_mesh_radio_frame(local, &response) else {
+            return;
+        };
+        dispatch.transmissions.push(MeshTransmission {
+            interface,
+            next_hop: Some(next_hop),
+            flood: false,
+            bytes: encoded,
+        });
     }
 }
 
@@ -1127,10 +1124,25 @@ mod tests {
             .ingest_wire(a, InterfaceId(1), &announce_a, 100)
             .unwrap();
         assert_eq!(dispatch.delivered.len(), 1);
-        assert_eq!(dispatch.transmissions.len(), 1);
-        assert_eq!(dispatch.transmissions[0].interface, InterfaceId(2));
-        assert!(dispatch.transmissions[0].flood);
-        assert_eq!(runtime.counters().flooded, 1);
+        assert_eq!(dispatch.transmissions.len(), 2);
+        assert!(
+            dispatch
+                .transmissions
+                .iter()
+                .any(|tx| tx.interface == InterfaceId(1) && tx.flood)
+        );
+        assert!(
+            dispatch
+                .transmissions
+                .iter()
+                .any(|tx| tx.interface == InterfaceId(2) && tx.flood)
+        );
+        for transmission in &dispatch.transmissions {
+            assert!(transmission.bytes.starts_with(MESH_RADIO_MAGIC));
+            let (sender, _) = decode_mesh_radio_frame(&transmission.bytes).unwrap();
+            assert_eq!(sender, b);
+        }
+        assert_eq!(runtime.counters().flooded, 2);
 
         let announce_c = announcement_packet(c, 1, vec![2])
             .unwrap()
@@ -1148,6 +1160,14 @@ mod tests {
         assert_eq!(routed.transmissions.len(), 1);
         assert_eq!(routed.transmissions[0].interface, InterfaceId(2));
         assert_eq!(routed.transmissions[0].next_hop, Some(c));
+        assert!(routed.transmissions[0].bytes.starts_with(MESH_RADIO_MAGIC));
+        let (sender, packet_bytes) =
+            decode_mesh_radio_frame(&routed.transmissions[0].bytes).unwrap();
+        assert_eq!(sender, b);
+        let forwarded = MeshPacket::decode(&packet_bytes).unwrap();
+        assert_eq!(forwarded.kind, PacketKind::Data);
+        assert_eq!(forwarded.source, a);
+        assert_eq!(forwarded.destination, c);
         assert_eq!(runtime.counters().forwarded, 1);
         assert!(
             runtime
@@ -1248,5 +1268,62 @@ mod tests {
         assert!(!data[0].flood);
         assert_eq!(data[0].next_hop, Some(c));
         assert!(runtime.originate_data(id(9), vec![1], 100).is_err());
+    }
+
+    #[test]
+    fn single_radio_rebroadcasts_floods_and_answers_path_requests() {
+        let a = id(1);
+        let b = id(2);
+        let c = id(3);
+        let mut registry = MeshInterfaceRegistry::new();
+        registry
+            .register(MeshInterface {
+                id: InterfaceId(1),
+                name: String::from("rnode0"),
+                kind: MeshInterfaceKind::Rnode,
+                role: MeshInterfaceRole::Local,
+                enabled: true,
+                mtu: 255,
+            })
+            .unwrap();
+        let mut runtime = MeshRuntime::with_local_endpoint(b, registry).unwrap();
+
+        let announce = announcement_packet(a, 1, vec![1]).unwrap();
+        let frame = encode_mesh_radio_frame(a, &announce).unwrap();
+        let dispatch = runtime.ingest_radio_frame(&frame, 100).unwrap();
+        assert_eq!(dispatch.delivered.len(), 1);
+        assert_eq!(dispatch.transmissions.len(), 1);
+        assert!(dispatch.transmissions[0].flood);
+        assert_eq!(dispatch.transmissions[0].interface, InterfaceId(1));
+        let (sender, packet_bytes) =
+            decode_mesh_radio_frame(&dispatch.transmissions[0].bytes).unwrap();
+        assert_eq!(sender, b);
+        let flooded = MeshPacket::decode(&packet_bytes).unwrap();
+        assert_eq!(flooded.kind, PacketKind::Announce);
+        assert_eq!(flooded.source, a);
+
+        let request = MeshPacket::new(
+            PacketKind::PathRequest,
+            c,
+            b,
+            MAX_MESH_HOP_LIMIT,
+            2,
+            Vec::new(),
+        )
+        .unwrap();
+        let request_frame = encode_mesh_radio_frame(c, &request).unwrap();
+        let answered = runtime.ingest_radio_frame(&request_frame, 110).unwrap();
+        assert_eq!(answered.delivered.len(), 1);
+        assert_eq!(answered.transmissions.len(), 1);
+        assert!(!answered.transmissions[0].flood);
+        assert_eq!(answered.transmissions[0].next_hop, Some(c));
+        let (response_sender, response_bytes) =
+            decode_mesh_radio_frame(&answered.transmissions[0].bytes).unwrap();
+        assert_eq!(response_sender, b);
+        let response = MeshPacket::decode(&response_bytes).unwrap();
+        assert_eq!(response.kind, PacketKind::PathResponse);
+        assert_eq!(response.source, b);
+        assert_eq!(response.destination, c);
+        assert!(!answered.drops.contains(&DropReason::LocalSourceLoop));
     }
 }
