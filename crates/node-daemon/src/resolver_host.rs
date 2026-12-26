@@ -205,7 +205,7 @@ impl CommandResolverBackend {
         // Missing rules are a successful cleanup; genuine query/removal errors
         // must propagate so recovery never deletes the backup marker on failure.
         self.run_nrpt_command(
-            "$ErrorActionPreference = 'Stop'; try { $rules = @(Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction Stop) } catch { $msg = [string]$_.Exception.Message; if ($_.Exception.InnerException) { $msg = $msg + ' ' + [string]$_.Exception.InnerException.Message }; if ($msg -match 'NotFound|not found|not exist|does not exist|Cannot find|No .*objects found|No matching|No rules?|CmdletizationQuery') { $rules = @() } else { [Console]::Error.WriteLine($msg); exit 1 } }; foreach ($rule in $rules) { Remove-DnsClientNrptRule -Name $rule.Name -Force -ErrorAction Stop }; exit 0",
+            "$ErrorActionPreference = 'Stop'; try { $rules = @(Get-DnsClientNrptRule -ErrorAction Stop | Where-Object { $_.Namespace -eq '.quantlinks' }) } catch { $msg = [string]$_.Exception.Message; if ($_.Exception.InnerException) { $msg = $msg + ' ' + [string]$_.Exception.InnerException.Message }; if ($msg -match 'NotFound|not found|not exist|does not exist|Cannot find|No .*objects found|No matching|No rules?|CmdletizationQuery') { $rules = @() } else { [Console]::Error.WriteLine($msg); exit 1 } }; foreach ($rule in $rules) { Remove-DnsClientNrptRule -Name $rule.Name -Force -ErrorAction Stop }; exit 0",
         )?;
         remove_backup(&self.backup_path)
     }
@@ -228,7 +228,7 @@ impl CommandResolverBackend {
             String::from(
                 // Missing rules are a normal unarmed state; genuine query
                 // failures must surface as an error instead of Disabled.
-                "$ErrorActionPreference = 'Stop'; try { $rule = Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction Stop | Select-Object -First 1; if ($null -ne $rule) { $rule.Comment } } catch { $msg = [string]$_.Exception.Message; if ($_.Exception.InnerException) { $msg = $msg + ' ' + [string]$_.Exception.InnerException.Message }; if ($msg -match 'NotFound|not found|not exist|does not exist|Cannot find|No .*objects found|No matching|No rules?|CmdletizationQuery|not recognized') { exit 0 } else { [Console]::Error.WriteLine($msg); exit 1 } }; exit 0",
+                "$ErrorActionPreference = 'Stop'; try { $rule = Get-DnsClientNrptRule -ErrorAction Stop | Where-Object { $_.Namespace -eq '.quantlinks' } | Select-Object -First 1; if ($null -ne $rule) { $rule.Comment } } catch { $msg = [string]$_.Exception.Message; if ($_.Exception.InnerException) { $msg = $msg + ' ' + [string]$_.Exception.InnerException.Message }; if ($msg -match 'NotFound|not found|not exist|does not exist|Cannot find|No .*objects found|No matching|No rules?|CmdletizationQuery|not recognized') { exit 0 } else { [Console]::Error.WriteLine($msg); exit 1 } }; exit 0",
             ),
         ];
         let query = self
@@ -521,8 +521,8 @@ mod tests {
         assert_eq!(program, "powershell.exe");
         let script = args.last().expect("PowerShell script");
         assert!(
-            script.contains("Get-DnsClientNrptRule")
-                && script.contains("-ErrorAction Stop")
+            script.contains("Get-DnsClientNrptRule -ErrorAction Stop | Where-Object { $_.Namespace -eq '.quantlinks' }")
+                && !script.contains("Get-DnsClientNrptRule -Namespace")
                 && script.contains("exit 1")
                 && script.ends_with("; exit 0"),
             "Windows NRPT query must only treat no-match errors as empty and fail on other errors: {script}"
@@ -565,6 +565,8 @@ mod tests {
         let script = args.last().expect("PowerShell script");
         assert!(
             script.contains("Remove-DnsClientNrptRule")
+                && script.contains("Get-DnsClientNrptRule -ErrorAction Stop | Where-Object { $_.Namespace -eq '.quantlinks' }")
+                && !script.contains("Get-DnsClientNrptRule -Namespace")
                 && script.contains("-ErrorAction Stop")
                 && script.contains("exit 1")
                 && script.ends_with("; exit 0"),
