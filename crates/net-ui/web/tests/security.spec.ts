@@ -1,6 +1,59 @@
 import { expect, test } from "@playwright/test";
 import { BASE_URL, E2E_TOKEN, openApp, requestWithHost, stripIsolation } from "./helpers";
 
+function subscribeEvents(value: unknown): Array<{ sequence: number }> {
+  if (typeof value !== "object" || value === null || !("result" in value)) {
+    throw new Error("subscribe response missing result array");
+  }
+  const result = value.result;
+  if (!Array.isArray(result)) throw new Error("subscribe response missing result array");
+  const events: Array<{ sequence: number }> = [];
+  for (const event of result) {
+    const record: unknown = event;
+    if (typeof record !== "object" || record === null || !("sequence" in record)) {
+      throw new Error("subscribe event missing sequence");
+    }
+    const sequence: unknown = record.sequence;
+    if (typeof sequence !== "number") throw new Error("subscribe event missing sequence");
+    events.push({ sequence });
+  }
+  return events;
+}
+
+function delegationIds(value: unknown): string[] {
+  if (typeof value !== "object" || value === null || !("result" in value)) {
+    throw new Error("list_delegations response missing delegations");
+  }
+  const result = value.result;
+  if (typeof result !== "object" || result === null || !("delegations" in result)) {
+    throw new Error("list_delegations response missing delegations");
+  }
+  const delegations = result.delegations;
+  if (!Array.isArray(delegations)) throw new Error("list_delegations response missing delegations");
+  const ids: string[] = [];
+  for (const item of delegations) {
+    const record: unknown = item;
+    if (typeof record !== "object" || record === null || !("id" in record)) {
+      throw new Error("delegation missing id");
+    }
+    const id: unknown = record.id;
+    if (typeof id !== "string") throw new Error("delegation missing id");
+    ids.push(id);
+  }
+  return ids;
+}
+
+function diagnosticsLogs(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || !("result" in value)) {
+    throw new Error("diagnostics response missing logs");
+  }
+  const result = value.result;
+  if (typeof result !== "object" || result === null || !("logs" in result)) {
+    throw new Error("diagnostics response missing logs");
+  }
+  return result.logs;
+}
+
 declare global {
   interface Window {
     __inlineScriptRan?: boolean;
@@ -116,6 +169,51 @@ test.describe("security boundary", () => {
     expect(good.status()).toBe(200);
     const goodBody: unknown = await good.json();
     expect(goodBody).toMatchObject({ ok: true });
+
+    const session = `contract-${Date.now()}`;
+    const contractHeaders = {
+      Origin: base,
+      Authorization: `Bearer ${E2E_TOKEN}`,
+      "Content-Type": "application/json",
+      "X-Quantlinks-Test-Session": session,
+    };
+    const subscribeAll = await request.post(`${base}/api/subscribe`, {
+      headers: contractHeaders,
+      data: { after_sequence: 0 },
+    });
+    const subscribeAllBody: unknown = await subscribeAll.json();
+    expect(subscribeAllBody).toMatchObject({ ok: true });
+    const subscribeAllEvents = subscribeEvents(subscribeAllBody);
+    const subscribeLater = await request.post(`${base}/api/subscribe`, {
+      headers: contractHeaders,
+      data: { after_sequence: 2 },
+    });
+    const subscribeLaterEvents = subscribeEvents(await subscribeLater.json());
+    expect(subscribeLaterEvents.every((event) => event.sequence > 2)).toBe(true);
+    expect(subscribeLaterEvents.length).toBeGreaterThan(0);
+    expect(subscribeLaterEvents.length).toBeLessThan(subscribeAllEvents.length);
+
+    const listed = await request.post(`${base}/api/list_delegations`, {
+      headers: contractHeaders,
+      data: {},
+    });
+    expect(delegationIds(await listed.json())).toContain("delegation-001");
+    const revoked = await request.post(`${base}/api/revoke_delegation`, {
+      headers: contractHeaders,
+      data: { delegation_id: "delegation-001", idempotency_key: "revoke-1" },
+    });
+    expect(await revoked.json()).toMatchObject({ ok: true, result: { revoked: true } });
+    const listedAfter = await request.post(`${base}/api/list_delegations`, {
+      headers: contractHeaders,
+      data: {},
+    });
+    expect(delegationIds(await listedAfter.json())).not.toContain("delegation-001");
+
+    const diagnostics = await request.post(`${base}/api/diagnostics`, {
+      headers: contractHeaders,
+      data: {},
+    });
+    expect(Array.isArray(diagnosticsLogs(await diagnostics.json()))).toBe(true);
 
     const badApiHost = await requestWithHost(`${base}/api/status`, {
       method: "POST",

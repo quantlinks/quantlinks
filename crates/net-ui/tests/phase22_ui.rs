@@ -26,14 +26,14 @@ use std::sync::{Arc, Mutex};
 
 use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigPlanResponse, ConnectivityStatus,
-    DeleteProfileResponse, DiagnosticsMetric, DiagnosticsMetricLabel, DiagnosticsService,
-    DiagnosticsSnapshot, DiagnosticsSubsystem, DiagnosticsUpdateSummary, DnsPolicyStatus,
-    DoctorResponse, EmergencyStopResponse, ExplainConfigResponse, GetDnsPolicyResponse,
-    GetWorkspaceResponse, InstallPluginResponse, LeakTestResponse, ListDelegationsResponse,
-    ListSupportBundlesResponse, ListWorkloadsResponse, LogLine, LogTailResponse,
-    MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle,
-    PolicyProvenanceEvent, ReadShareLinkResponse, RevokeDelegationResponse, SaveProfileResponse,
-    SetConnectivityPausedResponse, SupportAgentBundleInfo, SupportBundleInfo,
+    DelegationRecord, DeleteProfileResponse, DiagnosticsMetric, DiagnosticsMetricLabel,
+    DiagnosticsService, DiagnosticsSnapshot, DiagnosticsSubsystem, DiagnosticsUpdateSummary,
+    DnsPolicyStatus, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
+    GetDnsPolicyResponse, GetWorkspaceResponse, InstallPluginResponse, LeakTestResponse,
+    ListDelegationsResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogLine,
+    LogTailResponse, MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus,
+    OperationHandle, PolicyProvenanceEvent, ReadShareLinkResponse, RevokeDelegationResponse,
+    SaveProfileResponse, SetConnectivityPausedResponse, SupportAgentBundleInfo, SupportBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, SupportRedactionSummary,
     TelemetryConsentInfo, UpdateDiffEntry, UpdateDnsBlocklistResponse, UpdateInstalledRelease,
     UpdatePlanResponse, WorkspaceContact, WorkspaceProfile, WriteSupportBundleResponse,
@@ -306,7 +306,6 @@ impl WebAuthorizer for MockAuthorizer {
 
 type TelemetryGrantCall = (bool, bool, Vec<String>, u64, bool, u64);
 
-#[derive(Default)]
 struct MockBackend {
     plan_calls: Mutex<Vec<(u64, String)>>,
     apply_calls: Mutex<Vec<(u64, String, String)>>,
@@ -316,6 +315,45 @@ struct MockBackend {
     telemetry_grants: Mutex<Vec<TelemetryGrantCall>>,
     telemetry_revokes: AtomicUsize,
     emergency_calls: AtomicUsize,
+    subscribe_events: Mutex<Vec<ApiEvent>>,
+    delegations: Mutex<Vec<DelegationRecord>>,
+}
+
+impl Default for MockBackend {
+    fn default() -> Self {
+        Self {
+            plan_calls: Mutex::new(Vec::new()),
+            apply_calls: Mutex::new(Vec::new()),
+            plan_update_calls: Mutex::new(Vec::new()),
+            apply_update_calls: Mutex::new(Vec::new()),
+            support_bundle_writes: Mutex::new(Vec::new()),
+            telemetry_grants: Mutex::new(Vec::new()),
+            telemetry_revokes: AtomicUsize::new(0),
+            emergency_calls: AtomicUsize::new(0),
+            subscribe_events: Mutex::new(vec![
+                ApiEvent {
+                    sequence: 1,
+                    timestamp_ms: 1,
+                    class: 1,
+                    peer_path: None,
+                    ..ApiEvent::default()
+                },
+                ApiEvent {
+                    sequence: 2,
+                    timestamp_ms: 2,
+                    class: 1,
+                    peer_path: None,
+                    ..ApiEvent::default()
+                },
+            ]),
+            delegations: Mutex::new(vec![DelegationRecord {
+                id: String::from("delegation-001"),
+                requester: String::from("Mira Chen"),
+                gender: String::from("feminine"),
+                ..DelegationRecord::default()
+            }]),
+        }
+    }
 }
 
 impl WebApiBackend for MockBackend {
@@ -900,8 +938,15 @@ impl WebApiBackend for MockBackend {
         })
     }
 
-    fn subscribe(&self, _after_sequence: u64) -> Result<Vec<ApiEvent>, String> {
-        Ok(vec![])
+    fn subscribe(&self, after_sequence: u64) -> Result<Vec<ApiEvent>, String> {
+        Ok(self
+            .subscribe_events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| event.sequence > after_sequence)
+            .cloned()
+            .collect())
     }
 
     fn doctor(&self, repair: bool) -> Result<DoctorResponse, String> {
@@ -917,7 +962,7 @@ impl WebApiBackend for MockBackend {
 
     fn list_delegations(&self) -> Result<ListDelegationsResponse, String> {
         Ok(ListDelegationsResponse {
-            delegations: vec![],
+            delegations: self.delegations.lock().unwrap().clone(),
         })
     }
 
@@ -926,8 +971,11 @@ impl WebApiBackend for MockBackend {
         delegation_id: &str,
         _idempotency_key: &str,
     ) -> Result<RevokeDelegationResponse, String> {
+        let mut delegations = self.delegations.lock().unwrap();
+        let before = delegations.len();
+        delegations.retain(|item| item.id != delegation_id);
         Ok(RevokeDelegationResponse {
-            revoked: true,
+            revoked: delegations.len() != before,
             delegation_id: String::from(delegation_id),
         })
     }
@@ -1611,4 +1659,39 @@ fn serve_connection_writes_http_response_on_loopback() {
     assert!(text.starts_with("HTTP/1.1 200 OK"));
     assert!(text.contains("Content-Security-Policy:"));
     assert!(text.len() > 10_000);
+}
+
+#[test]
+fn mock_backend_honors_subscribe_cursor_revoke_and_diagnostics_logs_shape() {
+    let backend = MockBackend::default();
+    let first =
+        dispatch_backend_call(&backend, "subscribe", &json!({"after_sequence": 0})).unwrap();
+    assert_eq!(first.as_array().unwrap().len(), 2);
+    let later =
+        dispatch_backend_call(&backend, "subscribe", &json!({"after_sequence": 1})).unwrap();
+    assert_eq!(later.as_array().unwrap().len(), 1);
+    assert_eq!(later[0]["sequence"], 2);
+
+    let listed = dispatch_backend_call(&backend, "list_delegations", &json!({})).unwrap();
+    assert_eq!(listed["delegations"].as_array().unwrap().len(), 1);
+    let revoked = dispatch_backend_call(
+        &backend,
+        "revoke_delegation",
+        &json!({"delegation_id": "delegation-001", "idempotency_key": "r-1"}),
+    )
+    .unwrap();
+    assert_eq!(revoked["revoked"], Value::Bool(true));
+    let after = dispatch_backend_call(&backend, "list_delegations", &json!({})).unwrap();
+    assert!(after["delegations"].as_array().unwrap().is_empty());
+    let revoked_again = dispatch_backend_call(
+        &backend,
+        "revoke_delegation",
+        &json!({"delegation_id": "delegation-001", "idempotency_key": "r-2"}),
+    )
+    .unwrap();
+    assert_eq!(revoked_again["revoked"], Value::Bool(false));
+
+    let diagnostics = dispatch_backend_call(&backend, "diagnostics", &json!({})).unwrap();
+    assert!(diagnostics["logs"].is_array());
+    assert_eq!(diagnostics["logs"][0]["message"], "diagnostics ready");
 }

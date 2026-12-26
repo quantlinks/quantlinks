@@ -64,6 +64,17 @@ const WEB_API_METHODS = [
   "list_messages",
   "transmit_messages",
   "ingest_message_frames",
+  "get_workspace",
+  "mutate_contact",
+  "save_profile",
+  "delete_profile",
+  "set_connectivity_paused",
+  "read_share_link",
+  "start_resource_transfer",
+  "install_plugin",
+  "get_dns_policy",
+  "update_dns_blocklist",
+  "mutate_workspace_extras",
 ];
 
 async function openLive(page: Page, locale: string, route: string): Promise<string[]> {

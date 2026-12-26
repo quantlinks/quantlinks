@@ -204,6 +204,10 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect.poll(async () => regionText(page, ".chat-file-link")).toContain("notes.txt");
     await expect.poll(async () => regionText(page, ".chat-file-link")).toContain("hello shared file");
     await expect(page.locator(".chat-file-download")).toHaveAttribute("download", "notes.txt");
+    await expect(page.locator(".chat-file-download")).toHaveAttribute(
+      "href",
+      /^data:application\/octet-stream;base64,/,
+    );
     await expect(page.locator(".chat-shared-files")).toContainText("Transfer complete");
   });
 
@@ -303,6 +307,12 @@ test.describe("first-run gate and pairing deep links", () => {
     await expect(page).toHaveURL(/#\/connect$/);
     await expect(page.locator("#pending-share-id")).toHaveText("p2p://share/share-1");
     await expect(page.locator("#pending-share-preview")).toBeVisible();
+  });
+
+  test("connect hides the pending share card until a share deep link arrives", async ({ page }) => {
+    await openApp(page, { route: "connect" });
+    await expect(page.locator(".pending-share-card")).toHaveCount(0);
+    await expect(page.locator("#pending-share-id")).toHaveCount(0);
   });
 });
 

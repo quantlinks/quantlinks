@@ -21,7 +21,7 @@ const MIME = {
   ".png": "image/png",
 };
 
-const status = {
+const statusTemplate = {
   role: "headless-relay",
   envelope: "E2",
   preset: "fast-transfer",
@@ -48,9 +48,6 @@ const status = {
     },
   ],
 };
-
-const resources = new Map();
-let nextResource = 1;
 
 const explain = {
   entries: [
@@ -249,8 +246,8 @@ const events = [
   },
 ];
 
-const delegations = {
-  delegations: [
+const delegationFixtures = [
+
     {
       id: "delegation-001",
       requester: "Mira Chen",
@@ -292,8 +289,7 @@ const delegations = {
         byte_range: "0-262143 (media burst)",
       },
     },
-  ],
-};
+];
 
 const logs = {
   lines: [
@@ -361,6 +357,7 @@ function workspaceFor(req) {
   if (!workspace) {
     workspace = {
       next_id: 0,
+      next_resource: 1,
       contacts: [],
       profiles: [],
       connectivity: { paused: false, since_ms: 0, reason: "" },
@@ -371,6 +368,9 @@ function workspaceFor(req) {
       dns_blocklist_text: "",
       dns_allowlist_text: "",
       diagnostics_calls: 0,
+      generation: statusTemplate.generation,
+      delegations: structuredClone(delegationFixtures),
+      resources: new Map(),
       dns_status: {
         stub_enabled: true,
         listen: "127.0.0.1:5353",
@@ -538,7 +538,7 @@ function handleApi(req, res) {
           };
           break;
         }
-        const resource = resources.get(id);
+        const resource = workspace.resources.get(id);
         if (!resource) throw new Error("share link or completed resource transfer not found");
         result = {
           id,
@@ -552,6 +552,7 @@ function handleApi(req, res) {
         break;
       }
       case "start_resource_transfer": {
+        const workspace = workspaceFor(req);
         const destination = String(params.destination_hex ?? "").trim();
         if (!/^[0-9a-f]{32}$/.test(destination)) {
           throw new Error("destination_hex must be a 32-character mesh endpoint id");
@@ -561,9 +562,9 @@ function handleApi(req, res) {
           throw new Error("content_hex must be even-length hex");
         }
         const bytes = Buffer.from(hex, "hex");
-        const id = nextResource.toString(16).padStart(32, "0");
-        nextResource += 1;
-        resources.set(id, {
+        const id = workspace.next_resource.toString(16).padStart(32, "0");
+        workspace.next_resource += 1;
+        workspace.resources.set(id, {
           id,
           destination,
           bytes: bytes.length,
@@ -717,7 +718,7 @@ function handleApi(req, res) {
         break;
       }
       case "status":
-        result = status;
+        result = { ...statusTemplate, generation: workspaceFor(req).generation };
         break;
       case "explain_config":
         result = explain;
@@ -725,9 +726,11 @@ function handleApi(req, res) {
       case "list_workloads":
         result = workloads;
         break;
-      case "subscribe":
-        result = events;
+      case "subscribe": {
+        const after = Number(params.after_sequence ?? 0);
+        result = events.filter((event) => event.sequence > after);
         break;
+      }
       case "log_tail":
         result = logs;
         break;
@@ -757,9 +760,10 @@ function handleApi(req, res) {
         break;
       }
       case "apply_config": {
+        const workspace = workspaceFor(req);
         const changes = parseTomlPatch(params.desired_toml);
-        const generation = Number(params.expected_generation ?? status.generation) + 1;
-        status.generation = generation;
+        const generation = Number(params.expected_generation ?? workspace.generation) + 1;
+        workspace.generation = generation;
         result = {
           operation: {
             operation_id: "op-apply-1",
@@ -823,7 +827,7 @@ function handleApi(req, res) {
           ],
           resource_transfers: [
             { resource_id: "res-001", direction: "inbound", state: "transferring", chunks_received: 6, chunks_total: 16, bytes_received: 98304, total_bytes: 262144 },
-            ...Array.from(resources.values()).map((entry) => ({
+            ...Array.from(diagnosticsWorkspace.resources.values()).map((entry) => ({
               resource_id: entry.id,
               direction: "outgoing",
               state: entry.state,
@@ -837,7 +841,7 @@ function handleApi(req, res) {
             { session_id: "fp-001", path: "direct", remote: "198.51.100.20:4433", tun_attached: true, tun_mtu: 1380, datagrams_to_quic: 128, datagrams_from_quic: 145 },
             { session_id: "fp-002", path: "relay", remote: "relay.example:9443", tun_attached: false, tun_mtu: 1400, datagrams_to_quic: 42, datagrams_from_quic: 48 },
           ],
-          logs,
+          logs: logs.lines,
           qlog_retained_records: 3,
           qlog_retained_bytes: 512,
           qlog_anomaly_records: 0,
@@ -1091,12 +1095,15 @@ function handleApi(req, res) {
         };
         break;
       case "list_delegations":
-        result = delegations;
+        result = { delegations: structuredClone(workspaceFor(req).delegations) };
         break;
       case "revoke_delegation": {
+        const workspace = workspaceFor(req);
         const id = String(params.delegation_id ?? "");
+        const before = workspace.delegations.length;
+        workspace.delegations = workspace.delegations.filter((item) => item.id !== id);
         result = {
-          revoked: delegations.delegations.some((item) => item.id === id),
+          revoked: workspace.delegations.length !== before,
           delegation_id: id,
         };
         break;
