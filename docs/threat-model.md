@@ -10,7 +10,7 @@ bundle handling.
 
 The identity-native mesh, consent-based telemetry, and private support-sharing
 slices specified in [mesh-links-design.md](mesh-links-design.md) and ADRs
-0029–0032 are exercised by Rust tests, CLI/API, and system integration: mesh
+0029–0033 are exercised by Rust tests, CLI/API, and system integration: mesh
 link handshake/sessions with retransmission and pending timeouts, daemon mesh routing/forwarding, multi-interface configuration and
 regional presets, automatic discovery/link setup, role-scoped per-neighbour
 priority queues, periodic scoped announces, airtime-gated radio transmission,

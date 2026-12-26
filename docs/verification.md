@@ -4,13 +4,15 @@ This document maps the architecture's eight-stage verification pipeline to the
 concrete gates in this repository. No stage is manual-only: PR smoke jobs run in
 `.github/workflows/ci.yml`; scheduled long jobs run in
 `.github/workflows/continuous-verification.yml`; release guards and evidence
-run in `.github/workflows/release.yml`.
+run in `.github/workflows/release.yml`. Run the matching local gates with
+`./scripts/lint.sh rust`, `./scripts/lint.sh kani`, `./scripts/lint.sh policy`,
+and the `scripts/verify/` scripts named in the pipeline table.
 
 ## Eight-stage pipeline
 
 | Stage | Gate / script | PR coverage | Scheduled / release coverage |
 | --- | --- | --- | --- |
-| 1. NIST KAT, sanitizers, Miri, TSan, FFI boundaries | `net-crypto` ACVP KAT tests; `scripts/verify/unsafe-boundaries.sh`; `scripts/verify/sanitizers.sh`; `scripts/verify/thread-sanitizer.sh`; `scripts/verify/miri.sh`; `scripts/verify/linux-integration.sh` | `rust` and pre-commit run `unsafe-boundaries.sh` plus KATs/tests; `verification`/`memory-safety` jobs run ASan over `net-transport-io`/`net-vpn`/`net-air-iface`, TSan over IPC/API/observability/supervisor, Miri over pure transport/auth/blobs/VPN/constrained models, and privileged Linux netns/TUN/resolver lane | Scheduled sanitizer/Miri/TSan and privileged integration reruns, hardware metadata job, and release evidence |
+| 1. NIST KAT, sanitizers, Miri, TSan, FFI boundaries | `net-crypto` ACVP KAT tests; `scripts/verify/unsafe-boundaries.sh`; `scripts/verify/sanitizers.sh`; `scripts/verify/thread-sanitizer.sh`; `scripts/verify/miri.sh`; `scripts/verify/linux-integration.sh` | `rust` and pre-commit run `unsafe-boundaries.sh` plus KATs/tests; `verification`/`memory-safety` jobs run ASan over `net-transport-io`/`net-vpn`, TSan over IPC/API/observability/supervisor, Miri over pure transport/auth/blobs/VPN/constrained models, and privileged Linux netns/TUN/resolver lane | Scheduled sanitizer/Miri/TSan and privileged integration reruns, hardware metadata job, and release evidence |
 | 2. Bolero property tests and Kani | `scripts/verify/property-tests.sh`; `scripts/verify/kani.sh`; `property-tests/` Bolero workspace (policy/update/sync/constrained/DTN/air/auth/blobs/transport); `crates/*/kani/*.rs` harnesses | `verification` job runs Bolero property tests and `kani` job proves `net-transport-proto`, `net-auth`, `net-blobs`, and `net-constrained` harnesses | PR gate on every change |
 | 3. Continuous fuzzing and packet-mutation harnesses | `scripts/verify/fuzz-smoke.sh`; `scripts/verify/fuzz-long.sh`; `scripts/verify/seed-fuzz-corpus.py`; `fuzz/fuzz_targets/*`; crate `tests/fuzz_smoke.rs` suites; `net-transport-proto/tests/attack_harness.rs` | `fuzz-smoke` builds all libFuzzer targets and runs deterministic corpus/attack harnesses across air framing, VPN/TUN headers, sync objects, update metadata, API frames, plugins/resources, resolver/overlay, and **real `noq-proto` QUIC/coalesced-UDP mutation** (`mutate_quic_packets`/`mutate_udp_datagrams`) | Scheduled long fuzz seeds deterministic corpus inputs and retains `fuzz/corpus` + `fuzz/artifacts` under continuous verification |
 | 4. Deterministic qlog snapshots | `insta` snapshots in `net-obs` and `net-transport-proto` tests | Rust gate and `simulators` job assert qlog anomaly and Multipath migration snapshots | Snapshots stay committed in source and are rerun by the PR gates |
@@ -39,8 +41,8 @@ run in `.github/workflows/release.yml`.
   by Wasmtime in the main workspace lockfile. CI runs them as a first-class gate
   rather than dropping them from the main workspace dependency graph.
 - Miri exercises pure sans-io boundary models; AddressSanitizer instruments the
-  real unsafe platform FFI crates (`net-transport-io`, `net-vpn`,
-  `net-air-iface`) on Linux.
+  real unsafe platform FFI crates (`net-transport-io`, `net-vpn`) on Linux.
+  `net-air-iface` keeps `#![forbid(unsafe_code)]`.
 - Workspace `rust-version` must not exceed the toolchain bundled with pinned Kani
   (`KANI_RUST_VERSION` in `scripts/verify/kani.sh`);
   `scripts/verify/check-kani-compat.py` runs in lint policy/pre-commit and in

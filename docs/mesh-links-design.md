@@ -4,7 +4,7 @@ This document describes the design of quantlinks' identity-native mesh links,
 fast-path tunnels, consent-based telemetry, and private support sharing. The
 decisions are recorded in ADRs
 [0029](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0029-identity-native-mesh-links.md)
-through [0032](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0032-schema-driven-control-plane.md).
+through [0033](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0033-nat-traversal-low-risk-hardening.md).
 See [Using the app](app-guide.md) for user workflows and
 [runbooks](runbooks/telemetry-collector.md) for collector and support-sharing operations.
 
@@ -49,10 +49,12 @@ The design covers the following capabilities, exposed through the API, CLI, and 
   periodic scoped announces, automatic link initiation for discovered radio
   peers, role-scoped flood filtering, and automatic radio path requests.
 - Multi-interface configuration (`[radio]` plus `[[network.interfaces]]` with
-  RNode, KISS, UDP, QUIC, LAN, and relay classes and local/relay/uplink roles),
-  regional radio presets (`radio.region_preset` for us915, eu868, au915,
-  as923, in865, and kr920), and bounded role-scoped per-neighbour priority
-  queues that deliver control traffic, then messages, then bulk traffic.
+  RNode, KISS, UDP, QUIC, LAN, and relay classes and local/relay/uplink roles).
+  Extra `[[network.interfaces]]` entries are currently registry-only
+  (`enabled = false`); live attach remains `[radio]`. Regional radio presets
+  (`radio.region_preset` for us915, eu868, au915, as923, in865, and kr920)
+  and bounded role-scoped per-neighbour priority queues deliver control
+  traffic, then messages, then bulk traffic.
 - Airtime-gated daemon radio transmission: automatic mesh/messaging bridge and
   resource sends pass through the signed regulatory profile and persisted
   airtime ledger; emergency stop stops the frame-transport and radio workers.

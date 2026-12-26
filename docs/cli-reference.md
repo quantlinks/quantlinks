@@ -1,8 +1,10 @@
 # CLI reference
 
-This page summarizes every shipped command-line entrypoint. `netd --help`,
-`netctl help`, and `<command> --help` are authoritative for a given build.
-See [programs.md](programs.md) for per-program purpose and restrictions.
+This page summarizes every shipped command-line entrypoint. Use this reference
+together with `netd --help` and `netctl help` for a given build. `netctl`
+treats `--help` as a global flag that prints the command list; it does not
+print per-command flag help. See [programs.md](programs.md) for per-program
+purpose and restrictions.
 
 ## `netctl`
 
@@ -61,6 +63,12 @@ credentials, `4` API error, `5` authorization.
 | `fastpath-rendezvous` | `begin --session HEX --candidate ADDR... --relay ADDR` or `apply --session HEX --message-file PATH --confirm-candidate ADDR --local-bind ADDR --probe-timeout-ms N` | — | Begin or apply a direct-versus-relay fast-path rendezvous exchange |
 | `leak-test` | — | — | Run resolver/route/kill-switch leak checks |
 | `transfers`, `sites`, `media`, `plugins` | — | — | List workloads filtered by kind |
+| `plugins install` | `--manifest FILE`, `--wasm FILE`, `--token-chain HEX` (repeatable), optional `--idempotency-key KEY` | `--confirm` | Install and start a signed plugin from manifest, wasm, and token-chain files |
+| `dns status` | — | — | Show DNS stub status and blocklist sizes |
+| `dns update` | `--blocklist TEXT`, `--allowlist TEXT`, optional `--idempotency-key KEY` | — | Validate and persist DNS blocklist/allowlist rules |
+| `workspace` | — | — | Show stored contacts, saved profiles, and pause intent |
+| `workspace contact` | `ACTION PEER` (`upsert`, `verify`, `unverify`, `block`, `unblock`, `remove`), optional `--petname TEXT`, `--claimed-name TEXT`, `--idempotency-key KEY` | — | Upsert, verify, block, or remove a stored contact preference |
+| `workspace profile save` | `NAME`, `--toml TEXT`, optional `--description TEXT`, `--idempotency-key KEY` | — | Save or replace a validated connection profile |
 | `network` | — | — | Network/routing/VPN config with provenance and peer summary |
 | `workloads` | — | — | List all supervised workloads |
 | `workload-action` (or `workloads action`) | `WORKLOAD_ID ACTION` (`start`, `stop`, `restart`), optional `--idempotency-key KEY` | `--confirm` | Supervised workload lifecycle action (read-only UI workloads tables; use CLI for lifecycle changes) |
@@ -76,12 +84,16 @@ credentials, `4` API error, `5` authorization.
 | `completion` | `bash`, `zsh`, `fish`, or `powershell` | — | Emit shell completion script |
 | `help` | — | — | Show usage |
 
-Direct control-plane commands also include `workspace` (`contact`, `profile save|delete`, `pause|resume`, `sync-exchange`, `read-link`, `extras`), `dns status|update`, `plugins install`, `support-inbox share|submit`, `enqueue-delegation`, `resource-transfer`, and `fastpath-rendezvous`; see `netctl help` and `crates/netctl/src/command.rs` for their exact flags.
+Direct control-plane commands also include `workspace profile delete`,
+`workspace pause|resume`, `workspace sync-exchange`, `workspace read-link`,
+`workspace extras`, `support-inbox share|submit`, `enqueue-delegation`,
+`resource-transfer`, and `fastpath-rendezvous`. See `netctl help` for the
+command list.
 
 Mutation safety: `config apply`, `update apply`, `support-bundle write`,
 `workload-action`, `emergency-stop`, `doctor --repair`, `revoke-delegation`,
-and `telemetry grant` require `--confirm` or `--yes`. Raw tokens, session
-chains, and keys are never displayed.
+`telemetry grant`, and `plugins install` require `--confirm` or `--yes`. Raw
+tokens, session chains, and keys are never displayed.
 
 ### Examples
 
@@ -145,6 +157,14 @@ netctl --state-dir "$STATE" --role desktop resource-transfer \
   --to <ENDPOINT_HEX> --data "resource bytes" --json
 netctl --state-dir "$STATE" --role desktop fastpath-rendezvous begin \
   --candidate 127.0.0.1:4444 --relay 127.0.0.1:4444 --json
+netctl --state-dir "$STATE" --role desktop workspace contact upsert <PEER> \
+  --petname alice
+netctl --state-dir "$STATE" --role desktop workspace profile save Travel \
+  --toml "$(cat travel.toml)"
+netctl --state-dir "$STATE" --role desktop dns update \
+  --blocklist "ads.example" --allowlist "cdn.example"
+netctl --state-dir "$STATE" --role desktop --confirm plugins install \
+  --manifest plugin.toml --wasm plugin.wasm --token-chain <HEX>
 ```
 
 ## `quantlinks-policy-sign`
@@ -217,6 +237,7 @@ All accept `--state-dir DIR` (default `quantlinks-role-state`), `--socket NAME`,
 | `quantlinks-identity` | utility (identity/recovery) | `packaging/identity/quantlinks-identity.sh` |
 | `quantlinks-update-server` | utility (local HTTP/static manifest server) | `packaging/systemd/quantlinks-update-server.service` |
 | `quantlinks-telemetry-collector` | utility (opt-in redacted collector) | `packaging/systemd/quantlinks-telemetry-collector.service` |
+| `quantlinks-telemetry-ingest` | utility (authenticated public telemetry ingest) | run manually behind loopback/TLS or an authenticated tunnel (no default service unit) |
 
 `--smoke` performs a bounded zero-account readiness check and prints JSON.
 Field relay / E0 operation requires a signed spectrum policy bundle to
@@ -288,18 +309,22 @@ Exposes `/healthz` and `/metrics`.
 Authenticated public telemetry collector over bounded HTTP/1.1:
 
 ```text
-quantlinks-telemetry-ingest --listen 127.0.0.1:4319 [--window-ms N]
-  [--threshold N] [--admin-token-file PATH] [--help]
+quantlinks-telemetry-ingest [--listen ADDR:PORT] [--window-ms N]
+  [--threshold N] [--max-body-bytes N] [--admin-token-file PATH]
+  [--once] [--smoke] [--help]
 ```
 
-Serves `GET /healthz`, `POST /v1/telemetry/submissions` (signed
-`TelemetrySubmission` JSON), `GET /v1/telemetry/public/{window_start_ms}`
-(threshold-suppressed aggregate), and admin `POST /v1/admin/enroll` /
-`/revoke` guarded by `x-quantlinks-admin-token` matching the 32-byte hex token
-file. Requests/bodies are bounded; default bind is loopback. The admin token is
-an interim owner capability: expose ingest only behind an authenticated tunnel
-until unlinkable rotating enrollment credentials ship. See
-[observability-guide.md](observability-guide.md).
+Defaults: listen `127.0.0.1:4319`, body limit 512 KiB. Serves `GET /healthz`,
+`POST /v1/telemetry/submissions` (signed `TelemetrySubmission` JSON),
+`GET /v1/telemetry/public/{window_start_ms}` (threshold-suppressed aggregate),
+and admin `POST /v1/admin/enroll`, `/v1/admin/enroll-unlinkable`, and
+`/v1/admin/revoke` guarded by `x-quantlinks-admin-token` matching the 32-byte
+hex token file. `/v1/admin/enroll-unlinkable` enrolls a rotating credential
+that is not bound to the node identity key. Requests/bodies are bounded; the
+service speaks plain HTTP/1.1. Bind loopback or a private network and
+terminate TLS at a reviewed reverse proxy, or place ingest behind an
+authenticated tunnel. See [observability-guide.md](observability-guide.md)
+and [runbooks/telemetry-collector.md](runbooks/telemetry-collector.md).
 
 ## Desktop and packaging helpers
 

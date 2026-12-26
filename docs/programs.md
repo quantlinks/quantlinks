@@ -65,8 +65,8 @@ Command groups: `status`, `config explain|plan|apply`, `update plan|apply`,
 and `help`.
 
 - Mutating commands (`config apply`, `update apply`, `support-bundle write`,
-  `telemetry grant`, `workload-action`, `emergency-stop`, `doctor --repair`,
-  `revoke-delegation`) require `--confirm` or `--yes`.
+  `telemetry grant`, `plugins install`, `workload-action`, `emergency-stop`,
+  `doctor --repair`, `revoke-delegation`) require `--confirm` or `--yes`.
 - Structured errors use exit codes: internal `1`, usage/confirmation `2`, connection or
   credentials `3`, API errors `4`, authorization `5`.
 - Raw tokens, chains, and keys are never printed. `netctl` never elevates
@@ -90,7 +90,7 @@ All accept `--state-dir DIR` (default `quantlinks-role-state`), `--socket NAME`,
 | `quantlinks-identity` | Identity/recovery helper | Never prints private key material; `--smoke` verifies zero-account readiness |
 | `quantlinks-update-server` | Local HTTP/static signed manifest server | Flags `--root DIR`, `--listen ADDR:PORT`, `--once`, `--smoke`, `--help`; defaults `dist/update` and `127.0.0.1:8080`; serves regular files only, no signing keys |
 | `quantlinks-telemetry-collector` | Opt-in redacted OTLP/HTTP JSON collector | Flags `--listen ADDR:PORT`, `--max-body-bytes N`, `--once`, `--smoke`, `--help`; defaults `127.0.0.1:4318`; `/healthz` and `/metrics` |
-| `quantlinks-telemetry-ingest` | Authenticated public telemetry ingest service | Flags `--listen ADDR:PORT`, `--window-ms N`, `--threshold N`, `--admin-token-file PATH`, `--help`; defaults loopback `127.0.0.1:4319`; bounded HTTP/1.1 with `/healthz`, `/v1/telemetry/submissions`, `/v1/telemetry/public/{window_start_ms}`, and admin enroll/revoke guarded by the admin token |
+| `quantlinks-telemetry-ingest` | Authenticated public telemetry ingest service | Flags `--listen ADDR:PORT`, `--window-ms N`, `--threshold N`, `--max-body-bytes N`, `--admin-token-file PATH`, `--once`, `--smoke`, `--help`; defaults loopback `127.0.0.1:4319` and 512 KiB bodies; bounded plain HTTP/1.1 with `/healthz`, `/v1/telemetry/submissions`, `/v1/telemetry/public/{window_start_ms}`, and admin enroll/enroll-unlinkable/revoke guarded by the admin token; bind loopback/private and terminate TLS at a reverse proxy |
 
 `--smoke` runs a bounded zero-account readiness check and exits. Role service
 assets are listed in [roles.md](roles.md).

@@ -671,9 +671,10 @@ Three read-only diagnostics cards summarize newer link-layer state:
   `netctl fastpath-rendezvous begin|apply` to create/apply a direct-versus-relay
   rendezvous exchange with bounded UDP hole-punch probing.
 - **Mesh paths** lists learned next-hop routes with destination, next hop,
-  interface id, hop count, and expiry timestamp. Configure additional
-  interfaces under `[[network.interfaces]]` and regional modem parameters with
-  `radio.region_preset` in the Network TOML draft.
+  interface id, hop count, and expiry timestamp. Live attach remains the
+  `[radio]` modem. Extra `[[network.interfaces]]` entries are currently
+  registry-only and must keep `enabled = false`. Set regional modem
+  parameters with `radio.region_preset` in the Network TOML draft.
 - **Resource transfers** lists constrained chunked resource transfers with
   resource id, direction, state, chunks received/total, and bytes
   received/total. Start a transfer with `netctl resource-transfer --to HEX
