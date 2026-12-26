@@ -11,17 +11,23 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#surface-heading")).toContainText("Guided setup");
     await expect(page.locator("#setup-local-id")).toContainText("lunar-ops");
     await page.locator("#setup-display-name").fill("Studio node");
+    await expect(page.locator("#setup-identity-advanced")).toBeVisible();
+    expect(await page.locator("#setup-identity-advanced").evaluate((node) => (node instanceof HTMLDetailsElement ? node.open : null))).toBe(false);
+    await page.locator("#setup-identity-advanced-summary").click();
     await expect(page.locator("#setup-node-key-handle")).toHaveText("keystore:node");
     await expect(page.locator("#setup-user-key-handle")).toHaveText("keystore:user");
 
     await page.locator("#setup-next-1").click();
     await expect(page.locator("#setup-step-network")).toBeVisible();
-    await expect(page.locator("#setup-storage-location")).toHaveValue(/store-forward$/);
     await expect(page.locator("#setup-network-mode")).toHaveValue("internet");
+    await expect(page.locator("#setup-step-vpn")).toBeVisible();
+    await expect(page.locator("#setup-network-advanced")).toBeVisible();
+    expect(await page.locator("#setup-network-advanced").evaluate((node) => (node instanceof HTMLDetailsElement ? node.open : null))).toBe(false);
+    await page.locator("#setup-network-advanced-summary").click();
+    await expect(page.locator("#setup-storage-location")).toHaveValue(/store-forward$/);
     await expect(page.locator("#setup-preset")).toHaveValue("fast-transfer");
     await expect(page.locator("#setup-nat")).toBeChecked();
     await expect(page.locator("#setup-discovery")).toBeChecked();
-    await expect(page.locator("#setup-step-vpn")).toBeVisible();
     await page.locator("#setup-vpn-enabled").check();
     await page.locator("#setup-routing-mode").selectOption("full");
     await page.locator("#setup-dns-mode").selectOption("remote");
@@ -36,7 +42,6 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#setup-toml-preview")).toContainText('split_tunnel = false');
     await expect(page.locator("#setup-toml-preview")).toContainText('dns_mode = "remote"');
     await expect(page.locator("#setup-toml-preview")).toContainText("enable_dht = true");
-    await page.locator("#setup-plan-button").click();
     await expect(page.locator("#setup-plan-result")).toContainText(/Generation/i);
     await expect(page.locator("#setup-plan-result")).toContainText("node.display_name");
     await expect(page.locator("#setup-apply")).toBeDisabled();
@@ -68,7 +73,6 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await page.locator("#setup-display-name").fill("Valid node");
     await page.locator("#setup-next-1").click();
     await page.locator("#setup-next-2").click();
-    await page.locator("#setup-plan-button").click();
     await expect(page.locator("#error-region")).toContainText("plan rejected by policy");
     await expect(page.locator("#setup-plan-result")).toHaveCount(0);
   });
@@ -77,6 +81,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await openApp(page, { route: "setup" });
     await page.locator("#setup-display-name").fill("Mode node");
     await page.locator("#setup-next-1").click();
+    await page.locator("#setup-network-advanced-summary").click();
     await page.locator("#setup-network-mode").selectOption("lan");
     await expect(page.locator("#setup-preset")).toHaveValue("lan-mesh");
     await expect(page.locator("#setup-nat")).not.toBeChecked();
@@ -177,7 +182,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await page.locator("#messages-body").fill("reply body");
     await expect(page.locator("#chat-typing")).toContainText("Drafting a message");
     await page.locator("#messages-send").click();
-    await expect.poll(() => regionText(page, "#notice-region")).toContain("Message msg-002 queued");
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Message queued. It will send when you are connected.");
     await expect(page.locator("#messages-body")).toHaveValue("");
     await expect(page.locator(".chat-message").last()).toContainText("You → moon");
     const replyText = await page.locator(".chat-message").last().innerText();
@@ -197,7 +202,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#error-region")).toContainText("no mesh endpoint");
     await page.locator("#messages-destination").fill("2e7c9a1b4d5e6f708192a3b4c5d6e7f8");
     await page.locator("#messages-send").click();
-    await expect.poll(() => regionText(page, "#notice-region")).toContain("Message msg-002 queued");
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Message queued. It will send when you are connected.");
     await expect(page.locator(".chat-shared-files")).toContainText("notes.txt");
     await expect(page.locator(".chat-shared-files")).toContainText("p2p://file/");
     await expect(page.locator("#chat-attachment-tray")).toHaveCount(0);
@@ -241,7 +246,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator(".chat-attachment")).toContainText("Ready to send");
     failTransfer = false;
     await page.locator("#messages-send").click();
-    await expect.poll(() => regionText(page, "#notice-region")).toContain("Message msg-002 queued");
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Message queued. It will send when you are connected.");
     await expect(page.locator(".chat-shared-files")).toContainText("retry.txt");
     await expect(page.locator("#chat-attachment-tray")).toHaveCount(0);
   });
@@ -282,6 +287,17 @@ test.describe("first-run gate and pairing deep links", () => {
       window.quantlinksHandleDeepLink?.("p2p://contact?peer=bad%20peer");
     });
     await expect(page.locator("#error-region")).toContainText("invalid or malformed");
+  });
+
+  test("hiding the overview checklist does not skip guided setup", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    await page.locator("#setup-dismiss").click();
+    await expect(page.locator(".setup-card")).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("quantlinks.ui.setup.guide.hidden.v1"))).toBe("true");
+    expect(await page.evaluate(() => localStorage.getItem("quantlinks.ui.setup.dismissed.v1"))).not.toBe("true");
+    await page.goto(`${BASE_URL}/?locale=en&fresh=1#token=${E2E_TOKEN}`, { waitUntil: "networkidle" });
+    await expect(page).toHaveURL(/#\/setup$/);
+    await expect(page.locator("#surface-heading")).toContainText("Guided setup");
   });
 
   test("upgraded users who dismissed onboarding stay dismissed", async ({ page }) => {

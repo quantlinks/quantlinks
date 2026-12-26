@@ -9,7 +9,7 @@ peers on unavailable or corrupt chunks.
 
 ## Send a file from chat
 
-1. Open **Peers & Requests** and add the recipient from their pairing link or
+1. Open **Contacts** and add the recipient from their pairing link or
    QR code so their mesh endpoint is known.
 2. Open **Connect**, choose the contact as the destination, and drop a file on
    the attachment area (or select **Attach files**).

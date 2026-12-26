@@ -80,7 +80,7 @@ For a self-contained two-node example, see the
   image/text previews. Transport exchange is configured under
   `[messaging]` / `[store_forward]` in Settings (daemon restart required for
   messaging transport changes).
-- **Peers & Requests:** maintain a local address book in **People**, share a
+- **Contacts:** maintain a local address book in **People**, share a
   `p2p://contact` link, add contacts from links or identifiers, compare a
   safety number, mark verification locally, block/unblock, and jump to
   Messages with a destination prefilled; contact names label message history

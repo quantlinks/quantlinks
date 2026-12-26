@@ -1,16 +1,16 @@
-# quantlinks control plane guide
+# Quantlinks app guide
 
 This guide is pinned to the running UI build. Every control links to the section
 that describes its effect and authority.
 
 ## Overview {#overview}
 
-The Overview shows the advertised node role, active preset, configuration
-generation, envelope, derived connection state (Direct, Relay, Degraded, or
-Blocked), active peers, queue depth, airtime utilization, suite id/state, and
-contact-window state, plus duty-cycle compliance and policy provenance. The
-per-path throughput/RTT table is derived from the push event stream; Refresh
-reloads live state from the local API.
+The Overview shows the advertised node role, active preset, derived connection
+state (Direct, Relay, Degraded, or Blocked), and active peers. Configuration
+generation, envelope, queue depth, airtime utilization, suite id/state,
+contact-window state, duty-cycle compliance, and policy provenance sit under
+**Technical details**. The per-path throughput/RTT table is derived from the
+push event stream; Refresh reloads live state from the local API.
 
 A **Connection dashboard** summarizes connection state, active peers, live
 latency, Tx/Rx throughput, encryption health, tunnel attachment, and quick VPN
@@ -25,9 +25,9 @@ flags unsaved draft changes until they are planned and applied. Dashboard
 metrics refresh automatically while the window is visible and idle. VPN
 changes are staged as a plan and require explicit confirmation before apply. The **setup guide** shows up to four first-run
 steps derived from live state:
-confirm role/preset, run a connection check, add a contact, and send a first
-message. It can be hidden and restored; the preference is stored locally in
-this client. **Check connection** runs only read-only calls (status, config
+finish guided setup, run a connection check, add a contact, and send a first
+message. Hiding the checklist does not skip the guided setup wizard. The
+preference is stored locally in this client. **Check connection** runs only read-only calls (status, config
 explain, doctor inspect, leak test, and diagnostics) and lists suite, duty
 cycle, doctor, leak test, peer/path, telemetry, and routing findings with links
 to the relevant surface. It never repairs or changes anything. The **Privacy
@@ -46,18 +46,17 @@ network and protection, and review and connect, followed by a completion card.
 It uses smart defaults tuned for 10 Gbps fiber (fast-transfer preset, automatic
 NAT traversal via relay-assisted paths, and peer discovery) while keeping every
 value editable. The identity step shows the daemon-reported local identity and
-encryption suite, lets you choose a display name, and shows the canonical
-daemon-managed keystore references (`keystore:node` and `keystore:user`) that
-the daemon resolves; the wizard never creates keys and raw private keys never
-enter the renderer or configuration. The network step combines the store-and-
-forward path, explicit network mode choices (online with NAT traversal and peer
-discovery, LAN-only local mesh, or constrained field/radio defaults), preset,
-and VPN settings. Overlay enablement, split or full tunnel, DNS mode, kill
-switch, and (when contacts have mesh endpoints) exit-node preference all go
-through plan and apply like every other VPN setting. The review step summarizes
-the choices in plain language, keeps the exact TOML patch under an optional
-Advanced disclosure, requests a config plan, shows the typed diff, and requires
-the confirmation checkbox before applying. On success it saves a non-secret
+encryption suite and lets you choose a display name. Canonical daemon-managed
+keystore references (`keystore:node` and `keystore:user`) stay under
+**Advanced**; the wizard never creates keys and raw private keys never
+enter the renderer or configuration. The network step asks for a network mode
+(online, LAN-only, or constrained) and whether to enable the VPN. Storage path,
+preset, NAT, discovery, split or full tunnel, DNS mode, kill switch, and
+exit-node preference stay under **Advanced**. Those VPN settings still go
+through plan and apply. The review step summarizes the choices in plain
+language, keeps the exact TOML patch under an optional Advanced disclosure,
+requests a config plan automatically, shows the typed diff, and requires the
+confirmation checkbox before applying. On success it saves a non-secret
 "Guided setup" connection profile, runs the read-only connection check, and
 shows your `p2p://contact` pairing link with a scannable QR code plus shortcuts
 to chat, the dashboard, and contacts. Draft progress is stored locally so a

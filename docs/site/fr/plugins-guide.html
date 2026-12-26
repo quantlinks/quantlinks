@@ -143,7 +143,7 @@
 </tbody></table></div>
 <p>Manifests are signed with ML-DSA-87 over the domain separator <code>quantlinks.plugin.manifest.v1</code> followed by canonical manifest JSON. <code>SignedPluginManifest::verify</code> validates schema, publisher DID, resource patterns, limits, and signature. Invalid publisher keys or signatures fail closed.</p>
 <h2 id="tokens-and-scopes">Tokens and scopes</h2>
-<p>Plugins receive <code>BoundPluginToken</code> values bound to the plugin manifest digest and attenuated from a parent pq-UCAN chain. Resource patterns are enforced by the host; the plugin never receives raw parent bearer tokens. Token scope is shown in the Plugins surface alongside workload state and memory/disk/fuel accounting. Revoke a delegation from Peers &amp; Requests to block future use.</p>
+<p>Plugins receive <code>BoundPluginToken</code> values bound to the plugin manifest digest and attenuated from a parent pq-UCAN chain. Resource patterns are enforced by the host; the plugin never receives raw parent bearer tokens. Token scope is shown in the Plugins surface alongside workload state and memory/disk/fuel accounting. Revoke a delegation from Contacts to block future use.</p>
 <h2 id="sandbox-and-resource-limits">Sandbox and resource limits</h2>
 <ul>
 <li>The default <code>SandboxConfig</code> is deny-all: filesystem, environment, network, and IP-name lookup are denied unless explicitly enabled by the host policy. WASI 0.3 access policy is deny-by-default and exposes only opaque resource handles (<code>HostResource</code>/<code>OpaqueResourceHandle</code>) to guest components.</li>

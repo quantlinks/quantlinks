@@ -21,7 +21,7 @@ store-and-forward links.
 2. **Finish guided setup.** On first launch the app starts its personal node
    and opens the Setup wizard. Pick a display name, review the plan, and select
    **Apply configuration**.
-3. **Add a peer.** Open **Peers & Requests** and share your pairing link or QR
+3. **Add a peer.** Open **Contacts** and share your pairing link or QR
    code; add the link you receive as a contact.
 4. **Send a message or file.** Open **Connect**, write a message, and drop a
    file onto the drop zone.

@@ -41,6 +41,7 @@ import {
   contactsFromRecords,
   loadContactEndpoints,
   loadSetupDismissed,
+  loadSetupGuideHidden,
   profilesFromRecords,
   saveSetupDismissed,
 } from "./workspace";
@@ -215,10 +216,12 @@ export interface AppState {
   connectivityReason: string;
   connectionCheck: ConnectionCheckResult | null;
   onboardingDismissed: boolean;
+  setupGuideHidden: boolean;
   setup: SetupDraft;
   setupPlan: ConfigPlanResponse | null;
   setupPlannedToml: string;
   setupBusy: boolean;
+  setupAutoPlanStarted: boolean;
   setupHydrated: boolean;
   eventEpoch: number;
   dashboardPlan: ConfigPlanResponse | null;
@@ -322,6 +325,7 @@ export function createState(): AppState {
     connectivityReason: "",
     connectionCheck: null,
     onboardingDismissed: loadSetupDismissed(),
+    setupGuideHidden: loadSetupGuideHidden(),
     setup: loadSetupDraft(defaultSetupDraft({
       displayName: "",
       stateDir: "",
@@ -336,6 +340,7 @@ export function createState(): AppState {
     setupPlan: null,
     setupPlannedToml: "",
     setupBusy: false,
+    setupAutoPlanStarted: false,
     setupHydrated: false,
     eventEpoch: 0,
     dashboardPlan: null,

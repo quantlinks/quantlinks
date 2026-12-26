@@ -39,7 +39,7 @@ netctl --state-dir "$STATE" --role desktop --confirm \
   workload-action plugin-notes restart
 ```
 
-Revoke a delegation from **Peers & Requests** or
+Revoke a delegation from **Contacts** or
 `netctl --confirm revoke-delegation <ID>` to block future use.
 
 ## Sandbox guarantees and limits

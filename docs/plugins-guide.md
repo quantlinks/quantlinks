@@ -50,7 +50,7 @@ Plugins receive `BoundPluginToken` values bound to the plugin manifest digest
 and attenuated from a parent pq-UCAN chain. Resource patterns are enforced by
 the host; the plugin never receives raw parent bearer tokens. Token scope is
 shown in the Plugins surface alongside workload state and memory/disk/fuel
-accounting. Revoke a delegation from Peers & Requests to block future use.
+accounting. Revoke a delegation from Contacts to block future use.
 
 ## Sandbox and resource limits
 

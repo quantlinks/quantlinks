@@ -49,8 +49,9 @@ pub struct CatalogSummary {
 
 /// Keys whose localized value may legitimately equal the English value
 /// (proper names, acronyms, and terms that are the same word in a locale).
-pub const ENGLISH_ALLOWLIST: [&str; 43] = [
+pub const ENGLISH_ALLOWLIST: [&str; 44] = [
     "active-peers",
+    "app-title",
     "contact-card-label",
     "contact-label",
     "contact-message",

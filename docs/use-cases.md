@@ -51,9 +51,9 @@ chosen per path instead of per application: small asynchronous messages and
 resumable resources travel over E0 parcels, while E1–E3 paths carry direct
 streams, QUIC tunnels, and interactive media.
 
-![Pending capability delegations on the Peers and Requests surface](assets/screenshots/peers-requests.png "Peers and Requests delegation inbox")
+![Pending capability delegations on the Contacts surface](assets/screenshots/peers-requests.png "Contacts delegation inbox")
 
-Capabilities are reviewed as effect previews on **Peers & Requests** or with
+Capabilities are reviewed as effect previews on **Contacts** or with
 `netctl requests`; raw tokens and key material are never rendered. See
 [identity-guide.md](identity-guide.md) for custody, delegation, and admin
 sessions.
@@ -67,4 +67,4 @@ sessions.
 - E0/field operation requires a signed spectrum policy bundle; see
   [policy.md](policy.md) and the offline signer described there.
 - Live interactive media, plugins, and TUN/VPN workloads are rejected at E0.
-- Contacts, local safety-number verification, and shareable `p2p://contact` links are available in the People card on Peers & Requests (and `netctl workspace`); local blocks affect only this UI/CLI and are not network-level blocks. VPN group/session control remains a hardening area; today's guides use `netctl`, explicit peer IDs, and configuration files where a UI workflow is not yet present.
+- Contacts, local safety-number verification, and shareable `p2p://contact` links are available in the People card on Contacts (and `netctl workspace`); local blocks affect only this UI/CLI and are not network-level blocks. VPN group/session control remains a hardening area; today's guides use `netctl`, explicit peer IDs, and configuration files where a UI workflow is not yet present.

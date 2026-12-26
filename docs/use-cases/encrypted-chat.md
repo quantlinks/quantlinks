@@ -78,4 +78,4 @@ composer. See [content-guide.md](../content-guide.md#crdt-sync-rooms-and-chat-pr
   bounded partial-message and byte quotas.
 - Live exchange requires a configured transport; until then use the explicit
   frame commands shown above.
-- Current boundary: use the People card on Peers & Requests (or `netctl workspace`) to add a trusted contact with a `p2p://contact` link or peer identifier. Contacts keep local friendly names, show a local safety number for out-of-band comparison, and let you verify or block a peer locally. Local hints and verification are reminders only: they do not grant capabilities, and a local block is not a network-level block.
+- Current boundary: use the People card on Contacts (or `netctl workspace`) to add a trusted contact with a `p2p://contact` link or peer identifier. Contacts keep local friendly names, show a local safety number for out-of-band comparison, and let you verify or block a peer locally. Local hints and verification are reminders only: they do not grant capabilities, and a local block is not a network-level block.
