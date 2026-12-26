@@ -433,7 +433,7 @@ function renderFileLink(
     class: "secondary-button chat-file-download",
     ariaLabel: i18n.t("chat-file-download", { name: meta.name }),
   }, [i18n.t("chat-file-download", { name: meta.name })]);
-  download.href = `data:${meta.mime};base64,${preview.base64}`;
+  download.href = `data:application/octet-stream;base64,${preview.base64}`;
   download.download = meta.name;
   card.append(download);
   return card;

@@ -2,7 +2,7 @@ import type { ConfigPlanResponse, DiagnosticsMetric } from "./api";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import { contactLabel } from "./workspace";
-import { derivedConnectionKind, latestPaths, loadState, vpnDraftHasChanges } from "./state";
+import { derivedConnectionKind, latestPaths, loadState, setKillSwitch, vpnDraftHasChanges } from "./state";
 import type { ViewContext } from "./views";
 
 function numberMetric(metrics: DiagnosticsMetric[], matcher: (name: string) => boolean): number | null {
@@ -90,7 +90,7 @@ export function deriveDashboardMetrics(ctx: ViewContext): DashboardMetrics {
     suiteState: state.status?.suite_state ?? "unknown",
     tunnelsAttached,
     tunnelsTotal: transactions.length,
-    killSwitch: state.vpnKillSwitch,
+    killSwitch: state.killSwitch,
     estimatedFromTransfer,
     throughputSource,
   };
@@ -133,7 +133,7 @@ export function buildVpnToml(state: ViewContext["state"]): string {
     `enabled = ${state.vpnEnabled ? "true" : "false"}`,
     `split_tunnel = ${state.vpnSplitTunnel ? "true" : "false"}`,
     `dns_mode = "${state.vpnDnsMode}"`,
-    `kill_switch = ${state.vpnKillSwitch ? "true" : "false"}`,
+    `kill_switch = ${state.killSwitch ? "true" : "false"}`,
   ];
   const routes = state.vpnRoutesText
     .split(/[\n,]+/)
@@ -359,7 +359,7 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
     name: "vpn_kill_switch",
     ariaLabel: i18n.t("dashboard-vpn-kill-switch"),
   });
-  killSwitchInput.checked = state.vpnKillSwitch;
+  killSwitchInput.checked = state.killSwitch;
   const routesInput = el("input", {
     id: "vpn-routes",
     type: "text",
@@ -379,7 +379,8 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         : dnsSelect.value === "local-split"
           ? "local-split"
           : "disabled";
-    state.vpnKillSwitch = killSwitchInput.checked;
+    setKillSwitch(state, killSwitchInput.checked);
+    state.settingsDraft["vpn.kill_switch"] = killSwitchInput.checked ? "true" : "false";
     state.vpnRoutesText = routesInput.value;
     state.vpnDraftDirty = true;
     if (state.dashboardPlan) {
@@ -555,7 +556,7 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
             splitTunnel: state.vpnSplitTunnel,
             exitNode: state.vpnExitNode,
             dnsMode: state.vpnDnsMode,
-            killSwitch: state.vpnKillSwitch,
+            killSwitch: state.killSwitch,
             routesText: state.vpnRoutesText,
           };
           state.settingsDraft = {};

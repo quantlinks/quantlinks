@@ -254,6 +254,12 @@ function handleDeepLink(raw: string): void {
       return;
     }
     state.pendingContactLink = trimmed;
+    state.formDrafts.contactAddLink = trimmed;
+    try {
+      state.formDrafts.contactAddPetname = parseContactLink(trimmed).claimedName;
+    } catch {
+      state.formDrafts.contactAddPetname = "";
+    }
     if (window.location.hash !== "#/peers-requests") {
       window.location.hash = "#/peers-requests";
     }
@@ -293,18 +299,32 @@ function isEditableFocus(): boolean {
 }
 
 let liveTimer: number | null = null;
+let liveRefreshFailures = 0;
+let liveRefreshErrorActive = false;
 function startLiveRefresh(): void {
   if (liveTimer !== null) return;
   liveTimer = window.setInterval(() => {
     if (document.visibilityState !== "visible") return;
     if (state.setupBusy || state.dashboardBusy || isEditableFocus()) return;
     void (async () => {
-      try {
-        const changed = await refreshLiveState(client, state);
-        if (changed && !isEditableFocus()) render();
-      } catch {
-        // Background refresh is best-effort; explicit actions surface errors.
+      const result = await refreshLiveState(client, state);
+      if (result.error) {
+        liveRefreshFailures += 1;
+        if (liveRefreshFailures >= 2) {
+          state.error = friendlyErrorMessage(result.error, i18n);
+          liveRefreshErrorActive = true;
+          render();
+        }
+        return;
       }
+      liveRefreshFailures = 0;
+      if (liveRefreshErrorActive) {
+        state.error = "";
+        liveRefreshErrorActive = false;
+        render();
+        return;
+      }
+      if (result.changed && !isEditableFocus()) render();
     })();
   }, 5000);
 }

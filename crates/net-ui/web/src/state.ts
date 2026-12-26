@@ -83,6 +83,38 @@ export interface SupportInboxDraft {
   bundleId: string;
 }
 
+export interface FormDrafts {
+  contactAddLink: string;
+  contactAddPetname: string;
+  profileName: string;
+  profileDescription: string;
+  pauseReason: string;
+  shareKind: string;
+  shareTarget: string;
+  shareLabel: string;
+  syncName: string;
+  syncPath: string;
+  syncPolicy: string;
+  pluginManifestPath: string;
+  pluginWasmPath: string;
+  pluginTokenChain: string;
+}
+
+export interface ConfirmGates {
+  networkApply: boolean;
+  connectApply: boolean;
+  setupApply: boolean;
+  pluginInstall: boolean;
+  emergencyStop: boolean;
+  doctorRepair: boolean;
+  updateApply: boolean;
+}
+
+export interface LiveRefreshResult {
+  changed: boolean;
+  error: string;
+}
+
 export interface ChatAttachment {
   id: string;
   name: string;
@@ -210,6 +242,8 @@ export interface AppState {
   pendingShareId: string;
   attachments: ChatAttachment[];
   sharedFiles: ChatAttachment[];
+  formDrafts: FormDrafts;
+  confirmGates: ConfirmGates;
   notice: string;
   error: string;
 }
@@ -263,7 +297,7 @@ export function createState(): AppState {
     planSource: null,
     lastOperation: null,
     selectedPreset: "fast-transfer",
-    killSwitch: false,
+    killSwitch: true,
     draftToml: DEFAULT_DRAFT_TOML,
     settingsDraft: {},
     delegations: [],
@@ -325,9 +359,39 @@ export function createState(): AppState {
     pendingShareId: "",
     attachments: [],
     sharedFiles: [],
+    formDrafts: {
+      contactAddLink: "",
+      contactAddPetname: "",
+      profileName: "",
+      profileDescription: "",
+      pauseReason: "",
+      shareKind: "file",
+      shareTarget: "",
+      shareLabel: "",
+      syncName: "",
+      syncPath: "",
+      syncPolicy: "prompt",
+      pluginManifestPath: "",
+      pluginWasmPath: "",
+      pluginTokenChain: "",
+    },
+    confirmGates: {
+      networkApply: false,
+      connectApply: false,
+      setupApply: false,
+      pluginInstall: false,
+      emergencyStop: false,
+      doctorRepair: false,
+      updateApply: false,
+    },
     notice: "",
     error: "",
   };
+}
+
+export function setKillSwitch(state: AppState, enabled: boolean): void {
+  state.killSwitch = enabled;
+  state.vpnKillSwitch = enabled;
 }
 
 function byteCounterMetric(
@@ -397,7 +461,7 @@ export function vpnDraftHasChanges(state: AppState): boolean {
     state.vpnSplitTunnel !== applied.splitTunnel ||
     state.vpnExitNode !== applied.exitNode ||
     state.vpnDnsMode !== applied.dnsMode ||
-    state.vpnKillSwitch !== applied.killSwitch ||
+    state.killSwitch !== applied.killSwitch ||
     routes.length !== appliedRoutes.length ||
     routes.some((route, index) => route !== appliedRoutes[index])
   );
@@ -422,6 +486,7 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   const [status, explain, workloads, events, logs, delegations, messages, diagnostics, probes, shell, workspace, dns] = results;
   const initialLoad = state.status === null;
   const hasStagedKillSwitch = state.settingsDraft["vpn.kill_switch"] !== undefined;
+  const killSwitchLocked = hasStagedKillSwitch || state.vpnDraftDirty;
   let derivedKillSwitch: boolean | null = null;
   if (status.status === "fulfilled") {
     state.status = status.value;
@@ -429,7 +494,7 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     if (initialLoad) {
       state.selectedPreset = status.value.preset || state.selectedPreset;
     }
-    if (!hasStagedKillSwitch) {
+    if (!killSwitchLocked) {
       derivedKillSwitch = status.value.role !== "field-relay";
     }
   }
@@ -442,7 +507,7 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   }
   if (explain.status === "fulfilled") {
     state.explain = explain.value;
-    if (!hasStagedKillSwitch) {
+    if (!killSwitchLocked) {
       const killSwitchEntry = explain.value.entries.find((entry) => entry.key === "vpn.kill_switch");
       if (killSwitchEntry) derivedKillSwitch = killSwitchEntry.value === "true";
     }
@@ -510,7 +575,7 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
       state.vpnSplitTunnel = applied.splitTunnel;
       state.vpnDnsMode = applied.dnsMode;
       state.vpnExitNode = applied.exitNode;
-      state.vpnKillSwitch = killSwitchEntry === null ? state.killSwitch : applied.killSwitch;
+      setKillSwitch(state, killSwitchEntry === null ? state.killSwitch : applied.killSwitch);
       state.vpnRoutesText = applied.routesText;
     }
     if (!state.setupHydrated) {
@@ -563,15 +628,20 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
       state.setupHydrated = true;
     }
   }
-  if (!hasStagedKillSwitch) {
-    if (derivedKillSwitch !== null) {
-      state.killSwitch = derivedKillSwitch;
-      if (initialLoad) {
-        state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
-      }
-    } else if (initialLoad) {
+  if (hasStagedKillSwitch) {
+    setKillSwitch(state, state.settingsDraft["vpn.kill_switch"] === "true");
+  } else if (state.vpnDraftDirty) {
+    setKillSwitch(state, state.killSwitch);
+  } else if (derivedKillSwitch !== null) {
+    setKillSwitch(state, derivedKillSwitch);
+    if (initialLoad) {
       state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
     }
+  } else if (initialLoad) {
+    setKillSwitch(state, state.killSwitch);
+    state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
+  } else {
+    setKillSwitch(state, state.killSwitch);
   }
   const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (failures.length > 0) {
@@ -593,8 +663,11 @@ function lastEventSequence(events: ApiEvent[]): number {
 // Lightweight background refresh used by the UI's live mode. It only updates
 // daemon-owned state (status, messages, diagnostics, and new events) and leaves
 // every local draft/search/focus field untouched.
-export async function refreshLiveState(client: NetApiClient, state: AppState): Promise<boolean> {
-  if (liveRefreshInFlight) return false;
+export async function refreshLiveState(
+  client: NetApiClient,
+  state: AppState,
+): Promise<LiveRefreshResult> {
+  if (liveRefreshInFlight) return { changed: false, error: "" };
   liveRefreshInFlight = true;
   try {
     const after = lastEventSequence(state.events);
@@ -641,7 +714,19 @@ export async function refreshLiveState(client: NetApiClient, state: AppState): P
         changed = true;
       }
     }
-    return changed;
+    const failures = [status, messages, diagnostics, events].filter(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    const error =
+      failures.length === 0
+        ? ""
+        : Array.from(new Set(failures.map((failure) => String(failure.reason)))).join("; ");
+    return { changed, error };
+  } catch (error) {
+    return {
+      changed: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
   } finally {
     liveRefreshInFlight = false;
   }
