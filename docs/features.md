@@ -7,9 +7,10 @@ available — from fiber and Wi-Fi down to slow radio and store-and-forward
 links.
 
 This page lists what you can do, where to find each feature in the app, what it
-needs, and its practical limits. For step-by-step instructions start with
-[Using the app](app-guide.md); for architecture and design authority see the
-whitepaper (`docs/quantlinks-whitepaper.pdf`).
+needs, and its practical limits. For a competitor chart and features matrix,
+see [How quantlinks compares](comparison.md). For step-by-step instructions
+start with [Using the app](app-guide.md); for architecture and design
+authority see the whitepaper (`docs/quantlinks-whitepaper.pdf`).
 
 ## At a glance
 

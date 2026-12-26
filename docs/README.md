@@ -6,6 +6,7 @@ in-app documentation, whitepaper, and localized static site.
 ## Layout
 
 - `home.md` — product landing page content for the localized documentation site.
+- `comparison.md` — competitor chart, features matrix, and when to choose quantlinks versus nearby overlays and VPNs.
 - `use-cases.md` and `use-cases/` — goal-oriented walkthroughs for encrypted chat, file transfer, decentralized web, VPNs, sandboxed services, voice/video, and constrained/DTN links.
 - `mesh-network-guide.md` — multi-node RNode/KISS mesh setup, signed spectrum policy, verification, and troubleshooting.
 - `quantlinks-whitepaper.pdf` — typeset, human-readable architecture whitepaper
