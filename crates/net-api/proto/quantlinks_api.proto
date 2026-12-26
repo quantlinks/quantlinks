@@ -91,6 +91,7 @@ message NodeStatus {
   bool contact_window_active = 11;
   repeated PolicyProvenanceEvent policy_provenance = 12;
   string local_endpoint_hex = 13;
+  uint64 event_epoch = 14;
 }
 
 message SubscribeRequest {

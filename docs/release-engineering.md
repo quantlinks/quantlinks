@@ -28,7 +28,7 @@ difference. Run it locally with:
 ```
 
 The same script accepts `REPRO_PACKAGES` (for example
-`node-daemon netctl net-release`) and `SOURCE_DATE_EPOCH`. The release workflow
+`quantlinks-node-daemon quantlinks-netctl quantlinks-net-release`) and `SOURCE_DATE_EPOCH`. The release workflow
 uses the same flags for its Linux, macOS, and Windows matrix builds.
 
 ## Packaging assets
@@ -47,7 +47,7 @@ uses the same flags for its Linux, macOS, and Windows matrix builds.
 `netd`, `netctl`, the frontend bundle, the systemd unit, license/notice files,
 the SBOM, and checksums into `dist/linux/`. The default build uses tokio for
 the control plane. The optional compio `io_uring` completion path is built with
-`--with-compio` (enabling `net-transport-io/compio`), which is Linux-only and is
+`--with-compio` (enabling `quantlinks-net-transport-io/compio`), which is Linux-only and is
 runtime-probed: kernels older than 5.6, seccomp denials, or failed
 `io_uring_setup` probes fall back to synchronous workers. GSO/GRO and batched
 `sendmmsg`/`recvmmsg` are likewise runtime-probed and fall back to per-packet

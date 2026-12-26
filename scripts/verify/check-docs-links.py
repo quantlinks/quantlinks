@@ -80,6 +80,25 @@ def main() -> int:
         relative = path.relative_to(root)
         if "site" not in relative.parts:
             markdown_files.append(path)
+    adr_dir = root / "docs/decisions"
+    adr_numbers: dict[str, str] = {}
+    adr_index = (adr_dir / "README.md").read_text(encoding="utf-8") if (adr_dir / "README.md").is_file() else ""
+    for adr_path in sorted(adr_dir.glob("*.md")):
+        if adr_path.name in {"README.md", "template.md"}:
+            continue
+        number_match = re.match(r"^(\d{4})-", adr_path.name)
+        if number_match is None:
+            errors.append(f"docs/decisions/{adr_path.name}: ADR filename must start with a four-digit number")
+        else:
+            number = number_match.group(1)
+            if number in adr_numbers:
+                errors.append(
+                    f"docs/decisions/{adr_path.name}: duplicate ADR number {number} (also {adr_numbers[number]})"
+                )
+            else:
+                adr_numbers[number] = adr_path.name
+        if f"({adr_path.name})" not in adr_index:
+            errors.append(f"docs/decisions/{adr_path.name}: ADR is not listed in docs/decisions/README.md")
     checked_md = 0
     for path in markdown_files:
         if not path.is_file():
@@ -173,8 +192,12 @@ def main() -> int:
                 errors.append(f"{js_path.relative_to(root)} must validate search targets and derive locale base from location")
             if 'getAttribute("data-locale-base")' in js_text:
                 errors.append(f"{js_path.relative_to(root)} must not build URLs from DOM attributes")
+        html_ids: dict[pathlib.Path, set[str]] = {}
         for path in sorted(site.rglob("*.html")):
             text = path.read_text(encoding="utf-8")
+            html_ids[path.resolve()] = set(re.findall(r'id="([^"]+)"', text)) | set(
+                re.findall(r"id='([^']+)'", text)
+            )
             if INLINE_SCRIPT_RE.search(text):
                 errors.append(f"{path.relative_to(root)}: generated pages must not use inline scripts")
             if "alpha-pill" in text or re.search(r"(?i)prototype notice|alpha notice|early-alpha|alpha software", text):
@@ -196,6 +219,16 @@ def main() -> int:
                     continue
                 if not resolved.is_file():
                     errors.append(f"{path.relative_to(root)}: broken site link {raw}")
+                elif resolved.suffix == ".html" and "#" in raw:
+                    fragment = raw.split("#", 1)[1]
+                    target_ids = html_ids.get(resolved.resolve())
+                    if target_ids is None:
+                        target_ids = set(re.findall(r'id="([^"]+)"', resolved.read_text(encoding="utf-8")))
+                        html_ids[resolved.resolve()] = target_ids
+                    if fragment and fragment not in target_ids:
+                        errors.append(
+                            f"{path.relative_to(root)}: broken site anchor {raw}"
+                        )
                 if markdown_source_link(raw):
                     errors.append(f"{path.relative_to(root)}: generated site still links Markdown source {raw}")
         print(f"docs-links: checked {checked_md} Markdown links and {checked_site} site links")

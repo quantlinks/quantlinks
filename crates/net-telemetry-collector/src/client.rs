@@ -64,7 +64,13 @@ impl CollectorEndpoint {
         let (authority, path) = rest
             .split_once('/')
             .map_or((rest, ""), |(authority, path)| (authority, path));
-        if authority.is_empty() || authority.chars().any(char::is_whitespace) {
+        let has_forbidden_url_char = |value: &str| {
+            value
+                .chars()
+                .any(|ch| ch.is_whitespace() || ch.is_control())
+        };
+        if authority.is_empty() || has_forbidden_url_char(authority) || has_forbidden_url_char(path)
+        {
             return Err(CollectorError::InvalidObservation);
         }
         let (host, port_text) = if let Some(stripped) = authority.strip_prefix('[') {
@@ -406,6 +412,32 @@ const fn hex_nibble(byte: u8) -> Result<u8, CollectorError> {
         b'a'..=b'f' => Ok(byte - b'a' + 10),
         b'A'..=b'F' => Ok(byte - b'A' + 10),
         _ => Err(CollectorError::InvalidObservation),
+    }
+}
+
+#[cfg(test)]
+mod endpoint_tests {
+    use super::*;
+
+    #[test]
+    fn endpoint_parser_rejects_control_and_whitespace_in_authority_and_path() {
+        for bad in [
+            "http://127.0.0.1:4319/ok\r\nX-Admin-Token: 00",
+            "http://127.0.0.1:4319/ok\tX-Admin-Token: 00",
+            "http://127.0.0.1:4319/has space",
+            "http://127.0.0.1:4319/\u{0000}",
+            "http://127.0.0.1:4319\t/ok",
+            "http://127.0.0.1:4319 /ok",
+        ] {
+            assert!(
+                CollectorEndpoint::parse(bad).is_err(),
+                "endpoint must reject control/whitespace: {bad:?}"
+            );
+        }
+        let parsed = CollectorEndpoint::parse("http://127.0.0.1:4319/telemetry/events").unwrap();
+        assert_eq!(parsed.host, "127.0.0.1");
+        assert_eq!(parsed.port, 4319);
+        assert_eq!(parsed.base_path, "/telemetry/events");
     }
 }
 

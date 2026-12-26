@@ -186,6 +186,9 @@ pub struct NodeStatus {
     /// identity public key. Empty when no local endpoint is configured.
     #[prost(string, tag = "13")]
     pub local_endpoint_hex: String,
+    /// Unique monotonic identifier for this daemon event-buffer lifetime.
+    #[prost(uint64, tag = "14")]
+    pub event_epoch: u64,
 }
 
 /// Subscribe request.

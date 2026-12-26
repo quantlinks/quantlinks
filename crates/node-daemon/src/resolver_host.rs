@@ -202,10 +202,10 @@ impl CommandResolverBackend {
 
     /// Removes the quantlinks NRPT rule and its backup marker.
     fn remove_rule(&mut self) -> Result<(), ResolverError> {
-        // Missing rules are a successful cleanup; Windows PowerShell otherwise
-        // exits non-zero when `Remove-DnsClientNrptRule` matches nothing.
+        // Missing rules are a successful cleanup; genuine query/removal errors
+        // must propagate so recovery never deletes the backup marker on failure.
         self.run_nrpt_command(
-            "Remove-DnsClientNrptRule -Name 'quantlinks' -Force -ErrorAction SilentlyContinue; exit 0",
+            "$ErrorActionPreference = 'Stop'; try { $rules = @(Get-DnsClientNrptRule -ErrorAction Stop | Where-Object { $_.Namespace -eq '.quantlinks' }) } catch { $msg = [string]$_.Exception.Message; if ($_.Exception.InnerException) { $msg = $msg + ' ' + [string]$_.Exception.InnerException.Message }; if ($msg -match 'NotFound|not found|not exist|does not exist|Cannot find|No .*objects found|No matching|No rules?|CmdletizationQuery') { $rules = @() } else { [Console]::Error.WriteLine($msg); exit 1 } }; foreach ($rule in $rules) { Remove-DnsClientNrptRule -Name $rule.Name -Force -ErrorAction Stop }; exit 0",
         )?;
         remove_backup(&self.backup_path)
     }
@@ -226,9 +226,9 @@ impl CommandResolverBackend {
             String::from("-NonInteractive"),
             String::from("-Command"),
             String::from(
-                // `Get-DnsClientNrptRule` exits non-zero when no rule matches,
-                // which is the normal unarmed state on a fresh host.
-                "Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Comment; exit 0",
+                // Missing rules are a normal unarmed state; genuine query
+                // failures must surface as an error instead of Disabled.
+                "$ErrorActionPreference = 'Stop'; try { $rule = Get-DnsClientNrptRule -ErrorAction Stop | Where-Object { $_.Namespace -eq '.quantlinks' } | Select-Object -First 1; if ($null -ne $rule) { $rule.Comment } } catch { $msg = [string]$_.Exception.Message; if ($_.Exception.InnerException) { $msg = $msg + ' ' + [string]$_.Exception.InnerException.Message }; if ($msg -match 'NotFound|not found|not exist|does not exist|Cannot find|No .*objects found|No matching|No rules?|CmdletizationQuery|not recognized') { exit 0 } else { [Console]::Error.WriteLine($msg); exit 1 } }; exit 0",
             ),
         ];
         let query = self
@@ -521,8 +521,11 @@ mod tests {
         assert_eq!(program, "powershell.exe");
         let script = args.last().expect("PowerShell script");
         assert!(
-            script.contains("Get-DnsClientNrptRule") && script.ends_with("; exit 0"),
-            "Windows NRPT query must treat a no-match result as an empty successful query: {script}"
+            script.contains("Get-DnsClientNrptRule -ErrorAction Stop | Where-Object { $_.Namespace -eq '.quantlinks' }")
+                && !script.contains("Get-DnsClientNrptRule -Namespace")
+                && script.contains("exit 1")
+                && script.ends_with("; exit 0"),
+            "Windows NRPT query must only treat no-match errors as empty and fail on other errors: {script}"
         );
     }
 
@@ -560,16 +563,60 @@ mod tests {
         let commands = recorded.lock().unwrap();
         let (_, args) = commands.first().expect("remove command");
         let script = args.last().expect("PowerShell script");
-        assert!(script.contains("Remove-DnsClientNrptRule") && script.ends_with("; exit 0"));
+        assert!(
+            script.contains("Remove-DnsClientNrptRule")
+                && script.contains("Get-DnsClientNrptRule -ErrorAction Stop | Where-Object { $_.Namespace -eq '.quantlinks' }")
+                && !script.contains("Get-DnsClientNrptRule -Namespace")
+                && script.contains("-ErrorAction Stop")
+                && script.contains("exit 1")
+                && script.ends_with("; exit 0"),
+            "Windows NRPT removal must not mask genuine command failures: {script}"
+        );
+    }
+
+    #[test]
+    fn nrpt_remove_rule_propagates_failure_without_removing_backup() {
+        let runner = ScriptedRunner {
+            run_result: Some(Err(String::from("access denied"))),
+            ..ScriptedRunner::default()
+        };
+        let mut backend = backend(runner);
+        assert!(
+            backend.remove_rule().is_err(),
+            "Windows NRPT removal failure must propagate"
+        );
     }
 
     #[cfg(windows)]
     #[test]
     fn windows_nrpt_observe_mode_succeeds_on_clean_host() {
-        let mut host = super::SystemResolverHost::for_current_os();
+        #[derive(Clone, Default)]
+        struct CapturingRunner {
+            error: Arc<Mutex<Option<String>>>,
+        }
+        impl CommandRunner for CapturingRunner {
+            fn run(&mut self, program: &str, args: &[String]) -> Result<(), String> {
+                crate::host_platform::SystemCommandRunner.run(program, args)
+            }
+            fn query(&mut self, program: &str, args: &[String]) -> Result<Option<String>, String> {
+                crate::host_platform::SystemCommandRunner
+                    .query(program, args)
+                    .inspect_err(|error| {
+                        *self.error.lock().unwrap() = Some(error.clone());
+                    })
+            }
+        }
+        let runner = CapturingRunner::default();
+        let captured = Arc::clone(&runner.error);
+        let mut backend = CommandResolverBackend::new(
+            Box::new(runner),
+            PathBuf::from(r"C:\ProgramData\quantlinks\resolver-nrpt.backup"),
+        );
+        let result = backend.observe_mode();
+        let detail = captured.lock().unwrap().clone();
         assert!(
-            host.observe_mode().is_ok(),
-            "NRPT observation must not fail when no quantlinks rule exists"
+            result.is_ok(),
+            "NRPT observation must not fail when no quantlinks rule exists: {result:?} ({detail:?})"
         );
     }
 }

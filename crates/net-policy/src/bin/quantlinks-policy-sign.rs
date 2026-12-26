@@ -201,10 +201,33 @@ fn write_atomic(target: &Path, bytes: &[u8], force: bool, owner_only: bool) -> R
         let _ignored = fs::remove_file(&temp);
         return Err(format!("cannot write {}: {error}", target.display()));
     }
-    fs::rename(&temp, target).map_err(|error| {
-        let _ignored = fs::remove_file(&temp);
-        format!("cannot replace {}: {error}", target.display())
-    })
+    if force {
+        fs::rename(&temp, target).map_err(|error| {
+            let _ignored = fs::remove_file(&temp);
+            format!("cannot replace {}: {error}", target.display())
+        })?;
+        return Ok(());
+    }
+    // Non-force writes must not clobber a file that appears after the early
+    // existence check. hard_link fails atomically when the target exists and
+    // keeps the completed temp file intact for cleanup on failure.
+    match fs::hard_link(&temp, target) {
+        Ok(()) => {
+            let _ignored = fs::remove_file(&temp);
+            Ok(())
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            let _ignored = fs::remove_file(&temp);
+            Err(format!(
+                "{} already exists; pass --force to overwrite",
+                target.display()
+            ))
+        }
+        Err(error) => {
+            let _ignored = fs::remove_file(&temp);
+            Err(format!("cannot publish {}: {error}", target.display()))
+        }
+    }
 }
 
 fn write_output(path: Option<&str>, bytes: &[u8], force: bool) -> Result<(), String> {
@@ -407,4 +430,24 @@ fn cmd_verify(args: &[String]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_atomic;
+
+    #[test]
+    fn non_force_write_is_atomic_no_clobber() {
+        let dir =
+            std::env::temp_dir().join(format!("quantlinks-policy-write-{}", std::process::id()));
+        let _removed = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("bundle.json");
+        write_atomic(&target, b"first", false, true).unwrap();
+        assert!(write_atomic(&target, b"second", false, true).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"first");
+        write_atomic(&target, b"forced", true, true).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"forced");
+        let _cleanup = std::fs::remove_dir_all(&dir);
+    }
 }

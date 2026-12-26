@@ -6,6 +6,7 @@ import {
   DEFAULT_USER_KEY_HANDLE,
   SETUP_STEPS,
   applySetupNetworkMode,
+  applySetupPreset,
   buildSetupToml,
   profileTomlFromSetup,
   resetSetupDraft,
@@ -17,12 +18,14 @@ import {
 } from "./onboarding";
 import { renderQrSvg } from "./qr";
 import { PRESETS, derivedConnectionKind, loadState } from "./state";
-import { buildContactLink, workspaceIdempotencyKey } from "./workspace";
+import { buildContactLink, saveSetupDismissed, workspaceIdempotencyKey } from "./workspace";
 import type { ViewContext } from "./views";
 
 function setupDefaults(ctx: ViewContext): SetupDefaults {
   const state = ctx.state;
   const stateDir = state.diagnostics?.service?.state_dir ?? state.shellDiagnostics?.state_dir ?? "";
+  const allowRelay = state.explain?.entries.find((entry) => entry.key === "routing.allow_relay")?.value;
+  const dht = state.explain?.entries.find((entry) => entry.key === "network.enable_dht")?.value;
   return {
     displayName: state.messages?.local_id.trim() ?? "",
     stateDir,
@@ -33,6 +36,8 @@ function setupDefaults(ctx: ViewContext): SetupDefaults {
     exitNode: state.vpnExitNode,
     dnsMode: state.vpnDnsMode,
     killSwitch: state.vpnKillSwitch,
+    natTraversal: allowRelay === undefined ? state.setup.natTraversal : allowRelay === "true",
+    peerDiscovery: dht === undefined ? state.setup.peerDiscovery : dht === "true",
   };
 }
 
@@ -237,11 +242,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
     }
     presetSelect.value = draft.preset;
     presetSelect.addEventListener("change", () => {
-      draft.preset = presetSelect.value;
-      if (draft.preset === "field" || draft.preset === "deep-space") {
-        draft.peerDiscovery = false;
-        draft.natTraversal = false;
-      }
+      applySetupPreset(draft, presetSelect.value);
       persist(true);
     });
     const natToggle = el("input", {
@@ -300,11 +301,16 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       ariaLabel: i18n.t("dashboard-vpn-exit-node"),
     });
     exitSelect.append(el("option", { value: "" }, [i18n.t("dashboard-vpn-exit-auto")]));
+    let hasConfiguredExit = draft.exitNode.length === 0;
     for (const contact of state.contacts) {
       if (contact.blocked) continue;
       const endpoint = state.contactEndpoints[contact.peer];
       if (!endpoint) continue;
+      if (endpoint === draft.exitNode) hasConfiguredExit = true;
       exitSelect.append(el("option", { value: endpoint }, [contact.petname || contact.peer]));
+    }
+    if (!hasConfiguredExit) {
+      exitSelect.append(el("option", { value: draft.exitNode }, [draft.exitNode]));
     }
     exitSelect.value = draft.exitNode;
     exitSelect.addEventListener("change", () => {
@@ -541,6 +547,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
             state.setup.completed = true;
             state.setup.step = SETUP_STEPS;
             state.onboardingDismissed = true;
+            saveSetupDismissed(true);
             saveSetupDraft(state.setup);
             ctx.setNotice(i18n.t("setup-applied", { generation: i18n.richNumber(response.generation) }));
           } catch (error) {

@@ -51,15 +51,10 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="quantlinks-release-evidence-") as temp:
         evidence_dir = pathlib.Path(temp)
-        archive_dir = evidence_dir / "release-linux"
-        archive_dir.mkdir(parents=True)
-        archive = archive_dir / "quantlinks-linux-x86_64.tar.gz"
+        archive = evidence_dir / "quantlinks-linux-x86_64.tar.gz"
         artifact_bytes = b"test release artifact bytes"
         archive.write_bytes(artifact_bytes)
-        (archive_dir / "SHA384SUMS").write_text("nested artifact checksum\n", encoding="utf-8")
-        (archive_dir / "bin").mkdir()
-        (archive_dir / "bin" / "netd").write_text("binary\n", encoding="utf-8")
-        (archive_dir / f"{archive.name}.sha384").write_text("artifact checksum\n", encoding="utf-8")
+        (evidence_dir / f"{archive.name}.sha384").write_text("artifact checksum\n", encoding="utf-8")
         artifact_sha384 = hashlib.sha384(artifact_bytes).digest()
         sbom = {
             "bomFormat": "CycloneDX",
@@ -84,7 +79,7 @@ def main() -> int:
             "delta": None,
             "sbom_sha384": list(hashlib.sha384(sbom_canonical_bytes).digest()),
         }
-        manifest_path = archive_dir / f"{archive.name}.unsigned-manifest.json"
+        manifest_path = evidence_dir / f"{archive.name}.unsigned-manifest.json"
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
         (evidence_dir / "sbom.cdx.json").write_bytes(sbom_bytes)
         (evidence_dir / "cargo-deny.txt").write_text("advisories ok\n", encoding="utf-8")
@@ -129,6 +124,9 @@ def main() -> int:
         }
         (evidence_dir / "provenance.json").write_text(json.dumps(provenance), encoding="utf-8")
         require(evidence.verify(evidence_dir, "v0.2.0", "stable") == [], "valid evidence fixture should verify")
+        checksum_names = [line.split(None, 1)[1] for line in (evidence_dir / "SHA384SUMS").read_text(encoding="utf-8").splitlines() if line.strip()]
+        require(all("/" not in name for name in checksum_names), "checksum names must be flattened release asset basenames")
+        require(all("/" not in subject["name"] for subject in provenance["subject"]), "provenance subjects must be flattened release asset basenames")
         expected_upload_names = sorted([
             "SHA384SUMS",
             "SHA384SUMS.sigstore.json",

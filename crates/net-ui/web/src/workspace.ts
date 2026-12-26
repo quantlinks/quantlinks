@@ -111,6 +111,16 @@ export function validateProfileDescription(raw: string): string {
   return description;
 }
 
+function decodeTomlUnicodeEscape(raw: string, start: number, digits: number): { value: string; next: number } | null {
+  const hex = raw.slice(start, start + digits);
+  if (hex.length !== digits || !/^[0-9a-fA-F]+$/.test(hex)) return null;
+  const codePoint = Number.parseInt(hex, 16);
+  if (!Number.isFinite(codePoint) || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+    return null;
+  }
+  return { value: String.fromCodePoint(codePoint), next: start + digits };
+}
+
 function normalizeTomlKey(raw: string): string | null {
   const parts: string[] = [];
   let current = "";
@@ -123,8 +133,27 @@ function normalizeTomlKey(raw: string): string | null {
       } else if (ch === "\\" && quote === '"') {
         index += 1;
         if (index >= raw.length) return null;
-        current += raw.charAt(index);
+        const escape = raw.charAt(index);
+        let decoded = "";
+        if (escape === "b") decoded = "\b";
+        else if (escape === "t") decoded = "\t";
+        else if (escape === "n") decoded = "\n";
+        else if (escape === "f") decoded = "\f";
+        else if (escape === "r") decoded = "\r";
+        else if (escape === '"') decoded = '"';
+        else if (escape === "\\") decoded = "\\";
+        else if (escape === "u" || escape === "U") {
+          const parsed = decodeTomlUnicodeEscape(raw, index + 1, escape === "u" ? 4 : 8);
+          if (parsed === null) return null;
+          decoded = parsed.value;
+          index = parsed.next - 1;
+        } else {
+          return null;
+        }
+        if (hasControlCharacters(decoded)) return null;
+        current += decoded;
       } else {
+        if (hasControlCharacters(ch)) return null;
         current += ch;
       }
       continue;
@@ -137,6 +166,8 @@ function normalizeTomlKey(raw: string): string | null {
       current = "";
     } else if (/\s/.test(ch)) {
       continue;
+    } else if (hasControlCharacters(ch)) {
+      return null;
     } else {
       current += ch;
     }

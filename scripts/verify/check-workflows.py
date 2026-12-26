@@ -125,16 +125,28 @@ def main() -> int:
         if "semgrep==" in semgrep:
             errors.append("ci.yml semgrep job must not install semgrep directly from a version pin")
         changes = jobs.get("changes", "")
-        if 'git show "$PR_BASE:scripts/ci/affected.py" > scripts/ci/affected.py' not in changes:
+        if "rm -rf scripts/ci" not in changes or (
+            'git archive "$PR_BASE" scripts/ci | tar -x -C .' not in changes
+        ):
             errors.append(
-                "ci.yml changes job must materialize the trusted affected-CI selector at scripts/ci/affected.py"
+                "ci.yml changes job must replace the whole scripts/ci directory from PR_BASE before running Python"
             )
-        if "$RUNNER_TEMP/affected.py" in changes or "RUNNER_TEMP/affected.py" in changes:
+        if "git show \"$PR_BASE:scripts/ci/" in changes:
             errors.append(
-                "ci.yml changes job must not run affected.py from RUNNER_TEMP (it breaks repository root resolution)"
+                "ci.yml changes job must not restore only selected scripts/ci files from PR_BASE"
             )
-        if "python3 scripts/ci/affected.py" not in changes:
-            errors.append("ci.yml changes job must run scripts/ci/affected.py from the checkout")
+        if "python3 -I -m unittest discover -s scripts/ci -p 'test_*.py'" not in changes:
+            errors.append(
+                "ci.yml changes job must run affected-CI tests in isolated Python mode"
+            )
+        if "python3 -I scripts/ci/affected.py" not in changes:
+            errors.append(
+                "ci.yml changes job must run the trusted affected-CI selector in isolated Python mode"
+            )
+        if "python3 scripts/ci/affected.py" in changes or "$RUNNER_TEMP/affected.py" in changes:
+            errors.append(
+                "ci.yml changes job must run only the trusted isolated scripts/ci/affected.py"
+            )
         integration = jobs.get("system-integration", "")
         if "scripts/verify/system-integration.sh" not in integration:
             errors.append("ci.yml system-integration job must run scripts/verify/system-integration.sh")

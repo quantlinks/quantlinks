@@ -2,25 +2,54 @@
 // 1-10). It is used for local p2p:// pairing links; rendering happens through
 // SVG DOM nodes so no HTML strings are injected into the page.
 
+interface BlockGroup {
+  blocks: number;
+  dataCodewords: number;
+}
+
 interface BlockLayout {
   totalCodewords: number;
   dataCodewords: number;
   eccPerBlock: number;
-  blocks: number;
+  groups: BlockGroup[];
 }
 
 const BLOCK_LAYOUTS: Array<BlockLayout | null> = [
   null,
-  { totalCodewords: 26, dataCodewords: 16, eccPerBlock: 10, blocks: 1 },
-  { totalCodewords: 44, dataCodewords: 28, eccPerBlock: 16, blocks: 1 },
-  { totalCodewords: 70, dataCodewords: 44, eccPerBlock: 26, blocks: 1 },
-  { totalCodewords: 100, dataCodewords: 64, eccPerBlock: 36, blocks: 1 },
-  { totalCodewords: 134, dataCodewords: 86, eccPerBlock: 48, blocks: 1 },
-  { totalCodewords: 172, dataCodewords: 108, eccPerBlock: 32, blocks: 2 },
-  { totalCodewords: 196, dataCodewords: 124, eccPerBlock: 36, blocks: 2 },
-  { totalCodewords: 242, dataCodewords: 154, eccPerBlock: 44, blocks: 2 },
-  { totalCodewords: 292, dataCodewords: 182, eccPerBlock: 55, blocks: 2 },
-  { totalCodewords: 346, dataCodewords: 216, eccPerBlock: 65, blocks: 2 },
+  { totalCodewords: 26, dataCodewords: 16, eccPerBlock: 10, groups: [{ blocks: 1, dataCodewords: 16 }] },
+  { totalCodewords: 44, dataCodewords: 28, eccPerBlock: 16, groups: [{ blocks: 1, dataCodewords: 28 }] },
+  { totalCodewords: 70, dataCodewords: 44, eccPerBlock: 26, groups: [{ blocks: 1, dataCodewords: 44 }] },
+  { totalCodewords: 100, dataCodewords: 64, eccPerBlock: 18, groups: [{ blocks: 2, dataCodewords: 32 }] },
+  { totalCodewords: 134, dataCodewords: 86, eccPerBlock: 24, groups: [{ blocks: 2, dataCodewords: 43 }] },
+  { totalCodewords: 172, dataCodewords: 108, eccPerBlock: 16, groups: [{ blocks: 4, dataCodewords: 27 }] },
+  { totalCodewords: 196, dataCodewords: 124, eccPerBlock: 18, groups: [{ blocks: 4, dataCodewords: 31 }] },
+  {
+    totalCodewords: 242,
+    dataCodewords: 154,
+    eccPerBlock: 22,
+    groups: [
+      { blocks: 2, dataCodewords: 38 },
+      { blocks: 2, dataCodewords: 39 },
+    ],
+  },
+  {
+    totalCodewords: 292,
+    dataCodewords: 182,
+    eccPerBlock: 22,
+    groups: [
+      { blocks: 3, dataCodewords: 36 },
+      { blocks: 2, dataCodewords: 37 },
+    ],
+  },
+  {
+    totalCodewords: 346,
+    dataCodewords: 216,
+    eccPerBlock: 26,
+    groups: [
+      { blocks: 4, dataCodewords: 43 },
+      { blocks: 1, dataCodewords: 44 },
+    ],
+  },
 ];
 
 const ALIGNMENT_CENTERS: number[][] = [
@@ -95,7 +124,8 @@ function encodeCodewords(bytes: Uint8Array): { version: number; codewords: numbe
     const layout = BLOCK_LAYOUTS[version];
     if (!layout) continue;
     const capacityBits = layout.dataCodewords * 8;
-    const neededBits = 4 + 8 + bytes.length * 8;
+    const countBits = version >= 10 ? 16 : 8;
+    const neededBits = 4 + countBits + bytes.length * 8;
     if (neededBits <= capacityBits) break;
   }
   if (version > 10) throw new Error("qr-payload-too-large");
@@ -104,7 +134,7 @@ function encodeCodewords(bytes: Uint8Array): { version: number; codewords: numbe
 
   const bits: number[] = [];
   appendBits(bits, 0b0100, 4);
-  appendBits(bits, bytes.length, 8);
+  appendBits(bits, bytes.length, version >= 10 ? 16 : 8);
   for (const byte of bytes) appendBits(bits, byte, 8);
   const capacityBits = layout.dataCodewords * 8;
   const terminator = Math.min(4, capacityBits - bits.length);
@@ -125,18 +155,23 @@ function encodeCodewords(bytes: Uint8Array): { version: number; codewords: numbe
     pad = pad === 0xec ? 0x11 : 0xec;
   }
 
-  const dataPerBlock = Math.floor(layout.dataCodewords / layout.blocks);
   const blocks: number[][] = [];
   const eccBlocks: number[][] = [];
   const divisor = reedSolomonDivisor(layout.eccPerBlock);
-  for (let block = 0; block < layout.blocks; block += 1) {
-    const chunk = data.slice(block * dataPerBlock, (block + 1) * dataPerBlock);
-    blocks.push(chunk);
-    eccBlocks.push(reedSolomonRemainder(chunk, divisor));
+  let offset = 0;
+  for (const group of layout.groups) {
+    for (let block = 0; block < group.blocks; block += 1) {
+      const chunk = data.slice(offset, offset + group.dataCodewords);
+      offset += group.dataCodewords;
+      blocks.push(chunk);
+      eccBlocks.push(reedSolomonRemainder(chunk, divisor));
+    }
   }
+  if (offset !== layout.dataCodewords) throw new Error("qr-encoding-failed");
 
+  const maxDataCodewords = Math.max(...blocks.map((block) => block.length));
   const codewords: number[] = [];
-  for (let index = 0; index < dataPerBlock; index += 1) {
+  for (let index = 0; index < maxDataCodewords; index += 1) {
     for (const block of blocks) {
       const value = block[index];
       if (value !== undefined) codewords.push(value);

@@ -176,6 +176,8 @@ struct DaemonInner {
     subscribers: Vec<tokio::sync::mpsc::Sender<ApiEvent>>,
     /// Next event sequence.
     next_event_sequence: u64,
+    /// Unique identifier for this daemon's event-buffer lifetime.
+    event_epoch: u64,
     /// Bounded log lines (oldest dropped from the front).
     logs: VecDeque<LogLine>,
     /// Next log sequence.
@@ -383,6 +385,7 @@ impl DaemonState {
             events: VecDeque::new(),
             subscribers: Vec::new(),
             next_event_sequence: 0,
+            event_epoch: next_event_epoch(clock_ms),
             logs: VecDeque::new(),
             next_log_sequence: 0,
             virtual_ms: 0,
@@ -3605,6 +3608,7 @@ impl ApiStateSource for DaemonState {
             suite_id,
             config_contact_plan_active,
             policy_provenance,
+            event_epoch,
         ) = {
             let inner = self.lock().map_err(ApiError::from)?;
             let envelope = if inner.profile.e0_only
@@ -3622,6 +3626,7 @@ impl ApiStateSource for DaemonState {
                 u32::from(inner.config.crypto.suite_floor),
                 inner.config.resilience.contact_plan_id.is_some(),
                 inner.policy_provenance.clone(),
+                inner.event_epoch,
             )
         };
         let (service_snapshot, contact_plan_active) = self.services.lock().map_or_else(
@@ -3653,6 +3658,7 @@ impl ApiStateSource for DaemonState {
             contact_window_active: config_contact_plan_active || contact_plan_active,
             policy_provenance,
             local_endpoint_hex,
+            event_epoch,
         })
     }
 
@@ -5032,6 +5038,14 @@ fn push_log(inner: &mut DaemonInner, level: &str, message: &str) {
         let _dropped = inner.logs.pop_front();
     }
     inner.virtual_ms = inner.virtual_ms.saturating_add(1);
+}
+
+/// Allocates a fresh event-buffer epoch for each daemon instance.
+fn next_event_epoch(clock_ms: u64) -> u64 {
+    static NEXT_EPOCH: AtomicU64 = AtomicU64::new(1);
+    let nonce = NEXT_EPOCH.fetch_add(1, Ordering::Relaxed);
+    let random = net_crypto::random_array::<8>().map_or(0, u64::from_le_bytes);
+    random.rotate_left(23) ^ clock_ms.rotate_left(41) ^ nonce
 }
 
 /// Notifies the observability hook.

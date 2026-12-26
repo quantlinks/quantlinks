@@ -188,6 +188,7 @@ export interface AppState {
   setupPlannedToml: string;
   setupBusy: boolean;
   setupHydrated: boolean;
+  eventEpoch: number;
   dashboardPlan: ConfigPlanResponse | null;
   dashboardPlannedToml: string;
   dashboardBusy: boolean;
@@ -206,6 +207,7 @@ export interface AppState {
   messageReplyToId: string;
   messageReplies: Record<string, string>;
   pendingContactLink: string;
+  pendingShareId: string;
   attachments: ChatAttachment[];
   sharedFiles: ChatAttachment[];
   notice: string;
@@ -301,6 +303,7 @@ export function createState(): AppState {
     setupPlannedToml: "",
     setupBusy: false,
     setupHydrated: false,
+    eventEpoch: 0,
     dashboardPlan: null,
     dashboardPlannedToml: "",
     dashboardBusy: false,
@@ -319,6 +322,7 @@ export function createState(): AppState {
     messageReplyToId: "",
     messageReplies: {},
     pendingContactLink: "",
+    pendingShareId: "",
     attachments: [],
     sharedFiles: [],
     notice: "",
@@ -421,6 +425,7 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   let derivedKillSwitch: boolean | null = null;
   if (status.status === "fulfilled") {
     state.status = status.value;
+    state.eventEpoch = status.value.event_epoch ?? 0;
     if (initialLoad) {
       state.selectedPreset = status.value.preset || state.selectedPreset;
     }
@@ -514,14 +519,20 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
       const belongsToOtherState =
         saved && state.setup.stateDir.length > 0 && stateDir.length > 0 && state.setup.stateDir !== stateDir;
       if (!saved || belongsToOtherState) {
+        const setupPreset = state.status?.preset || "fast-transfer";
+        const presetConstrained =
+          setupPreset === "lan-mesh" || setupPreset === "field" || setupPreset === "deep-space";
+        const allowRelayEntry = vpnEntry("routing.allow_relay");
+        const dhtEntry = vpnEntry("network.enable_dht");
+        const splitTunnelEntry = vpnEntry("vpn.split_tunnel");
         state.setup = defaultSetupDraft({
           displayName: state.messages?.local_id.trim() || state.status?.role || "quantlinks-node",
           stateDir,
           storageLocation:
             stateDir.length > 0 ? `${stateDir.replace(/\/+$/, "")}/store-forward` : "store-forward",
-          preset: state.status?.preset || "fast-transfer",
+          preset: setupPreset,
           vpnEnabled: vpnEntry("vpn.enabled") === "true",
-          routingMode: "split",
+          routingMode: splitTunnelEntry === "false" ? "full" : splitTunnelEntry === "true" ? "split" : (state.vpnSplitTunnel ? "split" : "full"),
           exitNode: vpnEntry("vpn.exit_node") ?? "",
           dnsMode:
             vpnEntry("vpn.dns_mode") === "remote"
@@ -530,9 +541,13 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
                 ? "local-split"
                 : "disabled",
           killSwitch: state.killSwitch,
+          natTraversal: allowRelayEntry === null ? !presetConstrained : allowRelayEntry === "true",
+          peerDiscovery: dhtEntry === null ? !presetConstrained : dhtEntry === "true",
         });
-        state.onboardingDismissed = false;
-        saveSetupDismissed(false);
+        if (belongsToOtherState) {
+          state.onboardingDismissed = false;
+          saveSetupDismissed(false);
+        }
         saveSetupDraft(state.setup);
       } else {
         if (state.setup.stateDir.length === 0) state.setup.stateDir = stateDir;
@@ -590,9 +605,17 @@ export async function refreshLiveState(client: NetApiClient, state: AppState): P
       client.subscribe(after),
     ]);
     let changed = false;
-    if (status.status === "fulfilled" && JSON.stringify(status.value) !== JSON.stringify(state.status)) {
-      state.status = status.value;
-      changed = true;
+    let epochChanged = false;
+    if (status.status === "fulfilled") {
+      if (JSON.stringify(status.value) !== JSON.stringify(state.status)) {
+        state.status = status.value;
+        changed = true;
+      }
+      const nextEpoch = status.value.event_epoch ?? 0;
+      if (state.eventEpoch !== 0 && nextEpoch !== state.eventEpoch) {
+        epochChanged = true;
+      }
+      state.eventEpoch = nextEpoch;
     }
     if (messages.status === "fulfilled" && JSON.stringify(messages.value) !== JSON.stringify(state.messages)) {
       state.messages = messages.value;
@@ -606,7 +629,11 @@ export async function refreshLiveState(client: NetApiClient, state: AppState): P
       updateThroughputSample(state);
       changed = true;
     }
-    if (events.status === "fulfilled" && events.value.length > 0) {
+    if (epochChanged) {
+      const reset = await client.subscribe(0);
+      state.events = reset.slice(-2000);
+      changed = true;
+    } else if (events.status === "fulfilled" && events.value.length > 0) {
       const known = new Set(state.events.map((event) => event.sequence));
       const fresh = events.value.filter((event) => !known.has(event.sequence));
       if (fresh.length > 0) {

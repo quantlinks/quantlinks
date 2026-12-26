@@ -35,6 +35,8 @@ export interface SetupDefaults {
   exitNode: string;
   dnsMode: SetupDnsMode;
   killSwitch: boolean;
+  natTraversal?: boolean;
+  peerDiscovery?: boolean;
 }
 
 export const SETUP_STORAGE_KEY = "quantlinks.ui.setup.wizard.v1";
@@ -45,6 +47,17 @@ export function setupNetworkMode(draft: Pick<SetupDraft, "preset" | "natTraversa
   if (draft.preset === "field" || draft.preset === "deep-space") return "constrained";
   if (draft.preset === "lan-mesh" && !draft.natTraversal && !draft.peerDiscovery) return "lan";
   return "internet";
+}
+
+export function applySetupPreset(draft: SetupDraft, preset: string): void {
+  draft.preset = preset;
+  if (preset === "lan-mesh" || preset === "field" || preset === "deep-space") {
+    draft.natTraversal = false;
+    draft.peerDiscovery = false;
+  } else {
+    draft.natTraversal = true;
+    draft.peerDiscovery = true;
+  }
 }
 
 export function applySetupNetworkMode(draft: SetupDraft, mode: SetupNetworkMode): void {
@@ -113,8 +126,8 @@ export function defaultSetupDraft(defaults: SetupDefaults): SetupDraft {
     userKeyHandle: DEFAULT_USER_KEY_HANDLE,
     storageLocation: defaults.storageLocation,
     preset: defaults.preset || "fast-transfer",
-    natTraversal: true,
-    peerDiscovery: true,
+    natTraversal: defaults.natTraversal ?? true,
+    peerDiscovery: defaults.peerDiscovery ?? true,
     vpnEnabled: defaults.vpnEnabled,
     routingMode: defaults.routingMode,
     exitNode: defaults.exitNode,

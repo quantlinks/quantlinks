@@ -437,18 +437,7 @@ impl RendezvousExchange {
         )
     }
 
-    /// Handles one rendezvous message from the peer or relay and returns the
-    /// currently selected path.
-    ///
-    /// # Errors
-    ///
-    /// Returns an invalid-encoding error for a session mismatch or malformed
-    /// message.
-    pub fn handle(&mut self, message: &RendezvousMessage) -> Result<FastPathPath, FastPathError> {
-        self.handle_at(message, 0, true)
-    }
-
-    /// Handles one rendezvous message with a monotonic timestamp and loopback
+    /// Handles one rendezvous message with an explicit timestamp and loopback
     /// policy for peer-supplied addresses.
     ///
     /// # Errors
@@ -616,7 +605,10 @@ mod tests {
         let answer =
             RendezvousMessage::new([7; 16], RendezvousKind::Answer, vec![peer], Some(relay), "")
                 .unwrap();
-        assert_eq!(exchange.handle(&answer).unwrap(), FastPathPath::Unavailable);
+        assert_eq!(
+            exchange.handle_at(&answer, 0, false).unwrap(),
+            FastPathPath::Unavailable
+        );
         assert!(!exchange.confirm_direct(local));
         assert_eq!(exchange.selected_path(), FastPathPath::Unavailable);
         assert!(exchange.confirm_direct(peer));
@@ -629,14 +621,20 @@ mod tests {
             "",
         )
         .unwrap();
-        assert_eq!(exchange.handle(&allocated).unwrap(), FastPathPath::Direct);
+        assert_eq!(
+            exchange.handle_at(&allocated, 0, false).unwrap(),
+            FastPathPath::Direct
+        );
         assert!(exchange.relay_available);
         let error =
             RendezvousMessage::new([7; 16], RendezvousKind::Error, vec![], None, "nope").unwrap();
-        assert_eq!(exchange.handle(&error).unwrap(), FastPathPath::Unavailable);
+        assert_eq!(
+            exchange.handle_at(&error, 0, false).unwrap(),
+            FastPathPath::Unavailable
+        );
         let wrong =
             RendezvousMessage::new([8; 16], RendezvousKind::Answer, vec![], None, "").unwrap();
-        assert!(exchange.handle(&wrong).is_err());
+        assert!(exchange.handle_at(&wrong, 0, false).is_err());
     }
 
     #[test]
@@ -647,7 +645,10 @@ mod tests {
         let mut exchange = RendezvousExchange::new([7; 16], vec![local], Some(relay)).unwrap();
         let answer =
             RendezvousMessage::new([7; 16], RendezvousKind::Answer, vec![peer], None, "").unwrap();
-        assert_eq!(exchange.handle(&answer).unwrap(), FastPathPath::Unavailable);
+        assert_eq!(
+            exchange.handle_at(&answer, 0, false).unwrap(),
+            FastPathPath::Unavailable
+        );
         let allocated = RendezvousMessage::new(
             [7; 16],
             RendezvousKind::RelayAllocated,
@@ -656,7 +657,10 @@ mod tests {
             "",
         )
         .unwrap();
-        assert_eq!(exchange.handle(&allocated).unwrap(), FastPathPath::Relay);
+        assert_eq!(
+            exchange.handle_at(&allocated, 0, false).unwrap(),
+            FastPathPath::Relay
+        );
         assert!(!exchange.direct_confirmed);
         assert!(exchange.relay_available);
     }

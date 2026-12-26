@@ -17,7 +17,6 @@ UPLOAD_FILES = (
     "cargo-deny.txt",
 )
 UPLOAD_ARTIFACT_SUFFIXES = ARCHIVE_SUFFIXES + (".unsigned-manifest.json", ".sha384")
-UPLOAD_PLATFORM_DIRS = ("release-linux", "release-macos", "release-windows")
 EXCLUDED_FROM_HASH_LISTS = {
     "provenance.json",
     "SHA384SUMS",
@@ -31,17 +30,15 @@ def fail(errors: list[str], message: str) -> None:
 
 
 def select_upload_files(evidence_dir: pathlib.Path) -> list[pathlib.Path]:
-    """Select flattened GitHub release assets, excluding internal payload trees."""
+    """Select flattened GitHub release assets from the evidence root."""
     selected = [evidence_dir / name for name in UPLOAD_FILES]
-    for platform_name in UPLOAD_PLATFORM_DIRS:
-        platform_dir = evidence_dir / platform_name
-        if not platform_dir.is_dir():
-            continue
-        selected.extend(
-            path
-            for path in sorted(platform_dir.iterdir())
-            if path.is_file() and path.name.endswith(UPLOAD_ARTIFACT_SUFFIXES)
-        )
+    selected.extend(
+        path
+        for path in sorted(evidence_dir.iterdir())
+        if path.is_file()
+        and path.name.endswith(UPLOAD_ARTIFACT_SUFFIXES)
+        and path.name not in UPLOAD_FILES
+    )
     return selected
 
 
