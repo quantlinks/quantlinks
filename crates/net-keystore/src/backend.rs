@@ -646,6 +646,9 @@ fn platform_delete(service: &str, key_id: &str) -> Result<(), KeystoreError> {
                 stderr.trim()
             )))
         }
+        // With no secret-tool binary there can be no stale Secret Service
+        // primary entry to clear; fallback custody is already authoritative.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(KeystoreError::Backend(error.to_string())),
     }
 }
