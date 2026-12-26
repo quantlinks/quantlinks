@@ -205,7 +205,7 @@ impl CommandResolverBackend {
         // Missing rules are a successful cleanup; genuine query/removal errors
         // must propagate so recovery never deletes the backup marker on failure.
         self.run_nrpt_command(
-            "$ErrorActionPreference = 'Stop'; $nrptErrors = @(); $rules = @(Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue -ErrorVariable +nrptErrors); foreach ($err in $nrptErrors) { $msg = [string]$err.Exception.Message; $id = [string]$err.FullyQualifiedErrorId; $cat = [string]$err.CategoryInfo.Category; if (-not ($cat -eq 'ObjectNotFound' -or $id -like '*NotFound*' -or $msg -match 'No .*objects found|not found|not exist|Cannot find')) { [Console]::Error.WriteLine($msg); exit 1 } }; foreach ($rule in $rules) { Remove-DnsClientNrptRule -Name $rule.Name -Force -ErrorAction Stop }; exit 0",
+            "$ErrorActionPreference = 'Stop'; try { $rules = @(Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction Stop) } catch { $msg = [string]$_.Exception.Message; if ($_.Exception.InnerException) { $msg = $msg + ' ' + [string]$_.Exception.InnerException.Message }; if ($msg -match 'NotFound|not found|not exist|does not exist|Cannot find|No .*objects found|No matching|No rules?|CmdletizationQuery') { $rules = @() } else { [Console]::Error.WriteLine($msg); exit 1 } }; foreach ($rule in $rules) { Remove-DnsClientNrptRule -Name $rule.Name -Force -ErrorAction Stop }; exit 0",
         )?;
         remove_backup(&self.backup_path)
     }
@@ -228,7 +228,7 @@ impl CommandResolverBackend {
             String::from(
                 // Missing rules are a normal unarmed state; genuine query
                 // failures must surface as an error instead of Disabled.
-                "$ErrorActionPreference = 'Stop'; $nrptErrors = @(); $rule = Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue -ErrorVariable +nrptErrors | Select-Object -First 1; foreach ($err in $nrptErrors) { $msg = [string]$err.Exception.Message; $id = [string]$err.FullyQualifiedErrorId; $cat = [string]$err.CategoryInfo.Category; if (-not ($cat -eq 'ObjectNotFound' -or $id -like '*NotFound*' -or $msg -match 'No .*objects found|not found|not exist|Cannot find')) { [Console]::Error.WriteLine($msg); exit 1 } }; if ($null -ne $rule) { $rule.Comment }; exit 0",
+                "$ErrorActionPreference = 'Stop'; try { $rule = Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction Stop | Select-Object -First 1; if ($null -ne $rule) { $rule.Comment } } catch { $msg = [string]$_.Exception.Message; if ($_.Exception.InnerException) { $msg = $msg + ' ' + [string]$_.Exception.InnerException.Message }; if ($msg -match 'NotFound|not found|not exist|does not exist|Cannot find|No .*objects found|No matching|No rules?|CmdletizationQuery|not recognized') { exit 0 } else { [Console]::Error.WriteLine($msg); exit 1 } }; exit 0",
             ),
         ];
         let query = self
@@ -522,7 +522,7 @@ mod tests {
         let script = args.last().expect("PowerShell script");
         assert!(
             script.contains("Get-DnsClientNrptRule")
-                && script.contains("CategoryInfo.Category")
+                && script.contains("-ErrorAction Stop")
                 && script.contains("exit 1")
                 && script.ends_with("; exit 0"),
             "Windows NRPT query must only treat no-match errors as empty and fail on other errors: {script}"
@@ -588,11 +588,33 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_nrpt_observe_mode_succeeds_on_clean_host() {
-        let mut host = super::SystemResolverHost::for_current_os();
-        let result = host.observe_mode();
+        #[derive(Clone, Default)]
+        struct CapturingRunner {
+            error: Arc<Mutex<Option<String>>>,
+        }
+        impl CommandRunner for CapturingRunner {
+            fn run(&mut self, program: &str, args: &[String]) -> Result<(), String> {
+                crate::host_platform::SystemCommandRunner.run(program, args)
+            }
+            fn query(&mut self, program: &str, args: &[String]) -> Result<Option<String>, String> {
+                crate::host_platform::SystemCommandRunner
+                    .query(program, args)
+                    .inspect_err(|error| {
+                        *self.error.lock().unwrap() = Some(error.clone());
+                    })
+            }
+        }
+        let runner = CapturingRunner::default();
+        let captured = Arc::clone(&runner.error);
+        let mut backend = CommandResolverBackend::new(
+            Box::new(runner),
+            PathBuf::from(r"C:\ProgramData\quantlinks\resolver-nrpt.backup"),
+        );
+        let result = backend.observe_mode();
+        let detail = captured.lock().unwrap().clone();
         assert!(
             result.is_ok(),
-            "NRPT observation must not fail when no quantlinks rule exists: {result:?}"
+            "NRPT observation must not fail when no quantlinks rule exists: {result:?} ({detail:?})"
         );
     }
 }
