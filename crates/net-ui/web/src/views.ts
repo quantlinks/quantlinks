@@ -41,6 +41,7 @@ import {
   removeContactEndpoint,
   saveContactEndpoint,
   saveSetupDismissed,
+  saveSetupGuideHidden,
   shortPeerIdentifier,
   validateContactName,
   validateProfileDescription,
@@ -58,6 +59,19 @@ export interface ViewContext {
   setNotice: (message: string) => void;
   setError: (message: string) => void;
 }
+
+export const PRIMARY_NAV_ROUTES = ["overview", "peers-requests", "connect", "network", "diagnostics"] as const;
+export const MORE_NAV_ROUTES = [
+  "setup",
+  "transfers",
+  "sites",
+  "media",
+  "plugins",
+  "policy",
+  "resilience",
+  "settings",
+  "docs",
+] as const;
 
 export const SURFACES: Array<{ route: string; navKey: string; titleKey: string; anchor: string }> = [
   { route: "overview", navKey: "nav-overview", titleKey: "overview-title", anchor: "overview" },
@@ -250,17 +264,22 @@ function renderPlanDetails(
         i18n.t("network-plan-generations"),
         `${i18n.richNumber(plan.expected_generation)} → ${i18n.richNumber(plan.next_generation)}`,
       ],
-      [
-        i18n.t("network-plan-airtime"),
-        i18n.t("network-airtime-ms", {
-          value: i18n.richNumber(plan.predicted_airtime_ms_per_day),
-        }),
-      ],
       [i18n.t("network-plan-torn-sessions"), plan.torn_down_sessions.join(", ") || "—"],
       [i18n.t("network-plan-torn-tunnels"), plan.torn_down_tunnels.join(", ") || "—"],
-      [i18n.t("network-plan-envelopes"), plan.envelopes_affected.join(", ") || "—"],
-      [i18n.t("network-plan-suite"), plan.suite_policy_implications.join("; ") || "—"],
-      [i18n.t("network-plan-contact"), plan.contact_plan_implications.join("; ") || "—"],
+    ]),
+    el("details", { class: "advanced-disclosure", id: `${elementId}-technical` }, [
+      el("summary", {}, [i18n.t("network-plan-technical")]),
+      definitionList([
+        [
+          i18n.t("network-plan-airtime"),
+          i18n.t("network-airtime-ms", {
+            value: i18n.richNumber(plan.predicted_airtime_ms_per_day),
+          }),
+        ],
+        [i18n.t("network-plan-envelopes"), plan.envelopes_affected.join(", ") || "—"],
+        [i18n.t("network-plan-suite"), plan.suite_policy_implications.join("; ") || "—"],
+        [i18n.t("network-plan-contact"), plan.contact_plan_implications.join("; ") || "—"],
+      ]),
     ]),
   );
   if (plan.changes.length > 0) {
@@ -433,9 +452,9 @@ function renderSetupCard(ctx: ViewContext): HTMLElement {
   const steps: Array<{ id: string; done: boolean; titleKey: string; control: Node }> = [
     {
       id: "role",
-      done: state.status !== null,
+      done: state.setup.completed,
       titleKey: "setup-step-role",
-      control: surfaceAnchor(i18n, "connect", "setup-open-connect"),
+      control: surfaceAnchor(i18n, "setup", "setup-open-wizard"),
     },
     {
       id: "check",
@@ -494,8 +513,8 @@ function renderSetupCard(ctx: ViewContext): HTMLElement {
     [i18n.t("setup-dismiss")],
   );
   dismiss.addEventListener("click", () => {
-    state.onboardingDismissed = true;
-    saveSetupDismissed(true);
+    state.setupGuideHidden = true;
+    saveSetupGuideHidden(true);
     ctx.setNotice(i18n.t("setup-dismissed"));
     ctx.rerender();
   });
@@ -1148,7 +1167,7 @@ function renderOverview(ctx: ViewContext): HTMLElement {
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "overview-title", "overview"));
   section.append(el("p", { class: "intro" }, [i18n.t("overview-intro")]));
-  if (!state.onboardingDismissed) {
+  if (!state.onboardingDismissed && !state.setupGuideHidden) {
     section.append(renderSetupCard(ctx));
   }
   section.append(renderDashboard(ctx));
@@ -1160,13 +1179,18 @@ function renderOverview(ctx: ViewContext): HTMLElement {
       definitionList([
         [i18n.t("overview-role"), status.role],
         [i18n.t("overview-preset"), i18n.t(`connect-preset-${status.preset}`) === `connect-preset-${status.preset}` ? status.preset : i18n.t(`connect-preset-${status.preset}`)],
-        [i18n.t("overview-generation"), i18n.richNumber(status.generation)],
-        [i18n.t("overview-envelope"), status.envelope],
         [i18n.t("overview-connection"), i18n.t(`connection-${connection}`)],
         [
           i18n.t("overview-peers"),
           i18n.t("active-peers", { count: status.active_peers }),
         ],
+      ]),
+    ]);
+    const technical = el("details", { class: "advanced-disclosure", id: "overview-technical-details" }, [
+      el("summary", { id: "overview-technical-summary" }, [i18n.t("overview-technical-details")]),
+      definitionList([
+        [i18n.t("overview-generation"), i18n.richNumber(status.generation)],
+        [i18n.t("overview-envelope"), status.envelope],
         [i18n.t("overview-queue"), i18n.richNumber(status.queue_depth)],
         [i18n.t("overview-airtime"), i18n.percent(status.airtime_utilization_permille)],
         [
@@ -1180,8 +1204,6 @@ function renderOverview(ctx: ViewContext): HTMLElement {
             : i18n.t("contact-window-closed"),
         ],
       ]),
-    ]);
-    statusCard.append(
       el("p", { class: "provenance-note" }, [
         i18n.t("overview-duty-cycle", {
           state: status.duty_cycle_compliant
@@ -1189,7 +1211,7 @@ function renderOverview(ctx: ViewContext): HTMLElement {
             : i18n.t("non-compliant"),
         }),
       ]),
-    );
+    ]);
     if (status.policy_provenance.length > 0) {
       const list = el("ul", { class: "provenance-list" });
       for (const entry of status.policy_provenance) {
@@ -1200,8 +1222,9 @@ function renderOverview(ctx: ViewContext): HTMLElement {
           ]),
         );
       }
-      statusCard.append(el("h3", {}, [i18n.t("policy-provenance")]), list);
+      technical.append(el("h3", {}, [i18n.t("policy-provenance")]), list);
     }
+    statusCard.append(technical);
     section.append(statusCard);
   } else {
     section.append(emptyMessage(i18n, "loading"));
@@ -1251,7 +1274,7 @@ function renderOverview(ctx: ViewContext): HTMLElement {
       ctx.setNotice(i18n.t("refreshed"));
     });
   });
-  if (state.onboardingDismissed) {
+  if (state.onboardingDismissed || state.setupGuideHidden) {
     const showSetup = el(
       "button",
       { type: "button", id: "setup-show", ariaLabel: i18n.t("setup-show") },
@@ -1259,7 +1282,9 @@ function renderOverview(ctx: ViewContext): HTMLElement {
     );
     showSetup.addEventListener("click", () => {
       state.onboardingDismissed = false;
+      state.setupGuideHidden = false;
       saveSetupDismissed(false);
+      saveSetupGuideHidden(false);
       ctx.setNotice(i18n.t("setup-shown"));
       ctx.rerender();
     });
@@ -4072,6 +4097,7 @@ function renderDocs(anchor: string | null, ctx: ViewContext): HTMLElement {
     el("p", { class: "docs-version" }, [
       i18n.t("docs-version", { version: DOCS_VERSION }),
     ]),
+    el("p", { class: "explainer", id: "docs-renderer-boundary" }, [i18n.t("footer-renderer-boundary")]),
   );
   const layout = el("div", { class: "docs-layout" });
   const toc = el("nav", { class: "docs-toc", ariaLabel: i18n.t("docs-toc-label") });

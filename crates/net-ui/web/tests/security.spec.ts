@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { BASE_URL, E2E_TOKEN, openApp, requestWithHost, stripIsolation } from "./helpers";
+import { BASE_URL, E2E_TOKEN, clickNav, openApp, requestWithHost, stripIsolation } from "./helpers";
 
 function subscribeEvents(value: unknown): Array<{ sequence: number }> {
   if (typeof value !== "object" || value === null || !("result" in value)) {
@@ -99,7 +99,7 @@ test.describe("security boundary", () => {
     page.on("request", (request) => requests.push({ url: request.url(), method: request.method() }));
     await openApp(page);
     for (const route of ["network", "diagnostics", "settings", "docs"]) {
-      await page.locator(`.app-nav a[data-route="${route}"]`).click();
+      await clickNav(page, route);
       await expect(page.locator("#main-content .surface")).toBeVisible();
     }
     expect(requests.length).toBeGreaterThan(0);
@@ -239,7 +239,7 @@ test.describe("security boundary", () => {
   test("renderer never displays token or chain material", async ({ page }) => {
     await openApp(page);
     for (const route of ["overview", "peers-requests", "settings", "diagnostics", "docs"]) {
-      await page.locator(`.app-nav a[data-route="${route}"]`).click();
+      await clickNav(page, route);
       const content = stripIsolation(await page.locator("body").innerText());
       expect(content).not.toContain(E2E_TOKEN);
       expect(content).not.toMatch(/bearer_token|session_chain|admin_chain|read_only_chain/i);

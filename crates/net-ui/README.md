@@ -23,7 +23,7 @@ loopback for relay appliances and remote administration.
 ## Surfaces
 
 Overview, Connect (intent presets plus the cross-envelope Messages composer and
-inbound/outbound/relayed history), Peers & Requests (capability delegation
+inbound/outbound/relayed history), Contacts (capability delegation
 inbox), Transfers, Sites, Media, Plugins, Network (routes/resolver/kill
 switch/emergency stop/plan-apply diff), Policy, Resilience, Diagnostics
 (qlog/service/metrics dashboard, link budget, leak test, redacted support

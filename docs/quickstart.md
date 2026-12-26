@@ -37,7 +37,7 @@ The Setup wizard appears automatically on a fresh state directory.
 
 ## 3. Add a peer
 
-Open **Peers & Requests** and share your pairing link or QR code with the person
+Open **Contacts** and share your pairing link or QR code with the person
 you want to connect to. When you receive their link, paste it into
 **Add a contact** and select **Add contact**. Opening a `p2p://contact` link
 fills in the form for you.

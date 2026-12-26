@@ -26,6 +26,7 @@ export interface ParsedContactLink {
 export const CONTACTS_STORAGE_KEY = "quantlinks.ui.contacts.v1";
 export const PROFILES_STORAGE_KEY = "quantlinks.ui.profiles.v1";
 export const ONBOARDING_STORAGE_KEY = "quantlinks.ui.setup.dismissed.v1";
+export const SETUP_GUIDE_HIDDEN_KEY = "quantlinks.ui.setup.guide.hidden.v1";
 export const CONTACT_ENDPOINTS_STORAGE_KEY = "quantlinks.ui.contact-endpoints.v1";
 export const MESH_ENDPOINT_PATTERN = /^[0-9a-f]{32}$/;
 
@@ -535,6 +536,14 @@ export function loadSetupDismissed(): boolean {
 
 export function saveSetupDismissed(dismissed: boolean): void {
   writeStorage(ONBOARDING_STORAGE_KEY, dismissed ? "true" : "false");
+}
+
+export function loadSetupGuideHidden(): boolean {
+  return readStorage(SETUP_GUIDE_HIDDEN_KEY) === "true";
+}
+
+export function saveSetupGuideHidden(hidden: boolean): void {
+  writeStorage(SETUP_GUIDE_HIDDEN_KEY, hidden ? "true" : "false");
 }
 
 export function contactLabel(contacts: Contact[], peer: string): string {

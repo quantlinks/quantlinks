@@ -211,6 +211,32 @@ body {
   color: var(--accent-ink);
 }
 
+.nav-more-item {
+  position: relative;
+}
+
+.nav-more {
+  display: inline-block;
+}
+
+.nav-more > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.nav-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.nav-more-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0.35rem 0 0.15rem;
+}
+
 .notice,
 .error-banner {
   margin: 0.75rem 1.25rem 0;

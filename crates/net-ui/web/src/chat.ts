@@ -1023,7 +1023,6 @@ export function renderChat(ctx: ViewContext): HTMLElement {
         state.messageReplyToId = "";
         state.notice = i18n.t("messages-sent", {
           id: response.message_id,
-          envelope: response.envelope,
         });
         state.error = "";
         await loadState(client, state);

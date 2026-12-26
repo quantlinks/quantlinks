@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { navigate, openApp, stripIsolation, surfaceText } from "./helpers";
+import { clickNav, navigate, openApp, stripIsolation, surfaceText } from "./helpers";
 
 const SURFACES: Array<{ route: string; marker: RegExp }> = [
   { route: "overview", marker: /headless-relay/i },
@@ -34,7 +34,7 @@ test.describe("control-plane surfaces", () => {
   test("navigates between surfaces with hash routing and contextual help links", async ({ page }) => {
     await openApp(page);
     for (const surface of SURFACES) {
-      await page.locator(`.app-nav a[data-route="${surface.route}"]`).click();
+      await clickNav(page, surface.route);
       await expect(page.locator("#main-content .surface")).toContainText(surface.marker);
       await expect(page.locator(`.app-nav a[data-route="${surface.route}"]`)).toHaveAttribute(
         "aria-current",
@@ -42,7 +42,7 @@ test.describe("control-plane surfaces", () => {
       );
     }
 
-    await page.locator('.app-nav a[data-route="network"]').click();
+    await clickNav(page, "network");
     await expect(page.locator("#main-content .surface")).toContainText(/Plan configuration/i);
     await page.locator('#main-content .help-link[data-help-anchor="network"]').first().click();
     await expect(page.locator("#main-content .surface")).toContainText(/Showing pinned anchor:/i);
@@ -265,7 +265,7 @@ test.describe("control-plane surfaces", () => {
     await page.locator("#messages-send").click();
     await expect
       .poll(async () => stripIsolation(await page.locator("#notice-region").innerText()))
-      .toMatch(/Message msg-002 queued over e0\./);
+      .toMatch(/Message queued\. It will send when you are connected\./);
     await expect(page.locator("#messages-body")).toHaveValue("");
   });
 

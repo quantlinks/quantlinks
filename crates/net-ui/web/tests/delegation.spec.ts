@@ -65,7 +65,7 @@ test.describe("capability delegation UX", () => {
     });
     await openApp(page, { route: "peers-requests" });
     await expect(page.locator(".delegation-card")).toHaveCount(0);
-    await expect(page.locator("#main-content")).toContainText(/No pending delegation requests/i);
+    await expect(page.locator("#main-content")).toContainText(/No app permission requests/i);
   });
 
   test("gender and plural selectors render localized variants", async ({ page }) => {

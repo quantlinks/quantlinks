@@ -9,7 +9,8 @@ test.describe("friendly control-plane workspace", () => {
   test("setup guide tracks first steps, runs connection check, and can be hidden", async ({ page }) => {
     await openApp(page, { route: "overview" });
     await expect(page.locator("#setup-steps")).toBeVisible();
-    await expect(page.locator("#setup-role")).toContainText("Done");
+    await expect(page.locator("#setup-role")).toContainText("To do");
+    await expect(page.locator("#setup-role")).toContainText("Finish guided setup");
     await expect(page.locator("#setup-check-button")).toBeVisible();
 
     await page.locator("#connection-check-run").click();
@@ -61,7 +62,7 @@ test.describe("friendly control-plane workspace", () => {
     await expect(page.locator("#messages-destination")).toHaveValue("peer-mira");
     await page.locator("#messages-body").fill("hello Mira");
     await page.locator("#messages-send").click();
-    await expect.poll(() => regionText(page, "#notice-region")).toMatch(/Message msg-002 queued/i);
+    await expect.poll(() => regionText(page, "#notice-region")).toMatch(/Message queued\. It will send when you are connected\./i);
 
     // Duplicate adds update the existing contact rather than creating a second one.
     await page.locator('.app-nav a[data-route="peers-requests"]').click();

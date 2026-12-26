@@ -60,6 +60,28 @@ export function navLink(page: Page, route: string) {
   return page.locator(`.app-nav a[data-route="${route}"]`);
 }
 
+const MORE_NAV_ROUTES = new Set([
+  "setup",
+  "transfers",
+  "sites",
+  "media",
+  "plugins",
+  "policy",
+  "resilience",
+  "settings",
+  "docs",
+]);
+
+export async function clickNav(page: Page, route: string): Promise<void> {
+  if (MORE_NAV_ROUTES.has(route)) {
+    await page.locator("#nav-more").evaluate((node) => {
+      if (node instanceof HTMLDetailsElement) node.open = true;
+    });
+    await expect(navLink(page, route)).toBeVisible();
+  }
+  await navLink(page, route).click();
+}
+
 export function stripIsolation(text: string): string {
   return text.replace(/[\u2066-\u2069]/g, "");
 }

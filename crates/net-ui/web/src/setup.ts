@@ -21,6 +21,9 @@ import { PRESETS, derivedConnectionKind, loadState } from "./state";
 import { buildContactLink, saveSetupDismissed, workspaceIdempotencyKey } from "./workspace";
 import type { ViewContext } from "./views";
 
+let identityAdvancedOpen = false;
+let networkAdvancedOpen = false;
+
 function setupDefaults(ctx: ViewContext): SetupDefaults {
   const state = ctx.state;
   const stateDir = state.diagnostics?.service?.state_dir ?? state.shellDiagnostics?.state_dir ?? "";
@@ -164,15 +167,25 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
         ]),
       ]),
       field(i18n, "setup-display-name", "setup-display-name", nameInput, "setup-display-name-hint"),
-      el("div", { class: "form-row setup-field" }, [
-        el("span", { class: "field-label" }, [i18n.t("setup-node-key-handle")]),
-        nodeKeyDisplay,
-      ]),
-      el("div", { class: "form-row setup-field" }, [
-        el("span", { class: "field-label" }, [i18n.t("setup-user-key-handle")]),
-        userKeyDisplay,
-      ]),
       el("p", { class: "explainer" }, [i18n.t("setup-key-custody-note")]),
+      (() => {
+        const advanced = el("details", { class: "advanced-disclosure", id: "setup-identity-advanced" }, [
+          el("summary", { id: "setup-identity-advanced-summary" }, [i18n.t("setup-advanced")]),
+          el("div", { class: "form-row setup-field" }, [
+            el("span", { class: "field-label" }, [i18n.t("setup-node-key-handle")]),
+            nodeKeyDisplay,
+          ]),
+          el("div", { class: "form-row setup-field" }, [
+            el("span", { class: "field-label" }, [i18n.t("setup-user-key-handle")]),
+            userKeyDisplay,
+          ]),
+        ]);
+        advanced.open = identityAdvancedOpen;
+        advanced.addEventListener("toggle", () => {
+          identityAdvancedOpen = advanced.open;
+        });
+        return advanced;
+      })(),
       el("div", { class: "action-row wizard-actions" }, [
         (() => {
           const button = el("button", {
@@ -344,17 +357,13 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       draft.killSwitch = killSwitch.checked;
       saveSetupDraft(draft);
     });
-    stepBody.append(
-      el("h2", { class: "card-title", id: "setup-step-network" }, [i18n.t("setup-step-network")]),
-      el("p", { class: "intro" }, [i18n.t("setup-storage-intro")]),
+    const networkAdvanced = el("details", { class: "advanced-disclosure", id: "setup-network-advanced" }, [
+      el("summary", { id: "setup-network-advanced-summary" }, [i18n.t("setup-advanced")]),
       el("dl", { class: "kv-list" }, [
         el("dt", {}, [i18n.t("setup-state-dir")]),
         el("dd", { id: "setup-state-dir" }, [stateDir || i18n.t("setup-state-dir-unknown")]),
-        el("dt", {}, [i18n.t("setup-smart-defaults")]),
-        el("dd", {}, [i18n.t("setup-smart-defaults-value")]),
       ]),
       field(i18n, "setup-storage-location", "setup-storage-location", storageInput, "setup-storage-hint"),
-      field(i18n, "setup-network-mode", "setup-network-mode", networkModeSelect, "setup-network-mode-hint"),
       field(i18n, "setup-preset", "connect-preset-label", presetSelect, "setup-preset-hint"),
       el("div", { class: "form-row switch-row" }, [
         natToggle,
@@ -366,13 +375,6 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
         el("label", { class: "field-label", for: "setup-discovery" }, [i18n.t("setup-discovery")]),
         el("span", { class: "explainer", id: "setup-discovery-hint" }, [i18n.t("setup-discovery-hint")]),
       ]),
-      el("h3", { class: "wizard-subheading", id: "setup-step-vpn" }, [i18n.t("setup-step-vpn")]),
-      el("p", { class: "intro" }, [i18n.t("setup-vpn-intro")]),
-      el("div", { class: "form-row switch-row" }, [
-        vpnToggle,
-        el("label", { class: "field-label", for: "setup-vpn-enabled" }, [i18n.t("dashboard-vpn-enable")]),
-        el("span", { class: "explainer", id: "setup-vpn-enabled-hint" }, [i18n.t("dashboard-vpn-enable-hint")]),
-      ]),
       field(i18n, "setup-routing-mode", "dashboard-vpn-routing-mode", routingSelect, "setup-routing-hint"),
       field(i18n, "setup-exit-node", "dashboard-vpn-exit-node", exitSelect, "dashboard-vpn-exit-note"),
       field(i18n, "setup-dns-mode", "dashboard-vpn-dns-mode", dnsSelect),
@@ -381,6 +383,27 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
         el("label", { class: "field-label", for: "setup-kill-switch" }, [i18n.t("dashboard-vpn-kill-switch")]),
         el("span", { class: "explainer", id: "setup-kill-switch-hint" }, [i18n.t("dashboard-vpn-firewall-note")]),
       ]),
+    ]);
+    networkAdvanced.open = networkAdvancedOpen;
+    networkAdvanced.addEventListener("toggle", () => {
+      networkAdvancedOpen = networkAdvanced.open;
+    });
+    stepBody.append(
+      el("h2", { class: "card-title", id: "setup-step-network" }, [i18n.t("setup-step-network")]),
+      el("p", { class: "intro" }, [i18n.t("setup-network-simple-intro")]),
+      el("dl", { class: "kv-list" }, [
+        el("dt", {}, [i18n.t("setup-smart-defaults")]),
+        el("dd", {}, [i18n.t("setup-smart-defaults-value")]),
+      ]),
+      field(i18n, "setup-network-mode", "setup-network-mode", networkModeSelect, "setup-network-mode-hint"),
+      el("h3", { class: "wizard-subheading", id: "setup-step-vpn" }, [i18n.t("setup-step-vpn")]),
+      el("p", { class: "intro" }, [i18n.t("setup-vpn-intro")]),
+      el("div", { class: "form-row switch-row" }, [
+        vpnToggle,
+        el("label", { class: "field-label", for: "setup-vpn-enabled" }, [i18n.t("dashboard-vpn-enable")]),
+        el("span", { class: "explainer", id: "setup-vpn-enabled-hint" }, [i18n.t("dashboard-vpn-enable-hint")]),
+      ]),
+      networkAdvanced,
       el("div", { class: "action-row wizard-actions" }, [
         (() => {
           const button = el("button", { type: "button", id: "setup-back-2", class: "secondary-button", ariaLabel: i18n.t("setup-back") }, [i18n.t("setup-back")]);
@@ -404,6 +427,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
             draft.step = 3;
             state.setupPlan = null;
             state.setupPlannedToml = "";
+            state.setupAutoPlanStarted = false;
             ctx.setError("");
             persist(true);
           });
@@ -429,7 +453,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       },
       [state.setupBusy ? i18n.t("dashboard-planning") : i18n.t("setup-plan")],
     );
-    planButton.addEventListener("click", () => {
+    const requestSetupPlan = (): void => {
       void (async () => {
         if (!state.status) {
           ctx.setError(i18n.t("loading"));
@@ -455,7 +479,16 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
           ctx.rerender();
         }
       })();
+    };
+    planButton.addEventListener("click", () => {
+      requestSetupPlan();
     });
+    if (!state.setupPlan && !state.setupBusy && !state.setupAutoPlanStarted) {
+      state.setupAutoPlanStarted = true;
+      queueMicrotask(() => {
+        requestSetupPlan();
+      });
+    }
     const planChildren: HTMLElement[] = [];
     if (state.setupPlan) {
       const plan = state.setupPlan;
@@ -602,6 +635,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
           button.addEventListener("click", () => {
             draft.step = 2;
             state.setupPlan = null;
+            state.setupAutoPlanStarted = false;
             state.confirmGates.setupApply = false;
             persist(true);
           });

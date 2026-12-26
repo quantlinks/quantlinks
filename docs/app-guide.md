@@ -32,7 +32,7 @@ terminal once the app is installed.
 3. **Check that you are connected.** **Overview** shows the live connection
    badge (Direct, Relay, Degraded, or Blocked), peer count, latency, and
    throughput.
-4. **Add a peer.** Open **Peers & Requests**, share your pairing link or QR
+4. **Add a peer.** Open **Contacts**, share your pairing link or QR
    code, then paste the link you receive into **Add a contact** and select
    **Add contact**. Opening a `p2p://contact` link fills in the form for you.
 5. **Send a message and a file.** Open **Connect**, enter your contact and a
@@ -310,11 +310,11 @@ netctl --state-dir "$STATE" --role desktop ingest-message-frames \
   --frames-json '[{"envelope":"e0", ...}]'
 ```
 
-## Peers & Requests: capability delegations
+## Contacts: capability delegations
 
-![Peers and Requests with pairing link, QR code, contact form, and delegation inbox](assets/screenshots/peers-requests.png "Peers and Requests")
+![Contacts with pairing link, QR code, contact form, and delegation inbox](assets/screenshots/peers-requests.png "Contacts")
 
-**Peers & Requests** shows the peer summary (active peers and connection state)
+**Contacts** shows the peer summary (active peers and connection state)
 and the **Pending delegation inbox**. Each pending card presents an effect
 preview rather than a token: what the requester may do (for example read files,
 send media, or publish site updates), the resource scope, and the expiry, plus

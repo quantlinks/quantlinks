@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { requestWithHost, stripIsolation } from "./helpers";
+import { clickNav, requestWithHost, stripIsolation } from "./helpers";
 
 function hasWorkloadIds(
   value: unknown,
@@ -111,7 +111,7 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await openLive(page, "en", "transfers");
     await expect(page.locator("#main-content")).toContainText("blob-store");
     for (const route of ["sites", "media", "plugins", "diagnostics", "settings", "docs"]) {
-      await page.locator(`.app-nav a[data-route="${route}"]`).click();
+      await clickNav(page, route);
       await expect(page.locator("#main-content .surface")).toBeVisible();
     }
     await expect(page.locator("h1")).toBeVisible();
@@ -173,7 +173,7 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await page.locator("#messages-send").click();
     await expect
       .poll(async () => stripIsolation(await page.locator("#notice-region").innerText()))
-      .toMatch(/Message\s+\S+\s+queued over e3\./);
+      .toMatch(/Message queued\. It will send when you are connected\./);
     await expect(page.locator("#main-content")).toContainText("live ui message from desktop");
     await expect(page.locator("#main-content")).toContainText("moon");
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
@@ -263,7 +263,7 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
 
-    await page.locator('.app-nav a[data-route="settings"]').click();
+    await clickNav(page, "settings");
     await expect(page.locator("#main-content .surface")).toBeVisible();
     await page.locator("#setting-network-max_peers").fill("48");
     await page.getByRole("button", { name: /Stage settings preview/i }).click();
@@ -276,7 +276,7 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
 
-    await page.locator('.app-nav a[data-route="network"]').click();
+    await clickNav(page, "network");
     await expect(page.locator("#main-content .surface")).toBeVisible();
     await page.getByRole("checkbox", { name: /I confirm emergency stop/i }).check();
     await page.locator("#network-emergency-stop").click();

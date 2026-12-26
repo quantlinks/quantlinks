@@ -4,7 +4,14 @@ import { I18n, isSupportedLocale } from "./i18n";
 import { friendlyErrorMessage } from "./errors";
 import { createState, derivedConnectionKind, loadState, refreshLiveState } from "./state";
 import { parseContactLink } from "./workspace";
-import { SURFACES, ensureSurfaceHelpAnchor, renderSurface, type ViewContext } from "./views";
+import {
+  MORE_NAV_ROUTES,
+  PRIMARY_NAV_ROUTES,
+  SURFACES,
+  ensureSurfaceHelpAnchor,
+  renderSurface,
+  type ViewContext,
+} from "./views";
 import { BUILD_VERSION, SUPPORTED_LOCALES } from "../.generated/content";
 
 const STORAGE_LOCALE_KEY = "quantlinks.ui.locale";
@@ -29,6 +36,8 @@ function initialLocale(): string {
   }
   return "en";
 }
+
+let navMoreOpen = false;
 
 const i18n = new I18n(initialLocale());
 i18n.setLocale(i18n.locale.id);
@@ -119,13 +128,15 @@ function render(): void {
   });
 
   const connection = state.status ? derivedConnectionKind(state) : "blocked";
+  const connectionHelp = i18n.t(`connection-${connection}-help`);
   const connectionBadge = el(
     "span",
     {
       class: `connection-badge connection-${connection}`,
       role: "status",
+      title: connectionHelp,
       ariaLabel: i18n.t("connection-status-aria", {
-        state: i18n.t(`connection-${connection}`),
+        state: `${i18n.t(`connection-${connection}`)}. ${connectionHelp}`,
       }),
       data: { connectionState: connection },
     },
@@ -154,7 +165,10 @@ function render(): void {
 
   const nav = el("nav", { class: "app-nav", ariaLabel: i18n.t("nav-label") });
   const navList = el("ul");
-  for (const surface of SURFACES) {
+  const surfaceByRoute = new Map(SURFACES.map((surface) => [surface.route, surface]));
+  const appendNavLink = (routeName: string): void => {
+    const surface = surfaceByRoute.get(routeName);
+    if (!surface) return;
     const isActive = surface.route === route;
     const link = el(
       "a",
@@ -167,7 +181,39 @@ function render(): void {
       [i18n.t(surface.navKey)],
     );
     navList.append(el("li", {}, [link]));
+  };
+  for (const routeName of PRIMARY_NAV_ROUTES) {
+    appendNavLink(routeName);
   }
+  const moreActive = (MORE_NAV_ROUTES as readonly string[]).includes(route);
+  const moreDetails = el("details", {
+    class: "nav-more",
+    id: "nav-more",
+  });
+  moreDetails.open = moreActive || navMoreOpen;
+  moreDetails.addEventListener("toggle", () => {
+    navMoreOpen = moreDetails.open;
+  });
+  moreDetails.append(el("summary", { id: "nav-more-summary", class: "nav-link" }, [i18n.t("nav-more")]));
+  const moreList = el("ul", { class: "nav-more-list" });
+  for (const routeName of MORE_NAV_ROUTES) {
+    const surface = surfaceByRoute.get(routeName);
+    if (!surface) continue;
+    const isActive = surface.route === route;
+    const link = el(
+      "a",
+      {
+        href: `#/${surface.route}`,
+        ...(isActive ? { ariaCurrent: "page" as const } : {}),
+        class: isActive ? "nav-link active" : "nav-link",
+        data: { route: surface.route, focusKey: `nav:${surface.route}` },
+      },
+      [i18n.t(surface.navKey)],
+    );
+    moreList.append(el("li", {}, [link]));
+  }
+  moreDetails.append(moreList);
+  navList.append(el("li", { class: "nav-more-item" }, [moreDetails]));
   nav.append(navList);
 
   const notice = el("div", {
@@ -191,7 +237,6 @@ function render(): void {
   }
 
   const footer = el("footer", { class: "app-footer" }, [
-    el("p", {}, [i18n.t("footer-renderer-boundary")]),
     el("p", { class: "footer-meta" }, [i18n.t("footer-build", { version: BUILD_VERSION })]),
   ]);
 
