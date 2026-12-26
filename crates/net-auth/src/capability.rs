@@ -119,8 +119,10 @@ impl Capability {
                 }
             }
             Self::SiteWrite { path_prefix, .. } => {
-                if !path_prefix.starts_with('/') {
-                    return Err(AuthError::InvalidEncoding("site path must start with /"));
+                if !site_path_is_canonical(path_prefix) {
+                    return Err(AuthError::InvalidEncoding(
+                        "site path must be a canonical absolute prefix",
+                    ));
                 }
             }
             Self::PluginInvoke {
@@ -433,8 +435,30 @@ fn range_end(offset: u64, length: Option<u64>) -> u64 {
     length.map_or(u64::MAX, |len| offset.saturating_add(len))
 }
 
+/// Returns whether a site path prefix is absolute and free of `.`, `..`, and
+/// empty segments other than a trailing slash.
+fn site_path_is_canonical(path: &str) -> bool {
+    if path == "/" {
+        return true;
+    }
+    if !path.starts_with('/') {
+        return false;
+    }
+    let trimmed = path.strip_suffix('/').unwrap_or(path);
+    if trimmed.is_empty() {
+        return false;
+    }
+    trimmed
+        .split('/')
+        .skip(1)
+        .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+}
+
 /// Checks whether a site path prefix covers a child path prefix.
 fn path_covers(parent: &str, child: &str) -> bool {
+    if !site_path_is_canonical(parent) || !site_path_is_canonical(child) {
+        return false;
+    }
     if parent == "/" || parent == child {
         return true;
     }
