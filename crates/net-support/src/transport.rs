@@ -882,10 +882,11 @@ mod tests {
             .kem_generate(&net_crypto::Suite::V1)
             .unwrap();
         let sender_id = SupportId::from_identity_public_key(sender.public_key().as_bytes());
-        let invite_id = id(10);
-        let bundle_id = id(11);
-        let inbox = id(12);
-        let recipient = id(13);
+        let random_id = || SupportId::from_bytes(net_crypto::random_array::<16>().unwrap());
+        let invite_id = random_id();
+        let bundle_id = random_id();
+        let inbox = random_id();
+        let recipient = random_id();
         let package = SupportPackage::seal(
             &sender,
             bundle_id,
@@ -900,7 +901,7 @@ mod tests {
         .unwrap();
         let package_bytes = package.encode().unwrap();
         let grant = SupportBundleGrant {
-            id: id(14),
+            id: random_id(),
             bundle_id,
             inbox,
             recipient,
@@ -917,7 +918,7 @@ mod tests {
         submission.verify(2_000).unwrap();
 
         let mut mismatched = grant;
-        mismatched.bundle_id = id(99);
+        mismatched.bundle_id = random_id();
         mismatched.package_digest = support_package_digest(&package_bytes).unwrap();
         let bad = SupportSubmission::create(invite_id, mismatched, package_bytes, &sender).unwrap();
         assert!(matches!(
@@ -927,7 +928,7 @@ mod tests {
             ))
         ));
         let mismatched_sender = SupportBundleGrant {
-            sender: id(1),
+            sender: random_id(),
             ..submission.grant.grant
         };
         assert!(
