@@ -8,6 +8,11 @@ store-and-forward links.
 
 ![quantlinks desktop and web control plane overview](assets/screenshots/overview.png "quantlinks control plane overview")
 
+> [!TIP]
+> See [How quantlinks compares](comparison.md) for a competitor chart and
+> features matrix against mesh VPNs, privacy overlays, P2P app stacks, and
+> post-quantum tunnels.
+
 ## Get running in four steps
 
 1. **Install and open Quantlinks.** Download the package for your platform from
@@ -28,6 +33,7 @@ Continue with the [Quick start](quickstart.md) or
 
 | I want to… | Go to |
 | --- | --- |
+| See how quantlinks compares | [How quantlinks compares](comparison.md) |
 | Install the app and get online | [Quick start](quickstart.md) → [Using the app](app-guide.md#your-first-10-minutes) |
 | Add a peer and send a message | [Encrypted chat](use-cases/encrypted-chat.md) |
 | Share a file | [Direct file transfer](use-cases/file-transfer.md) |

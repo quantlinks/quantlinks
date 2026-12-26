@@ -12,6 +12,9 @@ real-time/asynchronous voice and video over a single post-quantum identity,
 capability, and transport substrate. The same system is designed to run from
 10 Gbps fiber down to 5 bps LoRa, HF, or optical links.
 
+**How quantlinks compares:** see the [competitor comparison and features matrix](docs/comparison.md)
+for mesh VPNs, privacy overlays, P2P app stacks, and post-quantum tunnels.
+
 > **100% volunteer-run project.** quantlinks is designed, coded, tested,
 > translated, documented, and supported entirely by unpaid volunteers in their
 > spare time. There is no company or paid staff behind it. Response times on
@@ -78,6 +81,7 @@ happened and how to try the same flow in the control plane.
 **New here?**
 
 - **[Documentation site (GitHub Pages)](https://quantlinks.github.io/quantlinks/)** — searchable, localized, versioned docs.
+- **[How quantlinks compares](docs/comparison.md)** — competitor chart and features matrix.
 - **[Quick start](docs/quickstart.md)** — install, open the app, and send a first message.
 - **[Two-node walkthrough](docs/two-node-tutorial.md)** — run two local nodes and deliver a first message.
 - **[Using the app](docs/app-guide.md)** — step-by-step desktop and web control-plane workflows.
@@ -275,8 +279,9 @@ and Windows desktop/installer/distribution details.
 
 The localized, versioned static documentation site is checked into `docs/site/`
 and deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/
-whenever `main` updates. It contains the home page, quick start, two-node
-tutorial, install guide, user guide, use-case guides, mesh-network guide,
+whenever `main` updates. It contains the home page, competitor comparison,
+quick start, two-node tutorial, install guide, user guide, use-case guides,
+mesh-network guide,
 mesh-links design, operator guide, CLI reference, configuration guide,
 troubleshooting guide, API/config references, features, programs, settings,
 networking, content, plugins, constrained operation, identity, observability,
