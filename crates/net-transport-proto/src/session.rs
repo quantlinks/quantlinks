@@ -5,12 +5,14 @@ use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use net_auth::{Delegation, InvocationBinding, TimeConfidence};
+use net_auth::{Delegation, InvocationBinding, RevocationState, TimeConfidence, verify_chain};
 use net_crypto::{SuiteId, VerifyingKey};
 use net_envelope::{Envelope, HardCutoff, NegotiatedTranscript, TranscriptPolicy, enforce_cutoff};
 
 /// Maximum retained 0-RTT replay nonces per session.
 const MAX_REPLAY_NONCES: usize = 1_024;
+/// Maximum retained qlog events per session.
+const MAX_SESSION_EVENTS: usize = 1_024;
 
 use crate::alpn::Plane;
 use crate::auth::{BoundCapability, SessionAuthMode};
@@ -230,7 +232,7 @@ impl SessionEngine {
             return Err(TransportError::PlaneNotAllowed);
         }
         self.plane = Some(plane);
-        self.events.push(QlogEvent::PlaneSelected {
+        self.push_event(QlogEvent::PlaneSelected {
             plane: crate::qlog::plane_name(plane).into(),
         });
         Ok(plane.alpn())
@@ -262,7 +264,7 @@ impl SessionEngine {
         if self.active_path.is_none() {
             self.active_path = Some(path_id);
         }
-        self.events.push(QlogEvent::PathAdded {
+        self.push_event(QlogEvent::PathAdded {
             path_id: path_id.get(),
         });
         Ok(())
@@ -282,7 +284,7 @@ impl SessionEngine {
         auth_mode: SessionAuthMode,
     ) -> Result<HandshakePlan, TransportError> {
         if self.config.envelope == Envelope::E0 {
-            self.events.push(QlogEvent::SessionFailed {
+            self.push_event(QlogEvent::SessionFailed {
                 reason: "no handshake at E0".into(),
             });
             self.phase = SessionPhase::Closed;
@@ -302,7 +304,7 @@ impl SessionEngine {
             return Err(TransportError::InvalidState("handshake already started"));
         }
         if let Err(error) = self.validate_time(time) {
-            self.events.push(QlogEvent::SessionFailed {
+            self.push_event(QlogEvent::SessionFailed {
                 reason: "time confidence insufficient".into(),
             });
             self.phase = SessionPhase::Closed;
@@ -322,7 +324,7 @@ impl SessionEngine {
         let prefer_resumption = self.config.auth_policy.prefer_resumption
             && self.config.auth_policy.constrained_profile;
         let certificate_compression = self.config.auth_policy.certificate_compression;
-        self.events.push(QlogEvent::HandshakeStarted {
+        self.push_event(QlogEvent::HandshakeStarted {
             version,
             auth_mode: auth_mode_name(auth_mode).into(),
             prefer_resumption,
@@ -393,7 +395,7 @@ impl SessionEngine {
         self.exporter_binding = Some(exporter_binding);
         self.phase = SessionPhase::Established;
         self.capability = None;
-        self.events.push(QlogEvent::HandshakeComplete {
+        self.push_event(QlogEvent::HandshakeComplete {
             version,
             suite: suite.get(),
             resumed: false,
@@ -435,17 +437,10 @@ impl SessionEngine {
         let binding = self
             .exporter_binding
             .ok_or(TransportError::InvalidState("no exporter binding"))?;
-        let digest = net_crypto::hash::sha384(&binding)
-            .map_err(|_| TransportError::InvalidEncoding("exporter hash failed"))?;
-        let ticket_id: [u8; 16] = digest
-            .get(..16)
-            .ok_or(TransportError::InvalidEncoding("exporter digest too short"))?
-            .try_into()
-            .map_err(|_| TransportError::InvalidEncoding("exporter digest too short"))?;
         Ok(ResumptionTicket {
             peer,
             version,
-            ticket_id,
+            ticket_id: ticket_id_from_exporter(&binding)?,
         })
     }
 
@@ -474,7 +469,7 @@ impl SessionEngine {
         {
             return Err(TransportError::InvalidResumptionTicket);
         }
-        if ticket.ticket_id.iter().all(|byte| *byte == 0) {
+        if ticket.ticket_id != ticket_id_from_exporter(&exporter_binding)? {
             return Err(TransportError::InvalidResumptionTicket);
         }
         let transcript = self
@@ -486,7 +481,7 @@ impl SessionEngine {
         self.exporter_binding = Some(exporter_binding);
         self.phase = SessionPhase::Resumed;
         self.capability = None;
-        self.events.push(QlogEvent::HandshakeComplete {
+        self.push_event(QlogEvent::HandshakeComplete {
             version: ticket.version,
             suite: suite.get(),
             resumed: true,
@@ -520,12 +515,12 @@ impl SessionEngine {
             .ok_or(TransportError::InvalidState("no active path"))?;
         let capability_cleared = self.capability.take().is_some();
         if capability_cleared {
-            self.events.push(QlogEvent::CapabilityCleared {
+            self.push_event(QlogEvent::CapabilityCleared {
                 reason: "path migration".into(),
             });
         }
         self.active_path = Some(new_path);
-        self.events.push(QlogEvent::PathMigrated {
+        self.push_event(QlogEvent::PathMigrated {
             from: previous.get(),
             to: new_path.get(),
             capability_cleared,
@@ -543,7 +538,8 @@ impl SessionEngine {
         &mut self,
         time: &TimeConfidence,
         invocation: InvocationBinding,
-        leaf: &Delegation,
+        chain: &[Delegation],
+        revocations: &RevocationState,
         path_id: PathId,
         exporter_binding: &[u8; 48],
     ) -> Result<(), TransportError> {
@@ -575,6 +571,12 @@ impl SessionEngine {
                 "invocation invoker is not the session peer",
             ));
         }
+        let verified = verify_chain(chain, time, revocations).map_err(|_| {
+            TransportError::CapabilityRejected("delegation chain verification failed")
+        })?;
+        let leaf = verified
+            .leaf()
+            .ok_or(TransportError::CapabilityRejected("delegation chain empty"))?;
         invocation
             .verify(leaf, exporter_binding, time)
             .map_err(|_| TransportError::CapabilityRejected("invocation verification failed"))?;
@@ -584,7 +586,7 @@ impl SessionEngine {
         self.enforce_max_chain_bytes(encoded.len())?;
         let ability = invocation.capability().ability_name();
         self.capability = Some(BoundCapability::new(path_id, invocation, *exporter_binding));
-        self.events.push(QlogEvent::CapabilityBound {
+        self.push_event(QlogEvent::CapabilityBound {
             path_id: path_id.get(),
             ability: ability.into(),
         });
@@ -618,7 +620,7 @@ impl SessionEngine {
     /// Clears any bound capability explicitly.
     pub fn clear_capability(&mut self, reason: &str) {
         if self.capability.take().is_some() {
-            self.events.push(QlogEvent::CapabilityCleared {
+            self.push_event(QlogEvent::CapabilityCleared {
                 reason: String::from(reason),
             });
         }
@@ -646,25 +648,25 @@ impl SessionEngine {
             return Err(TransportError::InvalidState("session not established"));
         }
         if let Err(error) = self.validate_time(time) {
-            self.events.push(QlogEvent::ZeroRttRejected {
+            self.push_event(QlogEvent::ZeroRttRejected {
                 reason: "time confidence insufficient".into(),
             });
             return Err(error);
         }
         if !self.config.allow_0rtt {
-            self.events.push(QlogEvent::ZeroRttRejected {
+            self.push_event(QlogEvent::ZeroRttRejected {
                 reason: "disabled by policy".into(),
             });
             return Err(TransportError::ZeroRttForbidden("disabled by policy"));
         }
         if self.config.profile_anonymous {
-            self.events.push(QlogEvent::ZeroRttRejected {
+            self.push_event(QlogEvent::ZeroRttRejected {
                 reason: "Profile C".into(),
             });
             return Err(TransportError::ZeroRttForbidden("Profile C disables 0-RTT"));
         }
         if self.config.envelope < Envelope::E2 {
-            self.events.push(QlogEvent::ZeroRttRejected {
+            self.push_event(QlogEvent::ZeroRttRejected {
                 reason: "envelope below E2".into(),
             });
             return Err(TransportError::ZeroRttForbidden(
@@ -682,32 +684,51 @@ impl SessionEngine {
                     ZeroRttOperation::ControlMutation => "control mutation",
                     ZeroRttOperation::BlobRangeRequest { .. } => "blob range",
                 };
-                self.events.push(QlogEvent::ZeroRttRejected {
+                self.push_event(QlogEvent::ZeroRttRejected {
                     reason: reason.into(),
                 });
                 return Err(TransportError::ZeroRttForbidden("operation not idempotent"));
             }
         };
         if self.replay_cache.contains(&nonce) {
-            self.events.push(QlogEvent::ZeroRttRejected {
+            self.push_event(QlogEvent::ZeroRttRejected {
                 reason: "replay nonce".into(),
             });
             return Err(TransportError::ReplayDetected);
         }
         if self.replay_cache.len() >= MAX_REPLAY_NONCES {
-            self.events.push(QlogEvent::ZeroRttRejected {
+            self.push_event(QlogEvent::ZeroRttRejected {
                 reason: "replay cache full".into(),
             });
             return Err(TransportError::ZeroRttForbidden("0-RTT replay cache full"));
         }
         let _inserted = self.replay_cache.insert(nonce);
-        self.events.push(QlogEvent::ZeroRttAccepted {
+        self.push_event(QlogEvent::ZeroRttAccepted {
             nonce: hex16(nonce),
             offset,
             length,
         });
         Ok(())
     }
+
+    /// Appends a qlog event, dropping the oldest entry when the log is full.
+    fn push_event(&mut self, event: QlogEvent) {
+        if self.events.len() >= MAX_SESSION_EVENTS {
+            let _dropped = self.events.remove(0);
+        }
+        self.events.push(event);
+    }
+}
+
+/// Derives the opaque resumption ticket identifier from an exporter binding.
+fn ticket_id_from_exporter(exporter_binding: &[u8; 48]) -> Result<[u8; 16], TransportError> {
+    let digest = net_crypto::hash::sha384(exporter_binding)
+        .map_err(|_| TransportError::InvalidEncoding("exporter hash failed"))?;
+    digest
+        .get(..16)
+        .ok_or(TransportError::InvalidEncoding("exporter digest too short"))?
+        .try_into()
+        .map_err(|_| TransportError::InvalidEncoding("exporter digest too short"))
 }
 
 /// Formats a 16-byte nonce as lowercase hex.

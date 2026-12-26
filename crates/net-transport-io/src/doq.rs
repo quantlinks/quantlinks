@@ -30,6 +30,8 @@ pub const DOQ_ALPN: &[u8] = b"doq";
 pub const DEFAULT_DOQ_TIMEOUT: Duration = Duration::from_secs(5);
 /// Idle lifetime after which a pooled upstream connection is closed.
 const DOQ_POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Maximum pooled `DoQ` upstream connections retained by one client.
+const MAX_DOQ_POOL_CONNECTIONS: usize = 32;
 
 /// Cached QUIC connection to one `DoQ` upstream.
 struct PooledConnection {
@@ -126,6 +128,25 @@ impl LiveDoqClient {
     pub fn local_addr(&self) -> Result<SocketAddr, IoError> {
         Ok(self.endpoint.local_addr()?)
     }
+
+    /// Closes the oldest idle pooled connection when the pool is at capacity.
+    fn evict_oldest_idle_if_full(&mut self) {
+        if self.connections.len() < MAX_DOQ_POOL_CONNECTIONS {
+            return;
+        }
+        let oldest = self
+            .connections
+            .iter()
+            .min_by_key(|(_, entry)| entry.last_used)
+            .map(|(key, _)| key.clone());
+        if let Some(key) = oldest
+            && let Some(entry) = self.connections.remove(&key)
+        {
+            entry
+                .connection
+                .close(VarInt::from_u32(0), b"doq-pool-full");
+        }
+    }
 }
 
 impl DoqQueryBackend for LiveDoqClient {
@@ -191,6 +212,7 @@ impl DoqQueryBackend for LiveDoqClient {
             }
         });
         if let Some(connection) = kept_connection {
+            self.evict_oldest_idle_if_full();
             self.connections.insert(
                 key,
                 PooledConnection {
