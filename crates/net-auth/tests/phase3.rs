@@ -154,6 +154,21 @@ fn capability_encoding_round_trip_and_validation() {
         .validate(),
         Err(AuthError::InvalidEncoding(_))
     ));
+    for bad in [
+        "/docs/../secret",
+        "/docs/./guide",
+        "/docs//guide",
+        "/docs/..",
+    ] {
+        assert!(matches!(
+            Capability::SiteWrite {
+                site: did(&identity(2)),
+                path_prefix: bad.into(),
+            }
+            .validate(),
+            Err(AuthError::InvalidEncoding(_))
+        ));
+    }
     let unknown_tag = [99_u8];
     assert!(Capability::decode(&mut net_auth::codec::Reader::new(&unknown_tag)).is_err());
 }

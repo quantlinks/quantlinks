@@ -19,7 +19,9 @@ use net_crypto::{
 
 use crate::address::Handle;
 use crate::error::ConstrainedError;
-use crate::parcel::{MessageDedupe, MessageId, Parcel, ParcelPriority, SequenceVector};
+use crate::parcel::{
+    MAX_SEQUENCE_VECTOR_SOURCES, MessageDedupe, MessageId, Parcel, ParcelPriority, SequenceVector,
+};
 use crate::wire::{WireReader, put_bytes, put_u8, put_u16};
 
 /// Domain separator for sneakernet bundle encryption.
@@ -194,7 +196,15 @@ impl CustodyQueue {
         {
             return Err(ConstrainedError::QuotaExceeded);
         }
+        self.prune_expired_rates(now_ms);
         self.check_rate(envelope.source, now_ms)?;
+        if !self.rates.contains_key(&envelope.source)
+            && self.rates.len() >= MAX_SEQUENCE_VECTOR_SOURCES
+        {
+            return Err(ConstrainedError::PolicyRejected(
+                "custody rate source limit reached",
+            ));
+        }
         self.sequence.observe(envelope.source, envelope.sequence)?;
         self.dedupe.observe(envelope.message_id)?;
         self.record_rate(envelope.source, now_ms);
@@ -223,6 +233,7 @@ impl CustodyQueue {
 
     /// Records one accepted parcel against a source rate window.
     fn record_rate(&mut self, source: Handle, now_ms: u64) {
+        self.prune_expired_rates(now_ms);
         let expired = self.rates.get(&source).is_none_or(|window| {
             now_ms >= window.start_ms.saturating_add(self.config.rate_window_ms)
         });
@@ -237,6 +248,13 @@ impl CustodyQueue {
         } else if let Some(window) = self.rates.get_mut(&source) {
             window.count = window.count.saturating_add(1);
         }
+    }
+
+    /// Drops rate windows whose observation interval has elapsed.
+    fn prune_expired_rates(&mut self, now_ms: u64) {
+        let window_ms = self.config.rate_window_ms;
+        self.rates
+            .retain(|_, window| now_ms < window.start_ms.saturating_add(window_ms));
     }
 
     /// Removes all expired entries and returns the number removed.
@@ -254,6 +272,7 @@ impl CustodyQueue {
                 removed = removed.saturating_add(1);
             }
         }
+        self.prune_expired_rates(now_ms);
         removed
     }
 

@@ -274,7 +274,10 @@ fn symmetric_ratchet_and_e0_air_path_has_no_asymmetric_ops() {
     assert_eq!(frame.counter, 0);
     assert_eq!(frame.tag.len(), 16);
     assert_eq!(frame.encode().unwrap().len(), E0_PARCEL_OVERHEAD + 8);
-    assert_eq!(receiver.open_frame(&crypto, &frame).unwrap(), b"hello-e0");
+    assert_eq!(
+        receiver.open_frame(&crypto, &frame).unwrap().as_slice(),
+        b"hello-e0"
+    );
 
     // Tampered tag and header fail authentication on a fresh synchronized pair.
     let mut tamper_sender = Ratchet::new(session_key, 10, &crypto).unwrap();
@@ -301,7 +304,10 @@ fn symmetric_ratchet_and_e0_air_path_has_no_asymmetric_ops() {
         Err(ConstrainedError::AuthenticationFailed)
     );
     assert_eq!(
-        tamper_receiver.open_frame(&crypto, &tamper_frame).unwrap(),
+        tamper_receiver
+            .open_frame(&crypto, &tamper_frame)
+            .unwrap()
+            .as_slice(),
         b"tamper-target"
     );
     // Out-of-order replay is rejected.
@@ -320,13 +326,22 @@ fn symmetric_ratchet_and_e0_air_path_has_no_asymmetric_ops() {
         sender.seal_frame(&crypto, header, b"fourth"),
         Err(ConstrainedError::PolicyRejected(_))
     ));
-    assert_eq!(receiver.open_frame(&crypto, &frame2).unwrap(), b"second");
-    assert_eq!(receiver.open_frame(&crypto, &frame3).unwrap(), b"third");
+    assert_eq!(
+        receiver.open_frame(&crypto, &frame2).unwrap().as_slice(),
+        b"second"
+    );
+    assert_eq!(
+        receiver.open_frame(&crypto, &frame3).unwrap().as_slice(),
+        b"third"
+    );
     assert!(receiver.rekey_required());
     receiver.rekey(&crypto).unwrap();
     sender.rekey(&crypto).unwrap();
     let frame4 = sender.seal_frame(&crypto, header, b"fourth").unwrap();
-    assert_eq!(receiver.open_frame(&crypto, &frame4).unwrap(), b"fourth");
+    assert_eq!(
+        receiver.open_frame(&crypto, &frame4).unwrap().as_slice(),
+        b"fourth"
+    );
     // Retired first frame is out of order.
     assert!(receiver.open_frame(&crypto, &frame).is_err());
     assert!(Ratchet::new(&session_key[..8], 3, &crypto).is_err());
@@ -393,6 +408,18 @@ fn parcel_envelope_dedupe_sequence_window_and_vector() {
     dedupe.observe(id3).unwrap();
     assert_eq!(dedupe.len(), 2);
     assert!(MessageDedupe::new(0).is_err());
+
+    // FIFO eviction drops the oldest insertion, not the lexicographically first id.
+    let mut fifo = MessageDedupe::new(2).unwrap();
+    let oldest = MessageId::from_bytes([0xff; 16]);
+    let middle = MessageId::from_bytes([0x01; 16]);
+    let newest = MessageId::from_bytes([0x02; 16]);
+    fifo.observe(oldest).unwrap();
+    fifo.observe(middle).unwrap();
+    fifo.observe(newest).unwrap();
+    assert!(!fifo.contains(&oldest));
+    assert!(fifo.contains(&middle));
+    assert!(fifo.contains(&newest));
 
     let mut vector = SequenceVector::new();
     vector.observe(handle(1), 1).unwrap();

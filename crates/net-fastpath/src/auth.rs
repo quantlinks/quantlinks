@@ -13,6 +13,10 @@ pub const AUTH_DOMAIN: &[u8] = b"quantlinks.fastpath.auth.v1";
 pub const SESSION_ID_BYTES: usize = 16;
 /// Length of each handshake nonce in bytes.
 pub const NONCE_BYTES: usize = 32;
+/// Length of the TLS exporter channel binding mixed into auth transcripts.
+pub const CHANNEL_BINDING_BYTES: usize = 32;
+/// TLS exporter label for fast-path channel binding.
+pub const CHANNEL_BINDING_LABEL: &[u8] = b"quantlinks.fastpath.channel.v1";
 /// Maximum accepted handshake message bytes.
 pub const MAX_AUTH_MESSAGE_BYTES: usize = 32 * 1024;
 
@@ -97,10 +101,29 @@ impl AuthTranscript {
     /// Encodes the transcript deterministically with length prefixes.
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
+        self.encode_fields(None)
+    }
+
+    /// Encodes the transcript bound to a live TLS exporter value.
+    ///
+    /// Signatures over this encoding fail verification when the peer is on a
+    /// different QUIC/TLS channel.
+    #[must_use]
+    pub fn encode_with_channel_binding(
+        &self,
+        channel_binding: &[u8; CHANNEL_BINDING_BYTES],
+    ) -> Vec<u8> {
+        self.encode_fields(Some(channel_binding))
+    }
+
+    fn encode_fields(&self, channel_binding: Option<&[u8; CHANNEL_BINDING_BYTES]>) -> Vec<u8> {
         let mut out = Vec::new();
         out.extend_from_slice(AUTH_DOMAIN);
         out.extend_from_slice(&self.client_nonce);
         out.extend_from_slice(&self.server_nonce);
+        if let Some(binding) = channel_binding {
+            out.extend_from_slice(binding);
+        }
         for field in [&self.client_public_key, &self.server_public_key] {
             let length = u32::try_from(field.len()).unwrap_or(u32::MAX);
             out.extend_from_slice(&length.to_be_bytes());
@@ -139,4 +162,30 @@ pub fn verify_transcript(
     let signature =
         Signature::from_bytes(signature).map_err(|_| FastPathError::AuthenticationFailed)?;
     verify(&key, transcript, &signature).map_err(|_| FastPathError::AuthenticationFailed)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        reason = "transcript encoding tests use fixed nonce and key fixtures"
+    )]
+
+    use super::*;
+
+    #[test]
+    fn channel_binding_changes_transcript_encoding() {
+        let transcript = AuthTranscript {
+            client_nonce: [1; NONCE_BYTES],
+            server_nonce: [2; NONCE_BYTES],
+            client_public_key: vec![3; 8],
+            server_public_key: vec![4; 8],
+        };
+        let unbound = transcript.encode();
+        let bound = transcript.encode_with_channel_binding(&[9; CHANNEL_BINDING_BYTES]);
+        let other = transcript.encode_with_channel_binding(&[8; CHANNEL_BINDING_BYTES]);
+        assert_ne!(unbound, bound);
+        assert_ne!(bound, other);
+        assert!(bound.len() > unbound.len());
+    }
 }

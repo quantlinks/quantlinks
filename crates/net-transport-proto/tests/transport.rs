@@ -17,7 +17,9 @@
     reason = "integration tests assert deterministic sans-io fixtures"
 )]
 
-use net_auth::{Capability, Delegation, DidKey, InvocationBinding, Lease, TimeConfidence};
+use net_auth::{
+    Capability, Delegation, DidKey, InvocationBinding, Lease, RevocationState, TimeConfidence,
+};
 use net_crypto::identity::identity_from_seed;
 use net_crypto::{SignatureKeyPair, SuiteId};
 use net_envelope::{Envelope, TranscriptPolicy};
@@ -87,7 +89,7 @@ fn make_invocation(
     session: &SignatureKeyPair,
     exporter: [u8; 48],
     _now: &TimeConfidence,
-) -> (InvocationBinding, Delegation) {
+) -> (InvocationBinding, Vec<Delegation>) {
     let owner = identity(1);
     let lease = Lease::new(Some(100), 2_000).unwrap();
     let root = Delegation::issue(
@@ -121,7 +123,11 @@ fn make_invocation(
         Lease::new(Some(100), 1_000).unwrap(),
     )
     .unwrap();
-    (invocation, leaf)
+    (invocation, vec![root, leaf])
+}
+
+fn revocations() -> RevocationState {
+    RevocationState::new()
 }
 
 #[test]
@@ -350,9 +356,16 @@ fn constrained_capability_chain_cap_is_enforced() {
             false,
         )
         .unwrap();
-    let (invocation, leaf) = make_invocation(&session, EXPORTER, &time());
+    let (invocation, chain) = make_invocation(&session, EXPORTER, &time());
     assert_eq!(
-        engine.bind_capability(&time(), invocation, &leaf, PathId::new(1), &EXPORTER),
+        engine.bind_capability(
+            &time(),
+            invocation,
+            &chain,
+            &revocations(),
+            PathId::new(1),
+            &EXPORTER
+        ),
         Err(TransportError::ChainCapExceeded)
     );
     engine.enforce_max_chain_bytes(8).unwrap();
@@ -371,43 +384,56 @@ fn resumption_and_migration_re_evaluate_capabilities() {
     assert_eq!(ticket.version(), 1);
     assert!(!ticket.ticket_id().iter().all(|b| *b == 0));
 
-    // Resume with a new exporter binding and prove capability must be rebound.
-    let new_exporter = [0x55_u8; 48];
+    // Resume with the ticket exporter and prove capability must be rebound.
+    let mismatched_exporter = [0x55_u8; 48];
     let mut resumed = make_engine(Envelope::E2);
     resumed.add_path(PathId::new(7)).unwrap();
+    assert_eq!(
+        resumed.resume(&time(), &ticket, SuiteId::V1, mismatched_exporter, false),
+        Err(TransportError::InvalidResumptionTicket)
+    );
     resumed
-        .resume(&time(), &ticket, SuiteId::V1, new_exporter, false)
+        .resume(&time(), &ticket, SuiteId::V1, EXPORTER, false)
         .unwrap();
     assert_eq!(resumed.phase(), SessionPhase::Resumed);
     assert!(resumed.capability_for_path(PathId::new(7)).is_none());
-    let (invocation, leaf) = make_invocation(&session, new_exporter, &time());
+    let (invocation, chain) = make_invocation(&session, EXPORTER, &time());
     resumed
-        .bind_capability(&time(), invocation, &leaf, PathId::new(7), &new_exporter)
+        .bind_capability(
+            &time(),
+            invocation,
+            &chain,
+            &revocations(),
+            PathId::new(7),
+            &EXPORTER,
+        )
         .unwrap();
     assert!(resumed.capability_for_path(PathId::new(7)).is_some());
     assert!(resumed.capability_for_path(PathId::new(1)).is_none());
 
     // Wrong exporter binding is rejected.
-    let (invocation_bad, leaf_bad) = make_invocation(&session, EXPORTER, &time());
+    let (invocation_bad, chain_bad) = make_invocation(&session, mismatched_exporter, &time());
     assert!(matches!(
         resumed.bind_capability(
             &time(),
             invocation_bad,
-            &leaf_bad,
+            &chain_bad,
+            &revocations(),
             PathId::new(7),
-            &EXPORTER
+            &mismatched_exporter
         ),
         Err(TransportError::CapabilityRejected(_))
     ));
     // Wrong path/state/time is rejected.
-    let (invocation_path, leaf_path) = make_invocation(&session, new_exporter, &time());
+    let (invocation_path, chain_path) = make_invocation(&session, EXPORTER, &time());
     assert_eq!(
         resumed.bind_capability(
             &time(),
             invocation_path,
-            &leaf_path,
+            &chain_path,
+            &revocations(),
             PathId::new(99),
-            &new_exporter
+            &EXPORTER
         ),
         Err(TransportError::CapabilityNotBound)
     );
@@ -430,7 +456,7 @@ fn resumption_and_migration_re_evaluate_capabilities() {
         Capability::MsgSend {
             room: "lobby".into(),
         },
-        new_exporter,
+        EXPORTER,
         Lease::new(Some(100), 1_000).unwrap(),
     )
     .unwrap();
@@ -438,9 +464,24 @@ fn resumption_and_migration_re_evaluate_capabilities() {
         resumed.bind_capability(
             &time(),
             forged,
-            &attacker_leaf,
+            core::slice::from_ref(&attacker_leaf),
+            &revocations(),
             PathId::new(7),
-            &new_exporter
+            &EXPORTER
+        ),
+        Err(TransportError::CapabilityRejected(_))
+    ));
+    // Incomplete chains are rejected even when the leaf invocation verifies.
+    let (invocation_leaf_only, chain_full) = make_invocation(&session, EXPORTER, &time());
+    let leaf_only = chain_full.last().cloned().unwrap();
+    assert!(matches!(
+        resumed.bind_capability(
+            &time(),
+            invocation_leaf_only,
+            core::slice::from_ref(&leaf_only),
+            &revocations(),
+            PathId::new(7),
+            &EXPORTER
         ),
         Err(TransportError::CapabilityRejected(_))
     ));
@@ -449,14 +490,15 @@ fn resumption_and_migration_re_evaluate_capabilities() {
     resumed.migrate_path(&time(), PathId::new(8)).unwrap();
     assert!(resumed.capability_for_path(PathId::new(7)).is_none());
     assert!(resumed.capability_for_path(PathId::new(8)).is_none());
-    let (invocation_migrated, leaf_migrated) = make_invocation(&session, new_exporter, &time());
+    let (invocation_migrated, chain_migrated) = make_invocation(&session, EXPORTER, &time());
     resumed
         .bind_capability(
             &time(),
             invocation_migrated,
-            &leaf_migrated,
+            &chain_migrated,
+            &revocations(),
             PathId::new(8),
-            &new_exporter,
+            &EXPORTER,
         )
         .unwrap();
     assert!(resumed.capability_for_path(PathId::new(8)).is_some());
@@ -472,7 +514,7 @@ fn resumption_and_migration_re_evaluate_capabilities() {
     v2.max_protocol_version = 2;
     let mut engine_v2 = SessionEngine::new(v2).unwrap();
     assert_eq!(
-        engine_v2.resume(&time(), &ticket, SuiteId::V1, new_exporter, false),
+        engine_v2.resume(&time(), &ticket, SuiteId::V1, EXPORTER, false),
         Err(TransportError::InvalidResumptionTicket)
     );
     let mut bad_time = make_engine(Envelope::E2);
@@ -481,14 +523,14 @@ fn resumption_and_migration_re_evaluate_capabilities() {
             &TimeConfidence::new(500, 100).unwrap(),
             &ticket,
             SuiteId::V1,
-            new_exporter,
+            EXPORTER,
             false
         ),
         Err(TransportError::TimeConfidenceInsufficient)
     );
     let mut bad_suite = make_engine(Envelope::E2);
     assert_eq!(
-        bad_suite.resume(&time(), &ticket, SuiteId::from_u16(9), new_exporter, false),
+        bad_suite.resume(&time(), &ticket, SuiteId::from_u16(9), EXPORTER, false),
         Err(TransportError::SuiteFloorRejected)
     );
     let mut migrated_twice = resumed;
@@ -701,9 +743,16 @@ fn qlog_snapshot_matches_committed_events() {
             false,
         )
         .unwrap();
-    let (invocation, leaf) = make_invocation(&session, EXPORTER, &time());
+    let (invocation, chain) = make_invocation(&session, EXPORTER, &time());
     engine
-        .bind_capability(&time(), invocation, &leaf, PathId::new(1), &EXPORTER)
+        .bind_capability(
+            &time(),
+            invocation,
+            &chain,
+            &revocations(),
+            PathId::new(1),
+            &EXPORTER,
+        )
         .unwrap();
     engine
         .check_0rtt(

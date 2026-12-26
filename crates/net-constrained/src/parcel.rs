@@ -10,7 +10,7 @@
     reason = "sequence-window bit math and fountain matrix rows are bounded by fixed window and symbol limits"
 )]
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::vec::Vec;
 
 use net_crypto::hash::sha384;
@@ -413,6 +413,8 @@ impl SequenceWindow {
 pub struct MessageDedupe {
     /// Seen message ids.
     seen: BTreeSet<MessageId>,
+    /// Insertion order used for FIFO eviction.
+    order: VecDeque<MessageId>,
     /// Maximum retained ids.
     capacity: usize,
 }
@@ -431,6 +433,7 @@ impl MessageDedupe {
         }
         Ok(Self {
             seen: BTreeSet::new(),
+            order: VecDeque::new(),
             capacity,
         })
     }
@@ -445,11 +448,12 @@ impl MessageDedupe {
             return Err(ConstrainedError::SequenceRejected("duplicate message id"));
         }
         if self.seen.len() >= self.capacity
-            && let Some(oldest) = self.seen.iter().next().copied()
+            && let Some(oldest) = self.order.pop_front()
         {
             let _removed = self.seen.remove(&oldest);
         }
         let _inserted = self.seen.insert(id);
+        self.order.push_back(id);
         Ok(())
     }
 

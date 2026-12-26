@@ -430,7 +430,7 @@ impl Ratchet {
         &mut self,
         crypto: &impl E0SymmetricCrypto,
         frame: &ParcelFrame,
-    ) -> Result<Vec<u8>, ConstrainedError> {
+    ) -> Result<Zeroizing<Vec<u8>>, ConstrainedError> {
         if frame.counter != self.counter {
             return Err(ConstrainedError::SequenceRejected(
                 "parcel counter out of order",
@@ -466,14 +466,14 @@ impl Ratchet {
             sealed_heap.extend_from_slice(&frame.tag);
             sealed_heap.as_slice()
         };
-        let mut plaintext = crypto.open_bytes(&key, &nonce, &aad, sealed_bytes)?;
+        let plaintext = crypto.open_bytes(&key, &nonce, &aad, sealed_bytes)?;
         self.epoch_messages = self.epoch_messages.saturating_add(1);
         self.counter = self.counter.wrapping_add(1);
         if self.epoch_messages >= self.rekey_interval {
             self.rekey_required = true;
         }
         self.advance_chain(crypto)?;
-        Ok(core::mem::take(&mut *plaintext))
+        Ok(plaintext)
     }
 }
 

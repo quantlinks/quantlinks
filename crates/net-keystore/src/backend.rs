@@ -503,11 +503,25 @@ fn platform_load(service: &str, key_id: &str) -> Result<Vec<u8>, KeystoreError> 
         .output()
         .map_err(|error| KeystoreError::Backend(error.to_string()))?;
     if !output.status.success() {
-        return Err(KeystoreError::KeyNotFound);
+        return Err(macos_lookup_error(&output));
     }
     let text = String::from_utf8(output.stdout)
         .map_err(|_| KeystoreError::InvalidBackendData("macOS Keychain output not UTF-8"))?;
     hex_decode(&text)
+}
+
+/// Maps `security find-generic-password` failures to missing-item vs backend errors.
+#[cfg(target_os = "macos")]
+fn macos_lookup_error(output: &std::process::Output) -> KeystoreError {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if output.status.code() == Some(44) || stderr.contains("could not be found") {
+        KeystoreError::KeyNotFound
+    } else {
+        KeystoreError::Backend(alloc::format!(
+            "macOS Keychain lookup failed: {}",
+            stderr.trim()
+        ))
+    }
 }
 
 /// Deletes a secret from macOS Keychain.
@@ -577,11 +591,38 @@ fn platform_load(service: &str, key_id: &str) -> Result<Vec<u8>, KeystoreError> 
         .output()
         .map_err(|error| KeystoreError::Backend(error.to_string()))?;
     if !output.status.success() {
-        return Err(KeystoreError::KeyNotFound);
+        return Err(linux_lookup_error(&output));
     }
     let text = String::from_utf8(output.stdout)
         .map_err(|_| KeystoreError::InvalidBackendData("Secret Service output not UTF-8"))?;
     hex_decode(&text)
+}
+
+/// Maps `secret-tool lookup` failures to missing-item vs backend errors.
+#[cfg(target_os = "linux")]
+fn linux_lookup_error(output: &std::process::Output) -> KeystoreError {
+    if linux_status_is_missing(output.status.code(), &output.stdout, &output.stderr) {
+        KeystoreError::KeyNotFound
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        KeystoreError::Backend(alloc::format!(
+            "Linux Secret Service lookup failed: {}",
+            stderr.trim()
+        ))
+    }
+}
+
+/// Returns whether a `secret-tool` status is a genuine missing-item result.
+#[cfg(target_os = "linux")]
+fn linux_status_is_missing(code: Option<i32>, stdout: &[u8], stderr: &[u8]) -> bool {
+    code == Some(1) && stdout.iter().all(u8::is_ascii_whitespace) && {
+        let stderr_text = String::from_utf8_lossy(stderr);
+        let lowered = stderr_text.to_ascii_lowercase();
+        stderr_text.trim().is_empty()
+            || lowered.contains("not found")
+            || lowered.contains("no matching")
+            || lowered.contains("no such")
+    }
 }
 
 /// Deletes a secret from Linux Secret Service.
@@ -590,12 +631,21 @@ fn platform_delete(service: &str, key_id: &str) -> Result<(), KeystoreError> {
     use std::process::Command;
     match Command::new("secret-tool")
         .args(["clear", "service", service, "key_id", key_id])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
+        .output()
     {
-        Ok(status) if status.success() => Ok(()),
-        Ok(_) => Err(KeystoreError::KeyNotFound),
+        Ok(output) if output.status.success() => Ok(()),
+        Ok(output)
+            if linux_status_is_missing(output.status.code(), &output.stdout, &output.stderr) =>
+        {
+            Err(KeystoreError::KeyNotFound)
+        }
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            Err(KeystoreError::Backend(alloc::format!(
+                "Linux Secret Service delete failed: {}",
+                stderr.trim()
+            )))
+        }
         // With no secret-tool binary there can be no stale Secret Service
         // primary entry to clear; fallback custody is already authoritative.
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -721,4 +771,27 @@ fn platform_delete(_service: &str, _key_id: &str) -> Result<(), KeystoreError> {
     Err(KeystoreError::Backend(String::from(
         "unsupported platform keystore",
     )))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        reason = "classifier tests use fixed secret-tool status fixtures"
+    )]
+
+    use super::*;
+
+    #[test]
+    fn linux_missing_item_status_is_distinguished_from_backend_errors() {
+        assert!(linux_status_is_missing(Some(1), b"", b""));
+        assert!(linux_status_is_missing(Some(1), b"", b"secret not found"));
+        assert!(!linux_status_is_missing(
+            Some(1),
+            b"",
+            b"Cannot autolaunch D-Bus without X11 $DISPLAY"
+        ));
+        assert!(!linux_status_is_missing(Some(127), b"", b""));
+        assert!(!linux_status_is_missing(None, b"", b""));
+    }
 }

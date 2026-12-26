@@ -9,14 +9,16 @@ use net_transport_io::{Bytes, LiveConnection, LiveEndpoint};
 use net_transport_proto::Plane;
 
 use crate::auth::{
-    AUTH_DOMAIN, AuthTranscript, FastPathError, MAX_AUTH_MESSAGE_BYTES, NONCE_BYTES,
-    SESSION_ID_BYTES, sign_transcript, verify_transcript,
+    AUTH_DOMAIN, AuthTranscript, CHANNEL_BINDING_BYTES, CHANNEL_BINDING_LABEL, FastPathError,
+    MAX_AUTH_MESSAGE_BYTES, NONCE_BYTES, SESSION_ID_BYTES, sign_transcript, verify_transcript,
 };
 
 const CLIENT_HELLO_MAGIC: &[u8; 4] = b"QFH1";
 const SERVER_HELLO_MAGIC: &[u8; 4] = b"QFS1";
 const CLIENT_AUTH_MAGIC: &[u8; 4] = b"QFC1";
+const SERVER_AUTH_MAGIC: &[u8; 4] = b"QFA1";
 const CLIENT_PROOF_LABEL: &[u8] = b"client-hello";
+const SERVER_COMPLETE_LABEL: &[u8] = b"server-complete";
 
 /// Result of a mutually authenticated fast-path handshake.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +47,7 @@ pub async fn dial_authenticated(
         .connect(remote, server_name)
         .await
         .map_err(|error| FastPathError::Transport(error.to_string()))?;
+    let channel_binding = export_channel_binding(&connection)?;
     let session: [u8; SESSION_ID_BYTES] = random_array::<SESSION_ID_BYTES>()
         .map_err(|error| FastPathError::Crypto(error.to_string()))?;
     let client_nonce: [u8; NONCE_BYTES] =
@@ -57,6 +60,7 @@ pub async fn dial_authenticated(
         message.extend_from_slice(&session);
         message.extend_from_slice(&client_nonce);
         message.extend_from_slice(&client_public_key);
+        message.extend_from_slice(&channel_binding);
         sign_transcript(identity, &message)?
     };
     let client_hello = encode_hello(
@@ -92,7 +96,7 @@ pub async fn dial_authenticated(
             client_public_key,
             server_public_key: server_hello.public_key,
         };
-        let encoded = transcript.encode();
+        let encoded = transcript.encode_with_channel_binding(&channel_binding);
         verify_transcript(
             &transcript.server_public_key,
             &encoded,
@@ -113,6 +117,11 @@ pub async fn dial_authenticated(
         auth_stream
             .finish()
             .map_err(|error| FastPathError::Transport(error.to_string()))?;
+        let completion = auth_stream
+            .read_to_end(MAX_AUTH_MESSAGE_BYTES)
+            .await
+            .map_err(|error| FastPathError::Transport(error.to_string()))?;
+        verify_server_completion(&completion, &transcript.server_public_key, &encoded)?;
         Ok((
             connection,
             AuthHandshake {
@@ -141,6 +150,7 @@ pub async fn accept_authenticated(
         .read_to_end(MAX_AUTH_MESSAGE_BYTES)
         .await
         .map_err(|error| FastPathError::Transport(error.to_string()))?;
+    let channel_binding = export_channel_binding(connection)?;
     let client_hello = decode_hello(&request, CLIENT_HELLO_MAGIC)?;
     let mut proof = Vec::new();
     proof.extend_from_slice(AUTH_DOMAIN);
@@ -148,6 +158,7 @@ pub async fn accept_authenticated(
     proof.extend_from_slice(&client_hello.session);
     proof.extend_from_slice(&client_hello.nonce);
     proof.extend_from_slice(&client_hello.public_key);
+    proof.extend_from_slice(&channel_binding);
     verify_transcript(&client_hello.public_key, &proof, &client_hello.signature)?;
     let server_nonce: [u8; NONCE_BYTES] =
         random_array::<NONCE_BYTES>().map_err(|error| FastPathError::Crypto(error.to_string()))?;
@@ -158,7 +169,7 @@ pub async fn accept_authenticated(
         client_public_key: client_hello.public_key.clone(),
         server_public_key,
     };
-    let encoded = transcript.encode();
+    let encoded = transcript.encode_with_channel_binding(&channel_binding);
     let server_signature = sign_transcript(identity, &encoded)?;
     let server_hello = encode_hello(
         SERVER_HELLO_MAGIC,
@@ -194,11 +205,66 @@ pub async fn accept_authenticated(
         return Err(FastPathError::InvalidEncoding("trailing client auth bytes"));
     }
     verify_transcript(&transcript.client_public_key, &encoded, &client_signature)?;
+    let completion = encode_server_completion(identity, &encoded)?;
+    auth_stream
+        .write_all(&completion)
+        .await
+        .map_err(|error| FastPathError::Transport(error.to_string()))?;
+    auth_stream
+        .finish()
+        .map_err(|error| FastPathError::Transport(error.to_string()))?;
     Ok(AuthHandshake {
         session: client_hello.session,
         peer_public_key: transcript.client_public_key.clone(),
         transcript,
     })
+}
+
+fn export_channel_binding(
+    connection: &LiveConnection,
+) -> Result<[u8; CHANNEL_BINDING_BYTES], FastPathError> {
+    let mut binding = [0_u8; CHANNEL_BINDING_BYTES];
+    connection
+        .export_keying_material(&mut binding, CHANNEL_BINDING_LABEL, AUTH_DOMAIN)
+        .map_err(|error| FastPathError::Transport(error.to_string()))?;
+    Ok(binding)
+}
+
+fn encode_server_completion(
+    identity: &SignatureKeyPair,
+    encoded_transcript: &[u8],
+) -> Result<Vec<u8>, FastPathError> {
+    let mut signed = Vec::new();
+    signed.extend_from_slice(AUTH_DOMAIN);
+    signed.extend_from_slice(SERVER_COMPLETE_LABEL);
+    signed.extend_from_slice(encoded_transcript);
+    let signature = sign_transcript(identity, &signed)?;
+    let mut message = Vec::new();
+    message.extend_from_slice(SERVER_AUTH_MAGIC);
+    put_bytes(&mut message, &signature);
+    Ok(message)
+}
+
+fn verify_server_completion(
+    message: &[u8],
+    server_public_key: &[u8],
+    encoded_transcript: &[u8],
+) -> Result<(), FastPathError> {
+    let magic = message
+        .get(..4)
+        .ok_or(FastPathError::InvalidEncoding("truncated server auth"))?;
+    if magic != SERVER_AUTH_MAGIC {
+        return Err(FastPathError::InvalidEncoding("invalid server auth magic"));
+    }
+    let (signature, used) = read_bytes(message, 4)?;
+    if 4_usize.saturating_add(used) != message.len() {
+        return Err(FastPathError::InvalidEncoding("trailing server auth bytes"));
+    }
+    let mut signed = Vec::new();
+    signed.extend_from_slice(AUTH_DOMAIN);
+    signed.extend_from_slice(SERVER_COMPLETE_LABEL);
+    signed.extend_from_slice(encoded_transcript);
+    verify_transcript(server_public_key, &signed, &signature)
 }
 
 /// Sends one encrypted QUIC datagram on an authenticated fast path without
@@ -431,9 +497,17 @@ mod tests {
         let _signal = done_tx.send(());
         let server_auth = server_task.await.unwrap();
         assert_eq!(server_auth.session, auth.session);
+        assert_eq!(server_auth.transcript, auth.transcript);
+        let client_binding = export_channel_binding(&connection).unwrap();
         assert_eq!(
-            server_auth.transcript.client_public_key,
-            auth.transcript.client_public_key
+            server_auth
+                .transcript
+                .encode_with_channel_binding(&client_binding),
+            auth.transcript.encode_with_channel_binding(&client_binding)
+        );
+        assert_ne!(
+            auth.transcript.encode(),
+            auth.transcript.encode_with_channel_binding(&client_binding)
         );
     }
 }

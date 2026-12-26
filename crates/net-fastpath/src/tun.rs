@@ -186,6 +186,10 @@ impl FastPathTunBridge {
         connection: &LiveConnection,
     ) -> Result<usize, FastPathError> {
         let packet = read_authenticated_datagram_bytes(connection).await?;
+        if packet.len() > self.mtu {
+            self.stats.oversized = self.stats.oversized.saturating_add(1);
+            return Ok(0);
+        }
         let written = self.write_tun_datagram(&packet)?;
         self.stats.from_quic = self.stats.from_quic.saturating_add(1);
         Ok(written)
@@ -458,6 +462,79 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(final_stats, stats);
+        let _signal = done_tx.send(());
+        server_task.await.unwrap();
+        bridge.close().unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn drops_oversized_quic_datagrams_and_keeps_bridge_running() {
+        let cert =
+            rcgen::generate_simple_self_signed(vec![String::from("quantlinks.test")]).unwrap();
+        let cert_der = cert.cert.der().clone();
+        let key = PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der());
+        let server_config = build_server_config(
+            vec![cert_der.clone()],
+            key.into(),
+            &[Plane::VpnDatagrams],
+            &TransportTuning::default(),
+        )
+        .unwrap();
+        let roots = root_store_from_certificates(&[cert_der]).unwrap();
+        let client_config =
+            build_client_config(roots, &[Plane::VpnDatagrams], &TransportTuning::default())
+                .unwrap();
+        let server =
+            LiveEndpoint::server(loopback(), server_config, &[Plane::VpnDatagrams]).unwrap();
+        let client =
+            LiveEndpoint::client(loopback(), client_config, &[Plane::VpnDatagrams]).unwrap();
+        let address = server.local_addr().unwrap();
+        let server_identity = identity_from_seed(&[3_u8; 32]).unwrap();
+        let client_identity = identity_from_seed(&[4_u8; 32]).unwrap();
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
+        let server_task = tokio::spawn(async move {
+            let connection = server.accept().await.unwrap();
+            let _auth = accept_authenticated(&connection, &server_identity)
+                .await
+                .unwrap();
+            send_authenticated_datagram(&connection, &alloc::vec![0x45_u8; 577])
+                .await
+                .unwrap();
+            send_authenticated_datagram(&connection, &[0x45, 0, 0, 9])
+                .await
+                .unwrap();
+            let _signal = done_rx.await;
+        });
+        let (connection, _auth) =
+            dial_authenticated(&client, address, "quantlinks.test", &client_identity)
+                .await
+                .unwrap();
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let tun = TestTun {
+            inbound: Arc::new(Mutex::new(Vec::new())),
+            written: Arc::clone(&written),
+            mtu: 576,
+        };
+        let mut bridge =
+            FastPathTunBridge::new(SessionId::from_bytes([8; 16]), Box::new(tun)).unwrap();
+        assert_eq!(bridge.pump_quic_to_tun_once(&connection).await.unwrap(), 0);
+        assert_eq!(bridge.stats().oversized, 1);
+        assert_eq!(bridge.stats().from_quic, 0);
+        assert_eq!(bridge.pump_quic_to_tun_once(&connection).await.unwrap(), 4);
+        assert_eq!(written.lock().unwrap().as_slice(), &[vec![0x45, 0, 0, 9]]);
+        let stop = AtomicBool::new(false);
+        let stats = bridge
+            .run_until(
+                &connection,
+                &stop,
+                1,
+                Duration::from_millis(20),
+                |_stats| {},
+            )
+            .await
+            .unwrap();
+        assert_eq!(stats.oversized, 1);
+        assert_eq!(stats.from_quic, 1);
         let _signal = done_tx.send(());
         server_task.await.unwrap();
         bridge.close().unwrap();

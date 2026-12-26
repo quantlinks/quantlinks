@@ -20,9 +20,9 @@ pub const MAX_RENDEZVOUS_TTL_MS: u64 = 300_000;
 /// Returns whether `address` is an acceptable direct-candidate or relay
 /// address under the low-risk rendezvous policy.
 ///
-/// Rejects unspecified, multicast, broadcast, reserved, and port-zero
-/// addresses. Loopback is rejected unless `allow_loopback` is set for an
-/// explicitly loopback-bound local exchange.
+/// Rejects unspecified, multicast, broadcast, reserved, link-local, and
+/// port-zero addresses. Loopback is rejected unless `allow_loopback` is set
+/// for an explicitly loopback-bound local exchange.
 #[must_use]
 pub fn candidate_addr_is_allowed(address: SocketAddr, allow_loopback: bool) -> bool {
     if address.port() == 0 {
@@ -35,6 +35,7 @@ pub fn candidate_addr_is_allowed(address: SocketAddr, allow_loopback: bool) -> b
                 || ip.is_multicast()
                 || ip.is_broadcast()
                 || ip.is_documentation()
+                || ip.is_link_local()
             {
                 return false;
             }
@@ -42,7 +43,7 @@ pub fn candidate_addr_is_allowed(address: SocketAddr, allow_loopback: bool) -> b
             first != 0 && first < 240
         }
         IpAddr::V6(ip) => {
-            if ip.is_unspecified() || ip.is_multicast() {
+            if ip.is_unspecified() || ip.is_multicast() || ip.is_unicast_link_local() {
                 return false;
             }
             let segments = ip.segments();
@@ -338,6 +339,8 @@ pub struct RendezvousExchange {
     pub failed: bool,
     /// Monotonic deadline in milliseconds; `u64::MAX` means no deadline.
     pub expires_at_ms: u64,
+    /// Last timestamp observed by a timed state transition.
+    last_now_ms: u64,
 }
 
 impl RendezvousExchange {
@@ -379,6 +382,7 @@ impl RendezvousExchange {
             relay_available: false,
             failed: false,
             expires_at_ms: u64::MAX,
+            last_now_ms: 0,
         })
     }
 
@@ -398,6 +402,7 @@ impl RendezvousExchange {
         let mut exchange = Self::new(session, local_candidates, relay)?;
         let bounded_ttl = ttl_ms.clamp(1, MAX_RENDEZVOUS_TTL_MS);
         exchange.expires_at_ms = now_ms.saturating_add(bounded_ttl);
+        exchange.last_now_ms = now_ms;
         Ok(exchange)
     }
 
@@ -410,6 +415,7 @@ impl RendezvousExchange {
     /// Marks the exchange failed and clears pending addresses when expired.
     /// Returns `true` if the exchange is expired.
     pub fn expire_if_due(&mut self, now_ms: u64) -> bool {
+        self.last_now_ms = now_ms;
         if !self.is_expired(now_ms) {
             return false;
         }
@@ -450,6 +456,7 @@ impl RendezvousExchange {
         now_ms: u64,
         allow_loopback: bool,
     ) -> Result<FastPathPath, FastPathError> {
+        self.last_now_ms = now_ms;
         if self.expire_if_due(now_ms) {
             return Ok(self.selected_path());
         }
@@ -495,7 +502,7 @@ impl RendezvousExchange {
     /// Records a confirmed direct candidate and returns whether it matched a
     /// peer candidate.
     pub fn confirm_direct(&mut self, candidate: SocketAddr) -> bool {
-        if self.failed {
+        if self.expire_if_due(self.last_now_ms) || self.failed {
             return false;
         }
         if self.peer_candidates.contains(&candidate) {
@@ -674,7 +681,17 @@ mod tests {
         let unspecified = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 4444);
         let zero_port = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)), 0);
         let documentation = "192.0.2.5:4444".parse::<SocketAddr>().unwrap();
-        for candidate in [multicast, broadcast, unspecified, zero_port, documentation] {
+        let v4_link_local = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(169, 254, 1, 1)), 4444);
+        let v6_link_local = "[fe80::1]:4444".parse::<SocketAddr>().unwrap();
+        for candidate in [
+            multicast,
+            broadcast,
+            unspecified,
+            zero_port,
+            documentation,
+            v4_link_local,
+            v6_link_local,
+        ] {
             assert!(!candidate_addr_is_allowed(candidate, true));
             assert!(RendezvousExchange::new([1; 16], vec![candidate], None).is_err());
             assert!(
@@ -732,5 +749,24 @@ mod tests {
         assert_eq!(exchange.local_candidates.len(), 0);
         assert_eq!(exchange.peer_candidates.len(), 0);
         assert!(!exchange.confirm_direct(peer));
+    }
+
+    #[test]
+    fn confirm_direct_expires_timed_out_exchange() {
+        let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)), 4444);
+        let peer = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 6)), 4444);
+        let mut exchange =
+            RendezvousExchange::new_with_expiry([5; 16], vec![local], None, 1_000, 50).unwrap();
+        let answer =
+            RendezvousMessage::new([5; 16], RendezvousKind::Answer, vec![peer], None, "").unwrap();
+        assert_eq!(
+            exchange.handle_at(&answer, 1_049, false).unwrap(),
+            FastPathPath::Unavailable
+        );
+        exchange.last_now_ms = exchange.expires_at_ms;
+        assert!(!exchange.confirm_direct(peer));
+        assert!(exchange.failed);
+        assert!(!exchange.direct_confirmed);
+        assert_eq!(exchange.selected_path(), FastPathPath::Unavailable);
     }
 }
