@@ -16,7 +16,7 @@ use crate::error::ReleaseError;
 pub const DOCS_SITE_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 71] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 72] = [
     "site_title",
     "site_tagline",
     "skip_content",
@@ -29,6 +29,7 @@ pub const REQUIRED_SITE_STRINGS: [&str; 71] = [
     "nav_guides",
     "nav_reference",
     "page-home",
+    "page-comparison",
     "page-api-reference",
     "page-config-reference",
     "page-policy",
@@ -149,10 +150,15 @@ pub struct DocPageSpec {
 }
 
 /// Pages emitted into every localized docs site.
-pub const DOC_PAGES: [DocPageSpec; 49] = [
+pub const DOC_PAGES: [DocPageSpec; 50] = [
     DocPageSpec {
         slug: "home",
         title_key: "page-home",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "comparison",
+        title_key: "page-comparison",
         runbook: false,
     },
     DocPageSpec {
@@ -1246,6 +1252,7 @@ pub fn build_docs_site(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, Release
 fn page_markdown(root: &Path) -> Result<BTreeMap<&'static str, String>, ReleaseError> {
     let mut pages = BTreeMap::new();
     drop(pages.insert("home", read_doc(root, "docs/home.md")?));
+    drop(pages.insert("comparison", read_doc(root, "docs/comparison.md")?));
     drop(pages.insert("documentation-guide", read_doc(root, "docs/README.md")?));
     drop(pages.insert("api-reference", generated_api_reference()));
     drop(pages.insert("config-reference", generated_config_reference()?));
@@ -1382,6 +1389,7 @@ const NAV_GROUPS: [(&str, &[&str]); 6] = [
         "nav_get_started",
         &[
             "home",
+            "comparison",
             "quickstart",
             "app-guide",
             "install",
