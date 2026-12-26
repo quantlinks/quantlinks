@@ -62,6 +62,7 @@ SectionEnd
 Section "Uninstall"
   nsExec::ExecToLog 'sc.exe stop quantlinks-netd'
   nsExec::ExecToLog 'sc.exe delete quantlinks-netd'
+  Sleep 2000
   Delete "$DESKTOP\quantlinks.lnk"
   RMDir /r "$SMPROGRAMS\quantlinks"
   DeleteRegKey HKCR "p2p"

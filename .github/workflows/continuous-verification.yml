@@ -57,9 +57,7 @@ jobs:
         with:
           shared-key: bench-netns
       - name: Run direct and lossy 100 Mbps/200 ms netns benchmarks
-        run: |
-          sudo -E env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
-            ./scripts/verify/bench-netns.sh
+        run: ./scripts/verify/bench-netns.sh
       - name: Upload benchmark dashboard and raw artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -158,8 +156,7 @@ jobs:
         with:
           shared-key: scheduled-privileged-network
       - name: Run privileged netns/TUN/resolver lane
-        run: |
-          sudo -E env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}"             ./scripts/verify/linux-integration.sh
+        run: ./scripts/verify/linux-integration.sh
 
   hardware-measurements:
     name: optional hardware measurement harness (metadata/author run)

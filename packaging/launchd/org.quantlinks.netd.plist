@@ -4,9 +4,11 @@
 <dict>
   <key>Label</key>
   <string>org.quantlinks.netd</string>
+  <key>BundleProgram</key>
+  <string>Contents/MacOS/netd</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Library/Application Support/quantlinks/netd</string>
+    <string>netd</string>
     <string>--headless</string>
     <string>--role</string>
     <string>headless-relay</string>
