@@ -205,7 +205,7 @@ impl CommandResolverBackend {
         // Missing rules are a successful cleanup; genuine query/removal errors
         // must propagate so recovery never deletes the backup marker on failure.
         self.run_nrpt_command(
-            "$ErrorActionPreference = 'Stop'; $nrptErrors = @(); $rules = @(Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue -ErrorVariable +nrptErrors); foreach ($err in $nrptErrors) { $msg = [string]$err.Exception.Message; $id = [string]$err.FullyQualifiedErrorId; $cat = [string]$err.CategoryInfo.Category; if (-not ($cat -eq 'ObjectNotFound' -or $id -like '*NotFound*' -or $msg -match 'No .*objects found|not found|not exist|Cannot find')) { [Console]::Error.WriteLine($msg); exit 1 } }; foreach ($rule in $rules) { Remove-DnsClientNrptRule -Name $rule.Name -Force -ErrorAction Stop }",
+            "$ErrorActionPreference = 'Stop'; $nrptErrors = @(); $rules = @(Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue -ErrorVariable +nrptErrors); foreach ($err in $nrptErrors) { $msg = [string]$err.Exception.Message; $id = [string]$err.FullyQualifiedErrorId; $cat = [string]$err.CategoryInfo.Category; if (-not ($cat -eq 'ObjectNotFound' -or $id -like '*NotFound*' -or $msg -match 'No .*objects found|not found|not exist|Cannot find')) { [Console]::Error.WriteLine($msg); exit 1 } }; foreach ($rule in $rules) { Remove-DnsClientNrptRule -Name $rule.Name -Force -ErrorAction Stop }; exit 0",
         )?;
         remove_backup(&self.backup_path)
     }
@@ -228,7 +228,7 @@ impl CommandResolverBackend {
             String::from(
                 // Missing rules are a normal unarmed state; genuine query
                 // failures must surface as an error instead of Disabled.
-                "$ErrorActionPreference = 'Stop'; $nrptErrors = @(); $rule = Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue -ErrorVariable +nrptErrors | Select-Object -First 1; foreach ($err in $nrptErrors) { $msg = [string]$err.Exception.Message; $id = [string]$err.FullyQualifiedErrorId; $cat = [string]$err.CategoryInfo.Category; if (-not ($cat -eq 'ObjectNotFound' -or $id -like '*NotFound*' -or $msg -match 'No .*objects found|not found|not exist|Cannot find')) { [Console]::Error.WriteLine($msg); exit 1 } }; if ($null -ne $rule) { $rule.Comment }",
+                "$ErrorActionPreference = 'Stop'; $nrptErrors = @(); $rule = Get-DnsClientNrptRule -Namespace '.quantlinks' -ErrorAction SilentlyContinue -ErrorVariable +nrptErrors | Select-Object -First 1; foreach ($err in $nrptErrors) { $msg = [string]$err.Exception.Message; $id = [string]$err.FullyQualifiedErrorId; $cat = [string]$err.CategoryInfo.Category; if (-not ($cat -eq 'ObjectNotFound' -or $id -like '*NotFound*' -or $msg -match 'No .*objects found|not found|not exist|Cannot find')) { [Console]::Error.WriteLine($msg); exit 1 } }; if ($null -ne $rule) { $rule.Comment }; exit 0",
             ),
         ];
         let query = self
@@ -523,7 +523,8 @@ mod tests {
         assert!(
             script.contains("Get-DnsClientNrptRule")
                 && script.contains("CategoryInfo.Category")
-                && script.contains("exit 1"),
+                && script.contains("exit 1")
+                && script.ends_with("; exit 0"),
             "Windows NRPT query must only treat no-match errors as empty and fail on other errors: {script}"
         );
     }
@@ -566,7 +567,7 @@ mod tests {
             script.contains("Remove-DnsClientNrptRule")
                 && script.contains("-ErrorAction Stop")
                 && script.contains("exit 1")
-                && !script.ends_with("; exit 0"),
+                && script.ends_with("; exit 0"),
             "Windows NRPT removal must not mask genuine command failures: {script}"
         );
     }
@@ -588,9 +589,10 @@ mod tests {
     #[test]
     fn windows_nrpt_observe_mode_succeeds_on_clean_host() {
         let mut host = super::SystemResolverHost::for_current_os();
+        let result = host.observe_mode();
         assert!(
-            host.observe_mode().is_ok(),
-            "NRPT observation must not fail when no quantlinks rule exists"
+            result.is_ok(),
+            "NRPT observation must not fail when no quantlinks rule exists: {result:?}"
         );
     }
 }
