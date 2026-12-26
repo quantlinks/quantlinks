@@ -83,10 +83,14 @@ directory over HTTP/static files (behind an operator TLS reverse proxy for
 HTTPS publication), and `quantlinks-telemetry-collector` receives opt-in
 OTLP/HTTP JSON posts and defensively redacts stored payloads. Telemetry remains
 disabled by default. `quantlinks-telemetry-ingest` serves the authenticated
-public telemetry collector endpoints over bounded HTTP/1.1 (default loopback
-`127.0.0.1:4319`) with an interim admin-token file; expose it only behind an
-authenticated tunnel until unlinkable rotating enrollment credentials ship,
-and see [observability-guide.md](observability-guide.md) for the protocol.
+public telemetry collector endpoints over bounded plain HTTP/1.1 (default
+loopback `127.0.0.1:4319`) with an admin-token file. Bind loopback or a
+private network and terminate TLS at a reviewed reverse proxy, or place ingest
+behind an authenticated tunnel. Admin enrollment includes
+`POST /v1/admin/enroll-unlinkable` for rotating credentials. See
+[observability-guide.md](observability-guide.md) and
+[runbooks/telemetry-collector.md](runbooks/telemetry-collector.md) for the
+protocol.
 
 Role entrypoints share flags: `--state-dir` (default `quantlinks-role-state`),
 `--socket`, `--session-file`, `--web-port`, `--gateway-port`, `--policy-bundle`

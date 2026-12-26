@@ -15,7 +15,7 @@ A node has one post-quantum identity (`did:key`, ML-DSA-87) and uses suite v1
 | Role | Use | Key and surface restrictions |
 | --- | --- | --- |
 | `desktop` | Workstation control plane | Node + optional user identity key; all surfaces and workloads |
-| `headless-relay` | Server/relay appliance | Node key only; no desktop UI, plugins, media, or site backend |
+| `headless-relay` | Server/relay appliance | Node key only; no Tauri desktop shell, plugins, media, or site backend; loopback web admin (`--web`) remains available |
 | `appliance` | Fixed-function managed node | Same surface set as headless-relay |
 | `field-relay` | E0 constrained-site relay | Node key only; E0 parcel surface only; requires signed spectrum policy to transmit |
 | `ci` | Ephemeral test node | No persisted identity; control-plane API only |
@@ -195,10 +195,20 @@ netctl --state-dir "$STATE" --role desktop --confirm telemetry grant \
 netctl --state-dir "$STATE" --role desktop telemetry revoke
 netctl --state-dir "$STATE" --role desktop support-inbox list-bundles \
   --reader <READER_HEX> --json
+
+# Workspace, DNS, and plugins
+netctl --state-dir "$STATE" --role desktop workspace contact upsert <PEER> \
+  --petname alice
+netctl --state-dir "$STATE" --role desktop workspace profile save Travel \
+  --toml "$(cat travel.toml)"
+netctl --state-dir "$STATE" --role desktop dns update \
+  --blocklist "ads.example" --allowlist "cdn.example"
+netctl --state-dir "$STATE" --role desktop --confirm plugins install \
+  --manifest plugin.toml --wasm plugin.wasm --token-chain <HEX>
 ```
 
-Use `netctl help` or `netctl <command> --help` for exact flags; see
-[cli-reference.md](cli-reference.md) and [programs.md](programs.md).
+Use `netctl help` and [cli-reference.md](cli-reference.md) for flags; see
+also [programs.md](programs.md). `netctl --help` prints the command list.
 
 ## Privacy and safety defaults
 

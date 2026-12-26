@@ -124,7 +124,7 @@
 <p>A node has one post-quantum identity (<code>did:key</code>, ML-DSA-87) and uses suite v1 (ML-KEM-1024 session establishment, AES-256-GCM, SHA-384/512, HKDF-SHA384).</p>
 <div class="table-wrap" role="region" aria-label="Tabla desplazable" tabindex="0"><table><thead><tr><th scope="col">Role</th><th scope="col">Use</th><th scope="col">Key and surface restrictions</th></tr></thead><tbody>
 <tr><td><code>desktop</code></td><td>Workstation control plane</td><td>Node + optional user identity key; all surfaces and workloads</td></tr>
-<tr><td><code>headless-relay</code></td><td>Server/relay appliance</td><td>Node key only; no desktop UI, plugins, media, or site backend</td></tr>
+<tr><td><code>headless-relay</code></td><td>Server/relay appliance</td><td>Node key only; no Tauri desktop shell, plugins, media, or site backend; loopback web admin (<code>--web</code>) remains available</td></tr>
 <tr><td><code>appliance</code></td><td>Fixed-function managed node</td><td>Same surface set as headless-relay</td></tr>
 <tr><td><code>field-relay</code></td><td>E0 constrained-site relay</td><td>Node key only; E0 parcel surface only; requires signed spectrum policy to transmit</td></tr>
 <tr><td><code>ci</code></td><td>Ephemeral test node</td><td>No persisted identity; control-plane API only</td></tr>
@@ -210,8 +210,18 @@
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop telemetry revoke
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop support-inbox list-bundles \
   <span class="tok-flag">--reader</span> <span class="tok-operator">&lt;</span>READER_HEX<span class="tok-operator">&gt;</span> <span class="tok-flag">--json</span>
+
+<span class="tok-comment"># Workspace, DNS, and plugins</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop workspace contact upsert <span class="tok-operator">&lt;</span>PEER<span class="tok-operator">&gt;</span> \
+  <span class="tok-flag">--petname</span> alice
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop workspace profile save Travel \
+  <span class="tok-flag">--toml</span> <span class="tok-string">&quot;$(cat travel.toml)&quot;</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop dns update \
+  <span class="tok-flag">--blocklist</span> <span class="tok-string">&quot;ads.example&quot;</span> <span class="tok-flag">--allowlist</span> <span class="tok-string">&quot;cdn.example&quot;</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> plugins install \
+  <span class="tok-flag">--manifest</span> plugin.toml <span class="tok-flag">--wasm</span> plugin.wasm <span class="tok-flag">--token-chain</span> <span class="tok-operator">&lt;</span>HEX<span class="tok-operator">&gt;</span>
 </code></pre></div>
-<p>Use <code>netctl help</code> or <code>netctl &lt;command&gt; --help</code> for exact flags; see <a href="cli-reference.html">cli-reference.md</a> and <a href="programs.html">programs.md</a>.</p>
+<p>Use <code>netctl help</code> and <a href="cli-reference.html">cli-reference.md</a> for flags; see also <a href="programs.html">programs.md</a>. <code>netctl --help</code> prints the command list.</p>
 <h2 id="privacy-and-safety-defaults">Privacy and safety defaults</h2>
 <ul>
 <li>Telemetry is disabled by default; optional OTLP export only sends to an explicitly configured endpoint and is redacted. Private export/public publication requires a separate owner-scoped step-up consent grant with expiry and can be revoked immediately.</li>

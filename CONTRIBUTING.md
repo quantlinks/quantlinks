@@ -164,8 +164,8 @@ gates before pushing.
 - Strict clippy and rustc lints are errors. Crates must inherit workspace lints
   via `[lints] workspace = true`.
 - Unsafe code is forbidden outside approved platform crates
-  (`net-transport-io`, `net-vpn`, `net-air-iface`), and every unsafe block
-  needs a `SAFETY` comment.
+  (`net-transport-io`, `net-vpn`), and every unsafe block needs a `SAFETY`
+  comment. `net-air-iface` keeps `#![forbid(unsafe_code)]`.
 - Untrusted input parsers need fuzz targets; cryptographic code needs NIST
   KAT vectors; state machines need property tests.
 - No panics or unwraps on wire data. Errors propagate as typed results.
@@ -180,10 +180,10 @@ Major new functionality MUST add or update automated tests for the new
 behaviour in the appropriate test suite (unit, integration, property, Kani,
 fuzz target, UI, or conformance), and bug fixes should include a regression
 test where practical. Run the relevant tests with `cargo test --locked` or the
-matching `./scripts/lint.sh` gate (for example `rust-tests`, `ui`,
-`verification`, or `policy`); see [docs/verification.md](docs/verification.md)
-for the full verification matrix and how to run it. Documentation-only changes
-should still pass `./scripts/lint.sh docs` and the policy checks.
+matching `./scripts/lint.sh` gate (for example `rust-tests`, `ui`, `kani`,
+or `policy`); see [docs/verification.md](docs/verification.md) for the full
+verification matrix and how to run it. Documentation-only changes should
+still pass `./scripts/lint.sh docs` and the policy checks.
 
 ## Good first tasks
 

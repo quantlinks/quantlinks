@@ -60,11 +60,13 @@ stack. Values marked configurable are in the
 - `network.dht_bootstrap` entries: 1–255 bytes, no control chars.
 - `network.allowed_routing_profiles`: non-empty, unique.
 - `network.interfaces`: ≤16 entries; unique printable names 1–64 bytes; MTU
-  1–4096; enabled RNode/KISS entries require a device path and non-zero baud.
+  1–4096; RNode/KISS entries require a non-zero baud. Extra entries are
+  currently registry-only and must keep `enabled = false`; live attach remains
+  `[radio]`. Validation rejects enabled additional interfaces.
 - `radio.region_preset`: optional `us915`, `eu868`, `au915`, `as923`, `in865`,
   or `kr920`; enabled radio requires a device plus explicit parameters or a
   preset. Radio config changes require restart.
-- `telemetry.ingest_listen`: `host:port`/`ip:port`, 3–255 bytes;
+- `telemetry.ingest_listen`: `ip:port` socket address, 3–255 bytes;
   `ingest_window_ms` 1 ms–24 h; `ingest_threshold` 2–10,000;
   `ingest_enabled` requires `ingest_admin_token_file` (64 hex chars);
   `public_submit_url` must be `http://` and ≤2,048 bytes. Telemetry config

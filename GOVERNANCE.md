@@ -7,8 +7,9 @@ implementations are intended to remain independent of any single company.
 
 - **Self-hostable roles.** Every network role (relay, gateway, bootstrap/DHT,
   transport node, propagation node, identity tooling, update server, telemetry
-  collector) has a published reference implementation in this repository under
-  AGPL-3.0-only. A role available only as a hosted service is a design defect.
+  collector, telemetry ingest) has a published reference implementation in this
+  repository under AGPL-3.0-only. A role available only as a hosted service is
+  a design defect.
 - **No open-core split.** No feature needed to run a network is reserved for a
   paid tier.
 - **No protocol-level meter.** No mandatory toll, paid relay, metered identity,
@@ -57,4 +58,5 @@ implementations are intended to remain independent of any single company.
 ## Roles
 
 Node roles and self-hostable network roles are listed in
-[docs/roles.md](docs/roles.md).
+[docs/roles.md](docs/roles.md), including `quantlinks-telemetry-collector`
+and `quantlinks-telemetry-ingest`.

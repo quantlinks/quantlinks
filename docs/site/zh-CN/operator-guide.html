@@ -157,6 +157,7 @@
 <span class="tok-command">quantlinks-identity</span> <span class="tok-flag">--smoke</span>
 <span class="tok-command">quantlinks-update-server</span> <span class="tok-flag">--smoke</span>
 <span class="tok-command">quantlinks-telemetry-collector</span> <span class="tok-flag">--smoke</span>
+<span class="tok-command">quantlinks-telemetry-ingest</span> <span class="tok-flag">--smoke</span>
 </code></pre></div>
 <p>Role service units live under <code>packaging/systemd/</code> and are installed by Linux packages. See <a href="roles.html">roles.md</a> for the surface/asset matrix and <a href="cli-reference.html">cli-reference.md</a> for flags.</p>
 <h2 id="configuration-and-policy">Configuration and policy</h2>
@@ -210,7 +211,8 @@
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">quantlinks-telemetry-collector</span> <span class="tok-flag">--listen</span> 127.0.0.1:4318 <span class="tok-flag">--smoke</span>
 <span class="tok-command">sudo</span> touch /etc/quantlinks/telemetry-enabled   <span class="tok-comment"># systemd unit stays off without sentinel</span>
 </code></pre></div>
-<p>The collector defensively redacts payloads, enforces body bounds, exposes <code>/healthz</code>/<code>/metrics</code>, and never enables telemetry itself. Inspect diagnostics and prepare/write reviewed support bundles:</p>
+<p>The collector defensively redacts payloads, enforces body bounds, exposes <code>/healthz</code>/<code>/metrics</code>, and never enables telemetry itself.</p>
+<p>Public telemetry publication is a separate opt-in path. Grant or revoke consent with <code>netctl telemetry grant|revoke</code>, inspect daemon ingest with <code>netctl telemetry ingest-status</code>, and run the authenticated ingest service with <code>quantlinks-telemetry-ingest</code> or <code>[telemetry] ingest_enabled</code>. Bind ingest to loopback or a private network and terminate TLS at a reviewed reverse proxy. Enrollment, credential revocation, and publication shutdown are in <a href="runbooks/telemetry-collector.html">runbooks/telemetry-collector.md</a>. Private support-bundle sharing is in <a href="runbooks/support-sharing.html">runbooks/support-sharing.md</a>. Inspect diagnostics and prepare/write reviewed support bundles:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="复制"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">复制</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> /var/lib/quantlinks <span class="tok-flag">--role</span> headless-relay diagnostics <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> /var/lib/quantlinks <span class="tok-flag">--role</span> headless-relay support-bundle prepare <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> /var/lib/quantlinks <span class="tok-flag">--role</span> headless-relay <span class="tok-flag">--confirm</span> \
@@ -223,6 +225,8 @@
 <li><strong>Identity rotation:</strong> <a href="runbooks/identity-rotation.html">runbooks/identity-rotation.md</a></li>
 <li><strong>Orphaned-route recovery:</strong> <a href="runbooks/orphaned-route-recovery.html">runbooks/orphaned-route-recovery.md</a></li>
 <li><strong>Incident response:</strong> <a href="runbooks/incident-response.html">runbooks/incident-response.md</a></li>
+<li><strong>Telemetry collector:</strong> <a href="runbooks/telemetry-collector.html">runbooks/telemetry-collector.md</a></li>
+<li><strong>Private support sharing:</strong> <a href="runbooks/support-sharing.html">runbooks/support-sharing.md</a></li>
 </ul>
 <p><code>netd</code> journals intended host-network state before applying it and reconciles on startup. Inspect with <code>netd --doctor</code>/<code>netctl doctor --json</code>; repair only after review with <code>netd --doctor --repair</code>/<code>netctl doctor --repair --confirm</code>.</p>
 <p><strong>Emergency stop</strong> (<code>netctl --confirm emergency-stop --reason TEXT</code> or UI Network) is idempotent and runs in deterministic order: abort transfers, tear down tunnels, unannounce, restore host routing, resolver, firewall, and clear the transmit queue. An empty transmit queue is treated as clear so production emergency stop completes all steps. Identity keys and airtime/regulatory ledgers are preserved.</p>

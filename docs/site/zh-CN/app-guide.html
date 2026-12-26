@@ -380,7 +380,7 @@
 <p>Three read-only diagnostics cards summarize newer link-layer state:</p>
 <ul>
 <li><strong>Fast-path tunnels</strong> lists authenticated QUIC sessions with session id, path, remote, TUN attachment/MTU, and datagrams to/from QUIC. Use <code>netctl fastpath-rendezvous begin|apply</code> to create/apply a direct-versus-relay rendezvous exchange with bounded UDP hole-punch probing.</li>
-<li><strong>Mesh paths</strong> lists learned next-hop routes with destination, next hop, interface id, hop count, and expiry timestamp. Configure additional interfaces under <code>[[network.interfaces]]</code> and regional modem parameters with <code>radio.region_preset</code> in the Network TOML draft.</li>
+<li><strong>Mesh paths</strong> lists learned next-hop routes with destination, next hop, interface id, hop count, and expiry timestamp. Live attach remains the <code>[radio]</code> modem. Extra <code>[[network.interfaces]]</code> entries are currently registry-only and must keep <code>enabled = false</code>. Set regional modem parameters with <code>radio.region_preset</code> in the Network TOML draft.</li>
 <li><strong>Resource transfers</strong> lists constrained chunked resource transfers with resource id, direction, state, chunks received/total, and bytes received/total. Start a transfer with <code>netctl resource-transfer --to HEX --data TEXT</code>.</li>
 </ul>
 <p>Empty cards mean no sessions, routes, or transfers have been reported yet. Use these together with the <code>fast-path</code>, <code>mesh</code>, and <code>resource</code> subsystem rows in Service diagnostics and <a href="networking-guide.html">networking-guide.md</a> / <a href="constrained-guide.html">constrained-guide.md</a> for setup and limits.</p>

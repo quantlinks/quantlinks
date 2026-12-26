@@ -87,6 +87,9 @@ happened and how to try the same flow in the control plane.
 **Guides and reference**
 
 - [User guide](docs/user-guide.md) — UI surfaces, CLI workflows, privacy defaults, and day-to-day use.
+- [Use-case guides](docs/use-cases.md) — encrypted chat, file transfer, decentralized web, VPNs, sandboxed services, voice/video, and constrained/DTN links.
+- [Mesh network guide](docs/mesh-network-guide.md) — multi-node RNode/KISS mesh setup, signed spectrum policy, verification, and troubleshooting.
+- [Mesh links design](docs/mesh-links-design.md) — identity-native mesh, fast links, consent-based telemetry, and private support sharing.
 - [Operator guide](docs/operator-guide.md) — roles, services, updates, telemetry, recovery, and emergency stop.
 - [CLI reference](docs/cli-reference.md) — `netctl`, `netd`, role binaries, and tooling flags.
 - [Configuration guide](docs/configuration-guide.md) — layered config, policy bundles, provenance, and plan/apply.
@@ -154,7 +157,7 @@ Typst source under `docs/whitepaper/`.
 | Transport | [`quantlinks-net-transport-proto`](crates/net-transport-proto/README.md), [`quantlinks-net-transport-io`](crates/net-transport-io/README.md), [`quantlinks-net-envelope`](crates/net-envelope/README.md), [`quantlinks-net-mesh`](crates/net-mesh/README.md), [`quantlinks-net-resource`](crates/net-resource/README.md), [`quantlinks-net-fastpath`](crates/net-fastpath/README.md) | Sans-io QUIC Multipath, adaptive UDP/TUN I/O, per-path envelope selection, identity-addressed mesh packets/paths/forwarding, resumable constrained resource chunk transfer, and mutually authenticated QUIC fast paths with relay rendezvous |
 | Constrained & delay-tolerant | [`quantlinks-net-constrained`](crates/net-constrained/README.md), [`quantlinks-net-air`](crates/net-air/README.md), [`quantlinks-net-air-iface`](crates/net-air-iface/README.md), [`quantlinks-net-parcel`](crates/net-parcel/README.md), [`quantlinks-net-dtn`](crates/net-dtn/README.md), [`quantlinks-net-resilience`](crates/net-resilience/README.md) | Parcel routing, airtime/duty-cycle control, radio drivers, custody, store-and-forward, contact plans, FEC/ARQ |
 | Overlay & discovery | [`quantlinks-net-overlay`](crates/net-overlay/README.md), [`quantlinks-net-vpn`](crates/net-vpn/README.md), [`quantlinks-net-media`](crates/net-media/README.md) | DHT records, spanning-tree mesh, garlic multiplexing, L3 TUN, voice/video |
-| Content & applications | [`quantlinks-net-blobs`](crates/net-blobs/README.md), [`quantlinks-net-sync`](crates/net-sync/README.md), [`quantlinks-net-web`](crates/net-web/README.md), [`quantlinks-net-plugins`](crates/net-plugins/README.md), [`quantlinks-net-support`](crates/net-support/README.md), [`quantlinks-net-telemetry`](crates/net-telemetry/README.md) | Verified blobs, CRDT sync, signed web bundles, Wasmtime plugin host, private support-inbox reader authorization, and consent-gated public telemetry projection |
+| Content & applications | [`quantlinks-net-blobs`](crates/net-blobs/README.md), [`quantlinks-net-sync`](crates/net-sync/README.md), [`quantlinks-net-web`](crates/net-web/README.md), [`quantlinks-net-plugins`](crates/net-plugins/README.md), [`quantlinks-net-support`](crates/net-support/README.md), [`quantlinks-net-telemetry`](crates/net-telemetry/README.md), [`quantlinks-net-telemetry-collector`](crates/net-telemetry-collector/README.md) | Verified blobs, CRDT sync, signed web bundles, Wasmtime plugin host, private support-inbox reader authorization, consent-gated public telemetry projection, and authenticated telemetry ingest with k-anonymous public aggregates |
 | Node & management | [`quantlinks-node-daemon`](crates/node-daemon/README.md), [`quantlinks-net-config`](crates/net-config/README.md), [`quantlinks-net-api`](crates/net-api/README.md), [`quantlinks-net-supervisor`](crates/net-supervisor/README.md), [`quantlinks-net-keystore`](crates/net-keystore/README.md), [`quantlinks-net-local-ipc`](crates/net-local-ipc/README.md), [`quantlinks-net-resolver`](crates/net-resolver/README.md), [`quantlinks-net-update`](crates/net-update/README.md), [`quantlinks-net-release`](crates/net-release/README.md), [`quantlinks-net-obs`](crates/net-obs/README.md), [`quantlinks-net-policy`](crates/net-policy/README.md), [`quantlinks-net-verification`](crates/net-verification/README.md) | Daemon orchestration, configuration, local API, local IPC, workload supervision, key custody, updates, release tooling, telemetry, policy, conformance verification |
 | Clients | [`quantlinks-netctl`](crates/netctl/README.md), [`quantlinks-net-ui`](crates/net-ui/README.md) | Thin CLI management client and desktop control plane |
 
@@ -273,13 +276,14 @@ and Windows desktop/installer/distribution details.
 The localized, versioned static documentation site is checked into `docs/site/`
 and deployed to GitHub Pages at https://quantlinks.github.io/quantlinks/
 whenever `main` updates. It contains the home page, quick start, two-node
-tutorial, install guide, user guide, operator guide, CLI reference,
-configuration guide, troubleshooting guide, API/config references, features,
-programs, settings, networking, content, plugins, constrained operation,
-identity, observability, limits, roles, policy, update signing, release process,
-release engineering, threat model, verification, security policy, documentation
-guide, runbooks, and the in-app UI guide in English, French, Simplified Chinese,
-Arabic, and Spanish.
+tutorial, install guide, user guide, use-case guides, mesh-network guide,
+mesh-links design, operator guide, CLI reference, configuration guide,
+troubleshooting guide, API/config references, features, programs, settings,
+networking, content, plugins, constrained operation, identity, observability,
+limits, roles, policy, update signing, release process, release engineering,
+threat model, verification, security policy, documentation guide, runbooks,
+and the in-app UI guide in English, French, Simplified Chinese, Arabic, and
+Spanish.
 
 The site is generated locally with:
 

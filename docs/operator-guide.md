@@ -66,6 +66,7 @@ quantlinks-propagation --smoke
 quantlinks-identity --smoke
 quantlinks-update-server --smoke
 quantlinks-telemetry-collector --smoke
+quantlinks-telemetry-ingest --smoke
 ```
 
 Role service units live under `packaging/systemd/` and are installed by Linux
@@ -173,8 +174,18 @@ sudo touch /etc/quantlinks/telemetry-enabled   # systemd unit stays off without 
 ```
 
 The collector defensively redacts payloads, enforces body bounds, exposes
-`/healthz`/`/metrics`, and never enables telemetry itself. Inspect diagnostics
-and prepare/write reviewed support bundles:
+`/healthz`/`/metrics`, and never enables telemetry itself.
+
+Public telemetry publication is a separate opt-in path. Grant or revoke
+consent with `netctl telemetry grant|revoke`, inspect daemon ingest with
+`netctl telemetry ingest-status`, and run the authenticated ingest service
+with `quantlinks-telemetry-ingest` or `[telemetry] ingest_enabled`. Bind
+ingest to loopback or a private network and terminate TLS at a reviewed
+reverse proxy. Enrollment, credential revocation, and publication shutdown
+are in [runbooks/telemetry-collector.md](runbooks/telemetry-collector.md).
+Private support-bundle sharing is in
+[runbooks/support-sharing.md](runbooks/support-sharing.md). Inspect
+diagnostics and prepare/write reviewed support bundles:
 
 ```sh
 netctl --state-dir /var/lib/quantlinks --role headless-relay diagnostics --json
@@ -193,6 +204,8 @@ raw keys/tokens/plaintext. See
 - **Identity rotation:** [runbooks/identity-rotation.md](runbooks/identity-rotation.md)
 - **Orphaned-route recovery:** [runbooks/orphaned-route-recovery.md](runbooks/orphaned-route-recovery.md)
 - **Incident response:** [runbooks/incident-response.md](runbooks/incident-response.md)
+- **Telemetry collector:** [runbooks/telemetry-collector.md](runbooks/telemetry-collector.md)
+- **Private support sharing:** [runbooks/support-sharing.md](runbooks/support-sharing.md)
 
 `netd` journals intended host-network state before applying it and reconciles
 on startup. Inspect with `netd --doctor`/`netctl doctor --json`; repair only

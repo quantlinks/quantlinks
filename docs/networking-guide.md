@@ -36,9 +36,11 @@ for identity-derived mesh endpoints:
   pending handshakes time out after bounded attempts; periodic scoped announces
   feed the learned path table, discovered radio peers automatically start link
   setup, and emergency stop stops the frame-transport and radio workers.
-- Multiple interfaces are configured through `[radio]` plus
+- Live mesh attach currently uses the `[radio]` modem. Extra
   `[[network.interfaces]]` entries (`rnode`, `kiss`, `udp`, `quic`, `lan`,
-  `relay`; role `local`, `relay`, or `uplink`). Regional modem presets are
+  `relay`; role `local`, `relay`, or `uplink`) are registry-only today and
+  must keep `enabled = false`; validation rejects enabled additional
+  interfaces until a transport is wired. Regional modem presets are
   selected with `radio.region_preset` (`us915`, `eu868`, `au915`, `as923`,
   `in865`, `kr920`) and explicit fields override preset defaults. Outbound
   queues are bounded per `(interface, next-hop)` neighbour and drain control,

@@ -130,11 +130,14 @@ The repository is organized as a multi-crate Cargo workspace that isolates pure 
     [net-auth], [pq-ucan delegation, lease and revocation-epoch semantics, did:key principal verification], [pq-ucan, UCAN 1.0 (ucan/dlg\@1.0.0)], [Control Plane],
     [net-transport-proto], [Sans-io QUIC Multipath, QAD, QNT hole-punching, BBR/CUBIC, ECN state (E1+)], [published noq-proto 1.7.0], [Data Plane],
     [net-transport-io], [OS-adaptive UDP batching/offload, completion I/O, socket buffer tuning (E1+)], [published noq 1.7.0, tokio, compio (optional bulk/disk)], [Data Plane],
+    [net-fastpath], [Mutually authenticated QUIC fast paths, relay rendezvous, and direct/relay path selection], [net-crypto, net-transport-io, net-transport-proto, net-vpn, tokio], [Data Plane],
     [net-envelope], [Per-path envelope and suite selection, wire-cost accounting, limit enforcement, downgrade pinning], [internal policy model], [Control + Data Plane],
+    [net-mesh], [Identity-addressed mesh packets, bounded path tables, and sans-io forwarding decisions], [net-crypto], [Data Plane],
     [net-constrained], [Sans-io parcel, DODAG, custody, and store-and-forward core for E0–E1], [RFC 6550/6206/9171-informed, noq-independent], [Data Plane],
     [net-air], [Airtime ledger, duty-cycle and regional regulatory profiles, CSMA/LBT, fragmentation], [ETSI EN 300 220, FCC Part 15.247], [Data Plane],
-    [net-air-iface], [RNode, KISS, AX.25, serial, BLE, and Pipe interface drivers], [RNode firmware protocol, tokio-serial, btleplug], [Data Plane],
+    [net-air-iface], [RNode, KISS, AX.25, serial, BLE, and Pipe interface drivers], [RNode firmware protocol, serial2 (optional hardware feature)], [Data Plane],
     [net-parcel], [Custody queues, TTL, priority, sequence-vector sync, sneakernet bundles], [redb, SHA-384], [Control + Storage],
+    [net-resource], [Sans-io constrained resource offers, chunk framing, retransmission, and resumable reassembly], [net-crypto, net-mesh, SHA-384], [Data Plane],
     [net-dtn], [Contact plans, schedule-aware routing, custody signals, deep-space leases], [BPv7/LTP-informed, noq-independent], [Control + Relay],
     [net-resilience], [Link adaptation, FEC/HARQ, NACK-only ARQ, path diversity, make-before-break], [E0 fountain codec, LDPC, airtime model], [Data Plane],
     [net-media], [PTT state machine, portable reference codecs, jitter buffer, media bundles, transcripts], [portable reference codecs, E0 fountain codec], [Data Plane],
@@ -145,7 +148,10 @@ The repository is organized as a multi-crate Cargo workspace that isolates pure 
     [net-sync], [CRDT rooms/documents, signed append-only logs, local relational state projection], [loro / automerge (v3)], [Control + Storage],
     [net-web], [Local HTTP/3 gateway, signed site manifests, compressed signed bundles], [hyper, hyper-rustls], [Control + Local Gateway],
     [net-plugins], [Sandboxed Wasmtime Component Model host and local UDS/Named-Pipe gRPC IPC], [wasmtime (WASI 0.3), interprocess, tonic / grpc], [Sandbox / IPC Boundary],
-    [node-daemon], [Unified CLI, background service lifecycle, policy engine, qlog telemetry], [clap, tracing, qlog], [Orchestrator],
+    [net-support], [Private support-inbox invitations, one-bundle grants, and scoped reader authorization], [net-crypto, serde], [Control Plane],
+    [net-telemetry], [Typed consent-based telemetry fields and privacy-preserving public projections], [net-crypto, serde], [Control Plane],
+    [net-telemetry-collector], [Authenticated telemetry ingestion and k-anonymous public dataset aggregation], [net-crypto, net-telemetry, serde, serde_json], [Control Plane],
+    [node-daemon], [Unified CLI, background service lifecycle, policy engine, qlog telemetry], [hand-rolled CLI parser, tracing, qlog], [Orchestrator],
     [net-config], [Declarative configuration schema, policy bundles, layered resolution, provenance, migration, plan/diff], [serde, schemars, figment-style layering], [Control Plane],
     [net-api], [Versioned management IDL, JSON transcoding, streaming events, session authority], [tonic, prost, connect-style transcoding], [Control Plane],
     [net-supervisor], [Workload state machines, health checks, restart policy, resource governors], [tokio-util, backoff], [Control Plane],
@@ -845,7 +851,7 @@ A protocol can be open at the client and closed at the network127. The recurring
 
 == Commons Invariants
 
-- #strong[Every role is self-hostable.] Relay, gateway, bootstrap/DHT, transport node, propagation node, identity, update server, and telemetry collector each have a published reference implementation under the same licence as the client. A role that exists only as a hosted service is a design defect.
+- #strong[Every role is self-hostable.] Relay, gateway, bootstrap/DHT, transport node, propagation node, identity, update server, telemetry collector, and telemetry ingest each have a published reference implementation under the same licence as the client. A role that exists only as a hosted service is a design defect.
 - #strong[No open-core split.] There is no feature required to run a network that is reserved for a paid tier. The gateway, relay, identity, and control-plane daemons are not "enterprise editions."
 - #strong[No protocol-level meter.] The protocol has no token, no mandatory paid relay, and no metered identity. Relay operators may set policy; the default path does not require a toll.
 - #strong[No mandatory account.] Identity, discovery, and updates work without registration, a vendor account, or a central API.
