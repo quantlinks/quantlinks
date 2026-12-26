@@ -92,6 +92,15 @@ fn toml_schema_migration_validation_and_secret_handles() {
         ConfigDocument::from_toml(bad_route),
         Err(ConfigError::InvalidValue(_))
     ));
+    for default_route in [
+        "[vpn]\nroutes = [\"0.0.0.0/0\"]\n",
+        "[vpn]\nroutes = [\"::/0\"]\n",
+    ] {
+        assert!(matches!(
+            ConfigDocument::from_toml(default_route),
+            Err(ConfigError::InvalidValue(_))
+        ));
+    }
     let bad_garlic = "[routing]\nallow_garlic = true\nallow_relay = false\n";
     assert!(matches!(
         ConfigDocument::from_toml(bad_garlic),

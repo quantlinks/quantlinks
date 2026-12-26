@@ -173,6 +173,24 @@ fn listener_accepts_sequential_connections_on_one_instance() {
 
 #[cfg(unix)]
 #[test]
+fn unix_listener_socket_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let (endpoint, cleanup_dir) = test_endpoint("mode");
+    let path = endpoint.name().to_string();
+    let listener = LocalListener::bind(endpoint).unwrap();
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+    drop(listener);
+    if let Some(dir) = cleanup_dir {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => {}
+            Err(_error) => {}
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn accepted_connection_times_out_when_client_sends_nothing() {
     let (endpoint, cleanup_dir) = test_endpoint("timeout");
     let listener = LocalListener::bind(endpoint).unwrap();

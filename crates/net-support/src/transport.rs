@@ -194,6 +194,9 @@ impl SignedSupportGrant {
         if now_ms >= self.grant.expires_at_ms {
             return Err(SupportTransportError::Policy("grant expired"));
         }
+        if SupportId::from_identity_public_key(&self.signer_identity_key) != self.grant.sender {
+            return Err(SupportTransportError::Policy("grant sender mismatch"));
+        }
         Ok(self.grant.clone())
     }
 }
@@ -237,7 +240,8 @@ impl SupportSubmission {
         })
     }
 
-    /// Verifies the signed grant and the package digest/size binding.
+    /// Verifies the signed grant, package digest/size binding, sender
+    /// signature, and manifest identity fields.
     pub fn verify(&self, now_ms: u64) -> Result<SupportBundleGrant, SupportTransportError> {
         let grant = self.grant.verify(now_ms)?;
         let digest = support_package_digest(&self.package)?;
@@ -246,6 +250,25 @@ impl SupportSubmission {
         }
         if self.package.len() as u64 != grant.package_size {
             return Err(SupportTransportError::Policy("package size mismatch"));
+        }
+        let package = crate::package::SupportPackage::decode(&self.package)?;
+        package.verify_signature()?;
+        if package.manifest.inbox != grant.inbox
+            || package.manifest.recipient != grant.recipient
+            || package.manifest.sender != grant.sender
+            || package.manifest.bundle_id != grant.bundle_id
+        {
+            return Err(SupportTransportError::Policy(
+                "package manifest does not match grant",
+            ));
+        }
+        if package.manifest.sender_identity_key != self.grant.signer_identity_key {
+            return Err(SupportTransportError::Policy(
+                "package sender identity does not match grant signer",
+            ));
+        }
+        if now_ms >= package.manifest.expires_at_ms {
+            return Err(SupportTransportError::Policy("package expired"));
         }
         Ok(grant)
     }
@@ -546,6 +569,14 @@ pub fn prepare_share_submission(
         signed_invite.invite.recipient,
         now_ms,
     )?;
+    if sender != SupportId::from_identity_public_key(sender_identity.public_key().as_bytes()) {
+        return Err(SupportTransportError::Policy("sender identity mismatch"));
+    }
+    if recipient_kem_public_key.is_empty() {
+        return Err(SupportTransportError::Policy(
+            "recipient kem key is required",
+        ));
+    }
     if grant_expires_at_ms <= now_ms || grant_expires_at_ms > signed_invite.invite.expires_at_ms {
         return Err(SupportTransportError::Policy("grant expiry exceeds invite"));
     }
@@ -681,7 +712,7 @@ mod tests {
             used: false,
         };
         let bundle_id = random_id();
-        let sender_id = random_id();
+        let sender_id = SupportId::from_identity_public_key(sender.public_key().as_bytes());
         let sender_signed_invite = SignedSupportInvite::create(invite.clone(), &owner).unwrap();
         sender_signed_invite
             .verify(invite.inbox, invite.recipient, 1_000)
@@ -802,7 +833,7 @@ mod tests {
             &owner,
         )
         .unwrap();
-        let sender = random_id();
+        let sender = SupportId::from_identity_public_key(sender_identity.public_key().as_bytes());
         let bundle_id = random_id();
         let grant_id = random_id();
         let (submission, wire) = prepare_share_submission(
@@ -821,6 +852,90 @@ mod tests {
         .unwrap();
         assert_eq!(submission.verify(2_000).unwrap().bundle_id, bundle_id);
         let decoded = SupportTransportMessage::decode(&wire).unwrap();
-        assert_eq!(decoded, SupportTransportMessage::Submission(submission));
+        assert_eq!(
+            decoded,
+            SupportTransportMessage::Submission(submission.clone())
+        );
+        assert!(submission.verify(2_000).is_ok());
+        assert!(
+            prepare_share_submission(
+                &signed_invite,
+                &sender_identity,
+                sender,
+                bundle_id,
+                grant_id,
+                &[],
+                1_000,
+                40_000,
+                30_000,
+                2_000,
+                b"reviewed redacted bundle bytes",
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn submission_verify_rejects_unsigned_or_mismatched_packages() {
+        let sender = identity_from_seed(&[37_u8; 32]).unwrap();
+        let recipient_kem = AwsLcProvider::new()
+            .kem_generate(&net_crypto::Suite::V1)
+            .unwrap();
+        let sender_id = SupportId::from_identity_public_key(sender.public_key().as_bytes());
+        let random_id = || SupportId::from_bytes(net_crypto::random_array::<16>().unwrap());
+        let invite_id = random_id();
+        let bundle_id = random_id();
+        let inbox = random_id();
+        let recipient = random_id();
+        let package = SupportPackage::seal(
+            &sender,
+            bundle_id,
+            inbox,
+            sender_id,
+            recipient,
+            recipient_kem.public_key().as_bytes(),
+            1_000,
+            30_000,
+            b"bundle bytes",
+        )
+        .unwrap();
+        let package_bytes = package.encode().unwrap();
+        let grant = SupportBundleGrant {
+            id: random_id(),
+            bundle_id,
+            inbox,
+            recipient,
+            sender: sender_id,
+            package_digest: support_package_digest(&package_bytes).unwrap(),
+            package_size: package_bytes.len() as u64,
+            expires_at_ms: 40_000,
+            one_time: true,
+            revoked: false,
+        };
+        let submission =
+            SupportSubmission::create(invite_id, grant.clone(), package_bytes.clone(), &sender)
+                .unwrap();
+        submission.verify(2_000).unwrap();
+
+        let mut mismatched = grant;
+        mismatched.bundle_id = random_id();
+        mismatched.package_digest = support_package_digest(&package_bytes).unwrap();
+        let bad = SupportSubmission::create(invite_id, mismatched, package_bytes, &sender).unwrap();
+        assert!(matches!(
+            bad.verify(2_000),
+            Err(SupportTransportError::Policy(
+                "package manifest does not match grant"
+            ))
+        ));
+        let mismatched_sender = SupportBundleGrant {
+            sender: random_id(),
+            ..submission.grant.grant
+        };
+        assert!(
+            SupportSubmission::create(invite_id, mismatched_sender, submission.package, &sender)
+                .unwrap()
+                .verify(2_000)
+                .is_err()
+        );
     }
 }

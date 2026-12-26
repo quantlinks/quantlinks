@@ -635,6 +635,7 @@ fn crash_reconcile_restores_journaled_network_state_and_doctor_repairs_orphans()
         Err(DaemonError::AlreadyRunning(_))
     ));
     drop(first);
+    assert!(lock_path.exists());
     let _second = InstanceLock::acquire(&lock_path).unwrap();
     cleanup(&dir);
 }
