@@ -22,6 +22,9 @@ smoke_packages=(
   quantlinks-net-sync
   quantlinks-net-update
   quantlinks-net-api
+  quantlinks-net-auth
+  quantlinks-net-crypto
+  quantlinks-net-policy
 )
 smoke_args=()
 for package in "${smoke_packages[@]}"; do

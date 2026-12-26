@@ -243,7 +243,9 @@ jobs:
           if [[ -f dist/macos/quantlinks-macos-universal.dmg ]]; then
             hdiutil attach dist/macos/quantlinks-macos-universal.dmg -nobrowse -readonly -mountpoint dist/macos/mount
             test -x dist/macos/mount/Quantlinks.app/Contents/MacOS/quantlinks-desktop
+            test -x dist/macos/mount/Quantlinks.app/Contents/MacOS/netd
             test -f dist/macos/mount/Quantlinks.app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist
+            test "$(/usr/libexec/PlistBuddy -c 'Print :BundleProgram' dist/macos/mount/Quantlinks.app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist)" = "Contents/MacOS/netd"
             hdiutil detach dist/macos/mount
           fi
       - name: Sign and notarize when operator credentials are configured

@@ -1,0 +1,42 @@
+//! Deterministic fuzz smoke corpus for `PolicyBundle` JSON and signed envelopes.
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::integer_division_remainder_used,
+    clippy::missing_docs_in_private_items,
+    let_underscore_drop,
+    clippy::let_underscore_must_use,
+    clippy::let_underscore_untyped,
+    clippy::unwrap_used,
+    reason = "fuzz smoke test feeds pseudo-random bytes to untrusted policy decoders"
+)]
+
+use net_policy::{PolicyBundle, SignedPolicyBundle};
+
+#[test]
+fn policy_decoders_never_panic_on_smoke_corpus() {
+    let mut state = 0x504f_4c49_4359_736d_u64;
+    for _ in 0..1_500_u32 {
+        state ^= state.wrapping_shl(13);
+        state ^= state.wrapping_shr(7);
+        state ^= state.wrapping_shl(17);
+        let len = usize::try_from(state & 0x1ff).unwrap();
+        let mut bytes = Vec::with_capacity(len);
+        let mut next = state;
+        for _ in 0..len {
+            next = next.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            bytes.push(u8::try_from((next >> 32) & 0xff).unwrap());
+        }
+        if let Ok(bundle) = serde_json::from_slice::<PolicyBundle>(&bytes) {
+            let _ = bundle.validate();
+        }
+        if let Ok(signed) = serde_json::from_slice::<SignedPolicyBundle>(&bytes) {
+            let _ = signed.verify();
+        }
+        let mut mutated = bytes.clone();
+        if let Some(first) = mutated.first_mut() {
+            *first ^= 0xff;
+        }
+        drop(serde_json::from_slice::<PolicyBundle>(&mutated));
+        drop(serde_json::from_slice::<SignedPolicyBundle>(&mutated));
+    }
+}

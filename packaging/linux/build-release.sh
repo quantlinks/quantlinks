@@ -147,6 +147,8 @@ Release: 1
 Summary: Post-quantum peer-to-peer network node, role tools, and desktop control plane
 License: AGPL-3.0-only
 BuildArch: $(case "$target" in aarch64-*) echo aarch64;; *) echo x86_64;; esac)
+Requires: gtk3
+Requires: webkit2gtk4.1
 AutoReqProv: no
 
 %description
@@ -170,6 +172,12 @@ if [ -e /etc/resolv.conf ] && [ ! -L /etc/resolv.conf ]; then
   touch /etc/resolv.conf.quantlinks-backup
   chown quantlinks:quantlinks /etc/resolv.conf /etc/resolv.conf.quantlinks-backup || true
 fi
+systemctl daemon-reload >/dev/null 2>&1 || :
+
+%preun
+systemctl stop quantlinks-netd.service >/dev/null 2>&1 || :
+
+%postun
 systemctl daemon-reload >/dev/null 2>&1 || :
 
 %files

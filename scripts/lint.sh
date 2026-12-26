@@ -567,9 +567,23 @@ with plist_path.open("rb") as handle:
     plist = plistlib.load(handle)
 require(plist.get("Label") == "org.quantlinks.netd", "launchd Label mismatch")
 require(plist.get("RunAtLoad") is True, "launchd RunAtLoad must be true")
+require(plist.get("BundleProgram") == "Contents/MacOS/netd",
+        "launchd BundleProgram must invoke bundled Contents/MacOS/netd")
 args = plist.get("ProgramArguments") or []
-require(args and args[0].endswith("/netd"), "launchd ProgramArguments must invoke netd")
+require(args and args[0] in {"netd", "Contents/MacOS/netd"},
+        "launchd ProgramArguments must invoke bundled netd")
 require("--headless" in args, "launchd ProgramArguments must start headless")
+require("--state-dir" in args, "launchd ProgramArguments must set --state-dir")
+state_idx = args.index("--state-dir")
+require(state_idx + 1 < len(args)
+        and args[state_idx + 1] == "/Library/Application Support/quantlinks/state",
+        "launchd state dir must remain /Library/Application Support/quantlinks/state")
+for arg in args:
+    if arg.startswith("/"):
+        require(arg == "/Library/Application Support/quantlinks/state",
+                f"launchd must not invoke a non-bundled/uninstalled binary path: {arg}")
+    require(arg != "/Library/Application Support/quantlinks/netd",
+            "launchd must not invoke an uninstalled Application Support netd binary")
 require("KeepAlive" in plist, "launchd KeepAlive must be configured")
 
 installer = pathlib.Path("packaging/windows/Install-NetdService.ps1")
@@ -839,7 +853,8 @@ for target in ["decode_vpn_packets", "decode_sync_objects", "decode_update_objec
 fuzz_smoke_script = pathlib.Path("scripts/verify/fuzz-smoke.sh").read_text(encoding="utf-8")
 require("--test fuzz_smoke" in fuzz_smoke_script,
         "fuzz-smoke.sh must run the fuzz_smoke test target")
-for crate in ["quantlinks-net-vpn", "quantlinks-net-sync", "quantlinks-net-update", "quantlinks-net-api"]:
+for crate in ["quantlinks-net-vpn", "quantlinks-net-sync", "quantlinks-net-update", "quantlinks-net-api",
+              "quantlinks-net-auth", "quantlinks-net-crypto", "quantlinks-net-policy"]:
     require(f"  {crate}\n" in fuzz_smoke_script,
             f"fuzz-smoke.sh missing smoke suite for {crate}")
 print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, verification, and role assets validated", file=sys.stderr)
