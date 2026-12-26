@@ -3362,7 +3362,6 @@ version = "1.2.2"
 dependencies = [
  "interprocess",
  "nix",
- "rustix",
  "serde",
  "serde_json",
  "widestring",

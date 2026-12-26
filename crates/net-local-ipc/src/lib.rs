@@ -403,14 +403,14 @@ impl LocalListener {
             unix,
             not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
         ))]
-        let previous_umask = rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o177));
+        let previous_umask = nix::sys::stat::umask(nix::sys::stat::Mode::from_bits_truncate(0o177));
         let bind_result = options.create_sync();
         #[cfg(all(
             unix,
             not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
         ))]
         {
-            let _restored = rustix::process::umask(previous_umask);
+            let _restored = nix::sys::stat::umask(previous_umask);
             drop(bind_guard);
         }
         let inner = bind_result.map_err(|error| LocalIpcError::Io(error.to_string()))?;
