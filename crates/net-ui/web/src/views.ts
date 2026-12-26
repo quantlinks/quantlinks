@@ -8,7 +8,13 @@ import { friendlyErrorMessage } from "./errors";
 import { el } from "./dom";
 import type { I18n } from "./i18n";
 import { parseDocSections, renderMarkdownBody } from "./markdown";
-import type { AppState, DelegationRequest, SupportInboxDraft, TelemetryConsentDraft } from "./state";
+import type {
+  AppState,
+  ConfirmGates,
+  DelegationRequest,
+  SupportInboxDraft,
+  TelemetryConsentDraft,
+} from "./state";
 import {
   PRESETS,
   derivedConnectionKind,
@@ -16,6 +22,7 @@ import {
   latestPaths,
   loadState,
   revokeDelegation,
+  setKillSwitch,
   workloadsOfKind,
 } from "./state";
 import {
@@ -170,6 +177,38 @@ function invalidatePlan(state: AppState, source?: "network" | "connect"): void {
   state.plan = null;
   state.plannedToml = "";
   state.planSource = null;
+  if (!source || source === "network") state.confirmGates.networkApply = false;
+  if (!source || source === "connect") state.confirmGates.connectApply = false;
+}
+
+function bindTextDraft(
+  input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
+  value: string,
+  write: (next: string) => void,
+): void {
+  input.value = value;
+  const eventName = input instanceof HTMLSelectElement ? "change" : "input";
+  input.addEventListener(eventName, () => {
+    write(input.value);
+  });
+}
+
+function bindConfirmGate(
+  input: HTMLInputElement,
+  button: HTMLButtonElement,
+  state: AppState,
+  key: keyof ConfirmGates,
+  extraEnabled: () => boolean = () => true,
+): void {
+  input.checked = state.confirmGates[key];
+  const refresh = (): void => {
+    button.disabled = !(input.checked && extraEnabled());
+  };
+  input.addEventListener("change", () => {
+    state.confirmGates[key] = input.checked;
+    refresh();
+  });
+  refresh();
 }
 
 async function applyConfigPlan(
@@ -191,6 +230,8 @@ async function applyConfigPlan(
   state.plannedToml = "";
   state.planSource = null;
   state.settingsDraft = {};
+  state.confirmGates.networkApply = false;
+  state.confirmGates.connectApply = false;
   await loadState(client, state);
   state.status.generation = response.generation;
   return response;
@@ -269,14 +310,8 @@ function renderApplyControls(ctx: ViewContext, source: "network" | "connect"): H
     },
     [i18n.t("network-apply-button")],
   );
-  const refresh = (): void => {
-    applyButton.disabled = !(
-      confirm.checked &&
-      state.plan !== null &&
-      state.planSource === source
-    );
-  };
-  confirm.addEventListener("change", refresh);
+  const gate: keyof ConfirmGates = source === "network" ? "networkApply" : "connectApply";
+  bindConfirmGate(confirm, applyButton, state, gate, () => state.plan !== null && state.planSource === source);
   applyButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
       if (!confirm.checked) throw new Error(i18n.t("confirm-required"));
@@ -298,7 +333,6 @@ function renderApplyControls(ctx: ViewContext, source: "network" | "connect"): H
       if (reloadError) ctx.setError(reloadError);
     });
   });
-  refresh();
   return el("div", { class: "plan-apply-controls" }, [
     el("div", { class: "form-row" }, [
       confirm,
@@ -664,22 +698,28 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
     ariaLabel: i18n.t("contact-add-link-label"),
   });
   linkInput.setAttribute("placeholder", i18n.t("contact-add-link-placeholder"));
-  if (state.pendingContactLink.length > 0) {
-    linkInput.value = state.pendingContactLink;
+  if (state.formDrafts.contactAddLink.length === 0 && state.pendingContactLink.length > 0) {
+    state.formDrafts.contactAddLink = state.pendingContactLink;
   }
+  bindTextDraft(linkInput, state.formDrafts.contactAddLink, (value) => {
+    state.formDrafts.contactAddLink = value;
+  });
   const nameInput = el("input", {
     id: "contact-add-petname",
     type: "text",
     ariaLabel: i18n.t("contact-add-petname-label"),
   });
   nameInput.setAttribute("placeholder", i18n.t("contact-add-petname-placeholder"));
-  if (state.pendingContactLink.length > 0) {
+  if (state.formDrafts.contactAddPetname.length === 0 && state.pendingContactLink.length > 0) {
     try {
-      nameInput.value = parseContactLink(state.pendingContactLink).claimedName;
+      state.formDrafts.contactAddPetname = parseContactLink(state.pendingContactLink).claimedName;
     } catch {
       // Invalid pending links are reported when the operator submits the form.
     }
   }
+  bindTextDraft(nameInput, state.formDrafts.contactAddPetname, (value) => {
+    state.formDrafts.contactAddPetname = value;
+  });
   const addContactFromRaw = async (rawLink: string, rawName: string): Promise<void> => {
     const parsed = parseContactLink(rawLink);
     const enteredName = validateContactName(rawName, false);
@@ -710,6 +750,8 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
       );
     }
     state.pendingContactLink = "";
+    state.formDrafts.contactAddLink = "";
+    state.formDrafts.contactAddPetname = "";
     ctx.setNotice(existing ? i18n.t("contact-updated") : i18n.t("contact-added"));
   };
   const addButton = el(
@@ -1039,10 +1081,16 @@ function renderProfilesCard(ctx: ViewContext): HTMLElement {
     ariaLabel: i18n.t("profile-name-label"),
   });
   nameInput.setAttribute("placeholder", i18n.t("profile-name-placeholder"));
+  bindTextDraft(nameInput, state.formDrafts.profileName, (value) => {
+    state.formDrafts.profileName = value;
+  });
   const descriptionInput = el("input", {
     id: "profile-description",
     type: "text",
     ariaLabel: i18n.t("profile-description-label"),
+  });
+  bindTextDraft(descriptionInput, state.formDrafts.profileDescription, (value) => {
+    state.formDrafts.profileDescription = value;
   });
   const save = el(
     "button",
@@ -1065,6 +1113,8 @@ function renderProfilesCard(ctx: ViewContext): HTMLElement {
         workspaceIdempotencyKey("profile-save"),
       );
       state.profiles = profilesFromRecords(response.profiles);
+      state.formDrafts.profileName = "";
+      state.formDrafts.profileDescription = "";
       ctx.setNotice(
         response.replaced
           ? i18n.t("profile-updated", { name })
@@ -1235,7 +1285,13 @@ function renderConnectivityPauseCard(ctx: ViewContext): HTMLElement {
     ariaLabel: i18n.t("pause-reason-label"),
   });
   reasonInput.setAttribute("placeholder", i18n.t("pause-reason-placeholder"));
-  reasonInput.value = paused ? state.connectivityReason : "";
+  if (paused) {
+    reasonInput.value = state.connectivityReason;
+  } else {
+    bindTextDraft(reasonInput, state.formDrafts.pauseReason, (value) => {
+      state.formDrafts.pauseReason = value;
+    });
+  }
   const button = el(
     "button",
     {
@@ -1273,6 +1329,7 @@ function renderConnectivityPauseCard(ctx: ViewContext): HTMLElement {
       );
       state.connectivityPaused = response.paused;
       state.connectivityReason = response.paused ? reason : "";
+      if (response.paused) state.formDrafts.pauseReason = "";
       ctx.setNotice(i18n.t("pause-notice-paused"));
     });
   });
@@ -1371,37 +1428,39 @@ function renderConnect(ctx: ViewContext): HTMLElement {
     );
   }
   section.append(card(i18n.t("connect-presets-card"), [list]));
-  const label = el("code", { class: "share-link-value", id: "pending-share-id" }, [
-    `p2p://share/${state.pendingShareId}`,
-  ]);
-  const preview = el(
-    "button",
-    {
-      type: "button",
-      id: "pending-share-preview",
-      ariaLabel: i18n.t("share-preview"),
-    },
-    [i18n.t("share-preview")],
-  );
-  preview.addEventListener("click", () => {
-    void runAction(ctx, async () => {
-      const response = await client.readShareLink(state.pendingShareId);
-      ctx.setNotice(
-        i18n.t("share-preview-notice", {
-          id: response.id,
-          size: i18n.richNumber(response.size_bytes),
-          digest: response.digest_hex.slice(0, 12),
-        }),
-      );
+  if (state.pendingShareId.length > 0) {
+    const label = el("code", { class: "share-link-value", id: "pending-share-id" }, [
+      `p2p://share/${state.pendingShareId}`,
+    ]);
+    const preview = el(
+      "button",
+      {
+        type: "button",
+        id: "pending-share-preview",
+        ariaLabel: i18n.t("share-preview"),
+      },
+      [i18n.t("share-preview")],
+    );
+    preview.addEventListener("click", () => {
+      void runAction(ctx, async () => {
+        const response = await client.readShareLink(state.pendingShareId);
+        ctx.setNotice(
+          i18n.t("share-preview-notice", {
+            id: response.id,
+            size: i18n.richNumber(response.size_bytes),
+            digest: response.digest_hex.slice(0, 12),
+          }),
+        );
+      });
     });
-  });
-  section.append(
-    card(i18n.t("share-links-title"), [
-      el("p", { class: "explainer" }, [i18n.t("deep-link-share-loaded", { id: state.pendingShareId })]),
-      label,
-      el("div", { class: "action-row" }, [preview]),
-    ], "card pending-share-card"),
-  );
+    section.append(
+      card(i18n.t("share-links-title"), [
+        el("p", { class: "explainer" }, [i18n.t("deep-link-share-loaded", { id: state.pendingShareId })]),
+        label,
+        el("div", { class: "action-row" }, [preview]),
+      ], "card pending-share-card"),
+    );
+  }
   section.append(renderConnectivityPauseCard(ctx));
   section.append(renderMessages(ctx));
   if (state.plan && state.planSource === "connect") {
@@ -1511,15 +1570,24 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
     el("option", { value: "file" }, [i18n.t("share-kind-file")]),
     el("option", { value: "site" }, [i18n.t("share-kind-site")]),
   );
+  bindTextDraft(shareKind, state.formDrafts.shareKind || "file", (value) => {
+    state.formDrafts.shareKind = value;
+  });
   const shareTarget = el("input", {
     id: "share-target",
     type: "text",
     ariaLabel: i18n.t("share-target-label"),
   });
+  bindTextDraft(shareTarget, state.formDrafts.shareTarget, (value) => {
+    state.formDrafts.shareTarget = value;
+  });
   const shareLabel = el("input", {
     id: "share-label",
     type: "text",
     ariaLabel: i18n.t("share-label-label"),
+  });
+  bindTextDraft(shareLabel, state.formDrafts.shareLabel, (value) => {
+    state.formDrafts.shareLabel = value;
   });
   const shareCreate = el(
     "button",
@@ -1536,6 +1604,8 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
         idempotency_key: workspaceIdempotencyKey("share-create"),
       });
       state.shareLinks = response.share_links;
+      state.formDrafts.shareTarget = "";
+      state.formDrafts.shareLabel = "";
       ctx.setNotice(i18n.t("share-created"));
     });
   });
@@ -1635,10 +1705,16 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
     type: "text",
     ariaLabel: i18n.t("sync-name-label"),
   });
+  bindTextDraft(syncName, state.formDrafts.syncName, (value) => {
+    state.formDrafts.syncName = value;
+  });
   const syncPath = el("input", {
     id: "sync-path",
     type: "text",
     ariaLabel: i18n.t("sync-path-label"),
+  });
+  bindTextDraft(syncPath, state.formDrafts.syncPath, (value) => {
+    state.formDrafts.syncPath = value;
   });
   const syncPolicy = el("select", {
     id: "sync-policy",
@@ -1649,6 +1725,9 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
     el("option", { value: "prefer-local" }, [i18n.t("sync-policy-prefer-local")]),
     el("option", { value: "prefer-remote" }, [i18n.t("sync-policy-prefer-remote")]),
   );
+  bindTextDraft(syncPolicy, state.formDrafts.syncPolicy || "prompt", (value) => {
+    state.formDrafts.syncPolicy = value;
+  });
   const syncAdd = el(
     "button",
     { type: "button", id: "sync-add-button", ariaLabel: i18n.t("sync-add") },
@@ -1665,6 +1744,8 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
       });
       state.syncFolders = response.sync_folders;
       state.syncConflicts = response.sync_conflicts;
+      state.formDrafts.syncName = "";
+      state.formDrafts.syncPath = "";
       ctx.setNotice(i18n.t("sync-created"));
     });
   });
@@ -1994,16 +2075,25 @@ function renderPlugins(ctx: ViewContext): HTMLElement {
     type: "text",
     ariaLabel: i18n.t("plugins-install-path-manifest"),
   });
+  bindTextDraft(manifestInput, state.formDrafts.pluginManifestPath, (value) => {
+    state.formDrafts.pluginManifestPath = value;
+  });
   const wasmInput = el("input", {
     id: "plugin-wasm-path",
     type: "text",
     ariaLabel: i18n.t("plugins-install-path-wasm"),
+  });
+  bindTextDraft(wasmInput, state.formDrafts.pluginWasmPath, (value) => {
+    state.formDrafts.pluginWasmPath = value;
   });
   const chainInput = el("textarea", {
     id: "plugin-token-chain",
     ariaLabel: i18n.t("plugins-install-token-chain"),
   });
   chainInput.rows = 4;
+  bindTextDraft(chainInput, state.formDrafts.pluginTokenChain, (value) => {
+    state.formDrafts.pluginTokenChain = value;
+  });
   const confirmInput = el("input", {
     id: "plugin-install-confirm",
     type: "checkbox",
@@ -2020,9 +2110,7 @@ function renderPlugins(ctx: ViewContext): HTMLElement {
     },
     [i18n.t("plugins-install-button")],
   );
-  confirmInput.addEventListener("change", () => {
-    installButton.disabled = !confirmInput.checked;
-  });
+  bindConfirmGate(confirmInput, installButton, state, "pluginInstall");
   installButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
       const manifestPath = manifestInput.value.trim();
@@ -2042,6 +2130,10 @@ function renderPlugins(ctx: ViewContext): HTMLElement {
       );
       const workspace = await ctx.client.getWorkspace();
       state.installedPlugins = workspace.installed_plugins;
+      state.formDrafts.pluginManifestPath = "";
+      state.formDrafts.pluginWasmPath = "";
+      state.formDrafts.pluginTokenChain = "";
+      state.confirmGates.pluginInstall = false;
       ctx.setNotice(i18n.t("plugins-installed-notice", { id: response.plugin_id }));
     });
   });
@@ -2215,7 +2307,8 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
   });
   kill.checked = state.killSwitch;
   kill.addEventListener("change", () => {
-    state.killSwitch = kill.checked;
+    setKillSwitch(state, kill.checked);
+    state.vpnDraftDirty = true;
     state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
     state.settingsDraft["vpn.kill_switch"] = kill.checked ? "true" : "false";
     invalidatePlan(state, "network");
@@ -2254,9 +2347,7 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
     },
     [i18n.t("network-emergency-stop")],
   );
-  emergencyConfirm.addEventListener("change", () => {
-    emergencyButton.disabled = !emergencyConfirm.checked;
-  });
+  bindConfirmGate(emergencyConfirm, emergencyButton, state, "emergencyStop");
   emergencyButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
       if (!emergencyConfirm.checked) throw new Error(i18n.t("confirm-required"));
@@ -2613,9 +2704,7 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
     },
     [i18n.t("diagnostics-doctor-repair")],
   );
-  repairConfirm.addEventListener("change", () => {
-    repair.disabled = !repairConfirm.checked;
-  });
+  bindConfirmGate(repairConfirm, repair, state, "doctorRepair");
   repair.addEventListener("click", () => {
     void runAction(ctx, async () => {
       if (!repairConfirm.checked) throw new Error(i18n.t("confirm-required"));
@@ -3541,6 +3630,7 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
     },
     [i18n.t("diagnostics-update-apply-button")],
   );
+  confirm.checked = state.confirmGates.updateApply;
   const refreshApplyDisabled = (): void => {
     applyButton.disabled = !(
       confirm.checked &&
@@ -3570,7 +3660,10 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
   artifactUrlInput.addEventListener("input", () => {
     state.updateArtifactUrl = artifactUrlInput.value;
   });
-  confirm.addEventListener("change", refreshApplyDisabled);
+  confirm.addEventListener("change", () => {
+    state.confirmGates.updateApply = confirm.checked;
+    refreshApplyDisabled();
+  });
 
   const planButton = el(
     "button",
@@ -3657,6 +3750,7 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
         );
       }
       state.updatePlan = null;
+      state.confirmGates.updateApply = false;
     });
   });
 
@@ -3737,6 +3831,7 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
       helpLink(i18n, "diagnostics-update-apply-button", "diagnostics"),
     ]),
   );
+  refreshApplyDisabled();
 
   if (state.updateResult) {
     const result = state.updateResult;
@@ -3804,7 +3899,7 @@ function renderSettings(ctx: ViewContext): HTMLElement {
       state.draftToml = patch;
       invalidatePlan(state);
       if (state.settingsDraft["vpn.kill_switch"] !== undefined) {
-        state.killSwitch = state.settingsDraft["vpn.kill_switch"] === "true";
+        setKillSwitch(state, state.settingsDraft["vpn.kill_switch"] === "true");
       }
       ctx.setNotice(i18n.t("settings-saved-preview"));
       window.location.hash = "#/network";

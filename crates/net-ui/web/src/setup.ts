@@ -35,7 +35,7 @@ function setupDefaults(ctx: ViewContext): SetupDefaults {
     routingMode: state.vpnSplitTunnel ? "split" : "full",
     exitNode: state.vpnExitNode,
     dnsMode: state.vpnDnsMode,
-    killSwitch: state.vpnKillSwitch,
+    killSwitch: state.killSwitch,
     natTraversal: allowRelay === undefined ? state.setup.natTraversal : allowRelay === "true",
     peerDiscovery: dht === undefined ? state.setup.peerDiscovery : dht === "true",
   };
@@ -494,7 +494,10 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
         },
         [i18n.t("setup-apply")],
       );
+      confirm.checked = state.confirmGates.setupApply;
+      applyButton.disabled = !confirm.checked || state.setupBusy;
       confirm.addEventListener("change", () => {
+        state.confirmGates.setupApply = confirm.checked;
         applyButton.disabled = !confirm.checked || state.setupBusy;
       });
       applyButton.addEventListener("click", () => {
@@ -516,6 +519,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
             state.lastOperation = response.operation;
             state.setupPlan = null;
             state.setupPlannedToml = "";
+            state.confirmGates.setupApply = false;
             state.settingsDraft = {};
             state.vpnDraftDirty = false;
             await loadState(client, state);
@@ -598,6 +602,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
           button.addEventListener("click", () => {
             draft.step = 2;
             state.setupPlan = null;
+            state.confirmGates.setupApply = false;
             persist(true);
           });
           return button;

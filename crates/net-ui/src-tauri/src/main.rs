@@ -9,7 +9,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -792,10 +792,20 @@ fn probe_url(name: &str, url: &str) -> DiagnosticProbe {
     } else {
         format!("/{path}")
     };
-    let Ok(mut stream) = TcpStream::connect(&host) else {
+    let timeout = Duration::from_millis(2_000);
+    let Ok(addrs) = host.to_socket_addrs() else {
         return DiagnosticProbe::new(name, url, false, 0, "", &format!("connect {host} failed"));
     };
-    let timeout = Duration::from_millis(2_000);
+    let mut stream = None;
+    for addr in addrs {
+        if let Ok(connected) = TcpStream::connect_timeout(&addr, timeout) {
+            stream = Some(connected);
+            break;
+        }
+    }
+    let Some(mut stream) = stream else {
+        return DiagnosticProbe::new(name, url, false, 0, "", &format!("connect {host} failed"));
+    };
     let _read_timeout = stream.set_read_timeout(Some(timeout));
     let _write_timeout = stream.set_write_timeout(Some(timeout));
     let request = format!(
@@ -877,11 +887,13 @@ fn connection_state_from_status(status: &serde_json::Value, has_live_path: bool)
     }
 }
 
-fn has_live_path(events: &serde_json::Value) -> bool {
+fn apply_peer_path_events(
+    live: &mut std::collections::BTreeSet<String>,
+    events: &serde_json::Value,
+) {
     let Some(items) = events.as_array() else {
-        return false;
+        return;
     };
-    let mut live = std::collections::BTreeSet::new();
     for event in items {
         let Some(peer_path) = event.get("peer_path") else {
             continue;
@@ -909,7 +921,6 @@ fn has_live_path(events: &serde_json::Value) -> bool {
             _ => {}
         }
     }
-    !live.is_empty()
 }
 
 /// Updates the tray connection-state icon and tooltip after status calls.
@@ -959,7 +970,7 @@ fn update_tray_diagnostics(app: &tauri::AppHandle, snapshot: &serde_json::Value)
 struct TrayConnection {
     state: String,
     status: Option<serde_json::Value>,
-    has_live_path: bool,
+    live_paths: std::collections::BTreeSet<String>,
 }
 
 fn refresh_tray_connection(app: &tauri::AppHandle, tray_state: &Mutex<TrayConnection>) {
@@ -970,7 +981,10 @@ fn refresh_tray_connection(app: &tauri::AppHandle, tray_state: &Mutex<TrayConnec
         let Some(status) = current.status.as_ref() else {
             return;
         };
-        String::from(connection_state_from_status(status, current.has_live_path))
+        String::from(connection_state_from_status(
+            status,
+            !current.live_paths.is_empty(),
+        ))
     };
     let changed = match tray_state.lock() {
         Ok(mut current) => {
@@ -999,6 +1013,10 @@ async fn net_api_call(
     method: String,
     params: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    let subscribe_after = params
+        .get("after_sequence")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
     let backend = Arc::clone(state.inner());
     let method_for_call = method.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -1014,7 +1032,10 @@ async fn net_api_call(
     }
     if method == "subscribe" {
         if let Ok(mut current) = tray_state.lock() {
-            current.has_live_path = has_live_path(&result);
+            if subscribe_after == 0 {
+                current.live_paths.clear();
+            }
+            apply_peer_path_events(&mut current.live_paths, &result);
         }
         refresh_tray_connection(&app, tray_state.inner());
     }
@@ -1163,7 +1184,7 @@ fn main() {
         .manage(Arc::new(Mutex::new(TrayConnection {
             state: String::from("relay"),
             status: None,
-            has_live_path: false,
+            live_paths: std::collections::BTreeSet::new(),
         })))
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             show_main_window(app);
@@ -1226,7 +1247,8 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::desktop_state_dir_from_env;
+    use super::{apply_peer_path_events, desktop_state_dir_from_env, probe_url};
+    use std::collections::BTreeSet;
     use std::ffi::OsString;
     use std::path::PathBuf;
 
@@ -1276,5 +1298,46 @@ mod tests {
             dir,
             Some(PathBuf::from(r"C:\Users\user\AppData\Local").join("quantlinks"))
         );
+    }
+
+    #[test]
+    fn incremental_subscribe_batches_keep_live_paths() {
+        let mut live = BTreeSet::new();
+        apply_peer_path_events(
+            &mut live,
+            &serde_json::json!([{
+                "peer_path": {
+                    "peer_id": "peer-north",
+                    "path_id": "path-direct",
+                    "kind": "added"
+                }
+            }]),
+        );
+        assert_eq!(live.len(), 1);
+        apply_peer_path_events(
+            &mut live,
+            &serde_json::json!([{
+                "transfer": { "transfer_id": "transfer-001" }
+            }]),
+        );
+        assert_eq!(live.len(), 1);
+        apply_peer_path_events(
+            &mut live,
+            &serde_json::json!([{
+                "peer_path": {
+                    "peer_id": "peer-north",
+                    "path_id": "path-direct",
+                    "kind": "removed"
+                }
+            }]),
+        );
+        assert!(live.is_empty());
+    }
+
+    #[test]
+    fn probe_url_connect_uses_bounded_timeout() {
+        let probe = probe_url("blackhole", "http://192.0.2.1:9/health");
+        assert!(!probe.ok);
+        assert!(probe.error.contains("connect") || probe.error.contains("failed"));
     }
 }

@@ -363,6 +363,36 @@ test.describe("control-plane surfaces", () => {
     await navigate(page, "network");
     await expect(page.locator("#network-kill-switch")).not.toBeChecked();
     await expect(page.locator("#network-draft-toml")).toHaveValue(/kill_switch = false/);
+    await navigate(page, "overview");
+    await expect(page.locator("#vpn-kill-switch")).not.toBeChecked();
+  });
+
+  test("live refresh keeps uncontrolled drafts and confirm gates", async ({ page }) => {
+    test.setTimeout(45_000);
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill("p2p://contact?peer=draft-peer&name=Draft");
+    await page.locator("#contact-add-petname").fill("Draft Peer");
+    await page.locator("#share-target").fill("/tmp/draft.pdf");
+    await page.locator("h1").click();
+    await page.waitForTimeout(6_000);
+    await expect(page.locator("#contact-add-input")).toHaveValue("p2p://contact?peer=draft-peer&name=Draft");
+    await expect(page.locator("#contact-add-petname")).toHaveValue("Draft Peer");
+    await expect(page.locator("#share-target")).toHaveValue("/tmp/draft.pdf");
+
+    await navigate(page, "network");
+    await page.locator("#profile-name").fill("Draft profile");
+    await page.locator("h1").click();
+    await page.waitForTimeout(6_000);
+    await expect(page.locator("#profile-name")).toHaveValue("Draft profile");
+
+    await navigate(page, "network");
+    await page.locator("#network-plan-button").click();
+    await expect(page.locator("#network-plan-result")).toBeVisible();
+    await page.locator("#network-confirm-apply").check();
+    await page.locator("h1").click();
+    await page.waitForTimeout(6_000);
+    await expect(page.locator("#network-confirm-apply")).toBeChecked();
+    await expect(page.locator("#network-apply-button")).toBeEnabled();
   });
 
   test("overview refreshes status", async ({ page }) => {
