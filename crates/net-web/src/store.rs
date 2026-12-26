@@ -150,6 +150,8 @@ pub struct DiskSiteStore {
     database: Database,
     /// Verified manifests keyed by digest, loaded lazily on first use.
     manifests: BTreeMap<[u8; 48], LazyManifest>,
+    /// Canonical DID-to-digest index; the lowest digest wins for a site DID.
+    did_index: BTreeMap<String, [u8; 48]>,
     /// Encoded size of each manifest.
     sizes: BTreeMap<[u8; 48], usize>,
     /// Total encoded manifest bytes.
@@ -200,12 +202,31 @@ impl DiskSiteStore {
             config,
             database,
             manifests: BTreeMap::new(),
+            did_index: BTreeMap::new(),
             sizes: BTreeMap::new(),
             total_bytes: 0,
             aliases: AliasBook::new(),
         };
         store.load_index()?;
+        store.rebuild_did_index();
         Ok(store)
+    }
+
+    /// Rebuilds the canonical DID-to-digest index from verified manifests.
+    fn rebuild_did_index(&mut self) {
+        self.did_index.clear();
+        for (digest, entry) in &self.manifests {
+            let Some(manifest) = entry.get() else {
+                continue;
+            };
+            let did = manifest.manifest.site.to_did_string();
+            match self.did_index.get(&did) {
+                Some(existing) if existing <= digest => {}
+                _ => {
+                    let _previous = self.did_index.insert(did, *digest);
+                }
+            }
+        }
     }
 
     /// Loads manifest/alias indexes from disk without verifying manifest payloads.
@@ -351,10 +372,17 @@ impl DiskSiteStore {
             .map_err(|_| WebError::Io("cannot commit manifest write"))?;
         self.total_bytes = self.total_bytes.saturating_add(size);
         let _sized = self.sizes.insert(digest, size);
+        let did = manifest.manifest.site.to_did_string();
         let _inserted = self.manifests.insert(
             digest,
             LazyManifest::from_verified(digest, encoded, manifest),
         );
+        match self.did_index.get(&did) {
+            Some(existing) if existing <= &digest => {}
+            _ => {
+                let _previous = self.did_index.insert(did, digest);
+            }
+        }
         Ok(digest)
     }
 
@@ -369,19 +397,20 @@ impl DiskSiteStore {
         &self,
         site: &SiteId,
     ) -> Option<(&SignedSiteManifest, [u8; 48])> {
-        for (digest, entry) in &self.manifests {
-            let Some(manifest) = entry.get() else {
-                continue;
-            };
-            let matches = match site {
-                SiteId::Did(did) => &manifest.manifest.site == did,
-                SiteId::Hash(hash) => digest == hash,
-            };
-            if matches {
-                return Some((manifest, *digest));
+        match site {
+            SiteId::Hash(hash) => {
+                let manifest = self.manifests.get(hash).and_then(LazyManifest::get)?;
+                Some((manifest, *hash))
+            }
+            SiteId::Did(did) => {
+                let digest = self.did_index.get(&did.to_did_string())?;
+                let manifest = self.manifests.get(digest).and_then(LazyManifest::get)?;
+                if &manifest.manifest.site != did {
+                    return None;
+                }
+                Some((manifest, *digest))
             }
         }
-        None
     }
 
     /// Resolves a site identifier against cached verified manifests.
@@ -469,6 +498,7 @@ impl DiskSiteStore {
             return Ok(true);
         };
         self.total_bytes = self.total_bytes.saturating_sub(size);
+        self.rebuild_did_index();
         let did_site = manifest
             .get()
             .map(|decoded| SiteId::Did(decoded.manifest.site.clone()));
@@ -571,6 +601,7 @@ impl DiskSiteStore {
                     report.removed_manifests = report.removed_manifests.saturating_add(1);
                     report.reclaimed_bytes = report.reclaimed_bytes.saturating_add(*size);
                 }
+                self.rebuild_did_index();
                 let mut aliases = write_txn
                     .open_table(ALIASES_TABLE)
                     .map_err(|_| WebError::Io("cannot open alias table for gc write"))?;

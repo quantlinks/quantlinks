@@ -603,7 +603,7 @@ fn transport_worker(
                     let sent = mesh
                         .lock()
                         .unwrap_or_else(|poison| poison.into_inner())
-                        .originate_bulk_data(resource_frame.destination, sealed, now_ms);
+                        .originate_link(resource_frame.destination, sealed, now_ms);
                     if sent.is_err() {
                         let mut mesh_guard =
                             mesh.lock().unwrap_or_else(|poison| poison.into_inner());

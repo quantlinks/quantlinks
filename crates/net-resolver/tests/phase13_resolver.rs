@@ -179,6 +179,16 @@ fn split_dns_scoping_prevents_tunnel_traffic_using_host_dns() {
         Err(ResolverError::E0AirForbidden)
     );
 
+    resolver.set_blocklist(net_resolver::Blocklist::parse_blocked("ads.example\n").unwrap());
+    assert_eq!(
+        resolver.plan_query("ADS.EXAMPLE.", RecordType::A, None, Envelope::E2, 0),
+        Err(ResolverError::Blocked)
+    );
+    assert_eq!(
+        resolver.plan_query("chat.peer", RecordType::A, Some(7), Envelope::E2, 0),
+        resolver.plan_query("CHAT.PEER.", RecordType::A, Some(7), Envelope::E2, 0)
+    );
+
     // Execute resolution with mock DoQ backend and verify no host DNS fallback.
     let mut backend = MockDoqBackend::new();
     backend

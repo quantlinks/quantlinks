@@ -26,7 +26,8 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::fmt::Write as _;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use net_mesh::EndpointId;
@@ -41,6 +42,7 @@ use crate::error::DaemonError;
 pub const RESOURCE_STATE_FILE_NAME: &str = "resource-transfers.json";
 const RESOURCE_STATE_VERSION: u32 = 1;
 const MAX_RESOURCE_TRANSFERS: usize = 16;
+const MAX_INCOMING_PER_PEER: usize = 4;
 const MAX_RESOURCE_STATE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_COMPLETED_HISTORY: usize = 32;
 const MAX_COMPLETED_PAYLOADS: usize = 4;
@@ -203,11 +205,11 @@ impl ResourceRuntime {
         match frame {
             ResourceFrame::Offer(offer) => self.handle_offer(from, offer),
             ResourceFrame::Chunk(chunk) => self.handle_chunk(from, chunk),
-            ResourceFrame::Ack { id, index } => self.handle_ack(id, index),
+            ResourceFrame::Ack { id, index } => self.handle_ack(from, id, index),
             ResourceFrame::RequestMissing { id, indices } => {
                 self.handle_request_missing(from, id, indices)
             }
-            ResourceFrame::Complete { id } => self.handle_complete(id),
+            ResourceFrame::Complete { id } => self.handle_complete(from, id),
         }
     }
 
@@ -222,6 +224,16 @@ impl ResourceRuntime {
         }
         if self.incoming.len() >= MAX_RESOURCE_TRANSFERS {
             return Err(ResourceError::LimitExceeded("active incoming transfers"));
+        }
+        let peer_incoming = self
+            .incoming
+            .values()
+            .filter(|transfer| transfer.remote == from)
+            .count();
+        if peer_incoming >= MAX_INCOMING_PER_PEER {
+            return Err(ResourceError::LimitExceeded(
+                "active incoming transfers per peer",
+            ));
         }
         let receiver = ResourceReceiver::new(offer)?;
         if let Ok(request) = receiver.missing_request() {
@@ -254,7 +266,9 @@ impl ResourceRuntime {
         let Some(transfer) = self.incoming.get_mut(&key) else {
             return Ok(());
         };
-        transfer.remote = from;
+        if transfer.remote != from {
+            return Ok(());
+        }
         let added = transfer.receiver.accept_chunk(&chunk)?;
         if added {
             self.outbound.push_back(ResourceOutbound {
@@ -328,9 +342,17 @@ impl ResourceRuntime {
         }
     }
 
-    fn handle_ack(&mut self, id: ResourceId, index: u32) -> Result<(), ResourceError> {
+    fn handle_ack(
+        &mut self,
+        from: EndpointId,
+        id: ResourceId,
+        index: u32,
+    ) -> Result<(), ResourceError> {
         let key = id.to_string();
         if let Some(transfer) = self.outgoing.get_mut(&key) {
+            if transfer.remote != from {
+                return Ok(());
+            }
             let _new = transfer.sender.acknowledge(index)?;
             if transfer.sender.is_complete() {
                 let offer = transfer.sender.offer().clone();
@@ -359,7 +381,9 @@ impl ResourceRuntime {
         let Some(transfer) = self.outgoing.get_mut(&key) else {
             return Ok(());
         };
-        transfer.remote = from;
+        if transfer.remote != from {
+            return Ok(());
+        }
         for index in indices {
             let frame = transfer.sender.chunk_frame(index)?;
             self.outbound.push_back(ResourceOutbound {
@@ -370,8 +394,15 @@ impl ResourceRuntime {
         Ok(())
     }
 
-    fn handle_complete(&mut self, id: ResourceId) -> Result<(), ResourceError> {
+    fn handle_complete(&mut self, from: EndpointId, id: ResourceId) -> Result<(), ResourceError> {
         let key = id.to_string();
+        if self
+            .outgoing
+            .get(&key)
+            .is_some_and(|transfer| transfer.remote != from)
+        {
+            return Ok(());
+        }
         if let Some(transfer) = self.outgoing.remove(&key) {
             let offer = transfer.sender.offer().clone();
             self.push_completed(
@@ -562,23 +593,45 @@ impl ResourceRuntime {
                 .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
         }
         let temp = path.with_extension("tmp");
-        fs::write(&temp, &bytes)
-            .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
+        {
+            let mut file = File::create(&temp)
+                .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
+            file.write_all(&bytes)
+                .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
+            file.sync_all()
+                .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let _permissions = fs::set_permissions(&temp, fs::Permissions::from_mode(0o600));
         }
-        if fs::rename(&temp, &path).is_err() {
-            let _removed = fs::remove_file(&path);
-            fs::rename(&temp, &path)
-                .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
-        }
+        replace_state_file(&temp, &path)
+            .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
         for transfer in self.incoming.values_mut() {
             transfer.persisted_chunks = transfer.receiver.received_count();
             transfer.persisted_bytes = transfer.receiver.bytes_received();
         }
         Ok(())
+    }
+}
+
+/// Replaces `dest` with `temp` without deleting the live state file first.
+fn replace_state_file(temp: &Path, dest: &Path) -> Result<(), std::io::Error> {
+    match fs::rename(temp, dest) {
+        Ok(()) => Ok(()),
+        Err(_) if dest.exists() => {
+            let backup = dest.with_extension("bak");
+            fs::rename(dest, &backup)?;
+            if fs::rename(temp, dest).is_ok() {
+                let _ignored = fs::remove_file(&backup);
+                Ok(())
+            } else {
+                let _ignored = fs::rename(&backup, dest);
+                Err(std::io::Error::other("resource state replace failed"))
+            }
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -788,5 +841,87 @@ mod tests {
         let persisted = fs::read_to_string(dir.join(RESOURCE_STATE_FILE_NAME)).unwrap();
         assert!(persisted.len() <= 64);
         let _cleanup = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ignores_resource_frames_from_unbound_peers() {
+        let a = EndpointId::from_bytes([1; 16]);
+        let b = EndpointId::from_bytes([2; 16]);
+        let eve = EndpointId::from_bytes([9; 16]);
+        let content: Vec<u8> = (0..300_u32)
+            .map(|value| u8::try_from(value % 251).unwrap())
+            .collect();
+        let mut sender = ResourceRuntime::open(None).unwrap();
+        let id = sender.start_outgoing(b, content.clone()).unwrap();
+        let mut receiver = ResourceRuntime::open(None).unwrap();
+
+        let offer = sender.drain_outbound().remove(0);
+        let ResourceFrame::Offer(resource_offer) = offer.frame.clone() else {
+            panic!("expected offer");
+        };
+        receiver.handle_frame(a, offer.frame).unwrap();
+        let request = receiver.drain_outbound().remove(0);
+        sender.handle_frame(eve, request.frame.clone()).unwrap();
+        assert_eq!(sender.drain_outbound(), Vec::new());
+        sender.handle_frame(b, request.frame).unwrap();
+        let chunks = sender.drain_outbound();
+        assert_ne!(chunks, Vec::new());
+
+        receiver.handle_frame(eve, chunks[0].frame.clone()).unwrap();
+        assert_eq!(receiver.drain_outbound(), Vec::new());
+        receiver.handle_frame(a, chunks[0].frame.clone()).unwrap();
+        let ack = receiver.drain_outbound().remove(0);
+        sender.handle_frame(eve, ack.frame.clone()).unwrap();
+        assert_eq!(sender.statuses()[0].chunks_received, 0);
+        sender.handle_frame(b, ack.frame).unwrap();
+        assert!(sender.statuses()[0].chunks_received >= 1);
+
+        let complete = ResourceFrame::Complete {
+            id: resource_offer.id,
+        };
+        sender.handle_frame(eve, complete.clone()).unwrap();
+        assert!(sender.outgoing.contains_key(&id));
+        for chunk in chunks.into_iter().skip(1) {
+            receiver.handle_frame(a, chunk.frame).unwrap();
+        }
+        for outbound_ack in receiver.drain_outbound() {
+            if matches!(outbound_ack.frame, ResourceFrame::Ack { .. }) {
+                sender.handle_frame(b, outbound_ack.frame).unwrap();
+            }
+        }
+        assert_eq!(receiver.completed_payload(&id).unwrap(), content.as_slice());
+        sender.handle_frame(eve, complete.clone()).unwrap();
+        sender.handle_frame(b, complete).unwrap();
+        assert!(
+            sender
+                .statuses()
+                .iter()
+                .any(|row| row.resource_id == id && row.state == "complete")
+        );
+    }
+
+    #[test]
+    fn caps_incoming_transfers_per_peer() {
+        let a = EndpointId::from_bytes([1; 16]);
+        let mut receiver = ResourceRuntime::open(None).unwrap();
+        for index in 0..MAX_INCOMING_PER_PEER {
+            let mut sender = ResourceRuntime::open(None).unwrap();
+            let content = vec![u8::try_from(index).unwrap(); 32];
+            let _id = sender
+                .start_outgoing(EndpointId::from_bytes([2; 16]), content)
+                .unwrap();
+            let offer = sender.drain_outbound().remove(0);
+            receiver.handle_frame(a, offer.frame).unwrap();
+        }
+        let mut extra = ResourceRuntime::open(None).unwrap();
+        let _id = extra
+            .start_outgoing(EndpointId::from_bytes([2; 16]), vec![7; 32])
+            .unwrap();
+        let offer = extra.drain_outbound().remove(0);
+        let error = receiver
+            .handle_frame(a, offer.frame)
+            .expect_err("per-peer incoming cap");
+        assert!(matches!(error, ResourceError::LimitExceeded(_)));
+        assert_eq!(receiver.incoming.len(), MAX_INCOMING_PER_PEER);
     }
 }

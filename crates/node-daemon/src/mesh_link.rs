@@ -13,7 +13,7 @@
     reason = "mesh link runtime wraps sans-io link state, endpoint maps, and monotonic partial-handshake TTLs for daemon diagnostics"
 )]
 
-use alloc::collections::{BTreeMap, VecDeque};
+use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::vec::Vec;
 use core::cell::RefCell;
 use core::time::Duration;
@@ -21,8 +21,8 @@ use std::time::Instant;
 
 use net_crypto::SignatureKeyPair;
 use net_mesh::{
-    EndpointId, LinkAccept, LinkChunkAssembler, LinkError, LinkHandshakeKind, LinkHello,
-    LinkSession, PendingInitiator, accept_hello, chunk_handshake,
+    EndpointId, LINK_NONCE_BYTES, LinkAccept, LinkChunkAssembler, LinkError, LinkHandshakeKind,
+    LinkHello, LinkSession, PendingInitiator, accept_hello, chunk_handshake,
 };
 
 const FRAME_TYPE_CHUNK: u8 = 1;
@@ -39,6 +39,10 @@ pub const PENDING_HANDSHAKE_TTL: Duration = Duration::from_secs(60);
 pub const HANDSHAKE_RETRANSMIT_INTERVAL: Duration = Duration::from_secs(2);
 /// Maximum hello retransmission attempts before a pending handshake expires.
 pub const MAX_HANDSHAKE_RETRANSMITS: u32 = 8;
+/// Maximum concurrent outbound handshakes awaiting an accept message.
+pub const MAX_PENDING_HANDSHAKES: usize = 64;
+/// Maximum accepted hello nonces retained per remote endpoint.
+const MAX_ACCEPTED_HELLO_NONCES: usize = 8;
 
 /// One outbound handshake awaiting an accept message.
 #[derive(Debug)]
@@ -133,6 +137,8 @@ pub struct MeshLinkRuntime {
     pending: BTreeMap<EndpointId, PendingHandshake>,
     assemblers: RefCell<BTreeMap<EndpointId, PartialHandshake>>,
     sessions: BTreeMap<EndpointId, LinkSession>,
+    accepted_hello_nonces: BTreeMap<EndpointId, Vec<[u8; LINK_NONCE_BYTES]>>,
+    rekeying: BTreeSet<EndpointId>,
     received_data: VecDeque<(EndpointId, Vec<u8>)>,
     counters: MeshLinkCounters,
 }
@@ -195,6 +201,8 @@ impl MeshLinkRuntime {
         self.sessions.clear();
         self.pending.clear();
         self.assemblers.borrow_mut().clear();
+        self.accepted_hello_nonces.clear();
+        self.rekeying.clear();
         self.received_data.clear();
         cleared
     }
@@ -233,6 +241,10 @@ impl MeshLinkRuntime {
             return Err(LinkError::InvalidEncoding(
                 "mesh link handshake already pending",
             ));
+        }
+        if self.pending.len() >= MAX_PENDING_HANDSHAKES {
+            self.counters.rejected = self.counters.rejected.saturating_add(1);
+            return Err(LinkError::LimitExceeded("pending outbound handshakes"));
         }
         let (pending, hello) = PendingInitiator::start(identity, remote)?;
         let encoded = hello.encode()?;
@@ -380,10 +392,20 @@ impl MeshLinkRuntime {
         match kind {
             LinkHandshakeKind::Hello => {
                 let hello = LinkHello::decode(&message)?;
+                if self.hello_nonce_accepted(source, &hello.nonce) {
+                    return Err(LinkError::InvalidEncoding("replayed link hello nonce"));
+                }
+                if self.sessions.contains_key(&source) && !self.rekeying.contains(&source) {
+                    return Err(LinkError::InvalidEncoding(
+                        "mesh link session already established",
+                    ));
+                }
                 let accepted = accept_hello(identity, source, &hello)?;
                 let encoded = accepted.accept.encode()?;
                 let chunks = chunk_handshake(LinkHandshakeKind::Accept, &encoded)?;
+                self.remember_hello_nonce(source, hello.nonce);
                 let _previous_session = self.sessions.insert(source, accepted.session);
+                let _rekey = self.rekeying.remove(&source);
                 self.counters.sessions_established =
                     self.counters.sessions_established.saturating_add(1);
                 self.counters.handshake_replies = self.counters.handshake_replies.saturating_add(1);
@@ -407,6 +429,28 @@ impl MeshLinkRuntime {
                 Ok(LinkEvent::Established { remote: source })
             }
         }
+    }
+
+    /// Marks `remote` for a local rekey so the next verified hello may replace
+    /// the established session.
+    pub fn begin_rekey(&mut self, remote: EndpointId) {
+        if self.sessions.contains_key(&remote) {
+            self.rekeying.insert(remote);
+        }
+    }
+
+    fn hello_nonce_accepted(&self, remote: EndpointId, nonce: &[u8; LINK_NONCE_BYTES]) -> bool {
+        self.accepted_hello_nonces
+            .get(&remote)
+            .is_some_and(|nonces| nonces.iter().any(|accepted| accepted == nonce))
+    }
+
+    fn remember_hello_nonce(&mut self, remote: EndpointId, nonce: [u8; LINK_NONCE_BYTES]) {
+        let nonces = self.accepted_hello_nonces.entry(remote).or_default();
+        if nonces.len() >= MAX_ACCEPTED_HELLO_NONCES {
+            nonces.remove(0);
+        }
+        nonces.push(nonce);
     }
 
     /// Encrypts one application payload for an established session.
@@ -586,5 +630,54 @@ mod tests {
         let _expired = alice.poll_pending(start + PENDING_HANDSHAKE_TTL);
         assert_eq!(alice.status().pending_handshakes, 0);
         assert_eq!(alice.status().counters.handshake_timeouts, 1);
+    }
+
+    #[test]
+    fn rejects_replayed_hello_and_caps_pending_handshakes() {
+        let alice_id = identity_from_seed(&[48_u8; 32]).unwrap();
+        let bob_id = identity_from_seed(&[49_u8; 32]).unwrap();
+        let alice_ep = endpoint(&alice_id);
+        let bob_ep = endpoint(&bob_id);
+        let mut alice = MeshLinkRuntime::new();
+        let mut bob = MeshLinkRuntime::new();
+        let hello_chunks = alice.initiate(&alice_id, bob_ep).unwrap();
+        let mut reply_chunks = Vec::new();
+        for chunk in &hello_chunks {
+            if let LinkEvent::HandshakeReply { chunks, .. } =
+                bob.handle_inbound(alice_ep, chunk, &bob_id).unwrap()
+            {
+                reply_chunks = chunks;
+            }
+        }
+        for chunk in reply_chunks {
+            let _event = alice.handle_inbound(bob_ep, &chunk, &alice_id).unwrap();
+        }
+        assert!(bob.has_session(alice_ep));
+        let mut replay_rejected = false;
+        for chunk in &hello_chunks {
+            if bob.handle_inbound(alice_ep, chunk, &bob_id).is_err() {
+                replay_rejected = true;
+            }
+        }
+        assert!(replay_rejected);
+        assert!(bob.has_session(alice_ep));
+        let sealed = alice.seal(bob_ep, b"still bound").unwrap();
+        assert!(matches!(
+            bob.handle_inbound(alice_ep, &sealed, &bob_id).unwrap(),
+            LinkEvent::Data { .. }
+        ));
+
+        let mut capped = MeshLinkRuntime::new();
+        for index in 0..MAX_PENDING_HANDSHAKES {
+            let byte = u8::try_from(index).unwrap();
+            capped
+                .initiate(&alice_id, EndpointId::from_bytes([byte; 16]))
+                .unwrap();
+        }
+        assert_eq!(capped.status().pending_handshakes, MAX_PENDING_HANDSHAKES);
+        assert!(matches!(
+            capped.initiate(&alice_id, EndpointId::from_bytes([0xff; 16])),
+            Err(LinkError::LimitExceeded(_))
+        ));
     }
 }

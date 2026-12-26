@@ -253,3 +253,37 @@ async fn live_http3_gateway_counts_connection_errors() {
     assert_eq!(gateway.connection_error_count(), 0);
     assert!(gateway.last_connection_error().is_none());
 }
+
+#[test]
+fn disk_site_store_did_lookup_uses_canonical_lowest_digest() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = SiteStoreConfig::new(4, 1_048_576, 2).unwrap();
+    let site_key = key(11);
+    let first = signed_site(&site_key, b"canonical-a");
+    let second = signed_site(&site_key, b"canonical-b");
+    let first_digest = first.digest().unwrap();
+    let second_digest = second.digest().unwrap();
+    assert_ne!(first_digest, second_digest);
+    let canonical = if first_digest < second_digest {
+        first_digest
+    } else {
+        second_digest
+    };
+    let site = SiteId::Did(did(&site_key));
+    let mut store = DiskSiteStore::open(dir.path(), config).unwrap();
+    if first_digest < second_digest {
+        store.store_manifest(second).unwrap();
+        store.store_manifest(first).unwrap();
+    } else {
+        store.store_manifest(first).unwrap();
+        store.store_manifest(second).unwrap();
+    }
+    let resolved = store.manifest_for_site(&site).unwrap();
+    assert_eq!(resolved.digest().unwrap(), canonical);
+    drop(store);
+    let reopened = DiskSiteStore::open(dir.path(), config).unwrap();
+    assert_eq!(
+        reopened.manifest_for_site(&site).unwrap().digest().unwrap(),
+        canonical
+    );
+}
