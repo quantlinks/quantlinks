@@ -2930,7 +2930,7 @@ checksum = "26c301690eb006f320690710c034b16ae9951e083276b5c0adc6dce26be3d1ae"
 
 [[package]]
 name = "quantlinks-desktop"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "quantlinks-net-api",
  "quantlinks-net-local-ipc",
@@ -2947,7 +2947,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-api"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "http",
  "http-body",
@@ -2963,7 +2963,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-auth"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "bs58",
  "quantlinks-net-crypto",
@@ -2971,7 +2971,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-crypto"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "aws-lc-rs",
  "hbs-lms",
@@ -2982,7 +2982,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-local-ipc"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "interprocess",
  "nix",
@@ -2993,7 +2993,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-ui"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "icu_collator",
  "icu_locale_core",
@@ -3005,7 +3005,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-netctl"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "quantlinks-net-api",
  "quantlinks-net-local-ipc",
