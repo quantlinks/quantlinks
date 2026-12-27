@@ -36,9 +36,20 @@ export async function requestWithHost(
   });
 }
 
+export async function openAllPageSections(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const details of document.querySelectorAll<HTMLDetailsElement>("details.page-section")) {
+      if (!details.open) {
+        details.open = true;
+        details.dispatchEvent(new Event("toggle"));
+      }
+    }
+  });
+}
+
 export async function openApp(
   page: Page,
-  options: { locale?: string; route?: string } = {},
+  options: { locale?: string; route?: string; openSections?: boolean } = {},
 ): Promise<void> {
   const locale = options.locale ?? "en";
   const route = options.route ?? "overview";
@@ -48,40 +59,60 @@ export async function openApp(
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${BASE_URL}/?locale=${encodeURIComponent(locale)}#token=${E2E_TOKEN}&route=${route}`);
   await expect(page.locator("#main-content .surface")).toBeVisible();
+  if (options.openSections !== false) await openAllPageSections(page);
   expect(errors, `page errors: ${errors.join("\n")}`).toEqual([]);
 }
 
-export async function navigate(page: Page, route: string): Promise<void> {
+export async function navigate(
+  page: Page,
+  route: string,
+  options: { openSections?: boolean } = {},
+): Promise<void> {
   await page.evaluate((target) => {
     window.location.hash = `#/${target}`;
   }, route);
   await expect(page.locator("#main-content .surface")).toBeVisible();
+  if (options.openSections !== false) await openAllPageSections(page);
 }
 
 export function navLink(page: Page, route: string) {
   return page.locator(`.app-nav a[data-route="${route}"]`);
 }
 
-const MORE_NAV_ROUTES = new Set([
-  "setup",
-  "transfers",
-  "sites",
-  "media",
-  "plugins",
-  "policy",
-  "resilience",
-  "settings",
-  "docs",
-]);
+export const LEGACY_NAV_ALIASES: Record<string, string> = {
+  transfers: "workloads",
+  sites: "workloads",
+  media: "workloads",
+  plugins: "workloads",
+  policy: "policy-resilience",
+  resilience: "policy-resilience",
+};
+
+export function canonicalNavRoute(route: string): string {
+  return LEGACY_NAV_ALIASES[route] ?? route;
+}
 
 export async function clickNav(page: Page, route: string): Promise<void> {
-  if (MORE_NAV_ROUTES.has(route)) {
-    await page.locator("#nav-more").evaluate((node) => {
-      if (node instanceof HTMLDetailsElement) node.open = true;
-    });
-    await expect(navLink(page, route)).toBeVisible();
+  const canonical = canonicalNavRoute(route);
+  if (canonical !== route) {
+    await navigate(page, route);
+    await expect(navLink(page, canonical)).toHaveAttribute("aria-current", "page");
+    return;
   }
+  await expect(navLink(page, route)).toBeVisible();
   await navLink(page, route).click();
+  await expect(page).toHaveURL(new RegExp(`#/${route.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+  await expect(navLink(page, route)).toHaveAttribute("aria-current", "page");
+  await openAllPageSections(page);
+}
+
+export async function openSection(page: Page, id: string): Promise<void> {
+  const details = page.locator(`#section-${id}`);
+  const open = await details.evaluate((node) => (node instanceof HTMLDetailsElement ? node.open : true));
+  if (!open) {
+    await details.locator(":scope > summary").click();
+  }
+  await expect(details).toHaveAttribute("open", "");
 }
 
 export function stripIsolation(text: string): string {

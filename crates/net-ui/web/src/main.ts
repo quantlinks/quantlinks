@@ -1,15 +1,19 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
-import { consumeLaunchToken, createClient, launchRouteWasRequested } from "./api";
+import {
+  consumeLaunchToken,
+  createClient,
+  launchRouteWasRequested,
+  persistLaunchToken,
+} from "./api";
 import { clear, el } from "./dom";
 import { I18n, isSupportedLocale } from "./i18n";
 import { friendlyErrorMessage } from "./errors";
 import { createState, derivedConnectionKind, loadState, refreshLiveState } from "./state";
+import { lucideIcon, type NavIconName } from "./icons";
 import { parseContactLink } from "./workspace";
 import { chatUnreadCount, flushReadReceipts } from "./chat";
 import {
-  MORE_NAV_ROUTES,
-  PRIMARY_NAV_ROUTES,
   SURFACES,
   ensureSurfaceHelpAnchor,
   renderSurface,
@@ -40,45 +44,32 @@ function initialLocale(): string {
   return "en";
 }
 
-let navMoreOpen = false;
-
-function closeMoreMenu(focusSummary = false): void {
-  navMoreOpen = false;
-  const more = document.getElementById("nav-more");
-  if (more instanceof HTMLDetailsElement && more.open) {
-    more.open = false;
-  }
-  if (focusSummary) {
-    document.getElementById("nav-more-summary")?.focus();
-  }
-}
-
-document.addEventListener("click", (event) => {
-  const more = document.getElementById("nav-more");
-  if (
-    more instanceof HTMLDetailsElement &&
-    more.open &&
-    event.target instanceof Node &&
-    !more.contains(event.target)
-  ) {
-    closeMoreMenu();
-  }
-});
-
-document.addEventListener("keydown", (event) => {
-  const more = document.getElementById("nav-more");
-  if (event.key === "Escape" && more instanceof HTMLDetailsElement && more.open) {
-    event.preventDefault();
-    closeMoreMenu(true);
-  }
-});
-
 const i18n = new I18n(initialLocale());
 i18n.setLocale(i18n.locale.id);
 const state = createState();
 const client = createClient();
 let loaded = false;
 let lastRenderedRoute = "";
+let shutdownInProgress = false;
+
+const NAV_ITEMS: Array<{
+  route: string;
+  labelKey: string;
+  match: string[];
+  icon: NavIconName;
+}> = [
+  { route: "overview", labelKey: "nav-overview", match: ["overview"], icon: "layout-dashboard" },
+  { route: "peers-requests", labelKey: "nav-peers-requests", match: ["peers-requests"], icon: "users" },
+  { route: "messages", labelKey: "nav-messages", match: ["messages"], icon: "message-square" },
+  { route: "connect", labelKey: "nav-connect", match: ["connect"], icon: "plug" },
+  { route: "network", labelKey: "nav-network", match: ["network"], icon: "network" },
+  { route: "workloads", labelKey: "nav-workloads", match: ["workloads", "transfers", "sites", "media", "plugins"], icon: "layers" },
+  { route: "policy-resilience", labelKey: "nav-policy-resilience", match: ["policy-resilience", "policy", "resilience"], icon: "shield-check" },
+  { route: "diagnostics", labelKey: "nav-diagnostics", match: ["diagnostics"], icon: "activity" },
+  { route: "settings", labelKey: "nav-settings", match: ["settings"], icon: "settings" },
+  { route: "setup", labelKey: "nav-setup", match: ["setup"], icon: "rocket" },
+  { route: "docs", labelKey: "nav-docs", match: ["docs"], icon: "book-open" },
+];
 
 function currentRoute(): { route: string; docAnchor: string | null } {
   const hash = window.location.hash.replace(/^#/, "");
@@ -91,21 +82,73 @@ function currentRoute(): { route: string; docAnchor: string | null } {
   return { route: known?.route ?? "overview", docAnchor: null };
 }
 
+async function waitForAppsToStop(deadline = Date.now() + 15_000): Promise<boolean> {
+  try {
+    await client.getNodeStatus();
+  } catch {
+    return true;
+  }
+  if (Date.now() >= deadline) return false;
+  await new Promise((resolve) => window.setTimeout(resolve, 150));
+  return waitForAppsToStop(deadline);
+}
+
+function showShutdownComplete(): void {
+  window.close();
+  clear(rootNode);
+  document.title = i18n.t("shutdown-complete-title");
+  rootNode.append(
+    el("main", { id: "shutdown-complete", class: "shutdown-complete", role: "status" }, [
+      el("h1", {}, [i18n.t("shutdown-complete")]),
+      el("p", {}, [i18n.t("shutdown-complete-hint")]),
+    ]),
+  );
+}
+
+async function shutdownAll(): Promise<void> {
+  if (shutdownInProgress) return;
+  shutdownInProgress = true;
+  if (liveTimer !== null) {
+    window.clearInterval(liveTimer);
+    liveTimer = null;
+  }
+  state.error = "";
+  state.notice = i18n.t("shutdown-progress");
+  render();
+  try {
+    const response = await client.shutdown();
+    if (!response.completed) {
+      throw new Error(i18n.t("shutdown-incomplete"));
+    }
+    const stopped = await waitForAppsToStop();
+    if (!stopped) {
+      throw new Error(i18n.t("shutdown-timeout"));
+    }
+    showShutdownComplete();
+  } catch (error) {
+    shutdownInProgress = false;
+    state.notice = "";
+    const message = error instanceof Error ? error.message : String(error);
+    state.error = friendlyErrorMessage(message, i18n);
+    render();
+    startLiveRefresh();
+  }
+}
+
 function render(): void {
+  persistLaunchToken();
   const scrollState = new Map<string, { top: number; left: number }>();
   for (const node of document.querySelectorAll<HTMLElement>("[data-scroll-key]")) {
     const key = node.dataset["scrollKey"];
     if (key) scrollState.set(key, { top: node.scrollTop, left: node.scrollLeft });
   }
+  const windowScroll = { x: window.scrollX, y: window.scrollY };
   const activeElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const activeId = activeElement?.id ?? "";
   const activeFocusKey = activeElement?.dataset["focusKey"] ?? "";
   const hadFocus = activeElement !== null && activeElement !== document.body;
   const { route, docAnchor: requestedDocAnchor } = currentRoute();
   const routeChanged = route !== lastRenderedRoute;
-  if (routeChanged && !(MORE_NAV_ROUTES as readonly string[]).includes(route)) {
-    navMoreOpen = false;
-  }
   const chatLog = document.getElementById("chat-log");
   if (chatLog) {
     state.chatStickToBottom = chatLog.scrollTop + chatLog.clientHeight >= chatLog.scrollHeight - 32;
@@ -136,7 +179,7 @@ function render(): void {
     }
   });
   const brand = el("div", { class: "brand" }, [
-    el("span", { class: "brand-mark", ariaHidden: true }, ["◈"]),
+    el("span", { class: "brand-mark", ariaHidden: true }, [lucideIcon("waypoints", 22)]),
     el("span", { class: "brand-name" }, [i18n.t("app-title")]),
   ]);
 
@@ -145,7 +188,7 @@ function render(): void {
     id: localeId,
     name: "locale",
     ariaLabel: i18n.t("locale-label"),
-    data: { helpAnchor: "localization" },
+    data: { helpAnchor: "control-locale" },
   });
   for (const locale of SUPPORTED_LOCALES) {
     const option = el("option", { value: locale.id }, [i18n.t(locale.labelKey)]);
@@ -169,7 +212,7 @@ function render(): void {
   });
 
   const connection = state.status ? derivedConnectionKind(state) : "blocked";
-  const connectionHelp = i18n.t(`connection-${connection}-help`);
+  const connectionHelp = `${i18n.t(`connection-${connection}-help`)} ${i18n.t("connection-state-source")}`;
   const connectionBadge = el(
     "span",
     {
@@ -191,37 +234,51 @@ function render(): void {
       "a",
       {
         class: "help-link",
-        href: "#/docs/localization",
+        href: "#/docs/control-locale",
         ariaLabel: i18n.t("help-link-aria", { control: i18n.t("locale-label") }),
-        data: { helpAnchor: "localization", focusKey: "help:localization:locale-label" },
+        data: { helpAnchor: "control-locale", helpControl: "locale-label", focusKey: "help:control-locale:locale-label" },
       },
       ["?"],
     ),
   ]);
 
+  const shutdownButton = el(
+    "button",
+    {
+      type: "button",
+      id: "shutdown-all-button",
+      class: "danger-button shutdown-button",
+      title: i18n.t("shutdown-button-hint"),
+      disabled: shutdownInProgress,
+    },
+    [shutdownInProgress ? i18n.t("shutdown-progress") : i18n.t("shutdown-button")],
+  );
+  shutdownButton.addEventListener("click", () => {
+    void shutdownAll();
+  });
+
   const header = el("header", { class: "app-header" }, [
-    brand,
-    el("div", { class: "header-status" }, [connectionBadge, localeWrap]),
+    connectionBadge,
+    el("div", { class: "header-status" }, [localeWrap, shutdownButton]),
   ]);
 
   const nav = el("nav", { class: "app-nav", ariaLabel: i18n.t("nav-label") });
-  const navList = el("ul");
-  const surfaceByRoute = new Map(SURFACES.map((surface) => [surface.route, surface]));
-  const appendNavLink = (routeName: string): void => {
-    const surface = surfaceByRoute.get(routeName);
-    if (!surface) return;
-    const isActive = surface.route === route;
+  const navList = el("ul", { class: "nav-tabs nav-tabs-primary" });
+  for (const item of NAV_ITEMS) {
+    const isActive = item.match.includes(route);
+    const label = i18n.t(item.labelKey);
     const link = el(
       "a",
       {
-        href: `#/${surface.route}`,
+        href: `#/${item.route}`,
         ...(isActive ? { ariaCurrent: "page" as const } : {}),
         class: isActive ? "nav-link active" : "nav-link",
-        data: { route: surface.route, focusKey: `nav:${surface.route}` },
+        title: label,
+        data: { route: item.route, focusKey: `nav:${item.route}` },
       },
-      [i18n.t(surface.navKey)],
+      [lucideIcon(item.icon, 20), el("span", { class: "nav-label" }, [label])],
     );
-    if (routeName === "messages") {
+    if (item.route === "messages") {
       const unread = chatUnreadCount(state);
       if (unread > 0) {
         link.append(
@@ -232,53 +289,7 @@ function render(): void {
       }
     }
     navList.append(el("li", {}, [link]));
-  };
-  for (const routeName of PRIMARY_NAV_ROUTES) {
-    appendNavLink(routeName);
   }
-  const moreActive = (MORE_NAV_ROUTES as readonly string[]).includes(route);
-  const moreDetails = el("details", {
-    class: "nav-more",
-    id: "nav-more",
-  });
-  moreDetails.open = navMoreOpen;
-  moreDetails.addEventListener("toggle", () => {
-    navMoreOpen = moreDetails.open;
-  });
-  moreDetails.addEventListener("click", (event) => {
-    if (event.target instanceof Element && event.target.closest("a")) {
-      closeMoreMenu();
-    }
-  });
-  moreDetails.append(
-    el(
-      "summary",
-      {
-        id: "nav-more-summary",
-        class: moreActive ? "nav-link active" : "nav-link",
-      },
-      [i18n.t("nav-more")],
-    ),
-  );
-  const moreList = el("ul", { class: "nav-more-list" });
-  for (const routeName of MORE_NAV_ROUTES) {
-    const surface = surfaceByRoute.get(routeName);
-    if (!surface) continue;
-    const isActive = surface.route === route;
-    const link = el(
-      "a",
-      {
-        href: `#/${surface.route}`,
-        ...(isActive ? { ariaCurrent: "page" as const } : {}),
-        class: isActive ? "nav-link active" : "nav-link",
-        data: { route: surface.route, focusKey: `nav:${surface.route}` },
-      },
-      [i18n.t(surface.navKey)],
-    );
-    moreList.append(el("li", {}, [link]));
-  }
-  moreDetails.append(moreList);
-  navList.append(el("li", { class: "nav-more-item" }, [moreDetails]));
   nav.append(navList);
 
   const notice = el("div", {
@@ -305,8 +316,30 @@ function render(): void {
     el("p", { class: "footer-meta" }, [i18n.t("footer-build", { version: BUILD_VERSION })]),
   ]);
 
+  const githubLink = el(
+    "a",
+    {
+      class: "rail-link",
+      id: "github-link",
+      href: ["https:", "", "github.com", "quantlinks", "quantlinks"].join("/"),
+      ariaLabel: i18n.t("github-link-label"),
+      title: i18n.t("github-link-label"),
+      data: { helpAnchor: "control-github", helpControl: "github-link" },
+    },
+    [lucideIcon("github", 18), el("span", { class: "nav-label" }, [i18n.t("github-link-label")])],
+  );
+  githubLink.target = "_blank";
+  githubLink.rel = "noopener noreferrer";
+  const rail = el("aside", { class: "app-rail" }, [brand, nav, githubLink]);
+  const workspace = el("div", { class: "app-workspace" }, [
+    header,
+    notice,
+    error,
+    main,
+    footer,
+  ]);
   clear(rootNode);
-  rootNode.append(skip, header, nav, notice, error, main, footer);
+  rootNode.append(skip, rail, workspace);
   for (const node of rootNode.querySelectorAll<HTMLElement>("[data-scroll-key]")) {
     const key = node.dataset["scrollKey"];
     const previous = key ? scrollState.get(key) : null;
@@ -345,6 +378,11 @@ function render(): void {
     main.focus();
   }
   lastRenderedRoute = route;
+  if (routeChanged) {
+    window.scrollTo(0, 0);
+  } else {
+    window.scrollTo(windowScroll.x, windowScroll.y);
+  }
   if (route === "docs" && docAnchor) {
     const target = document.getElementById(`doc-${docAnchor}`);
     target?.scrollIntoView({ block: "start" });
@@ -423,17 +461,22 @@ function isEditableFocus(): boolean {
   return active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT";
 }
 
+function isShutdownInProgress(): boolean {
+  return shutdownInProgress;
+}
+
 let liveTimer: number | null = null;
 let liveRefreshFailures = 0;
 let liveRefreshErrorActive = false;
 function startLiveRefresh(): void {
   if (liveTimer !== null) return;
   liveTimer = window.setInterval(() => {
-    if (document.visibilityState !== "visible") return;
+    if (isShutdownInProgress() || document.visibilityState !== "visible") return;
     const composingOnMessages = currentRoute().route === "messages" && isEditableFocus();
     if (state.setupBusy || state.dashboardBusy || (isEditableFocus() && !composingOnMessages)) return;
     void (async () => {
       const result = await refreshLiveState(client, state);
+      if (isShutdownInProgress()) return;
       if (result.error) {
         liveRefreshFailures += 1;
         if (liveRefreshFailures >= 2) {

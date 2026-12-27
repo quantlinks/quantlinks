@@ -1,18 +1,20 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { ApplyConfigResponse, ConfigPlanResponse, NetApiClient, WorkloadStatus } from "./api";
+import type { NetApiClient, WorkloadStatus } from "./api";
+import { applyDesiredConfig } from "./configActions";
 import { runConnectionCheck } from "./health";
 import { renderChat, selectConversation } from "./chat";
 import { renderDashboard } from "./dashboard";
+import { presetCapabilityToml, routingCapabilitiesForPreset } from "./onboarding";
 import { renderQrSvg } from "./qr";
 import { renderSetupWizard } from "./setup";
 import { friendlyErrorMessage } from "./errors";
-import { el } from "./dom";
+import { clear, el } from "./dom";
+import { pageRow, pageSection } from "./layout";
 import type { I18n } from "./i18n";
 import { parseDocSections, renderMarkdownBody } from "./markdown";
 import type {
   AppState,
-  ConfirmGates,
   DelegationRequest,
   SupportInboxDraft,
   TelemetryConsentDraft,
@@ -28,9 +30,11 @@ import {
   workloadsOfKind,
 } from "./state";
 import {
+  ROUTING_PROFILES,
   SETTING_FIELDS,
   renderSettingsPatch,
   setTomlKillSwitch,
+  setTomlValue,
   settingDisplayValue,
 } from "./settings";
 import {
@@ -63,7 +67,7 @@ export interface ViewContext {
 }
 
 export const PRIMARY_NAV_ROUTES = ["overview", "peers-requests", "messages", "connect", "network", "diagnostics"] as const;
-export const MORE_NAV_ROUTES = [
+export const SECONDARY_NAV_ROUTES = [
   "setup",
   "transfers",
   "sites",
@@ -86,11 +90,13 @@ export const SURFACES: Array<{ route: string; navKey: string; titleKey: string; 
     anchor: "delegation",
   },
   { route: "messages", navKey: "nav-messages", titleKey: "messages-title", anchor: "messages" },
+  { route: "workloads", navKey: "nav-workloads", titleKey: "workloads-title", anchor: "workloads" },
   { route: "transfers", navKey: "nav-transfers", titleKey: "transfers-title", anchor: "workloads" },
   { route: "sites", navKey: "nav-sites", titleKey: "sites-title", anchor: "workloads" },
   { route: "media", navKey: "nav-media", titleKey: "media-title", anchor: "workloads" },
   { route: "plugins", navKey: "nav-plugins", titleKey: "plugins-title", anchor: "workloads" },
   { route: "network", navKey: "nav-network", titleKey: "network-title", anchor: "network" },
+  { route: "policy-resilience", navKey: "nav-policy-resilience", titleKey: "policy-resilience-title", anchor: "policy" },
   { route: "policy", navKey: "nav-policy", titleKey: "policy-title", anchor: "policy" },
   {
     route: "resilience",
@@ -125,7 +131,13 @@ export const DOC_ANCHORS = [
   "docs",
 ];
 
-function helpLink(i18n: I18n, controlKey: string, anchor: string, controlText?: string): HTMLAnchorElement {
+function helpLink(
+  i18n: I18n,
+  controlKey: string,
+  anchor: string,
+  controlText?: string,
+  tooltip?: string,
+): HTMLAnchorElement {
   const control = controlText ?? i18n.t(controlKey);
   return el(
     "a",
@@ -133,10 +145,19 @@ function helpLink(i18n: I18n, controlKey: string, anchor: string, controlText?: 
       class: "help-link",
       href: `#/docs/${anchor}`,
       ariaLabel: i18n.t("help-link-aria", { control }),
-      data: { helpAnchor: anchor, focusKey: `help:${anchor}:${controlKey}` },
+      ...(tooltip && tooltip.length > 0 ? { title: tooltip } : {}),
+      data: {
+        helpAnchor: anchor,
+        helpControl: controlKey,
+        focusKey: `help:${anchor}:${controlKey}`,
+      },
     },
     ["?"],
   );
+}
+
+function buttonWithHelp(control: Node, help: Node): HTMLElement {
+  return el("span", { class: "button-with-help" }, [control, help]);
 }
 
 function heading(
@@ -190,6 +211,10 @@ function emptyMessage(i18n: I18n, key = "no-data"): HTMLElement {
   return el("p", { class: "empty" }, [i18n.t(key)]);
 }
 
+function isRecordValue(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 function invalidatePlan(state: AppState, source?: "network" | "connect"): void {
   if (source && state.planSource !== source) return;
   state.plan = null;
@@ -209,163 +234,6 @@ function bindTextDraft(
   input.addEventListener(eventName, () => {
     write(input.value);
   });
-}
-
-function bindConfirmGate(
-  input: HTMLInputElement,
-  button: HTMLButtonElement,
-  state: AppState,
-  key: keyof ConfirmGates,
-  extraEnabled: () => boolean = () => true,
-): void {
-  input.checked = state.confirmGates[key];
-  const refresh = (): void => {
-    button.disabled = !(input.checked && extraEnabled());
-  };
-  input.addEventListener("change", () => {
-    state.confirmGates[key] = input.checked;
-    refresh();
-  });
-  refresh();
-}
-
-async function applyConfigPlan(
-  ctx: ViewContext,
-  source: "network" | "connect",
-): Promise<ApplyConfigResponse> {
-  const { state, client, i18n } = ctx;
-  if (!state.status || !state.plan || state.planSource !== source) {
-    throw new Error(i18n.t("network-plan-missing"));
-  }
-  const expectedGeneration = state.plan.expected_generation;
-  const response = await client.applyConfig(
-    expectedGeneration,
-    state.plannedToml,
-    `ui-${source}-${expectedGeneration}-${Date.now()}`,
-  );
-  state.lastOperation = response.operation;
-  state.plan = null;
-  state.plannedToml = "";
-  state.planSource = null;
-  state.settingsDraft = {};
-  state.confirmGates.networkApply = false;
-  state.confirmGates.connectApply = false;
-  await loadState(client, state);
-  state.status.generation = response.generation;
-  return response;
-}
-
-function renderPlanDetails(
-  ctx: ViewContext,
-  plan: ConfigPlanResponse,
-  elementId: string,
-): HTMLElement {
-  const { i18n } = ctx;
-  const planBody = el("div", { class: "plan-result", id: elementId, ariaLive: "polite" });
-  planBody.append(
-    definitionList([
-      [
-        i18n.t("network-plan-generations"),
-        `${i18n.richNumber(plan.expected_generation)} → ${i18n.richNumber(plan.next_generation)}`,
-      ],
-      [i18n.t("network-plan-torn-sessions"), plan.torn_down_sessions.join(", ") || "—"],
-      [i18n.t("network-plan-torn-tunnels"), plan.torn_down_tunnels.join(", ") || "—"],
-    ]),
-    el("details", { class: "advanced-disclosure", id: `${elementId}-technical` }, [
-      el("summary", {}, [i18n.t("network-plan-technical")]),
-      definitionList([
-        [
-          i18n.t("network-plan-airtime"),
-          i18n.t("network-airtime-ms", {
-            value: i18n.richNumber(plan.predicted_airtime_ms_per_day),
-          }),
-        ],
-        [i18n.t("network-plan-envelopes"), plan.envelopes_affected.join(", ") || "—"],
-        [i18n.t("network-plan-suite"), plan.suite_policy_implications.join("; ") || "—"],
-        [i18n.t("network-plan-contact"), plan.contact_plan_implications.join("; ") || "—"],
-      ]),
-    ]),
-  );
-  if (plan.changes.length > 0) {
-    planBody.append(
-      table(
-        i18n.t("network-plan-changes"),
-        [
-          i18n.t("settings-key"),
-          i18n.t("network-plan-class"),
-          i18n.t("network-plan-kind"),
-          i18n.t("network-plan-old"),
-          i18n.t("network-plan-new"),
-        ],
-        plan.changes.map((change) => [
-          change.key,
-          change.class,
-          change.kind,
-          change.old_value,
-          change.new_value,
-        ]),
-      ),
-    );
-  }
-  return planBody;
-}
-
-function renderApplyControls(ctx: ViewContext, source: "network" | "connect"): HTMLElement {
-  const { i18n, state } = ctx;
-  const prefix = source === "network" ? "network" : "connect";
-  const confirmId = `${prefix}-confirm-apply`;
-  const applyId = `${prefix}-apply-button`;
-  const confirm = el("input", {
-    id: confirmId,
-    type: "checkbox",
-    name: "confirm_apply",
-    ariaLabel: i18n.t("network-confirm-apply"),
-  });
-  const applyButton = el(
-    "button",
-    {
-      type: "button",
-      id: applyId,
-      class: "danger-button",
-      ariaLabel: i18n.t("network-apply-button"),
-      disabled: true,
-      data: { helpAnchor: "network" },
-    },
-    [i18n.t("network-apply-button")],
-  );
-  const gate: keyof ConfirmGates = source === "network" ? "networkApply" : "connectApply";
-  bindConfirmGate(confirm, applyButton, state, gate, () => state.plan !== null && state.planSource === source);
-  applyButton.addEventListener("click", () => {
-    void runAction(ctx, async () => {
-      if (!confirm.checked) throw new Error(i18n.t("confirm-required"));
-      const response = await applyConfigPlan(ctx, source);
-      const reloadError = state.error;
-      if (source === "network") {
-        ctx.setNotice(
-          i18n.t("network-applied", {
-            generation: i18n.richNumber(response.generation),
-          }),
-        );
-      } else {
-        ctx.setNotice(
-          i18n.t("connect-preset-applied", {
-            preset: i18n.t(`connect-preset-${state.selectedPreset}`),
-          }),
-        );
-      }
-      if (reloadError) ctx.setError(reloadError);
-    });
-  });
-  return el("div", { class: "plan-apply-controls" }, [
-    el("div", { class: "form-row" }, [
-      confirm,
-      el("label", { class: "field-label", for: confirmId }, [i18n.t("network-confirm-apply")]),
-    ]),
-    el("div", { class: "action-row" }, [
-      applyButton,
-      helpLink(i18n, "network-apply-button", "network"),
-    ]),
-  ]);
 }
 
 async function runAction(
@@ -402,20 +270,18 @@ export function renderSurface(
       return renderMessagesSurface(ctx);
     case "peers-requests":
       return renderPeersRequests(ctx);
+    case "workloads":
     case "transfers":
-      return renderWorkloadSurface("transfer", "transfers-title", "workloads", ctx);
     case "sites":
-      return renderWorkloadSurface("site", "sites-title", "workloads", ctx);
     case "media":
-      return renderWorkloadSurface("media", "media-title", "workloads", ctx);
     case "plugins":
-      return renderPlugins(ctx);
+      return renderWorkloadsPage(ctx, route);
     case "network":
       return renderNetwork(ctx);
+    case "policy-resilience":
     case "policy":
-      return renderPolicy(ctx);
     case "resilience":
-      return renderResilience(ctx);
+      return renderPolicyResilience(ctx, route);
     case "diagnostics":
       return renderDiagnostics(ctx);
     case "settings":
@@ -567,8 +433,7 @@ function renderConnectionCheckCard(ctx: ViewContext): HTMLElement {
   const children: Array<Node | string | null | undefined> = [
     el("p", { class: "intro" }, [i18n.t("connection-check-intro")]),
     el("div", { class: "action-row" }, [
-      button,
-      helpLink(i18n, "connection-check-run", "overview"),
+      buttonWithHelp(button, helpLink(i18n, "connection-check-run", "control-connection-check")),
     ]),
   ];
   const result = state.connectionCheck;
@@ -627,8 +492,23 @@ function renderPrivacySummaryCard(ctx: ViewContext): HTMLElement {
       : dhtRaw === "true"
         ? i18n.t("privacy-on")
         : i18n.t("privacy-off");
+  const dnsModeRaw = explainValue("vpn.dns_mode");
+  const dnsModeText =
+    dnsModeRaw === "remote"
+      ? i18n.t("dashboard-vpn-dns-remote")
+      : dnsModeRaw === "local-split"
+        ? i18n.t("dashboard-vpn-dns-local")
+        : dnsModeRaw === "disabled"
+          ? i18n.t("dashboard-vpn-dns-disabled")
+          : null;
+  const upstreamRaw = explainValue("dns.upstream");
+  const upstreamText =
+    upstreamRaw !== null && upstreamRaw !== "null" && upstreamRaw.length > 0
+      ? `${i18n.t("dns-upstream")}: ${upstreamRaw}`
+      : null;
   const resolverValue =
-    explainValue("resolver.upstream") ?? explainValue("vpn.dns_mode") ?? i18n.t("privacy-unknown");
+    [dnsModeText, upstreamText].filter((value): value is string => value !== null).join(" · ") ||
+    i18n.t("privacy-unknown");
   const inbox = diagnostics?.support_inbox;
   const supportValue = inbox
     ? i18n.t("privacy-support-value", {
@@ -650,7 +530,7 @@ function renderPrivacySummaryCard(ctx: ViewContext): HTMLElement {
         row(i18n.t("privacy-kill-switch"), killSwitchValue, "network", "privacy-open-network"),
         row(i18n.t("privacy-routing"), routingValue, "connect", "privacy-open-connect"),
         row(i18n.t("privacy-dht"), dhtValue, "network", "privacy-open-network"),
-        row(i18n.t("privacy-resolver"), resolverValue, "network", "privacy-open-network"),
+        row(i18n.t("privacy-resolver"), resolverValue, "settings", "privacy-open-settings"),
         row(i18n.t("privacy-support"), supportValue, "diagnostics", "privacy-open-diagnostics"),
         row(
           i18n.t("privacy-offline-pause"),
@@ -662,6 +542,21 @@ function renderPrivacySummaryCard(ctx: ViewContext): HTMLElement {
     ],
     "card privacy-summary-card",
   );
+}
+
+const SERVICE_KIND_KEYS: Record<string, string> = {
+  chat: "service-kind-chat",
+  "file-transfer": "service-kind-file-transfer",
+  site: "service-kind-site",
+  media: "service-kind-media",
+  vpn: "service-kind-vpn",
+  plugin: "service-kind-plugin",
+  gateway: "service-kind-gateway",
+  other: "service-kind-other",
+};
+
+function serviceKindLabel(i18n: I18n, kind: string): string {
+  return i18n.t(SERVICE_KIND_KEYS[kind] ?? "service-kind-other");
 }
 
 function renderPeopleCard(ctx: ViewContext): HTMLElement {
@@ -893,6 +788,104 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
           ]),
         );
       }
+      const profile = el(
+        "section",
+        {
+          class: "contact-profile",
+          id: `contact-profile-${index}`,
+          ariaLabel: i18n.t("contact-profile-label", { name: displayName }),
+        },
+        [
+          el("h4", {}, [i18n.t("contact-profile-title")]),
+          el("p", { class: "contact-profile-peer" }, [
+            el("span", {}, [i18n.t("contact-profile-peer-label")]),
+            " ",
+            el("code", { title: contact.peer }, [shortPeerIdentifier(contact.peer)]),
+          ]),
+          el("h5", {}, [i18n.t("contact-services-title")]),
+        ],
+      );
+      if (contact.services.length === 0) {
+        profile.append(
+          el("p", { class: "empty", id: `contact-services-empty-${index}` }, [
+            i18n.t("contact-services-empty"),
+          ]),
+        );
+      } else {
+        const serviceList = el("ul", {
+          class: "contact-service-list",
+          id: `contact-services-${index}`,
+        });
+        contact.services.forEach((service) => {
+          const meta: Array<Node | string> = [
+            el("span", { class: "status-pill status-ok contact-service-signed", title: service.ownerDid }, [
+              i18n.t("contact-service-signed", {
+                sequence: i18n.richNumber(service.sequence),
+              }),
+            ]),
+          ];
+          if (service.expiresAtMs > 0) {
+            meta.push(
+              el("span", { class: "contact-service-expiry" }, [
+                i18n.t("contact-service-expires", { date: i18n.dateOnly(service.expiresAtMs) }),
+              ]),
+            );
+          }
+          serviceList.append(
+            el(
+              "li",
+              {
+                class: "contact-service",
+                data: { serviceId: service.id, serviceKind: service.kind },
+              },
+              [
+                el("div", { class: "contact-service-head" }, [
+                  el("span", { class: "status-pill contact-service-kind" }, [
+                    serviceKindLabel(i18n, service.kind),
+                  ]),
+                  el("strong", { class: "contact-service-label" }, [service.label]),
+                ]),
+                el("code", { class: "contact-service-locator", title: service.locator }, [
+                  service.locator,
+                ]),
+                el("div", { class: "contact-service-meta" }, meta),
+              ],
+            ),
+          );
+        });
+        profile.append(serviceList);
+      }
+      const refreshServices = el(
+        "button",
+        {
+          type: "button",
+          class: "secondary-button",
+          id: `contact-refresh-services-${index}`,
+          ariaLabel: i18n.t("contact-services-refresh-action", { name: displayName }),
+          data: { focusKey: `contact-services:${contact.peer}` },
+        },
+        [i18n.t("contact-services-refresh")],
+      );
+      refreshServices.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          const response = await ctx.client.mutateContact(
+            "refresh_services",
+            contact.peer,
+            "",
+            "",
+            workspaceIdempotencyKey("contact-services"),
+          );
+          state.contacts = contactsFromRecords(response.contacts);
+          const updated = state.contacts.find((entry) => entry.peer === contact.peer);
+          ctx.setNotice(
+            updated && updated.services.length > 0
+              ? i18n.t("contact-services-refreshed", { name: displayName })
+              : i18n.t("contact-services-none", { name: displayName }),
+          );
+        });
+      });
+      profile.append(el("div", { class: "action-row" }, [refreshServices]));
+      article.append(profile);
       const safety = el("code", {
         class: "safety-number",
         id: `contact-safety-${index}`,
@@ -1173,11 +1166,70 @@ function renderOverview(ctx: ViewContext): HTMLElement {
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "overview-title", "overview"));
   section.append(el("p", { class: "intro" }, [i18n.t("overview-intro")]));
-  if (!state.onboardingDismissed && !state.setupGuideHidden) {
-    section.append(renderSetupCard(ctx));
-  }
   section.append(renderDashboard(ctx));
 
+  const setupChildren: Array<Node | string | null | undefined> = [];
+  if (!state.onboardingDismissed && !state.setupGuideHidden) {
+    setupChildren.push(renderSetupCard(ctx));
+  }
+  setupChildren.push(renderConnectionCheckCard(ctx));
+  const refreshButton = el(
+    "button",
+    {
+      type: "button",
+      id: "refresh-status",
+      ariaLabel: i18n.t("refresh"),
+      data: { testid: "refresh-status" },
+    },
+    [i18n.t("refresh")],
+  );
+  const actions = el("div", { class: "action-row page-toolbar" }, [
+    buttonWithHelp(refreshButton, helpLink(i18n, "refresh", "control-refresh")),
+  ]);
+  refreshButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      await loadState(ctx.client, ctx.state);
+      if (ctx.state.error) throw new Error(ctx.state.error);
+      ctx.setNotice(i18n.t("refreshed"));
+    });
+  });
+  if (state.onboardingDismissed || state.setupGuideHidden) {
+    const showSetup = el(
+      "button",
+      { type: "button", id: "setup-show", ariaLabel: i18n.t("setup-show") },
+      [i18n.t("setup-show")],
+    );
+    showSetup.addEventListener("click", () => {
+      state.onboardingDismissed = false;
+      state.setupGuideHidden = false;
+      saveSetupDismissed(false);
+      saveSetupGuideHidden(false);
+      ctx.setNotice(i18n.t("setup-shown"));
+      ctx.rerender();
+    });
+    actions.append(showSetup);
+  }
+  actions.append(
+    el(
+      "a",
+      {
+        class: "inline-link",
+        href: "#/messages",
+        id: "overview-open-messages",
+        ariaLabel: i18n.t("setup-open-messages"),
+      },
+      [i18n.t("setup-open-messages")],
+    ),
+  );
+  setupChildren.push(actions);
+  section.append(pageSection({
+    id: "overview-setup-check",
+    title: i18n.t("setup-title"),
+    description: i18n.t("connection-check-intro"),
+    children: setupChildren,
+  }));
+
+  const infoChildren: Array<Node | string | null | undefined> = [];
   const status = state.status;
   if (status) {
     const connection = derivedConnectionKind(state);
@@ -1231,13 +1283,12 @@ function renderOverview(ctx: ViewContext): HTMLElement {
       technical.append(el("h3", {}, [i18n.t("policy-provenance")]), list);
     }
     statusCard.append(technical);
-    section.append(statusCard);
+    infoChildren.push(statusCard);
   } else {
-    section.append(emptyMessage(i18n, "loading"));
+    infoChildren.push(emptyMessage(i18n, "loading"));
   }
-
   const paths = latestPaths(state);
-  const pathsCard = card(i18n.t("overview-paths"), [
+  infoChildren.push(card(i18n.t("overview-paths"), [
     paths.length === 0
       ? emptyMessage(i18n, "overview-no-paths")
       : table(
@@ -1255,60 +1306,14 @@ function renderOverview(ctx: ViewContext): HTMLElement {
             i18n.rtt(path.rttMs),
           ]),
         ),
-  ]);
-  section.append(pathsCard);
-  section.append(renderConnectionCheckCard(ctx));
-  section.append(renderPrivacySummaryCard(ctx));
-
-  const actions = el("div", { class: "action-row" }, [
-    el(
-      "button",
-      {
-        type: "button",
-        id: "refresh-status",
-        ariaLabel: i18n.t("refresh"),
-        data: { testid: "refresh-status" },
-      },
-      [i18n.t("refresh")],
-    ),
-    helpLink(i18n, "refresh", "overview"),
-  ]);
-  actions.firstElementChild?.addEventListener("click", () => {
-    void runAction(ctx, async () => {
-      await loadState(ctx.client, ctx.state);
-      if (ctx.state.error) throw new Error(ctx.state.error);
-      ctx.setNotice(i18n.t("refreshed"));
-    });
-  });
-  if (state.onboardingDismissed || state.setupGuideHidden) {
-    const showSetup = el(
-      "button",
-      { type: "button", id: "setup-show", ariaLabel: i18n.t("setup-show") },
-      [i18n.t("setup-show")],
-    );
-    showSetup.addEventListener("click", () => {
-      state.onboardingDismissed = false;
-      state.setupGuideHidden = false;
-      saveSetupDismissed(false);
-      saveSetupGuideHidden(false);
-      ctx.setNotice(i18n.t("setup-shown"));
-      ctx.rerender();
-    });
-    actions.append(showSetup);
-  }
-  actions.append(
-    el(
-      "a",
-      {
-        class: "inline-link",
-        href: "#/messages",
-        id: "overview-open-messages",
-        ariaLabel: i18n.t("setup-open-messages"),
-      },
-      [i18n.t("setup-open-messages")],
-    ),
-  );
-  section.append(actions);
+  ]));
+  infoChildren.push(renderPrivacySummaryCard(ctx));
+  section.append(pageSection({
+    id: "overview-details-privacy",
+    title: i18n.t("privacy-summary-title"),
+    description: i18n.t("privacy-summary-intro"),
+    children: infoChildren,
+  }));
   return section;
 }
 
@@ -1357,7 +1362,17 @@ function renderMessagesSurface(ctx: ViewContext): HTMLElement {
   section.append(heading(i18n, "surface-heading", "messages-title", "messages"));
   section.append(el("p", { class: "intro" }, [i18n.t("messages-description")]));
   const pending = renderPendingShareCard(ctx);
-  if (pending) section.append(pending);
+  if (pending) {
+    section.append(
+      pageSection({
+        id: "messages-pending-share",
+        title: i18n.t("share-links-title"),
+        description: i18n.t("section-sharing-desc"),
+        openByDefault: true,
+        children: [pending],
+      }),
+    );
+  }
   section.append(renderChat(ctx));
   return section;
 }
@@ -1441,7 +1456,7 @@ function renderConnectivityPauseCard(ctx: ViewContext): HTMLElement {
 }
 
 function renderConnect(ctx: ViewContext): HTMLElement {
-  const { i18n, state, client } = ctx;
+  const { i18n, state } = ctx;
   const section = el("section", { class: "surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "connect-title", "connect"));
@@ -1463,18 +1478,30 @@ function renderConnect(ctx: ViewContext): HTMLElement {
   const explainer = el("p", { class: "explainer", id: "preset-explainer", ariaLive: "polite" }, [
     i18n.t(`connect-protection-${state.selectedPreset}`),
   ]);
-  select.addEventListener("change", () => {
-    state.selectedPreset = select.value;
-    if (state.planSource === "connect") invalidatePlan(state, "connect");
+  const applyPreset = (preset: string): void => {
+    state.selectedPreset = preset;
     ctx.rerender();
+    void runAction(ctx, async () => {
+      await applyDesiredConfig(ctx, presetCapabilityToml(preset), "preset");
+      state.selectedPreset = preset;
+      ctx.setNotice(
+        i18n.t("connect-preset-applied", {
+          preset: i18n.t(`connect-preset-${preset}`),
+        }),
+      );
+    });
+  };
+  select.addEventListener("change", () => {
+    applyPreset(select.value);
   });
-  section.append(
-    el("div", { class: "form-row" }, [
-      el("label", { class: "field-label", for: selectId }, [i18n.t("connect-preset-label")]),
-      helpLink(i18n, "connect-preset-label", "connect"),
-      select,
-      explainer,
+  const presetSelectRow = pageRow(
+    el("span", {}, [
+      i18n.t("connect-preset-label"),
+      " ",
+      helpLink(i18n, "connect-preset-label", "control-connect-preset"),
     ]),
+    i18n.t("connect-description"),
+    select,
   );
 
   const list = el("ul", { class: "preset-list" });
@@ -1492,44 +1519,86 @@ function renderConnect(ctx: ViewContext): HTMLElement {
       [i18n.t(`connect-preset-${preset}`)],
     );
     button.addEventListener("click", () => {
-      void runAction(ctx, async () => {
-        if (!state.status) throw new Error(i18n.t("loading"));
-        state.selectedPreset = preset;
-        if (state.planSource === "connect") invalidatePlan(state, "connect");
-        ctx.rerender();
-        const desired = `[node]\npreset = "${preset}"\n`;
-        const plan = await client.planConfig(state.status.generation, desired);
-        if (state.selectedPreset !== preset) return;
-        state.plan = plan;
-        state.plannedToml = desired;
-        state.planSource = "connect";
-        ctx.setNotice(i18n.t("network-plan-ready"));
-      });
+      applyPreset(preset);
     });
     list.append(
       el("li", {}, [
         el("span", { class: "preset-actions" }, [
           button,
-          helpLink(i18n, `connect-preset-${preset}`, "connect"),
+          helpLink(i18n, `connect-preset-${preset}`, "control-connect-preset"),
         ]),
         el("span", { class: "preset-explainer" }, [i18n.t(`connect-protection-${preset}`)]),
       ]),
     );
   }
-  section.append(card(i18n.t("connect-presets-card"), [list]));
-  section.append(renderConnectivityPauseCard(ctx));
-  section.append(
-    el("p", { class: "explainer" }, [
-      el("a", { class: "inline-link", href: "#/messages", ariaLabel: i18n.t("setup-open-messages") }, [
-        i18n.t("setup-open-messages"),
+  const connection = derivedConnectionKind(state);
+  section.append(pageSection({
+    id: "connect-intent",
+    title: i18n.t("connect-intent-title"),
+    description: i18n.t("connect-intent-desc"),
+    children: [
+      card(i18n.t("connect-intent-title"), [
+        definitionList([
+          [i18n.t("overview-preset"), state.status ? i18n.t(`connect-preset-${state.status.preset}`) : "—"],
+          [i18n.t("overview-connection"), i18n.t(`connection-${connection}`)],
+          [
+            i18n.t("overview-peers"),
+            i18n.t("active-peers", { count: state.status?.active_peers ?? 0 }),
+          ],
+          [
+            i18n.t("connection-why-title"),
+            `${i18n.t(`connection-${connection}-help`)} ${i18n.t(`connection-reason-${connection}`)}`,
+          ],
+        ]),
       ]),
-    ]),
-  );
-  if (state.plan && state.planSource === "connect") {
-    const planBody = renderPlanDetails(ctx, state.plan, "connect-plan-result");
-    planBody.append(renderApplyControls(ctx, "connect"));
-    section.append(card(i18n.t("network-plan-card"), [planBody]));
-  }
+    ],
+  }));
+  section.append(pageSection({
+    id: "connect-presets",
+    title: i18n.t("connect-presets-card"),
+    description: i18n.t("connect-description"),
+    children: [
+      presetSelectRow,
+      explainer,
+      card(i18n.t("connect-presets-card"), [list]),
+      el("p", { class: "explainer" }, [
+        el("a", { class: "inline-link", href: "#/messages", ariaLabel: i18n.t("setup-open-messages") }, [
+          i18n.t("setup-open-messages"),
+        ]),
+      ]),
+    ],
+  }));
+  section.append(pageSection({
+    id: "connect-routing-capabilities",
+    title: i18n.t("connect-routing-card"),
+    description: i18n.t("connect-routing-desc"),
+    collapsed: true,
+    children: [
+      (() => {
+        const routing = routingCapabilitiesForPreset(
+          state.selectedPreset,
+          state.selectedPreset === "anonymous",
+        );
+        return card(i18n.t("connect-routing-card"), [
+          definitionList([
+            [i18n.t("relay-profile-label"), routing.defaultProfile],
+            [i18n.t("connect-routing-card"), routing.allowedProfiles.join(", ")],
+            [i18n.t("relay-allow-label"), routing.allowRelay ? i18n.t("yes") : i18n.t("no")],
+            [i18n.t("relay-garlic-label"), routing.allowGarlic ? i18n.t("yes") : i18n.t("no")],
+          ]),
+          el("p", {}, [
+            el("a", { class: "inline-link", href: "#/network" }, [i18n.t("connect-routing-link")]),
+          ]),
+        ]);
+      })(),
+    ],
+  }));
+  section.append(pageSection({
+    id: "connect-pause",
+    title: i18n.t("pause-title"),
+    description: i18n.t("pause-intro"),
+    children: [renderConnectivityPauseCard(ctx)],
+  }));
   return section;
 }
 
@@ -1611,8 +1680,7 @@ function renderDelegation(i18n: I18n, request: DelegationRequest, ctx: ViewConte
   });
   cardEl.append(
     el("div", { class: "action-row" }, [
-      revokeButton,
-      helpLink(i18n, "delegation-revoke", "delegation"),
+      buttonWithHelp(revokeButton, helpLink(i18n, "delegation-revoke", "control-delegation-revoke")),
     ]),
   );
   return cardEl;
@@ -1948,20 +2016,27 @@ function renderPeersRequests(ctx: ViewContext): HTMLElement {
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "peers-title", "delegation"));
   section.append(el("p", { class: "intro" }, [i18n.t("peers-intro")]));
-  section.append(renderPeopleCard(ctx));
-  section.append(renderWorkspaceExtrasCard(ctx));
-
-  if (state.status) {
-    section.append(
-      card(i18n.t("peers-summary-card"), [
-        definitionList([
-          [i18n.t("overview-peers"), i18n.t("active-peers", { count: state.status.active_peers })],
-          [i18n.t("overview-connection"), i18n.t(`connection-${derivedConnectionKind(state)}`)],
-        ]),
-      ]),
-    );
-  }
-
+  section.append(pageSection({
+    id: "contacts-pairing",
+    title: i18n.t("people-title"),
+    description: i18n.t("people-intro"),
+    children: [renderPeopleCard(ctx)],
+  }));
+  section.append(pageSection({
+    id: "contacts-sharing",
+    title: i18n.t("workspace-extras-card"),
+    description: i18n.t("section-sharing-desc"),
+    collapsed: true,
+    children: [renderWorkspaceExtrasCard(ctx)],
+  }));
+  const pendingShare = renderPendingShareCard(ctx);
+  if (pendingShare) section.append(pageSection({
+    id: "contacts-pending-share",
+    title: i18n.t("share-links-title"),
+    description: i18n.t("section-sharing-desc"),
+    openByDefault: true,
+    children: [pendingShare],
+  }));
   const inbox = card(i18n.t("requests-title"), []);
   inbox.append(el("p", { class: "intro" }, [i18n.t("requests-intro")]));
   const count = state.delegations.length;
@@ -1980,85 +2055,640 @@ function renderPeersRequests(ctx: ViewContext): HTMLElement {
       ]),
     );
   }
-  section.append(inbox);
+  section.append(pageSection({
+    id: "contacts-requests",
+    title: i18n.t("requests-title"),
+    description: i18n.t("requests-intro"),
+    children: [inbox],
+  }));
+  if (state.status) {
+    section.append(pageSection({
+      id: "contacts-summary",
+      title: i18n.t("peers-summary-card"),
+      description: i18n.t("section-status-desc"),
+      collapsed: true,
+      children: [
+        card(i18n.t("peers-summary-card"), [
+          definitionList([
+            [i18n.t("overview-peers"), i18n.t("active-peers", { count: state.status.active_peers })],
+            [i18n.t("overview-connection"), i18n.t(`connection-${derivedConnectionKind(state)}`)],
+          ]),
+        ]),
+      ],
+    }));
+  }
   return section;
 }
 
-function workloadRows(i18n: I18n, workloads: WorkloadStatus[]): HTMLElement {
+function bytesToHex(bytes: Uint8Array): string {
+  let out = "";
+  for (const byte of bytes) out += byte.toString(16).padStart(2, "0");
+  return out;
+}
+
+function readFileHex(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("error", () => reject(new Error("reader-failed")));
+    reader.addEventListener("load", () => {
+      if (reader.result instanceof ArrayBuffer) resolve(bytesToHex(new Uint8Array(reader.result)));
+      else reject(new Error("reader-failed"));
+    });
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function workloadActionControls(
+  ctx: ViewContext,
+  workload: WorkloadStatus,
+): HTMLElement {
+  const { i18n, state, client } = ctx;
+  const group = el("div", { class: "action-row workload-row-actions" });
+  const actions: Array<{ action: "start" | "stop" | "restart"; danger?: boolean }> = [
+    { action: "start" },
+    { action: "stop", danger: true },
+    { action: "restart" },
+  ];
+  for (const spec of actions) {
+    const button = el(
+      "button",
+      {
+        type: "button",
+        id: `workload-${workload.id}-${spec.action}`,
+        class: spec.danger ? "secondary-button workload-action-button" : "workload-action-button",
+        ariaLabel: i18n.t(`workload-action-aria-${spec.action}`, { id: workload.id }),
+      },
+      [i18n.t(`workload-action-${spec.action}`)],
+    );
+    button.addEventListener("click", () => {
+      void runAction(ctx, async () => {
+        const operation = await client.workloadAction(
+          workload.id,
+          spec.action,
+          workspaceIdempotencyKey(`workload-${spec.action}`),
+        );
+        state.lastOperation = operation;
+        state.notice = i18n.t("workload-action-done", {
+          id: workload.id,
+          action: i18n.t(`workload-action-${spec.action}`),
+          state: operation.state,
+        });
+        state.error = "";
+        await loadState(client, state);
+      });
+    });
+    group.append(button);
+  }
+  return group;
+}
+
+function workloadRows(
+  ctx: ViewContext,
+  workloads: WorkloadStatus[],
+): HTMLElement {
+  const { i18n } = ctx;
   if (workloads.length === 0) return emptyMessage(i18n, "workloads-empty");
-  return table(
-    i18n.t("workloads-caption"),
-    [
-      i18n.t("workload-id"),
-      i18n.t("workload-kind"),
-      i18n.t("workload-state"),
-      i18n.t("workload-cause"),
-      i18n.t("workload-restarts"),
-    ],
-    workloads.map((workload) => [
-      workload.id,
-      workload.kind,
-      workload.state,
-      workload.cause || "—",
-      i18n.richNumber(workload.restart_count),
+  return el("div", { class: "workload-table-block" }, [
+    table(
+      i18n.t("workloads-caption"),
+      [
+        i18n.t("workload-id"),
+        i18n.t("workload-kind"),
+        i18n.t("workload-state"),
+        i18n.t("workload-cause"),
+        i18n.t("workload-restarts"),
+        i18n.t("workload-actions"),
+      ],
+      workloads.map((workload) => [
+        workload.id,
+        workload.kind,
+        workload.state,
+        workload.cause || "—",
+        i18n.richNumber(workload.restart_count),
+        workloadActionControls(ctx, workload),
+      ]),
+    ),
+  ]);
+}
+
+function renderTransferStartCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state, client } = ctx;
+  const destinationId = "transfer-destination";
+  const destination = el("input", {
+    id: destinationId,
+    type: "text",
+    name: "transfer_destination",
+    ariaLabel: i18n.t("transfer-destination-label"),
+  });
+  destination.setAttribute("placeholder", i18n.t("transfer-destination-placeholder"));
+  destination.setAttribute("list", "transfer-destination-options");
+  bindTextDraft(destination, state.formDrafts.transferDestination, (value) => {
+    state.formDrafts.transferDestination = value;
+  });
+  const destinations = el("datalist", { id: "transfer-destination-options" });
+  for (const contact of state.contacts) {
+    const endpoint = state.contactEndpoints[contact.peer];
+    if (!endpoint) continue;
+    destinations.append(el("option", { value: endpoint }, [contactLabel(state.contacts, contact.peer)]));
+  }
+  const payloadId = "transfer-payload";
+  const payload = el("textarea", {
+    id: payloadId,
+    name: "transfer_payload",
+    ariaLabel: i18n.t("transfer-payload-label"),
+  });
+  payload.rows = 3;
+  bindTextDraft(payload, state.formDrafts.transferPayload, (value) => {
+    state.formDrafts.transferPayload = value;
+  });
+  const fileId = "transfer-file-input";
+  const fileInput = el("input", {
+    id: fileId,
+    type: "file",
+    name: "transfer_file",
+    ariaLabel: i18n.t("transfer-file-label"),
+  });
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files?.[0];
+    if (!file) {
+      state.transferFileHex = "";
+      state.transferFileName = "";
+      return;
+    }
+    void (async () => {
+      try {
+        state.transferFileHex = await readFileHex(file);
+        state.transferFileName = file.name;
+      } catch {
+        state.transferFileHex = "";
+        state.transferFileName = "";
+        ctx.setError(i18n.t("transfer-start-required"));
+      }
+      ctx.rerender();
+    })();
+  });
+  const startButton = el(
+    "button",
+    {
+      type: "button",
+      id: "transfer-start-button",
+      ariaLabel: i18n.t("transfer-start-button"),
+    },
+    [i18n.t("transfer-start-button")],
+  );
+  startButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const dest = destination.value.trim().toLowerCase();
+      if (!/^[0-9a-f]{32}$/.test(dest)) throw new Error(i18n.t("transfer-start-required"));
+      let hex = state.transferFileHex;
+      if (hex.length === 0) {
+        const text = payload.value;
+        if (text.trim().length === 0) throw new Error(i18n.t("transfer-start-required"));
+        hex = bytesToHex(new TextEncoder().encode(text));
+      }
+      const response = await client.startResourceTransfer(dest, hex);
+      state.transferStartNotice = i18n.t("transfer-started", {
+        id: response.resource_id,
+        bytes: i18n.richNumber(response.bytes),
+      });
+      state.transferFileHex = "";
+      state.transferFileName = "";
+      state.formDrafts.transferDestination = "";
+      state.formDrafts.transferPayload = "";
+      ctx.setNotice(state.transferStartNotice);
+      await loadState(client, state);
+    });
+  });
+  const children: Array<Node | string | null | undefined> = [
+    el("p", { class: "intro" }, [i18n.t("transfer-start-desc")]),
+    destinations,
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: destinationId }, [i18n.t("transfer-destination-label")]),
+      destination,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: payloadId }, [i18n.t("transfer-payload-label")]),
+      payload,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: fileId }, [i18n.t("transfer-file-label")]),
+      fileInput,
+    ]),
+  ];
+  if (state.transferFileName.length > 0) {
+    children.push(el("p", { class: "explainer", id: "transfer-file-selected" }, [state.transferFileName]));
+  }
+  children.push(
+    el("div", { class: "action-row" }, [
+      buttonWithHelp(startButton, helpLink(i18n, "transfer-start-button", "control-start-transfer")),
     ]),
   );
+  if (state.transferStartNotice.length > 0) {
+    children.push(el("p", { class: "provenance-note", id: "transfer-start-result", role: "status" }, [state.transferStartNotice]));
+  }
+  const panel = card(i18n.t("transfer-start-title"), children, "card transfer-start-card");
+  panel.id = "transfer-start-panel";
+  return panel;
 }
 
-function renderWorkloadSurface(
-  kind: string,
-  titleKey: string,
-  anchor: string,
-  ctx: ViewContext,
-): HTMLElement {
+function renderActiveTransfersCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const transfers = state.diagnostics?.resource_transfers ?? [];
+  return card(i18n.t("transfer-current-title"), [
+    transfers.length === 0
+      ? emptyMessage(i18n, "transfer-current-empty")
+      : table(
+          i18n.t("transfer-current-title"),
+          [
+            i18n.t("diagnostics-resource-id"),
+            i18n.t("diagnostics-resource-direction"),
+            i18n.t("diagnostics-resource-state"),
+            i18n.t("diagnostics-resource-progress"),
+            i18n.t("diagnostics-resource-bytes"),
+          ],
+          transfers.map((transfer) => [
+            transfer.resource_id,
+            transfer.direction,
+            transfer.state,
+            `${transfer.chunks_received}/${transfer.chunks_total}`,
+            `${transfer.bytes_received}/${transfer.total_bytes}`,
+          ]),
+        ),
+  ], "card active-transfers-card");
+}
+
+function renderSiteHostCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state, client } = ctx;
+  const targetId = "site-host-target";
+  const target = el("input", {
+    id: targetId,
+    type: "text",
+    name: "site_host_target",
+    ariaLabel: i18n.t("site-host-target-label"),
+  });
+  target.setAttribute("placeholder", i18n.t("site-host-target-placeholder"));
+  bindTextDraft(target, state.formDrafts.siteHostTarget, (value) => {
+    state.formDrafts.siteHostTarget = value;
+  });
+  const labelId = "site-host-label";
+  const label = el("input", {
+    id: labelId,
+    type: "text",
+    name: "site_host_label",
+    ariaLabel: i18n.t("site-host-label-label"),
+  });
+  bindTextDraft(label, state.formDrafts.siteHostLabel, (value) => {
+    state.formDrafts.siteHostLabel = value;
+  });
+  const expiryId = "site-host-expiry";
+  const expiry = el("input", {
+    id: expiryId,
+    type: "number",
+    name: "site_host_expiry",
+    ariaLabel: i18n.t("site-host-expiry-label"),
+  });
+  expiry.min = "0";
+  bindTextDraft(expiry, state.formDrafts.siteHostExpiry, (value) => {
+    state.formDrafts.siteHostExpiry = value;
+  });
+  const hostButton = el(
+    "button",
+    {
+      type: "button",
+      id: "site-host-button",
+      ariaLabel: i18n.t("site-host-button"),
+    },
+    [i18n.t("site-host-button")],
+  );
+  hostButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const siteTarget = target.value.trim();
+      if (siteTarget.length === 0) throw new Error(i18n.t("site-host-required"));
+      const expirySecs = Number.parseInt(expiry.value || "0", 10);
+      const expiresAtMs = Number.isFinite(expirySecs) && expirySecs > 0 ? Date.now() + expirySecs * 1000 : 0;
+      const before = new Set(state.shareLinks.map((link) => link.id));
+      const response = await client.mutateWorkspaceExtras({
+        action: "share_create",
+        kind: "site",
+        target: siteTarget,
+        label: label.value.trim(),
+        expires_at_ms: expiresAtMs,
+        idempotency_key: workspaceIdempotencyKey("site-host"),
+      });
+      const created = response.share_links.find((link) => !before.has(link.id));
+      state.shareLinks = response.share_links;
+      state.formDrafts.siteHostTarget = "";
+      state.formDrafts.siteHostLabel = "";
+      state.formDrafts.siteHostExpiry = "0";
+      ctx.setNotice(i18n.t("site-hosted", { id: created?.id ?? "" }));
+    });
+  });
+  const siteLinks = state.shareLinks.filter((link) => link.kind === "site");
+  const children: Array<Node | string | null | undefined> = [
+    el("p", { class: "intro" }, [i18n.t("site-host-desc")]),
+    el("p", { class: "explainer", id: "site-gateway-url" }, [
+      i18n.t("site-gateway-link", {
+        url: ["http:", "", "127.0.0.1:9443", "p2p", "<site>", "index.html"].join("/"),
+      }),
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: targetId }, [i18n.t("site-host-target-label")]),
+      target,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: labelId }, [i18n.t("site-host-label-label")]),
+      label,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: expiryId }, [i18n.t("site-host-expiry-label")]),
+      expiry,
+    ]),
+    el("div", { class: "action-row" }, [
+      buttonWithHelp(hostButton, helpLink(i18n, "site-host-button", "control-host-site")),
+    ]),
+  ];
+  const linksBlock = el("div", { class: "site-link-list", id: "site-share-link-list" }, [
+    el("h3", {}, [i18n.t("site-links-title")]),
+  ]);
+  if (siteLinks.length === 0) {
+    linksBlock.append(el("p", { class: "empty" }, [i18n.t("site-links-empty")]));
+  } else {
+    siteLinks.forEach((link, index) => {
+      const shareValue = `p2p://share/${link.id}`;
+      const copy = el("button", {
+        type: "button",
+        id: `site-link-copy-${index}`,
+        class: "secondary-button",
+        ariaLabel: i18n.t("share-copy"),
+      }, [i18n.t("share-copy")]);
+      copy.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          await navigator.clipboard.writeText(shareValue);
+          ctx.setNotice(i18n.t("share-copied"));
+        });
+      });
+      const preview = el("button", {
+        type: "button",
+        id: `site-link-preview-${index}`,
+        class: "secondary-button",
+        ariaLabel: i18n.t("share-preview"),
+      }, [i18n.t("share-preview")]);
+      preview.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          const response = await client.readShareLink(link.id);
+          ctx.setNotice(
+            i18n.t("share-preview-notice", {
+              id: response.id,
+              size: i18n.richNumber(response.size_bytes),
+              digest: response.digest_hex.slice(0, 12),
+            }),
+          );
+        });
+      });
+      const remove = el("button", {
+        type: "button",
+        id: `site-link-delete-${index}`,
+        class: "danger-button",
+        ariaLabel: `${i18n.t("share-delete")} ${link.id}`,
+      }, [i18n.t("share-delete")]);
+      remove.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          const response = await client.mutateWorkspaceExtras({
+            action: "share_delete",
+            id: link.id,
+            idempotency_key: workspaceIdempotencyKey("site-unhost"),
+          });
+          state.shareLinks = response.share_links;
+          ctx.setNotice(i18n.t("share-deleted"));
+        });
+      });
+      linksBlock.append(
+        el("article", { class: "site-link-card", data: { shareLinkId: link.id } }, [
+          el("p", {}, [el("strong", {}, [link.label || link.target])]),
+          el("code", { class: "share-link-value" }, [shareValue]),
+          el("p", { class: "explainer" }, [link.target]),
+          el("div", { class: "action-row" }, [copy, preview, remove]),
+        ]),
+      );
+    });
+  }
+  children.push(linksBlock);
+  const panel = card(i18n.t("site-host-title"), children, "card site-host-card");
+  panel.id = "site-host-panel";
+  return panel;
+}
+
+function renderMediaControlCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const valueFor = (key: string, fallback: string): string =>
+    state.settingsDraft[key] ?? explainEntry(state, key)?.value ?? fallback;
+  const pttId = "media-ptt-enabled";
+  const ptt = el("input", {
+    id: pttId,
+    type: "checkbox",
+    name: "media_ptt_enabled",
+    ariaLabel: i18n.t("media-ptt-label"),
+  });
+  ptt.checked = valueFor("media.ptt_enabled", "false") === "true";
+  ptt.addEventListener("change", () => {
+    state.settingsDraft["media.ptt_enabled"] = ptt.checked ? "true" : "false";
+  });
+  const videoId = "media-video-enabled";
+  const video = el("input", {
+    id: videoId,
+    type: "checkbox",
+    name: "media_video_enabled",
+    ariaLabel: i18n.t("media-video-label"),
+  });
+  video.checked = valueFor("media.video_enabled", "false") === "true";
+  video.addEventListener("change", () => {
+    state.settingsDraft["media.video_enabled"] = video.checked ? "true" : "false";
+  });
+  const fpsId = "media-max-fps";
+  const fps = el("input", {
+    id: fpsId,
+    type: "number",
+    name: "media_max_video_fps",
+    ariaLabel: i18n.t("media-fps-label"),
+  });
+  fps.min = "1";
+  fps.max = "5";
+  fps.value = valueFor("media.max_video_fps", "2");
+  fps.addEventListener("input", () => {
+    state.settingsDraft["media.max_video_fps"] = fps.value;
+  });
+  const bitrateId = "media-max-bitrate";
+  const bitrate = el("input", {
+    id: bitrateId,
+    type: "number",
+    name: "media_max_video_bitrate_bps",
+    ariaLabel: i18n.t("media-bitrate-label"),
+  });
+  bitrate.min = "100000";
+  bitrate.max = "2000000";
+  bitrate.value = valueFor("media.max_video_bitrate_bps", "500000");
+  bitrate.addEventListener("input", () => {
+    state.settingsDraft["media.max_video_bitrate_bps"] = bitrate.value;
+  });
+  const stageButton = el(
+    "button",
+    {
+      type: "button",
+      id: "media-stage-button",
+      ariaLabel: i18n.t("media-stage-button"),
+    },
+    [i18n.t("media-stage-button")],
+  );
+  stageButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const fpsValue = Number.parseInt(fps.value, 10);
+      const bitrateValue = Number.parseInt(bitrate.value, 10);
+      if (!Number.isFinite(fpsValue) || fpsValue < 1 || fpsValue > 5 ||
+          !Number.isFinite(bitrateValue) || bitrateValue < 100_000 || bitrateValue > 2_000_000) {
+        throw new Error(i18n.t("media-invalid"));
+      }
+      const patch = renderSettingsPatch({
+        "media.ptt_enabled": ptt.checked ? "true" : "false",
+        "media.video_enabled": video.checked ? "true" : "false",
+        "media.max_video_fps": String(fpsValue),
+        "media.max_video_bitrate_bps": String(bitrateValue),
+      });
+      await applyDesiredConfig(ctx, patch, "media");
+      ctx.setNotice(i18n.t("media-settings-applied"));
+    });
+  });
+  const panel = card(i18n.t("media-control-title"), [
+    el("p", { class: "intro" }, [i18n.t("media-control-desc")]),
+    el("div", { class: "form-row" }, [
+      ptt,
+      el("label", { class: "field-label", for: pttId }, [i18n.t("media-ptt-label")]),
+    ]),
+    el("div", { class: "form-row" }, [
+      video,
+      el("label", { class: "field-label", for: videoId }, [i18n.t("media-video-label")]),
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: fpsId }, [i18n.t("media-fps-label")]),
+      fps,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: bitrateId }, [i18n.t("media-bitrate-label")]),
+      bitrate,
+    ]),
+    el("div", { class: "action-row" }, [
+      buttonWithHelp(stageButton, helpLink(i18n, "media-stage-button", "control-media-controls")),
+    ]),
+  ], "card media-control-card");
+  panel.id = "media-control-panel";
+  return panel;
+}
+
+function renderWorkloadsPage(ctx: ViewContext, _route: string): HTMLElement {
   const { i18n, state } = ctx;
   const section = el("section", { class: "surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", titleKey, anchor));
-  const workloads = workloadsOfKind(state.workloads, kind);
-  section.append(card(i18n.t(titleKey), [workloadRows(i18n, workloads)]));
+  section.append(heading(i18n, "surface-heading", "workloads-title", "workloads"));
+  section.append(el("p", { class: "intro" }, [i18n.t("section-workloads-desc")]));
 
-  if (kind === "site") {
-    const sites = explainEntry(state, "sites.aliases");
-    if (sites) {
-      section.append(card(i18n.t("sites-config-card"), [provenanceBlock(i18n, "sites.aliases", sites)]));
-    }
+  section.append(pageSection({
+    id: "workloads-transfers",
+    title: i18n.t("transfers-title"),
+    description: i18n.t("section-workloads-desc"),
+    children: [
+      card(i18n.t("transfers-title"), [
+        workloadRows(ctx, workloadsOfKind(state.workloads, "transfer")),
+      ]),
+      renderTransferStartCard(ctx),
+      renderActiveTransfersCard(ctx),
+    ],
+  }));
+
+  const siteChildren: Array<Node | string | null | undefined> = [
+    card(i18n.t("sites-title"), [
+      workloadRows(ctx, workloadsOfKind(state.workloads, "site")),
+    ]),
+    renderSiteHostCard(ctx),
+  ];
+  const sites = explainEntry(state, "sites.aliases");
+  if (sites) {
+    siteChildren.push(card(i18n.t("sites-config-card"), [provenanceBlock(i18n, "sites.aliases", sites)]));
   }
-  if (kind === "media") {
-    const mediaEvents = state.events.filter((event) => event.media);
-    if (mediaEvents.length > 0) {
-      const rows = mediaEvents.map((event) => [
-        event.media?.session_id ?? "",
-        event.media?.kind ?? "",
-        event.media?.state ?? "",
-        event.media?.bitrate_bps ? i18n.richNumber(event.media.bitrate_bps) : "—",
-      ]);
-      section.append(
-        card(i18n.t("media-sessions-card"), [
-          table(
-            i18n.t("media-sessions-caption"),
-            [
-              i18n.t("media-session"),
-              i18n.t("media-kind"),
-              i18n.t("media-state"),
-              i18n.t("media-bitrate"),
-            ],
-            rows,
-          ),
-        ]),
-      );
-    }
+  section.append(pageSection({
+    id: "workloads-sites",
+    title: i18n.t("sites-title"),
+    description: i18n.t("section-workloads-desc"),
+    children: siteChildren,
+  }));
+
+  const mediaChildren: Array<Node | string | null | undefined> = [
+    card(i18n.t("media-title"), [
+      workloadRows(ctx, workloadsOfKind(state.workloads, "media")),
+    ]),
+    renderMediaControlCard(ctx),
+  ];
+  const mediaEvents = state.events.filter((event) => event.media);
+  if (mediaEvents.length > 0) {
+    const rows = mediaEvents.map((event) => [
+      event.media?.session_id ?? "",
+      event.media?.kind ?? "",
+      event.media?.state ?? "",
+      event.media?.bitrate_bps ? i18n.richNumber(event.media.bitrate_bps) : "—",
+    ]);
+    mediaChildren.push(card(i18n.t("media-sessions-card"), [
+      table(
+        i18n.t("media-sessions-caption"),
+        [
+          i18n.t("media-session"),
+          i18n.t("media-kind"),
+          i18n.t("media-state"),
+          i18n.t("media-bitrate"),
+        ],
+        rows,
+      ),
+    ]));
   }
+  section.append(pageSection({
+    id: "workloads-media",
+    title: i18n.t("media-title"),
+    description: i18n.t("section-workloads-desc"),
+    children: mediaChildren,
+  }));
+
+  section.append(pageSection({
+    id: "workloads-plugins",
+    title: i18n.t("plugins-title"),
+    description: i18n.t("section-workloads-desc"),
+    children: [renderPlugins(ctx, true)],
+    collapsed: true,
+  }));
+
+  const otherWorkloads = state.workloads.filter(
+    (workload) => !["transfer", "site", "media", "plugin"].includes(workload.kind),
+  );
+  section.append(pageSection({
+    id: "workloads-other",
+    title: i18n.t("workloads-other-title"),
+    description: i18n.t("workloads-other-desc"),
+    children: [
+      card(i18n.t("workloads-other-title"), [
+        workloadRows(ctx, otherWorkloads),
+      ]),
+    ],
+  }));
   return section;
 }
 
-function renderPlugins(ctx: ViewContext): HTMLElement {
+function renderPlugins(ctx: ViewContext, embedded = false): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
-  section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "plugins-title", "workloads"));
+  const section = embedded ? el("div", { class: "plugins-embedded" }) : el("section", { class: "surface" });
+  if (!embedded) {
+    section.setAttribute("aria-labelledby", "surface-heading");
+    section.append(heading(i18n, "surface-heading", "plugins-title", "workloads"));
+  }
   section.append(
-    card(i18n.t("plugins-title"), [workloadRows(i18n, workloadsOfKind(state.workloads, "plugin"))]),
+    card(i18n.t("plugins-title"), [
+      workloadRows(ctx, workloadsOfKind(state.workloads, "plugin")),
+    ]),
   );
 
   const pluginEvents = state.events.filter((event) => event.plugin);
@@ -2156,11 +2786,6 @@ function renderPlugins(ctx: ViewContext): HTMLElement {
   bindTextDraft(chainInput, state.formDrafts.pluginTokenChain, (value) => {
     state.formDrafts.pluginTokenChain = value;
   });
-  const confirmInput = el("input", {
-    id: "plugin-install-confirm",
-    type: "checkbox",
-    ariaLabel: i18n.t("plugins-install-confirm"),
-  });
   const installButton = el(
     "button",
     {
@@ -2168,11 +2793,9 @@ function renderPlugins(ctx: ViewContext): HTMLElement {
       id: "plugin-install-button",
       class: "danger-button",
       ariaLabel: i18n.t("plugins-install-button"),
-      disabled: true,
     },
     [i18n.t("plugins-install-button")],
   );
-  bindConfirmGate(confirmInput, installButton, state, "pluginInstall");
   installButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
       const manifestPath = manifestInput.value.trim();
@@ -2181,7 +2804,7 @@ function renderPlugins(ctx: ViewContext): HTMLElement {
         .split(String.fromCharCode(10))
         .map((line) => line.trim())
         .filter((line) => line.length > 0);
-      if (!manifestPath || !wasmPath || tokenChainHex.length === 0 || !confirmInput.checked) {
+      if (!manifestPath || !wasmPath || tokenChainHex.length === 0) {
         throw new Error(i18n.t("plugins-install-required"));
       }
       const response = await ctx.client.installPlugin(
@@ -2195,7 +2818,6 @@ function renderPlugins(ctx: ViewContext): HTMLElement {
       state.formDrafts.pluginManifestPath = "";
       state.formDrafts.pluginWasmPath = "";
       state.formDrafts.pluginTokenChain = "";
-      state.confirmGates.pluginInstall = false;
       ctx.setNotice(i18n.t("plugins-installed-notice", { id: response.plugin_id }));
     });
   });
@@ -2227,12 +2849,6 @@ function renderPlugins(ctx: ViewContext): HTMLElement {
             i18n.t("plugins-install-token-chain"),
           ]),
           chainInput,
-        ]),
-        el("div", { class: "form-row" }, [
-          confirmInput,
-          el("label", { class: "field-label", for: "plugin-install-confirm" }, [
-            i18n.t("plugins-install-confirm"),
-          ]),
         ]),
         el("div", { class: "action-row" }, [installButton]),
       ],
@@ -2328,8 +2944,105 @@ function renderDnsCard(ctx: ViewContext): HTMLElement {
   ], "card dns-card");
 }
 
+function renderRelayControlsCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const currentProfile =
+    state.settingsDraft["routing.default_profile"] ??
+    explainEntry(state, "routing.default_profile")?.value ??
+    "direct-multipath";
+  const currentAllow =
+    (state.settingsDraft["routing.allow_relay"] ?? explainEntry(state, "routing.allow_relay")?.value) ===
+    "true";
+  const currentGarlic =
+    (state.settingsDraft["routing.allow_garlic"] ?? explainEntry(state, "routing.allow_garlic")?.value) ===
+    "true";
+  const conf = state.status ? derivedConnectionKind(state) : "blocked";
+  const stage = (key: string, value: string, rendered: string): void => {
+    const [sectionName, name] = key.split(".");
+    if (!sectionName || !name) return;
+    const desired = setTomlValue(state.draftToml, sectionName, name, rendered);
+    state.settingsDraft[key] = value;
+    ctx.rerender();
+    void runAction(ctx, async () => {
+      const response = await applyDesiredConfig(ctx, desired, "relay");
+      state.draftToml = desired;
+      ctx.setNotice(
+        i18n.t("network-applied", { generation: i18n.richNumber(response.generation) }),
+      );
+    });
+  };
+  const profileId = "relay-default-profile";
+  const profile = el("select", {
+    id: profileId,
+    name: "routing.default_profile",
+    ariaLabel: i18n.t("relay-profile-label"),
+    data: { helpAnchor: "control-relay" },
+  });
+  for (const optionValue of ROUTING_PROFILES) {
+    const option = el("option", { value: optionValue }, [
+      i18n.t(`routing-profile-${optionValue}`),
+    ]);
+    if (optionValue === currentProfile) option.selected = true;
+    profile.append(option);
+  }
+  profile.value = currentProfile;
+  profile.addEventListener("change", () => {
+    stage("routing.default_profile", profile.value, JSON.stringify(profile.value));
+  });
+  const allowId = "relay-allow-paths";
+  const allow = el("input", {
+    id: allowId,
+    type: "checkbox",
+    name: "routing.allow_relay",
+    ariaLabel: i18n.t("relay-allow-label"),
+    data: { helpAnchor: "control-relay" },
+  });
+  allow.checked = currentAllow;
+  allow.addEventListener("change", () => {
+    stage("routing.allow_relay", allow.checked ? "true" : "false", allow.checked ? "true" : "false");
+  });
+  const garlicId = "relay-allow-garlic";
+  const garlic = el("input", {
+    id: garlicId,
+    type: "checkbox",
+    name: "routing.allow_garlic",
+    ariaLabel: i18n.t("relay-garlic-label"),
+    data: { helpAnchor: "control-relay" },
+  });
+  garlic.checked = currentGarlic;
+  garlic.disabled = !allow.checked && !currentGarlic;
+  garlic.addEventListener("change", () => {
+    stage("routing.allow_garlic", garlic.checked ? "true" : "false", garlic.checked ? "true" : "false");
+  });
+  return card(i18n.t("relay-controls-title"), [
+    el("p", { class: "explainer", id: "relay-current-state" }, [
+      i18n.t("relay-current-state", { state: i18n.t(`connection-${conf}`) }),
+      " ",
+      i18n.t("relay-state-reason", {
+        reason: `${i18n.t(`connection-${conf}-help`)} ${i18n.t(`connection-reason-${conf}`)}`,
+      }),
+    ]),
+    el("p", { class: "intro" }, [i18n.t("relay-controls-desc")]),
+    pageRow(
+      el("span", {}, [i18n.t("relay-profile-label"), " ", helpLink(i18n, "relay-profile-label", "control-relay")]),
+      i18n.t("relay-profile-hint"),
+      profile,
+    ),
+    pageRow(
+      el("span", {}, [i18n.t("relay-allow-label"), " ", helpLink(i18n, "relay-allow-label", "control-relay")]),
+      i18n.t("relay-allow-hint"),
+      allow,
+    ),
+    pageRow(
+      el("span", {}, [i18n.t("relay-garlic-label"), " ", helpLink(i18n, "relay-garlic-label", "control-relay")]),
+      i18n.t("relay-garlic-hint"),
+      garlic,
+    ),
+  ]);
+}
+
 function renderNetwork(ctx: ViewContext): HTMLElement {
-  const { i18n, state, client } = ctx;
+  const { i18n, state } = ctx;
   const section = el("section", { class: "surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "network-title", "network"));
@@ -2356,8 +3069,7 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
           ]),
         ),
   ]);
-  section.append(configCard);
-  section.append(renderDnsCard(ctx));
+  const dnsCard = renderDnsCard(ctx);
 
   const killId = "network-kill-switch";
   const kill = el("input", {
@@ -2369,35 +3081,28 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
   });
   kill.checked = state.killSwitch;
   kill.addEventListener("change", () => {
+    const desired = setTomlKillSwitch(state.draftToml, kill.checked);
     setKillSwitch(state, kill.checked);
-    state.vpnDraftDirty = true;
-    state.draftToml = setTomlKillSwitch(state.draftToml, state.killSwitch);
     state.settingsDraft["vpn.kill_switch"] = kill.checked ? "true" : "false";
-    invalidatePlan(state, "network");
-    ctx.setNotice(
-      kill.checked ? i18n.t("network-kill-switch-on") : i18n.t("network-kill-switch-off"),
-    );
-    ctx.rerender();
+    void runAction(ctx, async () => {
+      const response = await applyDesiredConfig(ctx, desired, "kill-switch");
+      state.draftToml = desired;
+      state.vpnDraftDirty = false;
+      ctx.setNotice(
+        `${kill.checked ? i18n.t("network-kill-switch-on") : i18n.t("network-kill-switch-off")} ${i18n.t("network-applied", { generation: i18n.richNumber(response.generation) })}`,
+      );
+    });
   });
-  section.append(
-    card(i18n.t("network-kill-switch-card"), [
-      el("div", { class: "form-row" }, [
-        kill,
-        el("label", { class: "field-label", for: killId }, [i18n.t("network-kill-switch")]),
-        helpLink(i18n, "network-kill-switch", "network"),
-      ]),
-      el("p", { class: "explainer" }, [i18n.t("network-kill-switch-explainer")]),
+  const killSwitchCard = card(i18n.t("network-kill-switch-card"), [
+    el("div", { class: "form-row" }, [
+      kill,
+      el("label", { class: "field-label", for: killId }, [i18n.t("network-kill-switch")]),
+      helpLink(i18n, "network-kill-switch", "control-kill-switch"),
     ]),
-  );
-  section.append(renderProfilesCard(ctx));
+    el("p", { class: "explainer" }, [i18n.t("network-kill-switch-explainer")]),
+  ]);
+  const profilesCard = renderProfilesCard(ctx);
 
-  const emergencyConfirmId = "network-emergency-confirm";
-  const emergencyConfirm = el("input", {
-    id: emergencyConfirmId,
-    type: "checkbox",
-    name: "confirm_emergency_stop",
-    ariaLabel: i18n.t("network-emergency-confirm"),
-  });
   const emergencyButton = el(
     "button",
     {
@@ -2405,14 +3110,11 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
       id: "network-emergency-stop",
       class: "danger-button",
       ariaLabel: i18n.t("network-emergency-stop"),
-      disabled: true,
     },
     [i18n.t("network-emergency-stop")],
   );
-  bindConfirmGate(emergencyConfirm, emergencyButton, state, "emergencyStop");
   emergencyButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      if (!emergencyConfirm.checked) throw new Error(i18n.t("confirm-required"));
       const response = await ctx.client.emergencyStop(
         i18n.t("emergency-stop-reason"),
         `ui-emergency-${Date.now()}`,
@@ -2424,17 +3126,9 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
       );
     });
   });
-  section.append(
-    card(i18n.t("network-emergency-card"), [
-      el("div", { class: "form-row" }, [
-        emergencyConfirm,
-        el("label", { class: "field-label", for: emergencyConfirmId }, [
-          i18n.t("network-emergency-confirm"),
-        ]),
-      ]),
-      el("div", { class: "action-row" }, [emergencyButton]),
-    ]),
-  );
+  const emergencyCard = card(i18n.t("network-emergency-card"), [
+    el("div", { class: "action-row" }, [emergencyButton]),
+  ]);
 
   const textareaId = "network-draft-toml";
   const textarea = el("textarea", {
@@ -2448,54 +3142,41 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
   textarea.value = state.draftToml;
   textarea.addEventListener("input", () => {
     state.draftToml = textarea.value;
-    if (state.planSource === "network") {
-      invalidatePlan(state, "network");
-      document.getElementById("network-plan-result")?.remove();
-    }
   });
-  const planButton = el(
+  const applyButton = el(
     "button",
     {
       type: "button",
-      id: "network-plan-button",
-      ariaLabel: i18n.t("network-plan-button"),
+      id: "network-apply-button",
+      ariaLabel: i18n.t("network-apply-button"),
       data: { helpAnchor: "network" },
     },
-    [i18n.t("network-plan-button")],
+    [i18n.t("network-apply-button")],
   );
-  planButton.addEventListener("click", () => {
+  applyButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
       if (!state.status) throw new Error(i18n.t("loading"));
       const desired = state.draftToml;
-      const plan = await client.planConfig(state.status.generation, desired);
-      if (state.draftToml !== desired) {
-        throw new Error(i18n.t("plan-stale"));
-      }
-      state.plan = plan;
-      state.plannedToml = desired;
-      state.planSource = "network";
-      ctx.setNotice(i18n.t("network-plan-ready"));
+      const response = await applyDesiredConfig(ctx, desired, "network");
+      state.draftToml = desired;
+      ctx.setNotice(
+        i18n.t("network-applied", { generation: i18n.richNumber(response.generation) }),
+      );
     });
   });
 
-  const planSection = card(i18n.t("network-plan-card"), [
+  const applySection = card(i18n.t("network-apply-card"), [
     el("label", { class: "field-label", for: textareaId }, [i18n.t("network-plan-diff")]),
-    helpLink(i18n, "network-plan-diff", "network"),
+    helpLink(i18n, "network-plan-diff", "control-network-plan"),
     textarea,
     el("div", { class: "action-row" }, [
-      planButton,
-      helpLink(i18n, "network-plan-button", "network"),
+      buttonWithHelp(applyButton, helpLink(i18n, "network-apply-button", "control-network-plan")),
     ]),
   ]);
 
-  if (state.plan && state.planSource === "network") {
-    const planBody = renderPlanDetails(ctx, state.plan, "network-plan-result");
-    planBody.append(renderApplyControls(ctx, "network"));
-    planSection.append(planBody);
-  }
-  section.append(planSection);
+  const planChildren: Array<Node | string | null | undefined> = [applySection];
   if (state.lastOperation) {
-    section.append(
+    planChildren.push(
       card(i18n.t("operation-latest-card"), [
         definitionList([
           [i18n.t("operation-id"), state.lastOperation.operation_id],
@@ -2509,18 +3190,66 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
       ]),
     );
   }
+  section.append(pageSection({
+    id: "network-status-config",
+    title: i18n.t("network-config-card"),
+    description: i18n.t("section-status-desc"),
+    children: [configCard],
+  }));
+  section.append(pageSection({
+    id: "network-plan-apply",
+    title: i18n.t("network-apply-card"),
+    description: i18n.t("section-controls-desc"),
+    children: planChildren,
+  }));
+  section.append(pageSection({
+    id: "network-routing-relay",
+    title: i18n.t("relay-section-title"),
+    description: i18n.t("relay-section-desc"),
+    children: [
+      el("p", { class: "explainer", id: "relay-explanation" }, [
+        i18n.t("relay-explanation"),
+      ]),
+      el("p", {}, [
+        el("a", { class: "inline-link", href: "#/settings", ariaLabel: i18n.t("relay-open-settings") }, [
+          i18n.t("relay-open-settings"),
+        ]),
+        " · ",
+        el("a", { class: "inline-link", href: "#/docs/control-relay" }, [
+          i18n.t("help-link-aria", { control: i18n.t("relay-section-title") }),
+        ]),
+      ]),
+      renderRelayControlsCard(ctx),
+      profilesCard,
+    ],
+  }));
+  section.append(pageSection({
+    id: "network-dns-resolver",
+    title: i18n.t("dns-card"),
+    description: i18n.t("dns-intro"),
+    children: [dnsCard],
+  }));
+  section.append(pageSection({
+    id: "network-advanced-danger",
+    title: i18n.t("section-advanced-danger-title"),
+    description: i18n.t("section-danger-desc"),
+    collapsed: true,
+    danger: true,
+    children: [killSwitchCard, emergencyCard],
+  }));
   return section;
 }
 
-function renderPolicy(ctx: ViewContext): HTMLElement {
+function renderPolicyResilience(ctx: ViewContext, route: string): HTMLElement {
   const { i18n, state } = ctx;
   const section = el("section", { class: "surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "policy-title", "policy"));
+  section.append(heading(i18n, "surface-heading", "policy-resilience-title", route === "resilience" ? "resilience" : "policy"));
   section.append(el("p", { class: "intro" }, [i18n.t("policy-intro")]));
 
+  const suiteChildren: Array<Node | string | null | undefined> = [];
   if (state.status) {
-    section.append(
+    suiteChildren.push(
       card(i18n.t("policy-suite-card"), [
         definitionList([
           [i18n.t("crypto-suite-id"), i18n.richNumber(state.status.suite_id)],
@@ -2536,31 +3265,35 @@ function renderPolicy(ctx: ViewContext): HTMLElement {
         provenanceCard.append(provenanceBlock(i18n, entry.key, entry));
       }
     }
-    section.append(provenanceCard);
+    suiteChildren.push(provenanceCard);
   } else {
-    section.append(emptyMessage(i18n, "loading"));
+    suiteChildren.push(emptyMessage(i18n, "loading"));
   }
+  section.append(pageSection({
+    id: "policy-suite-status",
+    title: i18n.t("policy-suite-card"),
+    description: i18n.t("policy-intro"),
+    children: suiteChildren,
+  }));
+
   const policyEntries = state.explain?.entries.filter((entry) => entry.key.startsWith("policy.")) ?? [];
   if (policyEntries.length > 0) {
-    section.append(
-      card(i18n.t("policy-config-card"), [
-        table(
-          i18n.t("policy-config-caption"),
-          [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
-          policyEntries.map((entry) => [entry.key, entry.value, entry.layers.join(" → ")]),
-        ),
-      ]),
-    );
+    section.append(pageSection({
+      id: "policy-configuration",
+      title: i18n.t("policy-config-card"),
+      description: i18n.t("section-config-desc"),
+      collapsed: true,
+      children: [
+        card(i18n.t("policy-config-card"), [
+          table(
+            i18n.t("policy-config-caption"),
+            [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
+            policyEntries.map((entry) => [entry.key, entry.value, entry.layers.join(" → ")]),
+          ),
+        ]),
+      ],
+    }));
   }
-  return section;
-}
-
-function renderResilience(ctx: ViewContext): HTMLElement {
-  const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
-  section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "resilience-title", "resilience"));
-  section.append(el("p", { class: "intro" }, [i18n.t("resilience-intro")]));
 
   const entries = state.explain?.entries ?? [];
   const resilienceEntries = entries.filter(
@@ -2569,18 +3302,6 @@ function renderResilience(ctx: ViewContext): HTMLElement {
       entry.key.startsWith("contact.") ||
       entry.key.startsWith("store_forward."),
   );
-  section.append(
-    card(i18n.t("resilience-config-card"), [
-      resilienceEntries.length === 0
-        ? emptyMessage(i18n, "loading")
-        : table(
-            i18n.t("resilience-config-caption"),
-            [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
-            resilienceEntries.map((entry) => [entry.key, entry.value, entry.layers.join(" → ")]),
-          ),
-    ]),
-  );
-
   const transferEvents = state.events.filter((event) => event.transfer);
   const estimates = transferEvents.length > 0
     ? table(
@@ -2604,24 +3325,163 @@ function renderResilience(ctx: ViewContext): HTMLElement {
         }),
       )
     : emptyMessage(i18n, "resilience-no-estimates");
-  section.append(card(i18n.t("resilience-estimates-card"), [estimates]));
+  section.append(pageSection({
+    id: "resilience-contact-plan",
+    title: i18n.t("resilience-title"),
+    description: i18n.t("resilience-intro"),
+    children: [
+      card(i18n.t("resilience-config-card"), [
+        resilienceEntries.length === 0
+          ? emptyMessage(i18n, "loading")
+          : table(
+              i18n.t("resilience-config-caption"),
+              [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
+              resilienceEntries.map((entry) => [entry.key, entry.value, entry.layers.join(" → ")]),
+            ),
+      ]),
+      card(i18n.t("resilience-estimates-card"), [estimates]),
+    ],
+  }));
 
   if (state.status) {
-    section.append(
-      card(i18n.t("resilience-contact-card"), [
-        definitionList([
-          [
-            i18n.t("resilience-contact-window"),
-            state.status.contact_window_active
-              ? i18n.t("contact-window-active")
-              : i18n.t("contact-window-closed"),
-          ],
-          [i18n.t("overview-airtime"), i18n.percent(state.status.airtime_utilization_permille)],
+    section.append(pageSection({
+      id: "resilience-contact-window",
+      title: i18n.t("resilience-contact-card"),
+      description: i18n.t("section-status-desc"),
+      collapsed: true,
+      children: [
+        card(i18n.t("resilience-contact-card"), [
+          definitionList([
+            [
+              i18n.t("resilience-contact-window"),
+              state.status.contact_window_active
+                ? i18n.t("contact-window-active")
+                : i18n.t("contact-window-closed"),
+            ],
+            [i18n.t("overview-airtime"), i18n.percent(state.status.airtime_utilization_permille)],
+          ]),
         ]),
+      ],
+    }));
+  }
+  return section;
+}
+
+function renderMessageTransportCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state, client } = ctx;
+  const transportMaxId = "messages-transport-max";
+  const transportMax = el("input", {
+    id: transportMaxId,
+    type: "number",
+    name: "message_transport_max_frames",
+    ariaLabel: i18n.t("chat-transport-max-label"),
+  });
+  transportMax.min = "1";
+  transportMax.max = "1024";
+  bindTextDraft(transportMax, state.formDrafts.transportMaxFrames, (value) => {
+    state.formDrafts.transportMaxFrames = value;
+  });
+  const transmitButton = el(
+    "button",
+    {
+      type: "button",
+      id: "messages-transmit-button",
+      ariaLabel: i18n.t("chat-transport-transmit"),
+    },
+    [i18n.t("chat-transport-transmit")],
+  );
+  transmitButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const maxFrames = Number.parseInt(transportMax.value || "16", 10);
+      if (!Number.isFinite(maxFrames) || maxFrames < 1 || maxFrames > 1024) {
+        throw new Error(i18n.t("chat-transport-invalid"));
+      }
+      const response = await client.transmitMessages(Date.now(), maxFrames);
+      state.transportLastResult = i18n.t("chat-transport-transmitted", {
+        frames: i18n.richNumber(response.frames.length),
+        remaining: i18n.richNumber(response.remaining),
+      });
+      ctx.setNotice(state.transportLastResult);
+    });
+  });
+  const framesId = "messages-transport-frames";
+  const framesInput = el("textarea", {
+    id: framesId,
+    name: "message_transport_frames",
+    ariaLabel: i18n.t("chat-transport-frames-label"),
+  });
+  framesInput.rows = 4;
+  framesInput.setAttribute("placeholder", i18n.t("chat-transport-frames-placeholder"));
+  bindTextDraft(framesInput, state.formDrafts.transportFramesJson, (value) => {
+    state.formDrafts.transportFramesJson = value;
+  });
+  const ingestButton = el(
+    "button",
+    {
+      type: "button",
+      id: "messages-ingest-button",
+      class: "secondary-button",
+      ariaLabel: i18n.t("chat-transport-ingest"),
+    },
+    [i18n.t("chat-transport-ingest")],
+  );
+  ingestButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(framesInput.value);
+      } catch {
+        throw new Error(i18n.t("chat-transport-invalid"));
+      }
+      if (!Array.isArray(parsed)) throw new Error(i18n.t("chat-transport-invalid"));
+      const frames = parsed.map((item) => {
+        if (!isRecordValue(item)) throw new Error(i18n.t("chat-transport-invalid"));
+        const messageId = typeof item["message_id"] === "string" ? item["message_id"] : "";
+        const source = typeof item["source"] === "string" ? item["source"] : "";
+        const destination = typeof item["destination"] === "string" ? item["destination"] : "";
+        const envelope = typeof item["envelope"] === "string" ? item["envelope"] : "";
+        const rawBytes = Array.isArray(item["bytes"]) ? item["bytes"] : [];
+        const bytes = rawBytes.map((byte) => (typeof byte === "number" && byte >= 0 && byte <= 255 ? byte : 0));
+        if (!messageId || !source || !destination || !envelope) {
+          throw new Error(i18n.t("chat-transport-invalid"));
+        }
+        return { message_id: messageId, source, destination, envelope, bytes };
+      });
+      const response = await client.ingestMessageFrames(frames, Date.now());
+      state.transportLastResult = i18n.t("chat-transport-ingested", {
+        accepted: i18n.richNumber(response.accepted),
+        received: i18n.richNumber(response.received),
+        relayed: i18n.richNumber(response.relayed),
+        rejected: i18n.richNumber(response.rejected),
+      });
+      ctx.setNotice(state.transportLastResult);
+    });
+  });
+  const children: Array<Node | string | null | undefined> = [
+    el("p", { class: "intro" }, [i18n.t("chat-transport-desc")]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: transportMaxId }, [i18n.t("chat-transport-max-label")]),
+      transportMax,
+    ]),
+    el("div", { class: "action-row" }, [
+      buttonWithHelp(transmitButton, helpLink(i18n, "chat-transport-transmit", "control-message-transport")),
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: framesId }, [i18n.t("chat-transport-frames-label")]),
+      framesInput,
+    ]),
+    el("div", { class: "action-row" }, [ingestButton]),
+  ];
+  if (state.transportLastResult.length > 0) {
+    children.push(
+      el("p", { class: "provenance-note", id: "chat-transport-result", role: "status" }, [
+        state.transportLastResult,
       ]),
     );
   }
-  return section;
+  const panel = card(i18n.t("chat-transport-title"), children, "card message-transport-card");
+  panel.id = "message-transport-panel";
+  return panel;
 }
 
 function renderDiagnostics(ctx: ViewContext): HTMLElement {
@@ -2630,16 +3490,26 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "diagnostics-title", "diagnostics"));
   section.append(el("p", { class: "intro" }, [i18n.t("diagnostics-intro")]));
-  section.append(renderDiagnosticsSystemCard(ctx));
-  section.append(renderRadioCard(ctx));
-  section.append(renderDiagnosticsMeshPathsCard(ctx));
-  section.append(renderDiagnosticsResourceTransfersCard(ctx));
-  section.append(renderDiagnosticsFastPathsCard(ctx));
-  section.append(renderDiagnosticsTelemetryConsentCard(ctx));
-  section.append(renderDiagnosticsTelemetryIngestCard(ctx));
-  section.append(renderDiagnosticsSupportInboxCard(ctx));
-  section.append(renderDiagnosticsMetricsCard(ctx));
-  section.append(renderDiagnosticsSourcesCard(ctx));
+  const healthChildren: Array<Node | string | null | undefined> = [
+    renderDiagnosticsSystemCard(ctx),
+  ];
+  const connectivityChildren: Array<Node | string | null | undefined> = [
+    renderRadioCard(ctx),
+    renderDiagnosticsMeshPathsCard(ctx),
+    renderDiagnosticsResourceTransfersCard(ctx),
+    renderDiagnosticsFastPathsCard(ctx),
+  ];
+  const privacyChildren: Array<Node | string | null | undefined> = [
+    renderDiagnosticsTelemetryConsentCard(ctx),
+    renderDiagnosticsTelemetryIngestCard(ctx),
+  ];
+  const supportChildren: Array<Node | string | null | undefined> = [
+    renderDiagnosticsSupportInboxCard(ctx),
+  ];
+  const advancedChildren: Array<Node | string | null | undefined> = [
+    renderDiagnosticsMetricsCard(ctx),
+    renderDiagnosticsSourcesCard(ctx),
+  ];
 
   const logBody = state.logs.length === 0
     ? emptyMessage(i18n)
@@ -2653,7 +3523,7 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
           line.message,
         ]),
       );
-  section.append(card(i18n.t("diagnostics-qlog"), [logBody]));
+  advancedChildren.push(card(i18n.t("diagnostics-qlog"), [logBody]));
 
   const budgetRows: Array<Array<string>> = [];
   if (state.status) {
@@ -2677,7 +3547,7 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
       budgetRows.push([entry.key, entry.value, entry.layers.join(" → ")]);
     }
   }
-  section.append(
+  advancedChildren.push(
     card(i18n.t("diagnostics-link-budget"), [
       budgetRows.length === 0
         ? emptyMessage(i18n, "loading")
@@ -2711,7 +3581,7 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
       );
     });
   });
-  section.append(
+  supportChildren.push(
     card(i18n.t("diagnostics-leak-test"), [
       el("p", {}, [
         state.leakTest === "clean"
@@ -2722,14 +3592,13 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
       ]),
       state.leakDetail ? el("p", { class: "leak-detail" }, [state.leakDetail]) : null,
       el("div", { class: "action-row" }, [
-        leakButton,
-        helpLink(i18n, "diagnostics-run-leak-test", "diagnostics"),
+        buttonWithHelp(leakButton, helpLink(i18n, "diagnostics-run-leak-test", "control-leak-test")),
       ]),
     ]),
   );
 
   // support bundle review and write
-  section.append(renderSupportBundleCard(ctx));
+  supportChildren.push(renderSupportBundleCard(ctx));
 
   const inspect = el(
     "button",
@@ -2747,13 +3616,6 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
       ctx.setNotice(i18n.t("diagnostics-doctor-ready"));
     });
   });
-  const repairConfirmId = "doctor-repair-confirm";
-  const repairConfirm = el("input", {
-    id: repairConfirmId,
-    type: "checkbox",
-    name: "confirm_repair",
-    ariaLabel: i18n.t("diagnostics-confirm-repair"),
-  });
   const repair = el(
     "button",
     {
@@ -2761,17 +3623,14 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
       id: "doctor-repair",
       class: "danger-button",
       ariaLabel: i18n.t("diagnostics-doctor-repair"),
-      disabled: true,
       data: { helpAnchor: "diagnostics" },
     },
     [i18n.t("diagnostics-doctor-repair")],
   );
-  bindConfirmGate(repairConfirm, repair, state, "doctorRepair");
   repair.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      if (!repairConfirm.checked) throw new Error(i18n.t("confirm-required"));
       state.doctor = await client.doctor(true);
-      ctx.setNotice(i18n.t("diagnostics-doctor-ready"));
+      ctx.setNotice(i18n.t("diagnostics-doctor-repaired"));
     });
   });
   const doctorBody = state.doctor
@@ -2793,25 +3652,52 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
         ],
       ])
     : el("p", {}, [i18n.t("diagnostics-doctor-not-run")]);
-  section.append(
+  supportChildren.push(
     card(i18n.t("diagnostics-doctor"), [
       doctorBody,
       el("div", { class: "action-row" }, [
-        inspect,
-        helpLink(i18n, "diagnostics-doctor-inspect", "diagnostics"),
-      ]),
-      el("div", { class: "form-row" }, [
-        repairConfirm,
-        el("label", { class: "field-label", for: repairConfirmId }, [i18n.t("diagnostics-confirm-repair")]),
+        buttonWithHelp(inspect, helpLink(i18n, "diagnostics-doctor-inspect", "control-doctor")),
       ]),
       el("div", { class: "action-row" }, [
-        repair,
-        helpLink(i18n, "diagnostics-doctor-repair", "diagnostics"),
+        buttonWithHelp(repair, helpLink(i18n, "diagnostics-doctor-repair", "control-doctor")),
       ]),
     ]),
   );
 
-  section.append(renderUpdateCard(ctx));
+  advancedChildren.push(renderUpdateCard(ctx));
+  advancedChildren.push(renderMessageTransportCard(ctx));
+  section.append(pageSection({
+    id: "diagnostics-system",
+    title: i18n.t("diagnostics-system"),
+    description: i18n.t("diagnostics-intro"),
+    children: healthChildren,
+  }));
+  section.append(pageSection({
+    id: "diagnostics-connectivity",
+    title: i18n.t("diagnostics-connectivity-title"),
+    description: i18n.t("diagnostics-connectivity-desc"),
+    collapsed: true,
+    children: connectivityChildren,
+  }));
+  section.append(pageSection({
+    id: "diagnostics-privacy",
+    title: i18n.t("diagnostics-privacy-title"),
+    description: i18n.t("diagnostics-privacy-desc"),
+    children: privacyChildren,
+  }));
+  section.append(pageSection({
+    id: "diagnostics-support",
+    title: i18n.t("diagnostics-support-title"),
+    description: i18n.t("diagnostics-support-desc"),
+    children: supportChildren,
+  }));
+  section.append(pageSection({
+    id: "diagnostics-advanced",
+    title: i18n.t("diagnostics-advanced-title"),
+    description: i18n.t("section-advanced-desc"),
+    collapsed: true,
+    children: advancedChildren,
+  }));
   return section;
 }
 
@@ -2997,12 +3883,20 @@ function renderDiagnosticsResourceTransfersCard(ctx: ViewContext): HTMLElement {
 function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
   const consent = state.diagnostics?.telemetry_consent;
+  const nowMs = Date.now();
+  const defaultPublicFields =
+    "protocol_version,platform_family,interface_class,uptime_bucket,peer_count_bucket,path_types,delivered_count,dropped_count";
+  const existingFields = (consent?.public_fields ?? []).join(",");
+  const activeExpiry =
+    consent && consent.active && consent.expires_at_ms > nowMs
+      ? consent.expires_at_ms
+      : nowMs + 30 * 24 * 3_600_000;
   const defaultDraft: TelemetryConsentDraft = {
     privateExport: consent?.private_export ?? false,
     publicPublish: consent?.public_publish ?? false,
-    publicFields: (consent?.public_fields ?? []).join(","),
-    expiresAtMs: String(consent?.expires_at_ms ?? 0),
-    authorizationExpiresAtMs: String(consent?.expires_at_ms ?? 0),
+    publicFields: existingFields || defaultPublicFields,
+    expiresAtMs: String(activeExpiry),
+    authorizationExpiresAtMs: String(nowMs + 5 * 60_000),
     ownerStepUp: false,
   };
   const draft = state.telemetryDraft ?? defaultDraft;
@@ -3028,9 +3922,6 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
     ariaLabel: i18n.t("diagnostics-telemetry-enable-public"),
   });
   publicCheckbox.checked = draft.publicPublish;
-  publicCheckbox.addEventListener("change", () => {
-    updateDraft({ publicPublish: publicCheckbox.checked });
-  });
   const fieldsInput = el("input", {
     id: "telemetry-public-fields",
     type: "text",
@@ -3038,6 +3929,16 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
     ariaLabel: i18n.t("diagnostics-telemetry-fields-input"),
   });
   fieldsInput.value = draft.publicFields;
+  publicCheckbox.addEventListener("change", () => {
+    let nextFields = state.telemetryDraft?.publicFields ?? draft.publicFields;
+    if (publicCheckbox.checked && nextFields.trim().length === 0) {
+      nextFields = defaultPublicFields;
+      fieldsInput.value = nextFields;
+      updateDraft({ publicPublish: true, publicFields: nextFields });
+      return;
+    }
+    updateDraft({ publicPublish: publicCheckbox.checked });
+  });
   fieldsInput.addEventListener("input", () => {
     updateDraft({ publicFields: fieldsInput.value });
   });
@@ -3061,28 +3962,15 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
   authorizationExpiresInput.addEventListener("input", () => {
     updateDraft({ authorizationExpiresAtMs: authorizationExpiresInput.value });
   });
-  const stepUpId = "telemetry-owner-step-up";
-  const stepUp = el("input", {
-    id: stepUpId,
-    type: "checkbox",
-    name: "telemetry_owner_step_up",
-    ariaLabel: i18n.t("diagnostics-telemetry-step-up"),
-  });
-  stepUp.checked = draft.ownerStepUp;
   const grantButton = el(
     "button",
     {
       type: "button",
       id: "telemetry-consent-grant",
       ariaLabel: i18n.t("diagnostics-telemetry-grant"),
-      disabled: !draft.ownerStepUp,
     },
     [i18n.t("diagnostics-telemetry-grant")],
   );
-  stepUp.addEventListener("change", () => {
-    updateDraft({ ownerStepUp: stepUp.checked });
-    grantButton.disabled = !stepUp.checked;
-  });
   const revokeButton = el(
     "button",
     {
@@ -3096,7 +3984,6 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
   grantButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
       const current = state.telemetryDraft ?? draft;
-      if (!current.ownerStepUp) throw new Error(i18n.t("diagnostics-telemetry-step-up-required"));
       const expiresAtMs = Number.parseInt(current.expiresAtMs, 10);
       const authorizationExpiresAtMs = Number.parseInt(current.authorizationExpiresAtMs, 10);
       if (!Number.isFinite(expiresAtMs) || !Number.isFinite(authorizationExpiresAtMs)) {
@@ -3106,18 +3993,21 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
         .split(",")
         .map((field) => field.trim())
         .filter((field) => field.length > 0);
+      if (current.publicPublish && fields.length === 0) {
+        throw new Error(i18n.t("diagnostics-telemetry-fields-required"));
+      }
       const updated = await client.grantTelemetryConsent(
         current.privateExport,
         current.publicPublish,
         fields,
         expiresAtMs,
-        current.ownerStepUp,
+        true,
         authorizationExpiresAtMs,
       );
       state.diagnostics = state.diagnostics
         ? { ...state.diagnostics, telemetry_consent: updated }
         : state.diagnostics;
-      state.telemetryDraft = { ...current, ownerStepUp: false };
+      state.telemetryDraft = null;
       ctx.setNotice(i18n.t("diagnostics-telemetry-granted"));
     });
   });
@@ -3127,13 +4017,11 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
       state.diagnostics = state.diagnostics
         ? { ...state.diagnostics, telemetry_consent: updated }
         : state.diagnostics;
-      if (state.telemetryDraft) {
-        state.telemetryDraft = { ...state.telemetryDraft, ownerStepUp: false };
-      }
+      state.telemetryDraft = null;
       ctx.setNotice(i18n.t("diagnostics-telemetry-revoked"));
     });
   });
-  return card(i18n.t("diagnostics-telemetry-consent"), [
+  const consentChildren: Array<Node | string | null | undefined> = [
     definitionList([
       [i18n.t("diagnostics-telemetry-active"), consent?.active ? i18n.t("yes") : i18n.t("no")],
       [i18n.t("diagnostics-telemetry-private"), consent?.private_export ? i18n.t("yes") : i18n.t("no")],
@@ -3162,14 +4050,15 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
       expiresInput,
       authorizationExpiresInput,
     ]),
-    el("div", { class: "form-row" }, [
-      stepUp,
-      el("label", { class: "field-label", for: stepUpId }, [
-        i18n.t("diagnostics-telemetry-step-up"),
-      ]),
-      grantButton,
-      revokeButton,
+    el("div", { class: "action-row" }, [grantButton, revokeButton]),
+  ];
+  return el("section", { class: "card telemetry-consent-card" }, [
+    el("h2", { class: "card-title" }, [
+      i18n.t("diagnostics-telemetry-consent"),
+      " ",
+      helpLink(i18n, "diagnostics-telemetry-consent", "control-telemetry-consent"),
     ]),
+    ...consentChildren,
   ]);
 }
 
@@ -3502,14 +4391,6 @@ function renderDiagnosticsSourcesCard(ctx: ViewContext): HTMLElement {
 
 function renderSupportBundleCard(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
-  const reviewId = "support-bundle-reviewed";
-  const review = el("input", {
-    id: reviewId,
-    type: "checkbox",
-    name: "support_bundle_reviewed",
-    ariaLabel: i18n.t("diagnostics-review-bundle"),
-  });
-  review.checked = state.supportBundleReviewed;
   const reviewerId = "support-bundle-reviewer";
   const reviewerInput = el("input", {
     id: reviewerId,
@@ -3543,14 +4424,9 @@ function renderSupportBundleCard(ctx: ViewContext): HTMLElement {
   const refreshWriteDisabled = (): void => {
     writeButton.disabled = !(
       state.supportPreview &&
-      review.checked &&
       reviewerInput.value.trim().length > 0
     );
   };
-  review.addEventListener("change", () => {
-    state.supportBundleReviewed = review.checked;
-    refreshWriteDisabled();
-  });
   reviewerInput.addEventListener("input", () => {
     state.supportReviewer = reviewerInput.value;
     refreshWriteDisabled();
@@ -3560,14 +4436,12 @@ function renderSupportBundleCard(ctx: ViewContext): HTMLElement {
       const preview = await client.prepareSupportBundle();
       state.supportPreview = preview;
       state.supportWrite = null;
-      state.supportBundleReviewed = false;
       ctx.setNotice(i18n.t("diagnostics-support-preview-ready"));
     });
   });
   writeButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
       if (!state.supportPreview) throw new Error(i18n.t("diagnostics-support-preview-required"));
-      if (!review.checked) throw new Error(i18n.t("confirm-required"));
       const reviewer = reviewerInput.value.trim();
       if (!reviewer) throw new Error(i18n.t("diagnostics-support-reviewer-required"));
       const written = await client.writeSupportBundle(
@@ -3584,8 +4458,7 @@ function renderSupportBundleCard(ctx: ViewContext): HTMLElement {
   const children: Array<Node | string | null | undefined> = [
     el("p", { class: "explainer" }, [i18n.t("diagnostics-redacted")]),
     el("div", { class: "action-row" }, [
-      prepareButton,
-      helpLink(i18n, "diagnostics-support-prepare", "diagnostics"),
+      buttonWithHelp(prepareButton, helpLink(i18n, "diagnostics-support-prepare", "control-support-bundle")),
     ]),
   ];
   if (state.supportPreview) {
@@ -3607,16 +4480,10 @@ function renderSupportBundleCard(ctx: ViewContext): HTMLElement {
     el("div", { class: "form-row" }, [
       el("label", { class: "field-label", for: reviewerId }, [i18n.t("diagnostics-support-reviewer")]),
       reviewerInput,
-      helpLink(i18n, "diagnostics-support-reviewer", "diagnostics"),
-    ]),
-    el("div", { class: "form-row" }, [
-      review,
-      el("label", { class: "field-label", for: reviewId }, [i18n.t("diagnostics-review-bundle")]),
-      helpLink(i18n, "diagnostics-review-bundle", "diagnostics"),
+      helpLink(i18n, "diagnostics-support-reviewer", "control-support-bundle"),
     ]),
     el("div", { class: "action-row" }, [
-      writeButton,
-      helpLink(i18n, "diagnostics-support-write", "diagnostics"),
+      buttonWithHelp(writeButton, helpLink(i18n, "diagnostics-support-write", "control-support-bundle")),
     ]),
   );
   if (state.supportWrite) {
@@ -3679,54 +4546,11 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
   });
   artifactUrlInput.value = state.updateArtifactUrl;
 
-  const currentManifestSource = (): string => {
-    const json = manifestInput.value.trim();
-    const url = manifestUrlInput.value.trim();
-    return `json:${json}\nurl:${url}`;
-  };
-
-  const confirmId = "update-confirm-apply";
-  const confirm = el("input", {
-    id: confirmId,
-    type: "checkbox",
-    name: "confirm_update",
-    ariaLabel: i18n.t("diagnostics-update-confirm"),
-  });
-  const applyButton = el(
-    "button",
-    {
-      type: "button",
-      id: "update-apply-button",
-      class: "danger-button",
-      ariaLabel: i18n.t("diagnostics-update-apply-button"),
-      disabled: true,
-      data: { helpAnchor: "diagnostics" },
-    },
-    [i18n.t("diagnostics-update-apply-button")],
-  );
-  confirm.checked = state.confirmGates.updateApply;
-  const refreshApplyDisabled = (): void => {
-    applyButton.disabled = !(
-      confirm.checked &&
-      state.updatePlan &&
-      currentManifestSource() === state.updatePlannedManifest
-    );
-  };
-  const invalidatePlanIfChanged = (): void => {
-    if (state.updatePlan && currentManifestSource() !== state.updatePlannedManifest) {
-      state.updatePlan = null;
-      const stalePlan = document.getElementById("update-plan-result");
-      stalePlan?.remove();
-    }
-    refreshApplyDisabled();
-  };
   manifestInput.addEventListener("input", () => {
     state.updateManifest = manifestInput.value;
-    invalidatePlanIfChanged();
   });
   manifestUrlInput.addEventListener("input", () => {
     state.updateManifestUrl = manifestUrlInput.value;
-    invalidatePlanIfChanged();
   });
   artifactInput.addEventListener("input", () => {
     state.updateArtifactPath = artifactInput.value;
@@ -3734,53 +4558,20 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
   artifactUrlInput.addEventListener("input", () => {
     state.updateArtifactUrl = artifactUrlInput.value;
   });
-  confirm.addEventListener("change", () => {
-    state.confirmGates.updateApply = confirm.checked;
-    refreshApplyDisabled();
-  });
 
-  const planButton = el(
+  const applyButton = el(
     "button",
     {
       type: "button",
-      id: "update-plan-button",
-      ariaLabel: i18n.t("diagnostics-update-plan-button"),
+      id: "update-apply-button",
+      class: "danger-button",
+      ariaLabel: i18n.t("diagnostics-update-apply-button"),
       data: { helpAnchor: "diagnostics" },
     },
-    [i18n.t("diagnostics-update-plan-button")],
+    [i18n.t("diagnostics-update-apply-button")],
   );
-  planButton.addEventListener("click", () => {
-    void runAction(ctx, async () => {
-      const manifest = manifestInput.value.trim();
-      const manifestUrl = manifestUrlInput.value.trim();
-      if (manifest && manifestUrl) {
-        throw new Error(i18n.t("diagnostics-update-source-exclusive"));
-      }
-      if (!manifest && !manifestUrl) {
-        throw new Error(i18n.t("diagnostics-update-manifest-required"));
-      }
-      state.updateManifest = manifest;
-      state.updateManifestUrl = manifestUrl;
-      state.updateArtifactPath = artifactInput.value.trim();
-      state.updateArtifactUrl = artifactUrlInput.value.trim();
-      const manifestSource = currentManifestSource();
-      const plan = await client.planUpdate(manifest, manifestUrl);
-      if (currentManifestSource() !== manifestSource) {
-        throw new Error(i18n.t("diagnostics-update-plan-stale"));
-      }
-      state.updatePlan = plan;
-      state.updatePlannedManifest = manifestSource;
-      state.updateResult = null;
-      ctx.setNotice(i18n.t("diagnostics-update-plan-ready", { release: plan.release_id }));
-    });
-  });
   applyButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      if (!state.updatePlan) throw new Error(i18n.t("diagnostics-update-plan-missing"));
-      if (!confirm.checked) throw new Error(i18n.t("confirm-required"));
-      if (currentManifestSource() !== state.updatePlannedManifest) {
-        throw new Error(i18n.t("diagnostics-update-plan-stale"));
-      }
       const manifest = manifestInput.value.trim();
       const manifestUrl = manifestUrlInput.value.trim();
       if (manifest && manifestUrl) {
@@ -3797,12 +4588,16 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
       if (!artifactPath && !artifactUrl) {
         throw new Error(i18n.t("diagnostics-update-artifact-required"));
       }
+      state.updateManifest = manifest;
+      state.updateManifestUrl = manifestUrl;
       state.updateArtifactPath = artifactPath;
       state.updateArtifactUrl = artifactUrl;
+      const plan = await client.planUpdate(manifest, manifestUrl);
+      state.updateResult = null;
       const result = await client.applyUpdate(
         manifest,
         artifactPath,
-        `ui-update-${state.updatePlan.proposed_counter}-${Date.now()}`,
+        `ui-update-${plan.proposed_counter}-${Date.now()}`,
         manifestUrl,
         artifactUrl,
       );
@@ -3823,89 +4618,35 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
           }),
         );
       }
-      state.updatePlan = null;
-      state.confirmGates.updateApply = false;
     });
   });
 
   const children: Array<Node | string | null | undefined> = [
     el("p", { class: "explainer" }, [i18n.t("diagnostics-update-intro")]),
-    el("label", { class: "field-label", for: manifestId }, [i18n.t("diagnostics-update-manifest")]),
-    helpLink(i18n, "diagnostics-update-manifest", "diagnostics"),
-    manifestInput,
-    el("label", { class: "field-label", for: manifestUrlId }, [i18n.t("diagnostics-update-manifest-url")]),
-    helpLink(i18n, "diagnostics-update-manifest-url", "diagnostics"),
-    manifestUrlInput,
-    el("label", { class: "field-label", for: artifactId }, [i18n.t("diagnostics-update-artifact")]),
-    helpLink(i18n, "diagnostics-update-artifact", "diagnostics"),
-    artifactInput,
-    el("label", { class: "field-label", for: artifactUrlId }, [i18n.t("diagnostics-update-artifact-url")]),
-    helpLink(i18n, "diagnostics-update-artifact-url", "diagnostics"),
-    artifactUrlInput,
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: manifestId }, [i18n.t("diagnostics-update-manifest")]),
+      helpLink(i18n, "diagnostics-update-manifest", "control-release-update"),
+      manifestInput,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: manifestUrlId }, [i18n.t("diagnostics-update-manifest-url")]),
+      helpLink(i18n, "diagnostics-update-manifest-url", "control-release-update"),
+      manifestUrlInput,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: artifactId }, [i18n.t("diagnostics-update-artifact")]),
+      helpLink(i18n, "diagnostics-update-artifact", "control-release-update"),
+      artifactInput,
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: artifactUrlId }, [i18n.t("diagnostics-update-artifact-url")]),
+      helpLink(i18n, "diagnostics-update-artifact-url", "control-release-update"),
+      artifactUrlInput,
+    ]),
     el("div", { class: "action-row" }, [
-      planButton,
-      helpLink(i18n, "diagnostics-update-plan-button", "diagnostics"),
+      buttonWithHelp(applyButton, helpLink(i18n, "diagnostics-update-apply-button", "control-release-update")),
     ]),
   ];
-
-  if (state.updatePlan) {
-    const plan = state.updatePlan;
-    const planResult = el("div", {
-      class: "plan-result",
-      id: "update-plan-result",
-      ariaLive: "polite",
-    });
-    planResult.append(
-      el("h3", {}, [i18n.t("diagnostics-update-plan-result")]),
-      definitionList([
-        [i18n.t("diagnostics-update-release"), plan.release_id],
-        [i18n.t("diagnostics-update-channel"), plan.channel],
-        [i18n.t("diagnostics-update-action"), plan.action],
-        [i18n.t("diagnostics-update-stored-counter"), i18n.richNumber(plan.stored_counter)],
-        [i18n.t("diagnostics-update-proposed-counter"), i18n.richNumber(plan.proposed_counter)],
-        [i18n.t("diagnostics-update-health-check"), plan.health_check_required ? i18n.t("yes") : i18n.t("no")],
-      ]),
-    );
-    const current = plan.current_release;
-    planResult.append(
-      el("h3", {}, [i18n.t("diagnostics-update-current-release")]),
-      current
-        ? definitionList([
-            [i18n.t("diagnostics-update-slot"), current.slot],
-            [i18n.t("diagnostics-update-release-id"), current.release_id],
-            [i18n.t("diagnostics-update-counter"), i18n.richNumber(current.counter)],
-          ])
-        : el("p", { class: "empty" }, [i18n.t("diagnostics-update-none")]),
-    );
-    planResult.append(
-      el("h3", {}, [i18n.t("diagnostics-update-diff")]),
-      plan.diff.length === 0
-        ? el("p", { class: "empty" }, [i18n.t("diagnostics-update-none")])
-        : table(
-            i18n.t("diagnostics-update-diff"),
-            [
-              i18n.t("diagnostics-update-field"),
-              i18n.t("diagnostics-update-previous"),
-              i18n.t("diagnostics-update-next"),
-            ],
-            plan.diff.map((entry) => [entry.field, entry.previous, entry.next]),
-          ),
-    );
-    children.push(planResult);
-  }
-
-  children.push(
-    el("div", { class: "form-row" }, [
-      confirm,
-      el("label", { class: "field-label", for: confirmId }, [i18n.t("diagnostics-update-confirm")]),
-      helpLink(i18n, "diagnostics-update-confirm", "diagnostics"),
-    ]),
-    el("div", { class: "action-row" }, [
-      applyButton,
-      helpLink(i18n, "diagnostics-update-apply-button", "diagnostics"),
-    ]),
-  );
-  refreshApplyDisabled();
 
   if (state.updateResult) {
     const result = state.updateResult;
@@ -3945,6 +4686,29 @@ function renderUpdateCard(ctx: ViewContext): HTMLElement {
   return card(i18n.t("diagnostics-update"), children);
 }
 
+type SettingsGroupKey = "identity" | "network" | "dns" | "routing" | "advanced";
+
+const SETTINGS_RESTART_SECTIONS = new Set([
+  "messaging",
+  "store_forward",
+  "radio",
+  "plugins",
+  "telemetry",
+]);
+
+function settingsGroupFor(key: string): SettingsGroupKey {
+  const section = key.split(".")[0] ?? "";
+  if (key === "vpn.dns_mode" || section === "dns") return "dns";
+  if (section === "node") return "identity";
+  if (section === "network" || section === "messaging" || section === "contribution") return "network";
+  if (section === "routing" || section === "vpn") return "routing";
+  return "advanced";
+}
+
+function settingAnchor(key: string): string {
+  return `setting-${key.replaceAll(".", "-").replaceAll("_", "-")}`;
+}
+
 function renderSettings(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
   const section = el("section", { class: "surface" });
@@ -3952,188 +4716,380 @@ function renderSettings(ctx: ViewContext): HTMLElement {
   section.append(heading(i18n, "surface-heading", "settings-title", "settings"));
   section.append(el("p", { class: "intro" }, [i18n.t("settings-intro")]));
 
+  const resolverLabels: Record<string, string> = {
+    "dns.stub_enabled": "resolver-stub-enabled",
+    "dns.stub_listen": "resolver-stub-listen",
+    "dns.upstream": "resolver-upstream",
+    "vpn.dns_mode": "resolver-vpn-dns-mode",
+  };
+  const fieldLabels: Record<string, string> = { ...resolverLabels };
+
   const form = el("form", { class: "settings-form", id: "settings-form" });
+  let refreshStagedBar: () => void;
+
+  const stagedEntries = (): Array<{ field: (typeof SETTING_FIELDS)[number]; value: string }> => {
+    const entries: Array<{ field: (typeof SETTING_FIELDS)[number]; value: string }> = [];
+    for (const field of SETTING_FIELDS) {
+      const value = state.settingsDraft[field.key];
+      if (value === undefined) continue;
+      if (field.nullable && value.trim() === "") continue;
+      entries.push({ field, value });
+    }
+    return entries;
+  };
+
+  const stageSettingsPatch = (): string => {
+    const staged = stagedEntries();
+    if (staged.length === 0) throw new Error(i18n.t("settings-no-changes"));
+    try {
+      return renderSettingsPatch(state.settingsDraft);
+    } catch (error) {
+      const key = error instanceof Error ? error.message : String(error);
+      throw new Error(i18n.t("settings-invalid-value", { key }), { cause: error });
+    }
+  };
+
+  const stagedList = el("div", { class: "settings-staged-list", id: "settings-staged-changes" });
+  const stagedSummary = el("p", { class: "settings-staged-summary", id: "settings-staged-summary", role: "status" });
+
+  const discardButton = el(
+    "button",
+    {
+      type: "button",
+      id: "settings-discard-button",
+      class: "secondary-button",
+      ariaLabel: i18n.t("settings-staged-discard"),
+    },
+    [i18n.t("settings-staged-discard")],
+  );
+  discardButton.addEventListener("click", () => {
+    state.settingsDraft = {};
+    invalidatePlan(state, "network");
+    state.notice = i18n.t("settings-staged-discarded");
+    state.error = "";
+    ctx.rerender();
+  });
+
+  const applyButton = el(
+    "button",
+    {
+      type: "submit",
+      id: "settings-apply-button",
+      ariaLabel: i18n.t("settings-staged-apply"),
+      data: { focusKey: "settings-apply-button", helpAnchor: "control-settings-apply" },
+    },
+    [i18n.t("settings-staged-apply")],
+  );
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    void runAction(ctx, () => {
-      if (!state.status) throw new Error(i18n.t("loading"));
-      const hasStaged = SETTING_FIELDS.some((field) => {
-        const value = state.settingsDraft[field.key];
-        if (value === undefined) return false;
-        return !(field.nullable && value.trim() === "");
-      });
-      if (!hasStaged) throw new Error(i18n.t("settings-no-changes"));
-      let patch: string;
-      try {
-        patch = renderSettingsPatch(state.settingsDraft);
-      } catch (error) {
-        const key = error instanceof Error ? error.message : String(error);
-        throw new Error(i18n.t("settings-invalid-value", { key }), { cause: error });
-      }
+    void runAction(ctx, async () => {
+      const patch = stageSettingsPatch();
       state.draftToml = patch;
-      invalidatePlan(state);
       if (state.settingsDraft["vpn.kill_switch"] !== undefined) {
         setKillSwitch(state, state.settingsDraft["vpn.kill_switch"] === "true");
       }
-      ctx.setNotice(i18n.t("settings-saved-preview"));
-      window.location.hash = "#/network";
+      const response = await applyDesiredConfig(ctx, patch, "settings");
+      ctx.setNotice(
+        i18n.t("network-applied", { generation: i18n.richNumber(response.generation) }),
+      );
     });
   });
 
-  for (const field of SETTING_FIELDS) {
-    const entry = explainEntry(state, field.key);
-    const inputId = `setting-${field.key.replaceAll(".", "-")}`;
-    const label = el("label", { class: "field-label", for: inputId }, [field.key]);
-    const stagedValue = state.settingsDraft[field.key];
-    const initialValue = settingDisplayValue(field, stagedValue ?? entry?.value);
-    const markStaged = (value: string): void => {
-      state.settingsDraft[field.key] = value;
-    };
-    let control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-    if (field.kind === "boolean") {
-      const input = el("input", {
-        id: inputId,
-        type: "checkbox",
-        name: field.key,
-        ariaLabel: field.key,
-        data: { helpAnchor: "settings" },
-      });
-      input.checked = initialValue === "true";
-      input.addEventListener("change", () => {
-        markStaged(input.checked ? "true" : "false");
-      });
-      control = input;
-    } else if (field.kind === "select") {
-      const select = el("select", {
-        id: inputId,
-        name: field.key,
-        ariaLabel: field.key,
-        data: { helpAnchor: "settings" },
-      });
-      for (const optionValue of field.options) {
-        const option = el("option", { value: optionValue }, [optionValue]);
-        if (initialValue === optionValue) option.selected = true;
-        select.append(option);
-      }
-      select.value = initialValue;
-      select.addEventListener("change", () => {
-        markStaged(select.value);
-      });
-      control = select;
-    } else if (field.kind === "number") {
-      const input = el("input", {
-        id: inputId,
-        type: "number",
-        name: field.key,
-        ariaLabel: field.key,
-        value: initialValue,
-        data: { helpAnchor: "settings" },
-      });
-      if (field.minimum !== undefined) input.min = String(field.minimum);
-      if (field.maximum !== undefined) input.max = String(field.maximum);
-      input.step = "1";
-      input.addEventListener("input", () => {
-        markStaged(input.value);
-      });
-      control = input;
-    } else if (field.kind === "list") {
-      const textarea = el("textarea", {
-        id: inputId,
-        name: field.key,
-        ariaLabel: field.key,
-        data: { helpAnchor: "settings" },
-      });
-      textarea.rows = 2;
-      textarea.value = initialValue;
-      textarea.addEventListener("input", () => {
-        markStaged(textarea.value);
-      });
-      control = textarea;
-    } else if (field.kind === "readonly") {
-      const input = el("input", {
-        id: inputId,
-        type: "text",
-        name: field.key,
-        ariaLabel: field.key,
-        value: field.defaultValue,
-        disabled: true,
-        data: { helpAnchor: "settings" },
-      });
-      input.readOnly = true;
-      control = input;
-    } else {
-      const input = el("input", {
-        id: inputId,
-        type: "text",
-        name: field.key,
-        ariaLabel: field.key,
-        value: initialValue,
-        data: { helpAnchor: "settings" },
-      });
-      if (field.nullable) input.placeholder = "null";
-      input.addEventListener("input", () => {
-        markStaged(input.value);
-      });
-      control = input;
-    }
-    const detailParts: string[] = [];
-    if (field.description) detailParts.push(field.description);
-    detailParts.push(`${i18n.t("settings-default")}: ${field.defaultValue || "—"}`);
-    if (field.constraints.length > 0) detailParts.push(field.constraints.join("; "));
-    const level = el("div", { class: "provenance-entry" }, [
-      entry
-        ? table(
-            i18n.t("settings-provenance-caption"),
-            [i18n.t("settings-value"), i18n.t("settings-provenance")],
-            [[entry.value, entry.layers.join(" → ")]],
-          )
-        : el("p", { class: "empty" }, [i18n.t("settings-no-provenance")]),
-    ]);
-    const children: Array<Node | string | null | undefined> = [
-      el("legend", {}, [field.key, " ", helpLink(i18n, field.key, "settings")]),
-      label,
-      control,
-      el("p", { class: "explainer" }, [detailParts.join(" · ")]),
-    ];
-    if (stagedValue !== undefined) {
-      children.push(
-        el("p", { class: "provenance-note" }, [
-          i18n.t("settings-staged", { value: stagedValue || "null" }),
+  refreshStagedBar = () => {
+    const entries = stagedEntries();
+    stagedSummary.textContent =
+      entries.length === 0
+        ? i18n.t("settings-staged-none")
+        : i18n.t("settings-staged-count", { count: entries.length });
+    clear(stagedList);
+    for (const entry of entries) {
+      const oldValue =
+        state.explain?.entries.find((item) => item.key === entry.field.key)?.value ?? entry.field.defaultValue;
+      stagedList.append(
+        el("p", { class: "settings-staged-item", data: { stagedKey: entry.field.key } }, [
+          i18n.t("settings-staged-change", {
+            key: entry.field.key,
+            old: oldValue || "—",
+            new: entry.value || "null",
+          }),
         ]),
       );
     }
-    children.push(level);
-    form.append(el("fieldset", { class: "setting-field" }, children));
-  }
-  form.append(
-    el("div", { class: "action-row" }, [
-      el(
-        "button",
-        {
-          type: "submit",
-          id: "settings-save-preview",
-          ariaLabel: i18n.t("settings-save-preview"),
-          data: { focusKey: "settings-save-preview" },
-        },
-        [i18n.t("settings-save-preview")],
-      ),
-      helpLink(i18n, "settings-save-preview", "settings"),
-    ]),
-  );
-  section.append(card(i18n.t("settings-schema-form"), [form]));
+    applyButton.disabled = entries.length === 0;
+    discardButton.disabled = entries.length === 0;
+  };
 
-  const allEntries = state.explain?.entries ?? [];
-  if (allEntries.length > 0) {
-    section.append(
-      card(i18n.t("settings-all-provenance"), [
-        table(
-          i18n.t("settings-all-caption"),
-          [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
-          allEntries.map((entry) => [entry.key, entry.value, entry.layers.join(" → ")]),
-        ),
-      ]),
+  const stagedBar = el("section", { class: "card settings-staged-bar", id: "settings-review-apply" }, [
+    el("h2", { class: "card-title" }, [i18n.t("settings-staged-title")]),
+    el("p", { class: "intro" }, [i18n.t("settings-staged-desc")]),
+    el("p", { class: "explainer" }, [i18n.t("settings-schema-form")]),
+    stagedSummary,
+    stagedList,
+    el("div", { class: "action-row settings-staged-actions" }, [
+      buttonWithHelp(applyButton, helpLink(i18n, "settings-staged-apply", "control-settings-apply")),
+      discardButton,
+    ]),
+  ]);
+  form.append(stagedBar);
+
+  const groups: Array<{
+    key: SettingsGroupKey;
+    titleKey: string;
+    descriptionKey: string;
+    collapsed: boolean;
+    className?: string;
+  }> = [
+    {
+      key: "identity",
+      titleKey: "settings-section-identity-title",
+      descriptionKey: "settings-section-identity-desc",
+      collapsed: false,
+    },
+    {
+      key: "network",
+      titleKey: "settings-section-network-title",
+      descriptionKey: "settings-section-network-desc",
+      collapsed: false,
+    },
+    {
+      key: "dns",
+      titleKey: "resolver-card",
+      descriptionKey: "settings-section-dns-desc",
+      collapsed: false,
+      className: "resolver-card",
+    },
+    {
+      key: "routing",
+      titleKey: "settings-section-routing-title",
+      descriptionKey: "settings-section-routing-desc",
+      collapsed: false,
+    },
+    {
+      key: "advanced",
+      titleKey: "settings-section-advanced-title",
+      descriptionKey: "settings-section-advanced-desc",
+      collapsed: true,
+    },
+  ];
+
+  const fieldsByGroup = new Map<SettingsGroupKey, typeof SETTING_FIELDS>();
+  for (const field of SETTING_FIELDS) {
+    const group = settingsGroupFor(field.key);
+    const list = fieldsByGroup.get(group) ?? [];
+    list.push(field);
+    fieldsByGroup.set(group, list);
+  }
+
+  for (const group of groups) {
+    const fields = fieldsByGroup.get(group.key) ?? [];
+    const groupChildren: Array<Node | string | null | undefined> = [];
+    if (group.key === "dns") {
+      groupChildren.push(el("p", { class: "intro" }, [i18n.t("resolver-intro")]));
+    }
+    for (const field of fields) {
+      const entry = explainEntry(state, field.key);
+      const slug = field.key.replaceAll(".", "-");
+      const inputId = `setting-${slug}`;
+      const labelText = fieldLabels[field.key] ? i18n.t(fieldLabels[field.key] ?? field.key) : field.key;
+      const stagedValue = state.settingsDraft[field.key];
+      let initialValue = settingDisplayValue(field, stagedValue ?? entry?.value);
+      if (
+        field.key === "node.display_name" &&
+        stagedValue === undefined &&
+        initialValue.length === 0
+      ) {
+        const fallbackName = state.setup.displayName.trim();
+        if (fallbackName.length > 0) initialValue = fallbackName;
+      }
+      const stage = (value: string): void => {
+        state.settingsDraft[field.key] = value;
+        refreshStagedBar();
+      };
+      let control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+      if (field.kind === "boolean") {
+        const input = el("input", {
+          id: inputId,
+          type: "checkbox",
+          name: field.key,
+          ariaLabel: labelText,
+          data: { helpAnchor: settingAnchor(field.key) },
+        });
+        input.checked = initialValue === "true";
+        input.addEventListener("change", () => {
+          stage(input.checked ? "true" : "false");
+        });
+        control = input;
+      } else if (field.kind === "select") {
+        const select = el("select", {
+          id: inputId,
+          name: field.key,
+          ariaLabel: labelText,
+          data: { helpAnchor: settingAnchor(field.key) },
+        });
+        for (const optionValue of field.options) {
+          const optionText =
+            field.key === "vpn.dns_mode"
+              ? optionValue === "remote"
+                ? i18n.t("dashboard-vpn-dns-remote")
+                : optionValue === "local-split"
+                  ? i18n.t("dashboard-vpn-dns-local")
+                  : i18n.t("dashboard-vpn-dns-disabled")
+              : optionValue;
+          const option = el("option", { value: optionValue }, [optionText]);
+          if (initialValue === optionValue) option.selected = true;
+          select.append(option);
+        }
+        select.value = initialValue;
+        select.addEventListener("change", () => {
+          stage(select.value);
+        });
+        control = select;
+      } else if (field.kind === "number") {
+        const input = el("input", {
+          id: inputId,
+          type: "number",
+          name: field.key,
+          ariaLabel: labelText,
+          value: initialValue,
+          data: { helpAnchor: settingAnchor(field.key) },
+        });
+        if (field.minimum !== undefined) input.min = String(field.minimum);
+        if (field.maximum !== undefined) input.max = String(field.maximum);
+        input.step = "1";
+        input.addEventListener("input", () => {
+          stage(input.value);
+        });
+        control = input;
+      } else if (field.kind === "list") {
+        const textarea = el("textarea", {
+          id: inputId,
+          name: field.key,
+          ariaLabel: labelText,
+          data: { helpAnchor: settingAnchor(field.key) },
+        });
+        textarea.rows = 2;
+        textarea.value = initialValue;
+        textarea.addEventListener("input", () => {
+          stage(textarea.value);
+        });
+        control = textarea;
+      } else if (field.kind === "readonly") {
+        const input = el("input", {
+          id: inputId,
+          type: "text",
+          name: field.key,
+          ariaLabel: labelText,
+          value: field.defaultValue,
+          disabled: true,
+          data: { helpAnchor: settingAnchor(field.key) },
+        });
+        input.readOnly = true;
+        control = input;
+      } else {
+        const input = el("input", {
+          id: inputId,
+          type: "text",
+          name: field.key,
+          ariaLabel: labelText,
+          value: initialValue,
+          data: { helpAnchor: settingAnchor(field.key) },
+        });
+        if (field.nullable) input.placeholder = "null";
+        input.addEventListener("input", () => {
+          stage(input.value);
+        });
+        control = input;
+      }
+      const detailParts: string[] = [];
+      if (field.description) detailParts.push(field.description);
+      detailParts.push(`${i18n.t("settings-default")}: ${field.defaultValue || "—"}`);
+      if (field.constraints.length > 0) detailParts.push(field.constraints.join("; "));
+      const restartRequired = SETTINGS_RESTART_SECTIONS.has(field.section);
+      if (restartRequired) detailParts.push(i18n.t("settings-restart-hint"));
+      const shownEntryValue =
+        field.key === "node.display_name" &&
+        (entry?.value === undefined || entry.value === "null") &&
+        initialValue.length > 0
+          ? initialValue
+          : entry?.value;
+      const controlWrap = el("div", { class: "settings-control-wrap" }, [
+        control,
+        restartRequired
+          ? el("span", {
+              class: "status-pill status-pending settings-restart-pill",
+              id: `setting-restart-${slug}`,
+            }, [i18n.t("settings-restart-required")])
+          : null,
+      ]);
+      const fieldset = el(
+        "fieldset",
+        {
+          class: "setting-field",
+          id: `setting-field-${slug}`,
+          data: { settingKey: field.key, settingGroup: group.key },
+        },
+        [
+          el("legend", {}, [
+            labelText,
+            " ",
+            helpLink(i18n, field.key, settingAnchor(field.key), labelText, field.description),
+          ]),
+          pageRow(
+            el("label", { class: "field-label", for: inputId }, [labelText]),
+            detailParts.join(" · "),
+            controlWrap,
+          ),
+        ],
+      );
+      if (stagedValue !== undefined) {
+        fieldset.append(
+          el("p", { class: "provenance-note", id: `setting-staged-${slug}` }, [
+            i18n.t("settings-staged", { value: stagedValue || "null" }),
+          ]),
+        );
+      }
+      fieldset.append(
+        el("div", { class: "provenance-entry setting-provenance" }, [
+          entry
+            ? table(
+                i18n.t("settings-provenance-caption"),
+                [i18n.t("settings-value"), i18n.t("settings-provenance")],
+                [[shownEntryValue ?? entry.value, entry.layers.join(" → ")]],
+              )
+            : el("p", { class: "empty" }, [i18n.t("settings-no-provenance")]),
+        ]),
+      );
+      groupChildren.push(fieldset);
+    }
+    if (group.key === "advanced") {
+      const allEntries = state.explain?.entries ?? [];
+      if (allEntries.length > 0) {
+        groupChildren.push(
+          card(i18n.t("settings-all-provenance"), [
+            table(
+              i18n.t("settings-all-caption"),
+              [i18n.t("settings-key"), i18n.t("settings-value"), i18n.t("settings-provenance")],
+              allEntries.map((entry) => [entry.key, entry.value, entry.layers.join(" → ")]),
+            ),
+          ]),
+        );
+      }
+    }
+    form.append(
+      pageSection({
+        id: `settings-${group.key}`,
+        title: i18n.t(group.titleKey),
+        description: i18n.t(group.descriptionKey),
+        collapsed: group.collapsed,
+        className: group.className,
+        children: groupChildren,
+      }),
     );
   }
+
+  refreshStagedBar();
+  section.append(form);
   return section;
 }
 
@@ -4151,22 +5107,66 @@ function renderDocs(anchor: string | null, ctx: ViewContext): HTMLElement {
   const layout = el("div", { class: "docs-layout" });
   const toc = el("nav", { class: "docs-toc", ariaLabel: i18n.t("docs-toc-label") });
   const headings = docSections();
-  const tocList = el("ul");
+  const groups: Array<{ key: string; labelKey: string; anchors: string[] }> = [
+    { key: "start", labelKey: "docs-group-start", anchors: ["overview", "setup", "connect"] },
+    {
+      key: "day-to-day",
+      labelKey: "docs-group-day-to-day",
+      anchors: ["messages", "delegation", "workloads", "localization"],
+    },
+    {
+      key: "network",
+      labelKey: "docs-group-network",
+      anchors: ["network", "policy", "resilience", "security"],
+    },
+    {
+      key: "operations",
+      labelKey: "docs-group-operations",
+      anchors: ["diagnostics", "docs"],
+    },
+    { key: "reference", labelKey: "docs-group-reference", anchors: [] },
+  ];
+  const groupForAnchor = (docAnchor: string): string => {
+    if (docAnchor.startsWith("setting-") || docAnchor.startsWith("control-")) return "reference";
+    const group = groups.find((candidate) => candidate.anchors.includes(docAnchor));
+    return group?.key ?? "reference";
+  };
+  const grouped = new Map<string, typeof headings>();
   for (const docSection of headings) {
-    const current = anchor === docSection.anchor;
-    const link = el(
-      "a",
-      {
-        id: `doc-toc-${docSection.anchor}`,
-        href: `#/docs/${docSection.anchor}`,
-        ...(current ? { ariaCurrent: "location" as const } : {}),
-        data: { docAnchor: docSection.anchor, focusKey: `docs:${docSection.anchor}` },
-      },
-      [docSection.title],
-    );
-    tocList.append(el("li", {}, [link]));
+    const key = groupForAnchor(docSection.anchor);
+    const list = grouped.get(key) ?? [];
+    list.push(docSection);
+    grouped.set(key, list);
   }
-  toc.append(tocList);
+  for (const group of groups) {
+    const sections = grouped.get(group.key) ?? [];
+    if (sections.length === 0) continue;
+    const containsCurrent = sections.some((docSection) => docSection.anchor === anchor);
+    const details = el("details", {
+      class: "docs-toc-group",
+      id: `docs-toc-group-${group.key}`,
+      data: { docGroup: group.key },
+    });
+    details.open = anchor === null || containsCurrent;
+    details.append(el("summary", {}, [i18n.t(group.labelKey)]));
+    const tocList = el("ul");
+    for (const docSection of sections) {
+      const current = anchor === docSection.anchor;
+      const link = el(
+        "a",
+        {
+          id: `doc-toc-${docSection.anchor}`,
+          href: `#/docs/${docSection.anchor}`,
+          ...(current ? { ariaCurrent: "location" as const } : {}),
+          data: { docAnchor: docSection.anchor, focusKey: `docs:${docSection.anchor}` },
+        },
+        [docSection.title],
+      );
+      tocList.append(el("li", {}, [link]));
+    }
+    details.append(tocList);
+    toc.append(details);
+  }
   const pane = el("div", { class: "docs-pane", id: "docs-pane" });
   pane.append(
     el("p", { class: "intro" }, [
@@ -4198,5 +5198,6 @@ function docSections() {
 }
 
 export function ensureSurfaceHelpAnchor(anchor: string): string | null {
-  return DOC_ANCHORS.includes(anchor) ? anchor : null;
+  if (DOC_ANCHORS.includes(anchor)) return anchor;
+  return docSections().some((section) => section.anchor === anchor) ? anchor : null;
 }

@@ -1,6 +1,7 @@
 {
   "schema_version": 2,
   "allowed_web_only_methods": [
+    "shutdown",
     "transmit_messages",
     "ingest_message_frames"
   ],
@@ -61,7 +62,7 @@
         },
         {
           "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
-          "contains": "network plan/apply refreshes generation"
+          "contains": "network direct apply refreshes generation"
         }
       ],
       "negative": [
@@ -87,7 +88,7 @@
         },
         {
           "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
-          "contains": "network plan/apply refreshes generation"
+          "contains": "network direct apply refreshes generation"
         }
       ],
       "negative": [
@@ -1039,7 +1040,7 @@
         },
         {
           "path": "crates/net-ui/web/tests/friendly.spec.ts",
-          "contains": "plugin install flow requires confirmation and lists installed plugins"
+          "contains": "plugin install flow installs directly and lists installed plugins"
         },
         {
           "path": "scripts/verify/system-integration.sh",
@@ -1419,6 +1420,48 @@
         {
           "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
           "contains": "\"docs\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "workloads": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"workloads\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "policy-resilience": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"policy-resilience\""
         }
       ],
       "negative": [

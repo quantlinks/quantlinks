@@ -12,6 +12,7 @@
 )]
 
 use alloc::collections::BTreeMap;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::net::SocketAddr;
 
@@ -37,6 +38,8 @@ pub const DEFAULT_K: usize = 20;
 pub const MAX_FIND_LIMIT: usize = 64;
 /// Domain separator for mutable record keys.
 const MUTABLE_KEY_DOMAIN: &[u8] = b"quantlinks.dht.mutable-key.v1";
+/// Maximum namespaced mutable record namespace length in bytes.
+pub const MAX_MUTABLE_NAMESPACE_BYTES: usize = 128;
 /// Domain separator for mutable record signatures.
 const MUTABLE_SIGN_DOMAIN: &[u8] = b"quantlinks.dht.mutable-record.v1";
 /// Domain separator for immutable content keys.
@@ -73,6 +76,49 @@ pub fn mutable_key_for(public_key: &VerifyingKey) -> Result<DhtKey, OverlayError
     Ok(DhtKey::from_bytes(digest))
 }
 
+/// Validates a mutable-record namespace string.
+///
+/// # Errors
+///
+/// Returns [`OverlayError::InvalidEncoding`] for empty, oversized, or
+/// control-character namespaces.
+pub fn validate_mutable_namespace(namespace: &str) -> Result<(), OverlayError> {
+    if namespace.is_empty()
+        || namespace.len() > MAX_MUTABLE_NAMESPACE_BYTES
+        || namespace.chars().any(|ch| ch < ' ' || ch == '\u{7f}')
+    {
+        return Err(OverlayError::InvalidEncoding(
+            "invalid mutable record namespace",
+        ));
+    }
+    Ok(())
+}
+
+/// Derives a namespaced mutable record key
+/// `SHA-384("mutable-key" || namespace || publicKey)`.
+///
+/// Namespaces let one identity publish independent signed records (for example
+/// peer bindings and service catalogs) without sharing mutable sequence state.
+///
+/// # Errors
+///
+/// Returns [`OverlayError::InvalidEncoding`] for invalid namespaces or hashing
+/// failures.
+pub fn namespaced_mutable_key_for(
+    namespace: &str,
+    public_key: &VerifyingKey,
+) -> Result<DhtKey, OverlayError> {
+    validate_mutable_namespace(namespace)?;
+    let mut payload = Vec::with_capacity(
+        MUTABLE_KEY_DOMAIN.len() + namespace.len() + public_key.as_bytes().len(),
+    );
+    payload.extend_from_slice(MUTABLE_KEY_DOMAIN);
+    put_str(&mut payload, namespace)?;
+    payload.extend_from_slice(public_key.as_bytes());
+    let digest = sha384(&payload).map_err(|_| OverlayError::InvalidEncoding("hash failed"))?;
+    Ok(DhtKey::from_bytes(digest))
+}
+
 /// Derives the immutable content key `SHA-384("immutable-key" || value)`.
 ///
 /// # Errors
@@ -102,6 +148,8 @@ pub struct MutableRecord {
     signer: DidKey,
     /// ML-DSA-87 signature over domain || key || seq || value.
     signature: Vec<u8>,
+    /// Optional namespace for a namespaced mutable record.
+    namespace: Option<String>,
 }
 
 impl MutableRecord {
@@ -129,6 +177,37 @@ impl MutableRecord {
             value,
             signer,
             signature: signature.as_bytes().to_vec(),
+            namespace: None,
+        })
+    }
+
+    /// Signs a new mutable record in an explicit namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns namespace, over-size, or signing errors.
+    pub fn sign_namespaced(
+        seq: u64,
+        value: Vec<u8>,
+        keypair: &SignatureKeyPair,
+        namespace: &str,
+    ) -> Result<Self, OverlayError> {
+        validate_mutable_namespace(namespace)?;
+        if value.len() > MAX_DHT_VALUE_BYTES {
+            return Err(OverlayError::InvalidEncoding("DHT value too large"));
+        }
+        let signer = DidKey::from_verifying_key(keypair.public_key().clone());
+        let key = namespaced_mutable_key_for(namespace, signer.verifying_key())?;
+        let payload = mutable_sign_payload(&key, seq, &value)?;
+        let signature = sign(keypair.secret_key(), &payload)
+            .map_err(|_| OverlayError::InvalidEncoding("mutable record sign failed"))?;
+        Ok(Self {
+            key,
+            seq,
+            value,
+            signer,
+            signature: signature.as_bytes().to_vec(),
+            namespace: Some(namespace.to_string()),
         })
     }
 
@@ -156,6 +235,12 @@ impl MutableRecord {
         &self.signer
     }
 
+    /// Returns the optional mutable-record namespace.
+    #[must_use]
+    pub fn namespace(&self) -> Option<&str> {
+        self.namespace.as_deref()
+    }
+
     /// Verifies key derivation, signature, and bounds.
     ///
     /// # Errors
@@ -165,7 +250,10 @@ impl MutableRecord {
         if self.value.len() > MAX_DHT_VALUE_BYTES {
             return Err(OverlayError::InvalidEncoding("DHT value too large"));
         }
-        let expected = mutable_key_for(self.signer.verifying_key())?;
+        let expected = match &self.namespace {
+            Some(namespace) => namespaced_mutable_key_for(namespace, self.signer.verifying_key())?,
+            None => mutable_key_for(self.signer.verifying_key())?,
+        };
         if expected != self.key {
             return Err(OverlayError::RecordKeyMismatch);
         }
@@ -277,7 +365,12 @@ impl DhtRecord {
         let mut out = Vec::new();
         match self {
             Self::Mutable(record) => {
-                put_u8(&mut out, 1);
+                if let Some(namespace) = &record.namespace {
+                    put_u8(&mut out, 3);
+                    put_str(&mut out, namespace)?;
+                } else {
+                    put_u8(&mut out, 1);
+                }
                 put_key(&mut out, record.key.as_bytes());
                 put_u64(&mut out, record.seq);
                 put_str(&mut out, &record.signer.to_did_string())?;
@@ -325,6 +418,29 @@ impl DhtRecord {
                     value,
                     signer,
                     signature,
+                    namespace: None,
+                })
+            }
+            3 => {
+                let namespace = reader.string()?;
+                validate_mutable_namespace(&namespace)?;
+                let key = DhtKey::from_bytes(reader.key()?);
+                let seq = reader.u64()?;
+                let signer_text = reader.string()?;
+                let signer = DidKey::parse(&signer_text)
+                    .map_err(|_| OverlayError::InvalidEncoding("invalid signer DID"))?;
+                let value = reader.bytes()?;
+                if value.len() > MAX_DHT_VALUE_BYTES {
+                    return Err(OverlayError::InvalidEncoding("DHT value too large"));
+                }
+                let signature = reader.bytes()?;
+                Self::Mutable(MutableRecord {
+                    key,
+                    seq,
+                    value,
+                    signer,
+                    signature,
+                    namespace: Some(namespace),
                 })
             }
             2 => {

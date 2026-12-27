@@ -1,10 +1,13 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { ConfigPlanResponse, DiagnosticsMetric } from "./api";
+import type { DiagnosticsMetric } from "./api";
+import { applyDesiredConfig } from "./configActions";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
+import { pageSection } from "./layout";
+import { setTomlMessagingUdpBind } from "./settings";
 import { contactLabel } from "./workspace";
-import { derivedConnectionKind, latestPaths, loadState, setKillSwitch, vpnDraftHasChanges } from "./state";
+import { activePeerCount, derivedConnectionKind, latestPaths, setKillSwitch, vpnDraftHasChanges } from "./state";
 import type { ViewContext } from "./views";
 import { parseVpnRoutes } from "./vpnRoutes";
 
@@ -84,7 +87,7 @@ export function deriveDashboardMetrics(ctx: ViewContext): DashboardMetrics {
   const tunnelsAttached = transactions.filter((session) => session.tun_attached).length;
   return {
     connection: derivedConnectionKind(state),
-    peers: state.status?.active_peers ?? 0,
+    peers: activePeerCount(state),
     avgRttMs,
     minRttMs,
     txBps,
@@ -148,47 +151,9 @@ export function buildVpnToml(state: ViewContext["state"]): string {
   return `${lines.join("\n")}\n`;
 }
 
-function applyPlanResult(
-  ctx: ViewContext,
-  plan: ConfigPlanResponse,
-  elementId: string,
-): HTMLElement {
-  const { i18n } = ctx;
-  const container = el("div", { class: "plan-result", id: elementId, ariaLive: "polite" });
-  container.append(
-    el("p", { class: "plan-summary" }, [
-      i18n.t("dashboard-plan-summary", {
-        from: i18n.richNumber(plan.expected_generation),
-        to: i18n.richNumber(plan.next_generation),
-      }),
-    ]),
-  );
-  if (plan.changes.length === 0) {
-    container.append(el("p", { class: "empty" }, [i18n.t("dashboard-plan-empty")]));
-    return container;
-  }
-  const list = el("ul", { class: "plan-change-list" });
-  for (const change of plan.changes) {
-    list.append(
-      el("li", {}, [
-        el("code", {}, [change.key]),
-        `: ${change.old_value || "—"} → ${change.new_value || "—"}`,
-      ]),
-    );
-  }
-  container.append(list);
-  if (plan.torn_down_tunnels.length > 0) {
-    container.append(
-      el("p", { class: "explainer" }, [
-        i18n.t("dashboard-plan-tunnels", { tunnels: plan.torn_down_tunnels.join(", ") }),
-      ]),
-    );
-  }
-  return container;
-}
 
 export function renderDashboard(ctx: ViewContext): HTMLElement {
-  const { i18n, state, client } = ctx;
+  const { i18n, state } = ctx;
   const wrapper = el("div", { class: "dashboard-stack" });
   if (!state.status) {
     wrapper.append(
@@ -234,9 +199,12 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
           total: metrics.tunnelsTotal,
         });
   const tunnelOk = metrics.tunnelsAttached > 0;
-  const dashboardCard = el("section", { class: "card dashboard-card" }, [
-    el("h2", { class: "card-title" }, [i18n.t("dashboard-title")]),
-    el("p", { class: "intro" }, [i18n.t("dashboard-intro")]),
+  const dashboardCard = pageSection({
+    id: "overview-status",
+    title: i18n.t("dashboard-title"),
+    description: i18n.t("dashboard-intro"),
+    className: "dashboard-card",
+    children: [
     el("div", { class: "dashboard-grid" }, [
       metricTile(
         "dashboard-connection",
@@ -249,7 +217,7 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         "dashboard-peers",
         i18n.t("dashboard-peers"),
         i18n.richNumber(metrics.peers),
-        i18n.t("dashboard-peers-detail"),
+        i18n.t("active-peers", { count: metrics.peers }),
       ),
       metricTile(
         "dashboard-latency",
@@ -289,6 +257,20 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         tunnelOk ? "ok" : "",
       ),
     ]),
+    el("div", { class: "connection-explainer-block", id: "connection-explainer" }, [
+      el("p", { class: "explainer connection-explainer" }, [
+        `${i18n.t("connection-state-explain")}: ${i18n.t(`connection-${metrics.connection}-help`)} ${i18n.t("connection-state-source")}`,
+      ]),
+      el("p", { class: "explainer connection-why", id: "connection-why" }, [
+        el("strong", {}, [i18n.t("connection-why-title")]),
+        `: ${i18n.t(`connection-${metrics.connection}-help`)} ${i18n.t(`connection-reason-${metrics.connection}`)}`,
+      ]),
+      el("p", { class: "explainer" }, [
+        el("a", { class: "inline-link", href: "#/network" }, [i18n.t("relay-open-settings")]),
+        " · ",
+        el("a", { class: "inline-link", href: "#/settings" }, [i18n.t("privacy-open-settings")]),
+      ]),
+    ]),
     el("div", { class: "health-strip" }, [
       el("span", { class: tunnelOk ? "status-pill status-ok" : "status-pill status-pending", id: "dashboard-tunnel-health" }, [
         tunnelOk ? i18n.t("dashboard-tunnel-healthy") : i18n.t("dashboard-tunnel-idle"),
@@ -300,11 +282,11 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         state.vpnEnabled ? i18n.t("dashboard-vpn-on") : i18n.t("dashboard-vpn-off"),
       ]),
     ]),
-  ]);
+    ],
+  });
   wrapper.append(dashboardCard);
 
-  // Quick VPN / overlay controls. All changes are staged as a plan and require
-  // explicit confirmation before apply, matching the rest of the control plane.
+  // Quick VPN / overlay controls. Changes apply directly through the local API.
   const toggle = el("input", {
     id: "vpn-toggle",
     type: "checkbox",
@@ -383,11 +365,6 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
     state.settingsDraft["vpn.kill_switch"] = killSwitchInput.checked ? "true" : "false";
     state.vpnRoutesText = routesInput.value;
     state.vpnDraftDirty = true;
-    if (state.dashboardPlan) {
-      state.dashboardPlan = null;
-      state.dashboardPlannedToml = "";
-      state.dashboardConfirmed = false;
-    }
   };
   toggle.addEventListener("change", () => {
     if (toggle.checked && dnsSelect.value === "disabled") {
@@ -405,17 +382,17 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
   routesInput.addEventListener("input", () => {
     stageDraft();
   });
-  const planButton = el(
+  const applyButton = el(
     "button",
     {
       type: "button",
-      id: "vpn-plan-button",
-      ariaLabel: i18n.t("dashboard-vpn-plan"),
+      id: "vpn-apply-button",
+      ariaLabel: i18n.t("dashboard-vpn-apply"),
       disabled: state.dashboardBusy,
     },
-    [state.dashboardBusy ? i18n.t("dashboard-planning") : i18n.t("dashboard-vpn-plan")],
+    [state.dashboardBusy ? i18n.t("dashboard-applying") : i18n.t("dashboard-vpn-apply")],
   );
-  planButton.addEventListener("click", () => {
+  applyButton.addEventListener("click", () => {
     void (async () => {
       if (!state.status) {
         ctx.setError(i18n.t("loading"));
@@ -425,25 +402,27 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
       stageDraft();
       const { defaultRoute } = parseVpnRoutes(state.vpnRoutesText);
       if (defaultRoute !== null) {
-        state.dashboardPlan = null;
-        state.dashboardPlannedToml = "";
-        state.dashboardConfirmed = false;
         ctx.setError(i18n.t("dashboard-vpn-routes-default-route", { route: defaultRoute }));
         ctx.rerender();
         return;
       }
       state.dashboardBusy = true;
-      state.dashboardPlan = null;
-      state.dashboardPlannedToml = "";
-      state.dashboardConfirmed = false;
       ctx.setError("");
       ctx.rerender();
       try {
-        const desired = buildVpnToml(state);
-        const plan = await client.planConfig(state.status.generation, desired);
-        state.dashboardPlan = plan;
-        state.dashboardPlannedToml = desired;
-        ctx.setNotice(i18n.t("dashboard-plan-ready"));
+        const response = await applyDesiredConfig(ctx, buildVpnToml(state), "vpn");
+        state.vpnDraftDirty = false;
+        state.appliedVpn = {
+          enabled: state.vpnEnabled,
+          splitTunnel: state.vpnSplitTunnel,
+          exitNode: state.vpnExitNode,
+          dnsMode: state.vpnDnsMode,
+          killSwitch: state.killSwitch,
+          routesText: state.vpnRoutesText,
+        };
+        ctx.setNotice(
+          i18n.t("dashboard-vpn-applied", { generation: i18n.richNumber(response.generation) }),
+        );
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         ctx.setError(friendlyErrorMessage(message, i18n));
@@ -524,99 +503,25 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
       ]),
     ]),
     el("div", { class: "action-row" }, [
-      planButton,
+      applyButton,
       el("a", { class: "inline-link", href: "#/network" }, [i18n.t("dashboard-open-network")]),
     ]),
   ];
 
-  if (state.dashboardPlan) {
-    const planBody = applyPlanResult(ctx, state.dashboardPlan, "vpn-plan-result");
-    const confirm = el("input", {
-      id: "vpn-confirm",
-      type: "checkbox",
-      name: "confirm_vpn_apply",
-      ariaLabel: i18n.t("network-confirm-apply"),
-    });
-    confirm.checked = state.dashboardConfirmed;
-    const applyButton = el(
-      "button",
-      {
-        type: "button",
-        id: "vpn-apply-button",
-        class: "danger-button",
-        ariaLabel: i18n.t("dashboard-vpn-apply"),
-        disabled: !state.dashboardConfirmed || state.dashboardBusy,
-      },
-      [state.dashboardBusy ? i18n.t("dashboard-applying") : i18n.t("dashboard-vpn-apply")],
-    );
-    confirm.addEventListener("change", () => {
-      state.dashboardConfirmed = confirm.checked;
-      applyButton.disabled = !confirm.checked || state.dashboardBusy;
-    });
-    applyButton.addEventListener("click", () => {
-      void (async () => {
-        if (!state.status || !state.dashboardPlan || !state.dashboardConfirmed) {
-          ctx.setError(i18n.t("confirm-required"));
-          ctx.rerender();
-          return;
-        }
-        state.dashboardBusy = true;
-        applyButton.disabled = true;
-        applyButton.textContent = i18n.t("dashboard-applying");
-        ctx.setError("");
-        try {
-          const response = await client.applyConfig(
-            state.dashboardPlan.expected_generation,
-            state.dashboardPlannedToml,
-            `ui-vpn-${state.dashboardPlan.expected_generation}-${Date.now()}`,
-          );
-          state.lastOperation = response.operation;
-          state.dashboardPlan = null;
-          state.dashboardPlannedToml = "";
-          state.dashboardConfirmed = false;
-          state.vpnDraftDirty = false;
-          state.appliedVpn = {
-            enabled: state.vpnEnabled,
-            splitTunnel: state.vpnSplitTunnel,
-            exitNode: state.vpnExitNode,
-            dnsMode: state.vpnDnsMode,
-            killSwitch: state.killSwitch,
-            routesText: state.vpnRoutesText,
-          };
-          state.settingsDraft = {};
-          await loadState(client, state);
-          state.status.generation = response.generation;
-          ctx.setNotice(
-            i18n.t("dashboard-vpn-applied", { generation: i18n.richNumber(response.generation) }),
-          );
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          ctx.setError(friendlyErrorMessage(message, i18n));
-        } finally {
-          state.dashboardBusy = false;
-          ctx.rerender();
-        }
-      })();
-    });
-    planBody.append(
-      el("div", { class: "form-row" }, [
-        confirm,
-        el("label", { class: "field-label", for: "vpn-confirm" }, [i18n.t("network-confirm-apply")]),
-      ]),
-      el("div", { class: "action-row" }, [applyButton]),
-    );
-    vpnChildren.push(planBody);
-  }
   wrapper.append(
-    el("section", { class: "card vpn-card" }, [
-      el("h2", { class: "card-title" }, [i18n.t("dashboard-vpn-title")]),
-      ...vpnChildren,
-    ]),
+    pageSection({
+      id: "overview-vpn",
+      title: i18n.t("dashboard-vpn-title"),
+      description: i18n.t("dashboard-vpn-intro"),
+      className: "vpn-card",
+      children: vpnChildren,
+    }),
   );
 
   // Human-readable network diagnostics (port/NAT/reachability).
   const frame = parseDetail(subsystemDetail(state, "frame-transport"));
-  const bound = frame.get("udp_bound");
+  const boundRaw = frame.get("udp_bound");
+  const bound = boundRaw && boundRaw !== "disabled" ? boundRaw : undefined;
   const udpPeers = frame.get("udp_peers");
   const paths = latestPaths(state);
   const directPaths = paths.filter((path) => path.kind === "added" || path.kind === "migrated");
@@ -642,9 +547,42 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
             paths: paths.length,
           })
         : i18n.t("dashboard-reachability-empty");
+  const defaultUdpBind = "0.0.0.0:9443";
+  const bindDefaultButton =
+    !bound && state.diagnostics
+      ? el(
+          "button",
+          {
+            type: "button",
+            id: "port-bind-default",
+            class: "secondary-button",
+            ariaLabel: i18n.t("dashboard-port-bind-default"),
+          },
+          [i18n.t("dashboard-port-bind-default")],
+        )
+      : null;
+  if (bindDefaultButton) {
+    bindDefaultButton.addEventListener("click", () => {
+      state.draftToml = setTomlMessagingUdpBind(state.draftToml, defaultUdpBind);
+      state.settingsDraft["messaging.udp_bind"] = defaultUdpBind;
+      if (state.planSource === "network") {
+        state.plan = null;
+        state.plannedToml = "";
+        state.planSource = null;
+        state.confirmGates.networkApply = false;
+      }
+      state.error = "";
+      state.notice = i18n.t("dashboard-port-bind-staged");
+      window.location.hash = "#/network";
+    });
+  }
   wrapper.append(
-    el("section", { class: "card network-diagnostics-card" }, [
-      el("h2", { class: "card-title" }, [i18n.t("dashboard-diagnostics-title")]),
+    pageSection({
+      id: "overview-network-diagnostics",
+      title: i18n.t("dashboard-diagnostics-title"),
+      description: i18n.t("dashboard-nat-hint"),
+      className: "network-diagnostics-card",
+      children: [
       el("dl", { class: "kv-list" }, [
         el("dt", {}, [i18n.t("dashboard-port-status")]),
         el("dd", { id: "port-status" }, [
@@ -655,6 +593,7 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
           el("span", { class: "diagnostic-hint", id: "port-status-hint" }, [
             bound ? i18n.t("dashboard-port-hint") : i18n.t("dashboard-port-unbound-hint"),
           ]),
+          bindDefaultButton,
         ]),
         el("dt", {}, [i18n.t("dashboard-nat-status")]),
         el("dd", { id: "nat-status" }, [
@@ -675,7 +614,8 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         el("a", { class: "inline-link", href: "#/diagnostics" }, [i18n.t("dashboard-open-diagnostics")]),
         el("a", { class: "inline-link", href: "#/setup" }, [i18n.t("dashboard-open-setup")]),
       ]),
-    ]),
+      ],
+    }),
   );
   return wrapper;
 }

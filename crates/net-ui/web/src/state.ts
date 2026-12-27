@@ -29,7 +29,7 @@ import type {
 } from "./api";
 import type { ConnectionCheckResult } from "./health";
 import { setTomlKillSwitch } from "./settings";
-import { parseVpnRoutes } from "./vpnRoutes";
+import { parseVpnRoutes, vpnRoutesDisplayText } from "./vpnRoutes";
 import {
   type SetupDraft,
   type SetupDnsMode,
@@ -102,6 +102,13 @@ export interface FormDrafts {
   pluginManifestPath: string;
   pluginWasmPath: string;
   pluginTokenChain: string;
+  transferDestination: string;
+  transferPayload: string;
+  siteHostTarget: string;
+  siteHostLabel: string;
+  siteHostExpiry: string;
+  transportMaxFrames: string;
+  transportFramesJson: string;
 }
 
 export interface ConfirmGates {
@@ -112,6 +119,11 @@ export interface ConfirmGates {
   emergencyStop: boolean;
   doctorRepair: boolean;
   updateApply: boolean;
+  workloadTransfer: boolean;
+  workloadSite: boolean;
+  workloadMedia: boolean;
+  workloadPlugin: boolean;
+  workloadOther: boolean;
 }
 
 export interface LiveRefreshResult {
@@ -132,6 +144,7 @@ export interface ChatAttachment {
   previewUrl: string;
   textPreview: string;
   error: string;
+  peer: string;
 }
 
 export interface ResourcePreview {
@@ -220,6 +233,10 @@ export interface AppState {
   syncFolders: WorkspaceSyncFolderRecord[];
   syncConflicts: WorkspaceSyncConflictRecord[];
   installedPlugins: WorkspaceInstalledPluginRecord[];
+  transferFileHex: string;
+  transferFileName: string;
+  transferStartNotice: string;
+  transportLastResult: string;
   dnsBlocklistText: string;
   dnsAllowlistText: string;
   dnsDraftDirty: boolean;
@@ -366,6 +383,10 @@ export function createState(): AppState {
     syncFolders: [],
     syncConflicts: [],
     installedPlugins: [],
+    transferFileHex: "",
+    transferFileName: "",
+    transferStartNotice: "",
+    transportLastResult: "",
     dnsBlocklistText: "",
     dnsAllowlistText: "",
     dnsDraftDirty: false,
@@ -428,6 +449,13 @@ export function createState(): AppState {
       pluginManifestPath: "",
       pluginWasmPath: "",
       pluginTokenChain: "",
+      transferDestination: "",
+      transferPayload: "",
+      siteHostTarget: "",
+      siteHostLabel: "",
+      siteHostExpiry: "0",
+      transportMaxFrames: "16",
+      transportFramesJson: "[]",
     },
     confirmGates: {
       networkApply: false,
@@ -437,6 +465,11 @@ export function createState(): AppState {
       emergencyStop: false,
       doctorRepair: false,
       updateApply: false,
+      workloadTransfer: false,
+      workloadSite: false,
+      workloadMedia: false,
+      workloadPlugin: false,
+      workloadOther: false,
     },
     notice: "",
     error: "",
@@ -615,7 +648,9 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
         killSwitchEntry === null
           ? (state.appliedVpn?.killSwitch ?? state.vpnKillSwitch)
           : killSwitchEntry === "true",
-      routesText: routesEntry ?? state.appliedVpn?.routesText ?? "",
+      routesText: vpnRoutesDisplayText(
+        routesEntry ?? state.appliedVpn?.routesText ?? "",
+      ),
     };
     state.appliedVpn = applied;
     if (!state.vpnDraftDirty) {
@@ -631,15 +666,16 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
       const saved = hasSavedSetupDraft();
       const belongsToOtherState =
         saved && state.setup.stateDir.length > 0 && stateDir.length > 0 && state.setup.stateDir !== stateDir;
+      const explainedName = vpnEntry("node.display_name");
+      const configuredName = explainedName && explainedName !== "null" ? explainedName : "";
       if (!saved || belongsToOtherState) {
         const setupPreset = state.status?.preset || "fast-transfer";
         const presetConstrained =
           setupPreset === "lan-mesh" || setupPreset === "field" || setupPreset === "deep-space";
-        const allowRelayEntry = vpnEntry("routing.allow_relay");
-        const dhtEntry = vpnEntry("network.enable_dht");
         const splitTunnelEntry = vpnEntry("vpn.split_tunnel");
         state.setup = defaultSetupDraft({
-          displayName: state.messages?.local_id.trim() || state.status?.role || "quantlinks-node",
+          displayName:
+            configuredName || state.messages?.local_id.trim() || state.status?.role || "quantlinks-node",
           stateDir,
           storageLocation:
             stateDir.length > 0 ? `${stateDir.replace(/\/+$/, "")}/store-forward` : "store-forward",
@@ -654,8 +690,8 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
                 ? "local-split"
                 : "disabled",
           killSwitch: state.killSwitch,
-          natTraversal: allowRelayEntry === null ? !presetConstrained : allowRelayEntry === "true",
-          peerDiscovery: dhtEntry === null ? !presetConstrained : dhtEntry === "true",
+          natTraversal: !presetConstrained,
+          peerDiscovery: !presetConstrained,
         });
         if (belongsToOtherState) {
           state.onboardingDismissed = false;
@@ -669,7 +705,8 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
             stateDir.length > 0 ? `${stateDir.replace(/\/+$/, "")}/store-forward` : "store-forward";
         }
         if (!state.setup.displayName) {
-          state.setup.displayName = state.messages?.local_id.trim() || "quantlinks-node";
+          state.setup.displayName =
+            configuredName || state.messages?.local_id.trim() || "quantlinks-node";
         }
         saveSetupDraft(state.setup);
       }
@@ -827,13 +864,36 @@ export function explainEntry(state: AppState, key: string): { value: string; lay
   return entry ? { value: entry.value, layers: entry.layers } : null;
 }
 
+export function activePeerCount(state: AppState): number {
+  const reported = state.status?.active_peers ?? 0;
+  if (reported > 0) return reported;
+  const peers = new Set<string>();
+  for (const session of state.diagnostics?.fast_path_sessions ?? []) {
+    const id = (session.peer_key_prefix || session.remote || session.session_id).trim();
+    if (id.length > 0) peers.add(id);
+  }
+  for (const path of state.diagnostics?.mesh_paths ?? []) {
+    if (path.destination.length > 0) peers.add(path.destination);
+  }
+  return peers.size;
+}
+
+function hasDirectTunnel(state: AppState): boolean {
+  const sessions = state.diagnostics?.fast_path_sessions ?? [];
+  if (sessions.some((session) => session.path.toLowerCase() === "direct")) return true;
+  const meshPaths = state.diagnostics?.mesh_paths ?? [];
+  return meshPaths.some((path) => path.hops === 1);
+}
+
 export function derivedConnectionKind(state: AppState): "direct" | "relay" | "degraded" | "blocked" {
   if (state.status && !state.status.duty_cycle_compliant) return "degraded";
-  if (state.status && state.status.active_peers === 0) return "blocked";
-  const hasLivePath = latestPaths(state).length > 0;
+  const peers = activePeerCount(state);
+  const vpnTunnelActive = state.appliedVpn?.enabled === true;
+  if (peers === 0) return vpnTunnelActive ? "relay" : "blocked";
+  const hasLivePath = latestPaths(state).length > 0 || hasDirectTunnel(state);
   if (hasLivePath) return "direct";
-  if (state.status && state.status.active_peers > 0) return "relay";
-  return "blocked";
+  if (peers > 0) return "relay";
+  return vpnTunnelActive ? "relay" : "blocked";
 }
 
 const latestPathsCache = new WeakMap<ApiEvent[], Array<{

@@ -18,6 +18,13 @@ and transport hooks are injected deterministically.
 - `RoutingTable` implements XOR-distance k-buckets with closest-peer lookup.
 - `SignedPeerBinding` binds identity DID, short handle, direct/relay socket
   addresses, and sequence into a mutable DHT record.
+- Namespaced mutable records use
+  `SHA-384("mutable-key" || namespace || publicKey)` so one identity can
+  publish independent signed records with separate sequence counters.
+- `SignedServiceCatalog` carries bounded service descriptors (id, kind, label,
+  locator, publication/expiry times) for one identity as a namespaced mutable
+  DHT record. Descriptors are verified by signature, identity/handle binding,
+  namespace, and strict monotonic sequence before use.
 
 ## Unannounce
 
@@ -56,6 +63,9 @@ flight.
   seq monotonicity property, routing table, unannounce timeout/transitions,
   peer-binding/rendezvous/Profile A/relay fallback, mesh routing/LAN/CGNAT, and
   churn/partition convergence simulation.
+- `tests/phase31_service_descriptors.rs`: signed service catalog roundtrip,
+  invalid/duplicate/oversized descriptor rejection, namespace binding,
+  announcement/lookup delivery, and replayed sequence rejection.
 - `tests/fuzz_smoke.rs` and `fuzz/fuzz_targets/decode_dht_record.rs`.
 
 
@@ -83,8 +93,8 @@ flight.
 ## Live RPC driver
 
 `OverlayPacket` provides a bounded canonical datagram codec for DHT put/get/
-value, targeted announce/unannounce, mesh beacons, garlic tunnel cells, and
-revocation gossip. `OverlayDriver` dispatches packets into the sans-io
-`DhtNode` and `MeshTreeCrdt` state, enforces E2+ DHT cutoffs and E0 tunnel
-cutoffs, verifies records/beacons/bindings, and queues outbound RPCs for the
-runtime transport loop.
+value, targeted announce/unannounce, service catalog announcements, mesh
+beacons, garlic tunnel cells, and revocation gossip. `OverlayDriver` dispatches
+packets into the sans-io `DhtNode` and `MeshTreeCrdt` state, enforces E2+ DHT
+cutoffs and E0 tunnel cutoffs, verifies records/beacons/bindings/service
+catalogs, and queues outbound RPCs for the runtime transport loop.

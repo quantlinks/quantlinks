@@ -216,7 +216,7 @@
 <tr><td><code>bridge_radio</code></td><td><code>boolean</code></td><td>Automatically bridge live radio modem frames when <code>[radio]</code> is enabled.</td><td></td><td><code>true</code></td></tr>
 <tr><td><code>max_frames_per_poll</code></td><td><code>integer</code></td><td>Maximum outbound frames drained per poll pass (1-1,024).</td><td>range 1-1024</td><td><code>256</code></td></tr>
 <tr><td><code>poll_interval_ms</code></td><td><code>integer</code></td><td>Transport worker poll interval in milliseconds (1-5,000).</td><td>range 1-5000</td><td><code>20</code></td></tr>
-<tr><td><code>udp_bind</code></td><td><code>string</code> or <code>null</code></td><td>Optional UDP bind address (<code>host:port</code> or <code>ip:port</code>); <code>null</code> disables UDP transport.</td><td>length 3-255</td><td><code>null</code></td></tr>
+<tr><td><code>udp_bind</code></td><td><code>string</code> or <code>null</code></td><td>Optional UDP bind address (<code>host:port</code> or <code>ip:port</code>); <code>null</code> uses an automatic ephemeral UDP bind.</td><td>length 3-255</td><td><code>null</code></td></tr>
 <tr><td><code>udp_peer_ids</code></td><td><code>array</code></td><td>Expected mesh <code>EndpointId</code> (32 hex chars) for each <code>udp_peers</code> entry.</td><td>each item: length 32-32</td><td><code>[]</code></td></tr>
 <tr><td><code>udp_peers</code></td><td><code>array</code></td><td>UDP peer endpoints (<code>host:port</code>) that receive outbound frames.</td><td>each item: length 3-255</td><td><code>[]</code></td></tr>
 </tbody></table></div>

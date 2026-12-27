@@ -48,7 +48,8 @@ pub use locale_check::{
     extract_placeholders, parse_catalog, validate_catalogs,
 };
 pub use web::{
-    DiagnosticProbe, HttpError, HttpRequest, HttpResponse, MAX_HTTP_REQUEST_BYTES, WebApiBackend,
-    WebAuthorizer, WebHandler, WebRequestMeta, dispatch_backend_call, parse_http_request,
-    read_http_request, serve_connection, write_http_response,
+    DiagnosticProbe, HttpError, HttpRequest, HttpResponse, MAX_HTTP_REQUEST_BYTES,
+    ShutdownResponse, WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta,
+    dispatch_backend_call, parse_http_request, read_http_request, serve_connection,
+    write_http_response,
 };

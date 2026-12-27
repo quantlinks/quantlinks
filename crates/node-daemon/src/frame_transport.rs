@@ -50,6 +50,8 @@ const MAX_FRAME_WIRE_BYTES: usize = 60 * 1024;
 const MAX_WIRE_ID_BYTES: usize = 256;
 /// Maximum inbound frames buffered per poll.
 const MAX_INBOUND_BATCH: usize = 256;
+/// Automatic UDP bind when no explicit address is configured.
+const DEFAULT_UDP_BIND: &str = "0.0.0.0:0";
 
 /// Configured UDP peer address bound to its expected mesh endpoint identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,31 +204,24 @@ impl FrameTransportRuntime {
         contribution: Arc<Mutex<ContributionLimits>>,
     ) -> Result<Option<Self>, DaemonError> {
         let bridge_radio = config.bridge_radio && radio_enabled;
-        if config.udp_bind.is_none() && !bridge_radio && !radio_enabled {
-            return Ok(None);
-        }
-        let socket = match &config.udp_bind {
-            Some(bind) => {
-                let mut resolved = bind.to_socket_addrs().map_err(|error| {
-                    DaemonError::InvalidConfig(format!(
-                        "messaging.udp_bind must be host:port or ip:port: {error}"
-                    ))
-                })?;
-                let address = resolved.next().ok_or_else(|| {
-                    DaemonError::InvalidConfig(format!(
-                        "messaging.udp_bind {bind} resolved to no addresses"
-                    ))
-                })?;
-                let socket = UdpSocket::bind(address).map_err(|error| {
-                    DaemonError::Io(format!("messaging UDP bind {address} failed: {error}"))
-                })?;
-                socket.set_nonblocking(true).map_err(|error| {
-                    DaemonError::Io(format!("messaging UDP nonblocking failed: {error}"))
-                })?;
-                Some(socket)
-            }
-            None => None,
-        };
+        let bind = config.udp_bind.as_deref().unwrap_or(DEFAULT_UDP_BIND);
+        let mut bind_addrs = bind.to_socket_addrs().map_err(|error| {
+            DaemonError::InvalidConfig(format!(
+                "messaging.udp_bind must be host:port or ip:port: {error}"
+            ))
+        })?;
+        let bind_address = bind_addrs.next().ok_or_else(|| {
+            DaemonError::InvalidConfig(format!(
+                "messaging.udp_bind {bind} resolved to no addresses"
+            ))
+        })?;
+        let socket = UdpSocket::bind(bind_address).map_err(|error| {
+            DaemonError::Io(format!("messaging UDP bind {bind_address} failed: {error}"))
+        })?;
+        socket.set_nonblocking(true).map_err(|error| {
+            DaemonError::Io(format!("messaging UDP nonblocking failed: {error}"))
+        })?;
+        let socket = Some(socket);
         let bound = socket
             .as_ref()
             .and_then(|sock| sock.local_addr().ok())

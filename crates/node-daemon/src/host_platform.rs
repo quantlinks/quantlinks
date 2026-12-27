@@ -49,14 +49,23 @@ pub struct SystemCommandRunner;
 
 impl CommandRunner for SystemCommandRunner {
     fn run(&mut self, program: &str, args: &[String]) -> Result<(), String> {
-        let status = Command::new(program)
+        let output = Command::new(program)
             .args(args)
-            .status()
+            .output()
             .map_err(|error| format!("{program}: {error}"))?;
-        if status.success() {
+        if output.status.success() {
             Ok(())
         } else {
-            Err(format!("{program} exited with status {status}"))
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let detail = stderr.trim();
+            if detail.is_empty() {
+                Err(format!("{program} exited with status {}", output.status))
+            } else {
+                Err(format!(
+                    "{program} exited with status {}: {detail}",
+                    output.status
+                ))
+            }
         }
     }
 

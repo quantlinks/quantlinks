@@ -228,7 +228,66 @@ export function validateSetupDraft(draft: SetupDraft): string | null {
   return null;
 }
 
+export interface RoutingCapabilities {
+  allowedProfiles: string[];
+  defaultProfile: string;
+  allowRelay: boolean;
+  allowGarlic: boolean;
+}
+
+export function routingCapabilitiesForPreset(
+  preset: string,
+  allowRelayRequested: boolean,
+): RoutingCapabilities {
+  if (preset === "field" || preset === "deep-space") {
+    return {
+      allowedProfiles: ["constrained-parcel"],
+      defaultProfile: "constrained-parcel",
+      allowRelay: false,
+      allowGarlic: false,
+    };
+  }
+  const allowRelay = allowRelayRequested || preset === "anonymous";
+  const allowedProfiles = ["direct-multipath", "compact-spanning-mesh"];
+  if (allowRelay) allowedProfiles.push("garlic-mixnet");
+  const requestedDefault =
+    preset === "lan-mesh"
+      ? "compact-spanning-mesh"
+      : preset === "anonymous"
+        ? "garlic-mixnet"
+        : "direct-multipath";
+  const defaultProfile = allowedProfiles.includes(requestedDefault)
+    ? requestedDefault
+    : "direct-multipath";
+  return {
+    allowedProfiles,
+    defaultProfile,
+    allowRelay,
+    allowGarlic: allowRelay && allowedProfiles.includes("garlic-mixnet"),
+  };
+}
+
+export function presetCapabilityToml(preset: string): string {
+  const allowRelayRequested =
+    preset !== "field" && preset !== "deep-space" && preset !== "lan-mesh";
+  const routing = routingCapabilitiesForPreset(preset, allowRelayRequested);
+  return [
+    "[node]",
+    `preset = ${tomlString(preset)}`,
+    "",
+    "[network]",
+    `allowed_routing_profiles = [${routing.allowedProfiles.map(tomlString).join(", ")}]`,
+    "",
+    "[routing]",
+    `default_profile = ${tomlString(routing.defaultProfile)}`,
+    `allow_relay = ${routing.allowRelay}`,
+    `allow_garlic = ${routing.allowGarlic}`,
+    "",
+  ].join("\n");
+}
+
 export function buildSetupToml(draft: SetupDraft): string {
+  const routing = routingCapabilitiesForPreset(draft.preset, draft.natTraversal);
   const lines: string[] = [
     "[node]",
     `display_name = ${tomlString(draft.displayName)}`,
@@ -246,10 +305,14 @@ export function buildSetupToml(draft: SetupDraft): string {
     "[network]",
     `enable_dht = ${draft.peerDiscovery ? "true" : "false"}`,
     "max_peers = 64",
+    `allowed_routing_profiles = [${routing.allowedProfiles.map(tomlString).join(", ")}]`,
+  );
+  lines.push(
     "",
     "[routing]",
-    'default_profile = "direct-multipath"',
-    `allow_relay = ${draft.natTraversal ? "true" : "false"}`,
+    `default_profile = ${tomlString(routing.defaultProfile)}`,
+    `allow_relay = ${routing.allowRelay}`,
+    `allow_garlic = ${routing.allowGarlic}`,
     "",
     "[vpn]",
     `enabled = ${draft.vpnEnabled ? "true" : "false"}`,

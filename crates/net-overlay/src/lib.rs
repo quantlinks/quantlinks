@@ -27,6 +27,7 @@ pub mod error;
 pub mod mesh;
 pub mod privacy;
 pub mod rendezvous;
+pub mod service;
 pub mod simulation;
 pub mod suspend;
 pub mod tunnel;
@@ -34,8 +35,9 @@ pub(crate) mod wire;
 
 pub use dht::{
     DEFAULT_K, DHT_KEY_LEN, DhtKey, DhtNode, DhtRecord, ImmutableRecord, MAX_DHT_RECORD_BYTES,
-    MAX_DHT_RECORDS, MAX_DHT_VALUE_BYTES, MutableRecord, PeerContact, PutOutcome, RoutingTable,
-    ensure_dht_envelope, immutable_key_for, mutable_key_for, xor_distance,
+    MAX_DHT_RECORDS, MAX_DHT_VALUE_BYTES, MAX_MUTABLE_NAMESPACE_BYTES, MutableRecord, PeerContact,
+    PutOutcome, RoutingTable, ensure_dht_envelope, immutable_key_for, mutable_key_for,
+    namespaced_mutable_key_for, validate_mutable_namespace, xor_distance,
 };
 pub use driver::{
     MAX_INBOUND_REVOCATIONS, MAX_INBOUND_TUNNEL_CELLS, MAX_OVERLAY_PACKET_BYTES, OverlayDriver,
@@ -59,6 +61,11 @@ pub use rendezvous::{
     PeerBinding, ProfileAConfig, ProfileAResult, RelayCandidate, RelayFallback, RendezvousPlan,
     SignedPeerBinding, binding_summary, plan_rendezvous, select_profile_a_paths,
     select_profile_a_with_relay,
+};
+pub use service::{
+    MAX_SERVICE_DESCRIPTORS, MAX_SERVICE_ID_BYTES, MAX_SERVICE_LABEL_BYTES,
+    MAX_SERVICE_LOCATOR_BYTES, SERVICE_CATALOG_NAMESPACE, ServiceCatalog, ServiceDescriptor,
+    ServiceKind, SignedServiceCatalog, service_catalog_key_for,
 };
 pub use simulation::MeshSimulation;
 pub use suspend::{SuspendController, SuspendOutcome, SuspendPhase, UnannounceRequest};

@@ -45,6 +45,7 @@ pub mod resource;
 pub mod role;
 pub mod role_entry;
 pub mod service;
+pub mod service_directory;
 pub mod support;
 pub mod support_agent;
 pub mod telemetry;
@@ -102,6 +103,9 @@ pub use resource::{
 pub use role::{IdentityRequirement, NodeRole, RoleProfile, Surface};
 pub use role_entry::{SelfHostRole, check_role_surfaces, role_table, run_cli};
 pub use service::{DaemonState, MAX_RETAINED_LOG_LINES};
+pub use service_directory::{
+    MAX_LEARNED_SERVICE_CATALOGS, SERVICE_DIRECTORY_FILE_NAME, ServiceDirectory,
+};
 pub use support::{SUPPORT_INBOX_FILE_NAME, SupportRuntime};
 pub use support_agent::{
     MAX_AGENT_APPROVAL_AGE_MS, MAX_AGENT_APPROVER_BYTES, SUPPORT_AGENT_UNTRUSTED_NOTICE,
@@ -121,7 +125,9 @@ pub use update::{
     UpdateControlConfig, build_update_engine, load_trust_root_json, parse_signed_manifest_json,
     parse_trust_root_json, parse_update_channel,
 };
-pub use web::{NodeWebAuthorizer, NodeWebBackend, WebPolicy, WebRequest, WebServer};
+pub use web::{
+    NodeWebAuthorizer, NodeWebBackend, ShutdownController, WebPolicy, WebRequest, WebServer,
+};
 pub use workloads::{
     DtnRuntime, DtnTransmitReport, ServiceGatewayHandler, WORKLOAD_BLOB_STORE,
     WORKLOAD_CONTROL_PLANE, WORKLOAD_DTN_CUSTODY, WORKLOAD_MEDIA_ENGINE, WORKLOAD_PLUGIN_HOST,

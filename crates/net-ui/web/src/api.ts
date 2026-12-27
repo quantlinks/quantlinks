@@ -342,6 +342,11 @@ export interface LogTailResponse {
   dropped_lines: number;
 }
 
+export interface ShutdownResponse {
+  completed: boolean;
+  steps: string[];
+}
+
 export interface EmergencyStopResponse {
   completed: boolean;
   steps: string[];
@@ -393,6 +398,27 @@ export interface MessageRecord {
   fragments: number;
   created_ms: number;
   expires_ms: number;
+}
+
+export interface MessageFrame {
+  message_id: string;
+  source: string;
+  destination: string;
+  envelope: string;
+  bytes: number[];
+}
+
+export interface TransmitMessagesResponse {
+  frames: MessageFrame[];
+  remaining: number;
+}
+
+export interface IngestMessageFramesResponse {
+  accepted: number;
+  received: number;
+  relayed: number;
+  rejected: number;
+  errors: string[];
 }
 
 export interface ListMessagesResponse {
@@ -473,6 +499,17 @@ export interface ApiEvent {
   [key: string]: unknown;
 }
 
+export interface WorkspaceServiceDescriptorRecord {
+  id: string;
+  kind: string;
+  label: string;
+  locator: string;
+  published_at_ms: number;
+  expires_at_ms: number;
+  owner_did: string;
+  sequence: number;
+}
+
 export interface WorkspaceContactRecord {
   peer: string;
   petname: string;
@@ -481,6 +518,7 @@ export interface WorkspaceContactRecord {
   verified: boolean;
   blocked: boolean;
   created_at_ms: number;
+  services?: WorkspaceServiceDescriptorRecord[];
 }
 
 export interface WorkspaceProfileRecord {
@@ -677,6 +715,7 @@ export interface NetApiClient {
   ): Promise<OperationHandle>;
   getOperation(operationId: string): Promise<OperationHandle>;
   emergencyStop(reason: string, idempotencyKey: string): Promise<EmergencyStopResponse>;
+  shutdown(): Promise<ShutdownResponse>;
   logTail(maxLines: number): Promise<LogTailResponse>;
   subscribe(afterSequence: number): Promise<ApiEvent[]>;
   doctor(repair: boolean): Promise<DoctorResponse>;
@@ -693,6 +732,8 @@ export interface NetApiClient {
   leakTest(): Promise<LeakTestResponse>;
   sendMessage(destination: string, body: string, expiresInSecs?: number): Promise<SendMessageResponse>;
   listMessages(): Promise<ListMessagesResponse>;
+  transmitMessages(nowMs: number, maxFrames: number): Promise<TransmitMessagesResponse>;
+  ingestMessageFrames(frames: MessageFrame[], nowMs: number): Promise<IngestMessageFramesResponse>;
   markMessagesRead(messageIds: string[]): Promise<MarkMessagesReadResponse>;
   diagnostics(): Promise<DiagnosticsSnapshot>;
   grantTelemetryConsent(
@@ -787,21 +828,61 @@ type ApiCall = <T>(method: string, params?: Record<string, unknown>) => Promise<
 let launchToken: string | null = null;
 let explicitLaunchRoute = false;
 
+function readHistoryLaunchToken(): string | null {
+  try {
+    const state: unknown = window.history.state;
+    if (isRecord(state)) {
+      const token = state["quantlinksLaunchToken"];
+      if (typeof token === "string" && token.length > 0) return token;
+    }
+  } catch {
+    // History state can be unavailable in hardened or sandboxed contexts.
+  }
+  return null;
+}
+
+export function persistLaunchToken(): void {
+  if (!launchToken || window.__TAURI_INTERNALS__) return;
+  if (readHistoryLaunchToken() === launchToken) return;
+  try {
+    const current: unknown = window.history.state;
+    const state: Record<string, unknown> = isRecord(current) ? { ...current } : {};
+    state["quantlinksLaunchToken"] = launchToken;
+    window.history.replaceState(state, "", window.location.href);
+  } catch {
+    // History state is unavailable; the in-memory token still works until reload.
+  }
+}
+
 export function consumeLaunchToken(): void {
   const hash = window.location.hash;
-  if (!hash.startsWith("#token=")) return;
-  const params = new URLSearchParams(hash.slice(1));
-  launchToken = params.get("token");
-  const route = params.get("route");
-  explicitLaunchRoute = route !== null;
-  const next = route ?? "/overview";
-  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/${next.replace(/^\/+/, "")}`);
+  if (hash.startsWith("#token=")) {
+    const params = new URLSearchParams(hash.slice(1));
+    launchToken = params.get("token");
+    const route = params.get("route");
+    explicitLaunchRoute = route !== null;
+    const next = route ?? "/overview";
+    const nextUrl = `${window.location.pathname}${window.location.search}#/${next.replace(/^\/+/, "")}`;
+    try {
+      window.history.replaceState(null, "", nextUrl);
+    } catch {
+      window.location.hash = `/${next.replace(/^\/+/, "")}`;
+    }
+  }
+  if (!launchToken) {
+    launchToken = readHistoryLaunchToken();
+  }
+  persistLaunchToken();
 }
 
 // True when the process launch explicitly named a route (deep link, redirect,
 // test harness), so the first-run gate must not override it.
 export function launchRouteWasRequested(): boolean {
   return explicitLaunchRoute;
+}
+
+export function hasLaunchToken(): boolean {
+  return launchToken !== null;
 }
 
 export function createClient(): NetApiClient {
@@ -888,6 +969,7 @@ function clientFromCall(call: ApiCall): NetApiClient {
         reason,
         idempotency_key: idempotencyKey,
       }),
+    shutdown: () => call("shutdown"),
     logTail: (maxLines) => call("log_tail", { max_lines: maxLines }),
     subscribe: (afterSequence) => call("subscribe", { after_sequence: afterSequence }),
     doctor: (repair) => call("doctor", { repair }),
@@ -924,6 +1006,10 @@ function clientFromCall(call: ApiCall): NetApiClient {
         expires_in_secs: expiresInSecs,
       }),
     listMessages: () => call("list_messages"),
+    transmitMessages: (nowMs, maxFrames) =>
+      call("transmit_messages", { now_ms: nowMs, max_frames: maxFrames }),
+    ingestMessageFrames: (frames, nowMs) =>
+      call("ingest_message_frames", { frames, now_ms: nowMs }),
     markMessagesRead: (messageIds) => call("mark_messages_read", { message_ids: messageIds }),
     diagnostics: () => call("diagnostics"),
     grantTelemetryConsent: (

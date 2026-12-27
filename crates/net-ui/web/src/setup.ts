@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
+import { applyDesiredConfig } from "./configActions";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import { runConnectionCheck } from "./health";
@@ -19,7 +20,7 @@ import {
   type SetupNetworkMode,
 } from "./onboarding";
 import { renderQrSvg } from "./qr";
-import { PRESETS, derivedConnectionKind, loadState } from "./state";
+import { PRESETS, derivedConnectionKind } from "./state";
 import { buildContactLink, saveSetupDismissed, workspaceIdempotencyKey } from "./workspace";
 import type { ViewContext } from "./views";
 
@@ -29,20 +30,21 @@ let networkAdvancedOpen = false;
 function setupDefaults(ctx: ViewContext): SetupDefaults {
   const state = ctx.state;
   const stateDir = state.diagnostics?.service?.state_dir ?? state.shellDiagnostics?.state_dir ?? "";
-  const allowRelay = state.explain?.entries.find((entry) => entry.key === "routing.allow_relay")?.value;
-  const dht = state.explain?.entries.find((entry) => entry.key === "network.enable_dht")?.value;
+  const preset = state.status?.preset ?? "fast-transfer";
+  const presetConstrained =
+    preset === "lan-mesh" || preset === "field" || preset === "deep-space";
   return {
     displayName: state.messages?.local_id.trim() ?? "",
     stateDir,
     storageLocation: stateDir.length > 0 ? `${stateDir.replace(/\/+$/, "")}/store-forward` : "store-forward",
-    preset: state.status?.preset ?? "fast-transfer",
+    preset,
     vpnEnabled: state.vpnEnabled,
     routingMode: state.vpnSplitTunnel ? "split" : "full",
     exitNode: state.vpnExitNode,
     dnsMode: state.vpnDnsMode,
     killSwitch: state.killSwitch,
-    natTraversal: allowRelay === undefined ? state.setup.natTraversal : allowRelay === "true",
-    peerDiscovery: dht === undefined ? state.setup.peerDiscovery : dht === "true",
+    natTraversal: !presetConstrained,
+    peerDiscovery: !presetConstrained,
   };
 }
 
@@ -106,7 +108,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
     el("h1", { id: "surface-heading", class: "section-title" }, [
       i18n.t("setup-wizard-title"),
       " ",
-      el("a", { class: "help-link", href: "#/docs/setup", ariaLabel: i18n.t("help-link-aria", { control: i18n.t("setup-wizard-title") }) }, ["?"]),
+      el("a", { class: "help-link", href: "#/docs/setup", ariaLabel: i18n.t("help-link-aria", { control: i18n.t("setup-wizard-title") }), data: { helpAnchor: "setup", helpControl: "setup-wizard-title" } }, ["?"]),
     ]),
     el("p", { class: "intro" }, [i18n.t("setup-wizard-intro")]),
   );
@@ -371,16 +373,6 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       ]),
       field(i18n, "setup-storage-location", "setup-storage-location", storageInput, "setup-storage-hint"),
       field(i18n, "setup-preset", "connect-preset-label", presetSelect, "setup-preset-hint"),
-      el("div", { class: "form-row switch-row" }, [
-        natToggle,
-        el("label", { class: "field-label", for: "setup-nat" }, [i18n.t("setup-nat")]),
-        el("span", { class: "explainer", id: "setup-nat-hint" }, [i18n.t("setup-nat-hint")]),
-      ]),
-      el("div", { class: "form-row switch-row" }, [
-        discoveryToggle,
-        el("label", { class: "field-label", for: "setup-discovery" }, [i18n.t("setup-discovery")]),
-        el("span", { class: "explainer", id: "setup-discovery-hint" }, [i18n.t("setup-discovery-hint")]),
-      ]),
       field(i18n, "setup-routing-mode", "dashboard-vpn-routing-mode", routingSelect, "setup-routing-hint"),
       field(i18n, "setup-exit-node", "dashboard-vpn-exit-node", exitSelect, "dashboard-vpn-exit-note"),
       field(i18n, "setup-dns-mode", "dashboard-vpn-dns-mode", dnsSelect),
@@ -402,6 +394,16 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
         el("dd", {}, [i18n.t("setup-smart-defaults-value")]),
       ]),
       field(i18n, "setup-network-mode", "setup-network-mode", networkModeSelect, "setup-network-mode-hint"),
+      el("div", { class: "form-row switch-row" }, [
+        natToggle,
+        el("label", { class: "field-label", for: "setup-nat" }, [i18n.t("setup-nat")]),
+        el("span", { class: "explainer", id: "setup-nat-hint" }, [i18n.t("setup-nat-hint")]),
+      ]),
+      el("div", { class: "form-row switch-row" }, [
+        discoveryToggle,
+        el("label", { class: "field-label", for: "setup-discovery" }, [i18n.t("setup-discovery")]),
+        el("span", { class: "explainer", id: "setup-discovery-hint" }, [i18n.t("setup-discovery-hint")]),
+      ]),
       el("h3", { class: "wizard-subheading", id: "setup-step-vpn" }, [i18n.t("setup-step-vpn")]),
       el("p", { class: "intro" }, [i18n.t("setup-vpn-intro")]),
       el("div", { class: "form-row switch-row" }, [
@@ -431,9 +433,6 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
               return;
             }
             draft.step = 3;
-            state.setupPlan = null;
-            state.setupPlannedToml = "";
-            state.setupAutoPlanStarted = false;
             ctx.setError("");
             persist(true);
           });
@@ -449,17 +448,17 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       el("p", { class: "explainer" }, [i18n.t("setup-review-toml-hint")]),
       preview,
     ]);
-    const planButton = el(
+    const applyButton = el(
       "button",
       {
         type: "button",
-        id: "setup-plan-button",
-        ariaLabel: i18n.t("setup-plan"),
+        id: "setup-apply",
+        ariaLabel: i18n.t("setup-apply"),
         disabled: state.setupBusy,
       },
-      [state.setupBusy ? i18n.t("dashboard-planning") : i18n.t("setup-plan")],
+      [state.setupBusy ? i18n.t("dashboard-applying") : i18n.t("setup-apply")],
     );
-    const requestSetupPlan = (): void => {
+    applyButton.addEventListener("click", () => {
       void (async () => {
         if (!state.status) {
           ctx.setError(i18n.t("loading"));
@@ -467,16 +466,41 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
           return;
         }
         state.setupBusy = true;
-        state.setupPlan = null;
-        state.setupPlannedToml = "";
         ctx.setError("");
         ctx.rerender();
         try {
-          const desired = buildSetupToml(state.setup);
-          const plan = await client.planConfig(state.status.generation, desired);
-          state.setupPlan = plan;
-          state.setupPlannedToml = desired;
-          ctx.setNotice(i18n.t("setup-plan-ready"));
+          const response = await applyDesiredConfig(ctx, buildSetupToml(state.setup), "setup");
+          state.vpnDraftDirty = false;
+          try {
+            const existing = state.profiles.find((profile) => profile.name === "Guided setup");
+            if (!existing) {
+              const saved = await client.saveProfile(
+                "Guided setup",
+                "Created by the guided first-run wizard",
+                profileTomlFromSetup(state.setup),
+                workspaceIdempotencyKey("setup-profile"),
+              );
+              state.profiles = saved.profiles.map((record) => ({
+                name: record.name,
+                description: record.description,
+                toml: record.toml,
+                updatedAtMs: record.updated_at_ms,
+              }));
+            }
+          } catch {
+            // Profile saving is a convenience; the applied configuration is authoritative.
+          }
+          try {
+            state.connectionCheck = await runConnectionCheck(client, state);
+          } catch {
+            // Connection check is informational and can be rerun from Overview.
+          }
+          state.setup.completed = true;
+          state.setup.step = SETUP_STEPS;
+          state.onboardingDismissed = true;
+          saveSetupDismissed(true);
+          saveSetupDraft(state.setup);
+          ctx.setNotice(i18n.t("setup-applied", { generation: i18n.richNumber(response.generation) }));
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           ctx.setError(friendlyErrorMessage(message, i18n));
@@ -485,132 +509,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
           ctx.rerender();
         }
       })();
-    };
-    planButton.addEventListener("click", () => {
-      requestSetupPlan();
     });
-    if (!state.setupPlan && !state.setupBusy && !state.setupAutoPlanStarted) {
-      state.setupAutoPlanStarted = true;
-      queueMicrotask(() => {
-        requestSetupPlan();
-      });
-    }
-    const planChildren: HTMLElement[] = [];
-    if (state.setupPlan) {
-      const plan = state.setupPlan;
-      const planBox = el("div", { class: "plan-result", id: "setup-plan-result", ariaLive: "polite" }, [
-        el("p", { class: "plan-summary" }, [
-          i18n.t("dashboard-plan-summary", {
-            from: i18n.richNumber(plan.expected_generation),
-            to: i18n.richNumber(plan.next_generation),
-          }),
-        ]),
-      ]);
-      if (plan.changes.length > 0) {
-        const list = el("ul", { class: "plan-change-list" });
-        for (const change of plan.changes) {
-          list.append(
-            el("li", {}, [el("code", {}, [change.key]), `: ${change.old_value || "—"} → ${change.new_value || "—"}`]),
-          );
-        }
-        planBox.append(list);
-      } else {
-        planBox.append(el("p", { class: "empty" }, [i18n.t("dashboard-plan-empty")]));
-      }
-      const confirm = el("input", {
-        id: "setup-confirm",
-        type: "checkbox",
-        name: "confirm_setup",
-        ariaLabel: i18n.t("setup-confirm"),
-      });
-      const applyButton = el(
-        "button",
-        {
-          type: "button",
-          id: "setup-apply",
-          ariaLabel: i18n.t("setup-apply"),
-          disabled: true,
-        },
-        [i18n.t("setup-apply")],
-      );
-      confirm.checked = state.confirmGates.setupApply;
-      applyButton.disabled = !confirm.checked || state.setupBusy;
-      confirm.addEventListener("change", () => {
-        state.confirmGates.setupApply = confirm.checked;
-        applyButton.disabled = !confirm.checked || state.setupBusy;
-      });
-      applyButton.addEventListener("click", () => {
-        void (async () => {
-          if (!state.status || !state.setupPlan || !confirm.checked) {
-            ctx.setError(i18n.t("confirm-required"));
-            ctx.rerender();
-            return;
-          }
-          state.setupBusy = true;
-          applyButton.disabled = true;
-          ctx.setError("");
-          try {
-            const response = await client.applyConfig(
-              state.setupPlan.expected_generation,
-              state.setupPlannedToml,
-              workspaceIdempotencyKey("setup-apply"),
-            );
-            state.lastOperation = response.operation;
-            state.setupPlan = null;
-            state.setupPlannedToml = "";
-            state.confirmGates.setupApply = false;
-            state.settingsDraft = {};
-            state.vpnDraftDirty = false;
-            await loadState(client, state);
-            state.status.generation = response.generation;
-            try {
-              const existing = state.profiles.find((profile) => profile.name === "Guided setup");
-              if (!existing) {
-                const saved = await client.saveProfile(
-                  "Guided setup",
-                  "Created by the guided first-run wizard",
-                  profileTomlFromSetup(state.setup),
-                  workspaceIdempotencyKey("setup-profile"),
-                );
-                state.profiles = saved.profiles.map((record) => ({
-                  name: record.name,
-                  description: record.description,
-                  toml: record.toml,
-                  updatedAtMs: record.updated_at_ms,
-                }));
-              }
-            } catch {
-              // Profile saving is a convenience; the applied configuration is authoritative.
-            }
-            try {
-              state.connectionCheck = await runConnectionCheck(client, state);
-            } catch {
-              // Connection check is informational and can be rerun from Overview.
-            }
-            state.setup.completed = true;
-            state.setup.step = SETUP_STEPS;
-            state.onboardingDismissed = true;
-            saveSetupDismissed(true);
-            saveSetupDraft(state.setup);
-            ctx.setNotice(i18n.t("setup-applied", { generation: i18n.richNumber(response.generation) }));
-          } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            ctx.setError(friendlyErrorMessage(message, i18n));
-          } finally {
-            state.setupBusy = false;
-            ctx.rerender();
-          }
-        })();
-      });
-      planBox.append(
-        el("div", { class: "form-row" }, [
-          confirm,
-          el("label", { class: "field-label", for: "setup-confirm" }, [i18n.t("setup-confirm")]),
-        ]),
-        el("div", { class: "action-row" }, [applyButton]),
-      );
-      planChildren.push(planBox);
-    }
     const networkMode = setupNetworkMode(draft);
     const routingSummary =
       draft.routingMode === "full" ? i18n.t("dashboard-vpn-full") : i18n.t("dashboard-vpn-split");
@@ -633,20 +532,16 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
         el("dd", {}, [routingSummary]),
       ]),
       advanced,
-      el("div", { class: "action-row" }, [planButton]),
-      ...planChildren,
       el("div", { class: "action-row wizard-actions" }, [
         (() => {
           const button = el("button", { type: "button", id: "setup-back-3", class: "secondary-button", ariaLabel: i18n.t("setup-back") }, [i18n.t("setup-back")]);
           button.addEventListener("click", () => {
             draft.step = 2;
-            state.setupPlan = null;
-            state.setupAutoPlanStarted = false;
-            state.confirmGates.setupApply = false;
             persist(true);
           });
           return button;
         })(),
+        applyButton,
       ]),
     );
   } else {

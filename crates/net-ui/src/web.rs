@@ -175,6 +175,15 @@ impl HttpResponse {
     }
 }
 
+/// Result of a coordinated shutdown request.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ShutdownResponse {
+    /// Whether all requested shutdown steps completed.
+    pub completed: bool,
+    /// Ordered shutdown step descriptions.
+    pub steps: Vec<String>,
+}
+
 /// External service diagnostics probe result.
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -592,6 +601,14 @@ pub trait WebApiBackend: Send + Sync {
         reason: &str,
         idempotency_key: &str,
     ) -> Result<EmergencyStopResponse, String>;
+    /// Stops running Quantlinks apps and requests process exit.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn shutdown(&self) -> Result<ShutdownResponse, String> {
+        Err(String::from("shutdown is not supported by this backend"))
+    }
     /// Returns a bounded log tail.
     ///
     /// # Errors
@@ -1028,6 +1045,7 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             let key = required_str(params, "idempotency_key")?;
             to_value(&backend.emergency_stop(&reason, &key)?)?
         }
+        "shutdown" => to_value(&backend.shutdown()?)?,
         "log_tail" => {
             let max_lines = required_u32(params, "max_lines")?;
             to_value(&backend.log_tail(max_lines)?)?

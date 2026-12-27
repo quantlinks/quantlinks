@@ -3,9 +3,10 @@
 import type { MessageRecord, SendMessageResponse } from "./api";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
+import { pageSection } from "./layout";
 import type { I18n } from "./i18n";
 import type { AppState, ChatAttachment, ResourcePreview } from "./state";
-import { derivedConnectionKind, latestPaths, loadState, saveChatLastRead } from "./state";
+import { latestPaths, loadState, saveChatLastRead } from "./state";
 import { contactLabel, shortPeerIdentifier } from "./workspace";
 import type { ViewContext } from "./views";
 
@@ -119,11 +120,6 @@ export function acknowledgeOpenConversation(state: AppState): string[] {
   const ids = unread.map((message) => message.id).filter((id) => !state.chatMarkedIds.includes(id));
   state.chatMarkedIds = [...state.chatMarkedIds, ...ids];
   return ids;
-}
-
-function metricNumber(state: AppState, name: string): string {
-  const metric = (state.diagnostics?.metrics ?? []).find((entry) => entry.name === name);
-  return metric?.value ?? "—";
 }
 
 // Delivery states come from the daemon, including delivered/read receipts.
@@ -535,7 +531,7 @@ function renderFileLink(
   return card;
 }
 
-async function processFile(ctx: ViewContext, file: File): Promise<void> {
+async function processFile(ctx: ViewContext, file: File, peer: string): Promise<void> {
   const { i18n, state } = ctx;
   if (state.attachments.length >= MAX_ATTACHMENTS) {
     ctx.setError(i18n.t("chat-attachment-limit"));
@@ -555,6 +551,7 @@ async function processFile(ctx: ViewContext, file: File): Promise<void> {
     previewUrl: "",
     textPreview: "",
     error: "",
+    peer,
   };
   state.attachments.push(attachment);
   if (file.size > MAX_ATTACHMENT_BYTES) {
@@ -600,10 +597,10 @@ async function processFile(ctx: ViewContext, file: File): Promise<void> {
   ctx.rerender();
 }
 
-async function ingestFiles(ctx: ViewContext, files: FileList | File[]): Promise<void> {
+async function ingestFiles(ctx: ViewContext, files: FileList | File[], peer: string): Promise<void> {
   const incoming = Array.from(files);
   if (incoming.length === 0) return;
-  await Promise.allSettled(incoming.map((file) => processFile(ctx, file)));
+  await Promise.allSettled(incoming.map((file) => processFile(ctx, file, peer)));
 }
 
 function renderMessage(
@@ -655,7 +652,6 @@ function renderMessage(
     el("span", { class: `status-pill chat-status ${statusTone(message.status)}`, id: `message-status-${message.id}` }, [
       `${statusGlyph(message.status)} ${status}`,
     ]),
-    el("span", { class: "chat-envelope" }, [message.envelope.toUpperCase()]),
   ]);
   const replyButton = el(
     "button",
@@ -676,62 +672,13 @@ function renderMessage(
   return article;
 }
 
+function peerKey(peer: string): string {
+  return peer.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 96) || "conversation";
+}
+
 export function renderChat(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
-  const cardEl = el("section", { class: "card chat-card", id: "chat-card" });
-  cardEl.append(
-    el("h2", { class: "card-title" }, [i18n.t("messages-card")]),
-    el("p", { class: "intro" }, [i18n.t("messages-intro")]),
-  );
-
-  const messages = state.messages;
-  const connection = state.status ? derivedConnectionKind(state) : "blocked";
-  const radio = state.diagnostics?.subsystems.find((subsystem) => subsystem.name === "radio");
-  const statusStrip = el("div", { class: "chat-status-strip", id: "chat-status-strip" }, [
-    el("p", { class: "chat-status-chip", id: "chat-connection" }, [
-      i18n.t(`connection-${connection}`),
-    ]),
-    el("p", { class: "chat-presence", id: "chat-presence", role: "status" }, [
-      el("span", {
-        class: (state.status?.active_peers ?? 0) > 0 ? "presence-dot online" : "presence-dot",
-        ariaHidden: true,
-      }),
-      (state.status?.active_peers ?? 0) > 0
-        ? i18n.t("chat-presence-online", { count: state.status?.active_peers ?? 0 })
-        : i18n.t("chat-presence-offline"),
-    ]),
-    el("p", { class: "chat-status-chip" }, [
-      i18n.t("chat-queue-depth", { count: state.status?.queue_depth ?? 0 }),
-    ]),
-    el("p", { class: "chat-status-chip" }, [
-      i18n.t("chat-airtime", {
-        value: i18n.richNumber(state.status?.airtime_utilization_permille ?? 0),
-      }),
-    ]),
-    el("p", { class: "chat-status-chip" }, [
-      state.status?.duty_cycle_compliant === false
-        ? i18n.t("chat-duty-cycle-blocked")
-        : i18n.t("chat-duty-cycle-ok"),
-    ]),
-  ]);
-  if (messages) {
-    statusStrip.append(
-      el("p", { class: "chat-status-chip", id: "chat-local-id" }, [
-        `${i18n.t("messages-local-id")}: ${messages.local_id}`,
-      ]),
-      el("p", { class: "chat-status-chip" }, [
-        `${i18n.t("messages-store-usage")}: ${i18n.bytes(messages.store_forward_bytes)} / ${i18n.bytes(messages.store_forward_max_bytes)}`,
-      ]),
-      el("p", { class: "chat-status-chip" }, [
-        `${i18n.t("messages-expiry")}: ${i18n.richNumber(messages.store_forward_message_expiry_secs)} s`,
-      ]),
-    );
-  } else {
-    cardEl.append(el("p", { class: "loading", role: "status" }, [i18n.t("loading")]));
-  }
-  const typing = el("p", { class: "chat-typing", id: "chat-typing", ariaLive: "polite" }, [""]);
-  statusStrip.append(typing);
-  cardEl.append(statusStrip);
+  const rootEl = el("div", { class: "chat-stack", id: "chat-card" });
 
   const searchInput = el("input", {
     id: "messages-search",
@@ -750,76 +697,45 @@ export function renderChat(ctx: ViewContext): HTMLElement {
       ctx.rerender();
     }, 150);
   });
-  const searchWrap = el("div", { class: "form-row chat-search-row" }, [
-    el("label", { class: "field-label", for: "messages-search" }, [i18n.t("chat-search-label")]),
-    searchInput,
+  const searchWrap = el("div", { class: "card messages-toolbar" }, [
+    el("div", { class: "form-row chat-search-row" }, [
+      el("label", { class: "field-label", for: "messages-search" }, [i18n.t("chat-search-label")]),
+      searchInput,
+    ]),
   ]);
   if (state.messageSearch.length > 0) {
-    const clear = el(
+    const clearButton = el(
       "button",
       { type: "button", id: "messages-search-clear", class: "secondary-button", ariaLabel: i18n.t("chat-search-clear") },
       [i18n.t("chat-search-clear")],
     );
-    clear.addEventListener("click", () => {
+    clearButton.addEventListener("click", () => {
       state.messageSearch = "";
       ctx.rerender();
     });
-    searchWrap.append(clear);
+    searchWrap.append(clearButton);
   }
-  cardEl.append(searchWrap);
+  rootEl.append(searchWrap);
+
+  if (!state.messages) {
+    rootEl.append(el("p", { class: "loading", role: "status", id: "messages-loading" }, [i18n.t("loading")]));
+  }
 
   const query = state.messageSearch.trim().toLowerCase();
-  const threadMessages = messagesForConversation(state, state.selectedConversation);
-  const rows = threadMessages
-    .filter((message) => {
-      if (query.length === 0) return true;
-      const haystack = `${message.body} ${message.source} ${message.destination} ${contactLabel(state.contacts, message.source)} ${contactLabel(state.contacts, message.destination)}`.toLowerCase();
-      return haystack.includes(query);
-    })
-    .slice()
-    .sort((left, right) => left.created_ms - right.created_ms);
-
-  const chatLayout = el("div", { class: "chat-layout" });
-  const conversationList = el("div", {
-    class: "conversation-list",
-    id: "chat-conversations",
-    role: "group",
-    ariaLabel: i18n.t("chat-conversations"),
-  });
-  const allUnread = conversationPeers(state).reduce(
-    (sum, peer) => sum + unreadMessages(state, peer).length,
-    0,
-  );
-  const allButton = el(
-    "button",
-    {
-      type: "button",
-      class: state.selectedConversation === "" ? "conversation-item selected" : "conversation-item",
-      id: "conversation-all",
-    },
-    [
-      el("span", { class: "conversation-name" }, [i18n.t("chat-conversations-all")]),
-      allUnread > 0
-        ? el("span", { class: "conversation-unread", ariaLabel: i18n.t("chat-unread-count", { count: allUnread }) }, [
-            String(allUnread),
-          ])
-        : null,
-    ],
-  );
-  allButton.addEventListener("click", () => {
-    selectConversation(state, "");
-    ctx.rerender();
-  });
-  conversationList.append(allButton);
-
   const peers = conversationPeers(state).slice().sort((left, right) => {
     const leftLast = messagesForConversation(state, left).at(-1)?.created_ms ?? 0;
     const rightLast = messagesForConversation(state, right).at(-1)?.created_ms ?? 0;
     if (leftLast !== rightLast) return rightLast - leftLast;
     return conversationLabel(state, left).localeCompare(conversationLabel(state, right));
   });
+  if (peers.length === 0) {
+    rootEl.append(el("p", { class: "empty", id: "messages-empty" }, [i18n.t("messages-empty")]));
+    return rootEl;
+  }
+
   for (const peer of peers) {
     const label = conversationLabel(state, peer);
+    const safe = peerKey(peer);
     const presenceState = peerPresence(state, peer);
     const presenceLabel =
       presenceState === "online"
@@ -827,541 +743,407 @@ export function renderChat(ctx: ViewContext): HTMLElement {
         : presenceState === "offline"
           ? i18n.t("chat-contact-offline")
           : i18n.t("chat-contact-unknown");
-    const thread = messagesForConversation(state, peer);
-    const last = thread.at(-1);
     const unread = unreadMessages(state, peer).length;
-    const button = el(
+    const thread = messagesForConversation(state, peer).slice().sort((a, b) => a.created_ms - b.created_ms);
+    const lastMessage = thread.at(-1);
+    const preview = lastMessage
+      ? lastMessage.body.replace(/\s+/g, " ").trim().slice(0, 72)
+      : i18n.t("chat-no-preview");
+    const description = `${presenceLabel}${unread > 0 ? ` · ${i18n.t("chat-unread-count", { count: unread })}` : ""} · ${preview}`;
+    const rows = thread.filter((message) => {
+      if (query.length === 0) return true;
+      const haystack = `${message.body} ${message.source} ${message.destination} ${contactLabel(state.contacts, message.source)} ${contactLabel(state.contacts, message.destination)}`.toLowerCase();
+      return haystack.includes(query);
+    });
+    const children: Array<Node | string | null | undefined> = [];
+
+    const replyTarget = state.messageReplyToId
+      ? visibleMessages(state).find((message) => message.id === state.messageReplyToId)
+      : undefined;
+    if (replyTarget && conversationPeerFor(replyTarget, localIdentity(state)) === peer) {
+      const excerpt = (state.messageReplies[replyTarget.id] ?? replyTarget.body)
+        .replace(/^>\s?.*$/gm, "")
+        .trim()
+        .slice(0, 140);
+      const cancelReply = el(
+        "button",
+        { type: "button", class: "secondary-button", ariaLabel: i18n.t("chat-reply-cancel") },
+        [i18n.t("chat-reply-cancel")],
+      );
+      cancelReply.addEventListener("click", () => {
+        state.messageReplyToId = "";
+        ctx.rerender();
+      });
+      children.push(
+        el("div", { class: "chat-reply-banner", id: `messages-reply-banner-${safe}` }, [
+          el("span", {}, [i18n.t("chat-replying-to", { text: excerpt || i18n.t("chat-message-fallback") })]),
+          cancelReply,
+        ]),
+      );
+    }
+
+    const chatLog = el("div", {
+      class: "chat-log",
+      id: `chat-log-${safe}`,
+      role: "log",
+      ariaLive: "polite",
+      ariaLabel: i18n.t("chat-log-label"),
+      data: { scrollKey: `chat-log:${peer}` },
+    });
+    if (rows.length === 0) {
+      chatLog.append(
+        el("p", { class: "empty", id: `chat-empty-${safe}` }, [
+          query.length > 0 ? i18n.t("chat-search-empty") : i18n.t("messages-empty"),
+        ]),
+      );
+    } else {
+      let currentDay = "";
+      let previousKey = "";
+      let previousCreated = 0;
+      for (const message of rows) {
+        const day = i18n.dateOnly(message.created_ms);
+        if (day !== currentDay) {
+          currentDay = day;
+          previousKey = "";
+          chatLog.append(
+            el("div", { class: "chat-date-separator", role: "separator", ariaLabel: day }, [day]),
+          );
+        }
+        const senderKey = `${message.direction}:${message.direction === "outbound" ? message.destination : message.source}`;
+        const grouped = senderKey === previousKey && message.created_ms - previousCreated <= 300_000;
+        const messageEl = renderMessage(ctx, message);
+        if (grouped) messageEl.classList.add("chat-grouped");
+        previousKey = senderKey;
+        previousCreated = message.created_ms;
+        chatLog.append(messageEl);
+      }
+    }
+    children.push(chatLog);
+
+    const sharedForPeer = state.sharedFiles.filter((attachment) => attachment.peer === peer);
+    if (sharedForPeer.length > 0) {
+      const shared = el("section", { class: "chat-shared-files" }, [
+        el("h3", {}, [i18n.t("chat-shared-files-title")]),
+      ]);
+      const list = el("div", { class: "chat-shared-list" });
+      for (const attachment of sharedForPeer) list.append(attachmentCard(ctx, attachment, false));
+      shared.append(list);
+      children.push(shared);
+    }
+
+    const bodyId = `messages-body-${safe}`;
+    const expiryId = `messages-expiry-${safe}`;
+    const typing = el("p", { class: "chat-typing", id: `chat-typing-${safe}`, ariaLive: "polite" }, [""]);
+    const body = el("textarea", {
+      id: bodyId,
+      name: "body",
+      ariaLabel: i18n.t("messages-body-label"),
+    });
+    body.rows = 3;
+    body.value = state.conversationDrafts[peer] ?? "";
+    const byteCount = el("p", { class: "chat-byte-count", id: `messages-byte-count-${safe}` }, [
+      i18n.t("chat-byte-count", {
+        used: utf8Bytes(body.value),
+        max: MAX_MESSAGE_BODY_BYTES,
+      }),
+    ]);
+    const expiry = el("input", {
+      id: expiryId,
+      name: "expires_in_secs",
+      type: "number",
+      ariaLabel: i18n.t("messages-expiry-label"),
+      value: state.messageDraftExpiry,
+    });
+    expiry.min = "0";
+    expiry.addEventListener("input", () => {
+      state.messageDraftExpiry = expiry.value;
+    });
+    const contactOptions = el("datalist", { id: `messages-contact-options-${safe}` });
+    contactOptions.append(el("option", { value: peer }, [label]));
+    const fileInput = el("input", {
+      id: `chat-file-input-${safe}`,
+      type: "file",
+      ariaLabel: i18n.t("chat-file-pick"),
+      class: "visually-hidden",
+    });
+    fileInput.multiple = true;
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files) void ingestFiles(ctx, fileInput.files, peer);
+    });
+    const filePick = el(
+      "button",
+      { type: "button", id: `chat-file-pick-${safe}`, class: "secondary-button", ariaLabel: i18n.t("chat-file-pick") },
+      [i18n.t("chat-file-pick")],
+    );
+    filePick.addEventListener("click", () => {
+      fileInput.click();
+    });
+    const dropzone = el("div", {
+      id: `chat-dropzone-${safe}`,
+      class: "chat-dropzone",
+      role: "group",
+      tabIndex: 0,
+      ariaLabel: i18n.t("chat-dropzone"),
+    }, [
+      el("span", { class: "chat-dropzone-icon", ariaHidden: true }, ["⬆"]),
+      el("span", {}, [i18n.t("chat-dropzone")]),
+    ]);
+    dropzone.addEventListener("click", () => {
+      fileInput.click();
+    });
+    dropzone.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        fileInput.click();
+      }
+    });
+    dropzone.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      dropzone.classList.add("dragging");
+    });
+    dropzone.addEventListener("dragleave", () => {
+      dropzone.classList.remove("dragging");
+    });
+    dropzone.addEventListener("drop", (event) => {
+      event.preventDefault();
+      dropzone.classList.remove("dragging");
+      const files = event.dataTransfer?.files;
+      if (files && files.length > 0) void ingestFiles(ctx, files, peer);
+    });
+
+    const readyAttachmentsForPeer = (): ChatAttachment[] =>
+      state.attachments.filter((item) => item.peer === peer && item.state === "ready");
+    const send = el(
       "button",
       {
         type: "button",
-        class: state.selectedConversation === peer ? "conversation-item selected" : "conversation-item",
-        id: `conversation-${peer}`,
-        data: { conversationPeer: peer, presence: presenceState },
+        id: `messages-send-${safe}`,
+        ariaLabel: i18n.t("messages-send"),
+        data: { helpAnchor: "control-message-send" },
       },
-      [
-        el("span", {
-          class: presenceState === "online" ? "presence-dot online" : "presence-dot",
-          ariaHidden: true,
-        }),
-        el("span", { class: "conversation-copy" }, [
-          el("span", { class: "conversation-name" }, [label]),
-          el("span", { class: "conversation-preview" }, [
-            last ? last.body.replace(/\s+/g, " ").trim().slice(0, 72) : i18n.t("chat-no-preview"),
-          ]),
-          last
-            ? el("span", { class: "conversation-time" }, [i18n.dateTime(last.created_ms)])
-            : null,
-        ]),
-        unread > 0
-          ? el("span", { class: "conversation-unread", ariaLabel: i18n.t("chat-unread-count", { count: unread }) }, [
-              String(unread),
-            ])
-          : null,
-        el("span", { class: "visually-hidden" }, [` — ${presenceLabel}`]),
-      ],
+      [i18n.t("messages-send")],
     );
-    button.addEventListener("click", () => {
-      selectConversation(state, peer);
-      ctx.rerender();
+    const updateComposerState = (): void => {
+      const used = utf8Bytes(body.value);
+      byteCount.textContent = i18n.t("chat-byte-count", { used, max: MAX_MESSAGE_BODY_BYTES });
+      typing.textContent =
+        body.value.trim().length > 0
+          ? i18n.t("chat-typing-self", { destination: label })
+          : "";
+      send.disabled =
+        state.messageComposerBusy ||
+        used > MAX_MESSAGE_BODY_BYTES ||
+        (body.value.trim().length === 0 && readyAttachmentsForPeer().length === 0);
+    };
+    body.addEventListener("input", () => {
+      state.conversationDrafts[peer] = body.value;
+      state.messageComposerCaretStart = body.selectionStart;
+      state.messageComposerCaretEnd = body.selectionEnd;
+      updateComposerState();
     });
-    conversationList.append(button);
-  }
-  if (peers.length === 0) {
-    conversationList.append(
-      el("p", { class: "conversation-empty explainer" }, [i18n.t("dashboard-reachability-no-contacts")]),
-    );
-  }
-  chatLayout.append(conversationList);
-
-  const threadPane = el("div", { class: "chat-thread" });
-  const threadTitle = state.selectedConversation
-    ? conversationLabel(state, state.selectedConversation)
-    : i18n.t("chat-conversations-all");
-  threadPane.append(el("h3", { class: "chat-thread-title", id: "chat-thread-title" }, [threadTitle]));
-  const chatLog = el("div", {
-    class: "chat-log",
-    id: "chat-log",
-    role: "log",
-    ariaLive: "polite",
-    ariaLabel: i18n.t("chat-log-label"),
-    data: { scrollKey: "chat-log" },
-  });
-  if (rows.length === 0) {
-    chatLog.append(
-      el("p", { class: "empty", id: "chat-empty" }, [
-        query.length > 0 ? i18n.t("chat-search-empty") : i18n.t("messages-empty"),
-      ]),
-    );
-  } else {
-    let currentDay = "";
-    let previousKey = "";
-    let previousCreated = 0;
-    for (const message of rows) {
-      const day = i18n.dateOnly(message.created_ms);
-      if (day !== currentDay) {
-        currentDay = day;
-        previousKey = "";
-        chatLog.append(
-          el("div", { class: "chat-date-separator", role: "separator", ariaLabel: day }, [day]),
-        );
-      }
-      const senderKey = `${message.direction}:${message.direction === "outbound" ? message.destination : message.source}`;
-      const grouped = senderKey === previousKey && message.created_ms - previousCreated <= 300_000;
-      const messageEl = renderMessage(ctx, message);
-      if (grouped) messageEl.classList.add("chat-grouped");
-      previousKey = senderKey;
-      previousCreated = message.created_ms;
-      chatLog.append(messageEl);
-    }
-  }
-  threadPane.append(chatLog);
-  chatLayout.append(threadPane);
-
-  const details = el("aside", {
-    class: "chat-details",
-    id: "chat-details",
-    ariaLabel: i18n.t("chat-details"),
-  });
-  const detailsToggle = el("details", { class: "chat-details-disclosure", id: "chat-details-disclosure" });
-  detailsToggle.open = state.chatDetailsOpen;
-  detailsToggle.addEventListener("toggle", () => {
-    state.chatDetailsOpen = detailsToggle.open;
-  });
-  detailsToggle.append(el("summary", {}, [i18n.t("chat-details")]));
-  const detailsBody = el("div", { class: "chat-details-body" });
-  if (state.selectedConversation) {
-    const peer = state.selectedConversation;
-    const contact = state.contacts.find((item) => item.peer === peer);
-    const endpoint = state.contactEndpoints[peer] ?? "";
-    const path = latestPaths(state).find((item) => {
-      const pathPeer = item.peerId.toLowerCase();
-      return pathPeer === peer.toLowerCase() || (endpoint.length > 0 && pathPeer === endpoint.toLowerCase());
+    body.addEventListener("keyup", () => {
+      state.messageComposerCaretStart = body.selectionStart;
+      state.messageComposerCaretEnd = body.selectionEnd;
     });
-    const mesh = (state.diagnostics?.mesh_paths ?? []).find((item) => {
-      const destination = item.destination.toLowerCase();
-      return destination === peer.toLowerCase() || (endpoint.length > 0 && destination === endpoint.toLowerCase());
+    body.addEventListener("click", () => {
+      state.messageComposerCaretStart = body.selectionStart;
+      state.messageComposerCaretEnd = body.selectionEnd;
     });
-    detailsBody.append(
-      el("p", {}, [`${i18n.t("chat-peer-name")}: ${conversationLabel(state, peer)}`]),
-      el("p", { class: "chat-peer-id" }, [`${i18n.t("chat-peer-id")}: ${shortPeerIdentifier(peer)}`]),
-      el("p", {}, [
-        contact?.verified ? i18n.t("chat-peer-verified") : i18n.t("chat-peer-unverified"),
-      ]),
-      el("p", {}, [
-        peerPresence(state, peer) === "unknown"
-          ? i18n.t("chat-contact-unknown")
-          : `${i18n.t("chat-contact-presence")}: ${
-              peerPresence(state, peer) === "online"
-                ? i18n.t("chat-contact-online")
-                : i18n.t("chat-contact-offline")
-            }`,
-      ]),
-      el("p", {}, [
-        path
-          ? i18n.t("chat-path-rtt", { value: i18n.richNumber(path.rttMs) })
-          : i18n.t("chat-path-none"),
-      ]),
-      el("p", {}, [
-        mesh
-          ? i18n.t("chat-mesh-hops", { hops: mesh.hops, next: shortPeerIdentifier(mesh.next_hop) })
-          : i18n.t("chat-mesh-none"),
-      ]),
-    );
-    const openContact = el(
-      "a",
-      { class: "inline-link", href: "#/peers-requests", ariaLabel: i18n.t("chat-open-contact") },
-      [i18n.t("chat-open-contact")],
-    );
-    detailsBody.append(openContact);
-  } else {
-    detailsBody.append(el("p", { class: "explainer" }, [i18n.t("chat-details-all")]));
-  }
-  detailsBody.append(
-    el("h3", {}, [i18n.t("chat-radio-status")]),
-    el("p", {}, [radio ? `${radio.status}: ${radio.detail}` : i18n.t("diagnostics-none")]),
-    el("p", {}, [`${i18n.t("diagnostics-radio-attached")}: ${metricNumber(state, "daemon_radio_attached")}`]),
-    el("p", {}, [`${i18n.t("diagnostics-radio-tx")}: ${metricNumber(state, "daemon_radio_tx_frames")}`]),
-    el("p", {}, [`${i18n.t("diagnostics-radio-rx")}: ${metricNumber(state, "daemon_radio_rx_frames")}`]),
-    el("p", {}, [`${i18n.t("diagnostics-radio-tx-errors")}: ${metricNumber(state, "daemon_radio_tx_errors")}`]),
-    el("p", {}, [`${i18n.t("diagnostics-radio-rx-dropped")}: ${metricNumber(state, "daemon_radio_rx_dropped")}`]),
-    el("p", {}, [
-      `${i18n.t("messages-store-location")}: ${messages?.store_forward_location || "—"}`,
-    ]),
-    el("a", { class: "inline-link", href: "#/settings", ariaLabel: i18n.t("chat-settings-link") }, [
-      i18n.t("chat-settings-link"),
-    ]),
-  );
-  detailsToggle.append(detailsBody);
-  details.append(detailsToggle);
-  chatLayout.append(details);
-  cardEl.append(chatLayout);
 
-  if (state.sharedFiles.length > 0) {
-    const shared = el("section", { class: "chat-shared-files" }, [
-      el("h3", {}, [i18n.t("chat-shared-files-title")]),
-    ]);
-    const list = el("div", { class: "chat-shared-list" });
-    for (const attachment of state.sharedFiles) {
-      list.append(attachmentCard(ctx, attachment, false));
-    }
-    shared.append(list);
-    cardEl.append(shared);
-  }
-
-  const destinationId = "messages-destination";
-  const bodyId = "messages-body";
-  const expiryId = "messages-expiry";
-  const destination = el("input", {
-    id: destinationId,
-    name: "destination",
-    type: "text",
-    ariaLabel: i18n.t("messages-destination-label"),
-    value: state.selectedConversation || state.messageDraftDestination,
-    readOnly: state.selectedConversation.length > 0,
-  });
-  if (state.selectedConversation) {
-    state.messageDraftDestination = state.selectedConversation;
-  }
-  destination.setAttribute("list", "messages-contact-options");
-  destination.addEventListener("input", () => {
-    if (state.selectedConversation) return;
-    state.messageDraftDestination = destination.value;
-  });
-  const body = el("textarea", {
-    id: bodyId,
-    name: "body",
-    ariaLabel: i18n.t("messages-body-label"),
-  });
-  body.rows = 3;
-  body.value = state.messageDraftBody;
-  const byteCount = el("p", { class: "chat-byte-count", id: "messages-byte-count" }, [
-    i18n.t("chat-byte-count", {
-      used: utf8Bytes(state.messageDraftBody),
-      max: MAX_MESSAGE_BODY_BYTES,
-    }),
-  ]);
-  const updateComposerState = (): void => {
-    const used = utf8Bytes(state.messageDraftBody);
-    byteCount.textContent = i18n.t("chat-byte-count", { used, max: MAX_MESSAGE_BODY_BYTES });
-    typing.textContent =
-      body.value.trim().length > 0
-        ? i18n.t("chat-typing-self", {
-            destination: destination.value.trim() || i18n.t("chat-your-peer"),
-          })
-        : "";
-    const readyAttachments = state.attachments.some((item) => item.state === "ready");
-    send.disabled =
-      state.messageComposerBusy ||
-      used > MAX_MESSAGE_BODY_BYTES ||
-      state.messageDraftDestination.trim().length === 0 ||
-      (state.messageDraftBody.trim().length === 0 && !readyAttachments);
-  };
-  body.addEventListener("input", () => {
-    state.messageDraftBody = body.value;
-    persistConversationDraft(state);
-    state.messageComposerCaretStart = body.selectionStart;
-    state.messageComposerCaretEnd = body.selectionEnd;
-    updateComposerState();
-  });
-  body.addEventListener("keyup", () => {
-    state.messageComposerCaretStart = body.selectionStart;
-    state.messageComposerCaretEnd = body.selectionEnd;
-  });
-  body.addEventListener("click", () => {
-    state.messageComposerCaretStart = body.selectionStart;
-    state.messageComposerCaretEnd = body.selectionEnd;
-  });
-  const expiry = el("input", {
-    id: expiryId,
-    name: "expires_in_secs",
-    type: "number",
-    ariaLabel: i18n.t("messages-expiry-label"),
-    value: state.messageDraftExpiry,
-  });
-  expiry.min = "0";
-  expiry.addEventListener("input", () => {
-    state.messageDraftExpiry = expiry.value;
-  });
-  const contactOptions = el("datalist", { id: "messages-contact-options" });
-  for (const contact of state.contacts) {
-    if (contact.blocked) continue;
-    contactOptions.append(
-      el("option", { value: contact.peer }, [contactLabel(state.contacts, contact.peer)]),
-    );
-  }
-
-  const composerChildren: Array<Node | string | null | undefined> = [
-    el("div", { class: "form-row" }, [
-      el("label", { class: "field-label", for: destinationId }, [i18n.t("messages-destination-label")]),
-      destination,
-    ]),
-  ];
-
-  const allMessages = visibleMessages(state);
-  if (state.messageReplyToId.length > 0) {
-    const target = allMessages.find((message) => message.id === state.messageReplyToId);
-    const excerpt = target
-      ? target.body.replace(/^>\s?.*$/gm, "").trim().slice(0, 140)
-      : state.messageReplies[state.messageReplyToId] ?? "";
-    const cancel = el(
-      "button",
-      { type: "button", id: "messages-reply-cancel", class: "secondary-button", ariaLabel: i18n.t("chat-reply-cancel") },
-      [i18n.t("chat-reply-cancel")],
-    );
-    cancel.addEventListener("click", () => {
-      state.messageReplyToId = "";
-      ctx.rerender();
-    });
-    composerChildren.push(
-      el("div", { class: "chat-reply-banner", id: "messages-reply-banner" }, [
-        el("span", {}, [i18n.t("chat-replying-to", { text: excerpt || i18n.t("chat-message-fallback") })]),
-        cancel,
-      ]),
-    );
-  }
-
-  composerChildren.push(
-    el("div", { class: "form-row" }, [
-      el("label", { class: "field-label", for: bodyId }, [i18n.t("messages-body-label")]),
-      body,
-    ]),
-    byteCount,
-    el("p", { class: "explainer", id: "chat-enter-hint" }, [i18n.t("chat-enter-hint")]),
-  );
-
-  const fileInput = el("input", {
-    id: "chat-file-input",
-    type: "file",
-    ariaLabel: i18n.t("chat-file-pick"),
-    class: "visually-hidden",
-  });
-  fileInput.multiple = true;
-  fileInput.addEventListener("change", () => {
-    if (fileInput.files) void ingestFiles(ctx, fileInput.files);
-  });
-  const filePick = el(
-    "button",
-    { type: "button", id: "chat-file-pick", class: "secondary-button", ariaLabel: i18n.t("chat-file-pick") },
-    [i18n.t("chat-file-pick")],
-  );
-  filePick.addEventListener("click", () => {
-    fileInput.click();
-  });
-  const dropzone = el("div", {
-    id: "chat-dropzone",
-    class: "chat-dropzone",
-    role: "group",
-    tabIndex: 0,
-    ariaLabel: i18n.t("chat-dropzone"),
-  }, [
-    el("span", { class: "chat-dropzone-icon", ariaHidden: true }, ["⬆"]),
-    el("span", {}, [i18n.t("chat-dropzone")]),
-  ]);
-  dropzone.addEventListener("click", () => {
-    fileInput.click();
-  });
-  dropzone.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      fileInput.click();
-    }
-  });
-  dropzone.addEventListener("dragover", (event) => {
-    event.preventDefault();
-    dropzone.classList.add("dragging");
-  });
-  dropzone.addEventListener("dragleave", () => {
-    dropzone.classList.remove("dragging");
-  });
-  dropzone.addEventListener("drop", (event) => {
-    event.preventDefault();
-    dropzone.classList.remove("dragging");
-    const files = event.dataTransfer?.files;
-    if (files && files.length > 0) void ingestFiles(ctx, files);
-  });
-  composerChildren.push(fileInput, el("div", { class: "chat-attach-row" }, [filePick, dropzone]));
-
-  if (state.attachments.length > 0) {
-    const tray = el("div", { class: "chat-attachment-tray", id: "chat-attachment-tray" });
-    for (const attachment of state.attachments) {
-      tray.append(attachmentCard(ctx, attachment, true));
-    }
-    composerChildren.push(tray);
-  }
-
-  const advanced = el("details", { class: "chat-advanced", id: "chat-advanced" });
-  advanced.append(
-    el("summary", {}, [i18n.t("chat-advanced")]),
-    el("div", { class: "form-row" }, [
-      el("label", { class: "field-label", for: expiryId }, [i18n.t("messages-expiry-label")]),
-      expiry,
-    ]),
-  );
-  composerChildren.push(advanced);
-
-  const send = el(
-    "button",
-    {
-      type: "button",
-      id: "messages-send",
-      ariaLabel: i18n.t("messages-send"),
-      data: { helpAnchor: "messages" },
-    },
-    [i18n.t("messages-send")],
-  );
-
-  const sendCurrentMessage = (): void => {
-    if (send.disabled) return;
-    void (async () => {
-      state.messageComposerBusy = true;
-      send.disabled = true;
-      try {
-        const target = state.messageDraftDestination.trim();
-        const readyAttachments = state.attachments.filter((item) => item.state === "ready");
-        if (!target || (state.messageDraftBody.trim().length === 0 && readyAttachments.length === 0)) {
-          throw new Error(i18n.t("messages-required"));
-        }
-        if (utf8Bytes(state.messageDraftBody) > MAX_MESSAGE_BODY_BYTES) {
-          throw new Error(i18n.t("messages-too-long"));
-        }
-        const recipient = state.contacts.find((contact) => contact.peer === target);
-        if (recipient?.blocked) {
-          throw new Error(i18n.t("contact-blocked-send"));
-        }
-        const endpoint = /^[0-9a-f]{32}$/.test(target)
-          ? target
-          : (state.contactEndpoints[target] ?? "");
-        if (readyAttachments.length > 0 && endpoint.length === 0) {
-          throw new Error(i18n.t("chat-file-endpoint-missing"));
-        }
-        for (const attachment of readyAttachments) {
-          attachment.state = "sending";
-          attachment.progress = 0;
-          attachment.error = "";
-        }
-        if (readyAttachments.length > 0) ctx.rerender();
-        await Promise.all(
-          readyAttachments.map(async (attachment) => {
-            if (attachment.resourceId.length > 0 && attachment.shareLink.length > 0) return;
-            try {
-              const transfer = await client.startResourceTransfer(endpoint, attachment.contentHex);
-              attachment.resourceId = transfer.resource_id;
-              attachment.shareLink = `p2p://file/${transfer.resource_id}?name=${encodeURIComponent(attachment.name)}&mime=${encodeURIComponent(attachment.mime)}`;
-              attachment.progress = 0;
-            } catch (error) {
-              attachment.state = "error";
-              attachment.progress = 0;
-              attachment.error = friendlyErrorMessage(
-                error instanceof Error ? error.message : String(error),
-                i18n,
-              );
-            }
-          }),
-        );
-        const failedAttachments = readyAttachments.filter((attachment) => attachment.state === "error");
-        if (failedAttachments.length > 0) {
-          for (const attachment of readyAttachments) {
-            if (attachment.state === "sending") attachment.state = "ready";
-          }
-          throw new Error(failedAttachments[0]?.error || i18n.t("chat-upload-failed"));
-        }
-        const expires = Number.parseInt(state.messageDraftExpiry || "0", 10);
-        const replying = state.messageReplyToId;
-        let replyExcerpt = "";
-        if (replying.length > 0) {
-          const targetMessage = allMessages.find((message) => message.id === replying);
-          replyExcerpt =
-            state.messageReplies[replying] ??
-            (targetMessage?.body ?? "").replace(/^>\s?.*$/gm, "").trim().slice(0, 140);
-        }
-        const lines: string[] = [];
-        if (replyExcerpt.length > 0) {
-          lines.push(`> ${replyExcerpt.replace(/\n/g, "\n> ")}`, "");
-        }
-        if (state.messageDraftBody.trim().length > 0) lines.push(state.messageDraftBody);
-        for (const attachment of readyAttachments) {
-          lines.push(`${attachment.name}: ${attachment.shareLink}`);
-        }
-        const outgoing = lines.join("\n");
-        let response: SendMessageResponse;
+    const sendCurrentMessage = (): void => {
+      if (send.disabled) return;
+      void (async () => {
+        state.messageComposerBusy = true;
+        send.disabled = true;
         try {
-          response = await client.sendMessage(
-            target,
-            outgoing,
-            Number.isFinite(expires) && expires > 0 ? expires : 0,
-          );
-        } catch (error) {
-          for (const attachment of readyAttachments) {
-            if (attachment.state === "sending") attachment.state = "ready";
+          const target = peer;
+          const readyAttachments = readyAttachmentsForPeer();
+          if (body.value.trim().length === 0 && readyAttachments.length === 0) {
+            throw new Error(i18n.t("messages-required"));
           }
-          throw error;
+          if (utf8Bytes(body.value) > MAX_MESSAGE_BODY_BYTES) {
+            throw new Error(i18n.t("messages-too-long"));
+          }
+          const recipient = state.contacts.find((contact) => contact.peer === target);
+          if (recipient?.blocked) {
+            throw new Error(i18n.t("contact-blocked-send"));
+          }
+          const endpoint = /^[0-9a-f]{32}$/.test(target)
+            ? target
+            : (state.contactEndpoints[target] ?? "");
+          if (readyAttachments.length > 0 && endpoint.length === 0) {
+            throw new Error(i18n.t("chat-file-endpoint-missing"));
+          }
+          for (const attachment of readyAttachments) {
+            attachment.state = "sending";
+            attachment.progress = 0;
+            attachment.error = "";
+          }
+          if (readyAttachments.length > 0) ctx.rerender();
+          await Promise.all(
+            readyAttachments.map(async (attachment) => {
+              if (attachment.resourceId.length > 0 && attachment.shareLink.length > 0) return;
+              try {
+                const transfer = await client.startResourceTransfer(endpoint, attachment.contentHex);
+                attachment.resourceId = transfer.resource_id;
+                attachment.shareLink = `p2p://file/${transfer.resource_id}?name=${encodeURIComponent(attachment.name)}&mime=${encodeURIComponent(attachment.mime)}`;
+                attachment.progress = 0;
+              } catch (error) {
+                attachment.state = "error";
+                attachment.progress = 0;
+                attachment.error = friendlyErrorMessage(
+                  error instanceof Error ? error.message : String(error),
+                  i18n,
+                );
+              }
+            }),
+          );
+          const failedAttachments = readyAttachments.filter((attachment) => attachment.state === "error");
+          if (failedAttachments.length > 0) {
+            for (const attachment of readyAttachments) {
+              if (attachment.state === "sending") attachment.state = "ready";
+            }
+            throw new Error(failedAttachments[0]?.error || i18n.t("chat-upload-failed"));
+          }
+          const expires = Number.parseInt(state.messageDraftExpiry || "0", 10);
+          const replying = state.messageReplyToId;
+          let replyExcerpt = "";
+          if (replying.length > 0) {
+            const targetMessage = visibleMessages(state).find((message) => message.id === replying);
+            replyExcerpt =
+              state.messageReplies[replying] ??
+              (targetMessage?.body ?? "").replace(/^>\s?.*$/gm, "").trim().slice(0, 140);
+          }
+          const lines: string[] = [];
+          if (replyExcerpt.length > 0) lines.push(`> ${replyExcerpt.replace(/\n/g, "\n> ")}`, "");
+          if (body.value.trim().length > 0) lines.push(body.value);
+          for (const attachment of readyAttachments) {
+            lines.push(`${attachment.name}: ${attachment.shareLink}`);
+          }
+          const outgoing = lines.join("\n");
+          let response: SendMessageResponse;
+          try {
+            response = await client.sendMessage(
+              target,
+              outgoing,
+              Number.isFinite(expires) && expires > 0 ? expires : 0,
+            );
+          } catch (error) {
+            for (const attachment of readyAttachments) {
+              if (attachment.state === "sending") attachment.state = "ready";
+            }
+            throw error;
+          }
+          if (replyExcerpt.length > 0) state.messageReplies[response.message_id] = replyExcerpt;
+          for (const attachment of readyAttachments) {
+            attachment.state = "sent";
+            state.sharedFiles.push(attachment);
+          }
+          state.attachments = state.attachments.filter((item) => !readyAttachments.includes(item));
+          state.conversationDrafts[peer] = "";
+          state.messageDraftBody = "";
+          state.messageReplyToId = "";
+          state.notice = i18n.t("messages-sent", { id: response.message_id });
+          state.error = "";
+          await loadState(client, state);
+          if (
+            state.messages &&
+            !state.messages.messages.some((message) => message.id === response.message_id)
+          ) {
+            state.messages.messages.push({
+              id: response.message_id,
+              direction: "outbound",
+              source: response.local_id || state.messages.local_id,
+              destination: target,
+              body: outgoing,
+              envelope: response.envelope,
+              status: response.status,
+              fragments: response.fragments,
+              created_ms: Date.now(),
+              expires_ms: response.expires_at_ms,
+            });
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          state.error = message.startsWith("validation-") ? i18n.t(message) : friendlyErrorMessage(message, i18n);
         }
-        if (replyExcerpt.length > 0) state.messageReplies[response.message_id] = replyExcerpt;
-        for (const attachment of readyAttachments) {
-          attachment.state = "sent";
-          state.sharedFiles.push(attachment);
-        }
-        state.attachments = state.attachments.filter((item) => !readyAttachments.includes(item));
-        state.messageDraftBody = "";
-        persistConversationDraft(state);
-        state.messageReplyToId = "";
-        state.chatStickToBottom = true;
-        state.notice = i18n.t("messages-sent", {
-          id: response.message_id,
-        });
-        state.error = "";
-        await loadState(client, state);
-        if (
-          state.messages &&
-          !state.messages.messages.some((message) => message.id === response.message_id)
-        ) {
-          state.messages.messages.push({
-            id: response.message_id,
-            direction: "outbound",
-            source: response.local_id || state.messages.local_id,
-            destination: target,
-            body: outgoing,
-            envelope: response.envelope,
-            status: response.status,
-            fragments: response.fragments,
-            created_ms: Date.now(),
-            expires_ms: response.expires_at_ms,
-          });
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        state.error = message.startsWith("validation-") ? i18n.t(message) : friendlyErrorMessage(message, i18n);
-      }
-      state.messageComposerBusy = false;
-      ctx.rerender();
-    })();
-  };
+        state.messageComposerBusy = false;
+        ctx.rerender();
+      })();
+    };
+    send.addEventListener("click", () => {
+      sendCurrentMessage();
+    });
+    body.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+      event.preventDefault();
+      sendCurrentMessage();
+    });
+    updateComposerState();
 
-  send.addEventListener("click", () => {
-    sendCurrentMessage();
-  });
-  body.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-    event.preventDefault();
-    sendCurrentMessage();
-  });
-  updateComposerState();
-
-  composerChildren.push(
-    el("div", { class: "action-row" }, [
-      send,
-      el("a", { class: "help-link", href: "#/docs/messages", ariaLabel: i18n.t("help-link-aria", { control: i18n.t("messages-send") }) }, ["?"]),
-    ]),
-  );
-
-  cardEl.append(
-    el("div", { class: "chat-composer" }, [
-      el("h3", {}, [i18n.t("chat-composer-title")]),
+    const trayForPeer = state.attachments.filter((attachment) => attachment.peer === peer);
+    const composerChildren: Array<Node | string | null | undefined> = [
       contactOptions,
-      ...composerChildren,
-    ]),
-  );
-  return cardEl;
+      typing,
+      el("div", { class: "form-row" }, [
+        el("label", { class: "field-label", for: bodyId }, [i18n.t("messages-body-label")]),
+        body,
+      ]),
+      byteCount,
+      el("p", { class: "explainer" }, [i18n.t("chat-enter-hint")]),
+      fileInput,
+      el("div", { class: "chat-attach-row" }, [filePick, dropzone]),
+    ];
+    if (trayForPeer.length > 0) {
+      const tray = el("div", { class: "chat-attachment-tray", id: `chat-attachment-tray-${safe}` });
+      for (const attachment of trayForPeer) tray.append(attachmentCard(ctx, attachment, true));
+      composerChildren.push(tray);
+    }
+    const advanced = el("details", { class: "chat-advanced", id: `chat-advanced-${safe}` }, [
+      el("summary", {}, [i18n.t("chat-advanced")]),
+      el("div", { class: "form-row" }, [
+        el("label", { class: "field-label", for: expiryId }, [i18n.t("messages-expiry-label")]),
+        expiry,
+      ]),
+    ]);
+    composerChildren.push(advanced);
+    composerChildren.push(
+      el("div", { class: "action-row" }, [
+        send,
+        el("a", {
+          class: "help-link",
+          href: "#/docs/control-message-send",
+          ariaLabel: i18n.t("help-link-aria", { control: i18n.t("messages-send") }),
+          data: { helpAnchor: "control-message-send", helpControl: "messages-send" },
+        }, ["?"]),
+      ]),
+    );
+    children.push(
+      el("div", { class: "chat-composer" }, [
+        el("h3", {}, [i18n.t("chat-composer-title")]),
+        ...composerChildren,
+      ]),
+    );
+
+    const sectionEl = pageSection({
+      id: `messages-contact-${safe}`,
+      title: label,
+      description,
+      openByDefault: state.selectedConversation === peer,
+      children,
+    });
+    sectionEl.addEventListener("toggle", () => {
+      if (!(sectionEl instanceof HTMLDetailsElement) || !sectionEl.open) return;
+      state.selectedConversation = peer;
+      state.messageDraftDestination = peer;
+      void flushReadReceipts(ctx).then((changed) => {
+        if (changed) ctx.rerender();
+        return undefined;
+      });
+    });
+    rootEl.append(sectionEl);
+  }
+  return rootEl;
 }
 
 export function chatUnreadCount(state: AppState): number {

@@ -17,7 +17,31 @@ function isDefaultRoute(route: string): boolean {
 }
 
 export function parseVpnRoutes(text: string): ParsedVpnRoutes {
-  const routes = text
+  let source = text.trim();
+  if (source.startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(source);
+      if (Array.isArray(parsed)) {
+        const routes = parsed
+          .filter((item): item is string => typeof item === "string")
+          .map((route) => route.trim())
+          .filter((route) => route.length > 0);
+        return {
+          routes,
+          defaultRoute: routes.find(isDefaultRoute) ?? null,
+        };
+      }
+    } catch {
+      // Fall through to plain comma/newline parsing for user-entered drafts.
+    }
+  }
+  if (
+    (source.startsWith('"') && source.endsWith('"')) ||
+    (source.startsWith("'") && source.endsWith("'"))
+  ) {
+    source = source.slice(1, -1);
+  }
+  const routes = source
     .split(/[\n,]+/)
     .map((route) => route.trim())
     .filter((route) => route.length > 0);
@@ -25,4 +49,8 @@ export function parseVpnRoutes(text: string): ParsedVpnRoutes {
     routes,
     defaultRoute: routes.find(isDefaultRoute) ?? null,
   };
+}
+
+export function vpnRoutesDisplayText(text: string): string {
+  return parseVpnRoutes(text).routes.join(", ");
 }

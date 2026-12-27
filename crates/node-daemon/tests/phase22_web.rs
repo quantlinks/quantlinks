@@ -434,4 +434,28 @@ fn web_server_serves_bundle_and_hardened_api_bridge_end_to_end() {
     assert_eq!(status, 200);
     assert_eq!(body_json["ok"], Value::Bool(true));
     assert_eq!(body_json["result"]["completed"], Value::Bool(true));
+
+    let (status, body_json) = api_post(port, "/api/shutdown", Some(&token), Some(&origin), "{}");
+    assert_eq!(status, 200);
+    assert_eq!(body_json["ok"], Value::Bool(true));
+    assert_eq!(body_json["result"]["completed"], Value::Bool(true));
+    assert!(
+        body_json["result"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(
+                |step| step.as_str() == Some("stopped_workload=control-plane")
+                    || step.as_str() == Some("stopped_workload=tun-vpn")
+            )
+    );
+    assert!(daemon.shutdown_controller().is_requested());
+    for _attempt in 0..200 {
+        if daemon.shutdown_controller().response_flushed() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(daemon.shutdown_controller().response_flushed());
+    assert!(!body_json.to_string().contains(&token));
 }

@@ -35,7 +35,7 @@ use crate::role::NodeRole;
 use crate::service::DaemonState;
 use crate::time_source::{TimeConfig, TimeSample, TimeSourceKind};
 use crate::update::{UpdateControlConfig, build_update_engine};
-use crate::web::{WebPolicy, WebServer};
+use crate::web::{ShutdownController, WebPolicy, WebServer};
 
 /// Per-launch local credentials minted at daemon start.
 #[non_exhaustive]
@@ -252,6 +252,8 @@ pub struct Daemon {
     credentials: LaunchCredentials,
     /// Loopback web policy.
     web: WebPolicy,
+    /// Coordinated shutdown signal shared with the web bridge.
+    shutdown: Arc<ShutdownController>,
     /// Held single-instance lock, if configured.
     _instance_lock: Option<InstanceLock>,
 }
@@ -377,6 +379,7 @@ impl Daemon {
             identity,
             credentials,
             web,
+            shutdown: Arc::new(ShutdownController::new()),
             _instance_lock: lock,
         })
     }
@@ -426,6 +429,12 @@ impl Daemon {
         &self.web
     }
 
+    /// Returns the coordinated shutdown signal used by the web bridge.
+    #[must_use]
+    pub fn shutdown_controller(&self) -> Arc<ShutdownController> {
+        Arc::clone(&self.shutdown)
+    }
+
     /// Binds the loopback web server for `netd --web` over the live API and
     /// server-held read-only/admin session chains.
     ///
@@ -439,6 +448,7 @@ impl Daemon {
             Arc::clone(&self.api),
             self.credentials.read_only_chain.clone(),
             self.credentials.admin_chain.clone(),
+            Arc::clone(&self.shutdown),
         )
     }
 

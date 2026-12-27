@@ -2240,6 +2240,36 @@ pub struct ApplyFastPathRendezvousRequest {
     pub probe_timeout_ms: u64,
 }
 
+/// One verified service descriptor advertised by a contact.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceServiceDescriptor {
+    /// Stable descriptor identifier within the owner catalog.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Service class (`chat`, `file-transfer`, `site`, `media`, `vpn`, `plugin`, `gateway`, or `other`).
+    #[prost(string, tag = "2")]
+    pub kind: String,
+    /// Human-readable service label.
+    #[prost(string, tag = "3")]
+    pub label: String,
+    /// Contact-usable peer identifier, endpoint, or share link.
+    #[prost(string, tag = "4")]
+    pub locator: String,
+    /// Publication timestamp in milliseconds.
+    #[prost(uint64, tag = "5")]
+    pub published_at_ms: u64,
+    /// Optional expiry timestamp in milliseconds (`0` never expires).
+    #[prost(uint64, tag = "6")]
+    pub expires_at_ms: u64,
+    /// Signing owner DID from the verified service catalog record.
+    #[prost(string, tag = "7")]
+    pub owner_did: String,
+    /// Monotonic catalog sequence counter.
+    #[prost(uint64, tag = "8")]
+    pub sequence: u64,
+}
+
 /// One local contact preference record exposed by workspace API calls.
 #[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
 #[serde(default)]
@@ -2265,6 +2295,9 @@ pub struct WorkspaceContact {
     /// Creation timestamp in milliseconds.
     #[prost(uint64, tag = "7")]
     pub created_at_ms: u64,
+    /// Verified service descriptors discovered for this contact.
+    #[prost(message, repeated, tag = "8")]
+    pub services: Vec<WorkspaceServiceDescriptor>,
 }
 
 /// One saved connection-profile record exposed by workspace API calls.

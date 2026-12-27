@@ -22,6 +22,13 @@ spanning-tree mesh over LAN multicast/IBSS and CGNAT links.
   the DID, root-key short handle, direct/relay socket addresses, and sequence.
   Flat global announce flooding is rejected by policy; discovery is targeted
   DHT or receiver-driven LAN multicast/IBSS.
+- Namespaced mutable records derive their key from
+  `SHA-384("mutable-key" || namespace || publicKey)` so one identity can publish
+  independent signed records (peer binding, service catalog) without sharing
+  sequence state. Signed service catalogs advertise bounded descriptors (id,
+  kind, label, locator, publication/expiry) under a dedicated namespace and are
+  verified for signature, identity/handle binding, namespace, and monotonic
+  sequence before a contact profile displays them.
 - Unannounce on suspend is a single-attempt deterministic state machine with an
   explicit deadline; it never blocks standby or contact-window transitions and
   never retries within a suspend cycle.

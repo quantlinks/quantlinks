@@ -59,8 +59,38 @@ const explain = {
       layers: ["compiled defaults", "signed policy bundle", "user profile"],
     },
     {
+      key: "vpn.enabled",
+      value: "false",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "vpn.split_tunnel",
+      value: "false",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "vpn.dns_mode",
+      value: "disabled",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "vpn.exit_node",
+      value: "",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "vpn.routes",
+      value: "[]",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
       key: "node.preset",
       value: "fast-transfer",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "node.display_name",
+      value: "lunar-ops",
       layers: ["compiled defaults", "user profile"],
     },
     {
@@ -77,6 +107,16 @@ const explain = {
       key: "routing.allow_direct",
       value: "true",
       layers: ["compiled defaults"],
+    },
+    {
+      key: "routing.allow_relay",
+      value: "false",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "routing.allow_garlic",
+      value: "false",
+      layers: ["compiled defaults", "user profile"],
     },
     {
       key: "resolver.upstream",
@@ -384,6 +424,7 @@ function workspaceFor(req) {
     workspace = {
       next_id: 0,
       next_resource: 1,
+      workloads: structuredClone(workloads.workloads),
       contacts: [],
       messages: [
         {
@@ -410,6 +451,17 @@ function workspaceFor(req) {
       dns_allowlist_text: "",
       diagnostics_calls: 0,
       generation: statusTemplate.generation,
+      displayName: "lunar-ops",
+      explainOverrides: {},
+      telemetryConsent: {
+        active: false,
+        private_export: false,
+        public_publish: false,
+        public_fields: [],
+        expires_at_ms: 0,
+        digest_hex: "",
+      },
+      shutdown: false,
       delegations: structuredClone(delegationFixtures),
       resources: new Map(),
       dns_status: {
@@ -427,6 +479,19 @@ function workspaceFor(req) {
     workspaces.set(key, workspace);
   }
   return workspace;
+}
+
+function explainFor(req) {
+  const workspace = workspaceFor(req);
+  const cloned = structuredClone(explain);
+  for (const entry of cloned.entries) {
+    if (entry.key === "node.display_name") {
+      entry.value = workspace.displayName;
+    } else if (Object.hasOwn(workspace.explainOverrides, entry.key)) {
+      entry.value = workspace.explainOverrides[entry.key];
+    }
+  }
+  return cloned;
 }
 
 function cloneWorkspace(workspace) {
@@ -471,6 +536,10 @@ function handleApi(req, res) {
       jsonBody(res, 200, { ok: false, error: "invalid JSON body" });
       return;
     }
+    if (workspaceFor(req).shutdown) {
+      jsonBody(res, 503, { ok: false, error: "daemon is shutting down" });
+      return;
+    }
     let result;
     try {
     switch (method) {
@@ -501,6 +570,7 @@ function handleApi(req, res) {
               verified: false,
               blocked: false,
               created_at_ms: Date.now(),
+              services: [],
             });
           }
         } else {
@@ -517,6 +587,41 @@ function handleApi(req, res) {
             contact.blocked = false;
           } else if (action === "remove") {
             workspace.contacts.splice(existingIndex, 1);
+          } else if (action === "refresh_services") {
+            const now = Date.now();
+            const owner = `did:key:zMock${peer.replace(/[^A-Za-z0-9]/g, "") || "Contact"}Owner`;
+            contact.services = [
+              {
+                id: "chat",
+                kind: "chat",
+                label: "Messages",
+                locator: peer,
+                published_at_ms: now,
+                expires_at_ms: 0,
+                owner_did: owner,
+                sequence: 3,
+              },
+              {
+                id: "file-transfer",
+                kind: "file-transfer",
+                label: "File transfer",
+                locator: "2e7c9a1b4d5e6f708192a3b4c5d6e7f8",
+                published_at_ms: now,
+                expires_at_ms: 0,
+                owner_did: owner,
+                sequence: 3,
+              },
+              {
+                id: "site-share-1",
+                kind: "site",
+                label: `${peer} notes`,
+                locator: "p2p://share/share-1",
+                published_at_ms: now,
+                expires_at_ms: 0,
+                owner_did: owner,
+                sequence: 3,
+              },
+            ];
           } else {
             throw new Error("unsupported contact action");
           }
@@ -762,10 +867,10 @@ function handleApi(req, res) {
         result = { ...statusTemplate, generation: workspaceFor(req).generation };
         break;
       case "explain_config":
-        result = explain;
+        result = explainFor(req);
         break;
       case "list_workloads":
-        result = workloads;
+        result = { workloads: structuredClone(workspaceFor(req).workloads) };
         break;
       case "subscribe": {
         const after = Number(params.after_sequence ?? 0);
@@ -821,6 +926,15 @@ function handleApi(req, res) {
         const changes = parseTomlPatch(params.desired_toml);
         const generation = Number(params.expected_generation ?? workspace.generation) + 1;
         workspace.generation = generation;
+        const displayNameChange = changes.find((change) => change.key === "node.display_name");
+        if (displayNameChange) {
+          workspace.displayName = displayNameChange.new_value;
+        }
+        for (const change of changes) {
+          if (change.key !== "node.display_name") {
+            workspace.explainOverrides[change.key] = change.new_value;
+          }
+        }
         result = {
           operation: {
             operation_id: "op-apply-1",
@@ -898,8 +1012,8 @@ function handleApi(req, res) {
             })),
           ],
           fast_path_sessions: [
-            { session_id: "fp-001", path: "direct", remote: "198.51.100.20:4433", tun_attached: true, tun_mtu: 1380, datagrams_to_quic: 128, datagrams_from_quic: 145 },
-            { session_id: "fp-002", path: "relay", remote: "relay.example:9443", tun_attached: false, tun_mtu: 1400, datagrams_to_quic: 42, datagrams_from_quic: 48 },
+            { session_id: "fp-001", path: "direct", remote: "198.51.100.20:4433", peer_key_prefix: "aa", tun_attached: true, tun_mtu: 1380, datagrams_to_quic: 128, datagrams_from_quic: 145 },
+            { session_id: "fp-002", path: "relay", remote: "relay.example:9443", peer_key_prefix: "bb", tun_attached: false, tun_mtu: 1400, datagrams_to_quic: 42, datagrams_from_quic: 48 },
           ],
           logs: logs.lines,
           qlog_retained_records: 3,
@@ -916,14 +1030,7 @@ function handleApi(req, res) {
           },
           workload_count: 5,
           subscriber_count: 1,
-          telemetry_consent: {
-            active: false,
-            private_export: false,
-            public_publish: false,
-            public_fields: [],
-            expires_at_ms: 0,
-            digest_hex: "",
-          },
+          telemetry_consent: structuredClone(diagnosticsWorkspace.telemetryConsent),
           support_inbox: {
             inbox_id: "inbox-1",
             pending_bundles: 1,
@@ -933,8 +1040,9 @@ function handleApi(req, res) {
         };
         break;
       }
-      case "telemetry_consent_grant":
-        result = {
+      case "telemetry_consent_grant": {
+        const workspace = workspaceFor(req);
+        workspace.telemetryConsent = {
           active: true,
           private_export: Boolean(params.private_export),
           public_publish: Boolean(params.public_publish),
@@ -942,9 +1050,12 @@ function handleApi(req, res) {
           expires_at_ms: Number(params.expires_at_ms ?? 0),
           digest_hex: "abcd1234ef567890",
         };
+        result = structuredClone(workspace.telemetryConsent);
         break;
-      case "telemetry_consent_revoke":
-        result = {
+      }
+      case "telemetry_consent_revoke": {
+        const workspace = workspaceFor(req);
+        workspace.telemetryConsent = {
           active: false,
           private_export: false,
           public_publish: false,
@@ -952,7 +1063,9 @@ function handleApi(req, res) {
           expires_at_ms: 0,
           digest_hex: "",
         };
+        result = structuredClone(workspace.telemetryConsent);
         break;
+      }
       case "support_invite_create":
         result = {
           id: "invite-1",
@@ -1128,15 +1241,75 @@ function handleApi(req, res) {
           };
         }
         break;
-      case "workload_action":
+      case "workload_action": {
+        const workspace = workspaceFor(req);
+        const id = String(params.workload_id ?? "").trim();
+        const action = String(params.action ?? "").trim();
+        if (!["start", "stop", "restart"].includes(action)) {
+          throw new Error("unsupported workload action");
+        }
+        const workload = workspace.workloads.find((entry) => entry.id === id);
+        if (!workload) throw new Error("workload not found");
+        if (action === "start") workload.state = "running";
+        else if (action === "stop") workload.state = "stopped";
+        else {
+          workload.state = "running";
+          workload.restart_count += 1;
+        }
         result = {
-          operation_id: "op-workload-1",
-          kind: String(params.action ?? "action"),
-          state: "running",
-          progress_permille: 500,
+          operation_id: `op-workload-${id}-${action}`,
+          kind: action,
+          state: "completed",
+          progress_permille: 1000,
           terminal_cause: "",
         };
         break;
+      }
+      case "transmit_messages": {
+        const workspace = workspaceFor(req);
+        const maxFrames = Number(params.max_frames ?? 16);
+        const pending = workspace.messages.filter((message) => message.status === "queued");
+        const selected = pending.slice(0, maxFrames);
+        for (const message of selected) message.status = "transmitted";
+        result = {
+          frames: selected.map((message) => ({
+            message_id: message.id,
+            source: message.source,
+            destination: message.destination,
+            envelope: message.envelope,
+            bytes: [],
+          })),
+          remaining: pending.length - selected.length,
+        };
+        break;
+      }
+      case "ingest_message_frames": {
+        const frames = Array.isArray(params.frames) ? params.frames : [];
+        let accepted = 0;
+        let received = 0;
+        let relayed = 0;
+        let rejected = 0;
+        const errors = [];
+        for (const frame of frames) {
+          if (
+            typeof frame !== "object" ||
+            frame === null ||
+            typeof frame.message_id !== "string" ||
+            typeof frame.source !== "string" ||
+            typeof frame.destination !== "string" ||
+            typeof frame.envelope !== "string"
+          ) {
+            rejected += 1;
+            errors.push("invalid message frame");
+            continue;
+          }
+          accepted += 1;
+          if (frame.destination === "lunar-ops") received += 1;
+          else relayed += 1;
+        }
+        result = { accepted, received, relayed, rejected, errors };
+        break;
+      }
       case "get_operation":
         result = {
           operation_id: String(params.operation_id ?? "op-1"),
@@ -1154,6 +1327,15 @@ function handleApi(req, res) {
           ledger_preserved: true,
         };
         break;
+      case "shutdown": {
+        const workspace = workspaceFor(req);
+        workspace.shutdown = true;
+        result = {
+          completed: true,
+          steps: ["stopped_workload=transfer-001", "restore_routes"],
+        };
+        break;
+      }
       case "list_delegations":
         result = { delegations: structuredClone(workspaceFor(req).delegations) };
         break;

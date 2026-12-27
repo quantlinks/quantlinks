@@ -86,16 +86,16 @@ test.describe("localization", () => {
 
   test("messages card renders translated and expanded catalog strings", async ({ page }) => {
     for (const [locale, expected] of [
-      ["en", "Store-and-forward expiry"],
-      ["fr", "Identité locale"],
-      ["es", "Identidad local"],
-      ["ar", "الهوية المحلية"],
-      ["zh-CN", "本地身份"],
-      ["pseudo", "⟦Ļöçåļ ïđëñţïţý⟧"],
+      ["en", "Read and send encrypted messages"],
+      ["fr", "Lisez et envoyez des messages chiffrés"],
+      ["es", "Lee y envía mensajes cifrados"],
+      ["ar", "اقرأ وأرسل الرسائل المشفرة"],
+      ["zh-CN", "与每位联系人阅读和发送加密消息"],
+      ["pseudo", "⟦Ŗëåđ åñđ şëñđ ëñçŕýƥţëđ ɱëşşåĝëş"],
     ] as const) {
       await openApp(page, { locale, route: "messages" });
       const text = stripIsolation(await page.locator("#main-content").innerText());
-      expect(text).not.toContain("messages-expiry");
+      expect(text).not.toContain("messages-description");
       expect(text).toContain(expected);
     }
   });

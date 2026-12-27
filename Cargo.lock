@@ -3685,6 +3685,7 @@ dependencies = [
  "quantlinks-net-media",
  "quantlinks-net-mesh",
  "quantlinks-net-obs",
+ "quantlinks-net-overlay",
  "quantlinks-net-parcel",
  "quantlinks-net-plugins",
  "quantlinks-net-policy",
