@@ -3218,7 +3218,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-air"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-constrained",
  "quantlinks-net-envelope",
@@ -3229,14 +3229,14 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-air-iface"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "serial2",
 ]
 
 [[package]]
 name = "quantlinks-net-api"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "http",
  "http-body",
@@ -3254,7 +3254,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-auth"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "bs58",
  "quantlinks-net-crypto",
@@ -3262,7 +3262,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-blobs"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "brotli",
  "quantlinks-net-auth",
@@ -3274,7 +3274,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-config"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-auth",
  "quantlinks-net-crypto",
@@ -3287,7 +3287,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-constrained"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-crypto",
  "quantlinks-net-envelope",
@@ -3296,7 +3296,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-crypto"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "aws-lc-rs",
  "hbs-lms",
@@ -3311,7 +3311,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-dtn"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-auth",
  "quantlinks-net-constrained",
@@ -3323,7 +3323,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-envelope"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-crypto",
  "serde",
@@ -3332,7 +3332,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-fastpath"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "noq",
  "quantlinks-net-crypto",
@@ -3345,7 +3345,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-keystore"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "argon2",
  "nix",
@@ -3357,7 +3357,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-local-ipc"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "interprocess",
  "nix",
@@ -3368,7 +3368,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-media"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-constrained",
  "quantlinks-net-crypto",
@@ -3377,14 +3377,14 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-mesh"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-crypto",
 ]
 
 [[package]]
 name = "quantlinks-net-obs"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "insta",
  "quantlinks-net-crypto",
@@ -3395,7 +3395,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-overlay"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-auth",
  "quantlinks-net-crypto",
@@ -3405,7 +3405,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-parcel"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-constrained",
  "redb",
@@ -3414,7 +3414,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-plugins"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "http",
  "http-body",
@@ -3440,7 +3440,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-policy"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-auth",
  "quantlinks-net-crypto",
@@ -3452,7 +3452,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-release"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-air",
  "quantlinks-net-air-iface",
@@ -3469,7 +3469,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-resilience"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-air",
  "quantlinks-net-constrained",
@@ -3477,7 +3477,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-resolver"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-auth",
  "quantlinks-net-crypto",
@@ -3486,7 +3486,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-resource"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-crypto",
  "quantlinks-net-mesh",
@@ -3494,11 +3494,11 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-supervisor"
-version = "1.4.0"
+version = "1.4.1"
 
 [[package]]
 name = "quantlinks-net-support"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-crypto",
  "serde",
@@ -3506,7 +3506,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-sync"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "automerge",
  "loro",
@@ -3522,7 +3522,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-telemetry"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-crypto",
  "serde",
@@ -3530,7 +3530,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-telemetry-collector"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-crypto",
  "quantlinks-net-telemetry",
@@ -3540,7 +3540,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-transport-io"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "bytes",
  "compio",
@@ -3556,7 +3556,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-transport-proto"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "insta",
  "noq-proto",
@@ -3569,7 +3569,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-ui"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "icu_collator",
  "icu_locale_core",
@@ -3581,7 +3581,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-update"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-crypto",
  "serde",
@@ -3590,7 +3590,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-verification"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "quantlinks-net-auth",
  "quantlinks-net-blobs",
@@ -3614,7 +3614,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-vpn"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "libc",
  "quantlinks-net-auth",
@@ -3627,7 +3627,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-net-web"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "bytes",
  "h3",
@@ -3649,7 +3649,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-netctl"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "insta",
  "quantlinks-net-api",
@@ -3664,7 +3664,7 @@ dependencies = [
 
 [[package]]
 name = "quantlinks-node-daemon"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "noq",
  "quantlinks-net-air",
