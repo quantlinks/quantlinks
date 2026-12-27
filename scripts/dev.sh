@@ -210,6 +210,9 @@ cmd_run() {
   fi
   mkdir -p "$state_dir"
   local -a args=(--role "$role")
+  if [[ "${QUANTLINKS_DEV_HOST_NETWORK:-0}" != "1" ]]; then
+    args+=(--no-host-network)
+  fi
   if [[ "$web" == "1" ]]; then
     args+=(--web --web-port "$web_port")
   fi

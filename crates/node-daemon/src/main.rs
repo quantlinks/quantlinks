@@ -10,6 +10,7 @@
     reason = "CLI option fields are grouped by feature, boolean flags mirror CLI switches, and daemon startup wiring groups update-config validation"
 )]
 
+use core::time::Duration;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -43,6 +44,8 @@ struct Options {
     doctor: bool,
     /// Apply doctor repairs.
     repair: bool,
+    /// Keep host networking in memory instead of programming the real host.
+    no_host_network: bool,
     /// Optional opt-in OTLP endpoint.
     otlp_endpoint: Option<String>,
     /// Optional injected Unix time seconds.
@@ -71,6 +74,7 @@ impl Default for Options {
             web_port: 9_443,
             doctor: false,
             repair: false,
+            no_host_network: false,
             otlp_endpoint: None,
             time_unix: None,
             update_trust_root: None,
@@ -93,6 +97,7 @@ fn parse_args() -> Result<Options, DaemonError> {
             "--once" => options.once = true,
             "--doctor" => options.doctor = true,
             "--repair" => options.repair = true,
+            "--no-host-network" => options.no_host_network = true,
             "--help" | "-h" => options.help = true,
             "--role" => {
                 let value = next_value(&mut args, "--role")?;
@@ -171,7 +176,7 @@ fn state_dir_hash(path: &std::path::Path) -> u64 {
 fn run(options: &Options) -> Result<String, DaemonError> {
     if options.help {
         return Ok(String::from(
-            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--time-unix SECS] [--otlp-endpoint URL] [--policy-bundle PATH]... [--update-trust-root PATH --update-channel stable|beta|nightly] [--update-source URL]\n",
+            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--no-host-network] [--time-unix SECS] [--otlp-endpoint URL] [--policy-bundle PATH]... [--update-trust-root PATH --update-channel stable|beta|nightly] [--update-source URL]\n",
         ));
     }
     std::fs::create_dir_all(&options.state_dir)
@@ -197,9 +202,14 @@ fn run(options: &Options) -> Result<String, DaemonError> {
     let state_hash = state_dir_hash(&options.state_dir);
     let keystore_service = format!("org.quantlinks.netd-{state_hash:016x}");
     let keystore_fallback = options.state_dir.join("keystore-fallback");
+    let host: Box<dyn node_daemon::HostNetwork> = if options.no_host_network {
+        Box::new(node_daemon::MockHostNetwork::new())
+    } else {
+        Box::new(PlatformHostNetwork::new())
+    };
     let mut config = DaemonConfig::new(
         options.role,
-        Box::new(PlatformHostNetwork::new()),
+        host,
         Box::new(FileJournal::new(&journal_path)),
     )
     .with_identity_backend(IdentityBackend::platform(
@@ -274,6 +284,7 @@ fn run(options: &Options) -> Result<String, DaemonError> {
         .clone()
         .unwrap_or_else(|| options.state_dir.join("netd-session.json"));
     daemon.write_session_file(&session_path)?;
+    let shutdown = daemon.shutdown_controller();
     if options.web {
         let web = daemon.web_server()?;
         let _web_thread = std::thread::spawn(move || {
@@ -286,6 +297,13 @@ fn run(options: &Options) -> Result<String, DaemonError> {
     );
     if !options.once {
         let server = daemon.local_server(endpoint)?;
+        if options.web {
+            let _local_thread = std::thread::spawn(move || {
+                let _result = server.serve_forever();
+            });
+            wait_for_shutdown(&shutdown);
+            return Ok(String::new());
+        }
         server.serve_forever()?;
         return Ok(String::new());
     }
@@ -309,6 +327,21 @@ fn run(options: &Options) -> Result<String, DaemonError> {
             String::from("local status smoke failed")
         })))
     }
+}
+
+/// Blocks until the web bridge requests coordinated process shutdown and has
+/// finished writing its response.
+fn wait_for_shutdown(shutdown: &node_daemon::ShutdownController) {
+    while !shutdown.is_requested() {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    for _attempt in 0..200 {
+        if shutdown.response_flushed() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::thread::sleep(Duration::from_millis(50));
 }
 
 /// Writes one line to stdout.

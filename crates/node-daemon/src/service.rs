@@ -2530,6 +2530,57 @@ impl DaemonState {
         Ok(())
     }
 
+    /// Stops live workloads, transport workers, tunnels, and host networking
+    /// state in preparation for process exit.
+    ///
+    /// # Errors
+    ///
+    /// Returns state lock or fast-path shutdown errors.
+    pub fn shutdown_all(&self) -> Result<Vec<String>, DaemonError> {
+        let mut steps = Vec::new();
+        let stopped_fast_paths = self.stop_all_fast_path_sessions()?;
+        steps.push(format!("fast_path_sessions={stopped_fast_paths}"));
+        self.stop_transport_worker()?;
+        steps.push(String::from("transport_worker"));
+        self.stop_dns_stub();
+        steps.push(String::from("dns_stub"));
+        self.stop_telemetry_ingest()?;
+        steps.push(String::from("telemetry_ingest"));
+        if let Ok(mut services) = self.services.lock() {
+            services.emergency_stop();
+            steps.push(String::from("workload_services"));
+        }
+        let mut guard = self.lock()?;
+        let (workloads, report) = {
+            let DaemonInner {
+                supervisor, host, ..
+            } = &mut *guard;
+            let workloads: Vec<String> = supervisor
+                .workloads()
+                .into_iter()
+                .map(|workload| workload.id)
+                .collect();
+            let mut hooks = HostEmergencyHooks {
+                host: host.as_mut(),
+            };
+            let report = supervisor.emergency_stop(&mut hooks);
+            (workloads, report)
+        };
+        for workload in workloads {
+            steps.push(format!("stopped_workload={workload}"));
+        }
+        for step in report.steps {
+            let name = step.step.name();
+            if step.ok {
+                steps.push(String::from(name));
+            } else {
+                steps.push(format!("{name}=skipped"));
+            }
+        }
+        push_log(&mut guard, "info", "daemon shutdown prepared for exit");
+        Ok(steps)
+    }
+
     /// Returns the telemetry ingest worker status when running.
     ///
     /// # Errors
@@ -3861,6 +3912,7 @@ impl ApiStateSource for DaemonState {
             config_contact_plan_active,
             policy_provenance,
             event_epoch,
+            now_ms,
         ) = {
             let inner = self.lock().map_err(ApiError::from)?;
             let envelope = if inner.profile.e0_only
@@ -3879,8 +3931,31 @@ impl ApiStateSource for DaemonState {
                 inner.config.resilience.contact_plan_id.is_some(),
                 inner.policy_provenance.clone(),
                 inner.event_epoch,
+                inner.clock_ms.max(inner.virtual_ms),
             )
         };
+        let mut peers = BTreeSet::new();
+        if let Ok(fastpath) = self.fastpath.lock() {
+            for session in fastpath.statuses() {
+                let peer = session.peer_key_prefix.trim().to_string();
+                if peer.is_empty() {
+                    let remote = session.remote.trim().to_string();
+                    if !remote.is_empty() {
+                        peers.insert(remote);
+                    }
+                } else {
+                    peers.insert(peer);
+                }
+            }
+        }
+        if let Ok(mesh) = self.mesh.lock() {
+            for path in mesh.paths_at(now_ms) {
+                if !path.destination.is_empty() {
+                    peers.insert(path.destination);
+                }
+            }
+        }
+        let active_peers = u32::try_from(peers.len()).unwrap_or(u32::MAX);
         let (service_snapshot, contact_plan_active) = self.services.lock().map_or_else(
             |_| (WorkloadServiceSnapshot::default(), false),
             |services| {
@@ -3901,7 +3976,7 @@ impl ApiStateSource for DaemonState {
             envelope,
             preset,
             generation,
-            active_peers: 0,
+            active_peers,
             queue_depth,
             airtime_utilization_permille: 0,
             duty_cycle_compliant: true,

@@ -989,3 +989,14 @@ diagnostics-radio-rx = إطارات استقبال الراديو
 diagnostics-radio-tx-errors = أخطاء إرسال الراديو
 diagnostics-radio-rx-dropped = استقبال الراديو المسقط
 messages-too-long = تتجاوز هذه الرسالة حد 64 كيبيبايت.
+
+shutdown-button = إيقاف التشغيل والخروج
+shutdown-button-aria = إيقاف جميع تطبيقات Quantlinks وإغلاق علامة التبويب هذه
+shutdown-button-hint = يوقف كل تطبيقات Quantlinks قيد التشغيل، ويستعيد حالة شبكة المضيف، ويغلق علامة التبويب هذه بعد اكتمال الإيقاف.
+shutdown-progress = جارٍ إيقاف جميع تطبيقات Quantlinks…
+shutdown-incomplete = تعذّر إيقاف جميع تطبيقات Quantlinks.
+shutdown-timeout = انتهت مهلة الانتظار لإيقاف تطبيقات Quantlinks.
+shutdown-complete = تم إيقاف جميع تطبيقات Quantlinks.
+shutdown-complete-hint = يمكنك إغلاق علامة التبويب هذه الآن.
+shutdown-complete-title = تم إيقاف Quantlinks
+diagnostics-telemetry-fields-required = أدخل حقلاً عاماً واحداً على الأقل عند تفعيل النشر العام.

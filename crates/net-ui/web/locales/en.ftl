@@ -976,3 +976,14 @@ diagnostics-radio-rx = Radio RX frames
 diagnostics-radio-tx-errors = Radio TX errors
 diagnostics-radio-rx-dropped = Radio RX dropped
 messages-too-long = This message exceeds the 64 KiB limit.
+
+shutdown-button = Shutdown and exit
+shutdown-button-aria = Shut down all Quantlinks apps and close this tab
+shutdown-button-hint = Stop every running Quantlinks app, restore host network state, and close this tab after shutdown completes.
+shutdown-progress = Shutting down all Quantlinks apps…
+shutdown-incomplete = Not all Quantlinks apps could be stopped.
+shutdown-timeout = Timed out waiting for Quantlinks apps to stop.
+shutdown-complete = All Quantlinks apps are shut down.
+shutdown-complete-hint = You can close this tab now.
+shutdown-complete-title = Quantlinks shut down
+diagnostics-telemetry-fields-required = Enter at least one public field when public publication is enabled.

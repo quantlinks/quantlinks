@@ -10,12 +10,54 @@ use alloc::vec::Vec;
 use core::fmt;
 use core::net::Ipv4Addr;
 use core::net::SocketAddr;
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use core::time::Duration;
 use std::net::TcpListener;
 
 /// Maximum concurrent loopback web connections accepted by netd.
 const MAX_WEB_CONNECTIONS: usize = 64;
+
+/// Coordinated shutdown flag shared by the web bridge and daemon entrypoint.
+#[derive(Debug, Default)]
+pub struct ShutdownController {
+    /// Whether a shutdown has been requested.
+    requested: AtomicBool,
+    /// Whether the web response requesting shutdown has finished writing.
+    response_flushed: AtomicBool,
+}
+
+impl ShutdownController {
+    /// Creates an idle shutdown controller.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            requested: AtomicBool::new(false),
+            response_flushed: AtomicBool::new(false),
+        }
+    }
+
+    /// Records that shutdown was requested.
+    pub fn request(&self) {
+        self.requested.store(true, Ordering::Release);
+    }
+
+    /// Returns whether shutdown was requested.
+    #[must_use]
+    pub fn is_requested(&self) -> bool {
+        self.requested.load(Ordering::Acquire)
+    }
+
+    /// Records that the shutdown response completed on the socket.
+    pub fn mark_response_flushed(&self) {
+        self.response_flushed.store(true, Ordering::Release);
+    }
+
+    /// Returns whether the shutdown response was flushed.
+    #[must_use]
+    pub fn response_flushed(&self) -> bool {
+        self.response_flushed.load(Ordering::Acquire)
+    }
+}
 
 use net_api::{
     ApplyConfigRequest, ApplyUpdateRequest, AuthorizeSupportReaderRequest,
@@ -32,7 +74,7 @@ use net_api::{
     SubscribeRequest, TransmitMessagesRequest, UpdateDnsBlocklistRequest, WorkloadActionRequest,
     WriteSupportBundleRequest,
 };
-use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
+use net_ui::{ShutdownResponse, WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
 
 use crate::error::DaemonError;
 use crate::local::collect_events;
@@ -353,6 +395,8 @@ pub struct NodeWebBackend {
     read_only_chain: Vec<u8>,
     /// Admin session chain for mutations held server-side.
     admin_chain: Vec<u8>,
+    /// Shared shutdown signal for the daemon entrypoint.
+    shutdown: Arc<ShutdownController>,
 }
 
 impl fmt::Debug for NodeWebBackend {
@@ -371,11 +415,13 @@ impl NodeWebBackend {
         api: Arc<NodeApi<DaemonState>>,
         read_only_chain: Vec<u8>,
         admin_chain: Vec<u8>,
+        shutdown: Arc<ShutdownController>,
     ) -> Self {
         Self {
             api,
             read_only_chain,
             admin_chain,
+            shutdown,
         }
     }
 
@@ -792,6 +838,25 @@ impl WebApiBackend for NodeWebBackend {
             .map_err(|error| error.to_string())
     }
 
+    fn shutdown(&self) -> Result<ShutdownResponse, String> {
+        if self.shutdown.is_requested() {
+            return Ok(ShutdownResponse {
+                completed: true,
+                steps: vec![String::from("shutdown_already_requested")],
+            });
+        }
+        let steps = self
+            .api
+            .state()
+            .shutdown_all()
+            .map_err(|error| error.to_string())?;
+        self.shutdown.request();
+        Ok(ShutdownResponse {
+            completed: true,
+            steps,
+        })
+    }
+
     fn workload_action(
         &self,
         workload_id: &str,
@@ -973,6 +1038,8 @@ pub struct WebServer {
     handler: Arc<WebHandler<NodeWebAuthorizer, NodeWebBackend>>,
     /// Active connection counter enforcing a bounded worker budget.
     active_connections: Arc<AtomicUsize>,
+    /// Shared shutdown signal observed after a shutdown response is written.
+    shutdown: Arc<ShutdownController>,
 }
 
 impl fmt::Debug for WebServer {
@@ -995,6 +1062,7 @@ impl WebServer {
         api: Arc<NodeApi<DaemonState>>,
         read_only_chain: Vec<u8>,
         admin_chain: Vec<u8>,
+        shutdown: Arc<ShutdownController>,
     ) -> Result<Self, DaemonError> {
         if !policy.is_enabled() {
             return Err(DaemonError::WebDisabled);
@@ -1003,12 +1071,18 @@ impl WebServer {
         let listener = TcpListener::bind(addr)
             .map_err(|error| DaemonError::Io(format!("web bind {addr} failed: {error}")))?;
         let authorizer = NodeWebAuthorizer::new(policy);
-        let backend = Arc::new(NodeWebBackend::new(api, read_only_chain, admin_chain));
+        let backend = Arc::new(NodeWebBackend::new(
+            api,
+            read_only_chain,
+            admin_chain,
+            Arc::clone(&shutdown),
+        ));
         let handler = Arc::new(WebHandler::new(authorizer, backend));
         Ok(Self {
             listener,
             handler,
             active_connections: Arc::new(AtomicUsize::new(0)),
+            shutdown,
         })
     }
 
@@ -1050,8 +1124,12 @@ impl WebServer {
             }
             let handler = Arc::clone(&self.handler);
             let active = Arc::clone(&self.active_connections);
+            let shutdown = Arc::clone(&self.shutdown);
             let _worker = std::thread::spawn(move || {
                 let _outcome = net_ui::serve_connection(&handler, stream);
+                if shutdown.is_requested() {
+                    shutdown.mark_response_flushed();
+                }
                 let _finished = active.fetch_sub(1, Ordering::Relaxed);
             });
         }

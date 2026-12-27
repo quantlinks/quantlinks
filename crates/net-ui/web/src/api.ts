@@ -342,6 +342,11 @@ export interface LogTailResponse {
   dropped_lines: number;
 }
 
+export interface ShutdownResponse {
+  completed: boolean;
+  steps: string[];
+}
+
 export interface EmergencyStopResponse {
   completed: boolean;
   steps: string[];
@@ -677,6 +682,7 @@ export interface NetApiClient {
   ): Promise<OperationHandle>;
   getOperation(operationId: string): Promise<OperationHandle>;
   emergencyStop(reason: string, idempotencyKey: string): Promise<EmergencyStopResponse>;
+  shutdown(): Promise<ShutdownResponse>;
   logTail(maxLines: number): Promise<LogTailResponse>;
   subscribe(afterSequence: number): Promise<ApiEvent[]>;
   doctor(repair: boolean): Promise<DoctorResponse>;
@@ -787,21 +793,61 @@ type ApiCall = <T>(method: string, params?: Record<string, unknown>) => Promise<
 let launchToken: string | null = null;
 let explicitLaunchRoute = false;
 
+function readHistoryLaunchToken(): string | null {
+  try {
+    const state: unknown = window.history.state;
+    if (isRecord(state)) {
+      const token = state["quantlinksLaunchToken"];
+      if (typeof token === "string" && token.length > 0) return token;
+    }
+  } catch {
+    // History state can be unavailable in hardened or sandboxed contexts.
+  }
+  return null;
+}
+
+export function persistLaunchToken(): void {
+  if (!launchToken || window.__TAURI_INTERNALS__) return;
+  if (readHistoryLaunchToken() === launchToken) return;
+  try {
+    const current: unknown = window.history.state;
+    const state: Record<string, unknown> = isRecord(current) ? { ...current } : {};
+    state["quantlinksLaunchToken"] = launchToken;
+    window.history.replaceState(state, "", window.location.href);
+  } catch {
+    // History state is unavailable; the in-memory token still works until reload.
+  }
+}
+
 export function consumeLaunchToken(): void {
   const hash = window.location.hash;
-  if (!hash.startsWith("#token=")) return;
-  const params = new URLSearchParams(hash.slice(1));
-  launchToken = params.get("token");
-  const route = params.get("route");
-  explicitLaunchRoute = route !== null;
-  const next = route ?? "/overview";
-  window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/${next.replace(/^\/+/, "")}`);
+  if (hash.startsWith("#token=")) {
+    const params = new URLSearchParams(hash.slice(1));
+    launchToken = params.get("token");
+    const route = params.get("route");
+    explicitLaunchRoute = route !== null;
+    const next = route ?? "/overview";
+    const nextUrl = `${window.location.pathname}${window.location.search}#/${next.replace(/^\/+/, "")}`;
+    try {
+      window.history.replaceState(null, "", nextUrl);
+    } catch {
+      window.location.hash = `/${next.replace(/^\/+/, "")}`;
+    }
+  }
+  if (!launchToken) {
+    launchToken = readHistoryLaunchToken();
+  }
+  persistLaunchToken();
 }
 
 // True when the process launch explicitly named a route (deep link, redirect,
 // test harness), so the first-run gate must not override it.
 export function launchRouteWasRequested(): boolean {
   return explicitLaunchRoute;
+}
+
+export function hasLaunchToken(): boolean {
+  return launchToken !== null;
 }
 
 export function createClient(): NetApiClient {
@@ -888,6 +934,7 @@ function clientFromCall(call: ApiCall): NetApiClient {
         reason,
         idempotency_key: idempotencyKey,
       }),
+    shutdown: () => call("shutdown"),
     logTail: (maxLines) => call("log_tail", { max_lines: maxLines }),
     subscribe: (afterSequence) => call("subscribe", { after_sequence: afterSequence }),
     doctor: (repair) => call("doctor", { repair }),

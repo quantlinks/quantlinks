@@ -31,7 +31,7 @@ use net_api::{
     WriteSupportBundleResponse,
 };
 use net_local_ipc::LocalEndpoint;
-use net_ui::{DiagnosticProbe, WebApiBackend, dispatch_backend_call};
+use net_ui::{DiagnosticProbe, ShutdownResponse, WebApiBackend, dispatch_backend_call};
 use netctl::client::DaemonClient;
 use netctl::{CliErrorKind, LocalApiClient, SessionCredentials};
 use tauri::menu::{Menu, MenuItem};
@@ -334,6 +334,7 @@ struct ShellBackend {
     config: ShellConfig,
     session: Mutex<Option<CachedSession>>,
     startup_note: Option<String>,
+    personal_node: Arc<Mutex<PersonalNode>>,
 }
 
 impl ShellBackend {
@@ -342,11 +343,17 @@ impl ShellBackend {
             config,
             session: Mutex::new(None),
             startup_note: None,
+            personal_node: Arc::new(Mutex::new(PersonalNode::existing())),
         }
     }
 
     fn with_startup_note(mut self, startup_note: Option<String>) -> Self {
         self.startup_note = startup_note;
+        self
+    }
+
+    fn with_personal_node(mut self, personal_node: Arc<Mutex<PersonalNode>>) -> Self {
+        self.personal_node = personal_node;
         self
     }
 
@@ -700,6 +707,29 @@ impl WebApiBackend for ShellBackend {
         idempotency_key: &str,
     ) -> Result<EmergencyStopResponse, String> {
         self.call(|client| client.emergency_stop(reason, idempotency_key))
+    }
+
+    fn shutdown(&self) -> Result<ShutdownResponse, String> {
+        let mut steps = Vec::new();
+        match self.call(|client| client.emergency_stop("shutdown from desktop UI", "desktop-shutdown"))
+        {
+            Ok(response) => steps.extend(response.steps),
+            Err(error) => steps.push(format!("emergency_stop={error}")),
+        }
+        let Ok(mut node) = self.personal_node.lock() else {
+            return Err(String::from("personal node lock is poisoned"));
+        };
+        let owned_child = node.child.is_some();
+        node.terminate();
+        steps.push(if owned_child {
+            String::from("personal_node")
+        } else {
+            String::from("external_node_stopped")
+        });
+        Ok(ShutdownResponse {
+            completed: true,
+            steps,
+        })
     }
 
     fn log_tail(&self, max_lines: u32) -> Result<LogTailResponse, String> {
@@ -1080,6 +1110,13 @@ async fn net_api_call(
             .body(body)
             .show();
     }
+    if method == "shutdown" {
+        let exit_app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(250));
+            exit_app.exit(0);
+        });
+    }
     Ok(result)
 }
 
@@ -1182,11 +1219,16 @@ fn main() {
         return;
     }
 
-    let (mut personal_node, startup_note) = ensure_personal_node(&config);
+    let (personal_node, startup_note) = ensure_personal_node(&config);
     if let Some(note) = &startup_note {
         eprintln!("quantlinks-desktop: {note}");
     }
-    let backend = Arc::new(ShellBackend::new(config).with_startup_note(startup_note));
+    let personal_node = Arc::new(Mutex::new(personal_node));
+    let backend = Arc::new(
+        ShellBackend::new(config)
+            .with_startup_note(startup_note)
+            .with_personal_node(Arc::clone(&personal_node)),
+    );
 
     let app = tauri::Builder::default()
         .manage(Arc::clone(&backend))
@@ -1248,8 +1290,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build quantlinks desktop shell");
     app.run(move |_app_handle, event| {
-        if matches!(event, tauri::RunEvent::Exit) {
-            personal_node.terminate();
+        if matches!(event, tauri::RunEvent::Exit)
+            && let Ok(mut node) = personal_node.lock()
+        {
+            node.terminate();
         }
     });
 }

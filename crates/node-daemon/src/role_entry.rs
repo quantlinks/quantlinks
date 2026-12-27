@@ -17,6 +17,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 use core::sync::atomic::{AtomicU64, Ordering};
+use core::time::Duration;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -606,6 +607,7 @@ fn run_daemon_role(role: SelfHostRole, options: &RoleOptions) -> Result<String, 
     if role == SelfHostRole::Gateway {
         let _addr = daemon.bind_http3_gateway(options.gateway_port)?;
     }
+    let shutdown = daemon.shutdown_controller();
     if options.web_port.is_some() {
         let web = daemon.web_server()?;
         let _thread = std::thread::spawn(move || {
@@ -617,8 +619,30 @@ fn run_daemon_role(role: SelfHostRole, options: &RoleOptions) -> Result<String, 
         LocalEndpoint::new,
     );
     let server = daemon.local_server(endpoint)?;
+    if options.web_port.is_some() {
+        let _local_thread = std::thread::spawn(move || {
+            let _ignored = server.serve_forever();
+        });
+        wait_for_shutdown(&shutdown);
+        return Ok(String::new());
+    }
     server.serve_forever()?;
     Ok(String::new())
+}
+
+/// Blocks until the web bridge requests coordinated process shutdown and has
+/// finished writing its response.
+fn wait_for_shutdown(shutdown: &crate::web::ShutdownController) {
+    while !shutdown.is_requested() {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    for _attempt in 0..200 {
+        if shutdown.response_flushed() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::thread::sleep(Duration::from_millis(50));
 }
 
 /// Stable FNV-1a hash used to isolate per-state-dir keystore namespaces.

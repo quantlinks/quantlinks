@@ -59,8 +59,38 @@ const explain = {
       layers: ["compiled defaults", "signed policy bundle", "user profile"],
     },
     {
+      key: "vpn.enabled",
+      value: "false",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "vpn.split_tunnel",
+      value: "false",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "vpn.dns_mode",
+      value: "disabled",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "vpn.exit_node",
+      value: "",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "vpn.routes",
+      value: "[]",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
       key: "node.preset",
       value: "fast-transfer",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "node.display_name",
+      value: "lunar-ops",
       layers: ["compiled defaults", "user profile"],
     },
     {
@@ -410,6 +440,9 @@ function workspaceFor(req) {
       dns_allowlist_text: "",
       diagnostics_calls: 0,
       generation: statusTemplate.generation,
+      displayName: "lunar-ops",
+      explainOverrides: {},
+      shutdown: false,
       delegations: structuredClone(delegationFixtures),
       resources: new Map(),
       dns_status: {
@@ -427,6 +460,19 @@ function workspaceFor(req) {
     workspaces.set(key, workspace);
   }
   return workspace;
+}
+
+function explainFor(req) {
+  const workspace = workspaceFor(req);
+  const cloned = structuredClone(explain);
+  for (const entry of cloned.entries) {
+    if (entry.key === "node.display_name") {
+      entry.value = workspace.displayName;
+    } else if (Object.hasOwn(workspace.explainOverrides, entry.key)) {
+      entry.value = workspace.explainOverrides[entry.key];
+    }
+  }
+  return cloned;
 }
 
 function cloneWorkspace(workspace) {
@@ -469,6 +515,10 @@ function handleApi(req, res) {
       params = raw.length > 0 ? JSON.parse(raw) : {};
     } catch {
       jsonBody(res, 200, { ok: false, error: "invalid JSON body" });
+      return;
+    }
+    if (workspaceFor(req).shutdown) {
+      jsonBody(res, 503, { ok: false, error: "daemon is shutting down" });
       return;
     }
     let result;
@@ -762,7 +812,7 @@ function handleApi(req, res) {
         result = { ...statusTemplate, generation: workspaceFor(req).generation };
         break;
       case "explain_config":
-        result = explain;
+        result = explainFor(req);
         break;
       case "list_workloads":
         result = workloads;
@@ -821,6 +871,15 @@ function handleApi(req, res) {
         const changes = parseTomlPatch(params.desired_toml);
         const generation = Number(params.expected_generation ?? workspace.generation) + 1;
         workspace.generation = generation;
+        const displayNameChange = changes.find((change) => change.key === "node.display_name");
+        if (displayNameChange) {
+          workspace.displayName = displayNameChange.new_value;
+        }
+        for (const change of changes) {
+          if (change.key !== "node.display_name") {
+            workspace.explainOverrides[change.key] = change.new_value;
+          }
+        }
         result = {
           operation: {
             operation_id: "op-apply-1",
@@ -898,8 +957,8 @@ function handleApi(req, res) {
             })),
           ],
           fast_path_sessions: [
-            { session_id: "fp-001", path: "direct", remote: "198.51.100.20:4433", tun_attached: true, tun_mtu: 1380, datagrams_to_quic: 128, datagrams_from_quic: 145 },
-            { session_id: "fp-002", path: "relay", remote: "relay.example:9443", tun_attached: false, tun_mtu: 1400, datagrams_to_quic: 42, datagrams_from_quic: 48 },
+            { session_id: "fp-001", path: "direct", remote: "198.51.100.20:4433", peer_key_prefix: "aa", tun_attached: true, tun_mtu: 1380, datagrams_to_quic: 128, datagrams_from_quic: 145 },
+            { session_id: "fp-002", path: "relay", remote: "relay.example:9443", peer_key_prefix: "bb", tun_attached: false, tun_mtu: 1400, datagrams_to_quic: 42, datagrams_from_quic: 48 },
           ],
           logs: logs.lines,
           qlog_retained_records: 3,
@@ -1154,6 +1213,15 @@ function handleApi(req, res) {
           ledger_preserved: true,
         };
         break;
+      case "shutdown": {
+        const workspace = workspaceFor(req);
+        workspace.shutdown = true;
+        result = {
+          completed: true,
+          steps: ["stopped_workload=transfer-001", "restore_routes"],
+        };
+        break;
+      }
       case "list_delegations":
         result = { delegations: structuredClone(workspaceFor(req).delegations) };
         break;

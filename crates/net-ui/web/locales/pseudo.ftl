@@ -977,3 +977,14 @@ diagnostics-radio-rx = ⟦Ŗåđïö ŖX ƒŕåɱëş⟧
 diagnostics-radio-tx-errors = ⟦Ŗåđïö ŢX ëŕŕöŕş⟧
 diagnostics-radio-rx-dropped = ⟦Ŗåđïö ŖX đŕöƥƥëđ⟧
 messages-too-long = ⟦Ţħïş ɱëşşåĝë ëẋçëëđş ţħë 64 ĶïƁ ļïɱïţ.⟧
+
+shutdown-button = ⟦Şħüţ đöŵñ åñđ ëẋïţ⟧
+shutdown-button-aria = ⟦Şħüţ đöŵñ åļļ Ɋüåñţļïñķş åṕṕş åñđ çļöşë ţħïş ţåƀ⟧
+shutdown-button-hint = ⟦Şţöṕ ëṽëŕý ŕüññïñĝ Ɋüåñţļïñķş åṕṕ, ŕëşţöŕë ħöşţ ñëţŵöŕķ şţåţë, åñđ çļöşë ţħïş ţåƀ åƒţëŕ şħüţđöŵñ çöɱṕļëţëş.⟧
+shutdown-progress = ⟦Şħüţţïñĝ đöŵñ åļļ Ɋüåñţļïñķş åṕṕş…⟧
+shutdown-incomplete = ⟦Ñöţ åļļ Ɋüåñţļïñķş åṕṕş çöüļđ ƀë şţöṕṕëđ.⟧
+shutdown-timeout = ⟦Ţïɱëđ öüţ ŵåïţïñĝ ƒöŕ Ɋüåñţļïñķş åṕṕş ţö şţöṕ.⟧
+shutdown-complete = ⟦Åļļ Ɋüåñţļïñķş åṕṕş åŕë şħüţ đöŵñ.⟧
+shutdown-complete-hint = ⟦Ýöü çåñ çļöşë ţħïş ţåƀ ñöŵ.⟧
+shutdown-complete-title = ⟦Ɋüåñţļïñķş şħüţ đöŵñ⟧
+diagnostics-telemetry-fields-required = ⟦Ëñţëŕ åţ ļëåşţ öñë ṕüƀļïç ƒïëļđ ŵħëñ ṕüƀļïç ṕüƀļïçåţïöñ ïş ëñåƀļëđ.⟧

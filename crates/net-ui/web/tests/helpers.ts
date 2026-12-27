@@ -62,7 +62,7 @@ export function navLink(page: Page, route: string) {
   return page.locator(`.app-nav a[data-route="${route}"]`);
 }
 
-const MORE_NAV_ROUTES = new Set([
+const SECONDARY_ROUTES = new Set([
   "setup",
   "transfers",
   "sites",
@@ -75,13 +75,14 @@ const MORE_NAV_ROUTES = new Set([
 ]);
 
 export async function clickNav(page: Page, route: string): Promise<void> {
-  if (MORE_NAV_ROUTES.has(route)) {
-    await page.locator("#nav-more").evaluate((node) => {
-      if (node instanceof HTMLDetailsElement) node.open = true;
-    });
-    await expect(navLink(page, route)).toBeVisible();
+  if (SECONDARY_ROUTES.has(route) && (await navLink(page, route).count()) === 0) {
+    await page.locator('.app-nav a[data-route="more"]').click();
+    await expect(page.locator(".nav-tabs-secondary")).toBeVisible();
   }
+  await expect(navLink(page, route)).toBeVisible();
   await navLink(page, route).click();
+  await expect(page).toHaveURL(new RegExp(`#/${route.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+  await expect(navLink(page, route)).toHaveAttribute("aria-current", "page");
 }
 
 export function stripIsolation(text: string): string {

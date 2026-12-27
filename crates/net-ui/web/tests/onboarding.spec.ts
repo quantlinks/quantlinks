@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Page } from "@playwright/test";
-import { BASE_URL, E2E_TOKEN, openApp, stripIsolation } from "./helpers";
+import { BASE_URL, E2E_TOKEN, navigate, openApp, stripIsolation } from "./helpers";
 
 async function regionText(page: Page, selector: string): Promise<string> {
   return stripIsolation(await page.locator(selector).innerText());
@@ -45,6 +45,10 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#setup-toml-preview")).toContainText('split_tunnel = false');
     await expect(page.locator("#setup-toml-preview")).toContainText('dns_mode = "remote"');
     await expect(page.locator("#setup-toml-preview")).toContainText("enable_dht = true");
+    await expect(page.locator("#setup-toml-preview")).toContainText(
+      'allowed_routing_profiles = ["direct-multipath", "compact-spanning-mesh", "garlic-mixnet"]',
+    );
+    await expect(page.locator("#setup-toml-preview")).toContainText("allow_garlic = true");
     await expect(page.locator("#setup-toml-preview")).not.toContainText("0.0.0.0/0");
     await expect(page.locator("#setup-toml-preview")).not.toContainText("::/0");
     await expect(page.locator("#setup-toml-preview")).not.toContainText("routes =");
@@ -61,6 +65,14 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#setup-invite-qr")).toHaveAttribute("role", "img");
     await expect(page.locator("#setup-open-chat")).toHaveAttribute("href", "#/messages");
     expect(await page.evaluate(() => localStorage.getItem("quantlinks.ui.setup.dismissed.v1"))).toBe("true");
+
+    await navigate(page, "settings");
+    await expect(page.locator("#setting-node-display_name")).toHaveValue("Studio node");
+    const fieldHelp = page
+      .locator(".setting-field")
+      .filter({ has: page.locator("#setting-node-display_name") })
+      .locator(".help-link");
+    await expect(fieldHelp).toHaveAttribute("title", /Optional display name/i);
   });
 
   test("wizard validates display name and reports clear loading/error states", async ({ page }) => {
@@ -157,6 +169,60 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#vpn-applied-state")).toContainText("Full tunnel");
   });
 
+  test("active tunnel sessions show connected even when status peer count is zero", async ({ page }) => {
+    await page.route("**/api/status", async (route) => {
+      const response = await route.fetch();
+      const payload: unknown = await response.json();
+      if (typeof payload === "object" && payload !== null && "result" in payload) {
+        const result = payload.result;
+        if (typeof result === "object" && result !== null && "active_peers" in result) {
+          result.active_peers = 0;
+        }
+      }
+      await route.fulfill({ response, json: payload });
+    });
+    await openApp(page, { route: "overview" });
+    await expect(page.locator(".connection-badge")).toContainText("Direct");
+    await expect(page.locator("#dashboard-connection")).toContainText("Direct");
+    await expect(page.locator("#dashboard-peers")).not.toContainText("0");
+  });
+
+  test("enabling the VPN tunnel leaves the blocked state when no peer path exists", async ({ page }) => {
+    await page.route("**/api/status", async (route) => {
+      const response = await route.fetch();
+      const payload: unknown = await response.json();
+      if (typeof payload === "object" && payload !== null && "result" in payload) {
+        const result = payload.result;
+        if (typeof result === "object" && result !== null && "active_peers" in result) {
+          result.active_peers = 0;
+        }
+      }
+      await route.fulfill({ response, json: payload });
+    });
+    await page.route("**/api/diagnostics", async (route) => {
+      const response = await route.fetch();
+      const payload: unknown = await response.json();
+      if (typeof payload === "object" && payload !== null && "result" in payload) {
+        const result = payload.result;
+        if (typeof result === "object" && result !== null) {
+          if ("fast_path_sessions" in result) result.fast_path_sessions = [];
+          if ("mesh_paths" in result) result.mesh_paths = [];
+        }
+      }
+      await route.fulfill({ response, json: payload });
+    });
+    await openApp(page, { route: "overview" });
+    await expect(page.locator(".connection-badge")).toContainText("Blocked");
+    await page.locator("#vpn-toggle").check();
+    await page.locator("#vpn-plan-button").click();
+    await expect(page.locator("#vpn-plan-result")).toBeVisible();
+    await page.locator("#vpn-confirm").check();
+    await page.locator("#vpn-apply-button").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("VPN settings applied");
+    await expect(page.locator(".connection-badge")).toContainText("Relay");
+    await expect(page.locator(".connection-badge")).not.toContainText("Blocked");
+  });
+
   test("dashboard applies a selected contact endpoint as VPN exit node", async ({ page }) => {
     await openApp(page, { route: "overview" });
     await page.evaluate(() => {
@@ -185,8 +251,9 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator(".chat-message")).toHaveCount(1);
     await expect(page.locator(".chat-message")).toContainText("hello from the moon");
     await expect(page.locator("#message-status-msg-001")).toContainText("Received");
-    await expect.poll(() => regionText(page, "#chat-presence")).toContain("3 peers online");
     await expect(page.locator("#chat-conversations")).toBeVisible();
+    await expect(page.locator("#chat-connection")).toHaveCount(0);
+    await expect(page.locator("#chat-radio-status")).toHaveCount(0);
 
     await page.locator("#messages-search").fill("no-such-text");
     await expect(page.locator("#chat-empty")).toContainText("No messages match");

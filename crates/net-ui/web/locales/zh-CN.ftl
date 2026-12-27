@@ -972,3 +972,14 @@ diagnostics-radio-rx = 无线电接收帧
 diagnostics-radio-tx-errors = 无线电发送错误
 diagnostics-radio-rx-dropped = 无线电接收丢弃
 messages-too-long = 此消息超过 64 KiB 上限。
+
+shutdown-button = 关闭并退出
+shutdown-button-aria = 关闭所有 Quantlinks 应用并关闭此标签页
+shutdown-button-hint = 停止所有正在运行的 Quantlinks 应用，恢复主机网络状态，并在关闭完成后关闭此标签页。
+shutdown-progress = 正在关闭所有 Quantlinks 应用…
+shutdown-incomplete = 无法停止所有 Quantlinks 应用。
+shutdown-timeout = 等待 Quantlinks 应用停止超时。
+shutdown-complete = 所有 Quantlinks 应用均已关闭。
+shutdown-complete-hint = 现在可以关闭此标签页。
+shutdown-complete-title = Quantlinks 已关闭
+diagnostics-telemetry-fields-required = 启用公开发布时，请至少输入一个公开字段。

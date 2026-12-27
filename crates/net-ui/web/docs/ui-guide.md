@@ -326,8 +326,12 @@ with bidirectional isolation, Simplified Chinese applies strict CJK line
 breaking, and the launch fonts are bundled with the application.
 
 Every control is reachable by keyboard and has an accessible name. The skip link
-moves focus directly to the main surface, navigation marks the current page, and
-contextual help links jump to the pinned documentation anchor for the control.
+moves focus directly to the main surface, primary navigation renders top tabs,
+and selecting **More** shows its secondary surfaces as a sub-tab row that marks
+the current page. Contextual help links expose a tooltip with the control
+description before jumping to the pinned documentation anchor. The header places
+a prominent **Shutdown and exit** button beside the language selector; it stops
+all running Quantlinks apps and closes the tab only after shutdown completes.
 
 ## Security boundary {#security}
 
@@ -339,7 +343,8 @@ sessions, and requires the per-launch bearer token on every API call. The
 strict Content Security Policy forbids remote code, inline script, and external
 network connections. System webviews differ in rendering and accessibility and
 are not treated as a memory-safety boundary. Raw tokens are consumed from the
-launch URL fragment into memory, never stored or displayed.
+launch URL fragment into page memory and same-tab history state so refresh keeps
+the session, never placed in URLs or web storage, and never displayed.
 
 Desktop shell behavior: the tray/menu-bar icon reflects connection state and
 its tooltip summarizes connection plus host CPU/memory; system notifications

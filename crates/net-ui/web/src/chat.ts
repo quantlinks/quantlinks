@@ -5,7 +5,7 @@ import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import type { I18n } from "./i18n";
 import type { AppState, ChatAttachment, ResourcePreview } from "./state";
-import { derivedConnectionKind, latestPaths, loadState, saveChatLastRead } from "./state";
+import { latestPaths, loadState, saveChatLastRead } from "./state";
 import { contactLabel, shortPeerIdentifier } from "./workspace";
 import type { ViewContext } from "./views";
 
@@ -119,11 +119,6 @@ export function acknowledgeOpenConversation(state: AppState): string[] {
   const ids = unread.map((message) => message.id).filter((id) => !state.chatMarkedIds.includes(id));
   state.chatMarkedIds = [...state.chatMarkedIds, ...ids];
   return ids;
-}
-
-function metricNumber(state: AppState, name: string): string {
-  const metric = (state.diagnostics?.metrics ?? []).find((entry) => entry.name === name);
-  return metric?.value ?? "—";
 }
 
 // Delivery states come from the daemon, including delivered/read receipts.
@@ -655,7 +650,6 @@ function renderMessage(
     el("span", { class: `status-pill chat-status ${statusTone(message.status)}`, id: `message-status-${message.id}` }, [
       `${statusGlyph(message.status)} ${status}`,
     ]),
-    el("span", { class: "chat-envelope" }, [message.envelope.toUpperCase()]),
   ]);
   const replyButton = el(
     "button",
@@ -685,53 +679,11 @@ export function renderChat(ctx: ViewContext): HTMLElement {
   );
 
   const messages = state.messages;
-  const connection = state.status ? derivedConnectionKind(state) : "blocked";
-  const radio = state.diagnostics?.subsystems.find((subsystem) => subsystem.name === "radio");
-  const statusStrip = el("div", { class: "chat-status-strip", id: "chat-status-strip" }, [
-    el("p", { class: "chat-status-chip", id: "chat-connection" }, [
-      i18n.t(`connection-${connection}`),
-    ]),
-    el("p", { class: "chat-presence", id: "chat-presence", role: "status" }, [
-      el("span", {
-        class: (state.status?.active_peers ?? 0) > 0 ? "presence-dot online" : "presence-dot",
-        ariaHidden: true,
-      }),
-      (state.status?.active_peers ?? 0) > 0
-        ? i18n.t("chat-presence-online", { count: state.status?.active_peers ?? 0 })
-        : i18n.t("chat-presence-offline"),
-    ]),
-    el("p", { class: "chat-status-chip" }, [
-      i18n.t("chat-queue-depth", { count: state.status?.queue_depth ?? 0 }),
-    ]),
-    el("p", { class: "chat-status-chip" }, [
-      i18n.t("chat-airtime", {
-        value: i18n.richNumber(state.status?.airtime_utilization_permille ?? 0),
-      }),
-    ]),
-    el("p", { class: "chat-status-chip" }, [
-      state.status?.duty_cycle_compliant === false
-        ? i18n.t("chat-duty-cycle-blocked")
-        : i18n.t("chat-duty-cycle-ok"),
-    ]),
-  ]);
-  if (messages) {
-    statusStrip.append(
-      el("p", { class: "chat-status-chip", id: "chat-local-id" }, [
-        `${i18n.t("messages-local-id")}: ${messages.local_id}`,
-      ]),
-      el("p", { class: "chat-status-chip" }, [
-        `${i18n.t("messages-store-usage")}: ${i18n.bytes(messages.store_forward_bytes)} / ${i18n.bytes(messages.store_forward_max_bytes)}`,
-      ]),
-      el("p", { class: "chat-status-chip" }, [
-        `${i18n.t("messages-expiry")}: ${i18n.richNumber(messages.store_forward_message_expiry_secs)} s`,
-      ]),
-    );
-  } else {
+  if (!messages) {
     cardEl.append(el("p", { class: "loading", role: "status" }, [i18n.t("loading")]));
   }
   const typing = el("p", { class: "chat-typing", id: "chat-typing", ariaLive: "polite" }, [""]);
-  statusStrip.append(typing);
-  cardEl.append(statusStrip);
+  cardEl.append(typing);
 
   const searchInput = el("input", {
     id: "messages-search",
@@ -932,15 +884,6 @@ export function renderChat(ctx: ViewContext): HTMLElement {
   if (state.selectedConversation) {
     const peer = state.selectedConversation;
     const contact = state.contacts.find((item) => item.peer === peer);
-    const endpoint = state.contactEndpoints[peer] ?? "";
-    const path = latestPaths(state).find((item) => {
-      const pathPeer = item.peerId.toLowerCase();
-      return pathPeer === peer.toLowerCase() || (endpoint.length > 0 && pathPeer === endpoint.toLowerCase());
-    });
-    const mesh = (state.diagnostics?.mesh_paths ?? []).find((item) => {
-      const destination = item.destination.toLowerCase();
-      return destination === peer.toLowerCase() || (endpoint.length > 0 && destination === endpoint.toLowerCase());
-    });
     detailsBody.append(
       el("p", {}, [`${i18n.t("chat-peer-name")}: ${conversationLabel(state, peer)}`]),
       el("p", { class: "chat-peer-id" }, [`${i18n.t("chat-peer-id")}: ${shortPeerIdentifier(peer)}`]),
@@ -956,16 +899,6 @@ export function renderChat(ctx: ViewContext): HTMLElement {
                 : i18n.t("chat-contact-offline")
             }`,
       ]),
-      el("p", {}, [
-        path
-          ? i18n.t("chat-path-rtt", { value: i18n.richNumber(path.rttMs) })
-          : i18n.t("chat-path-none"),
-      ]),
-      el("p", {}, [
-        mesh
-          ? i18n.t("chat-mesh-hops", { hops: mesh.hops, next: shortPeerIdentifier(mesh.next_hop) })
-          : i18n.t("chat-mesh-none"),
-      ]),
     );
     const openContact = el(
       "a",
@@ -976,21 +909,6 @@ export function renderChat(ctx: ViewContext): HTMLElement {
   } else {
     detailsBody.append(el("p", { class: "explainer" }, [i18n.t("chat-details-all")]));
   }
-  detailsBody.append(
-    el("h3", {}, [i18n.t("chat-radio-status")]),
-    el("p", {}, [radio ? `${radio.status}: ${radio.detail}` : i18n.t("diagnostics-none")]),
-    el("p", {}, [`${i18n.t("diagnostics-radio-attached")}: ${metricNumber(state, "daemon_radio_attached")}`]),
-    el("p", {}, [`${i18n.t("diagnostics-radio-tx")}: ${metricNumber(state, "daemon_radio_tx_frames")}`]),
-    el("p", {}, [`${i18n.t("diagnostics-radio-rx")}: ${metricNumber(state, "daemon_radio_rx_frames")}`]),
-    el("p", {}, [`${i18n.t("diagnostics-radio-tx-errors")}: ${metricNumber(state, "daemon_radio_tx_errors")}`]),
-    el("p", {}, [`${i18n.t("diagnostics-radio-rx-dropped")}: ${metricNumber(state, "daemon_radio_rx_dropped")}`]),
-    el("p", {}, [
-      `${i18n.t("messages-store-location")}: ${messages?.store_forward_location || "—"}`,
-    ]),
-    el("a", { class: "inline-link", href: "#/settings", ariaLabel: i18n.t("chat-settings-link") }, [
-      i18n.t("chat-settings-link"),
-    ]),
-  );
   detailsToggle.append(detailsBody);
   details.append(detailsToggle);
   chatLayout.append(details);

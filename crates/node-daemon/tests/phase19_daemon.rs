@@ -1219,6 +1219,13 @@ fn daemon_fast_path_session_lifecycle_and_diagnostics_subsystem() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].path, "direct");
     assert_eq!(rows[0].remote, "127.0.0.1:5555");
+    let status = daemon
+        .api()
+        .get_node_status(GetNodeStatusRequest {
+            session_chain: daemon.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    assert_eq!(status.active_peers, 1);
     let snapshot = daemon.state().diagnostics_snapshot().unwrap();
     let subsystem = snapshot
         .subsystems
@@ -1231,6 +1238,13 @@ fn daemon_fast_path_session_lifecycle_and_diagnostics_subsystem() {
     daemon.state().stop_fast_path_session(&id).unwrap();
     assert!(daemon.state().remove_fast_path_session(&id).unwrap());
     assert!(!daemon.state().remove_fast_path_session(&id).unwrap());
+    let status = daemon
+        .api()
+        .get_node_status(GetNodeStatusRequest {
+            session_chain: daemon.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    assert_eq!(status.active_peers, 0);
     let snapshot = daemon.state().diagnostics_snapshot().unwrap();
     let subsystem = snapshot
         .subsystems

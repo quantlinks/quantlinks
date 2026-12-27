@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test } from "@playwright/test";
-import { clickNav, navigate, openApp, stripIsolation, surfaceText } from "./helpers";
+import { E2E_TOKEN, clickNav, navigate, openApp, stripIsolation, surfaceText } from "./helpers";
 
 const SURFACES: Array<{ route: string; marker: RegExp }> = [
   { route: "overview", marker: /headless-relay/i },
@@ -34,40 +34,33 @@ test.describe("control-plane surfaces", () => {
     });
   }
 
-  test("header controls stay in view and the More menu overlays without shifting layout", async ({ page }) => {
+  test("header controls stay in view and navigation keeps secondary tabs visible", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openApp(page, { route: "overview" });
     const selectBox = await page.locator("#language-select").boundingBox();
     const helpBox = await page.locator(".locale-wrap .help-link").boundingBox();
-    if (!selectBox || !helpBox) throw new Error("header controls missing");
+    const shutdownBox = await page.locator("#shutdown-all-button").boundingBox();
+    if (!selectBox || !helpBox || !shutdownBox) throw new Error("header controls missing");
     expect(selectBox.x).toBeGreaterThanOrEqual(0);
     expect(selectBox.x + selectBox.width).toBeLessThanOrEqual(1280);
     expect(helpBox.x + helpBox.width).toBeLessThanOrEqual(1280);
-    const nav = page.locator(".app-nav");
-    const navBox = await nav.boundingBox();
-    if (!navBox) throw new Error("navigation missing");
+    expect(shutdownBox.x).toBeGreaterThanOrEqual(helpBox.x);
+    expect(shutdownBox.x + shutdownBox.width).toBeLessThanOrEqual(1280);
+    await expect(page.locator(".nav-tabs-primary")).toBeVisible();
+    await expect(page.locator(".nav-tabs-secondary")).toHaveCount(0);
 
-    await page.locator("#nav-more-summary").click();
-    await expect(page.locator("#nav-more")).toHaveJSProperty("open", true);
-    const list = page.locator(".nav-more-list");
-    await expect(list).toBeVisible();
-    const listBox = await list.boundingBox();
-    const openNavBox = await nav.boundingBox();
-    if (!listBox || !openNavBox) throw new Error("More menu not measurable");
-    expect(listBox.x).toBeGreaterThanOrEqual(0);
-    expect(listBox.x + listBox.width).toBeLessThanOrEqual(1280);
-    expect(listBox.y).toBeGreaterThanOrEqual(navBox.y + navBox.height - 1);
-    expect(openNavBox.height).toBe(navBox.height);
-
-    await page.locator('.app-nav a[data-route="settings"]').click();
-    await expect(page.locator("#nav-more")).toHaveJSProperty("open", false);
-    await expect(page.locator("#nav-more-summary")).toHaveClass(/active/);
-
-    await page.locator("#nav-more-summary").click();
-    await expect(page.locator("#nav-more")).toHaveJSProperty("open", true);
-    await page.keyboard.press("Escape");
-    await expect(page.locator("#nav-more")).toHaveJSProperty("open", false);
-    await expect(page.locator("#nav-more-summary")).toBeFocused();
+    await page.locator('.app-nav a[data-route="more"]').click();
+    await expect(page.locator(".nav-tabs-secondary")).toBeVisible();
+    await expect(page.locator('.app-nav a[data-route="more"]')).toHaveClass(/active/);
+    await expect(page.locator('.app-nav a[data-route="settings"]')).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.locator('.app-nav a[data-route="settings"]')).toHaveClass(/active/);
+    await expect(page.locator('.app-nav a[data-route="overview"]')).not.toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   test("navigates between surfaces with hash routing and contextual help links", async ({ page }) => {
@@ -166,6 +159,21 @@ test.describe("control-plane surfaces", () => {
     await repair.click();
     await expect(page.locator("#main-content")).toContainText(/Restored generation/i);
     await expect(page.locator("#main-content")).toContainText(/fd00::\/8 via tun0/);
+  });
+
+  test("diagnostics public telemetry grant works from defaults", async ({ page }) => {
+    await openApp(page, { route: "diagnostics" });
+    await page.locator("#telemetry-public-publish").check();
+    await expect(page.locator("#telemetry-public-fields")).toHaveValue(/protocol_version/);
+    await expect(page.locator("#telemetry-expires-at")).not.toHaveValue("0");
+    await expect(page.locator("#telemetry-authorization-expires-at")).not.toHaveValue("0");
+    const grantButton = page.locator("#telemetry-consent-grant");
+    await expect(grantButton).toBeDisabled();
+    await page.locator("#telemetry-owner-step-up").check();
+    await expect(grantButton).toBeEnabled();
+    await grantButton.click();
+    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent granted/i);
+    await expect(page.locator("#main-content")).toContainText(/Public publication\s*Yes/i);
   });
 
   test("diagnostics telemetry consent requires step-up and supports grant/revoke", async ({ page }) => {
@@ -448,5 +456,52 @@ test.describe("control-plane surfaces", () => {
     await page.locator("#refresh-status").click();
     await expect(page.locator("#notice-region")).toContainText(/Status refreshed/i);
     await navigate(page, "overview");
+  });
+
+  test("live refresh preserves the page scroll position while reading", async ({ page }) => {
+    test.setTimeout(45_000);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openApp(page, { route: "diagnostics" });
+    await page.evaluate(() => window.scrollTo(0, 900));
+    const before = await page.evaluate(() => window.scrollY);
+    expect(before).toBeGreaterThan(500);
+    await page.waitForTimeout(6_000);
+    const after = await page.evaluate(() => window.scrollY);
+    expect(after).toBeGreaterThan(500);
+    expect(Math.abs(after - before)).toBeLessThan(5);
+  });
+
+  test("refreshing keeps the authenticated session and active route", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    await clickNav(page, "settings");
+    await expect(page.locator("#main-content .surface")).toContainText(/Schema-driven settings form/i);
+    await page.reload();
+    await expect(page.locator("#main-content .surface")).toContainText(/Schema-driven settings form/i);
+    await expect(page.locator("#setting-node-display_name")).toHaveValue("lunar-ops");
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+    const exposed = await page.evaluate(() => ({
+      local: JSON.stringify(window.localStorage),
+      session: JSON.stringify(window.sessionStorage),
+      hash: window.location.hash,
+    }));
+    expect(exposed.local).not.toContain(E2E_TOKEN);
+    expect(exposed.session).not.toContain(E2E_TOKEN);
+    expect(exposed.hash).not.toContain(E2E_TOKEN);
+  });
+
+  test("shutdown button works after refresh and shows completion before closing the tab", async ({ page }) => {
+    test.setTimeout(45_000);
+    await openApp(page, { route: "overview" });
+    await page.reload();
+    await expect(page.locator("#main-content .surface")).toBeVisible();
+    const shutdownCalls: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/shutdown")) shutdownCalls.push(request.url());
+    });
+    await page.locator("#shutdown-all-button").click();
+    await expect(page.locator("#shutdown-complete")).toContainText(
+      /All Quantlinks apps are shut down/i,
+    );
+    expect(shutdownCalls).toHaveLength(1);
   });
 });

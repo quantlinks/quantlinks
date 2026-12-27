@@ -198,19 +198,33 @@ body {
 }
 
 .app-nav {
-  position: relative;
-  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
   border-block-end: 1px solid var(--border);
-  padding-inline: 0.75rem;
 }
 
-.app-nav > ul {
+.nav-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
   list-style: none;
   margin: 0;
-  padding: 0.45rem 0;
+  padding: 0.4rem 0.75rem;
+}
+
+.nav-tabs-primary {
+  background: var(--surface-2);
+  border-block-end: 1px solid var(--border);
+}
+
+.nav-tabs-secondary {
+  background: var(--surface);
+}
+
+.nav-tabs-secondary .nav-link {
+  padding-block: 0.35rem;
+  font-size: 0.92rem;
 }
 
 .nav-link {
@@ -218,57 +232,41 @@ body {
   padding: 0.45rem 0.7rem;
   color: var(--ink);
   text-decoration: none;
-  border-radius: 7px;
+  border: 1px solid transparent;
+  border-radius: 7px 7px 0 0;
   font-weight: 550;
 }
 
 .nav-link:hover {
   background: var(--surface);
+  border-color: var(--border);
 }
 
 .nav-link.active,
 .nav-link[aria-current="page"] {
   background: var(--accent);
+  border-color: var(--accent);
   color: var(--accent-ink);
 }
 
-.nav-more-item {
-  position: static;
+.shutdown-button {
+  white-space: nowrap;
 }
 
-.nav-more {
-  display: inline-block;
-}
-
-.nav-more > summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-.nav-more > summary::-webkit-details-marker {
-  display: none;
-}
-
-.nav-more[open] > summary {
+.shutdown-complete {
+  max-inline-size: 42rem;
+  margin: 4rem auto;
+  padding: 1.25rem 1.5rem;
   background: var(--surface);
-}
-
-.nav-more-list {
-  position: absolute;
-  inset-block-start: 100%;
-  inset-inline: 0;
-  z-index: 15;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  list-style: none;
-  margin: 0;
-  padding: 0.45rem 0.75rem;
-  background: var(--surface);
-  border-block-end: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-block-start: 4px solid var(--ok);
+  border-radius: var(--radius);
   box-shadow: var(--shadow);
-  max-block-size: 70vh;
-  overflow-y: auto;
+}
+
+.shutdown-complete h1 {
+  margin-block-start: 0;
+  font-size: 1.35rem;
 }
 
 .notice,

@@ -29,6 +29,10 @@ test.describe("messages conversations", () => {
     await expect(page.locator(".chat-message")).toHaveCount(1);
     await expect(page.locator(".chat-message")).toContainText("hello from the moon");
     await expect(page.locator("#chat-details")).toContainText("moon");
+    await expect(page.locator("#chat-details")).not.toContainText(/RTT|Mesh path|Radio|Airtime|Queue|Store-and-forward/);
+    await expect(page.locator("#chat-connection")).toHaveCount(0);
+    await expect(page.locator("#chat-presence")).toHaveCount(0);
+    await expect(page.locator(".chat-envelope")).toHaveCount(0);
 
     await page.locator("#messages-search").fill("no-such-text");
     await expect(page.locator("#chat-empty")).toContainText("No messages match");

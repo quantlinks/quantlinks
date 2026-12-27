@@ -9,7 +9,7 @@ import type {
   NetApiClient,
 } from "./api";
 import type { AppState } from "./state";
-import { latestPaths } from "./state";
+import { activePeerCount, latestPaths } from "./state";
 
 export type CheckSeverity = "ok" | "notice" | "action";
 
@@ -131,12 +131,13 @@ export async function runConnectionCheck(
 
   if (status) {
     const paths = latestPaths(state);
-    if (status.active_peers === 0) {
+    const peers = activePeerCount(state);
+    if (peers === 0) {
       items.push({
         id: "peers",
         severity: "notice",
         detailKey: "check-peers-empty",
-        args: { count: status.active_peers },
+        args: { count: peers },
         route: "peers-requests",
       });
     } else if (paths.length === 0) {
@@ -144,7 +145,7 @@ export async function runConnectionCheck(
         id: "peers",
         severity: "notice",
         detailKey: "check-path-empty",
-        args: { count: status.active_peers },
+        args: { count: peers },
         route: "peers-requests",
       });
     } else {
@@ -152,7 +153,7 @@ export async function runConnectionCheck(
         id: "peers",
         severity: "ok",
         detailKey: "check-peers-ok",
-        args: { count: status.active_peers, paths: paths.length },
+        args: { count: peers, paths: paths.length },
         route: "overview",
       });
     }

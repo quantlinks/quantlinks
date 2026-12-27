@@ -74,6 +74,7 @@ const WEB_API_METHODS = [
   "workload_action",
   "get_operation",
   "emergency_stop",
+  "shutdown",
   "log_tail",
   "subscribe",
   "doctor",

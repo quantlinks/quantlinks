@@ -4,6 +4,7 @@ import type { ApplyConfigResponse, ConfigPlanResponse, NetApiClient, WorkloadSta
 import { runConnectionCheck } from "./health";
 import { renderChat, selectConversation } from "./chat";
 import { renderDashboard } from "./dashboard";
+import { presetCapabilityToml } from "./onboarding";
 import { renderQrSvg } from "./qr";
 import { renderSetupWizard } from "./setup";
 import { friendlyErrorMessage } from "./errors";
@@ -63,7 +64,7 @@ export interface ViewContext {
 }
 
 export const PRIMARY_NAV_ROUTES = ["overview", "peers-requests", "messages", "connect", "network", "diagnostics"] as const;
-export const MORE_NAV_ROUTES = [
+export const SECONDARY_NAV_ROUTES = [
   "setup",
   "transfers",
   "sites",
@@ -125,7 +126,13 @@ export const DOC_ANCHORS = [
   "docs",
 ];
 
-function helpLink(i18n: I18n, controlKey: string, anchor: string, controlText?: string): HTMLAnchorElement {
+function helpLink(
+  i18n: I18n,
+  controlKey: string,
+  anchor: string,
+  controlText?: string,
+  tooltip?: string,
+): HTMLAnchorElement {
   const control = controlText ?? i18n.t(controlKey);
   return el(
     "a",
@@ -133,6 +140,7 @@ function helpLink(i18n: I18n, controlKey: string, anchor: string, controlText?: 
       class: "help-link",
       href: `#/docs/${anchor}`,
       ariaLabel: i18n.t("help-link-aria", { control }),
+      ...(tooltip && tooltip.length > 0 ? { title: tooltip } : {}),
       data: { helpAnchor: anchor, focusKey: `help:${anchor}:${controlKey}` },
     },
     ["?"],
@@ -1497,7 +1505,7 @@ function renderConnect(ctx: ViewContext): HTMLElement {
         state.selectedPreset = preset;
         if (state.planSource === "connect") invalidatePlan(state, "connect");
         ctx.rerender();
-        const desired = `[node]\npreset = "${preset}"\n`;
+        const desired = presetCapabilityToml(preset);
         const plan = await client.planConfig(state.status.generation, desired);
         if (state.selectedPreset !== preset) return;
         state.plan = plan;
@@ -2997,12 +3005,20 @@ function renderDiagnosticsResourceTransfersCard(ctx: ViewContext): HTMLElement {
 function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
   const consent = state.diagnostics?.telemetry_consent;
+  const nowMs = Date.now();
+  const defaultPublicFields =
+    "protocol_version,platform_family,interface_class,uptime_bucket,peer_count_bucket,path_types,delivered_count,dropped_count";
+  const existingFields = (consent?.public_fields ?? []).join(",");
+  const activeExpiry =
+    consent && consent.active && consent.expires_at_ms > nowMs
+      ? consent.expires_at_ms
+      : nowMs + 30 * 24 * 3_600_000;
   const defaultDraft: TelemetryConsentDraft = {
     privateExport: consent?.private_export ?? false,
     publicPublish: consent?.public_publish ?? false,
-    publicFields: (consent?.public_fields ?? []).join(","),
-    expiresAtMs: String(consent?.expires_at_ms ?? 0),
-    authorizationExpiresAtMs: String(consent?.expires_at_ms ?? 0),
+    publicFields: existingFields || defaultPublicFields,
+    expiresAtMs: String(activeExpiry),
+    authorizationExpiresAtMs: String(nowMs + 5 * 60_000),
     ownerStepUp: false,
   };
   const draft = state.telemetryDraft ?? defaultDraft;
@@ -3028,9 +3044,6 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
     ariaLabel: i18n.t("diagnostics-telemetry-enable-public"),
   });
   publicCheckbox.checked = draft.publicPublish;
-  publicCheckbox.addEventListener("change", () => {
-    updateDraft({ publicPublish: publicCheckbox.checked });
-  });
   const fieldsInput = el("input", {
     id: "telemetry-public-fields",
     type: "text",
@@ -3038,6 +3051,16 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
     ariaLabel: i18n.t("diagnostics-telemetry-fields-input"),
   });
   fieldsInput.value = draft.publicFields;
+  publicCheckbox.addEventListener("change", () => {
+    let nextFields = state.telemetryDraft?.publicFields ?? draft.publicFields;
+    if (publicCheckbox.checked && nextFields.trim().length === 0) {
+      nextFields = defaultPublicFields;
+      fieldsInput.value = nextFields;
+      updateDraft({ publicPublish: true, publicFields: nextFields });
+      return;
+    }
+    updateDraft({ publicPublish: publicCheckbox.checked });
+  });
   fieldsInput.addEventListener("input", () => {
     updateDraft({ publicFields: fieldsInput.value });
   });
@@ -3106,6 +3129,9 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
         .split(",")
         .map((field) => field.trim())
         .filter((field) => field.length > 0);
+      if (current.publicPublish && fields.length === 0) {
+        throw new Error(i18n.t("diagnostics-telemetry-fields-required"));
+      }
       const updated = await client.grantTelemetryConsent(
         current.privateExport,
         current.publicPublish,
@@ -3985,7 +4011,15 @@ function renderSettings(ctx: ViewContext): HTMLElement {
     const inputId = `setting-${field.key.replaceAll(".", "-")}`;
     const label = el("label", { class: "field-label", for: inputId }, [field.key]);
     const stagedValue = state.settingsDraft[field.key];
-    const initialValue = settingDisplayValue(field, stagedValue ?? entry?.value);
+    let initialValue = settingDisplayValue(field, stagedValue ?? entry?.value);
+    if (
+      field.key === "node.display_name" &&
+      stagedValue === undefined &&
+      initialValue.length === 0
+    ) {
+      const fallbackName = state.setup.displayName.trim();
+      if (fallbackName.length > 0) initialValue = fallbackName;
+    }
     const markStaged = (value: string): void => {
       state.settingsDraft[field.key] = value;
     };
@@ -4080,17 +4114,27 @@ function renderSettings(ctx: ViewContext): HTMLElement {
     if (field.description) detailParts.push(field.description);
     detailParts.push(`${i18n.t("settings-default")}: ${field.defaultValue || "—"}`);
     if (field.constraints.length > 0) detailParts.push(field.constraints.join("; "));
+    const shownEntryValue =
+      field.key === "node.display_name" &&
+      (entry?.value === undefined || entry.value === "null") &&
+      initialValue.length > 0
+        ? initialValue
+        : entry?.value;
     const level = el("div", { class: "provenance-entry" }, [
       entry
         ? table(
             i18n.t("settings-provenance-caption"),
             [i18n.t("settings-value"), i18n.t("settings-provenance")],
-            [[entry.value, entry.layers.join(" → ")]],
+            [[shownEntryValue ?? entry.value, entry.layers.join(" → ")]],
           )
         : el("p", { class: "empty" }, [i18n.t("settings-no-provenance")]),
     ]);
     const children: Array<Node | string | null | undefined> = [
-      el("legend", {}, [field.key, " ", helpLink(i18n, field.key, "settings")]),
+      el("legend", {}, [
+        field.key,
+        " ",
+        helpLink(i18n, field.key, "settings", undefined, field.description),
+      ]),
       label,
       control,
       el("p", { class: "explainer" }, [detailParts.join(" · ")]),

@@ -121,7 +121,9 @@ pub use update::{
     UpdateControlConfig, build_update_engine, load_trust_root_json, parse_signed_manifest_json,
     parse_trust_root_json, parse_update_channel,
 };
-pub use web::{NodeWebAuthorizer, NodeWebBackend, WebPolicy, WebRequest, WebServer};
+pub use web::{
+    NodeWebAuthorizer, NodeWebBackend, ShutdownController, WebPolicy, WebRequest, WebServer,
+};
 pub use workloads::{
     DtnRuntime, DtnTransmitReport, ServiceGatewayHandler, WORKLOAD_BLOB_STORE,
     WORKLOAD_CONTROL_PLANE, WORKLOAD_DTN_CUSTODY, WORKLOAD_MEDIA_ENGINE, WORKLOAD_PLUGIN_HOST,

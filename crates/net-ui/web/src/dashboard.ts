@@ -4,7 +4,7 @@ import type { ConfigPlanResponse, DiagnosticsMetric } from "./api";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import { contactLabel } from "./workspace";
-import { derivedConnectionKind, latestPaths, loadState, setKillSwitch, vpnDraftHasChanges } from "./state";
+import { activePeerCount, derivedConnectionKind, latestPaths, loadState, setKillSwitch, vpnDraftHasChanges } from "./state";
 import type { ViewContext } from "./views";
 import { parseVpnRoutes } from "./vpnRoutes";
 
@@ -84,7 +84,7 @@ export function deriveDashboardMetrics(ctx: ViewContext): DashboardMetrics {
   const tunnelsAttached = transactions.filter((session) => session.tun_attached).length;
   return {
     connection: derivedConnectionKind(state),
-    peers: state.status?.active_peers ?? 0,
+    peers: activePeerCount(state),
     avgRttMs,
     minRttMs,
     txBps,
