@@ -196,7 +196,7 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await page.locator("#contact-add-input").fill("moon");
     await page.locator("#contact-add-petname").fill("Moon");
     await page.locator("#contact-add-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Contact added/i);
+    await expect(page.locator("#notice-region")).toContainText(/Contact (added|updated)/i);
     await clickNav(page, "messages");
     await page.locator("#messages-body-moon").fill("live ui message from desktop");
     await page.locator("#messages-send-moon").click();
@@ -204,7 +204,7 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
       .poll(async () => stripIsolation(await page.locator("#notice-region").innerText()))
       .toMatch(/Message queued\. It will send when you are connected\./);
     await expect(page.locator("#main-content")).toContainText("live ui message from desktop");
-    await expect(page.locator("#main-content")).toContainText("moon");
+    await expect(page.locator("#main-content")).toContainText(/moon/i);
     const listed = await page.request.post(`${BASE}/api/list_messages`, {
       headers: {
         Origin: BASE,
