@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-parcel`: durable E0 custody queue storage backed by redb.
 //!
 //! Stores custody records with TTL/priority scheduling, persists per-source

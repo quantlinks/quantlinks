@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Structured daemon errors and mapping into the management API error model.
 
 use alloc::string::String;

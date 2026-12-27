@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Delegation tokens, token identifiers, and invocation bindings.
 
 use alloc::string::String;

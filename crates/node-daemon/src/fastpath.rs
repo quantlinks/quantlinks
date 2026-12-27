@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Daemon fast-path session status and TUN datagram pump.
 #![allow(
     clippy::arithmetic_side_effects,

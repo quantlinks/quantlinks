@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="description" content="Una pila de red y servicios entre pares postcuántica multiplataforma">
 <title>Proceso de publicación — documentación de quantlinks</title>
 <link rel="stylesheet" href="../site.css">
@@ -143,7 +145,7 @@
 <li>The release workflow uses the job-scoped <code>GITHUB_TOKEN</code> for draft release creation and attachment; no long-lived GitHub token is exposed to build jobs.</li>
 </ul>
 </li>
-<li>Repository rulesets: protect <code>v*</code> tags against deletion/update so published tags and drafts cannot be retagged. The <code>release-cut</code> environment allows only <code>main</code>; the <code>release</code> environment allows <code>main</code> (manual test builds) and <code>v*</code> tags (official releases).</li>
+<li>Repository rulesets: protect <code>v*</code> tags against deletion/update so published tags and drafts cannot be retagged. <code>main</code> requires pull requests and the <code>ci-required</code> check and blocks force-pushes/deletion; repository administrators retain a documented bypass for declared emergencies. The <code>release-cut</code> environment allows only <code>main</code>; the <code>release</code> environment allows <code>main</code> (manual test builds) and <code>v*</code> tags (official releases); the <code>crates.io</code> environment allows <code>v*</code> tags. The <code>release-cut</code>, <code>release</code>, and <code>crates.io</code> environments require maintainer approval before exposing their secrets.</li>
 <li>Repository settings: enable immutable releases (Settings → Releases → immutable releases) so published release assets and tags cannot be changed. The draft is still assembled and reviewed normally before publication.</li>
 <li>Local fallback prerequisites: Git, Rust (pinned toolchain), Node.js/pnpm, Python 3, <code>cargo-deny</code>, and <code>node_modules</code> in <code>crates/net-ui/web</code>.</li>
 </ul>

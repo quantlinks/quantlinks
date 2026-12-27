@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-plugins`: sandboxed Wasmtime Component Model plugin host and local IPC.
 //!
 //! Provides signed plugin manifests, manifest-bound attenuated pq-UCAN tokens,

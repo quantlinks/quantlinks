@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Offline/HSM one-time stateful key-index handling.
 //!
 //! The [`FileKeyIndex`] durable state is owned by the air-gapped signer or HSM

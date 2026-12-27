@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 30 host command planning tests: per-OS route/resolver/firewall
 //! execution through an injected runner plus route injection rejection.
 #![allow(

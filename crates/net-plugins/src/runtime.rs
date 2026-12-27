@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Wasmtime Component Model host with WASI 0.3 deny-by-default sandbox.
 
 use alloc::collections::BTreeMap;

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Codec provider policy: Opus/AV1/VP9 defaults, provider trait for other
 //! codecs, PTT audio and one-way live video configs, and media classes.
 

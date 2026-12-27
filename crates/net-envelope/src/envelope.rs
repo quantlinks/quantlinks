@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Operating envelope definitions, per-path selection, and hard cutoffs.
 
 use core::fmt;

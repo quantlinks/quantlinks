@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Rooms, documents, binary delta sync, snapshots/compaction, E0 batches,
 //! and signed checkpoints.
 

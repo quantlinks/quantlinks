@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Observability hook points for daemon lifecycle, config, and emergency stop.
 
 use alloc::collections::BTreeMap;

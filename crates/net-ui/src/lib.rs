@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-ui`: shared control-plane frontend bundle, strict loopback web bridge,
 //! versioned in-app documentation, locale catalog validation, ICU4X
 //! normalization/collation, and Tauri v2 desktop shell configuration.

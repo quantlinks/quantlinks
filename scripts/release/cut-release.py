@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Cut a quantlinks release: preview, preflight, version bump, tag, and push."""
 
 import argparse

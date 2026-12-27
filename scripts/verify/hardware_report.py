@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Record host/board metadata for optional hardware measurements.
 
 Reports are always marked `author_run` and never enforce wall-clock energy or

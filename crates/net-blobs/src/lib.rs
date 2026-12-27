@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-blobs`: SHA-384 Merkle verified streaming, resumable downloads,
 //! on-disk storage lifecycle, storage quotas, compression manifests, and
 //! authorized blob tickets.

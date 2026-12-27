@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 // Capture deterministic English control-plane screenshots for the documentation.
 // Usage: pnpm run screenshots:docs (from crates/net-ui/web)
 import { spawn } from "node:child_process";

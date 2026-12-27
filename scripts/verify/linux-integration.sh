@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Privileged Linux integration lane: netns/veth loss-latency transfer, live
 # loopback QUIC/TLS, resolver wiring, and TUN device checks where available.
 # Cargo builds and tests run as the invoking user; sudo is used only for

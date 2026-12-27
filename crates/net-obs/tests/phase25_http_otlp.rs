@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 25 transport test: HTTP OTLP export reaches a local collector with a
 //! redacted JSON payload and rejects non-2xx/invalid endpoints.
 

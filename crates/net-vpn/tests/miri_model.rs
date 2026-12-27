@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Pure VPN datagram/TUN header boundary checks exercised under Miri and
 //! normal tests without performing any OS TUN/socket FFI.
 #![allow(

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Cross-envelope messaging with automatic E0 parcel fragmentation/reassembly
 //! and E1–E3 direct stream framing.
 //!

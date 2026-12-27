@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 10 constrained-plane tests: E0 frame sizes, addressing/rotation,
 //! off-air ceremony, symmetric ratchet, dedupe/sequence windows, fountain
 //! symbols, DODAG/Trickle/PoW/cache, custody/sneakernet, and virtual-time sim.

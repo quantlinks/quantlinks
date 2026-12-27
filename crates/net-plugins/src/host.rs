@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Host resource implementations for `p2p:service/chat`, `p2p:service/blobs`,
 //! and opaque resource handle authorization.
 #![allow(

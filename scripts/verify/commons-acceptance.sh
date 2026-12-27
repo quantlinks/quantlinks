@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Stage 8: clean-checkout offline commons acceptance.
 # Runs with no vendor account, no external service, and no pre-populated state.
 set -euo pipefail

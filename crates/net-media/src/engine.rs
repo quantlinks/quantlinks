@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Feature-gated codec engine boundary and deterministic portable reference
 //! codecs used when external Opus/AV1/VP9 libraries are not linked.
 #![allow(

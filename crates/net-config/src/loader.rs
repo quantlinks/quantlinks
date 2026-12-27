@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! File-backed configuration loading for system policy, user, and session layers.
 //!
 //! Files are read with explicit size bounds, strict TOML/JSON decoding, and

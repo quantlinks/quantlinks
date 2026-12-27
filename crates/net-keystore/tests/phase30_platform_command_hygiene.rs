@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 30 keystore subprocess-boundary checks: invalid names fail before
 //! process spawn and platform CLI source keeps secrets on stdin/path channels.
 #![allow(

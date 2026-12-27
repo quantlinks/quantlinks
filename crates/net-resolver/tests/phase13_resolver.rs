@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 13 resolver tests: local peer zones, split-DNS scoping per tunnel,
 //! explicit `DoQ` upstreams, cache source restrictions, and resolv.conf
 //! ownership/restore/repair hooks.

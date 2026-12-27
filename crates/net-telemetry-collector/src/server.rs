@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Minimal bounded HTTP/1.1 front end for authenticated public telemetry.
 //!
 //! The service exposes only:

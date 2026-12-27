@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 18 API tests: proto/docs compatibility, JSON transcoding, admin
 //! session authority, push Subscribe stream, plan/apply generation/idempotency,
 //! operation handles, bounded log tail, and emergency stop.

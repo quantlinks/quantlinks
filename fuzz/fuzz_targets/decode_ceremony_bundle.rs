@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Fuzz target for off-air E0 ceremony bundle import parsing.
 #![no_main]
 

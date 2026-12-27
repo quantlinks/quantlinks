@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! ML-DSA-87 timing-variance harness for optional target-hardware runs.
 #![allow(
     clippy::arithmetic_side_effects,

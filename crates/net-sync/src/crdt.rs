@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! CRDT backend trait with Loro primary and Automerge/Yrs document adapters.
 
 use alloc::string::String;

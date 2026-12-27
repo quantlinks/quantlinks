@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Live QUIC endpoint/connection adapter over the `noq` runtime.
 //!
 //! This module is the OS-I/O side counterpart to `net-transport-proto`'s

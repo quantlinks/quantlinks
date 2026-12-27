@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 28 self-hostable role entrypoint and telemetry collector tests.
 #![allow(
     clippy::arithmetic_side_effects,

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Loopback web-mode hardening: disabled by default, per-launch bearer token,
 //! strict Host/Origin checks, DNS-rebinding protection, and no cookie sessions.
 

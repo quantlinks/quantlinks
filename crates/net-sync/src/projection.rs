@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Local relational state projection over signed append-only sync logs.
 
 use alloc::collections::BTreeMap;

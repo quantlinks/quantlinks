@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-config`: layered declarative TOML configuration with JSON Schema,
 //! restrict-only signed system policy, deterministic provenance, explain
 //! views, and plan/apply diffs.

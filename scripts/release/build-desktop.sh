@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Build the Tauri desktop shell against the shared shipped frontend bundle.
 set -euo pipefail
 

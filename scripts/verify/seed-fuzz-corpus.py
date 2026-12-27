@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Seed deterministic fuzz corpus inputs for local and scheduled fuzz runs.
 
 The seeds cover empty, boundary-sized, and structured header inputs for every

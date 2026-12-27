@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Prost message definitions mirroring `proto/quantlinks_api.proto`, with serde
 //! support for local webview JSON transcoding.
 

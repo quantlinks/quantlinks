@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Chunk presence bitfield for resumable verified-streaming downloads.
 
 use alloc::vec::Vec;

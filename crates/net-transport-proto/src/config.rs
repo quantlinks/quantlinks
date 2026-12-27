@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! noq-proto transport tuning and session policy configuration.
 
 use alloc::sync::Arc;

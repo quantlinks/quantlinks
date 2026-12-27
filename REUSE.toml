@@ -1,0 +1,66 @@
+version = 1
+
+SPDX-PackageName = "quantlinks"
+SPDX-PackageSupplier = "quantlinks contributors"
+SPDX-PackageDownloadLocation = "https://github.com/quantlinks/quantlinks"
+
+# Source files carry SPDX headers directly. Annotations below cover generated
+# output, documentation, data, configuration, and third-party assets.
+annotations = [
+  { path = "**/*.md", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+
+  { path = "docs/**/*.json", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "docs/**/*.png", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "docs/**/*.jpg", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "docs/**/*.svg", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "docs/**/*.pdf", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "docs/**/*.typ", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "docs/**/*.txt", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "docs/site/**/*.html", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "docs/site/*/search-index.js", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "docs/site/assets/**", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "docs/site/.nojekyll", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "docs/site/index.html", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "docs/site/site.js", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "docs/site/site.css", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+
+  { path = "images/**", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+  { path = "crates/net-release/assets/docs/logo.svg", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "CC-BY-4.0" },
+
+  { path = "**/*.toml", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "**/*.yml", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "**/*.yaml", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "**/*.lock", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "crates/net-ui/web/pnpm-lock.yaml", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "**/*.snap", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "**/.gitignore", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = ".gitignore", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = ".editorconfig", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = ".gitattributes", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = ".semgrepignore", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+
+  { path = ".github/**/*.yml", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = ".github/requirements/**", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+
+  { path = "crates/**/*.json", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "crates/**/*.html", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "crates/**/*.ftl", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "crates/**/*.png", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "crates/**/*.ico", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "crates/**/*.plist", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "crates/net-ui/web/dist/app.js", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "crates/net-ui/web/dist/app.css", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "crates/net-ui/web/dist/index.html", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "crates/net-ui/web/dist/fonts/**", precedence = "override", SPDX-FileCopyrightText = "2022 The Noto Project Authors", SPDX-License-Identifier = "OFL-1.1" },
+
+  { path = "packaging/**/*.service", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "packaging/**/*.plist", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "packaging/**/*.entitlements", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "packaging/**/*.xml", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "packaging/**/*.desktop", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "packaging/**/*.nsi", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+
+  { path = "fuzz/**/*.json", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "rule-tests/**", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+  { path = "scripts/**/*.json", precedence = "override", SPDX-FileCopyrightText = "2026 quantlinks contributors", SPDX-License-Identifier = "AGPL-3.0-only" },
+]

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Restart policy with exponential backoff and crash-loop cap.
 
 use alloc::collections::VecDeque;

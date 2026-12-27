@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Ephemeral blob tickets authorized by attenuated pq-ucan capabilities.
 
 use alloc::vec::Vec;

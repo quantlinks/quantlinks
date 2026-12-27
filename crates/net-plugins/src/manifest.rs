@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Signed plugin manifests bound to WIT worlds, resources, and limits.
 
 use alloc::collections::BTreeMap;

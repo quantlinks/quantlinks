@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Local UDP DNS stub/forwarder and persisted blocklist policy.
 //!
 //! The stub answers blocked names with NXDOMAIN and optionally forwards other

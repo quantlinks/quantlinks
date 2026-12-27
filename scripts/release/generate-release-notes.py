@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Generate grouped markdown release notes from git history between tags."""
 
 import argparse
@@ -11,6 +13,10 @@ import sys
 TAG_RE = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 CONVENTIONAL_RE = re.compile(
     r"^(?P<type>[A-Za-z]+)(?:\((?P<scope>[^)]+)\))?(?P<breaking>!)?:\s*(?P<description>.+)$"
+)
+SECURITY_ADVISORY_RE = re.compile(
+    r"\b(?:CVE-\d{4}-\d{4,}|GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4})\b",
+    re.IGNORECASE,
 )
 REPOSITORY = "https://github.com/quantlinks/quantlinks"
 
@@ -56,9 +62,19 @@ def collect_commits(root: pathlib.Path, revision_range: str) -> list[tuple[str, 
     return commits
 
 
+def is_security_fix(match: re.Match[str] | None, subject: str, body: str) -> bool:
+    if match is not None:
+        scope = (match.group("scope") or "").lower()
+        if match.group("type").lower() == "fix" and scope.startswith("security"):
+            return True
+    combined = f"{subject}\n{body}"
+    return bool(SECURITY_ADVISORY_RE.search(combined)) or "Security-Impact:" in body
+
+
 def group_commits(commits: list[tuple[str, str, str]]) -> dict[str, list[str]]:
     groups: dict[str, list[str]] = {
         "Breaking Changes": [],
+        "Security Fixes": [],
         "Features": [],
         "Fixes": [],
         "Other Changes": [],
@@ -73,6 +89,8 @@ def group_commits(commits: list[tuple[str, str, str]]) -> dict[str, list[str]]:
             kind = match.group("type").lower()
             if match.group("breaking") or breaking:
                 groups["Breaking Changes"].append(entry)
+            elif is_security_fix(match, subject, body):
+                groups["Security Fixes"].append(entry)
             elif kind == "feat":
                 groups["Features"].append(entry)
             elif kind == "fix":
@@ -81,6 +99,8 @@ def group_commits(commits: list[tuple[str, str, str]]) -> dict[str, list[str]]:
                 groups["Other Changes"].append(entry)
         elif breaking:
             groups["Breaking Changes"].append(entry)
+        elif is_security_fix(None, subject, body):
+            groups["Security Fixes"].append(entry)
         else:
             groups["Other Changes"].append(entry)
     return groups
@@ -94,9 +114,15 @@ def render_notes(tag: str, previous_tag: str, groups: dict[str, list[str]]) -> s
         else f"[`{tag}`]({REPOSITORY}/releases/tag/{tag})"
     )
     lines.extend(["## What's Changed", ""])
-    for heading in ("Breaking Changes", "Features", "Fixes", "Other Changes"):
+    for heading in (
+        "Breaking Changes",
+        "Security Fixes",
+        "Features",
+        "Fixes",
+        "Other Changes",
+    ):
         items = groups.get(heading, [])
-        if not items and heading != "Breaking Changes":
+        if not items and heading not in ("Breaking Changes", "Security Fixes"):
             continue
         lines.extend([f"### {heading}", ""])
         if items:

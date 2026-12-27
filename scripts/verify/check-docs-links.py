@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Validate local Markdown links and generated GitHub Pages site targets."""
 
 import json
@@ -20,6 +22,10 @@ PROJECT_NOTICE_RE = re.compile(
 )
 PROJECT_NOTICE_EXEMPT = {"docs/decisions"}
 INLINE_SCRIPT_RE = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>", re.I)
+CSP_META_RE = re.compile(
+    r'<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"', re.I
+)
+REFERRER_META_RE = re.compile(r'<meta\s+name="referrer"\s+content="([^"]+)"', re.I)
 DOC_PAGE_SLUG_RE = re.compile(r'slug:\s*"([^"]+)"')
 UNSAFE_DOM_SINKS = [
     "innerHTML",
@@ -200,6 +206,20 @@ def main() -> int:
             )
             if INLINE_SCRIPT_RE.search(text):
                 errors.append(f"{path.relative_to(root)}: generated pages must not use inline scripts")
+            csp_match = CSP_META_RE.search(text)
+            if not csp_match:
+                errors.append(f"{path.relative_to(root)}: generated page missing Content-Security-Policy meta")
+            else:
+                csp = csp_match.group(1)
+                for required in ("default-src 'self'", "script-src 'self'", "style-src 'self'", "object-src 'none'"):
+                    if required not in csp:
+                        errors.append(f"{path.relative_to(root)}: CSP missing {required!r}")
+                for forbidden in ("unsafe-inline", "unsafe-eval"):
+                    if forbidden in csp:
+                        errors.append(f"{path.relative_to(root)}: CSP must not allow {forbidden}")
+            referrer_match = REFERRER_META_RE.search(text)
+            if not referrer_match or referrer_match.group(1) not in ("no-referrer", "same-origin", "strict-origin-when-cross-origin"):
+                errors.append(f"{path.relative_to(root)}: generated page missing restrictive referrer policy meta")
             if "alpha-pill" in text or re.search(r"(?i)prototype notice|alpha notice|early-alpha|alpha software", text):
                 errors.append(f"{path.relative_to(root)}: generated page contains removed project-status notice")
             for match in HREF_RE.finditer(text):

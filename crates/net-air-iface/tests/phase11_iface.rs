@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 11 interface framing/driver tests: KISS, HDLC/serial, `RNode`, AX.25,
 //! BLE, Pipe, loopback/mock driver paths, hot-plug/failure reporting, and
 //! hardware-dependent ignored test behavior.

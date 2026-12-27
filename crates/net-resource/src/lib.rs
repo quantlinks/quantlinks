@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-resource`: sans-io constrained resource offers, chunk framing,
 //! retransmission tracking, and resumable reassembly.
 //!

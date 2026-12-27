@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Linux UDP datapath: GSO/GRO with `sendmmsg`/`recvmmsg` fallback and
 //! optional compio `io_uring` capability reporting.
 #![allow(

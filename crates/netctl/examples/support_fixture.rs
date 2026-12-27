@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Prints a fresh ML-KEM-1024 recipient public key in lowercase hex for
 //! support-sharing system-integration fixtures.
 

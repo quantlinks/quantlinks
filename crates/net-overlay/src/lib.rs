@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-overlay`: E2+ Kademlia DHT records and unannounce, rendezvous and
 //! routing profile plumbing, Profile A direct multipath orchestration with
 //! relay fallback, and Profile B compact spanning-tree mesh.

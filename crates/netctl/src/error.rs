@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Structured CLI errors, exit codes, and JSON error rendering.
 
 use alloc::string::String;

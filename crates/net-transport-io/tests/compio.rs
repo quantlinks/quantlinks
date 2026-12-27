@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Linux compio `io_uring` disk-to-socket worker integration test.
 #![cfg(all(target_os = "linux", feature = "compio"))]
 #![allow(

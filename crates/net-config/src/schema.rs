@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Declarative configuration schema, TOML authoring, JSON Schema generation,
 //! validation, and schema migration.
 

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 7 net-sync tests: CRDT convergence, signed logs, projections,
 //! delta sync, snapshots/compaction, E0 batches, attachments, and receipts.
 #![allow(

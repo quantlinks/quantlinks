@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-policy`: signed, versioned deployment `PolicyBundle`s with restrict-only
 //! merging, provenance/explain types, and constraint-class reference bundles.
 //!

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { I18n } from "./i18n";
 
 // Maps low-level browser/daemon failures to short, actionable messages while

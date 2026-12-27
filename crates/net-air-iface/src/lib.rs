@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-air-iface`: deterministic air-interface drivers and framing/escaping
 //! for `RNode`, KISS, AX.25, serial, BLE, and Pipe.
 //!

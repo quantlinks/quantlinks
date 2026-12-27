@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 quantlinks contributors */
+/* SPDX-License-Identifier: AGPL-3.0-only */
 :root {
   color-scheme: light;
   /* USWDS-aligned palette (USWDS 3.14.0 tokens, CC0): high-contrast base
@@ -126,6 +128,7 @@ body {
   display: flex;
   align-items: center;
   gap: 0.55rem;
+  min-inline-size: 0;
   font-weight: 700;
   font-size: 1.1rem;
 }
@@ -139,7 +142,10 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.75rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .connection-badge {
@@ -174,16 +180,31 @@ body {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.locale-wrap .field-label {
+  white-space: nowrap;
+}
+
+.locale-wrap select {
+  min-inline-size: 0;
+  max-inline-size: 10rem;
+}
+
+.locale-wrap .help-link {
+  flex: 0 0 auto;
 }
 
 .app-nav {
+  position: relative;
   background: var(--surface-2);
   border-block-end: 1px solid var(--border);
   padding-inline: 0.75rem;
-  overflow-x: auto;
 }
 
-.app-nav ul {
+.app-nav > ul {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
@@ -212,7 +233,7 @@ body {
 }
 
 .nav-more-item {
-  position: relative;
+  position: static;
 }
 
 .nav-more {
@@ -228,13 +249,26 @@ body {
   display: none;
 }
 
+.nav-more[open] > summary {
+  background: var(--surface);
+}
+
 .nav-more-list {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  z-index: 15;
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
   list-style: none;
-  margin: 0.35rem 0 0;
-  padding: 0.35rem 0 0.15rem;
+  margin: 0;
+  padding: 0.45rem 0.75rem;
+  background: var(--surface);
+  border-block-end: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  max-block-size: 70vh;
+  overflow-y: auto;
 }
 
 .notice,
@@ -774,6 +808,15 @@ textarea {
 }
 
 @media (max-width: 760px) {
+  .app-header {
+    align-items: flex-start;
+  }
+
+  .header-status {
+    justify-content: flex-start;
+    inline-size: 100%;
+  }
+
   .docs-layout {
     grid-template-columns: 1fr;
   }
@@ -1057,6 +1100,12 @@ a.inline-link:hover {
 .status-pill.status-failed {
   background: var(--danger-bg);
   color: var(--danger);
+}
+
+.vpn-dns-warning {
+  margin-block-start: 0;
+  color: var(--warn);
+  font-weight: 650;
 }
 
 /* Dashboard */

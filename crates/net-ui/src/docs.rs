@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Versioned, build-pinned in-app documentation with stable anchors.
 
 use alloc::string::String;

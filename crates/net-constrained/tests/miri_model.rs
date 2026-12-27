@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Pure constrained E0 header/sequence state model checks exercised under Miri
 //! and normal tests without crypto/socket/FFI execution.
 #![allow(

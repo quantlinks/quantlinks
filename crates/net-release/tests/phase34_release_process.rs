@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 34 release process helpers, dry-run cutting, and release notes checks.
 #![allow(
     clippy::missing_docs_in_private_items,

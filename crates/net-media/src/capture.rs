@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Capture/playback adapter boundary with deterministic virtual devices for
 //! headless CI and platform-backed injection points.
 #![allow(

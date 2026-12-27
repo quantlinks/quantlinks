@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Wave-2 daemon safety tests: emergency-stop journal durability, mutating RPC
 //! latch, journal-before-host apply, diagnostics redaction, support-bundle
 //! names, and CLI doctor repair locking.

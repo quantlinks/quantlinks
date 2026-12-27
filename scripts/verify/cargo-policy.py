@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Dependency policy gate for the CNSA 2.0 / AGPL release path.
 
 Without arguments, checks workspace manifests for forbidden direct dependencies

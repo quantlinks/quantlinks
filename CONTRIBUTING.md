@@ -41,9 +41,11 @@ Core prerequisites for `./scripts/dev.sh` and workspace builds:
   [docs/install.md](docs/install.md#build-from-source).
 
 The repository hooks and the full local lint suite also use `gitleaks`,
-`ast-grep`, `semgrep`, `cargo-deny`, `typos`, `shellcheck`, and Typst 0.15.1
-(for the whitepaper check). Optional verification lanes use Kani 0.68.0 and
-nightly Rust for fuzz/sanitizers/Miri, and Playwright browsers for UI/tests.
+`ast-grep`, `semgrep`, `cargo-deny`, `typos`, `shellcheck`, `reuse` (for
+SPDX/licensing checks), and Typst 0.15.1 (for the whitepaper check). Optional
+verification lanes use Kani 0.68.0 and nightly Rust for
+fuzz/sanitizers/Miri, `cargo-llvm-cov` and `cargo-nextest` for coverage
+visibility, and Playwright browsers for UI/tests.
 
 Developer launcher commands (isolated state under `.dev/`; not part of the
 installed production workflow):
@@ -73,6 +75,8 @@ Example package-manager installs on macOS:
 ```sh
 brew install gitleaks ast-grep semgrep typos-cli shellcheck
 cargo install cargo-deny --locked
+pipx install 'reuse[charset-normalizer]'
+# Optional coverage visibility: cargo install cargo-llvm-cov cargo-nextest --locked
 # Typst 0.15.1: install from https://github.com/typst/typst/releases
 ```
 
@@ -102,7 +106,7 @@ on every commit (install gitleaks first, for example
 hook rejects commits without a `Signed-off-by` DCO trailer (use
 `git commit -s`, matching CI's `scripts/check-dco.sh`). The changed
 mode uses `scripts/ci/affected.py` to mirror pull-request CI selection:
-always-on scanners (`typos`, `ast-grep`, `semgrep`, `deny`, `secrets`) run for
+always-on scanners (`typos`, `ast-grep`, `semgrep`, `deny`, `license`, `secrets`) run for
 every staged change; Rust checks run for affected workspace packages and their
 reverse-dependency closure; documentation, UI, whitepaper, shell, policy, and
 Kani checks run only for their paths; shared manifest, toolchain, lint, or
@@ -122,8 +126,9 @@ Run the full local gate suite (requires the lint tools listed above; use
 ./scripts/lint.sh
 ```
 
-`./scripts/lint.sh all` runs `rust`, `ast-grep`, `semgrep`, `deny`, `typos`,
-`secrets`, `assets`, `whitepaper`, `docs`, `policy`, `kani`, and `shell`.
+`./scripts/lint.sh all` runs `rust`, `ast-grep`, `semgrep`, `deny`, `license`,
+`typos`, `secrets`, `assets`, `whitepaper`, `docs`, `policy`, `kani`, and
+`shell`.
 `ui` and `live-e2e` are separate gates and are not included in `all`.
 
 Pull-request CI selects affected lanes instead of running every gate. A
@@ -149,8 +154,8 @@ The repository uses these style and lint definitions, and CI enforces them:
   (strict clippy and rustc lints are errors; crates inherit workspace lints),
   and `cargo fmt --check` / `cargo clippy` through `./scripts/lint.sh rust-lint`.
 - Repository policy: ast-grep rules (`sgconfig.yml`, `rules/`), semgrep rules
-  (`semgrep/rules.yml`), typos (`typos.toml`), shellcheck for scripts, and
-  gitleaks for secrets.
+  (`semgrep/rules.yml`), SPDX/REUSE headers and metadata (`REUSE.toml`),
+  typos (`typos.toml`), shellcheck for scripts, and gitleaks for secrets.
 - Frontend: strict TypeScript, Oxlint (`crates/net-ui/web/.oxlintrc.json`),
   and pnpm workspace settings in `crates/net-ui/web/package.json`.
 - Formatting and line endings: `.editorconfig` plus LF normalization in
@@ -182,8 +187,26 @@ fuzz target, UI, or conformance), and bug fixes should include a regression
 test where practical. Run the relevant tests with `cargo test --locked` or the
 matching `./scripts/lint.sh` gate (for example `rust-tests`, `ui`, `kani`,
 or `policy`); see [docs/verification.md](docs/verification.md) for the full
-verification matrix and how to run it. Documentation-only changes should
-still pass `./scripts/lint.sh docs` and the policy checks.
+verification matrix and how to run it. Use `./scripts/lint.sh coverage` (or
+`./scripts/verify/coverage.sh -p <crate>`) to inspect code coverage locally.
+Documentation-only changes should still pass `./scripts/lint.sh docs` and the
+policy checks.
+
+## Code review expectations
+
+Every change lands through a focused pull request with a green `ci-required`
+check. Reviewers check correctness and fail-closed behavior, tests for new
+behavior or regressions, unsafe/`SAFETY` boundaries, crypto staying inside
+`net-crypto` with known-answer coverage, fuzz/property coverage for new
+untrusted inputs or state machines, secret redaction, and documentation or
+whitepaper updates. Review comments that block acceptance must be resolved or
+explicitly declined with rationale in the pull request.
+
+Until a second maintainer is added, repository administrators may merge their
+own pull requests using the documented admin bypass, but they must still run
+the same checklist and record the self-review in the pull request. A separate
+reviewer remains preferred for security-sensitive changes whenever one is
+available.
 
 ## Good first tasks
 

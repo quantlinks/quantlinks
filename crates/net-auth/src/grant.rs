@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Envelope-specific capability carriage: E0 grants, E1 chains, E2+ bindings.
 
 use net_crypto::hash::hmac_sha384;

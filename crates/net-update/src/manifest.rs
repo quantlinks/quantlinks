@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Canonical release manifests, channels, ML-DSA-87 + stateful signatures, and
 //! trust roots.
 

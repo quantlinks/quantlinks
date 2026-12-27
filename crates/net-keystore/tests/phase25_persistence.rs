@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 25 persistence tests: reopen key records from a shared backend and
 //! keep public metadata, unlock sessions, signing, and rotation stable.
 

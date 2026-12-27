@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Node-side telemetry enrollment and public-submission runtime helpers.
 //!
 //! The daemon stores a rotating ephemeral credential and submits only the

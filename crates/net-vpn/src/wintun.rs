@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Windows Wintun dynamic backend for the Layer 3 TUN abstraction.
 //!
 //! The backend loads an architecture-matched `wintun.dll` at runtime, creates

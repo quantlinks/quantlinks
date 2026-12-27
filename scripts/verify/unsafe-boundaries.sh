@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Stage 1: reject unsafe code outside approved platform crates and check FFI
 # boundaries carry documented SAFETY comments.
 set -euo pipefail

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Scheduled advisory/licence/ban review with pinned-upstream check, policy
 # gate, and optional artifact diff against a previous baseline.
 set -euo pipefail

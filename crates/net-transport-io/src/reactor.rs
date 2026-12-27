@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Live UDP reactor loop coupling `UdpDriver` sockets to datagram handlers.
 //!
 //! The reactor runs explicit bounded polls so callers can integrate it with a

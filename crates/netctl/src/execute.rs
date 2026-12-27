@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Command execution over [`DaemonClient`] with schema-derived payloads.
 
 use alloc::string::String;

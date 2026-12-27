@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! DODAG/RPL-style constrained topology with Trickle timers and cached paths.
 //!
 //! Uses the ETX * airtime metric, local neighbor broadcast, and proof-of-work

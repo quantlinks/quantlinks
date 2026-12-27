@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Admin session authority verification over `net-auth` pq-UCAN tokens.
 
 use alloc::collections::BTreeMap;

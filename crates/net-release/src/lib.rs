@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-release`: reproducible release tooling for the quantlinks workspace.
 //!
 //! Provides deterministic CycloneDX 1.5 SBOM generation from `cargo metadata`,

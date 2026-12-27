@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `netd` command-line entry point for headless daemon start, local smoke,
 //! doctor repair, and web-mode hardening configuration.
 

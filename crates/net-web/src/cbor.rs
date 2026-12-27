@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Strict deterministic CBOR subset for site manifests and bundles.
 #![allow(
     clippy::arithmetic_side_effects,

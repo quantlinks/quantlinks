@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `p2p://` site identifiers and URLs. No DNS names are accepted.
 
 use alloc::string::String;

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Local identifier cache and injected directory resolution for `p2p://` sites.
 //! Resolution never performs DNS lookups.
 

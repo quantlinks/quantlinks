@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Minimal opt-in OTLP/HTTP JSON collector reference implementation.
 #![allow(
     clippy::arithmetic_side_effects,

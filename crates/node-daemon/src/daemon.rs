@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Daemon assembly: identity custody, launch credentials, web/local authority,
 //! session authority, and local server helpers.
 

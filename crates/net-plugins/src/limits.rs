@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Plugin resource limits and accounting for fuel, memory, and disk quota.
 
 use serde::{Deserialize, Serialize};

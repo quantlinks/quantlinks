@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Session authentication modes, policy, and bound capability state.
 
 use net_auth::InvocationBinding;

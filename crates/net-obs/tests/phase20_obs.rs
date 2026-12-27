@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 20 observability tests: redaction denylist, support-bundle review
 //! before write, telemetry-disabled end-to-end operation, opt-in OTLP export,
 //! metrics families, and qlog byte-budget sampling/rotation.

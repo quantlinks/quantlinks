@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-obs`: structured redacted logging, metrics registry, qlog sampling and
 //! byte-budgeted rotation, opt-in OTLP export, and review-before-write support
 //! bundles.

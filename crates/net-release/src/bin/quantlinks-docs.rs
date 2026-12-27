@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `quantlinks-docs`: generate/check generated API and config references,
 //! validate locale/policy/runbook assets, and build or verify the localized
 //! static documentation site.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Errors for key custody, unlock, rotation, recovery, and backends.
 
 use core::fmt;

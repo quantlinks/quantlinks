@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Regression tests for net-parcel metadata accounting and schedule indexing:
 //! legacy redb schema migration, tie-break ordering, and atomic accounting.
 #![allow(

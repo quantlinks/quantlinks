@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! E0 off-air-bootstrapped symmetric HKDF ratchet and per-parcel AES-256-GCM.
 //!
 //! The air path only uses symmetric operations: HKDF-SHA384, AES-256-GCM, and

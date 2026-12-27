@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 // Kani harnesses for transport control-frame canonical encoding and version
 // negotiation (run by `cargo kani -p quantlinks-net-transport-proto` via Phase 24 CI).
 

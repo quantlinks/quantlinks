@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `quantlinks-telemetry-ingest` authenticated public telemetry service.
 
 #![allow(

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Offline release-signing tool interface.
 //!
 //! One-time LMS/XMSS key indices and HSM/offline key custody live in the

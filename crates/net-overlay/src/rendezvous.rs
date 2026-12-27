@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Rendezvous/routing profile selection plumbing, signed peer address/identity
 //! bindings, and Profile A direct multipath orchestration with relay fallback.
 #![allow(

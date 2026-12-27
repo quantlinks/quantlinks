@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Adaptive playout jitter buffer sized from RTT + jitter under virtual time.
 #![allow(
     clippy::arithmetic_side_effects,

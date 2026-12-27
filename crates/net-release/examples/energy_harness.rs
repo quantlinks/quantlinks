@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Reproducible energy-per-delivered-byte harness using deterministic airtime
 //! and energy models; intended for optional target-hardware author runs.
 #![allow(

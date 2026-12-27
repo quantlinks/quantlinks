@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-resolver`: split-DNS resolver with local per-peer zones, per-tunnel
 //! scoped resolvers/search domains, explicit clearnet `DoQ` upstreams, local
 //! cache populated only at ceremony/E1+, and `/etc/resolv.conf` (or platform

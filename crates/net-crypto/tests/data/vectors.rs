@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! NIST known-answer-test vectors for `net-crypto`.
 #![allow(
     clippy::arbitrary_source_item_ordering,

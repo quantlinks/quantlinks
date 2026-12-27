@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 8 net-overlay tests: DHT records/seq/rollback/cutoffs, unannounce
 //! timeout/transitions, rendezvous/Profile A, and Profile B mesh simulations.
 #![allow(

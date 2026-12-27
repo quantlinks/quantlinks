@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Tests for `PolicyBundle` validation, restrict-only merge, signing, and provenance.
 #![allow(
     clippy::arithmetic_side_effects,

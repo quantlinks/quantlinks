@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Report missing local development prerequisites with install hints.
 set -euo pipefail
 
@@ -41,7 +43,7 @@ if [[ "$mode" == "core" || "$mode" == "lint" || "$mode" == "all" ]]; then
   required+=(cargo rustc node pnpm python3 bash)
 fi
 if [[ "$mode" == "lint" || "$mode" == "all" ]]; then
-  required+=(gitleaks ast-grep semgrep cargo-deny typos shellcheck typst)
+  required+=(gitleaks ast-grep semgrep cargo-deny reuse typos shellcheck typst)
 fi
 
 declare -a missing=()
@@ -75,6 +77,7 @@ file_hint_for() {
     ast-grep) echo "install ast-grep (for example: brew install ast-grep, or cargo install ast-grep --locked)" ;;
     semgrep) echo "install semgrep (for example: pipx install semgrep, or brew install semgrep)" ;;
     cargo-deny) echo "install cargo-deny (cargo install cargo-deny --locked)" ;;
+    reuse) echo "install reuse (for example: pipx install 'reuse[charset-normalizer]')" ;;
     typos) echo "install typos (for example: brew install typos-cli, or cargo install typos-cli --locked)" ;;
     shellcheck) echo "install shellcheck (for example: brew install shellcheck, or apt-get install shellcheck)" ;;
     typst) echo "install Typst 0.15.1 (see https://github.com/typst/typst/releases)" ;;
@@ -124,7 +127,7 @@ if command -v pnpm >/dev/null 2>&1; then
 fi
 
 if [[ "$mode" == "lint" || "$mode" == "all" ]]; then
-  for optional in kani rustup; do
+  for optional in kani rustup cargo-llvm-cov cargo-nextest; do
     if command -v "$optional" >/dev/null 2>&1; then
       if [[ "$quiet" == "0" ]]; then
         echo "note    $optional is installed (optional/extra gates may run)"

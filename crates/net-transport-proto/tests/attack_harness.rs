@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Deterministic online-attack style packet mutation harness for QUIC control
 //! streams and UDP-like datagrams (modeled on s2n-quic attack harnesses).
 #![allow(

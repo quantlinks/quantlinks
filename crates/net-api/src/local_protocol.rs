@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Shared local IPC request/response protocol for `netd`, `netctl`, and web
 //! bridge clients. The schema mirrors `quantlinks_api.proto` methods and is
 //! defined once here to prevent client/server drift.

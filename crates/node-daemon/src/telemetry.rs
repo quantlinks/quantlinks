@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Daemon telemetry-consent runtime and persisted owner grant state.
 #![allow(
     clippy::missing_docs_in_private_items,

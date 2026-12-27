@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Known-answer, round-trip, and negative tests for `net-crypto`.
 #![allow(
     clippy::arbitrary_source_item_ordering,

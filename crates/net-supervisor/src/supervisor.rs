@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Workload supervisor integrating lifecycle, restarts, health, governors, and emergency stop.
 
 use alloc::boxed::Box;

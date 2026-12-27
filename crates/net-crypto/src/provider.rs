@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Cryptographic provider abstraction and the primary aws-lc-rs backend.
 //!
 //! Only this module imports provider crates. Other crates route all

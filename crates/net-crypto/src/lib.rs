@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-crypto`: CNSA 2.0 suite registry, cryptographic primitives, identity,
 //! and framing for quantlinks.
 //!

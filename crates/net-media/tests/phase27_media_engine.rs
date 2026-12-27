@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 27 media engine tests: portable codec golden round-trips, tamper and
 //! output bounds, capture/playback adapters, MOS/quality estimates, and E0
 //! live-media refusal.

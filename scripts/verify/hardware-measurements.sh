@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Optional hardware-in-the-loop and ML-DSA-87 timing / energy measurement
 # harness. Never enforces wall-clock thresholds in default CI; set
 # QUANTLINKS_HARDWARE=1 on the named target hardware to collect evidence.

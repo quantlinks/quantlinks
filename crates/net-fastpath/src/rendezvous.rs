@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Relay rendezvous offers/answers and direct-versus-relay path selection.
 
 use alloc::string::{String, ToString};

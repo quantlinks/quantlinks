@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Length-prefixed, suite-tagged encoding for cryptographic objects.
 
 use crate::error::Error;

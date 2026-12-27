@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Fuzz target: mutate real noq-proto QUIC packets and coalesced datagrams.
 #![no_main]
 

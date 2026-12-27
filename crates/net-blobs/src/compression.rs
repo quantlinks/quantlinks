@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Signed compression manifests with zstd seekable framing, brotli text
 //! bundles, dictionary hooks, decoder limits, and plaintext Merkle roots.
 

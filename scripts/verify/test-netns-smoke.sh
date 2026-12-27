@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Lightweight dry-run regression test for scripts/netns-smoke.sh using stub
 # host tools so it can run without root/netns on pre-commit and CI hosts.
 set -euo pipefail

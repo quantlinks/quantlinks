@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-release` command-line interface for release manifest, SBOM, trust-root,
 //! offline signature assembly, and verification operations.
 //!

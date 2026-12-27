@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Review-before-write support-bundle pipeline with mandatory redaction checks.
 
 use alloc::collections::BTreeMap;

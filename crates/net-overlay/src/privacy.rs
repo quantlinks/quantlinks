@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Profile C privacy policy plumbing.
 //!
 //! Covers guard isolation, randomized build-delay hooks, Sybil/eclipse

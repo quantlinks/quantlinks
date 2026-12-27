@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! CRC-16 helpers for serial/RNode/Pipe and AX.25 FCS framing.
 #![allow(
     clippy::arithmetic_side_effects,

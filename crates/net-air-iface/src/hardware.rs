@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Feature-gated live serial/TTY air-interface transport.
 //!
 //! With the `hardware` feature enabled this driver opens real POSIX/com-port

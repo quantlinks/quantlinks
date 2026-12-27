@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Optional Phase 29 hardware-in-the-loop serial/BLE attachment test.
 #![allow(
     clippy::disallowed_methods,

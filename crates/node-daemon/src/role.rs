@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Node roles, role-scoped surfaces, identity requirements, and envelope
 //! authority.
 

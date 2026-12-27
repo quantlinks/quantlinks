@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
@@ -120,6 +122,21 @@ test.describe("localized docs site", () => {
     await expect(page.locator(".nav-toggle")).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Escape");
     await expect(page.locator("body")).not.toHaveClass(/nav-open/);
+  });
+
+  test("generated pages declare restrictive CSP and referrer policies", async ({ page }) => {
+    for (const path of ["/index.html", "/en/index.html", "/ar/quickstart.html"]) {
+      await page.goto(path);
+      const policy = await page
+        .locator('meta[http-equiv="Content-Security-Policy"]')
+        .getAttribute("content");
+      expect(policy).toContain("default-src 'self'");
+      expect(policy).toContain("script-src 'self'");
+      expect(policy).toContain("style-src 'self'");
+      expect(policy).not.toContain("unsafe-inline");
+      expect(policy).not.toContain("unsafe-eval");
+      await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");
+    }
   });
 
   test("RTL and localized locale navigation stay reachable and overflow-free", async ({ page }) => {

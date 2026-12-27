@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Durable `p2p://` manifest cache and local alias book backed by redb with
 //! quota enforcement and garbage collection.
 #![allow(

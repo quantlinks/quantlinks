@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Resilience modes (best effort / contact aware / deep space), per-path
 //! policy selection, and reporting.
 

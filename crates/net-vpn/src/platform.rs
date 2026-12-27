@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Platform TUN abstraction, capabilities, macOS utun 4-byte header codec,
 //! mock TUN device, and honest split-tunneling capability reporting.
 #![allow(

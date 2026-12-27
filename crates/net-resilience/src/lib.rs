@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-resilience`: sans-io link adaptation, FEC/erasure preferences,
 //! NACK-only ARQ, make-before-break path change queueing, and resilience mode
 //! policies for best effort, contact-aware, and deep-space paths.

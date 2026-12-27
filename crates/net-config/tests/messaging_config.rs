@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Messaging transport configuration tests: UDP bind/peers validation,
 //! defaults, patch/provenance, and restart-required plan classification.
 #![allow(

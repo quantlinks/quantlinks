@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Feature acceptance coverage for the node role and workload matrix.
 #![allow(
     clippy::missing_docs_in_private_items,

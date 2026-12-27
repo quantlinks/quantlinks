@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 10 durable custody storage tests: crash recovery, TTL/priority
 //! scheduling, sequence vector persistence, sneakernet storage, GC/quota
 //! accounting, and atomic failure semantics.

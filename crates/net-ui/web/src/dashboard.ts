@@ -1,9 +1,12 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { ConfigPlanResponse, DiagnosticsMetric } from "./api";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import { contactLabel } from "./workspace";
 import { derivedConnectionKind, latestPaths, loadState, setKillSwitch, vpnDraftHasChanges } from "./state";
 import type { ViewContext } from "./views";
+import { parseVpnRoutes } from "./vpnRoutes";
 
 function numberMetric(metrics: DiagnosticsMetric[], matcher: (name: string) => boolean): number | null {
   let total = 0;
@@ -135,10 +138,7 @@ export function buildVpnToml(state: ViewContext["state"]): string {
     `dns_mode = "${state.vpnDnsMode}"`,
     `kill_switch = ${state.killSwitch ? "true" : "false"}`,
   ];
-  const routes = state.vpnRoutesText
-    .split(/[\n,]+/)
-    .map((route) => route.trim())
-    .filter((route) => route.length > 0);
+  const { routes } = parseVpnRoutes(state.vpnRoutesText);
   if (state.vpnExitNode.length > 0 && /^[0-9a-f]{32}$/.test(state.vpnExitNode)) {
     lines.push(`exit_node = ${JSON.stringify(state.vpnExitNode)}`);
   }
@@ -389,7 +389,14 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
       state.dashboardConfirmed = false;
     }
   };
-  for (const control of [toggle, routingSelect, exitSelect, dnsSelect, killSwitchInput]) {
+  toggle.addEventListener("change", () => {
+    if (toggle.checked && dnsSelect.value === "disabled") {
+      dnsSelect.value = "remote";
+    }
+    stageDraft();
+    ctx.rerender();
+  });
+  for (const control of [routingSelect, exitSelect, dnsSelect, killSwitchInput]) {
     control.addEventListener("change", () => {
       stageDraft();
       ctx.rerender();
@@ -416,6 +423,15 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         return;
       }
       stageDraft();
+      const { defaultRoute } = parseVpnRoutes(state.vpnRoutesText);
+      if (defaultRoute !== null) {
+        state.dashboardPlan = null;
+        state.dashboardPlannedToml = "";
+        state.dashboardConfirmed = false;
+        ctx.setError(i18n.t("dashboard-vpn-routes-default-route", { route: defaultRoute }));
+        ctx.rerender();
+        return;
+      }
       state.dashboardBusy = true;
       state.dashboardPlan = null;
       state.dashboardPlannedToml = "";
@@ -439,6 +455,12 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
   });
 
   const vpnPending = vpnDraftHasChanges(state);
+  const dnsLeakWarning =
+    state.vpnEnabled && state.vpnDnsMode === "disabled"
+      ? el("p", { class: "explainer vpn-dns-warning", id: "vpn-dns-warning", role: "note" }, [
+          i18n.t("dashboard-vpn-dns-disabled-note"),
+        ])
+      : null;
   const appliedVpn = state.appliedVpn;
   const appliedSummary = appliedVpn
     ? [
@@ -489,6 +511,7 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         el("label", { class: "field-label", for: "vpn-dns-mode" }, [i18n.t("dashboard-vpn-dns-mode")]),
         dnsSelect,
       ]),
+      dnsLeakWarning,
       el("div", { class: "form-row switch-row" }, [
         killSwitchInput,
         el("label", { class: "field-label", for: "vpn-kill-switch" }, [i18n.t("dashboard-vpn-kill-switch")]),
@@ -497,6 +520,7 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
       el("div", { class: "form-row" }, [
         el("label", { class: "field-label", for: "vpn-routes" }, [i18n.t("dashboard-vpn-routes")]),
         routesInput,
+        el("span", { class: "explainer" }, [i18n.t("dashboard-vpn-routes-note")]),
       ]),
     ]),
     el("div", { class: "action-row" }, [

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 17 config tests: TOML/schema/migration, secret handles, layered
 //! policy resolution/provenance, restrict-only property tests, and plan diffs.
 #![allow(

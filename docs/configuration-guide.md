@@ -69,11 +69,13 @@ max_fuel = 10000000
 max_disk_bytes = 67108864
 ```
 
-`vpn.routes` entries must be CIDR-like `address/prefix` strings; host route
-programming re-validates strict IPv4/IPv6 CIDRs before invoking platform
-commands (Linux `ip`, macOS/BSD `route`, Windows `New-NetRoute`/`Remove-NetRoute`)
-and fails closed on whitespace, control characters, malformed prefixes, or
-injection-like strings.
+`vpn.routes` entries must be CIDR-like `address/prefix` strings and must not use
+prefix length 0 (default routes such as `0.0.0.0/0` or `::/0` are rejected; use
+`split_tunnel = false` for full tunnel instead). Host route programming
+re-validates strict IPv4/IPv6 CIDRs before invoking platform commands (Linux
+`ip`, macOS/BSD `route`, Windows `New-NetRoute`/`Remove-NetRoute`) and fails
+closed on whitespace, control characters, malformed prefixes, or injection-like
+strings.
 
 Secret handles are references only:
 

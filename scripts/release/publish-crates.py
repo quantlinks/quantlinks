@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Publish publishable workspace crates to crates.io in dependency order.
 
 The script reads ``cargo metadata``, selects every workspace package without

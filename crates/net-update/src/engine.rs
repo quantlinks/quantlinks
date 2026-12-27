@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Update planning, verification, A/B slot activation, health rollback, and
 //! anti-rollback counter persistence.
 

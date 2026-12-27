@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! LMS and XMSS release-signature verification wrappers routed through
 //! `net-crypto` so provider crates stay behind the cryptographic boundary.
 

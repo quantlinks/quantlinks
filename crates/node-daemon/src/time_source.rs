@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Time-confidence estimation from NTS/Roughtime anchors plus peer-median
 //! offsets. All inputs are injected; this crate never reads a wall clock.
 

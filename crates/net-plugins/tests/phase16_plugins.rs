@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 16 plugin sandbox tests: signed manifests, manifest-bound tokens,
 //! deny-by-default WASI policy, opaque resources, fuel/memory/disk limits,
 //! lifecycle containment, role guards, and UDS/Named Pipe gRPC IPC.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Authenticated mesh link handshake, chunked framing, and encrypted sessions.
 //!
 //! The handshake binds both endpoint identities (derived from ML-DSA-87 public

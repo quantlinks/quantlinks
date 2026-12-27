@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Authenticated QUIC datagram bridge for fast-path TUN devices.
 //!
 //! The bridge moves one IP packet at a time between a `net-vpn` TUN device and

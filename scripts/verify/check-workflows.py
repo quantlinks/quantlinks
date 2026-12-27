@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Preflight checks for GitHub Actions workflows and release prerequisites.
 
 This catches scheduled-only failures such as missing frontend artifacts and
@@ -108,6 +110,13 @@ def main() -> int:
         for artifact in ("fuzz/corpus", "fuzz/artifacts"):
             if artifact not in long_fuzz:
                 errors.append(f"continuous-verification long-fuzz job must retain {artifact}")
+        coverage = jobs.get("coverage", "")
+        if "scripts/verify/coverage.sh" not in coverage:
+            errors.append("continuous-verification coverage job must run scripts/verify/coverage.sh")
+        if "target/coverage" not in coverage or "upload-artifact@" not in coverage:
+            errors.append("continuous-verification coverage job must upload target/coverage")
+        if "cargo-llvm-cov" not in coverage or "cargo-nextest" not in coverage:
+            errors.append("continuous-verification coverage job must install cargo-llvm-cov and cargo-nextest")
 
     ci = workflow_dir / "ci.yml"
     if not ci.is_file():
@@ -124,6 +133,13 @@ def main() -> int:
             errors.append("ci.yml semgrep job must install from the hash-pinned requirements file")
         if "semgrep==" in semgrep:
             errors.append("ci.yml semgrep job must not install semgrep directly from a version pin")
+        license_job = jobs.get("license", "")
+        if "--require-hashes" not in license_job or ".github/requirements/reuse.txt" not in license_job:
+            errors.append("ci.yml license job must install from the hash-pinned requirements file")
+        if "reuse==" in license_job:
+            errors.append("ci.yml license job must not install reuse directly from a version pin")
+        if "license" not in jobs.get("ci-required", ""):
+            errors.append("ci-required must depend on the license job")
         changes = jobs.get("changes", "")
         if "rm -rf scripts/ci" not in changes or (
             'git archive "$PR_BASE" scripts/ci | tar -x -C .' not in changes

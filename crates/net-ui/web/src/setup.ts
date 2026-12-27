@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import { runConnectionCheck } from "./health";
@@ -290,10 +292,6 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       ariaDescribedBy: "setup-vpn-enabled-hint",
     });
     vpnToggle.checked = draft.vpnEnabled;
-    vpnToggle.addEventListener("change", () => {
-      draft.vpnEnabled = vpnToggle.checked;
-      persist(true);
-    });
     const routingSelect = el("select", {
       id: "setup-routing-mode",
       name: "vpn_routing_mode",
@@ -344,6 +342,14 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
     dnsSelect.addEventListener("change", () => {
       draft.dnsMode = dnsSelect.value === "remote" ? "remote" : dnsSelect.value === "local-split" ? "local-split" : "disabled";
       saveSetupDraft(draft);
+    });
+    vpnToggle.addEventListener("change", () => {
+      draft.vpnEnabled = vpnToggle.checked;
+      if (draft.vpnEnabled && draft.dnsMode === "disabled") {
+        draft.dnsMode = "remote";
+        dnsSelect.value = "remote";
+      }
+      persist(true);
     });
     const killSwitch = el("input", {
       id: "setup-kill-switch",

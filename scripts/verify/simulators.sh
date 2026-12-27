@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Stages 4, 6, 7: deterministic qlog snapshots, virtual-time E0 DODAG/DTN/
 # suite-migration simulations, media quality, policy conformance, and locale
 # screenshots are covered by the Rust/UI suites invoked here.

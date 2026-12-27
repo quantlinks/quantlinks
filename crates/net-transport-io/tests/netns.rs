@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Linux network-namespace loss/latency tooling probe.
 #![cfg(target_os = "linux")]
 #![allow(

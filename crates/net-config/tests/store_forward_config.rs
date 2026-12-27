@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Store-and-forward configuration tests: explicit location, storage quota,
 //! message expiry defaults/validation, patches, provenance, and plan diffs.
 #![allow(

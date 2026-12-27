@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! One-way live video stream scheduler (1–5 fps, temporal+spatial layers).
 
 use alloc::vec::Vec;

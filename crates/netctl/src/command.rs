@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! CLI command model, schema-linked API coverage table, parsing, and
 //! destructive-confirmation policy.
 

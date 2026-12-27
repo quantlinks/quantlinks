@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Fuzz target for management API protobuf frames, JSON transcoding, and
 //! local IPC envelopes.
 #![no_main]

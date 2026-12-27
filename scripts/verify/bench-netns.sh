@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Stage 5: Linux network-namespace dual-envelope benchmarks and GSO/GRO/
 # multi-flow smoke, with artifacts for the CI performance dashboard.
 # Cargo builds run as the invoking user; sudo is used only for ip/tc netns.

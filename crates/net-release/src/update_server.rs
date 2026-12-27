@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Minimal reference signed-update artifact server over loopback/local HTTP.
 #![allow(
     clippy::arithmetic_side_effects,

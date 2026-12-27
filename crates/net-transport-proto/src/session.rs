@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Deterministic sans-io session engine: handshake, resumption, migration,
 //! capability binding, 0-RTT guards, and qlog event generation.
 

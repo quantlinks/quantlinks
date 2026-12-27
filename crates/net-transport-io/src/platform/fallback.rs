@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Portable standard-library UDP fallback for platforms without a native driver.
 
 use core::net::SocketAddr;

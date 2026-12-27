@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Durable, tamper-evident control-plane audit log.
 //!
 //! Control actions that change node policy are rare and security-sensitive.

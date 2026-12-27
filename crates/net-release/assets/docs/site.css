@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2026 quantlinks contributors */
+/* SPDX-License-Identifier: AGPL-3.0-only */
 /* quantlinks documentation — self-contained, modern docs theme.
    Design tokens stay aligned with USWDS 3.14.0 values and accessibility
    guidance (CC0). Brand placement stays quantlinks-specific; no U.S.
@@ -1011,6 +1013,12 @@ html[dir="rtl"] .article blockquote {
   width: 0.85rem;
   height: 0.85rem;
   fill: currentColor;
+}
+
+.copy-fallback-area {
+  position: fixed;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .copy-button.is-copied {

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Cross-platform user-scoped local IPC endpoint, listener, connection, and
 //! peer-credential primitives. This crate is intentionally free of crypto or
 //! API dependencies so its Linux and Windows cfg paths can be clippy-checked

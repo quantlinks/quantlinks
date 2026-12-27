@@ -86,7 +86,7 @@ defaults through system policy, user configuration, and session override.
 | --- | --- | --- | --- |
 | `vpn.enabled` | boolean | `false` | Enable VPN workload; unavailable on E0/field-relay roles. |
 | `vpn.split_tunnel` | boolean | `false` | Enable split tunneling where the platform capability is actually available (see [networking-guide.md](networking-guide.md)). |
-| `vpn.routes` | array of strings | `[]` | CIDR-like `address/prefix` route entries, each 1–64 bytes with no control characters; host programming re-validates strict IPv4/IPv6 CIDRs before running OS commands. |
+| `vpn.routes` | array of strings | `[]` | CIDR-like `address/prefix` route entries, each 1–64 bytes with no control characters; default routes (prefix length 0, e.g. `0.0.0.0/0` or `::/0`) are rejected—use `split_tunnel = false` for full tunnel. Host programming re-validates strict IPv4/IPv6 CIDRs before running OS commands. |
 | `vpn.dns_mode` | enum | `disabled` | `disabled`, `local-split`, or `remote`. |
 | `vpn.kill_switch` | boolean | `false` | Enable tunnel-liveness-bound kill switch. In the control-plane profile, kill-switch policy defaults on and blocks non-tunnel traffic while the tunnel is up and all non-loopback traffic while down/degraded. |
 | `vpn.exit_node` | string | `""` | Preferred mesh endpoint identifier (32 lowercase hex characters) used as the VPN exit node. Empty lets the daemon choose; invalid values are rejected at validation and plan time. |
@@ -203,8 +203,8 @@ only in the OS keystore/file custody backend.
 - Configuration layers and signed system policy may only restrict values;
   loosening attempts fail closed.
 - `routing.allow_garlic = true` requires `routing.allow_relay = true`.
-- `vpn.routes` entries must be CIDR-like and are strictly re-validated before
-  host route commands.
+- `vpn.routes` entries must be CIDR-like, must not include a default route
+  (prefix length 0), and are strictly re-validated before host route commands.
 - `network.dht_bootstrap` entries and all identifier string fields reject
   empty/oversized or control-character values.
 - System policy layers can restrict allowed roles, presets, routing profiles,

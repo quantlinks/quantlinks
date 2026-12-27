@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Secondary provider backed by `RustCrypto` `ml-kem` and `ml-dsa`.
 
 use core::fmt;

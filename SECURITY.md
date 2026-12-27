@@ -52,7 +52,20 @@ documented residual risks; lawful intercept is out of scope.
 ## Supported versions
 
 The project is in architecture and early implementation stage. Security fixes
-are provided for the latest released version and the `main` branch.
+are provided for the latest released version and the `main` branch. Older
+releases are superseded when a newer release is published and do not receive
+backported security fixes after that point; upgrade using the instructions in
+[docs/install.md](docs/install.md).
+
+## Security and dependency gates
+
+Merge-blocking CI runs the repository policy and test suite, including DCO
+sign-off, formatting and strict lints, static analysis, `cargo-deny`, OSV
+scanning across every lockfile, fuzzing, and the platform test matrix. A
+finding must be fixed, or documented as non-exploitable with an expiring
+reviewed exception, before it can be merged; see
+[release engineering](docs/release-engineering.md#security-and-dependency-gates)
+for the exception and remediation policy.
 
 ## Related security documentation
 

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Live overlay RPC driver over an injected transport.
 //!
 //! Encodes DHT put/get/value, announcement/unannouncement, mesh-beacon,

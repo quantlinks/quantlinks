@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Synchronous multi-queue worker hooks backed by shared buffer pools.
 
 use std::sync::mpsc;

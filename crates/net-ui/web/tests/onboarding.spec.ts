@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Page } from "@playwright/test";
 import { BASE_URL, E2E_TOKEN, openApp, stripIsolation } from "./helpers";
 
@@ -29,6 +31,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#setup-nat")).toBeChecked();
     await expect(page.locator("#setup-discovery")).toBeChecked();
     await page.locator("#setup-vpn-enabled").check();
+    await expect(page.locator("#setup-dns-mode")).toHaveValue("remote");
     await page.locator("#setup-routing-mode").selectOption("full");
     await page.locator("#setup-dns-mode").selectOption("remote");
     await page.locator("#setup-next-2").click();
@@ -42,6 +45,9 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#setup-toml-preview")).toContainText('split_tunnel = false');
     await expect(page.locator("#setup-toml-preview")).toContainText('dns_mode = "remote"');
     await expect(page.locator("#setup-toml-preview")).toContainText("enable_dht = true");
+    await expect(page.locator("#setup-toml-preview")).not.toContainText("0.0.0.0/0");
+    await expect(page.locator("#setup-toml-preview")).not.toContainText("::/0");
+    await expect(page.locator("#setup-toml-preview")).not.toContainText("routes =");
     await expect(page.locator("#setup-plan-result")).toContainText(/Generation/i);
     await expect(page.locator("#setup-plan-result")).toContainText("node.display_name");
     await expect(page.locator("#setup-apply")).toBeDisabled();
@@ -124,9 +130,20 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#dashboard-rx")).toContainText(/Mb\/s/);
 
     await page.locator("#vpn-toggle").check();
-    await page.locator("#vpn-routing-mode").selectOption("full");
+    await expect(page.locator("#vpn-dns-mode")).toHaveValue("remote");
+    await page.locator("#vpn-dns-mode").selectOption("disabled");
+    await expect(page.locator("#vpn-dns-warning")).toContainText("DNS queries can bypass the VPN");
     await page.locator("#vpn-dns-mode").selectOption("remote");
+    await expect(page.locator("#vpn-dns-warning")).toHaveCount(0);
+    await page.locator("#vpn-routing-mode").selectOption("full");
     await expect(page.locator("#vpn-pending-state")).toContainText("Pending changes");
+    await expect(page.locator("#vpn-routes")).toBeVisible();
+    await expect(page.locator(".vpn-controls")).toContainText("Default routes like 0.0.0.0/0");
+    await page.locator("#vpn-routes").fill("0.0.0.0/0");
+    await page.locator("#vpn-plan-button").click();
+    await expect.poll(() => regionText(page, "#error-region")).toContain("Default route 0.0.0.0/0 is not allowed");
+    await expect(page.locator("#vpn-plan-result")).toHaveCount(0);
+    await page.locator("#vpn-routes").fill("");
     await page.locator("#vpn-plan-button").click();
     await expect(page.locator("#vpn-plan-result")).toBeVisible();
     await expect(page.locator("#vpn-plan-result")).toContainText("vpn.enabled");

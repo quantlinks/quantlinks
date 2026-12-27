@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-supervisor`: workload lifecycle state machine, restart backoff and
 //! crash-loop cap, health checks, resource governors, and idempotent emergency
 //! stop with deterministic hook ordering.

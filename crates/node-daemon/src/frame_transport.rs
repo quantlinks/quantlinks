@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Automatic live daemon frame transport: UDP peer exchange and radio-modem
 //! bridging of cross-envelope messaging frames.
 #![allow(

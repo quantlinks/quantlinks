@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 11 airtime/regulatory tests: `PolicyBundle` profiles, ledger budget and
 //! duty-cycle refusals, rolling windows, snapshots/persistence, emergency stop,
 //! CSMA/LBT backoff, fragmentation/FEC hooks, and virtual-time airtime gate.

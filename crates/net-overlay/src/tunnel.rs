@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Profile C garlic tunnel cells, garlic bundling, session multiplexing,
 //! sans-io tunnel build/teardown state machine, and unidirectional traffic
 //! simulation.

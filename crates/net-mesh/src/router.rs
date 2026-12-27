@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Sans-io mesh forwarding, route learning, and duplicate suppression.
 
 use alloc::collections::BinaryHeap;

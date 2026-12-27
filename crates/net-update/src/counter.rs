@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Signed monotonic anti-rollback counter persisted outside the replaceable
 //! installation slots.
 

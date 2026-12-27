@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="description" content="A cross-platform, post-quantum peer-to-peer network and service stack">
 <title>Settings reference — quantlinks documentation</title>
 <link rel="stylesheet" href="../site.css">
@@ -178,7 +180,7 @@
 <div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allowed values / effect</th></tr></thead><tbody>
 <tr><td><code>vpn.enabled</code></td><td>boolean</td><td><code>false</code></td><td>Enable VPN workload; unavailable on E0/field-relay roles.</td></tr>
 <tr><td><code>vpn.split_tunnel</code></td><td>boolean</td><td><code>false</code></td><td>Enable split tunneling where the platform capability is actually available (see <a href="networking-guide.html">networking-guide.md</a>).</td></tr>
-<tr><td><code>vpn.routes</code></td><td>array of strings</td><td><code>[]</code></td><td>CIDR-like <code>address/prefix</code> route entries, each 1–64 bytes with no control characters; host programming re-validates strict IPv4/IPv6 CIDRs before running OS commands.</td></tr>
+<tr><td><code>vpn.routes</code></td><td>array of strings</td><td><code>[]</code></td><td>CIDR-like <code>address/prefix</code> route entries, each 1–64 bytes with no control characters; default routes (prefix length 0, e.g. <code>0.0.0.0/0</code> or <code>::/0</code>) are rejected—use <code>split_tunnel = false</code> for full tunnel. Host programming re-validates strict IPv4/IPv6 CIDRs before running OS commands.</td></tr>
 <tr><td><code>vpn.dns_mode</code></td><td>enum</td><td><code>disabled</code></td><td><code>disabled</code>, <code>local-split</code>, or <code>remote</code>.</td></tr>
 <tr><td><code>vpn.kill_switch</code></td><td>boolean</td><td><code>false</code></td><td>Enable tunnel-liveness-bound kill switch. In the control-plane profile, kill-switch policy defaults on and blocks non-tunnel traffic while the tunnel is up and all non-loopback traffic while down/degraded.</td></tr>
 <tr><td><code>vpn.exit_node</code></td><td>string</td><td><code>&quot;&quot;</code></td><td>Preferred mesh endpoint identifier (32 lowercase hex characters) used as the VPN exit node. Empty lets the daemon choose; invalid values are rejected at validation and plan time.</td></tr>
@@ -257,7 +259,7 @@
 <ul>
 <li>Configuration layers and signed system policy may only restrict values; loosening attempts fail closed.</li>
 <li><code>routing.allow_garlic = true</code> requires <code>routing.allow_relay = true</code>.</li>
-<li><code>vpn.routes</code> entries must be CIDR-like and are strictly re-validated before host route commands.</li>
+<li><code>vpn.routes</code> entries must be CIDR-like, must not include a default route (prefix length 0), and are strictly re-validated before host route commands.</li>
 <li><code>network.dht_bootstrap</code> entries and all identifier string fields reject empty/oversized or control-character values.</li>
 <li>System policy layers can restrict allowed roles, presets, routing profiles, disable features, cap numeric bounds, and raise the suite floor; see <a href="policy.html">policy.md</a> and the generated reference for the policy schema.</li>
 <li>E0/field operation and constrained-parcel routing require a signed spectrum policy with non-zero allowed duty cycle, supplied to <code>netd --policy-bundle</code> or a dedicated role binary.</li>

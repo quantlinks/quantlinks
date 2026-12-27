@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! OS resolver ownership backend for `PlatformHostNetwork`.
 //!
 //! `net-resolver` stays sans-io and defines the resolver plan/rendering/manager

@@ -47,9 +47,14 @@ ML-DSA-87 + LMS/XMSS manifest signing, and clicks **Publish release**.
     creation and attachment; no long-lived GitHub token is exposed to build
     jobs.
 - Repository rulesets: protect `v*` tags against deletion/update so published
-  tags and drafts cannot be retagged. The `release-cut` environment allows only
-  `main`; the `release` environment allows `main` (manual test builds) and
-  `v*` tags (official releases).
+  tags and drafts cannot be retagged. `main` requires pull requests and the
+  `ci-required` check and blocks force-pushes/deletion; repository
+  administrators retain a documented bypass for declared emergencies. The
+  `release-cut` environment allows only `main`; the `release` environment
+  allows `main` (manual test builds) and `v*` tags (official releases); the
+  `crates.io` environment allows `v*` tags. The `release-cut`, `release`, and
+  `crates.io` environments require maintainer approval before exposing their
+  secrets.
 - Repository settings: enable immutable releases (Settings → Releases →
   immutable releases) so published release assets and tags cannot be changed.
   The draft is still assembled and reviewed normally before publication.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Deterministic qlog-style event model for session tests and snapshots.
 
 use serde::{Deserialize, Serialize};

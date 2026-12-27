@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 // Registers the bundled LaunchDaemon through SMAppService (macOS 13+).
 // Called by the signed app/installer flow; never embeds private keys or
 // performs runtime self-elevation from the daemon service itself.

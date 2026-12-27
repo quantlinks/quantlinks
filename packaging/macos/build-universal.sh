@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Build reproducible macOS universal binaries, signed .app bundle, and
 # notarytool-accepted container (.dmg or .zip).
 set -euo pipefail

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Provider parity KAT tests for secondary cryptographic backends.
 #![allow(
     clippy::arbitrary_source_item_ordering,

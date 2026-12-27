@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Regression tests for audit fixes: secure pf rules temp files, live host
 //! observation, resolver sandbox paths, log-tail redaction, and ingest packaging.
 
@@ -291,6 +293,13 @@ fn daemon_leak_test_uses_live_host_state() {
             .find(|check| check.name == name)
             .unwrap();
         assert!(!check.passed, "{name} should fail after external flush");
+        if name == "resolver_scoping" {
+            assert!(
+                check.detail.contains("not active on the host"),
+                "unexpected resolver failure detail: {}",
+                check.detail
+            );
+        }
     }
 
     state.lock().unwrap().fail_queries = true;
@@ -301,6 +310,58 @@ fn daemon_leak_test_uses_live_host_state() {
                 session_chain: daemon.credentials().read_only_chain.clone(),
             })
             .is_err()
+    );
+    drop(daemon);
+    let _removed = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn daemon_leak_test_requires_configured_matching_resolver() {
+    let dir = temp_dir("leak-resolver-config");
+    let resolver_path = dir.join("resolv.conf");
+    std::fs::write(&resolver_path, b"nameserver 192.0.2.56\n").unwrap();
+    let state = Arc::new(Mutex::new(FakeHostState::default()));
+    let ops = SystemHostOps::new(FakeHostRunner {
+        state: Arc::clone(&state),
+    })
+    .with_resolver_file(&resolver_path);
+    let host = PlatformHostNetwork::with_ops(Box::new(ops));
+    let daemon = Daemon::start(
+        DaemonConfig::new(
+            NodeRole::HeadlessRelay,
+            Box::new(host),
+            Box::new(MemoryJournal::new()),
+        )
+        .with_signing_seed([43_u8; 32]),
+    )
+    .unwrap();
+    daemon
+        .api()
+        .apply_config(ApplyConfigRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            expected_generation: 0,
+            desired_toml: String::from(
+                "[vpn]\nenabled = true\ndns_mode = \"disabled\"\nkill_switch = false\n",
+            ),
+            idempotency_key: String::from("audit-live-leak-disabled-dns"),
+        })
+        .unwrap();
+    let report = daemon
+        .api()
+        .leak_test(LeakTestRequest {
+            session_chain: daemon.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    let resolver = report
+        .checks
+        .iter()
+        .find(|check| check.name == "resolver_scoping")
+        .unwrap();
+    assert!(!resolver.passed);
+    assert!(
+        resolver.detail.contains("vpn.dns_mode is disabled"),
+        "unexpected disabled-dns detail: {}",
+        resolver.detail
     );
     drop(daemon);
     let _removed = std::fs::remove_dir_all(&dir);

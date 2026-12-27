@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 12 resilience tests: link adaptation, FEC preference/hook, NACK-only
 //! ARQ, erasure coding across failed contacts, make-before-break queueing, and
 //! resilience mode selection/reporting with no keepalive in contact windows.

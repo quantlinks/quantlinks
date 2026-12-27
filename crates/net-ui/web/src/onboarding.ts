@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 // First-run setup draft, persistence, and smart defaults. The wizard keeps
 // user-visible preferences locally and turns them into the same validated TOML
 // patch that the Network and Settings surfaces use; it never holds key
@@ -131,7 +133,7 @@ export function defaultSetupDraft(defaults: SetupDefaults): SetupDraft {
     vpnEnabled: defaults.vpnEnabled,
     routingMode: defaults.routingMode,
     exitNode: defaults.exitNode,
-    dnsMode: defaults.dnsMode,
+    dnsMode: defaults.vpnEnabled && defaults.dnsMode === "disabled" ? "remote" : defaults.dnsMode,
     killSwitch: defaults.killSwitch,
     completed: false,
   };
@@ -150,12 +152,14 @@ export function loadSetupDraft(fallback: SetupDefaults): SetupDraft {
     if (!isRecord(parsed)) return base;
     const preset = cleanText(parsed["preset"], 32) || base.preset;
     const routingMode = parsed["routingMode"] === "full" ? "full" : "split";
-    const dnsMode =
+    const vpnEnabled = parsed["vpnEnabled"] === true;
+    const parsedDnsMode =
       parsed["dnsMode"] === "remote"
         ? "remote"
         : parsed["dnsMode"] === "local-split"
           ? "local-split"
           : "disabled";
+    const dnsMode = vpnEnabled && parsedDnsMode === "disabled" ? "remote" : parsedDnsMode;
     const stepValue = typeof parsed["step"] === "number" ? parsed["step"] : 1;
     const step = Math.min(SETUP_STEPS, Math.max(1, Math.trunc(stepValue)));
     return {
@@ -168,7 +172,7 @@ export function loadSetupDraft(fallback: SetupDefaults): SetupDraft {
       preset,
       natTraversal: parsed["natTraversal"] !== false,
       peerDiscovery: parsed["peerDiscovery"] !== false,
-      vpnEnabled: parsed["vpnEnabled"] === true,
+      vpnEnabled,
       routingMode,
       exitNode: cleanText(parsed["exitNode"], 4096),
       dnsMode,
@@ -255,9 +259,6 @@ export function buildSetupToml(draft: SetupDraft): string {
   );
   if (draft.vpnEnabled && draft.exitNode.length > 0 && /^[0-9a-f]{32}$/.test(draft.exitNode)) {
     lines.push(`exit_node = ${tomlString(draft.exitNode)}`);
-  }
-  if (draft.vpnEnabled && draft.routingMode === "full") {
-    lines.push('routes = ["0.0.0.0/0", "::/0"]');
   }
   lines.push(
     "",

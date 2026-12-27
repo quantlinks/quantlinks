@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Durable local contacts and saved connection-profile stores for the control
 //! plane. These records are user preferences only: they grant no capabilities
 //! and are never key material.

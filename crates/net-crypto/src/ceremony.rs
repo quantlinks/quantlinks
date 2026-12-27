@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Off-air E0 trust ceremony bundle and ceremony key derivation helpers.
 
 use zeroize::Zeroizing;

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Regression guard for desktop build hook paths and Playwright live-test
 //! isolation (Windows Tauri cwd and default UI test suite failures).
 #![allow(

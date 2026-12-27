@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 14 media tests: PTT half-duplex, channel busy/explicit over,
 //! one-way live video, async media bundles, codec policy, media keys/frames,
 //! playout jitter, quality hooks, and envelope/budget enforcement.

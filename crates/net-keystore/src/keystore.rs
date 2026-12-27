@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Key custody for node and user identity keys with DEK-wrapped software
 //! ML-DSA-87 keys, unlock sessions, idle re-lock, rotation, and recovery shares.
 //!

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Verify the repository git hooks fail closed on unsigned commits and accept
 # DCO-signed messages.
 set -euo pipefail

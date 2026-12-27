@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Cross-platform local IPC tests: endpoint construction, peer validator
 //! rejection matrix, and a real socket/pipe client-server round trip.
 

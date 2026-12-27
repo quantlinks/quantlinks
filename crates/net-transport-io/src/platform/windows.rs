@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Windows UDP driver using overlapped `WSASendMsg`/`WSARecvMsg` with IOCP.
 //!
 //! URO/USO are explicitly disabled through `UDP_RECV_MAX_COALESCED_SIZE=0`

@@ -124,6 +124,10 @@ The repository gates cover the shipped surfaces end to end:
   zero-account role entrypoint smoke tests, reference update server -> updater
   flow, and daemon -> redacted OTLP collector flow are covered by CI jobs,
   integration suites, and `./scripts/lint.sh assets`.
+- **License metadata:** `reuse lint` runs as the always-on `license` gate,
+  checking SPDX headers on hand-written source files and the path-based
+  licensing annotations in `REUSE.toml` for generated output, documentation,
+  configuration, and third-party assets.
 - **Dependency lockfiles:** `scripts/verify/check-lockfiles.py` runs in
   `./scripts/lint.sh deny` and supply-chain review, verifying Dependabot covers
   every Cargo/pnpm lockfile, Tauri exact pins match the standalone lockfile, and
@@ -181,6 +185,25 @@ The repository gates cover the shipped surfaces end to end:
   and checks that the launch bearer token never appears in logs or support
   bundles.
 
+## Code coverage visibility
+
+`./scripts/verify/coverage.sh` runs the workspace tests under
+`cargo-llvm-cov` and writes `target/coverage/lcov.info`, an HTML report, and a
+text/JSON summary. The scheduled `coverage` job in
+`.github/workflows/continuous-verification.yml` uploads those reports for
+trend visibility; it fails when tests or instrumentation fail, not on a fixed
+coverage percentage. Coverage is collected on Linux, so platform-gated code
+paths may appear uncovered there; use the reports to find untested security
+boundaries rather than as a release gate. Any future ratchet or per-crate
+floor should be chosen after reviewing a baseline and documented here.
+
+Run the full workspace report or a focused package check locally:
+
+```sh
+./scripts/lint.sh coverage
+./scripts/lint.sh coverage -p quantlinks-net-policy
+```
+
 ## Local test cleanup
 
 Contributor test and integration runs leave ignored artifacts under the
@@ -236,7 +259,11 @@ after failure artifacts have been uploaded.
   https://quantlinks.github.io/quantlinks/ by `.github/workflows/pages.yml`
   using pinned-SHA Pages actions. The docs site includes link search, theme
   switching, responsive navigation, code copy controls, and section tables of
-  contents.
+  contents. Generated pages declare a restrictive `Content-Security-Policy`
+  meta tag (`default-src 'self'`, no inline scripts or styles) and a
+  `no-referrer` policy. GitHub Pages cannot emit custom HTTP response headers,
+  so `X-Content-Type-Options` and `X-Frame-Options`/`frame-ancestors` require a
+  fronting CDN/proxy or a different host.
 
 ## Documentation link integrity and locale review ledger
 

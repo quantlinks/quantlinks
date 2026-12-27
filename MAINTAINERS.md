@@ -40,6 +40,15 @@ Current maintainer and release access:
   described in [docs/update-signing.md](docs/update-signing.md).
 - Reporters must not include private keys, tokens, or plaintext user data in
   issues, discussions, or vulnerability reports.
+- Rotate `RELEASE_CUT_TOKEN`, crates.io credentials, and signing credentials
+  immediately on suspected exposure, when a holder loses access, and at least
+  every 12 months. Rotation updates the relevant protected environment secret
+  and is recorded with the maintainer handoff notes; release metadata is not
+  used to store secrets.
+- Granting maintainer, organization-owner, release-environment, or repository
+  admin access requires review by an existing maintainer, confirmation that
+  the recipient has 2FA enabled, and a written rationale recorded here. Map
+  collaborators to the lowest role that allows their work before escalating.
 
 ## Access continuity and recovery
 
@@ -58,7 +67,8 @@ Continuity measures maintained now:
   [docs/update-signing.md](docs/update-signing.md) and
   [docs/release-engineering.md](docs/release-engineering.md), so another
   authorised operator can perform them.
-- Repository rulesets protect release tags, and environment-scoped secrets
+- Repository rulesets protect `main` (pull requests, `ci-required`, no
+  force-pushes or deletion) and release tags, and environment-scoped secrets
   require explicit environment approval rather than being available to every
   workflow.
 - The project will add a second trusted maintainer with organization-owner

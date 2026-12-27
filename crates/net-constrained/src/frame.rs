@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! E0 parcel frame with 24-byte per-message overhead and a 6-byte SCHC header.
 //!
 //! Full overhead is a 6-byte metadata header, 2-byte ratchet counter, and

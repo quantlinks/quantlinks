@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 22 web-mode integration: loopback server serves the shared bundle
 //! with strict CSP and authenticated API bridge, while static/API policies
 //! reject cookies, bad Host/Origin, and missing tokens.

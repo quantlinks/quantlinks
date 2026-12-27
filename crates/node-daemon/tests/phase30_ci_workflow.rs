@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 30 workflow preflight: ensures scheduled CI prerequisites and local
 //! script references are valid before workflows run remotely.
 #![allow(

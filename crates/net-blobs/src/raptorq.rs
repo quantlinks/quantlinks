@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Compatibility interface for E0 fountain-profile objects carrying the same
 //! root hash. This is not an RFC 6330 RaptorQ implementation; see ADR 0014.
 

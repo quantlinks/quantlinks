@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 26 live transport tests: real `noq-proto` QUIC handshake, ALPN
 //! plane enforcement, stream/datagram I/O, and bounded UDP reactor batching.
 #![allow(

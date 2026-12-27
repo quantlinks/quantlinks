@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Stage 1/2: ThreadSanitizer over IPC, API streaming, observability, and
 # supervisor worker pools on Linux nightly.
 set -euo pipefail

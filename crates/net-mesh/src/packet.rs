@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Compact mesh packet header and strict wire codec.
 
 use alloc::vec::Vec;

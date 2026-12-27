@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! E0 constrained addressing: 8-byte global handle, 4-byte DAG node id,
 //! 2-byte service id, off-air handle bindings, and rotation at ceremony/E1+.
 

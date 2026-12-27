@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Profile B compact spanning-tree mesh: soft-state CRDT-Set tree, signed
 //! beacons, greedy treespace routing, LAN multicast/IBSS helpers, and CGNAT
 //! fallback policy.
