@@ -39,14 +39,13 @@ test.describe("control-plane surfaces", () => {
     await openApp(page, { route: "overview" });
     const selectBox = await page.locator("#language-select").boundingBox();
     const helpBox = await page.locator(".locale-wrap .help-link").boundingBox();
-    expect(selectBox).not.toBeNull();
-    expect(helpBox).not.toBeNull();
-    expect(selectBox!.x).toBeGreaterThanOrEqual(0);
-    expect(selectBox!.x + selectBox!.width).toBeLessThanOrEqual(1280);
-    expect(helpBox!.x + helpBox!.width).toBeLessThanOrEqual(1280);
+    if (!selectBox || !helpBox) throw new Error("header controls missing");
+    expect(selectBox.x).toBeGreaterThanOrEqual(0);
+    expect(selectBox.x + selectBox.width).toBeLessThanOrEqual(1280);
+    expect(helpBox.x + helpBox.width).toBeLessThanOrEqual(1280);
     const nav = page.locator(".app-nav");
     const navBox = await nav.boundingBox();
-    expect(navBox).not.toBeNull();
+    if (!navBox) throw new Error("navigation missing");
 
     await page.locator("#nav-more-summary").click();
     await expect(page.locator("#nav-more")).toHaveJSProperty("open", true);
@@ -54,12 +53,11 @@ test.describe("control-plane surfaces", () => {
     await expect(list).toBeVisible();
     const listBox = await list.boundingBox();
     const openNavBox = await nav.boundingBox();
-    expect(listBox).not.toBeNull();
-    expect(openNavBox).not.toBeNull();
-    expect(listBox!.x).toBeGreaterThanOrEqual(0);
-    expect(listBox!.x + listBox!.width).toBeLessThanOrEqual(1280);
-    expect(listBox!.y).toBeGreaterThanOrEqual(navBox!.y + navBox!.height - 1);
-    expect(openNavBox!.height).toBe(navBox!.height);
+    if (!listBox || !openNavBox) throw new Error("More menu not measurable");
+    expect(listBox.x).toBeGreaterThanOrEqual(0);
+    expect(listBox.x + listBox.width).toBeLessThanOrEqual(1280);
+    expect(listBox.y).toBeGreaterThanOrEqual(navBox.y + navBox.height - 1);
+    expect(openNavBox.height).toBe(navBox.height);
 
     await page.locator('.app-nav a[data-route="settings"]').click();
     await expect(page.locator("#nav-more")).toHaveJSProperty("open", false);
