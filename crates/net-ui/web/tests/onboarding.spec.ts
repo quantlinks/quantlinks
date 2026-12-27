@@ -42,6 +42,9 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#setup-toml-preview")).toContainText('split_tunnel = false');
     await expect(page.locator("#setup-toml-preview")).toContainText('dns_mode = "remote"');
     await expect(page.locator("#setup-toml-preview")).toContainText("enable_dht = true");
+    await expect(page.locator("#setup-toml-preview")).not.toContainText("0.0.0.0/0");
+    await expect(page.locator("#setup-toml-preview")).not.toContainText("::/0");
+    await expect(page.locator("#setup-toml-preview")).not.toContainText("routes =");
     await expect(page.locator("#setup-plan-result")).toContainText(/Generation/i);
     await expect(page.locator("#setup-plan-result")).toContainText("node.display_name");
     await expect(page.locator("#setup-apply")).toBeDisabled();
@@ -127,6 +130,13 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await page.locator("#vpn-routing-mode").selectOption("full");
     await page.locator("#vpn-dns-mode").selectOption("remote");
     await expect(page.locator("#vpn-pending-state")).toContainText("Pending changes");
+    await expect(page.locator("#vpn-routes")).toBeVisible();
+    await expect(page.locator(".vpn-controls")).toContainText("Default routes like 0.0.0.0/0");
+    await page.locator("#vpn-routes").fill("0.0.0.0/0");
+    await page.locator("#vpn-plan-button").click();
+    await expect.poll(() => regionText(page, "#error-region")).toContain("Default route 0.0.0.0/0 is not allowed");
+    await expect(page.locator("#vpn-plan-result")).toHaveCount(0);
+    await page.locator("#vpn-routes").fill("");
     await page.locator("#vpn-plan-button").click();
     await expect(page.locator("#vpn-plan-result")).toBeVisible();
     await expect(page.locator("#vpn-plan-result")).toContainText("vpn.enabled");

@@ -27,6 +27,7 @@ import type {
 } from "./api";
 import type { ConnectionCheckResult } from "./health";
 import { setTomlKillSwitch } from "./settings";
+import { parseVpnRoutes } from "./vpnRoutes";
 import {
   type SetupDraft,
   type SetupDnsMode,
@@ -499,14 +500,8 @@ export function updateThroughputSample(state: AppState, nowMs = Date.now()): voi
 export function vpnDraftHasChanges(state: AppState): boolean {
   const applied = state.appliedVpn;
   if (!applied) return state.vpnDraftDirty;
-  const routes = state.vpnRoutesText
-    .split(/[\n,]+/)
-    .map((route) => route.trim())
-    .filter((route) => route.length > 0);
-  const appliedRoutes = applied.routesText
-    .split(/[\n,]+/)
-    .map((route) => route.trim())
-    .filter((route) => route.length > 0);
+  const { routes } = parseVpnRoutes(state.vpnRoutesText);
+  const appliedRoutes = parseVpnRoutes(applied.routesText).routes;
   return (
     state.vpnEnabled !== applied.enabled ||
     state.vpnSplitTunnel !== applied.splitTunnel ||

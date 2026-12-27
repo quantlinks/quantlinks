@@ -300,6 +300,30 @@ const logs = {
   dropped_lines: 0,
 };
 
+function defaultVpnRoute(toml) {
+  let section = "";
+  for (const raw of String(toml ?? "").split(/\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const header = /^\[([^\]]+)\]$/.exec(line);
+    if (header) {
+      section = header[1] ?? "";
+      continue;
+    }
+    if (section !== "vpn") continue;
+    const routes = /^routes\s*=\s*\[(.*)\]\s*$/.exec(line);
+    if (!routes) continue;
+    for (const match of (routes[1] ?? "").matchAll(/"([^"]*)"|'([^']*)'/g)) {
+      const route = match[1] ?? match[2] ?? "";
+      const slash = route.lastIndexOf("/");
+      if (slash < 0) continue;
+      const suffix = route.slice(slash + 1).trim();
+      if (/^\d+$/.test(suffix) && Number(suffix) === 0) return route;
+    }
+  }
+  return null;
+}
+
 function parseTomlPatch(toml) {
   const changes = [];
   let section = "";
@@ -760,6 +784,14 @@ function handleApi(req, res) {
         };
         break;
       case "plan_config": {
+        if (defaultVpnRoute(params.desired_toml) !== null) {
+          jsonBody(res, 200, {
+            ok: false,
+            error:
+              "invalid request: configuration error: invalid configuration value: vpn.routes must not include a default route",
+          });
+          return;
+        }
         const changes = parseTomlPatch(params.desired_toml);
         result = {
           expected_generation: Number(params.expected_generation ?? 0),
@@ -775,6 +807,14 @@ function handleApi(req, res) {
         break;
       }
       case "apply_config": {
+        if (defaultVpnRoute(params.desired_toml) !== null) {
+          jsonBody(res, 200, {
+            ok: false,
+            error:
+              "invalid request: configuration error: invalid configuration value: vpn.routes must not include a default route",
+          });
+          return;
+        }
         const workspace = workspaceFor(req);
         const changes = parseTomlPatch(params.desired_toml);
         const generation = Number(params.expected_generation ?? workspace.generation) + 1;

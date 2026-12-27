@@ -4,6 +4,7 @@ import { friendlyErrorMessage } from "./errors";
 import { contactLabel } from "./workspace";
 import { derivedConnectionKind, latestPaths, loadState, setKillSwitch, vpnDraftHasChanges } from "./state";
 import type { ViewContext } from "./views";
+import { parseVpnRoutes } from "./vpnRoutes";
 
 function numberMetric(metrics: DiagnosticsMetric[], matcher: (name: string) => boolean): number | null {
   let total = 0;
@@ -135,10 +136,7 @@ export function buildVpnToml(state: ViewContext["state"]): string {
     `dns_mode = "${state.vpnDnsMode}"`,
     `kill_switch = ${state.killSwitch ? "true" : "false"}`,
   ];
-  const routes = state.vpnRoutesText
-    .split(/[\n,]+/)
-    .map((route) => route.trim())
-    .filter((route) => route.length > 0);
+  const { routes } = parseVpnRoutes(state.vpnRoutesText);
   if (state.vpnExitNode.length > 0 && /^[0-9a-f]{32}$/.test(state.vpnExitNode)) {
     lines.push(`exit_node = ${JSON.stringify(state.vpnExitNode)}`);
   }
@@ -416,6 +414,15 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         return;
       }
       stageDraft();
+      const { defaultRoute } = parseVpnRoutes(state.vpnRoutesText);
+      if (defaultRoute !== null) {
+        state.dashboardPlan = null;
+        state.dashboardPlannedToml = "";
+        state.dashboardConfirmed = false;
+        ctx.setError(i18n.t("dashboard-vpn-routes-default-route", { route: defaultRoute }));
+        ctx.rerender();
+        return;
+      }
       state.dashboardBusy = true;
       state.dashboardPlan = null;
       state.dashboardPlannedToml = "";
@@ -497,6 +504,7 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
       el("div", { class: "form-row" }, [
         el("label", { class: "field-label", for: "vpn-routes" }, [i18n.t("dashboard-vpn-routes")]),
         routesInput,
+        el("span", { class: "explainer" }, [i18n.t("dashboard-vpn-routes-note")]),
       ]),
     ]),
     el("div", { class: "action-row" }, [
