@@ -192,8 +192,8 @@ importers:
         specifier: 0.19.1
         version: 0.19.1
       '@fontsource-variable/noto-sans':
-        specifier: 6.0.0
-        version: 6.0.0
+        specifier: 6.0.1
+        version: 6.0.1
       '@fontsource-variable/noto-sans-arabic':
         specifier: 6.0.0
         version: 6.0.0
@@ -393,8 +393,8 @@ packages:
   '@fontsource-variable/noto-sans-sc@6.0.0':
     resolution: {integrity: sha512-7ukq47X81+lp2uwxGYx6dETci1sVB0NifOSPudREu93I00wl4BWDehfxy9s3PKLniLbu/xQefFqWTbbMC8mZrg==}
 
-  '@fontsource-variable/noto-sans@6.0.0':
-    resolution: {integrity: sha512-fww9BuRXNVZvC0clVIkEo4wNAAuE0evMGOzm8/ZgETjBh0a1GUHLfImlFGvUlopL+6Fu6hGCr2i4dctNTB68DA==}
+  '@fontsource-variable/noto-sans@6.0.1':
+    resolution: {integrity: sha512-zl/s0uTGqGF5ghyVh0wxO8ERn2qj5i0DM8dJ4+G4ciSMFQm9V07HaqdXyvz3wsl+13D3yTeDycVtX1janVz2Ng==}
 
   '@oxlint-tsgolint/darwin-arm64@7.1.2000':
     resolution: {integrity: sha512-9HsBJhnfuM/om/Dv6Slh1YQI0zNQ5JWEMqyD3/FhhefyCJRgY6UM1mYy1yRU27nE14ZGtkEN3dA8aRSRjYcikw==}
@@ -817,7 +817,7 @@ snapshots:
 
   '@fontsource-variable/noto-sans-sc@6.0.0': {}
 
-  '@fontsource-variable/noto-sans@6.0.0': {}
+  '@fontsource-variable/noto-sans@6.0.1': {}
 
   '@oxlint-tsgolint/darwin-arm64@7.1.2000':
     optional: true

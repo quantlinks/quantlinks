@@ -42,7 +42,6 @@ skip = [
   { crate = "crypto-common", reason = "digest 0.10 and digest 0.12 transitive dependencies" },
   { crate = "digest", reason = "wasmtime tooling uses digest 0.12 while the existing TLS/rustls stack uses digest 0.10" },
   { crate = "sha2", reason = "wasmtime tooling uses sha2 0.11 while the existing TLS/rustls stack uses sha2 0.10" },
-  { crate = "wasm-encoder", reason = "wasmtime 51 uses wasm-encoder 0.263 while wit-component uses wasm-encoder 0.264" },
   { crate = "enum-as-inner", reason = "Loro internal crates pin older proc-macro helper versions" },
   { crate = "getrandom", reason = "Loro/automerge/noq-proto depend on different getrandom major versions" },
   { crate = "hash32", reason = "Loro postcard/serde_columnar depend on heapless 0.7 and 0.9" },
