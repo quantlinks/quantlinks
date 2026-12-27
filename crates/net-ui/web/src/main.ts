@@ -10,6 +10,7 @@ import { clear, el } from "./dom";
 import { I18n, isSupportedLocale } from "./i18n";
 import { friendlyErrorMessage } from "./errors";
 import { createState, derivedConnectionKind, loadState, refreshLiveState } from "./state";
+import { lucideIcon, type NavIconName } from "./icons";
 import { parseContactLink } from "./workspace";
 import { chatUnreadCount, flushReadReceipts } from "./chat";
 import {
@@ -51,18 +52,23 @@ let loaded = false;
 let lastRenderedRoute = "";
 let shutdownInProgress = false;
 
-const NAV_ITEMS: Array<{ route: string; labelKey: string; match: string[] }> = [
-  { route: "overview", labelKey: "nav-overview", match: ["overview"] },
-  { route: "peers-requests", labelKey: "nav-peers-requests", match: ["peers-requests"] },
-  { route: "messages", labelKey: "nav-messages", match: ["messages"] },
-  { route: "connect", labelKey: "nav-connect", match: ["connect"] },
-  { route: "network", labelKey: "nav-network", match: ["network"] },
-  { route: "workloads", labelKey: "nav-workloads", match: ["workloads", "transfers", "sites", "media", "plugins"] },
-  { route: "policy-resilience", labelKey: "nav-policy-resilience", match: ["policy-resilience", "policy", "resilience"] },
-  { route: "diagnostics", labelKey: "nav-diagnostics", match: ["diagnostics"] },
-  { route: "settings", labelKey: "nav-settings", match: ["settings"] },
-  { route: "setup", labelKey: "nav-setup", match: ["setup"] },
-  { route: "docs", labelKey: "nav-docs", match: ["docs"] },
+const NAV_ITEMS: Array<{
+  route: string;
+  labelKey: string;
+  match: string[];
+  icon: NavIconName;
+}> = [
+  { route: "overview", labelKey: "nav-overview", match: ["overview"], icon: "layout-dashboard" },
+  { route: "peers-requests", labelKey: "nav-peers-requests", match: ["peers-requests"], icon: "users" },
+  { route: "messages", labelKey: "nav-messages", match: ["messages"], icon: "message-square" },
+  { route: "connect", labelKey: "nav-connect", match: ["connect"], icon: "plug" },
+  { route: "network", labelKey: "nav-network", match: ["network"], icon: "network" },
+  { route: "workloads", labelKey: "nav-workloads", match: ["workloads", "transfers", "sites", "media", "plugins"], icon: "layers" },
+  { route: "policy-resilience", labelKey: "nav-policy-resilience", match: ["policy-resilience", "policy", "resilience"], icon: "shield-check" },
+  { route: "diagnostics", labelKey: "nav-diagnostics", match: ["diagnostics"], icon: "activity" },
+  { route: "settings", labelKey: "nav-settings", match: ["settings"], icon: "settings" },
+  { route: "setup", labelKey: "nav-setup", match: ["setup"], icon: "rocket" },
+  { route: "docs", labelKey: "nav-docs", match: ["docs"], icon: "book-open" },
 ];
 
 function currentRoute(): { route: string; docAnchor: string | null } {
@@ -173,7 +179,7 @@ function render(): void {
     }
   });
   const brand = el("div", { class: "brand" }, [
-    el("span", { class: "brand-mark", ariaHidden: true }, ["◈"]),
+    el("span", { class: "brand-mark", ariaHidden: true }, [lucideIcon("waypoints", 22)]),
     el("span", { class: "brand-name" }, [i18n.t("app-title")]),
   ]);
 
@@ -252,23 +258,25 @@ function render(): void {
   });
 
   const header = el("header", { class: "app-header" }, [
-    brand,
-    el("div", { class: "header-status" }, [connectionBadge, localeWrap, shutdownButton]),
+    connectionBadge,
+    el("div", { class: "header-status" }, [localeWrap, shutdownButton]),
   ]);
 
   const nav = el("nav", { class: "app-nav", ariaLabel: i18n.t("nav-label") });
   const navList = el("ul", { class: "nav-tabs nav-tabs-primary" });
   for (const item of NAV_ITEMS) {
     const isActive = item.match.includes(route);
+    const label = i18n.t(item.labelKey);
     const link = el(
       "a",
       {
         href: `#/${item.route}`,
         ...(isActive ? { ariaCurrent: "page" as const } : {}),
         class: isActive ? "nav-link active" : "nav-link",
+        title: label,
         data: { route: item.route, focusKey: `nav:${item.route}` },
       },
-      [i18n.t(item.labelKey)],
+      [lucideIcon(item.icon, 20), el("span", { class: "nav-label" }, [label])],
     );
     if (item.route === "messages") {
       const unread = chatUnreadCount(state);
@@ -308,8 +316,16 @@ function render(): void {
     el("p", { class: "footer-meta" }, [i18n.t("footer-build", { version: BUILD_VERSION })]),
   ]);
 
+  const rail = el("aside", { class: "app-rail" }, [brand, nav]);
+  const workspace = el("div", { class: "app-workspace" }, [
+    header,
+    notice,
+    error,
+    main,
+    footer,
+  ]);
   clear(rootNode);
-  rootNode.append(skip, header, nav, notice, error, main, footer);
+  rootNode.append(skip, rail, workspace);
   for (const node of rootNode.querySelectorAll<HTMLElement>("[data-scroll-key]")) {
     const key = node.dataset["scrollKey"];
     const previous = key ? scrollState.get(key) : null;

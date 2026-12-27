@@ -338,10 +338,11 @@ with bidirectional isolation, Simplified Chinese applies strict CJK line
 breaking, and the launch fonts are bundled with the application.
 
 Every control is reachable by keyboard and has an accessible name. The skip link
-moves focus directly to the main surface. Primary navigation uses one top-level
-row of task-oriented destinations (Overview, Contacts, Messages, Connect,
+moves focus directly to the main surface. Primary navigation uses a left side
+rail of task-oriented destinations (Overview, Contacts, Messages, Connect,
 Network, Workloads, Policy & Resilience, Diagnostics, Settings, Setup, and
-Docs); legacy routes such as Transfers, Sites, Media, Plugins, Policy, and
+Docs), each with a Lucide icon and subtle motion that respects reduced-motion
+preferences; legacy routes such as Transfers, Sites, Media, Plugins, Policy, and
 Resilience resolve to the matching page and section. Contextual help links open
 the exact pinned documentation section for that control, including options,
 defaults, and effects. The header places a prominent **Shutdown and exit**

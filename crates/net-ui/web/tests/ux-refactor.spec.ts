@@ -135,4 +135,48 @@ test.describe("task-oriented desktop layout", () => {
     await navigate(page, "network");
     expect(stripIsolation(await page.locator("#main-content").innerText())).toContain("Routing, relay, and VPN");
   });
+
+  test("top navigation renders as a left rail with matching Lucide icons", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openApp(page, { route: "overview" });
+    const rail = page.locator(".app-rail");
+    await expect(rail).toBeVisible();
+    const expectedIcons: Array<[string, string]> = [
+      ["overview", "layout-dashboard"],
+      ["peers-requests", "users"],
+      ["messages", "message-square"],
+      ["connect", "plug"],
+      ["network", "network"],
+      ["workloads", "layers"],
+      ["policy-resilience", "shield-check"],
+      ["diagnostics", "activity"],
+      ["settings", "settings"],
+      ["setup", "rocket"],
+      ["docs", "book-open"],
+    ];
+    const links = rail.locator(".app-nav a[data-route]");
+    await expect(links).toHaveCount(expectedIcons.length);
+    for (const [route, icon] of expectedIcons) {
+      const link = rail.locator(`.app-nav a[data-route="${route}"]`);
+      await expect(link).toBeVisible();
+      await expect(link.locator(`svg.lucide-${icon}`)).toBeVisible();
+      await expect(link.locator("svg.lucide")).toHaveAttribute("aria-hidden", "true");
+    }
+    const railBox = await rail.boundingBox();
+    const mainBox = await page.locator("#main-content").boundingBox();
+    if (!railBox || !mainBox) throw new Error("shell layout boxes missing");
+    expect(railBox.x).toBe(0);
+    expect(mainBox.x).toBeGreaterThan(railBox.x + railBox.width - 1);
+    const first = await links.nth(0).boundingBox();
+    const second = await links.nth(1).boundingBox();
+    if (!first || !second) throw new Error("nav link boxes missing");
+    expect(second.y).toBeGreaterThan(first.y + first.height);
+
+    await page.setViewportSize({ width: 700, height: 800 });
+    const overflow = await page.evaluate(() =>
+      document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+    await expect(rail).toBeVisible();
+  });
 });
