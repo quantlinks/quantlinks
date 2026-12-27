@@ -804,6 +804,7 @@ dashboard-vpn-dns-mode = Modo DNS
 dashboard-vpn-dns-disabled = DNS del túnel desactivado
 dashboard-vpn-dns-local = DNS local dividido
 dashboard-vpn-dns-remote = DNS remoto del túnel
+dashboard-vpn-dns-disabled-note = El DNS del túnel está desactivado, por lo que las consultas DNS pueden omitir la VPN. Elige DNS local o remoto del túnel.
 dashboard-vpn-kill-switch = Interruptor de seguridad / bloqueo de cortafuegos
 dashboard-vpn-firewall-note = Bloquea el tráfico fuera del túnel mientras está caído.
 dashboard-vpn-routes = Rutas permitidas

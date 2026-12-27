@@ -293,7 +293,43 @@ fn daemon_leak_test_uses_live_host_state() {
             .find(|check| check.name == name)
             .unwrap();
         assert!(!check.passed, "{name} should fail after external flush");
+        if name == "resolver_scoping" {
+            assert!(
+                check.detail.contains("not active on the host"),
+                "unexpected resolver failure detail: {}",
+                check.detail
+            );
+        }
     }
+
+    daemon
+        .api()
+        .apply_config(ApplyConfigRequest {
+            session_chain: daemon.credentials().admin_chain.clone(),
+            expected_generation: 1,
+            desired_toml: String::from(
+                "[vpn]\nenabled = true\ndns_mode = \"disabled\"\nkill_switch = false\n",
+            ),
+            idempotency_key: String::from("audit-live-leak-disabled-dns"),
+        })
+        .unwrap();
+    let disabled_dns = daemon
+        .api()
+        .leak_test(LeakTestRequest {
+            session_chain: daemon.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    let resolver = disabled_dns
+        .checks
+        .iter()
+        .find(|check| check.name == "resolver_scoping")
+        .unwrap();
+    assert!(!resolver.passed);
+    assert!(
+        resolver.detail.contains("vpn.dns_mode is disabled"),
+        "unexpected disabled-dns detail: {}",
+        resolver.detail
+    );
 
     state.lock().unwrap().fail_queries = true;
     assert!(

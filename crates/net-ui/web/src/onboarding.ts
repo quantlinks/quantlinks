@@ -133,7 +133,7 @@ export function defaultSetupDraft(defaults: SetupDefaults): SetupDraft {
     vpnEnabled: defaults.vpnEnabled,
     routingMode: defaults.routingMode,
     exitNode: defaults.exitNode,
-    dnsMode: defaults.dnsMode,
+    dnsMode: defaults.vpnEnabled && defaults.dnsMode === "disabled" ? "remote" : defaults.dnsMode,
     killSwitch: defaults.killSwitch,
     completed: false,
   };
@@ -152,12 +152,14 @@ export function loadSetupDraft(fallback: SetupDefaults): SetupDraft {
     if (!isRecord(parsed)) return base;
     const preset = cleanText(parsed["preset"], 32) || base.preset;
     const routingMode = parsed["routingMode"] === "full" ? "full" : "split";
-    const dnsMode =
+    const vpnEnabled = parsed["vpnEnabled"] === true;
+    const parsedDnsMode =
       parsed["dnsMode"] === "remote"
         ? "remote"
         : parsed["dnsMode"] === "local-split"
           ? "local-split"
           : "disabled";
+    const dnsMode = vpnEnabled && parsedDnsMode === "disabled" ? "remote" : parsedDnsMode;
     const stepValue = typeof parsed["step"] === "number" ? parsed["step"] : 1;
     const step = Math.min(SETUP_STEPS, Math.max(1, Math.trunc(stepValue)));
     return {
@@ -170,7 +172,7 @@ export function loadSetupDraft(fallback: SetupDefaults): SetupDraft {
       preset,
       natTraversal: parsed["natTraversal"] !== false,
       peerDiscovery: parsed["peerDiscovery"] !== false,
-      vpnEnabled: parsed["vpnEnabled"] === true,
+      vpnEnabled,
       routingMode,
       exitNode: cleanText(parsed["exitNode"], 4096),
       dnsMode,

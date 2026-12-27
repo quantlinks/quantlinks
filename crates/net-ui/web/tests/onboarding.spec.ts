@@ -31,6 +31,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#setup-nat")).toBeChecked();
     await expect(page.locator("#setup-discovery")).toBeChecked();
     await page.locator("#setup-vpn-enabled").check();
+    await expect(page.locator("#setup-dns-mode")).toHaveValue("remote");
     await page.locator("#setup-routing-mode").selectOption("full");
     await page.locator("#setup-dns-mode").selectOption("remote");
     await page.locator("#setup-next-2").click();
@@ -129,8 +130,12 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#dashboard-rx")).toContainText(/Mb\/s/);
 
     await page.locator("#vpn-toggle").check();
-    await page.locator("#vpn-routing-mode").selectOption("full");
+    await expect(page.locator("#vpn-dns-mode")).toHaveValue("remote");
+    await page.locator("#vpn-dns-mode").selectOption("disabled");
+    await expect(page.locator("#vpn-dns-warning")).toContainText("DNS queries can bypass the VPN");
     await page.locator("#vpn-dns-mode").selectOption("remote");
+    await expect(page.locator("#vpn-dns-warning")).toHaveCount(0);
+    await page.locator("#vpn-routing-mode").selectOption("full");
     await expect(page.locator("#vpn-pending-state")).toContainText("Pending changes");
     await expect(page.locator("#vpn-routes")).toBeVisible();
     await expect(page.locator(".vpn-controls")).toContainText("Default routes like 0.0.0.0/0");

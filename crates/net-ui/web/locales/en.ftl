@@ -803,6 +803,7 @@ dashboard-vpn-dns-mode = DNS mode
 dashboard-vpn-dns-disabled = Tunnel DNS disabled
 dashboard-vpn-dns-local = Local split DNS
 dashboard-vpn-dns-remote = Remote tunnel DNS
+dashboard-vpn-dns-disabled-note = Tunnel DNS is disabled, so DNS queries can bypass the VPN. Choose local or remote tunnel DNS.
 dashboard-vpn-kill-switch = Kill switch / firewall block
 dashboard-vpn-firewall-note = Blocks non-tunnel traffic while the tunnel is down.
 dashboard-vpn-routes = Allowed routes

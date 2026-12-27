@@ -804,6 +804,7 @@ dashboard-vpn-dns-mode = ⟦ĐÑŞ ɱöđë⟧
 dashboard-vpn-dns-disabled = ⟦Ţüññëļ ĐÑŞ đïşåƀļëđ⟧
 dashboard-vpn-dns-local = ⟦Ļöçåļ şṕļïţ ĐÑŞ⟧
 dashboard-vpn-dns-remote = ⟦Ŕëɱöţë ţüññëļ ĐÑŞ⟧
+dashboard-vpn-dns-disabled-note = ⟦Ţüññëļ ĐÑŞ ïş đïşåƀļëđ, şö ĐÑŞ qûëŗïëş çåñ ƀýþåşş ţĥë ṼÞÑ. Çĥööşë ļöçåļ öŗ ŗëɱöţë ţüññëļ ĐÑŞ.⟧
 dashboard-vpn-kill-switch = ⟦Ķïļļ şŵïţçħ / ƒïŕëŵåļļ ƀļöçķ⟧
 dashboard-vpn-firewall-note = ⟦Ɓļöçķş ñöñ-ţüññëļ ţŕåƒƒïç ŵħïļë ţħë ţüññëļ ïş đöŵñ.⟧
 dashboard-vpn-routes = ⟦Åļļöŵëđ ŕöüţëş⟧

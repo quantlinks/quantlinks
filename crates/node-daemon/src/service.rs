@@ -4908,10 +4908,21 @@ impl ApiStateSource for DaemonState {
         let snapshot = inner.host.snapshot().map_err(ApiError::from)?;
         let kill_switch = inner.config.vpn.kill_switch;
         let firewall_passed = snapshot.firewall_enabled == kill_switch;
-        let resolver_passed = if inner.config.vpn.enabled {
-            snapshot.resolver != net_config::DnsMode::Disabled
+        let resolver_passed = !inner.config.vpn.enabled
+            || (inner.config.vpn.dns_mode != net_config::DnsMode::Disabled
+                && snapshot.resolver == inner.config.vpn.dns_mode);
+        let resolver_detail = if !inner.config.vpn.enabled {
+            String::from("VPN is disabled; tunnel DNS scoping is not required")
+        } else if inner.config.vpn.dns_mode == net_config::DnsMode::Disabled {
+            String::from(
+                "VPN is enabled but vpn.dns_mode is disabled; choose local-split or remote",
+            )
+        } else if snapshot.resolver == net_config::DnsMode::Disabled {
+            String::from("configured tunnel DNS is not active on the host")
+        } else if snapshot.resolver != inner.config.vpn.dns_mode {
+            String::from("observed host resolver mode does not match vpn.dns_mode")
         } else {
-            true
+            String::from("tunnel DNS queries are scoped")
         };
         let expected_routes: BTreeSet<String> = if inner.config.vpn.enabled {
             inner.config.vpn.routes.iter().cloned().collect()
@@ -4945,11 +4956,7 @@ impl ApiStateSource for DaemonState {
             LeakCheckResult {
                 name: String::from("resolver_scoping"),
                 passed: resolver_passed,
-                detail: if resolver_passed {
-                    String::from("tunnel DNS queries are scoped")
-                } else {
-                    String::from("tunnel traffic may resolve via host DNS")
-                },
+                detail: resolver_detail,
             },
         ];
         Ok(LeakTestResponse {

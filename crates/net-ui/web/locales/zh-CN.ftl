@@ -799,6 +799,7 @@ dashboard-vpn-dns-mode = DNS 模式
 dashboard-vpn-dns-disabled = 隧道 DNS 已禁用
 dashboard-vpn-dns-local = 本地拆分 DNS
 dashboard-vpn-dns-remote = 远程隧道 DNS
+dashboard-vpn-dns-disabled-note = 隧道 DNS 已禁用，因此 DNS 查询可能绕过 VPN。请选择本地或远程隧道 DNS。
 dashboard-vpn-kill-switch = 断网开关 / 防火墙拦截
 dashboard-vpn-firewall-note = 隧道断开时拦截非隧道流量。
 dashboard-vpn-routes = 允许的路由

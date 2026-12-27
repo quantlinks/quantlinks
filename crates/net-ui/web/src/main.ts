@@ -42,6 +42,37 @@ function initialLocale(): string {
 
 let navMoreOpen = false;
 
+function closeMoreMenu(focusSummary = false): void {
+  navMoreOpen = false;
+  const more = document.getElementById("nav-more");
+  if (more instanceof HTMLDetailsElement && more.open) {
+    more.open = false;
+  }
+  if (focusSummary) {
+    document.getElementById("nav-more-summary")?.focus();
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const more = document.getElementById("nav-more");
+  if (
+    more instanceof HTMLDetailsElement &&
+    more.open &&
+    event.target instanceof Node &&
+    !more.contains(event.target)
+  ) {
+    closeMoreMenu();
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  const more = document.getElementById("nav-more");
+  if (event.key === "Escape" && more instanceof HTMLDetailsElement && more.open) {
+    event.preventDefault();
+    closeMoreMenu(true);
+  }
+});
+
 const i18n = new I18n(initialLocale());
 i18n.setLocale(i18n.locale.id);
 const state = createState();
@@ -72,6 +103,9 @@ function render(): void {
   const hadFocus = activeElement !== null && activeElement !== document.body;
   const { route, docAnchor: requestedDocAnchor } = currentRoute();
   const routeChanged = route !== lastRenderedRoute;
+  if (routeChanged && !(MORE_NAV_ROUTES as readonly string[]).includes(route)) {
+    navMoreOpen = false;
+  }
   const chatLog = document.getElementById("chat-log");
   if (chatLog) {
     state.chatStickToBottom = chatLog.scrollTop + chatLog.clientHeight >= chatLog.scrollHeight - 32;
@@ -207,11 +241,25 @@ function render(): void {
     class: "nav-more",
     id: "nav-more",
   });
-  moreDetails.open = moreActive || navMoreOpen;
+  moreDetails.open = navMoreOpen;
   moreDetails.addEventListener("toggle", () => {
     navMoreOpen = moreDetails.open;
   });
-  moreDetails.append(el("summary", { id: "nav-more-summary", class: "nav-link" }, [i18n.t("nav-more")]));
+  moreDetails.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest("a")) {
+      closeMoreMenu();
+    }
+  });
+  moreDetails.append(
+    el(
+      "summary",
+      {
+        id: "nav-more-summary",
+        class: moreActive ? "nav-link active" : "nav-link",
+      },
+      [i18n.t("nav-more")],
+    ),
+  );
   const moreList = el("ul", { class: "nav-more-list" });
   for (const routeName of MORE_NAV_ROUTES) {
     const surface = surfaceByRoute.get(routeName);

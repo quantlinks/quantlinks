@@ -816,6 +816,7 @@ dashboard-vpn-dns-mode = وضع DNS
 dashboard-vpn-dns-disabled = DNS النفق معطّل
 dashboard-vpn-dns-local = DNS محلي منفصل
 dashboard-vpn-dns-remote = DNS النفق البعيد
+dashboard-vpn-dns-disabled-note = DNS النفق معطّل، لذا قد تتجاوز استعلامات DNS اتصال VPN. اختر DNS محليًا أو بعيدًا للنفق.
 dashboard-vpn-kill-switch = مفتاح الإيقاف / حجب الجدار الناري
 dashboard-vpn-firewall-note = يحجب الحركة خارج النفق حين يتوقف النفق.
 dashboard-vpn-routes = المسارات المسموحة

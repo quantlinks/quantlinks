@@ -389,7 +389,14 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
       state.dashboardConfirmed = false;
     }
   };
-  for (const control of [toggle, routingSelect, exitSelect, dnsSelect, killSwitchInput]) {
+  toggle.addEventListener("change", () => {
+    if (toggle.checked && dnsSelect.value === "disabled") {
+      dnsSelect.value = "remote";
+    }
+    stageDraft();
+    ctx.rerender();
+  });
+  for (const control of [routingSelect, exitSelect, dnsSelect, killSwitchInput]) {
     control.addEventListener("change", () => {
       stageDraft();
       ctx.rerender();
@@ -448,6 +455,12 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
   });
 
   const vpnPending = vpnDraftHasChanges(state);
+  const dnsLeakWarning =
+    state.vpnEnabled && state.vpnDnsMode === "disabled"
+      ? el("p", { class: "explainer vpn-dns-warning", id: "vpn-dns-warning", role: "note" }, [
+          i18n.t("dashboard-vpn-dns-disabled-note"),
+        ])
+      : null;
   const appliedVpn = state.appliedVpn;
   const appliedSummary = appliedVpn
     ? [
@@ -498,6 +511,7 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         el("label", { class: "field-label", for: "vpn-dns-mode" }, [i18n.t("dashboard-vpn-dns-mode")]),
         dnsSelect,
       ]),
+      dnsLeakWarning,
       el("div", { class: "form-row switch-row" }, [
         killSwitchInput,
         el("label", { class: "field-label", for: "vpn-kill-switch" }, [i18n.t("dashboard-vpn-kill-switch")]),
