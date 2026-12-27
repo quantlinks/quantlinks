@@ -91,7 +91,7 @@ test.describe("localization", () => {
       ["zh-CN", "本地身份"],
       ["pseudo", "⟦Ļöçåļ ïđëñţïţý⟧"],
     ] as const) {
-      await openApp(page, { locale, route: "connect" });
+      await openApp(page, { locale, route: "messages" });
       const text = stripIsolation(await page.locator("#main-content").innerText());
       expect(text).not.toContain("messages-expiry");
       expect(text).toContain(expected);

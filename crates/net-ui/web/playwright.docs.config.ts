@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-export const DOCS_BASE_URL = "http://127.0.0.1:4174";
+const docsPort = Number(process.env["DOCS_E2E_PORT"] ?? 4174);
+export const DOCS_BASE_URL = `http://127.0.0.1:${docsPort}`;
 
 const ci = Boolean(process.env["CI"]);
 

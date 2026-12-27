@@ -12,16 +12,18 @@ chat account service.
 
 1. Start a node and open the control plane (desktop shell or loopback web
    admin) as described in [app-guide.md](../app-guide.md).
-2. Open **Connect** and find the **Messages** card. It shows the local endpoint
-   identifier, store-and-forward location, quota use, and message expiry.
-3. Enter a destination (the peer's local identity or display name learned from
-   an inbound frame) and a message body. Optionally set an expiry override in
-   seconds.
-4. Select **Send message**. The notice reports the queued message id and the
-   chosen envelope, for example `Message msg-002 queued over e0.`
-5. The **Inbound, outbound, and relayed messages** table shows direction,
-   source, destination, envelope, status, and body once a message is delivered
-   or relayed.
+2. Open **Messages**. Conversations list contacts and unknown peers. The status
+   strip shows the local endpoint identifier, store-and-forward location, quota
+   use, and message expiry.
+3. Select a conversation, or keep **All conversations** and enter a destination
+   (the peer's local identity or display name learned from an inbound frame)
+   and a message body. Optionally open **Advanced** and set an expiry override
+   in seconds.
+4. Select **Send message** or press Enter. The notice reports the queued
+   message id and the chosen envelope, for example `Message msg-002 queued over e0.`
+5. The thread shows direction, sender, envelope, delivery status, and body once
+   a message is delivered or relayed. Opening the conversation marks inbound
+   messages read.
 
 The daemon selects E0 parcels automatically for constrained/5 kbps links or
 Field/Deep-space presets, and E1–E3 direct streams for broadband links. It
@@ -34,6 +36,7 @@ durable custody.
 netctl --state-dir "$STATE" --role desktop send-message \
   --to <destination> --body "hello" --expires-in 3600
 netctl --state-dir "$STATE" --role desktop messages --json
+netctl --state-dir "$STATE" --role desktop mark-messages-read --id <message-id>
 netctl --state-dir "$STATE" --role desktop transmit-messages --max-frames 64
 netctl --state-dir "$STATE" --role desktop ingest-message-frames \
   --frames-json '[{"message_id":"msg-1","source":"alpha","destination":"beta","envelope":"e3","bytes":[]}]'

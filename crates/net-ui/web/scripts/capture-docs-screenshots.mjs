@@ -44,8 +44,8 @@ const SHOTS = [
   { route: "overview", name: "overview.png" },
   { route: "overview", name: "dashboard.png", card: "Connection dashboard" },
   { route: "setup", name: "setup.png" },
-  { route: "connect", name: "connect.png" },
-  { route: "connect", name: "messages.png", card: "Messages" },
+  { route: "connect", name: "connect.png", fullPage: true },
+  { route: "messages", name: "messages.png", fullPage: true },
   { route: "peers-requests", name: "peers-requests.png" },
   { route: "transfers", name: "transfers.png" },
   { route: "sites", name: "sites.png" },
@@ -102,7 +102,11 @@ try {
       await card.screenshot({ path: resolve(outputDir, shot.name), animations: "disabled" });
     } else {
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path: resolve(outputDir, shot.name), fullPage: false, animations: "disabled" });
+      await page.screenshot({
+        path: resolve(outputDir, shot.name),
+        fullPage: Boolean(shot.fullPage),
+        animations: "disabled",
+      });
     }
     console.log(`wrote docs/assets/screenshots/${shot.name}`);
     await page.close();

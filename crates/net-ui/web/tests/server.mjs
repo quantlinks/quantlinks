@@ -359,6 +359,21 @@ function workspaceFor(req) {
       next_id: 0,
       next_resource: 1,
       contacts: [],
+      messages: [
+        {
+          id: "msg-001",
+          direction: "inbound",
+          source: "moon",
+          destination: "lunar-ops",
+          body: "hello from the moon",
+          envelope: "e0",
+          status: "received",
+          fragments: 2,
+          created_ms: 1790000000000,
+          expires_ms: 1790025920000,
+        },
+      ],
+      next_message: 2,
       profiles: [],
       connectivity: { paused: false, since_ms: 0, reason: "" },
       share_links: [],
@@ -806,8 +821,11 @@ function handleApi(req, res) {
             { name: "host_cpu_usage_permille", labels: [], kind: "gauge", value: "125" },
             { name: "host_memory_used_bytes", labels: [], kind: "gauge", value: "1073741824" },
             { name: "host_disk_available_bytes", labels: [{ key: "mount", value: "/" }], kind: "gauge", value: "53687091200" },
+            { name: "daemon_radio_attached", labels: [], kind: "gauge", value: "1" },
             { name: "daemon_radio_tx_frames", labels: [], kind: "counter", value: "18" },
             { name: "daemon_radio_rx_frames", labels: [], kind: "counter", value: "12" },
+            { name: "daemon_radio_tx_errors", labels: [], kind: "counter", value: "0" },
+            { name: "daemon_radio_rx_dropped", labels: [], kind: "counter", value: "0" },
             {
               name: "airtime_tx_bytes",
               labels: [{ key: "interface", value: "udp0" }],
@@ -1118,23 +1136,11 @@ function handleApi(req, res) {
           ],
         };
         break;
-      case "list_messages":
+      case "list_messages": {
+        const workspace = workspaceFor(req);
         result = {
           local_id: "lunar-ops",
-          messages: [
-            {
-              id: "msg-001",
-              direction: "inbound",
-              source: "moon",
-              destination: "lunar-ops",
-              body: "hello from the moon",
-              envelope: "e0",
-              status: "received",
-              fragments: 2,
-              created_ms: 1790000000000,
-              expires_ms: 1790025920000,
-            },
-          ],
+          messages: structuredClone(workspace.messages),
           custody_entries: 0,
           store_forward_location: "/var/lib/quantlinks/store-forward",
           store_forward_bytes: 0,
@@ -1142,9 +1148,38 @@ function handleApi(req, res) {
           store_forward_message_expiry_secs: 2592000,
         };
         break;
-      case "send_message":
+      }
+      case "mark_messages_read": {
+        const workspace = workspaceFor(req);
+        const ids = Array.isArray(params.message_ids) ? params.message_ids.map(String) : [];
+        let marked = 0;
+        for (const message of workspace.messages) {
+          if (ids.includes(message.id) && message.direction === "inbound" && message.status !== "read") {
+            message.status = "read";
+            marked += 1;
+          }
+        }
+        result = { marked };
+        break;
+      }
+      case "send_message": {
+        const workspace = workspaceFor(req);
+        const messageId = `msg-${String(workspace.next_message).padStart(3, "0")}`;
+        workspace.next_message += 1;
+        workspace.messages.push({
+          id: messageId,
+          direction: "outbound",
+          source: "lunar-ops",
+          destination: String(params.destination ?? ""),
+          body: String(params.body ?? ""),
+          envelope: "e0",
+          status: "queued",
+          fragments: 1,
+          created_ms: Date.now(),
+          expires_ms: 1790025920000,
+        });
         result = {
-          message_id: "msg-002",
+          message_id: messageId,
           envelope: "e0",
           status: "queued",
           fragments: 1,
@@ -1153,6 +1188,7 @@ function handleApi(req, res) {
           local_id: "lunar-ops",
         };
         break;
+      }
       default:
         jsonBody(res, 200, { ok: false, error: `unknown local API method ${method}` });
         return;

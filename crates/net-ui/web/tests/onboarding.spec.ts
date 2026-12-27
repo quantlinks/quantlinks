@@ -53,7 +53,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#setup-invite-link")).toHaveValue(/endpoint=2e7c9a1b4d5e6f708192a3b4c5d6e7f8/);
     await expect(page.locator("#setup-invite-qr")).toBeVisible();
     await expect(page.locator("#setup-invite-qr")).toHaveAttribute("role", "img");
-    await expect(page.locator("#setup-open-chat")).toHaveAttribute("href", "#/connect");
+    await expect(page.locator("#setup-open-chat")).toHaveAttribute("href", "#/messages");
     expect(await page.evaluate(() => localStorage.getItem("quantlinks.ui.setup.dismissed.v1"))).toBe("true");
   });
 
@@ -164,7 +164,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
   });
 
   test("chat groups messages, searches history, replies, and shares files with inline preview", async ({ page }) => {
-    await openApp(page, { route: "connect" });
+    await openApp(page, { route: "messages" });
     await expect(page.locator(".chat-message")).toHaveCount(1);
     await expect(page.locator(".chat-message")).toContainText("hello from the moon");
     await expect(page.locator("#message-status-msg-001")).toContainText("Received");
@@ -217,7 +217,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
   });
 
   test("failed file transfer keeps the attachment retryable", async ({ page }) => {
-    await openApp(page, { route: "connect" });
+    await openApp(page, { route: "messages" });
     let failTransfer = true;
     await page.route("**/api/start_resource_transfer", async (route) => {
       if (failTransfer) {
@@ -320,13 +320,13 @@ test.describe("first-run gate and pairing deep links", () => {
     await page.evaluate(() => {
       window.quantlinksHandleDeepLink?.("p2p://share/share-1");
     });
-    await expect(page).toHaveURL(/#\/connect$/);
+    await expect(page).toHaveURL(/#\/messages$/);
     await expect(page.locator("#pending-share-id")).toHaveText("p2p://share/share-1");
     await expect(page.locator("#pending-share-preview")).toBeVisible();
   });
 
-  test("connect hides the pending share card until a share deep link arrives", async ({ page }) => {
-    await openApp(page, { route: "connect" });
+  test("messages hides the pending share card until a share deep link arrives", async ({ page }) => {
+    await openApp(page, { route: "messages" });
     await expect(page.locator(".pending-share-card")).toHaveCount(0);
     await expect(page.locator("#pending-share-id")).toHaveCount(0);
   });

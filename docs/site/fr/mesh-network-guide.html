@@ -224,7 +224,7 @@
 <figure class="doc-figure"><img src="../assets/screenshots/diagnostics-mesh.png" alt="Learned mesh paths" loading="lazy" decoding="async"><figcaption>Mesh paths</figcaption></figure>
 <p>Peers are discovered through scoped announces; direct inbound frames teach the messaging runtime the peer&#39;s envelope. Wait for announce/link exchanges before sending; if no paths appear, see Troubleshooting below.</p>
 <h2 id="6-exchange-messages-and-test-relaying">6. Exchange messages and test relaying</h2>
-<p>From node A&#39;s UI <strong>Connect → Messages</strong>, or with <code>netctl</code> on A:</p>
+<p>From node A&#39;s UI <strong>Messages</strong>, or with <code>netctl</code> on A:</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copier</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE_A&quot;</span> <span class="tok-flag">--role</span> desktop send-message \
   <span class="tok-flag">--to</span> node-c <span class="tok-flag">--body</span> <span class="tok-string">&quot;hello from A via B&quot;</span> <span class="tok-flag">--expires-in</span> <span class="tok-number">3600</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE_A&quot;</span> <span class="tok-flag">--role</span> desktop messages <span class="tok-flag">--json</span>

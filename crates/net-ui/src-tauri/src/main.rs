@@ -20,9 +20,9 @@ use net_api::{
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
     GetDnsPolicyResponse, GetWorkspaceResponse, IngestMessageFramesResponse, InstallPluginResponse,
     LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
-    ListWorkloadsResponse, LogTailResponse, MessageFrame, MutateContactResponse,
-    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, ReadShareLinkResponse,
-    RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
+    ListWorkloadsResponse, LogTailResponse, MarkMessagesReadResponse, MessageFrame,
+    MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle,
+    ReadShareLinkResponse, RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
     SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
     TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
@@ -739,6 +739,13 @@ impl WebApiBackend for ShellBackend {
 
     fn list_messages(&self) -> Result<ListMessagesResponse, String> {
         self.call(|client| client.list_messages())
+    }
+
+    fn mark_messages_read(
+        &self,
+        message_ids: &[String],
+    ) -> Result<MarkMessagesReadResponse, String> {
+        self.call(|client| client.mark_messages_read(message_ids))
     }
 
     fn transmit_messages(

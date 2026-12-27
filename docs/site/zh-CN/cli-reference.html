@@ -144,6 +144,7 @@
 <tr><td><code>crypto status</code></td><td>—</td><td>—</td><td>Suite/suite state plus crypto config provenance</td></tr>
 <tr><td><code>resilience explain</code></td><td>—</td><td>—</td><td>Resilience, contact-plan, and store-and-forward settings provenance</td></tr>
 <tr><td><code>messages</code></td><td>—</td><td>—</td><td>List inbound, outbound, and relayed messages with envelope and store-and-forward status</td></tr>
+<tr><td><code>mark-messages-read</code></td><td><code>--id ID</code> (repeatable; positional ids also accepted)</td><td>—</td><td>Mark listed inbound messages as read and queue read receipts</td></tr>
 <tr><td><code>send-message</code></td><td><code>--to DESTINATION</code>, <code>--body TEXT</code>, optional <code>--expires-in SECS</code> (positional destination/body also accepted)</td><td>—</td><td>Send a cross-envelope message automatically (E0 parcels or direct stream)</td></tr>
 <tr><td><code>transmit-messages</code></td><td>optional <code>--now-ms N</code>, <code>--max-frames N</code></td><td>—</td><td>Drain queued messages into transport frames for radio/transport delivery</td></tr>
 <tr><td><code>ingest-message-frames</code></td><td><code>--frames-json JSON</code> (default <code>[]</code>), optional <code>--now-ms N</code></td><td>—</td><td>Ingest inbound frames for reassembly, local delivery, and relay forwarding</td></tr>
@@ -221,6 +222,7 @@
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop send-message \
   <span class="tok-flag">--to</span> moon <span class="tok-flag">--body</span> <span class="tok-string">&quot;hello from the desktop&quot;</span> <span class="tok-flag">--expires-in</span> <span class="tok-number">3600</span> <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop messages <span class="tok-flag">--json</span>
+<span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop mark-messages-read <span class="tok-flag">--id</span> msg-001 <span class="tok-flag">--json</span>
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop radio status <span class="tok-flag">--json</span>
 
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> telemetry grant \

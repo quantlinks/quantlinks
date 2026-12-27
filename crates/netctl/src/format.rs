@@ -9,10 +9,10 @@ use net_api::{
     ApiEvent, ApplyConfigResponse, ApplyUpdateResponse, ConfigExplainEntry, ConfigPlanResponse,
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, EventClass, ExplainConfigResponse,
     ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogLine,
-    LogTailResponse, NodeStatus, OperationHandle, SendMessageResponse, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportRedactionSummary,
-    TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse, WorkloadStatus,
-    WriteSupportBundleResponse,
+    LogTailResponse, MarkMessagesReadResponse, NodeStatus, OperationHandle, SendMessageResponse,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    SupportRedactionSummary, TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse,
+    WorkloadStatus, WriteSupportBundleResponse,
 };
 use serde::Serialize;
 
@@ -592,6 +592,12 @@ pub fn render_send_message(response: &SendMessageResponse) -> String {
         response.queued_bytes,
         response.expires_at_ms
     )
+}
+
+/// Renders a mark-messages-read response.
+#[must_use]
+pub fn render_mark_messages_read(response: &MarkMessagesReadResponse) -> String {
+    format!("messages marked read: {}\n", response.marked)
 }
 
 /// Renders message inbox/outbox and store-and-forward status.

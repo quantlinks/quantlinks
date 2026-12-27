@@ -44,7 +44,7 @@ fills in the form for you.
 
 ## 4. Send a message and share a file
 
-Open **Connect**, enter your contact and a message, then select **Send message**.
+Open **Messages**, enter your contact and a message, then select **Send message**.
 Drop a file onto the drop zone, or use **Attach files**, to share it. The file
 is sent to the contact's mesh endpoint and appears as a download link in the
 message.

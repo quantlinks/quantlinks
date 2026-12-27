@@ -11,7 +11,7 @@ peers on unavailable or corrupt chunks.
 
 1. Open **Contacts** and add the recipient from their pairing link or
    QR code so their mesh endpoint is known.
-2. Open **Connect**, choose the contact as the destination, and drop a file on
+2. Open **Messages**, choose the contact as the destination, and drop a file on
    the attachment area (or select **Attach files**).
 3. Write an optional message and select **Send message**. The file is sent as a
    verified, resumable resource transfer to the contact's mesh endpoint; the

@@ -31,20 +31,21 @@ use crate::messages::{
     InstallPluginRequest, InstallPluginResponse, LeakTestRequest, LeakTestResponse,
     ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest, ListMessagesResponse,
     ListSupportBundlesRequest, ListSupportBundlesResponse, ListWorkloadsRequest,
-    ListWorkloadsResponse, LogTailRequest, LogTailResponse, MutateContactRequest,
-    MutateContactResponse, MutateWorkspaceExtrasRequest, MutateWorkspaceExtrasResponse, NodeStatus,
-    OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadShareLinkRequest, ReadShareLinkResponse, ReadSupportBundleAsAgentRequest,
-    RevokeDelegationRequest, RevokeDelegationResponse, RevokeSupportReaderRequest,
-    RevokeTelemetryConsentRequest, SaveProfileRequest, SaveProfileResponse, SendMessageRequest,
-    SendMessageResponse, SetConnectivityPausedRequest, SetConnectivityPausedResponse,
-    ShareSupportBundleRequest, StartResourceTransferRequest, StartResourceTransferResponse,
-    SubmitSupportSubmissionRequest, SubscribeRequest, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
-    SupportSubmissionInfo, SyncFolderExchangeRequest, SyncFolderExchangeResponse,
-    TelemetryConsentInfo, TransmitMessagesRequest, TransmitMessagesResponse,
-    UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse, UpdatePlanResponse,
-    WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
+    ListWorkloadsResponse, LogTailRequest, LogTailResponse, MarkMessagesReadRequest,
+    MarkMessagesReadResponse, MutateContactRequest, MutateContactResponse,
+    MutateWorkspaceExtrasRequest, MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, ReadShareLinkRequest,
+    ReadShareLinkResponse, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
+    RevokeDelegationResponse, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
+    SaveProfileRequest, SaveProfileResponse, SendMessageRequest, SendMessageResponse,
+    SetConnectivityPausedRequest, SetConnectivityPausedResponse, ShareSupportBundleRequest,
+    StartResourceTransferRequest, StartResourceTransferResponse, SubmitSupportSubmissionRequest,
+    SubscribeRequest, SupportAgentBundleInfo, SupportBundlePreviewResponse,
+    SupportInboxActionResponse, SupportShareInfo, SupportSubmissionInfo, SyncFolderExchangeRequest,
+    SyncFolderExchangeResponse, TelemetryConsentInfo, TransmitMessagesRequest,
+    TransmitMessagesResponse, UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse,
+    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
+    WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -567,6 +568,17 @@ pub trait ApiStateSource: Send + Sync {
             store_forward_max_bytes: 0,
             store_forward_message_expiry_secs: 0,
         })
+    }
+    /// Marks inbound messages as read and queues read receipts.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or state errors.
+    fn mark_messages_read(
+        &self,
+        _message_ids: &[String],
+    ) -> Result<MarkMessagesReadResponse, ApiError> {
+        Ok(MarkMessagesReadResponse { marked: 0 })
     }
     /// Drains queued messages into outbound transport frames.
     ///
@@ -1852,6 +1864,33 @@ impl<S: ApiStateSource> NodeApi<S> {
             .authority
             .authorize(&request.session_chain, SCOPE_READ)?;
         self.state.list_messages()
+    }
+
+    /// Marks inbound messages as read.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, or state errors.
+    pub fn mark_messages_read(
+        &self,
+        request: MarkMessagesReadRequest,
+    ) -> Result<MarkMessagesReadResponse, ApiError> {
+        let _verified = self
+            .authority
+            .authorize(&request.session_chain, SCOPE_READ)?;
+        if request.message_ids.len() > 1_024 {
+            return Err(ApiError::InvalidRequest(String::from(
+                "message_ids exceeds 1024 entries",
+            )));
+        }
+        for id in &request.message_ids {
+            if id.is_empty() || id.len() > 128 {
+                return Err(ApiError::InvalidRequest(String::from(
+                    "message id must be 1-128 bytes",
+                )));
+            }
+        }
+        self.state.mark_messages_read(&request.message_ids)
     }
 
     /// Drains queued messages into outbound transport frames.

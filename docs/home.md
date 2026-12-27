@@ -23,7 +23,7 @@ store-and-forward links.
    **Apply configuration**.
 3. **Add a peer.** Open **Contacts** and share your pairing link or QR
    code; add the link you receive as a contact.
-4. **Send a message or file.** Open **Connect**, write a message, and drop a
+4. **Send a message or file.** Open **Messages**, write a message, and drop a
    file onto the drop zone.
 
 Continue with the [Quick start](quickstart.md) or

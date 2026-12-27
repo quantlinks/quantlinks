@@ -5,6 +5,7 @@ const SURFACES: Array<{ route: string; marker: RegExp }> = [
   { route: "overview", marker: /headless-relay/i },
   { route: "setup", marker: /Guided setup/i },
   { route: "connect", marker: /Fast transfer/i },
+  { route: "messages", marker: /hello from the moon/i },
   { route: "peers-requests", marker: /Pending delegation inbox/i },
   { route: "transfers", marker: /transfer-001/i },
   { route: "sites", marker: /site-001/i },
@@ -256,8 +257,8 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
   });
 
-  test("connect messages composer sends through the local API and shows history", async ({ page }) => {
-    await openApp(page, { route: "connect" });
+  test("messages composer sends through the local API and shows history", async ({ page }) => {
+    await openApp(page, { route: "messages" });
     await expect(page.locator("#messages-destination")).toBeVisible();
     await expect(page.locator("#main-content")).toContainText(/hello from the moon/);
     await page.locator("#messages-destination").fill("moon");
@@ -267,6 +268,14 @@ test.describe("control-plane surfaces", () => {
       .poll(async () => stripIsolation(await page.locator("#notice-region").innerText()))
       .toMatch(/Message queued\. It will send when you are connected\./);
     await expect(page.locator("#messages-body")).toHaveValue("");
+  });
+
+  test("connect keeps presets and pause without hosting the inbox", async ({ page }) => {
+    await openApp(page, { route: "connect" });
+    await expect(page.locator("#messages-send")).toHaveCount(0);
+    await expect(page.locator("#chat-log")).toHaveCount(0);
+    await expect(page.locator("#main-content")).not.toContainText(/hello from the moon/);
+    await expect(page.getByRole("link", { name: "Open messages" })).toBeVisible();
   });
 
   test("unknown docs hash falls back to the docs surface", async ({ page }) => {

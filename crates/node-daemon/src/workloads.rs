@@ -26,8 +26,8 @@ use net_air::{
     LedgerPersistence, LedgerSnapshot, RegulatoryProfile, TransmitRequest,
 };
 use net_api::{
-    IngestMessageFramesResponse, ListMessagesResponse, MessageFrame, SendMessageResponse,
-    TransmitMessagesResponse,
+    IngestMessageFramesResponse, ListMessagesResponse, MarkMessagesReadResponse, MessageFrame,
+    SendMessageResponse, TransmitMessagesResponse,
 };
 use net_auth::{Delegation, RevocationState, TimeConfidence};
 use net_blobs::{BlobStore, QuotaConfig, StoredBlob};
@@ -1301,6 +1301,20 @@ impl WorkloadServices {
             max_bytes,
             expiry_secs,
         )
+    }
+
+    /// Marks inbound messages as read and queues read receipts.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage or lock errors.
+    pub fn mark_messages_read(
+        &mut self,
+        message_ids: &[String],
+        now_ms: u64,
+    ) -> Result<MarkMessagesReadResponse, DaemonError> {
+        self.messaging
+            .mark_messages_read(message_ids, now_ms, &mut self.dtn)
     }
 
     /// Drains due outbound/relay messages into transport frames.

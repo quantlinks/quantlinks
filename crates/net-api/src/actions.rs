@@ -409,7 +409,7 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         requires_confirmation: false,
         idempotency_key: false,
         audit: false,
-        ui_surface: "connect",
+        ui_surface: "messages",
         summary: "Send a cross-envelope message; the daemon automatically selects E0 store-and-forward parcels, an E3+ direct stream, or a learned E0 peer route.",
     },
     ActionDescriptor {
@@ -419,8 +419,18 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         requires_confirmation: false,
         idempotency_key: false,
         audit: false,
-        ui_surface: "connect",
+        ui_surface: "messages",
         summary: "List inbound, outbound, and relayed messages with envelope, status, and store-and-forward location/quota/expiry state.",
+    },
+    ActionDescriptor {
+        rpc: "MarkMessagesRead",
+        scope: SCOPE_READ,
+        mutating: true,
+        requires_confirmation: false,
+        idempotency_key: false,
+        audit: false,
+        ui_surface: "messages",
+        summary: "Mark listed inbound messages as read and queue one read receipt per newly acknowledged message.",
     },
     ActionDescriptor {
         rpc: "TransmitMessages",
@@ -429,7 +439,7 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         requires_confirmation: false,
         idempotency_key: false,
         audit: false,
-        ui_surface: "connect",
+        ui_surface: "messages",
         summary: "Drain due queued messages into canonical E0 parcel frames or direct-stream frames for transport/radio delivery.",
     },
     ActionDescriptor {
@@ -439,7 +449,7 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         requires_confirmation: false,
         idempotency_key: false,
         audit: false,
-        ui_surface: "connect",
+        ui_surface: "messages",
         summary: "Ingest inbound frames, reassemble E0 parcels, deliver local messages to the inbox, and automatically relay messages addressed to other peers across envelopes.",
     },
     ActionDescriptor {

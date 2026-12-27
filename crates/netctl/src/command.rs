@@ -281,6 +281,11 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "List inbound, outbound, and relayed messages with envelope and store-forward status",
     },
     CommandSpec {
+        command: "mark-messages-read",
+        api_methods: &["MarkMessagesRead"],
+        summary: "Mark listed inbound messages as read and queue read receipts",
+    },
+    CommandSpec {
         command: "send-message",
         api_methods: &["SendMessage"],
         summary: "Send a message automatically over E0 parcels or a direct stream",
@@ -789,6 +794,11 @@ pub enum Command {
     LeakTest,
     /// List messages and store-and-forward status.
     Messages,
+    /// Mark inbound messages as read.
+    MarkMessagesRead {
+        /// Inbound message identifiers to acknowledge.
+        message_ids: Vec<String>,
+    },
     /// Send one cross-envelope message.
     SendMessage {
         /// Destination endpoint identifier.
@@ -878,6 +888,7 @@ impl Command {
             }
             Self::LeakTest => "leak-test",
             Self::Messages => "messages",
+            Self::MarkMessagesRead { .. } => "mark-messages-read",
             Self::SendMessage { .. } => "send-message",
             Self::TransmitMessages { .. } => "transmit-messages",
             Self::IngestMessageFrames { .. } => "ingest-message-frames",
@@ -1098,6 +1109,7 @@ fn parse_command(
             drain_only_globals(cursor, globals)?;
             Ok(Command::Messages)
         }
+        "mark-messages-read" => parse_mark_messages_read(cursor, globals),
         "send-message" => parse_send_message(cursor, globals),
         "transmit-messages" => parse_transmit_messages(cursor, globals),
         "ingest-message-frames" => parse_ingest_message_frames(cursor, globals),
@@ -1139,6 +1151,33 @@ fn drain_only_globals(cursor: &mut ArgCursor, globals: &mut GlobalOptions) -> Re
         return Err(CliError::usage(format!("unexpected argument {token}")));
     }
     Ok(())
+}
+
+fn parse_mark_messages_read(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut message_ids = Vec::new();
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        match token.as_str() {
+            "--id" => {
+                let _consumed = cursor.take();
+                message_ids.push(cursor.value("--id")?);
+            }
+            other if !other.starts_with('-') => {
+                let _consumed = cursor.take();
+                message_ids.push(other.to_string());
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    Ok(Command::MarkMessagesRead { message_ids })
 }
 
 fn parse_send_message(

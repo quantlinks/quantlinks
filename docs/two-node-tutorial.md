@@ -92,7 +92,7 @@ netd --role desktop --state-dir "$WORK/beta" \
 
 Open the authenticated local URL as described in the
 [loopback web-admin guide](app-guide.md#loopback-web-admin), then open
-**Connect** to see the Messages card and the inbound message history. The
+**Messages** to see conversations and the inbound message history. The
 session file is private to your user and its bearer token is a secret; use the
 [web-admin URL lookup](app-guide.md#printing-the-web-admin-url)
 helper rather than sharing or copying the file.

@@ -22,12 +22,12 @@ use net_api::{
     GetOperationRequest, GetWorkspaceRequest, GrantTelemetryConsentRequest,
     IngestMessageFramesRequest, InstallPluginRequest, LeakTestRequest, ListDelegationsRequest,
     ListMessagesRequest, ListSupportBundlesRequest, ListWorkloadsRequest, LogTailRequest,
-    MessageFrame, MutateContactRequest, MutateWorkspaceExtrasRequest, NodeApi, PlanConfigRequest,
-    PlanUpdateRequest, PrepareSupportBundleRequest, ReadShareLinkRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeSupportReaderRequest,
-    RevokeTelemetryConsentRequest, SaveProfileRequest, SendMessageRequest,
-    SetConnectivityPausedRequest, StartResourceTransferRequest, SubscribeRequest,
-    TransmitMessagesRequest, UpdateDnsBlocklistRequest, WorkloadActionRequest,
+    MarkMessagesReadRequest, MessageFrame, MutateContactRequest, MutateWorkspaceExtrasRequest,
+    NodeApi, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
+    ReadShareLinkRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
+    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
+    SendMessageRequest, SetConnectivityPausedRequest, StartResourceTransferRequest,
+    SubscribeRequest, TransmitMessagesRequest, UpdateDnsBlocklistRequest, WorkloadActionRequest,
     WriteSupportBundleRequest,
 };
 use net_ui::{WebApiBackend, WebAuthorizer, WebHandler, WebRequestMeta};
@@ -917,6 +917,18 @@ impl WebApiBackend for NodeWebBackend {
         self.api
             .list_messages(ListMessagesRequest {
                 session_chain: self.read_chain(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn mark_messages_read(
+        &self,
+        message_ids: &[String],
+    ) -> Result<net_api::MarkMessagesReadResponse, String> {
+        self.api
+            .mark_messages_read(MarkMessagesReadRequest {
+                session_chain: self.read_chain(),
+                message_ids: message_ids.to_vec(),
             })
             .map_err(|error| error.to_string())
     }

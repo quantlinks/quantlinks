@@ -10,9 +10,10 @@ pub const UI_GUIDE_MARKDOWN: &str = include_str!("../web/docs/ui-guide.md");
 pub const DOCS_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Anchors that every control and contextual help link may reference.
-pub const REQUIRED_DOC_ANCHORS: [&str; 12] = [
+pub const REQUIRED_DOC_ANCHORS: [&str; 13] = [
     "overview",
     "connect",
+    "messages",
     "delegation",
     "workloads",
     "network",

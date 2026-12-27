@@ -126,8 +126,8 @@ with deterministic mock/loopback drivers:
   emits canonical parcel/direct frames for radio or transport delivery; and
   `IngestMessageFrames` reassembles parcels, delivers local messages to the
   inbox, and forwards relays across E0↔E3 boundaries using learned peer
-  envelopes. The desktop Connect surface provides the composer/inbox UI, and
-  `netctl send-message`/`messages` (plus `transmit-messages` and
+  envelopes. The desktop Messages surface provides the composer/inbox UI, and
+  `netctl send-message`/`messages`/`mark-messages-read` (plus `transmit-messages` and
   `ingest-message-frames` for radio/transport bridge processes) provide the
   constrained-side CLI path.
 - Automatic live exchange is enabled with `[messaging]`: `udp_bind` starts a

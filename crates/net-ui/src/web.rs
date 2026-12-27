@@ -17,9 +17,9 @@ use net_api::{
     DiagnosticsSnapshot, DoctorResponse, EmergencyStopResponse, ExplainConfigResponse,
     GetDnsPolicyResponse, GetWorkspaceResponse, IngestMessageFramesResponse, InstallPluginResponse,
     LeakTestResponse, ListDelegationsResponse, ListMessagesResponse, ListSupportBundlesResponse,
-    ListWorkloadsResponse, LogTailResponse, MessageFrame, MutateContactResponse,
-    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, ReadShareLinkResponse,
-    RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
+    ListWorkloadsResponse, LogTailResponse, MarkMessagesReadResponse, MessageFrame,
+    MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle,
+    ReadShareLinkResponse, RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
     SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
     TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
@@ -651,6 +651,17 @@ pub trait WebApiBackend: Send + Sync {
     fn list_messages(&self) -> Result<ListMessagesResponse, String> {
         Ok(ListMessagesResponse::default())
     }
+    /// Marks inbound messages as read.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn mark_messages_read(
+        &self,
+        _message_ids: &[String],
+    ) -> Result<MarkMessagesReadResponse, String> {
+        Ok(MarkMessagesReadResponse { marked: 0 })
+    }
     /// Drains queued messages into transport frames.
     ///
     /// # Errors
@@ -1044,6 +1055,15 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             to_value(&backend.send_message(&destination, &body, expires_in_secs)?)?
         }
         "list_messages" => to_value(&backend.list_messages()?)?,
+        "mark_messages_read" => {
+            let ids_value = params
+                .get("message_ids")
+                .cloned()
+                .unwrap_or_else(|| Value::Array(Vec::new()));
+            let message_ids: Vec<String> = serde_json::from_value(ids_value)
+                .map_err(|error| format!("invalid message_ids parameter: {error}"))?;
+            to_value(&backend.mark_messages_read(&message_ids)?)?
+        }
         "transmit_messages" => {
             let now_ms = params.get("now_ms").and_then(Value::as_u64).unwrap_or(0);
             let max_frames = params

@@ -18,14 +18,14 @@ use net_api::{
     GetDnsPolicyRequest, GetNodeStatusRequest, GetOperationRequest, GetWorkspaceRequest,
     GrantTelemetryConsentRequest, IngestMessageFramesRequest, InstallPluginRequest,
     LeakTestRequest, ListDelegationsRequest, ListMessagesRequest, ListSupportBundlesRequest,
-    ListWorkloadsRequest, LogTailRequest, MutateContactRequest, MutateWorkspaceExtrasRequest,
-    NodeApi, OperationHandle, PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest,
-    ReadShareLinkRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
-    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
-    SendMessageRequest, SetConnectivityPausedRequest, ShareSupportBundleRequest,
-    StartResourceTransferRequest, SubmitSupportSubmissionRequest, SubscribeRequest,
-    SyncFolderExchangeRequest, TransmitMessagesRequest, UpdateDnsBlocklistRequest,
-    WorkloadActionRequest, WriteSupportBundleRequest, to_json,
+    ListWorkloadsRequest, LogTailRequest, MarkMessagesReadRequest, MutateContactRequest,
+    MutateWorkspaceExtrasRequest, NodeApi, OperationHandle, PlanConfigRequest, PlanUpdateRequest,
+    PrepareSupportBundleRequest, ReadShareLinkRequest, ReadSupportBundleAsAgentRequest,
+    RevokeDelegationRequest, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
+    SaveProfileRequest, SendMessageRequest, SetConnectivityPausedRequest,
+    ShareSupportBundleRequest, StartResourceTransferRequest, SubmitSupportSubmissionRequest,
+    SubscribeRequest, SyncFolderExchangeRequest, TransmitMessagesRequest,
+    UpdateDnsBlocklistRequest, WorkloadActionRequest, WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
 
@@ -629,6 +629,16 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
         LocalCall::ListMessages { session_chain } => api
             .list_messages(ListMessagesRequest { session_chain })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::MarkMessagesRead {
+            session_chain,
+            message_ids,
+        } => api
+            .mark_messages_read(MarkMessagesReadRequest {
+                session_chain,
+                message_ids,
+            })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
         LocalCall::TransmitMessages {
