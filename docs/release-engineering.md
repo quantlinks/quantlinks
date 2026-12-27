@@ -226,7 +226,7 @@ patched promptly and must not remain unpatched for more than 60 days. Dependabot
 keeps lockfile coverage and advisory visibility without opening pull requests;
 dependency refreshes are reviewed and landed through the supply-chain review.
 
-Current exceptions (all informational RustSec advisories, not CVE advisories):
+Current exceptions:
 
 | Advisory | Upstream chain | Why it remains |
 | --- | --- | --- |
@@ -234,6 +234,7 @@ Current exceptions (all informational RustSec advisories, not CVE advisories):
 | `RUSTSEC-2026-0173` (proc-macro-error2) | `hax-lib 0.3.7` macro stack in the pinned crypto-provider dependencies | no replacement in the pinned libcrux/hax line; revisit with the next pinned crypto-provider update |
 | `RUSTSEC-2026-0215` (smallstr) | `yrs 0.28.2` (latest release) | unmaintained advisory with no fixed upstream version |
 | `RUSTSEC-2026-0370`..`0372` (zvariant, zbus_names, zvariant_derive) | Tauri desktop notification/single-instance plugins → `zbus 5.19.0` | latest plugin releases still use the zbus 5 line; revisit when they move to zbus 6 |
+| `RUSTSEC-2026-0724` (zbus 5.19.0) | Tauri desktop notification/single-instance plugins → `zbus 5.19.0` | latest stable 2.x plugins pin zbus 5; no stable plugin supports zbus 6.9.0 yet and the 3.0 alpha line is not adopted; review by 2027-01-31 |
 
 ## Security and dependency gates
 

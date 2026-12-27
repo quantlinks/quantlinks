@@ -1,10 +1,10 @@
 # OSV-Scanner policy for all quantlinks lockfiles.
 #
-# Every ignore entry is an informational RustSec advisory (unmaintained or
-# unsound API), not a CVE with an available fix in the current dependency
-# graph. See docs/release-engineering.md#dependency-and-vulnerability-policy
-# for the upstream chains and review policy. Entries expire so an exception
-# cannot silently become permanent; add a new justified entry when revisiting.
+# Every ignore entry records a reviewed RustSec exception with the upstream
+# chain and why the finding is not actionable in the current dependency graph.
+# See docs/release-engineering.md#dependency-and-vulnerability-policy for the
+# upstream chains and review policy. Entries expire so an exception cannot
+# silently become permanent; add a new justified entry when revisiting.
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2023-0089"
@@ -80,3 +80,8 @@ effectiveUntil = "2027-06-30T00:00:00Z"
 id = "RUSTSEC-2026-0372"
 reason = "zvariant_derive 5.x (unmaintained) comes from Tauri desktop plugin stack via zbus 5.19.0; latest plugins still use zbus 5."
 effectiveUntil = "2027-06-30T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0724"
+reason = "zbus 5.19.0 comes from the latest stable Tauri notification and single-instance plugins; no stable 2.x plugin release supports zbus 6.9.0 yet, and the 3.0 alpha line is not adopted. Re-evaluate when a stable plugin uses zbus 6 or 3.0 stabilizes."
+effectiveUntil = "2027-01-31T00:00:00Z"
